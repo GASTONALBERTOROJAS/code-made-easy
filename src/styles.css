@@ -2,30 +2,30 @@
 @source "../src";
 @import "tw-animate-css";
 
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=DM+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap");
+
 @custom-variant dark (&:is(.dark *));
 
-/*
- * Design system definition.
- *
- * The @theme inline block maps CSS custom properties to Tailwind utility
- * classes (e.g. --color-primary -> bg-primary, text-primary).
- *
- * The :root and .dark blocks define the actual color values using oklch.
- * All colors MUST use oklch format.
- *
- * To add a new semantic color:
- * 1. Add the variable to :root (light value) and .dark (dark value)
- * 2. Register it in @theme inline as --color-<name>: var(--<name>)
- */
+/* ============================================================
+ * VEGA ERP — Nordex Design System
+ * Brand: Nordex blue. Surfaces: cool gray. Mono: JetBrains.
+ * All color tokens are oklch (computed from Nordex hex spec).
+ * ============================================================ */
 
 @theme inline {
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
-  --radius-3xl: calc(var(--radius) + 12px);
-  --radius-4xl: calc(var(--radius) + 16px);
+  --font-sans: "Inter", "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", Monaco, monospace;
+
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
+  --radius-3xl: 24px;
+  --radius-4xl: 32px;
+  --radius: var(--radius-md);
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -34,6 +34,9 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-dark: var(--primary-dark);
+  --color-primary-light: var(--primary-light);
+  --color-primary-tint: var(--primary-tint);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -42,10 +45,21 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-bg: var(--success-bg);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-bg: var(--warning-bg);
+  --color-danger: var(--danger);
+  --color-danger-foreground: var(--danger-foreground);
+  --color-danger-bg: var(--danger-bg);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-info-bg: var(--info-bg);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-ring-offset-background: var(--background);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -59,86 +73,112 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.07), 0 2px 4px rgba(0, 0, 0, 0.05);
+  --shadow-lg: 0 10px 15px rgba(0, 0, 0, 0.08), 0 4px 6px rgba(0, 0, 0, 0.04);
+  --shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.12), 0 10px 10px rgba(0, 0, 0, 0.04);
 }
 
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.129 0.042 264.695);
+  /* Nordex brand */
+  --primary: oklch(0.46 0.13 254);            /* #135091 */
+  --primary-foreground: oklch(1 0 0);
+  --primary-dark: oklch(0.36 0.12 254);       /* #0D3A6B */
+  --primary-light: oklch(0.55 0.15 253);      /* #1A6BC4 */
+  --primary-tint: oklch(0.96 0.025 253);      /* #E8F0FB */
+
+  /* Surfaces */
+  --background: oklch(0.975 0.005 247);       /* #F5F7FA */
+  --foreground: oklch(0.25 0 0);              /* #2C2C2C */
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.129 0.042 264.695);
+  --card-foreground: oklch(0.25 0 0);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.129 0.042 264.695);
-  --primary: oklch(0.208 0.042 265.755);
-  --primary-foreground: oklch(0.984 0.003 247.858);
-  --secondary: oklch(0.968 0.007 247.896);
-  --secondary-foreground: oklch(0.208 0.042 265.755);
-  --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.554 0.046 257.417);
-  --accent: oklch(0.968 0.007 247.896);
-  --accent-foreground: oklch(0.208 0.042 265.755);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(0.929 0.013 255.508);
-  --input: oklch(0.929 0.013 255.508);
-  --ring: oklch(0.704 0.04 256.788);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.984 0.003 247.858);
-  --sidebar-foreground: oklch(0.129 0.042 264.695);
-  --sidebar-primary: oklch(0.208 0.042 265.755);
-  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-accent: oklch(0.968 0.007 247.896);
-  --sidebar-accent-foreground: oklch(0.208 0.042 265.755);
-  --sidebar-border: oklch(0.929 0.013 255.508);
-  --sidebar-ring: oklch(0.704 0.04 256.788);
+  --popover-foreground: oklch(0.25 0 0);
+
+  --secondary: oklch(0.96 0.025 253);
+  --secondary-foreground: oklch(0.46 0.13 254);
+  --muted: oklch(0.96 0.005 247);
+  --muted-foreground: oklch(0.55 0.03 250);   /* #64748B */
+  --accent: oklch(0.96 0.025 253);
+  --accent-foreground: oklch(0.46 0.13 254);
+
+  /* Status */
+  --success: oklch(0.5 0.13 152);             /* #1A7A44 */
+  --success-foreground: oklch(1 0 0);
+  --success-bg: oklch(0.94 0.06 152);         /* #D1FAE5 */
+  --warning: oklch(0.55 0.16 50);             /* #C45A00 */
+  --warning-foreground: oklch(1 0 0);
+  --warning-bg: oklch(0.95 0.06 80);          /* #FEF3C7 */
+  --danger: oklch(0.5 0.2 27);                /* #B91C1C */
+  --danger-foreground: oklch(1 0 0);
+  --danger-bg: oklch(0.94 0.04 25);           /* #FEE2E2 */
+  --destructive: oklch(0.5 0.2 27);
+  --destructive-foreground: oklch(1 0 0);
+  --info: oklch(0.5 0.13 240);                /* #0369A1 */
+  --info-foreground: oklch(1 0 0);
+  --info-bg: oklch(0.95 0.04 235);            /* #E0F2FE */
+
+  --border: oklch(0.91 0.01 250);             /* #E0E4EB */
+  --input: oklch(0.91 0.01 250);
+  --ring: oklch(0.46 0.13 254);
+
+  /* Charts */
+  --chart-1: oklch(0.46 0.13 254);
+  --chart-2: oklch(0.5 0.13 152);
+  --chart-3: oklch(0.55 0.16 50);
+  --chart-4: oklch(0.5 0.13 240);
+  --chart-5: oklch(0.5 0.2 295);
+
+  /* Sidebar — Nordex deep navy */
+  --sidebar: oklch(0.36 0.12 254);            /* #0D3A6B */
+  --sidebar-foreground: oklch(0.96 0.01 250);
+  --sidebar-primary: oklch(1 0 0);
+  --sidebar-primary-foreground: oklch(0.36 0.12 254);
+  --sidebar-accent: oklch(0.42 0.13 254);
+  --sidebar-accent-foreground: oklch(1 0 0);
+  --sidebar-border: oklch(0.42 0.1 254);
+  --sidebar-ring: oklch(0.55 0.15 253);
 }
 
 .dark {
-  --background: oklch(0.129 0.042 264.695);
-  --foreground: oklch(0.984 0.003 247.858);
-  --card: oklch(0.208 0.042 265.755);
-  --card-foreground: oklch(0.984 0.003 247.858);
-  --popover: oklch(0.208 0.042 265.755);
-  --popover-foreground: oklch(0.984 0.003 247.858);
-  --primary: oklch(0.929 0.013 255.508);
-  --primary-foreground: oklch(0.208 0.042 265.755);
-  --secondary: oklch(0.279 0.041 260.031);
-  --secondary-foreground: oklch(0.984 0.003 247.858);
-  --muted: oklch(0.279 0.041 260.031);
-  --muted-foreground: oklch(0.704 0.04 256.788);
-  --accent: oklch(0.279 0.041 260.031);
-  --accent-foreground: oklch(0.984 0.003 247.858);
-  --destructive: oklch(0.704 0.191 22.216);
-  --destructive-foreground: oklch(0.984 0.003 247.858);
+  --background: oklch(0.18 0.02 254);
+  --foreground: oklch(0.96 0.005 247);
+  --card: oklch(0.22 0.025 254);
+  --card-foreground: oklch(0.96 0.005 247);
+  --popover: oklch(0.22 0.025 254);
+  --popover-foreground: oklch(0.96 0.005 247);
+  --primary: oklch(0.65 0.14 253);
+  --primary-foreground: oklch(0.18 0.02 254);
+  --secondary: oklch(0.28 0.03 254);
+  --secondary-foreground: oklch(0.96 0.005 247);
+  --muted: oklch(0.26 0.02 254);
+  --muted-foreground: oklch(0.7 0.03 250);
+  --accent: oklch(0.28 0.03 254);
+  --accent-foreground: oklch(0.96 0.005 247);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.551 0.027 264.364);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.208 0.042 265.755);
-  --sidebar-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-accent: oklch(0.279 0.041 260.031);
-  --sidebar-accent-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.551 0.027 264.364);
+  --sidebar: oklch(0.22 0.025 254);
+  --sidebar-foreground: oklch(0.96 0.005 247);
+  --sidebar-accent: oklch(0.3 0.03 254);
+  --sidebar-accent-foreground: oklch(1 0 0);
+  --sidebar-border: oklch(1 0 0 / 8%);
 }
 
 @layer base {
-  * {
-    border-color: var(--color-border);
-  }
-
+  * { border-color: var(--color-border); }
+  html { font-family: var(--font-sans); }
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
   }
+  h1 { font-size: 28px; font-weight: 600; line-height: 1.4; letter-spacing: -0.5px; color: var(--color-primary); }
+  h2 { font-size: 20px; font-weight: 500; line-height: 1.5; letter-spacing: -0.25px; }
+  h3 { font-size: 15px; font-weight: 500; line-height: 1.5; }
+  h4 { font-size: 13px; font-weight: 600; line-height: 1.4; }
+  code, kbd, pre { font-family: var(--font-mono); font-size: 12px; color: var(--color-warning); }
 }

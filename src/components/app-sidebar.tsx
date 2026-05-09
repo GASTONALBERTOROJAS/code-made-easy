@@ -1,0 +1,136 @@
+import { Link, useRouterState } from "@tanstack/react-router";
+import {
+  LayoutDashboard,
+  FolderKanban,
+  Factory,
+  Wrench,
+  GitMerge,
+  Trophy,
+  Users,
+  Truck,
+  UserCog,
+  Settings,
+  Wind,
+} from "lucide-react";
+
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  useSidebar,
+} from "@/components/ui/sidebar";
+import { useI18n } from "@/lib/i18n";
+
+export function AppSidebar() {
+  const { state } = useSidebar();
+  const collapsed = state === "collapsed";
+  const { t } = useI18n();
+  const path = useRouterState({ select: (r) => r.location.pathname });
+  const isActive = (p: string) => (p === "/" ? path === "/" : path.startsWith(p));
+
+  const groups = [
+    {
+      label: t("nav.main"),
+      items: [
+        { url: "/", icon: LayoutDashboard, label: t("nav.dashboard") },
+        { url: "/projects", icon: FolderKanban, label: t("nav.projects") },
+      ],
+    },
+    {
+      label: t("nav.operations"),
+      items: [
+        { url: "/steel", icon: Factory, label: t("nav.steel") },
+        { url: "/internals", icon: Wrench, label: t("nav.internals") },
+        { url: "/conversion", icon: GitMerge, label: t("nav.conversion") },
+        { url: "/awarding", icon: Trophy, label: t("nav.awarding") },
+        { url: "/suppliers", icon: Users, label: t("nav.suppliers") },
+        { url: "/logistics", icon: Truck, label: t("nav.logistics") },
+      ],
+    },
+    {
+      label: t("nav.admin"),
+      items: [
+        { url: "/users", icon: UserCog, label: t("nav.users") },
+        { url: "/settings", icon: Settings, label: t("nav.settings") },
+      ],
+    },
+  ];
+
+  return (
+    <Sidebar collapsible="icon" className="border-r-0">
+      <SidebarHeader className="border-b border-sidebar-border px-3 py-4">
+        <Link to="/" className="flex items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-white/10 ring-1 ring-white/20">
+            <Wind className="h-5 w-5 text-sidebar-foreground" strokeWidth={1.75} />
+          </div>
+          {!collapsed && (
+            <div className="flex flex-col leading-tight">
+              <span className="text-[15px] font-semibold tracking-tight text-sidebar-foreground">
+                {t("app.name")}
+              </span>
+              <span className="text-[11px] text-sidebar-foreground/70">{t("app.tagline")}</span>
+            </div>
+          )}
+        </Link>
+      </SidebarHeader>
+
+      <SidebarContent className="px-2 py-3">
+        {groups.map((g) => (
+          <SidebarGroup key={g.label}>
+            {!collapsed && (
+              <SidebarGroupLabel className="px-2 text-[11px] font-medium uppercase tracking-wider text-sidebar-foreground/60">
+                {g.label}
+              </SidebarGroupLabel>
+            )}
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {g.items.map((item) => {
+                  const active = isActive(item.url);
+                  return (
+                    <SidebarMenuItem key={item.url}>
+                      <SidebarMenuButton
+                        asChild
+                        isActive={active}
+                        className="data-[active=true]:bg-white/15 data-[active=true]:text-sidebar-foreground data-[active=true]:font-medium hover:bg-white/10 text-sidebar-foreground/85"
+                      >
+                        <Link to={item.url} className="flex items-center gap-3">
+                          <item.icon className="h-[18px] w-[18px]" strokeWidth={1.75} />
+                          {!collapsed && <span className="text-[13.5px]">{item.label}</span>}
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ))}
+      </SidebarContent>
+
+      <SidebarFooter className="border-t border-sidebar-border p-3">
+        {!collapsed ? (
+          <div className="flex items-center gap-3 rounded-md bg-white/5 p-2">
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-light text-[12px] font-semibold text-white">
+              OA
+            </div>
+            <div className="flex flex-col leading-tight">
+              <span className="text-[12.5px] font-medium text-sidebar-foreground">Oriol A.</span>
+              <span className="text-[11px] text-sidebar-foreground/60">Conversion Lead</span>
+            </div>
+          </div>
+        ) : (
+          <div className="mx-auto flex h-8 w-8 items-center justify-center rounded-full bg-primary-light text-[12px] font-semibold text-white">
+            OA
+          </div>
+        )}
+      </SidebarFooter>
+    </Sidebar>
+  );
+}

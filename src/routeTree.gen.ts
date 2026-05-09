@@ -9,8 +9,62 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as UsersRouteImport } from './routes/users'
+import { Route as SuppliersRouteImport } from './routes/suppliers'
+import { Route as SteelRouteImport } from './routes/steel'
+import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as ProjectsRouteImport } from './routes/projects'
+import { Route as LogisticsRouteImport } from './routes/logistics'
+import { Route as InternalsRouteImport } from './routes/internals'
+import { Route as ConversionRouteImport } from './routes/conversion'
+import { Route as AwardingRouteImport } from './routes/awarding'
 import { Route as IndexRouteImport } from './routes/index'
 
+const UsersRoute = UsersRouteImport.update({
+  id: '/users',
+  path: '/users',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SuppliersRoute = SuppliersRouteImport.update({
+  id: '/suppliers',
+  path: '/suppliers',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SteelRoute = SteelRouteImport.update({
+  id: '/steel',
+  path: '/steel',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProjectsRoute = ProjectsRouteImport.update({
+  id: '/projects',
+  path: '/projects',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LogisticsRoute = LogisticsRouteImport.update({
+  id: '/logistics',
+  path: '/logistics',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InternalsRoute = InternalsRouteImport.update({
+  id: '/internals',
+  path: '/internals',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConversionRoute = ConversionRouteImport.update({
+  id: '/conversion',
+  path: '/conversion',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AwardingRoute = AwardingRouteImport.update({
+  id: '/awarding',
+  path: '/awarding',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
@@ -19,28 +73,158 @@ const IndexRoute = IndexRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/awarding': typeof AwardingRoute
+  '/conversion': typeof ConversionRoute
+  '/internals': typeof InternalsRoute
+  '/logistics': typeof LogisticsRoute
+  '/projects': typeof ProjectsRoute
+  '/settings': typeof SettingsRoute
+  '/steel': typeof SteelRoute
+  '/suppliers': typeof SuppliersRoute
+  '/users': typeof UsersRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/awarding': typeof AwardingRoute
+  '/conversion': typeof ConversionRoute
+  '/internals': typeof InternalsRoute
+  '/logistics': typeof LogisticsRoute
+  '/projects': typeof ProjectsRoute
+  '/settings': typeof SettingsRoute
+  '/steel': typeof SteelRoute
+  '/suppliers': typeof SuppliersRoute
+  '/users': typeof UsersRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/awarding': typeof AwardingRoute
+  '/conversion': typeof ConversionRoute
+  '/internals': typeof InternalsRoute
+  '/logistics': typeof LogisticsRoute
+  '/projects': typeof ProjectsRoute
+  '/settings': typeof SettingsRoute
+  '/steel': typeof SteelRoute
+  '/suppliers': typeof SuppliersRoute
+  '/users': typeof UsersRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/awarding'
+    | '/conversion'
+    | '/internals'
+    | '/logistics'
+    | '/projects'
+    | '/settings'
+    | '/steel'
+    | '/suppliers'
+    | '/users'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/awarding'
+    | '/conversion'
+    | '/internals'
+    | '/logistics'
+    | '/projects'
+    | '/settings'
+    | '/steel'
+    | '/suppliers'
+    | '/users'
+  id:
+    | '__root__'
+    | '/'
+    | '/awarding'
+    | '/conversion'
+    | '/internals'
+    | '/logistics'
+    | '/projects'
+    | '/settings'
+    | '/steel'
+    | '/suppliers'
+    | '/users'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AwardingRoute: typeof AwardingRoute
+  ConversionRoute: typeof ConversionRoute
+  InternalsRoute: typeof InternalsRoute
+  LogisticsRoute: typeof LogisticsRoute
+  ProjectsRoute: typeof ProjectsRoute
+  SettingsRoute: typeof SettingsRoute
+  SteelRoute: typeof SteelRoute
+  SuppliersRoute: typeof SuppliersRoute
+  UsersRoute: typeof UsersRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/users': {
+      id: '/users'
+      path: '/users'
+      fullPath: '/users'
+      preLoaderRoute: typeof UsersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/suppliers': {
+      id: '/suppliers'
+      path: '/suppliers'
+      fullPath: '/suppliers'
+      preLoaderRoute: typeof SuppliersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/steel': {
+      id: '/steel'
+      path: '/steel'
+      fullPath: '/steel'
+      preLoaderRoute: typeof SteelRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/projects': {
+      id: '/projects'
+      path: '/projects'
+      fullPath: '/projects'
+      preLoaderRoute: typeof ProjectsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/logistics': {
+      id: '/logistics'
+      path: '/logistics'
+      fullPath: '/logistics'
+      preLoaderRoute: typeof LogisticsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/internals': {
+      id: '/internals'
+      path: '/internals'
+      fullPath: '/internals'
+      preLoaderRoute: typeof InternalsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/conversion': {
+      id: '/conversion'
+      path: '/conversion'
+      fullPath: '/conversion'
+      preLoaderRoute: typeof ConversionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/awarding': {
+      id: '/awarding'
+      path: '/awarding'
+      fullPath: '/awarding'
+      preLoaderRoute: typeof AwardingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -53,6 +237,15 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AwardingRoute: AwardingRoute,
+  ConversionRoute: ConversionRoute,
+  InternalsRoute: InternalsRoute,
+  LogisticsRoute: LogisticsRoute,
+  ProjectsRoute: ProjectsRoute,
+  SettingsRoute: SettingsRoute,
+  SteelRoute: SteelRoute,
+  SuppliersRoute: SuppliersRoute,
+  UsersRoute: UsersRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
