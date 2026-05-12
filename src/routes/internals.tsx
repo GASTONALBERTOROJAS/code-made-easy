@@ -106,6 +106,129 @@ const recentPrices = [
   { tower: "T032", commodity: "Bolting M48 set", supplier: "Nord-Lock", region: "Europe North", incoterm: "EXW", currency: "EUR", price: 412, date: "2026-05-04" },
 ];
 
+// ============ Mock data: Suppliers ============
+type Supplier = {
+  id: string;
+  name: string;
+  country: string;
+  region: string;
+  role: "Manufacturer" | "Distributor" | "Both";
+  components: string[];
+};
+
+const suppliers: Supplier[] = [
+  { id: "S-001", name: "Avanti Wind Systems", country: "🇩🇰 DK", region: "Europe North", role: "Manufacturer", components: ["Service lift 1000kg", "Service lift 500kg", "Fall arrest"] },
+  { id: "S-002", name: "Hailo Wind Systems", country: "🇩🇪 DE", region: "Europe North", role: "Manufacturer", components: ["Internal ladder kit", "Platforms", "Fall arrest"] },
+  { id: "S-003", name: "Niedax Group", country: "🇩🇪 DE", region: "Europe North", role: "Both", components: ["Cable tray section", "Cable ladder", "Mounting brackets"] },
+  { id: "S-004", name: "Schneider Electric", country: "🇫🇷 FR", region: "Europe South", role: "Manufacturer", components: ["Switchgear cabinet 36kV", "MV transformer", "Control panel"] },
+  { id: "S-005", name: "R. Stahl", country: "🇩🇪 DE", region: "Europe North", role: "Manufacturer", components: ["LED lighting set", "Ex-proof junction box", "Emergency lighting"] },
+  { id: "S-006", name: "Nord-Lock Group", country: "🇸🇪 SE", region: "Europe North", role: "Manufacturer", components: ["Bolting M48 set", "Bolting M36 set", "Washers"] },
+  { id: "S-007", name: "Power-Tech Electrics", country: "🇮🇳 IN", region: "APAC", role: "Distributor", components: ["Cable tray section", "Switchgear cabinet 36kV", "LV cabinet"] },
+  { id: "S-008", name: "Marmon Towers", country: "🇨🇳 CN", region: "APAC", role: "Manufacturer", components: ["Internal ladder kit", "Platforms", "Service lift 500kg"] },
+  { id: "S-009", name: "Iberica Componentes", country: "🇪🇸 ES", region: "Europe South", role: "Distributor", components: ["LED lighting set", "Cable ladder", "Mounting brackets"] },
+  { id: "S-010", name: "TurkSteel Internals", country: "🇹🇷 TR", region: "MEA", role: "Both", components: ["Platforms", "Internal ladder kit", "Bolting M36 set"] },
+];
+
+// ============ Mock data: Towers (with internals BOM) ============
+type TowerComponent = { name: string; category: string; qty: number };
+type Tower = {
+  id: string;
+  model: string;
+  platform: string;
+  height: string;
+  components: TowerComponent[];
+};
+
+const towers: Tower[] = [
+  {
+    id: "T001", model: "T001", platform: "Delta3000", height: "105m",
+    components: [
+      { name: "Service lift 500kg", category: "Lifting", qty: 1 },
+      { name: "Internal ladder kit", category: "Access & Safety", qty: 4 },
+      { name: "LED lighting set", category: "Lighting", qty: 8 },
+      { name: "Cable tray section", category: "Electrical", qty: 24 },
+      { name: "Bolting M36 set", category: "Bolting", qty: 320 },
+    ],
+  },
+  {
+    id: "T014", model: "T014", platform: "Delta3000", height: "120m",
+    components: [
+      { name: "Service lift 500kg", category: "Lifting", qty: 1 },
+      { name: "Internal ladder kit", category: "Access & Safety", qty: 5 },
+      { name: "LED lighting set", category: "Lighting", qty: 10 },
+      { name: "Cable tray section", category: "Electrical", qty: 28 },
+      { name: "Switchgear cabinet 36kV", category: "Electrical", qty: 1 },
+    ],
+  },
+  {
+    id: "T021", model: "T021", platform: "Delta4000", height: "138m",
+    components: [
+      { name: "Service lift 1000kg", category: "Lifting", qty: 1 },
+      { name: "Internal ladder kit", category: "Access & Safety", qty: 6 },
+      { name: "Platforms", category: "Access & Safety", qty: 6 },
+      { name: "LED lighting set", category: "Lighting", qty: 12 },
+      { name: "Cable tray section", category: "Electrical", qty: 32 },
+      { name: "Bolting M48 set", category: "Bolting", qty: 280 },
+    ],
+  },
+  {
+    id: "T032", model: "T032", platform: "Delta4000", height: "145m",
+    components: [
+      { name: "Service lift 1000kg", category: "Lifting", qty: 1 },
+      { name: "Internal ladder kit", category: "Access & Safety", qty: 7 },
+      { name: "Platforms", category: "Access & Safety", qty: 7 },
+      { name: "Switchgear cabinet 36kV", category: "Electrical", qty: 1 },
+      { name: "MV transformer", category: "Electrical", qty: 1 },
+      { name: "Bolting M48 set", category: "Bolting", qty: 340 },
+    ],
+  },
+  {
+    id: "T044", model: "T044", platform: "Delta5X", height: "165m",
+    components: [
+      { name: "Service lift 1000kg", category: "Lifting", qty: 2 },
+      { name: "Internal ladder kit", category: "Access & Safety", qty: 8 },
+      { name: "Platforms", category: "Access & Safety", qty: 9 },
+      { name: "Switchgear cabinet 36kV", category: "Electrical", qty: 1 },
+      { name: "MV transformer", category: "Electrical", qty: 1 },
+      { name: "Emergency lighting", category: "Lighting", qty: 6 },
+      { name: "Bolting M48 set", category: "Bolting", qty: 410 },
+    ],
+  },
+];
+
+// ============ Mock data: Projects ============
+type Project = {
+  id: string;
+  code: string;
+  name: string;
+  towersCount: number;
+  towerModel: string;
+  location: string;
+  country: string;
+  region: string;
+  leadWeeks: number;
+  status: "onTrack" | "atRisk" | "delayed";
+};
+
+const projects: Project[] = [
+  { id: "P-2026-018", code: "NDX-018", name: "Aragón Wind Cluster", towersCount: 24, towerModel: "Delta4000 / T032 · 145m", location: "Zaragoza, Aragón", country: "🇪🇸 ES", region: "Europe South", leadWeeks: 18, status: "onTrack" },
+  { id: "P-2026-021", code: "NDX-021", name: "North Sea Offshore IV", towersCount: 42, towerModel: "Delta5X / T044 · 165m", location: "Esbjerg", country: "🇩🇰 DK", region: "Europe North", leadWeeks: 26, status: "onTrack" },
+  { id: "P-2026-024", code: "NDX-024", name: "Patagonia Sur", towersCount: 18, towerModel: "Delta3000 / T014 · 120m", location: "Chubut", country: "🇦🇷 AR", region: "LATAM", leadWeeks: 22, status: "atRisk" },
+  { id: "P-2026-027", code: "NDX-027", name: "Maharashtra Hills", towersCount: 30, towerModel: "Delta4000 / T021 · 138m", location: "Pune", country: "🇮🇳 IN", region: "APAC", leadWeeks: 24, status: "onTrack" },
+  { id: "P-2026-029", code: "NDX-029", name: "Texas Plains II", towersCount: 36, towerModel: "Delta4000 / T032 · 145m", location: "Amarillo, TX", country: "🇺🇸 US", region: "North America", leadWeeks: 20, status: "delayed" },
+  { id: "P-2026-031", code: "NDX-031", name: "Ouarzazate Desert", towersCount: 22, towerModel: "Delta3000 / T001 · 105m", location: "Ouarzazate", country: "🇲🇦 MA", region: "MEA", leadWeeks: 19, status: "atRisk" },
+  { id: "P-2026-033", code: "NDX-033", name: "Galicia Onshore", towersCount: 16, towerModel: "Delta3000 / T014 · 120m", location: "A Coruña", country: "🇪🇸 ES", region: "Europe South", leadWeeks: 16, status: "onTrack" },
+  { id: "P-2026-035", code: "NDX-035", name: "Schleswig Wind Park", towersCount: 28, towerModel: "Delta4000 / T032 · 145m", location: "Schleswig-Holstein", country: "🇩🇪 DE", region: "Europe North", leadWeeks: 21, status: "onTrack" },
+  { id: "P-2026-038", code: "NDX-038", name: "Bahia Coastal", towersCount: 20, towerModel: "Delta4000 / T021 · 138m", location: "Bahia", country: "🇧🇷 BR", region: "LATAM", leadWeeks: 23, status: "atRisk" },
+  { id: "P-2026-041", code: "NDX-041", name: "Inner Mongolia East", towersCount: 48, towerModel: "Delta5X / T044 · 165m", location: "Hohhot", country: "🇨🇳 CN", region: "APAC", leadWeeks: 28, status: "onTrack" },
+];
+
+const statusTone: Record<Project["status"], string> = {
+  onTrack: "bg-success-bg text-success",
+  atRisk: "bg-warning-bg text-warning",
+  delayed: "bg-danger-bg text-danger",
+};
+
 function Kpi({
   label,
   value,
