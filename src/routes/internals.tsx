@@ -281,8 +281,18 @@ function InternalsDashboard() {
         </>
       }
     >
-      {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-6">
+      <Tabs defaultValue="overview" className="w-full">
+        <TabsList className="mb-6 bg-muted/60 p-1 h-auto flex-wrap">
+          <TabsTrigger value="overview" className="text-[12.5px] data-[state=active]:bg-background">{t("internals.tab.overview")}</TabsTrigger>
+          <TabsTrigger value="suppliers" className="text-[12.5px] data-[state=active]:bg-background">{t("internals.tab.suppliers")}</TabsTrigger>
+          <TabsTrigger value="towers" className="text-[12.5px] data-[state=active]:bg-background">{t("internals.tab.towers")}</TabsTrigger>
+          <TabsTrigger value="projects" className="text-[12.5px] data-[state=active]:bg-background">{t("internals.tab.projects")}</TabsTrigger>
+          <TabsTrigger value="regions" className="text-[12.5px] data-[state=active]:bg-background">{t("internals.tab.regions")}</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="overview" className="mt-0">
+          {/* KPIs */}
+          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-6">
         <Kpi label={t("internals.kpi.platforms")} value="4" hint="Delta3000 · 4000 · 5X · Gamma" icon={Layers3} accent="var(--color-primary)" />
         <Kpi label={t("internals.kpi.towers")} value="38" hint="50/60Hz · 105–165m" icon={Building2} accent="var(--color-info)" />
         <Kpi label={t("internals.kpi.commodities")} value="186" hint="12 categorías" icon={Boxes} accent="var(--color-chart-5)" />
@@ -446,6 +456,453 @@ function InternalsDashboard() {
           </table>
         </div>
       </Card>
+        </TabsContent>
+
+        <TabsContent value="suppliers" className="mt-0">
+          <SuppliersPanel />
+        </TabsContent>
+
+        <TabsContent value="towers" className="mt-0">
+          <TowersPanel />
+        </TabsContent>
+
+        <TabsContent value="projects" className="mt-0">
+          <ProjectsPanel />
+        </TabsContent>
+
+        <TabsContent value="regions" className="mt-0">
+          <RegionsPanel />
+        </TabsContent>
+      </Tabs>
     </PageShell>
+  );
+}
+
+// ============================================================
+// Suppliers panel
+// ============================================================
+function SuppliersPanel() {
+  const { t } = useI18n();
+  const [q, setQ] = useState("");
+  const filtered = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    if (!s) return suppliers;
+    return suppliers.filter(
+      (sp) =>
+        sp.name.toLowerCase().includes(s) ||
+        sp.region.toLowerCase().includes(s) ||
+        sp.country.toLowerCase().includes(s) ||
+        sp.components.some((c) => c.toLowerCase().includes(s)),
+    );
+  }, [q]);
+
+  const roleTone: Record<Supplier["role"], string> = {
+    Manufacturer: "bg-primary-tint text-primary",
+    Distributor: "bg-info-bg text-info",
+    Both: "bg-success-bg text-success",
+  };
+
+  return (
+    <Card className="p-0 border-border rounded-xl shadow-[var(--shadow-sm)] overflow-hidden">
+      <div className="px-5 py-4 border-b border-border flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-[15px] font-medium text-foreground flex items-center gap-2">
+            <Factory className="h-4 w-4 text-muted-foreground" strokeWidth={1.75} />
+            {t("internals.suppliers.title")}
+          </h3>
+          <p className="text-[12px] text-muted-foreground mt-0.5">{t("internals.suppliers.sub")}</p>
+        </div>
+        <div className="relative w-full sm:w-[320px]">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+          <Input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={t("internals.suppliers.search")}
+            className="pl-9 h-9 text-[13px]"
+          />
+        </div>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-[13px]">
+          <thead className="bg-muted/40">
+            <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+              <th className="px-5 py-2.5 font-semibold">Supplier</th>
+              <th className="px-3 py-2.5 font-semibold">Country</th>
+              <th className="px-3 py-2.5 font-semibold">Region</th>
+              <th className="px-3 py-2.5 font-semibold">{t("internals.suppliers.role")}</th>
+              <th className="px-5 py-2.5 font-semibold">{t("internals.suppliers.components")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((sp) => (
+              <tr key={sp.id} className="border-t border-border hover:bg-muted/30 transition-colors align-top">
+                <td className="px-5 py-3">
+                  <div className="font-medium text-foreground">{sp.name}</div>
+                  <div className="text-[11px] font-mono text-muted-foreground">{sp.id}</div>
+                </td>
+                <td className="px-3 py-3 text-foreground whitespace-nowrap">{sp.country}</td>
+                <td className="px-3 py-3 text-muted-foreground whitespace-nowrap">{sp.region}</td>
+                <td className="px-3 py-3">
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium ${roleTone[sp.role]}`}>
+                    {sp.role}
+                  </span>
+                </td>
+                <td className="px-5 py-3">
+                  <div className="flex flex-wrap gap-1.5 max-w-[520px]">
+                    {sp.components.map((c) => (
+                      <Badge key={c} variant="secondary" className="font-normal text-[11px] bg-muted text-foreground">
+                        {c}
+                      </Badge>
+                    ))}
+                  </div>
+                </td>
+              </tr>
+            ))}
+            {filtered.length === 0 && (
+              <tr><td colSpan={5} className="px-5 py-10 text-center text-muted-foreground text-[13px]">No matches</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
+// ============================================================
+// Towers panel
+// ============================================================
+function TowersPanel() {
+  const { t } = useI18n();
+  const [q, setQ] = useState("");
+  const [selectedId, setSelectedId] = useState<string>(towers[0].id);
+  const filtered = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    if (!s) return towers;
+    return towers.filter(
+      (tw) =>
+        tw.model.toLowerCase().includes(s) ||
+        tw.platform.toLowerCase().includes(s) ||
+        tw.height.toLowerCase().includes(s),
+    );
+  }, [q]);
+  const selected = towers.find((tw) => tw.id === selectedId) ?? towers[0];
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-4">
+      <Card className="p-0 border-border rounded-xl shadow-[var(--shadow-sm)] overflow-hidden">
+        <div className="px-4 py-3 border-b border-border">
+          <h3 className="text-[14px] font-medium text-foreground">{t("internals.towers.title")}</h3>
+          <p className="text-[11.5px] text-muted-foreground mt-0.5 mb-2">{t("internals.towers.sub")}</p>
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+            <Input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={t("internals.towers.search")}
+              className="pl-9 h-9 text-[13px]"
+            />
+          </div>
+        </div>
+        <ul className="max-h-[520px] overflow-y-auto">
+          {filtered.map((tw) => {
+            const active = tw.id === selectedId;
+            return (
+              <li key={tw.id}>
+                <button
+                  onClick={() => setSelectedId(tw.id)}
+                  className={`w-full text-left px-4 py-3 border-b border-border transition-colors ${
+                    active ? "bg-primary-tint" : "hover:bg-muted/40"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className={`font-mono text-[13px] ${active ? "text-primary font-semibold" : "text-foreground"}`}>{tw.model}</span>
+                    <span className="text-[11px] text-muted-foreground">{tw.height}</span>
+                  </div>
+                  <div className="text-[11.5px] text-muted-foreground mt-0.5">{tw.platform}</div>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
+
+      <Card className="p-0 border-border rounded-xl shadow-[var(--shadow-sm)] overflow-hidden">
+        <div className="px-5 py-4 border-b border-border flex items-center justify-between">
+          <div>
+            <h3 className="text-[15px] font-medium text-foreground flex items-center gap-2">
+              <Building2 className="h-4 w-4 text-muted-foreground" strokeWidth={1.75} />
+              {selected.platform} · {selected.model}
+            </h3>
+            <p className="text-[12px] text-muted-foreground mt-0.5">{selected.height} · {selected.components.length} {t("internals.towers.components").toLowerCase()}</p>
+          </div>
+          <Badge variant="secondary" className="bg-info-bg text-info font-normal text-[11px]">
+            {selected.components.reduce((a, c) => a + c.qty, 0)} unidades
+          </Badge>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-[13px]">
+            <thead className="bg-muted/40">
+              <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+                <th className="px-5 py-2.5 font-semibold">Component</th>
+                <th className="px-3 py-2.5 font-semibold">{t("internals.towers.category")}</th>
+                <th className="px-5 py-2.5 font-semibold text-right">{t("internals.towers.qty")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {selected.components.map((c, i) => (
+                <tr key={i} className="border-t border-border hover:bg-muted/30">
+                  <td className="px-5 py-3 text-foreground">{c.name}</td>
+                  <td className="px-3 py-3 text-muted-foreground">{c.category}</td>
+                  <td className="px-5 py-3 text-right font-mono text-foreground">{c.qty}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+// ============================================================
+// Projects panel
+// ============================================================
+function ProjectsPanel() {
+  const { t } = useI18n();
+  const [view, setView] = useState<"list" | "cards">("cards");
+  const [openId, setOpenId] = useState<string | null>(null);
+  const open = projects.find((p) => p.id === openId);
+
+  if (open) {
+    return <ProjectDetail project={open} onBack={() => setOpenId(null)} />;
+  }
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-4">
+        <div>
+          <h3 className="text-[15px] font-medium text-foreground">{t("internals.projects.title")}</h3>
+          <p className="text-[12px] text-muted-foreground mt-0.5">{projects.length} {t("internals.projects.title").toLowerCase()}</p>
+        </div>
+        <div className="inline-flex rounded-md border border-border overflow-hidden">
+          <button
+            onClick={() => setView("list")}
+            className={`px-3 h-8 inline-flex items-center gap-1.5 text-[12px] ${view === "list" ? "bg-primary text-primary-foreground" : "bg-background text-foreground hover:bg-muted"}`}
+          >
+            <List className="h-3.5 w-3.5" /> {t("internals.projects.view.list")}
+          </button>
+          <button
+            onClick={() => setView("cards")}
+            className={`px-3 h-8 inline-flex items-center gap-1.5 text-[12px] border-l border-border ${view === "cards" ? "bg-primary text-primary-foreground" : "bg-background text-foreground hover:bg-muted"}`}
+          >
+            <LayoutGrid className="h-3.5 w-3.5" /> {t("internals.projects.view.cards")}
+          </button>
+        </div>
+      </div>
+
+      {view === "cards" ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {projects.map((p) => (
+            <button
+              key={p.id}
+              onClick={() => setOpenId(p.id)}
+              className="text-left"
+            >
+              <Card className="p-5 border-border rounded-xl shadow-[var(--shadow-sm)] hover:shadow-md hover:-translate-y-0.5 transition-all h-full">
+                <div className="flex items-start justify-between mb-3">
+                  <div>
+                    <div className="text-[11px] font-mono text-muted-foreground">{p.code}</div>
+                    <h4 className="text-[15px] font-semibold text-foreground mt-0.5">{p.name}</h4>
+                  </div>
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium ${statusTone[p.status]}`}>
+                    {t(`status.${p.status}` as never)}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-3 text-[12px]">
+                  <div>
+                    <div className="text-muted-foreground">{t("internals.projects.towers")}</div>
+                    <div className="font-mono text-[15px] text-foreground mt-0.5">{p.towersCount}</div>
+                  </div>
+                  <div>
+                    <div className="text-muted-foreground">{t("internals.projects.lead")}</div>
+                    <div className="font-mono text-[15px] text-foreground mt-0.5">{p.leadWeeks}<span className="text-[11px] text-muted-foreground ml-1">{t("common.weeks")}</span></div>
+                  </div>
+                  <div className="col-span-2">
+                    <div className="text-muted-foreground">{t("internals.projects.model")}</div>
+                    <div className="text-foreground mt-0.5 truncate">{p.towerModel}</div>
+                  </div>
+                  <div className="col-span-2 flex items-center gap-1.5 text-muted-foreground">
+                    <MapPin className="h-3.5 w-3.5" />
+                    <span>{p.location} · {p.country}</span>
+                  </div>
+                </div>
+              </Card>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <Card className="p-0 border-border rounded-xl shadow-[var(--shadow-sm)] overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-[13px]">
+              <thead className="bg-muted/40">
+                <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+                  <th className="px-5 py-2.5 font-semibold">Project</th>
+                  <th className="px-3 py-2.5 font-semibold">{t("internals.projects.location")}</th>
+                  <th className="px-3 py-2.5 font-semibold">{t("internals.projects.model")}</th>
+                  <th className="px-3 py-2.5 font-semibold text-right">{t("internals.projects.towers")}</th>
+                  <th className="px-3 py-2.5 font-semibold text-right">{t("internals.projects.lead")}</th>
+                  <th className="px-5 py-2.5 font-semibold">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {projects.map((p) => (
+                  <tr key={p.id} className="border-t border-border hover:bg-muted/30 transition-colors cursor-pointer" onClick={() => setOpenId(p.id)}>
+                    <td className="px-5 py-3">
+                      <div className="font-medium text-foreground">{p.name}</div>
+                      <div className="text-[11px] font-mono text-muted-foreground">{p.code}</div>
+                    </td>
+                    <td className="px-3 py-3 text-muted-foreground">{p.location} · {p.country}</td>
+                    <td className="px-3 py-3 text-foreground">{p.towerModel}</td>
+                    <td className="px-3 py-3 text-right font-mono text-foreground">{p.towersCount}</td>
+                    <td className="px-3 py-3 text-right font-mono text-foreground">{p.leadWeeks} <span className="text-muted-foreground text-[11px]">{t("common.weeks")}</span></td>
+                    <td className="px-5 py-3">
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium ${statusTone[p.status]}`}>
+                        {t(`status.${p.status}` as never)}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function ProjectDetail({ project, onBack }: { project: Project; onBack: () => void }) {
+  const { t } = useI18n();
+  return (
+    <div>
+      <button onClick={onBack} className="text-[12.5px] text-primary hover:underline mb-4">
+        {t("internals.projects.back")}
+      </button>
+      <Card className="p-6 border-border rounded-xl shadow-[var(--shadow-sm)]">
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-6">
+          <div>
+            <div className="text-[11px] font-mono text-muted-foreground">{project.code}</div>
+            <h2 className="text-[22px] font-semibold text-foreground mt-1">{project.name}</h2>
+            <div className="text-[13px] text-muted-foreground mt-1 flex items-center gap-1.5">
+              <MapPin className="h-3.5 w-3.5" /> {project.location} · {project.country} · {project.region}
+            </div>
+          </div>
+          <span className={`inline-flex items-center px-2.5 py-1 rounded text-[12px] font-medium ${statusTone[project.status]}`}>
+            {t(`status.${project.status}` as never)}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <DetailMetric icon={Building2} label={t("internals.projects.towers")} value={String(project.towersCount)} />
+          <DetailMetric icon={Layers3} label={t("internals.projects.model")} value={project.towerModel} />
+          <DetailMetric icon={Globe2} label={t("internals.projects.location")} value={`${project.location}`} />
+          <DetailMetric icon={Calendar} label={t("internals.projects.lead")} value={`${project.leadWeeks} ${t("common.weeks")}`} />
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+function DetailMetric({ icon: Icon, label, value }: { icon: typeof Boxes; label: string; value: string }) {
+  return (
+    <div className="rounded-lg border border-border p-4 bg-muted/20">
+      <div className="flex items-center gap-2 text-[11px] text-muted-foreground uppercase tracking-wider">
+        <Icon className="h-3.5 w-3.5" /> {label}
+      </div>
+      <div className="mt-2 text-[15px] font-medium text-foreground">{value}</div>
+    </div>
+  );
+}
+
+// ============================================================
+// Regions panel
+// ============================================================
+function RegionsPanel() {
+  const { t } = useI18n();
+  const groups = useMemo(() => {
+    const map = new Map<string, Project[]>();
+    for (const p of projects) {
+      const arr = map.get(p.region) ?? [];
+      arr.push(p);
+      map.set(p.region, arr);
+    }
+    return Array.from(map.entries()).sort((a, b) => b[1].length - a[1].length);
+  }, []);
+
+  const chartData = groups.map(([region, items]) => ({
+    region,
+    projects: items.length,
+    towers: items.reduce((a, p) => a + p.towersCount, 0),
+  }));
+
+  return (
+    <div className="space-y-4">
+      <Card className="p-5 border-border rounded-xl shadow-[var(--shadow-sm)]">
+        <div className="mb-3">
+          <h3 className="text-[15px] font-medium text-foreground flex items-center gap-2">
+            <Globe2 className="h-4 w-4 text-muted-foreground" strokeWidth={1.75} />
+            {t("internals.regions.title")}
+          </h3>
+          <p className="text-[12px] text-muted-foreground mt-0.5">{t("internals.regions.sub")}</p>
+        </div>
+        <div className="h-[260px]">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={chartData} margin={{ top: 5, right: 8, left: -10, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
+              <XAxis dataKey="region" stroke="var(--color-muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
+              <YAxis stroke="var(--color-muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
+              <Tooltip cursor={{ fill: "var(--color-muted)" }} contentStyle={{ background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: 8, fontSize: 12 }} />
+              <Legend wrapperStyle={{ fontSize: 11 }} iconSize={8} />
+              <Bar dataKey="projects" name={t("internals.regions.projects")} fill="var(--color-primary)" radius={[6, 6, 0, 0]} />
+              <Bar dataKey="towers" name={t("internals.regions.totalTowers")} fill="var(--color-info)" radius={[6, 6, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </Card>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        {groups.map(([region, items]) => {
+          const totalTowers = items.reduce((a, p) => a + p.towersCount, 0);
+          const countries = Array.from(new Set(items.map((p) => p.country)));
+          return (
+            <Card key={region} className="p-5 border-border rounded-xl shadow-[var(--shadow-sm)]">
+              <div className="flex items-start justify-between mb-3">
+                <div>
+                  <h4 className="text-[15px] font-semibold text-foreground">{region}</h4>
+                  <p className="text-[11.5px] text-muted-foreground mt-0.5">
+                    {items.length} {t("internals.regions.projects")} · {totalTowers} {t("internals.projects.towers").toLowerCase()}
+                  </p>
+                </div>
+                <div className="text-[18px]">{countries.join(" ")}</div>
+              </div>
+              <ul className="space-y-2">
+                {items.map((p) => (
+                  <li key={p.id} className="flex items-center justify-between text-[12.5px] py-1.5 border-t border-border first:border-0 first:pt-0">
+                    <div className="min-w-0 pr-2">
+                      <div className="font-medium text-foreground truncate">{p.name}</div>
+                      <div className="text-[11px] text-muted-foreground truncate">{p.location} · {p.country}</div>
+                    </div>
+                    <div className="text-right font-mono whitespace-nowrap">
+                      <span className="text-foreground">{p.towersCount}</span>
+                      <span className="text-muted-foreground text-[10.5px] ml-1">torres</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          );
+        })}
+      </div>
+    </div>
   );
 }
