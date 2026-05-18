@@ -12,10 +12,13 @@ import {
   List,
   MapPin,
   PackageCheck,
+  Plus,
+  Trash2,
   Search,
   Ship,
   Tag,
   Truck,
+  Warehouse,
   Wrench,
 } from "lucide-react";
 import {
@@ -38,6 +41,17 @@ import { Progress } from "@/components/ui/progress";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { PageShell } from "@/components/page-shell";
 import { useI18n } from "@/lib/i18n";
 
