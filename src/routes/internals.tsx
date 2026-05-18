@@ -12,10 +12,13 @@ import {
   List,
   MapPin,
   PackageCheck,
+  Plus,
+  Trash2,
   Search,
   Ship,
   Tag,
   Truck,
+  Warehouse,
   Wrench,
 } from "lucide-react";
 import {
@@ -38,6 +41,17 @@ import { Progress } from "@/components/ui/progress";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { PageShell } from "@/components/page-shell";
 import { useI18n } from "@/lib/i18n";
 
@@ -782,13 +796,83 @@ function ProjectsPanel() {
 }
 
 function ProjectDetail({ project, onBack }: { project: Project; onBack: () => void }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const fmtCur = (v: number) =>
+    new Intl.NumberFormat(lang === "es" ? "es-ES" : "en-US", {
+      style: "currency",
+      currency: "EUR",
+      maximumFractionDigits: 0,
+    }).format(v);
+
+  // Derive initial price-list items from the project's tower BOM.
+  const towerCode = project.towerModel.match(/T\d{3}/)?.[0] ?? "T001";
+  const tower = towers.find((tw) => tw.id === towerCode) ?? towers[0];
+
+  // Deterministic mock unit prices per category — for presentation purposes.
+  const priceByCategory: Record<string, number> = {
+    Lifting: 28400,
+    "Access & Safety": 4800,
+    Electrical: 6200,
+    Lighting: 1450,
+    Bolting: 38,
+    HVAC: 3200,
+  };
+  const supplierForCategory: Record<string, string> = {
+    Lifting: "Avanti Wind Systems",
+    "Access & Safety": "Hailo Wind Systems",
+    Electrical: "Schneider Electric",
+    Lighting: "R. Stahl",
+    Bolting: "Nord-Lock Group",
+    HVAC: "Niedax Group",
+  };
+
+  type PriceItem = {
+    id: string;
+    name: string;
+    category: string;
+    supplier: string;
+    qty: number;
+    unitPrice: number;
+    directToPark: boolean;
+    extra: boolean;
+  };
+
+  const initialItems: PriceItem[] = tower.components.map((c, i) => ({
+    id: `BOM-${i + 1}`,
+    name: c.name,
+    category: c.category,
+    supplier: supplierForCategory[c.category] ?? "—",
+    qty: c.qty * project.towersCount,
+    unitPrice: priceByCategory[c.category] ?? 1000,
+    // First mock decision: lifts & electrical big units go direct to park.
+    directToPark: c.category === "Lifting" || c.name.includes("transformer"),
+    extra: false,
+  }));
+
+  const [items, setItems] = useState<PriceItem[]>(initialItems);
+  const [open, setOpen] = useState(false);
+
+  const toggleDirect = (id: string) =>
+    setItems((prev) => prev.map((it) => (it.id === id ? { ...it, directToPark: !it.directToPark } : it)));
+
+  const removeItem = (id: string) => setItems((prev) => prev.filter((it) => it.id !== id));
+
+  const addExtra = (extra: Omit<PriceItem, "id" | "extra">) => {
+    const id = `EXT-${Date.now().toString(36).slice(-5).toUpperCase()}`;
+    setItems((prev) => [...prev, { ...extra, id, extra: true }]);
+    setOpen(false);
+  };
+
+  const grandTotal = items.reduce((a, it) => a + it.qty * it.unitPrice, 0);
+  const parkCount = items.filter((it) => it.directToPark).length;
+
   return (
     <div>
       <button onClick={onBack} className="text-[12.5px] text-primary hover:underline mb-4">
         {t("internals.projects.back")}
       </button>
-      <Card className="p-6 border-border rounded-xl shadow-[var(--shadow-sm)]">
+
+      <Card className="p-6 border-border rounded-xl shadow-[var(--shadow-sm)] mb-4">
         <div className="flex flex-wrap items-start justify-between gap-3 mb-6">
           <div>
             <div className="text-[11px] font-mono text-muted-foreground">{project.code}</div>
@@ -809,7 +893,192 @@ function ProjectDetail({ project, onBack }: { project: Project; onBack: () => vo
           <DetailMetric icon={Calendar} label={t("internals.projects.lead")} value={`${project.leadWeeks} ${t("common.weeks")}`} />
         </div>
       </Card>
+
+      <Card className="p-0 border-border rounded-xl shadow-[var(--shadow-sm)] overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-border">
+          <div>
+            <h3 className="text-[15px] font-medium text-foreground flex items-center gap-2">
+              <Tag className="h-4 w-4 text-muted-foreground" strokeWidth={1.75} />
+              {t("internals.price.title")}
+            </h3>
+            <p className="text-[12px] text-muted-foreground mt-0.5">{t("internals.price.sub")}</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="hidden md:flex items-center gap-3 text-[11.5px] text-muted-foreground mr-2">
+              <span><span className="font-mono text-foreground">{items.length}</span> {t("internals.price.itemsCount")}</span>
+              <span className="inline-flex items-center gap-1"><Warehouse className="h-3 w-3" /> <span className="font-mono text-foreground">{parkCount}</span> {t("internals.price.parkCount")}</span>
+            </div>
+            <Dialog open={open} onOpenChange={setOpen}>
+              <DialogTrigger asChild>
+                <Button className="h-9 gap-1.5 bg-primary hover:bg-primary-dark text-[13px]">
+                  <Plus className="h-4 w-4" strokeWidth={1.75} /> {t("internals.price.addExtra")}
+                </Button>
+              </DialogTrigger>
+              <ExtraDialogContent onAdd={addExtra} />
+            </Dialog>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-[13px]">
+            <thead className="bg-muted/40">
+              <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+                <th className="px-5 py-2.5 font-semibold">{t("internals.price.item")}</th>
+                <th className="px-3 py-2.5 font-semibold">{t("internals.price.category")}</th>
+                <th className="px-3 py-2.5 font-semibold">{t("internals.price.supplier")}</th>
+                <th className="px-3 py-2.5 font-semibold text-right">{t("internals.price.qty")}</th>
+                <th className="px-3 py-2.5 font-semibold text-right">{t("internals.price.unitPrice")}</th>
+                <th className="px-3 py-2.5 font-semibold text-right">{t("internals.price.total")}</th>
+                <th className="px-3 py-2.5 font-semibold text-center whitespace-nowrap">{t("internals.price.toPark")}</th>
+                <th className="px-5 py-2.5 font-semibold"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((it) => (
+                <tr key={it.id} className="border-t border-border hover:bg-muted/30 transition-colors">
+                  <td className="px-5 py-3">
+                    <div className="flex items-center gap-2">
+                      <span className="text-foreground">{it.name}</span>
+                      {it.extra ? (
+                        <Badge className="bg-warning-bg text-warning font-normal text-[10px] px-1.5 py-0">{t("internals.price.extra")}</Badge>
+                      ) : (
+                        <Badge variant="secondary" className="bg-muted text-muted-foreground font-normal text-[10px] px-1.5 py-0">{t("internals.price.bom")}</Badge>
+                      )}
+                    </div>
+                    <div className="text-[10.5px] font-mono text-muted-foreground mt-0.5">{it.id}</div>
+                  </td>
+                  <td className="px-3 py-3 text-muted-foreground">{it.category}</td>
+                  <td className="px-3 py-3 text-muted-foreground">{it.supplier}</td>
+                  <td className="px-3 py-3 text-right font-mono text-foreground">{it.qty}</td>
+                  <td className="px-3 py-3 text-right font-mono text-foreground">{fmtCur(it.unitPrice)}</td>
+                  <td className="px-3 py-3 text-right font-mono text-foreground">{fmtCur(it.qty * it.unitPrice)}</td>
+                  <td className="px-3 py-3">
+                    <div className="flex items-center justify-center gap-2">
+                      <Switch checked={it.directToPark} onCheckedChange={() => toggleDirect(it.id)} />
+                      <span className={`text-[10.5px] font-medium ${it.directToPark ? "text-success" : "text-muted-foreground"}`}>
+                        {it.directToPark ? t("common.yes") : t("common.no")}
+                      </span>
+                    </div>
+                  </td>
+                  <td className="px-5 py-3 text-right">
+                    {it.extra && (
+                      <button
+                        onClick={() => removeItem(it.id)}
+                        className="inline-flex items-center justify-center h-7 w-7 rounded text-muted-foreground hover:text-danger hover:bg-danger-bg transition-colors"
+                        aria-label={t("internals.price.remove")}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="border-t-2 border-border bg-muted/30">
+                <td colSpan={5} className="px-5 py-3 text-right text-[12px] uppercase tracking-wider text-muted-foreground font-semibold">
+                  {t("internals.price.grandTotal")}
+                </td>
+                <td className="px-3 py-3 text-right font-mono text-[14px] font-semibold text-foreground">{fmtCur(grandTotal)}</td>
+                <td colSpan={2}></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </Card>
     </div>
+  );
+}
+
+// ============================================================
+// Add-extra dialog
+// ============================================================
+function ExtraDialogContent({
+  onAdd,
+}: {
+  onAdd: (extra: { name: string; category: string; supplier: string; qty: number; unitPrice: number; directToPark: boolean }) => void;
+}) {
+  const { t } = useI18n();
+  const [name, setName] = useState("");
+  const [category, setCategory] = useState("Electrical");
+  const [supplier, setSupplier] = useState(suppliers[0].name);
+  const [qty, setQty] = useState<number>(1);
+  const [unitPrice, setUnitPrice] = useState<number>(0);
+  const [directToPark, setDirectToPark] = useState(false);
+
+  const canSave = name.trim().length > 0 && qty > 0 && unitPrice >= 0;
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canSave) return;
+    onAdd({ name: name.trim(), category, supplier, qty, unitPrice, directToPark });
+    setName("");
+    setQty(1);
+    setUnitPrice(0);
+    setDirectToPark(false);
+  };
+
+  const categories = ["Access & Safety", "Electrical", "Lighting", "Lifting", "HVAC", "Bolting"];
+
+  return (
+    <DialogContent className="sm:max-w-[520px]">
+      <DialogHeader>
+        <DialogTitle>{t("internals.price.addExtra.title")}</DialogTitle>
+        <DialogDescription>{t("internals.price.addExtra.sub")}</DialogDescription>
+      </DialogHeader>
+      <form onSubmit={handleSubmit} className="grid gap-4 py-2">
+        <div className="grid gap-1.5">
+          <Label htmlFor="x-name" className="text-[12px]">{t("internals.price.item")}</Label>
+          <Input id="x-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Custom HVAC kit, signage, ..." />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-1.5">
+            <Label htmlFor="x-cat" className="text-[12px]">{t("internals.price.category")}</Label>
+            <select
+              id="x-cat"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="h-9 rounded-md border border-input bg-transparent px-3 text-[13px]"
+            >
+              {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="x-sup" className="text-[12px]">{t("internals.price.supplier")}</Label>
+            <select
+              id="x-sup"
+              value={supplier}
+              onChange={(e) => setSupplier(e.target.value)}
+              className="h-9 rounded-md border border-input bg-transparent px-3 text-[13px]"
+            >
+              {suppliers.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
+            </select>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-1.5">
+            <Label htmlFor="x-qty" className="text-[12px]">{t("internals.price.qty")}</Label>
+            <Input id="x-qty" type="number" min={1} value={qty} onChange={(e) => setQty(Number(e.target.value))} />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="x-price" className="text-[12px]">{t("internals.price.unitPrice")} (EUR)</Label>
+            <Input id="x-price" type="number" min={0} value={unitPrice} onChange={(e) => setUnitPrice(Number(e.target.value))} />
+          </div>
+        </div>
+        <div className="flex items-center justify-between rounded-md border border-border px-3 py-2.5">
+          <div className="flex items-center gap-2">
+            <Warehouse className="h-4 w-4 text-muted-foreground" />
+            <span className="text-[13px] text-foreground">{t("internals.price.toPark")}</span>
+          </div>
+          <Switch checked={directToPark} onCheckedChange={setDirectToPark} />
+        </div>
+        <DialogFooter>
+          <Button type="submit" disabled={!canSave} className="bg-primary hover:bg-primary-dark">
+            <Plus className="h-4 w-4" /> {t("common.add")}
+          </Button>
+        </DialogFooter>
+      </form>
+    </DialogContent>
   );
 }
 
