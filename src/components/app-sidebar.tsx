@@ -27,11 +27,13 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { useI18n } from "@/lib/i18n";
+import { useRole } from "@/lib/role";
 
 export function AppSidebar() {
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
   const { t } = useI18n();
+  const { def } = useRole();
   const path = useRouterState({ select: (r) => r.location.pathname });
   const isActive = (p: string) => (p === "/" ? path === "/" : path.startsWith(p));
 
@@ -39,7 +41,7 @@ export function AppSidebar() {
     {
       label: t("nav.main"),
       items: [
-        { url: "/", icon: LayoutDashboard, label: t("nav.dashboard") },
+        { url: "/dashboard", icon: LayoutDashboard, label: t("nav.dashboard") },
         { url: "/projects", icon: FolderKanban, label: t("nav.projects") },
       ],
     },
@@ -62,6 +64,12 @@ export function AppSidebar() {
       ],
     },
   ];
+
+  const allowed = new Set(def?.routes ?? []);
+  // Always allow admin items for admin role; settings is implicitly in admin role routes
+  const filteredGroups = groups
+    .map((g) => ({ ...g, items: g.items.filter((i) => allowed.has(i.url)) }))
+    .filter((g) => g.items.length > 0);
 
   return (
     <Sidebar collapsible="icon" className="border-r-0">
