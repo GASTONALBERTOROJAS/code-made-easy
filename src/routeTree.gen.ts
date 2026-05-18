@@ -19,6 +19,7 @@ import { Route as InternalsRouteImport } from './routes/internals'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as ConversionRouteImport } from './routes/conversion'
 import { Route as AwardingRouteImport } from './routes/awarding'
+import { Route as IndexRouteImport } from './routes/index'
 
 const UsersRoute = UsersRouteImport.update({
   id: '/users',
@@ -70,8 +71,14 @@ const AwardingRoute = AwardingRouteImport.update({
   path: '/awarding',
   getParentRoute: () => rootRouteImport,
 } as any)
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
+  '/': typeof IndexRoute
   '/awarding': typeof AwardingRoute
   '/conversion': typeof ConversionRoute
   '/dashboard': typeof DashboardRoute
@@ -84,6 +91,7 @@ export interface FileRoutesByFullPath {
   '/users': typeof UsersRoute
 }
 export interface FileRoutesByTo {
+  '/': typeof IndexRoute
   '/awarding': typeof AwardingRoute
   '/conversion': typeof ConversionRoute
   '/dashboard': typeof DashboardRoute
@@ -97,6 +105,7 @@ export interface FileRoutesByTo {
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
+  '/': typeof IndexRoute
   '/awarding': typeof AwardingRoute
   '/conversion': typeof ConversionRoute
   '/dashboard': typeof DashboardRoute
@@ -111,6 +120,7 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
+    | '/'
     | '/awarding'
     | '/conversion'
     | '/dashboard'
@@ -123,6 +133,7 @@ export interface FileRouteTypes {
     | '/users'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/'
     | '/awarding'
     | '/conversion'
     | '/dashboard'
@@ -135,6 +146,7 @@ export interface FileRouteTypes {
     | '/users'
   id:
     | '__root__'
+    | '/'
     | '/awarding'
     | '/conversion'
     | '/dashboard'
@@ -148,6 +160,7 @@ export interface FileRouteTypes {
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
+  IndexRoute: typeof IndexRoute
   AwardingRoute: typeof AwardingRoute
   ConversionRoute: typeof ConversionRoute
   DashboardRoute: typeof DashboardRoute
@@ -232,10 +245,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AwardingRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
+  IndexRoute: IndexRoute,
   AwardingRoute: AwardingRoute,
   ConversionRoute: ConversionRoute,
   DashboardRoute: DashboardRoute,
