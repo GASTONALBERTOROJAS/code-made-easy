@@ -13,7 +13,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { Topbar } from "@/components/topbar";
 import { I18nProvider } from "@/lib/i18n";
 import { RoleProvider, useRole } from "@/lib/role";
-import { useRouterState } from "@tanstack/react-router";
+import { useRouterState, Navigate } from "@tanstack/react-router";
 
 function NotFoundComponent() {
   return (
@@ -87,12 +87,15 @@ function AppChrome() {
   const path = useRouterState({ select: (r) => r.location.pathname });
   const { role } = useRole();
   // Landing (role picker): no sidebar/topbar
-  if (path === "/" || !role) {
+  if (path === "/") {
     return (
       <main className="min-h-screen w-full bg-background">
         <Outlet />
       </main>
     );
+  }
+  if (!role) {
+    return <Navigate to="/" />;
   }
   return (
     <SidebarProvider>
