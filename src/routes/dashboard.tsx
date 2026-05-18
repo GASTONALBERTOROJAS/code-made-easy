@@ -30,7 +30,7 @@ import { Progress } from "@/components/ui/progress";
 import { PageShell } from "@/components/page-shell";
 import { useI18n } from "@/lib/i18n";
 
-export const Route = createFileRoute("/")({
+export const Route = createFileRoute("/dashboard")({
   component: Dashboard,
   head: () => ({
     meta: [
