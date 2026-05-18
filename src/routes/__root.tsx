@@ -12,6 +12,8 @@ import { SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { Topbar } from "@/components/topbar";
 import { I18nProvider } from "@/lib/i18n";
+import { RoleProvider, useRole } from "@/lib/role";
+import { useRouterState, Navigate } from "@tanstack/react-router";
 
 function NotFoundComponent() {
   return (
@@ -73,18 +75,39 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
-        <SidebarProvider>
-          <div className="flex min-h-screen w-full bg-background">
-            <AppSidebar />
-            <div className="flex flex-1 flex-col min-w-0">
-              <Topbar />
-              <main className="flex-1 overflow-x-hidden">
-                <Outlet />
-              </main>
-            </div>
-          </div>
-        </SidebarProvider>
+        <RoleProvider>
+          <AppChrome />
+        </RoleProvider>
       </I18nProvider>
     </QueryClientProvider>
+  );
+}
+
+function AppChrome() {
+  const path = useRouterState({ select: (r) => r.location.pathname });
+  const { role } = useRole();
+  // Landing (role picker): no sidebar/topbar
+  if (path === "/") {
+    return (
+      <main className="min-h-screen w-full bg-background">
+        <Outlet />
+      </main>
+    );
+  }
+  if (!role) {
+    return <Navigate to="/" />;
+  }
+  return (
+    <SidebarProvider>
+      <div className="flex min-h-screen w-full bg-background">
+        <AppSidebar />
+        <div className="flex flex-1 flex-col min-w-0">
+          <Topbar />
+          <main className="flex-1 overflow-x-hidden">
+            <Outlet />
+          </main>
+        </div>
+      </div>
+    </SidebarProvider>
   );
 }

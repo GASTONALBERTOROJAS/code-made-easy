@@ -16,6 +16,7 @@ import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as ProjectsRouteImport } from './routes/projects'
 import { Route as LogisticsRouteImport } from './routes/logistics'
 import { Route as InternalsRouteImport } from './routes/internals'
+import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as ConversionRouteImport } from './routes/conversion'
 import { Route as AwardingRouteImport } from './routes/awarding'
 import { Route as IndexRouteImport } from './routes/index'
@@ -55,6 +56,11 @@ const InternalsRoute = InternalsRouteImport.update({
   path: '/internals',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DashboardRoute = DashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ConversionRoute = ConversionRouteImport.update({
   id: '/conversion',
   path: '/conversion',
@@ -75,6 +81,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/awarding': typeof AwardingRoute
   '/conversion': typeof ConversionRoute
+  '/dashboard': typeof DashboardRoute
   '/internals': typeof InternalsRoute
   '/logistics': typeof LogisticsRoute
   '/projects': typeof ProjectsRoute
@@ -87,6 +94,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/awarding': typeof AwardingRoute
   '/conversion': typeof ConversionRoute
+  '/dashboard': typeof DashboardRoute
   '/internals': typeof InternalsRoute
   '/logistics': typeof LogisticsRoute
   '/projects': typeof ProjectsRoute
@@ -100,6 +108,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/awarding': typeof AwardingRoute
   '/conversion': typeof ConversionRoute
+  '/dashboard': typeof DashboardRoute
   '/internals': typeof InternalsRoute
   '/logistics': typeof LogisticsRoute
   '/projects': typeof ProjectsRoute
@@ -114,6 +123,7 @@ export interface FileRouteTypes {
     | '/'
     | '/awarding'
     | '/conversion'
+    | '/dashboard'
     | '/internals'
     | '/logistics'
     | '/projects'
@@ -126,6 +136,7 @@ export interface FileRouteTypes {
     | '/'
     | '/awarding'
     | '/conversion'
+    | '/dashboard'
     | '/internals'
     | '/logistics'
     | '/projects'
@@ -138,6 +149,7 @@ export interface FileRouteTypes {
     | '/'
     | '/awarding'
     | '/conversion'
+    | '/dashboard'
     | '/internals'
     | '/logistics'
     | '/projects'
@@ -151,6 +163,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AwardingRoute: typeof AwardingRoute
   ConversionRoute: typeof ConversionRoute
+  DashboardRoute: typeof DashboardRoute
   InternalsRoute: typeof InternalsRoute
   LogisticsRoute: typeof LogisticsRoute
   ProjectsRoute: typeof ProjectsRoute
@@ -211,6 +224,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InternalsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/dashboard': {
+      id: '/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof DashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/conversion': {
       id: '/conversion'
       path: '/conversion'
@@ -239,6 +259,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AwardingRoute: AwardingRoute,
   ConversionRoute: ConversionRoute,
+  DashboardRoute: DashboardRoute,
   InternalsRoute: InternalsRoute,
   LogisticsRoute: LogisticsRoute,
   ProjectsRoute: ProjectsRoute,
