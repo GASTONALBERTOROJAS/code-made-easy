@@ -90,7 +90,7 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent className="px-2 py-3">
-        {groups.map((g) => (
+        {filteredGroups.map((g) => (
           <SidebarGroup key={g.label}>
             {!collapsed && (
               <SidebarGroupLabel className="px-2 text-[11px] font-medium uppercase tracking-wider text-sidebar-foreground/60">
