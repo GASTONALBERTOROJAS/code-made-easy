@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, lazy, Suspense } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   Boxes,
@@ -20,6 +20,9 @@ import {
   Truck,
   Warehouse,
   Wrench,
+  AlertTriangle,
+  Clock,
+  TrendingDown,
 } from "lucide-react";
 import {
   Bar,
@@ -54,8 +57,19 @@ import {
 } from "@/components/ui/dialog";
 import { PageShell } from "@/components/page-shell";
 import { useI18n } from "@/lib/i18n";
+import type { MapProject } from "@/components/project-map";
+
+// Lazy load ProjectMap to avoid SSR Leaflet window errors
+const ProjectMap = lazy(() =>
+  import("@/components/project-map").then((m) => ({ default: m.ProjectMap }))
+);
 
 export const Route = createFileRoute("/internals")({
+  validateSearch: (search: Record<string, unknown>) => {
+    return {
+      tab: (search.tab as string) || "overview",
+    };
+  },
   component: InternalsDashboard,
   head: () => ({
     meta: [
@@ -124,23 +138,26 @@ const recentPrices = [
 type Supplier = {
   id: string;
   name: string;
+  email: string;
   country: string;
   region: string;
+  incoterm: string;
   role: "Manufacturer" | "Distributor" | "Both";
   components: string[];
+  active: boolean;
 };
 
 const suppliers: Supplier[] = [
-  { id: "S-001", name: "Avanti Wind Systems", country: "🇩🇰 DK", region: "Europe North", role: "Manufacturer", components: ["Service lift 1000kg", "Service lift 500kg", "Fall arrest"] },
-  { id: "S-002", name: "Hailo Wind Systems", country: "🇩🇪 DE", region: "Europe North", role: "Manufacturer", components: ["Internal ladder kit", "Platforms", "Fall arrest"] },
-  { id: "S-003", name: "Niedax Group", country: "🇩🇪 DE", region: "Europe North", role: "Both", components: ["Cable tray section", "Cable ladder", "Mounting brackets"] },
-  { id: "S-004", name: "Schneider Electric", country: "🇫🇷 FR", region: "Europe South", role: "Manufacturer", components: ["Switchgear cabinet 36kV", "MV transformer", "Control panel"] },
-  { id: "S-005", name: "R. Stahl", country: "🇩🇪 DE", region: "Europe North", role: "Manufacturer", components: ["LED lighting set", "Ex-proof junction box", "Emergency lighting"] },
-  { id: "S-006", name: "Nord-Lock Group", country: "🇸🇪 SE", region: "Europe North", role: "Manufacturer", components: ["Bolting M48 set", "Bolting M36 set", "Washers"] },
-  { id: "S-007", name: "Power-Tech Electrics", country: "🇮🇳 IN", region: "APAC", role: "Distributor", components: ["Cable tray section", "Switchgear cabinet 36kV", "LV cabinet"] },
-  { id: "S-008", name: "Marmon Towers", country: "🇨🇳 CN", region: "APAC", role: "Manufacturer", components: ["Internal ladder kit", "Platforms", "Service lift 500kg"] },
-  { id: "S-009", name: "Iberica Componentes", country: "🇪🇸 ES", region: "Europe South", role: "Distributor", components: ["LED lighting set", "Cable ladder", "Mounting brackets"] },
-  { id: "S-010", name: "TurkSteel Internals", country: "🇹🇷 TR", region: "MEA", role: "Both", components: ["Platforms", "Internal ladder kit", "Bolting M36 set"] },
+  { id: "S-001", name: "Avanti Wind Systems", email: "sales@avanti-wind.dk", country: "🇩🇰 DK", region: "Europe North", incoterm: "DDP", role: "Manufacturer", components: ["Service lift 1000kg", "Service lift 500kg", "Fall arrest"], active: true },
+  { id: "S-002", name: "Hailo Wind Systems", email: "contact@hailo.de", country: "🇩🇪 DE", region: "Europe North", incoterm: "EXW", role: "Manufacturer", components: ["Internal ladder kit", "Platforms", "Fall arrest"], active: true },
+  { id: "S-003", name: "Niedax Group", email: "sales@niedax.de", country: "🇩🇪 DE", region: "Europe North", incoterm: "DAP", role: "Both", components: ["Cable tray section", "Cable ladder", "Mounting brackets"], active: true },
+  { id: "S-004", name: "Schneider Electric", email: "wind@se.com", country: "🇫🇷 FR", region: "Europe South", incoterm: "DDP", role: "Manufacturer", components: ["Switchgear cabinet 36kV", "MV transformer", "Control panel"], active: true },
+  { id: "S-005", name: "R. Stahl", email: "info@rstahl.com", country: "🇩🇪 DE", region: "Europe North", incoterm: "EXW", role: "Manufacturer", components: ["LED lighting set", "Ex-proof junction box", "Emergency lighting"], active: true },
+  { id: "S-006", name: "Nord-Lock Group", email: "sales@nord-lock.se", country: "🇸🇪 SE", region: "Europe North", incoterm: "DAP", role: "Manufacturer", components: ["Bolting M48 set", "Bolting M36 set", "Washers"], active: true },
+  { id: "S-007", name: "Power-Tech Electrics", email: "export@powertech.in", country: "🇮🇳 IN", region: "APAC", incoterm: "FCA", role: "Distributor", components: ["Cable tray section", "Switchgear cabinet 36kV", "LV cabinet"], active: true },
+  { id: "S-008", name: "Marmon Towers", email: "sales@marmon.cn", country: "🇨🇳 CN", region: "APAC", incoterm: "DDP", role: "Manufacturer", components: ["Internal ladder kit", "Platforms", "Service lift 500kg"], active: false },
+  { id: "S-009", name: "Iberica Componentes", email: "contacto@ibericacomp.es", country: "🇪🇸 ES", region: "Europe South", incoterm: "EXW", role: "Distributor", components: ["LED lighting set", "Cable ladder", "Mounting brackets"], active: true },
+  { id: "S-010", name: "TurkSteel Internals", email: "info@turksteel.tr", country: "🇹🇷 TR", region: "MEA", incoterm: "DAP", role: "Both", components: ["Platforms", "Internal ladder kit", "Bolting M36 set"], active: true },
 ];
 
 // ============ Mock data: Towers (with internals BOM) ============
@@ -229,7 +246,7 @@ const projects: Project[] = [
   { id: "P-2026-021", code: "NDX-021", name: "North Sea Offshore IV", towersCount: 42, towerModel: "Delta5X / T044 · 165m", location: "Esbjerg", country: "🇩🇰 DK", region: "Europe North", leadWeeks: 26, status: "onTrack" },
   { id: "P-2026-024", code: "NDX-024", name: "Patagonia Sur", towersCount: 18, towerModel: "Delta3000 / T014 · 120m", location: "Chubut", country: "🇦🇷 AR", region: "LATAM", leadWeeks: 22, status: "atRisk" },
   { id: "P-2026-027", code: "NDX-027", name: "Maharashtra Hills", towersCount: 30, towerModel: "Delta4000 / T021 · 138m", location: "Pune", country: "🇮🇳 IN", region: "APAC", leadWeeks: 24, status: "onTrack" },
-  { id: "P-2026-029", code: "NDX-029", name: "Texas Plains II", towersCount: 36, towerModel: "Delta4000 / T032 · 145m", location: "Amarillo, TX", country: "🇺🇸 US", region: "North America", leadWeeks: 20, status: "delayed" },
+  { id: "P-2026-029", code: "NDX-029", name: "Texas Plains II", towersCount: 36, towerModel: "Delta4000 / T032 · 145m", location: "Amarillo, TX", country: "🇺🇸 US", region: "North America", leadWeeks: 34, status: "delayed" },
   { id: "P-2026-031", code: "NDX-031", name: "Ouarzazate Desert", towersCount: 22, towerModel: "Delta3000 / T001 · 105m", location: "Ouarzazate", country: "🇲🇦 MA", region: "MEA", leadWeeks: 19, status: "atRisk" },
   { id: "P-2026-033", code: "NDX-033", name: "Galicia Onshore", towersCount: 16, towerModel: "Delta3000 / T014 · 120m", location: "A Coruña", country: "🇪🇸 ES", region: "Europe South", leadWeeks: 16, status: "onTrack" },
   { id: "P-2026-035", code: "NDX-035", name: "Schleswig Wind Park", towersCount: 28, towerModel: "Delta4000 / T032 · 145m", location: "Schleswig-Holstein", country: "🇩🇪 DE", region: "Europe North", leadWeeks: 21, status: "onTrack" },
@@ -249,15 +266,22 @@ function Kpi({
   hint,
   icon: Icon,
   accent,
+  onClick,
 }: {
   label: string;
-  value: string;
+  value: string | number;
   hint?: string;
   icon: typeof Boxes;
   accent: string;
+  onClick?: () => void;
 }) {
   return (
-    <Card className="p-5 border-border rounded-xl shadow-[var(--shadow-sm)]">
+    <Card
+      onClick={onClick}
+      className={`p-5 border-border rounded-xl shadow-[var(--shadow-sm)] ${
+        onClick ? "cursor-pointer hover:border-primary/50 hover:bg-muted/10 active:scale-[0.98] transition-all" : ""
+      }`}
+    >
       <div className="flex items-start justify-between">
         <div>
           <p className="text-[12px] font-medium text-muted-foreground uppercase tracking-wider">{label}</p>
@@ -275,201 +299,139 @@ function Kpi({
   );
 }
 
+const PROJECT_COORDS: Record<string, { lat: number; lng: number; steel: string; sections: number }> = {
+  "P-2026-018": { lat: 41.6488, lng: -0.8891, steel: "TurkSteel Internals", sections: 4 },
+  "P-2026-021": { lat: 55.4765, lng: 8.4516, steel: "Nord-Lock Group", sections: 5 },
+  "P-2026-024": { lat: -43.3002, lng: -65.1023, steel: "TurkSteel Internals", sections: 3 },
+  "P-2026-027": { lat: 18.5204, lng: 73.8567, steel: "Power-Tech Electrics", sections: 4 },
+  "P-2026-029": { lat: 35.2220, lng: -101.8313, steel: "Nord-Lock Group", sections: 4 },
+  "P-2026-031": { lat: 30.9335, lng: -6.9370, steel: "R. Stahl", sections: 3 },
+  "P-2026-033": { lat: 43.3623, lng: -8.4115, steel: "Iberica Componentes", sections: 3 },
+  "P-2026-035": { lat: 54.5226, lng: 9.5638, steel: "Hailo Wind Systems", sections: 4 },
+  "P-2026-038": { lat: -12.9777, lng: -38.5016, steel: "Schneider Electric", sections: 4 },
+  "P-2026-041": { lat: 40.8423, lng: 111.7510, steel: "Marmon Towers", sections: 5 },
+};
+
 function InternalsDashboard() {
+  const { tab } = Route.useSearch();
+  const navigate = Route.useNavigate();
   const { t, lang } = useI18n();
   const fmtCur = (v: number, c = "EUR") =>
     new Intl.NumberFormat(lang === "es" ? "es-ES" : "en-US", { style: "currency", currency: c, maximumFractionDigits: 0 }).format(v);
+
+  const [drilldownType, setDrilldownType] = useState<"total" | "critical" | "assigned" | "pending" | "suppliers" | null>(null);
+
+  const mapProjects: MapProject[] = useMemo(() => {
+    return projects.map((p) => {
+      const coords = PROJECT_COORDS[p.id] || { lat: 0, lng: 0, steel: "Unknown", sections: 3 };
+      return {
+        name: p.name,
+        weeks: p.leadWeeks,
+        location: `${p.location}, ${p.country}`,
+        lat: coords.lat,
+        lng: coords.lng,
+        sections: coords.sections,
+        model: p.towerModel,
+        steelProvider: coords.steel,
+      };
+    });
+  }, []);
 
   return (
     <PageShell
       title={t("internals.title")}
       subtitle={t("internals.subtitle")}
       actions={
-        <>
-          <Button variant="outline" className="h-9 gap-1.5 border-border text-[13px] hover:bg-muted">
-            <Download className="h-4 w-4" strokeWidth={1.75} /> {t("common.export")}
-          </Button>
-          <Button className="h-9 gap-1.5 bg-primary hover:bg-primary-dark text-[13px]">
-            <PackageCheck className="h-4 w-4" strokeWidth={1.75} /> Import BOM
-          </Button>
-        </>
+        tab === "towers" && (
+          <>
+            <Button variant="outline" className="h-9 gap-1.5 border-border text-[13px] hover:bg-muted">
+              <Download className="h-4 w-4" strokeWidth={1.75} /> {t("common.export")}
+            </Button>
+            <Button className="h-9 gap-1.5 bg-primary hover:bg-primary-dark text-[13px]">
+              <PackageCheck className="h-4 w-4" strokeWidth={1.75} /> Import BOM
+            </Button>
+          </>
+        )
       }
     >
-      <Tabs defaultValue="overview" className="w-full">
-        <TabsList className="mb-6 bg-muted/60 p-1 h-auto flex-wrap">
-          <TabsTrigger value="overview" className="text-[12.5px] data-[state=active]:bg-background">{t("internals.tab.overview")}</TabsTrigger>
-          <TabsTrigger value="suppliers" className="text-[12.5px] data-[state=active]:bg-background">{t("internals.tab.suppliers")}</TabsTrigger>
-          <TabsTrigger value="towers" className="text-[12.5px] data-[state=active]:bg-background">{t("internals.tab.towers")}</TabsTrigger>
-          <TabsTrigger value="projects" className="text-[12.5px] data-[state=active]:bg-background">{t("internals.tab.projects")}</TabsTrigger>
-          <TabsTrigger value="regions" className="text-[12.5px] data-[state=active]:bg-background">{t("internals.tab.regions")}</TabsTrigger>
-        </TabsList>
-
+      <Tabs value={tab} className="w-full">
         <TabsContent value="overview" className="mt-0">
           {/* KPIs */}
           <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-6">
-        <Kpi label={t("internals.kpi.platforms")} value="4" hint="Delta3000 · 4000 · 5X · Gamma" icon={Layers3} accent="var(--color-primary)" />
-        <Kpi label={t("internals.kpi.towers")} value="38" hint="50/60Hz · 105–165m" icon={Building2} accent="var(--color-info)" />
-        <Kpi label={t("internals.kpi.commodities")} value="186" hint="12 categorías" icon={Boxes} accent="var(--color-chart-5)" />
-        <Kpi label={t("internals.kpi.suppliers")} value="56" hint="14 países" icon={Factory} accent="var(--color-warning)" />
-        <Kpi label={t("internals.kpi.prices")} value="2,418" hint="Vigentes hoy" icon={Tag} accent="var(--color-success)" />
-        <Kpi label={t("internals.kpi.coverage")} value="91.4%" hint="BOM con precio activo" icon={Wrench} accent="var(--color-danger)" />
-      </div>
-
-      {/* Charts row 1 */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 mb-6">
-        <Card className="p-5 border-border rounded-xl shadow-[var(--shadow-sm)] xl:col-span-2">
-          <div className="flex items-start justify-between mb-3">
-            <div>
-              <h3 className="text-[15px] font-medium text-foreground">{t("internals.spendByCategory")}</h3>
-              <p className="text-[12px] text-muted-foreground mt-0.5">{t("internals.spendByCategory.sub")}</p>
-            </div>
-            <span className="text-[11px] text-muted-foreground">M€</span>
+            <Kpi
+              label="Proyectos Activos"
+              value={projects.length}
+              hint="En proceso de ejecución"
+              icon={Building2}
+              accent="var(--color-primary)"
+              onClick={() => setDrilldownType("total")}
+            />
+            <Kpi
+              label="Plazo Crítico (<32 sem)"
+              value={projects.filter((p) => p.leadWeeks < 32).length}
+              hint="Requieren seguimiento"
+              icon={Calendar}
+              accent="var(--color-danger)"
+              onClick={() => setDrilldownType("critical")}
+            />
+            <Kpi
+              label="Suministro Asignado"
+              value={projects.filter((p) => p.status === "onTrack").length}
+              hint="BOM con precio y proveedor"
+              icon={PackageCheck}
+              accent="var(--color-success)"
+              onClick={() => setDrilldownType("assigned")}
+            />
+            <Kpi
+              label="Suministro Pendiente"
+              value={projects.filter((p) => p.status !== "onTrack").length}
+              hint="En riesgo o demorados"
+              icon={Clock}
+              accent="var(--color-warning)"
+              onClick={() => setDrilldownType("pending")}
+            />
+            <Kpi
+              label="Proveedores Activos"
+              value={suppliers.length}
+              hint="Homologados en sistema"
+              icon={Factory}
+              accent="var(--color-info)"
+              onClick={() => setDrilldownType("suppliers")}
+            />
+            <Kpi
+              label="Variación de Coste"
+              value="-4.2% (-184K €)"
+              hint="Ahorro vs baseline"
+              icon={TrendingDown}
+              accent="var(--color-success)"
+            />
           </div>
-          <div className="h-[280px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={categorySpend} margin={{ top: 5, right: 8, left: -12, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
-                <XAxis dataKey="category" stroke="var(--color-muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
-                <YAxis stroke="var(--color-muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
-                <Tooltip
-                  cursor={{ fill: "var(--color-muted)" }}
-                  contentStyle={{ background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: 8, fontSize: 12 }}
-                />
-                <Bar dataKey="value" radius={[6, 6, 0, 0]}>
-                  {categorySpend.map((_, i) => (
-                    <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
-
-        <Card className="p-5 border-border rounded-xl shadow-[var(--shadow-sm)]">
-          <h3 className="text-[15px] font-medium text-foreground">{t("internals.suppliersByCountry")}</h3>
-          <p className="text-[12px] text-muted-foreground mt-0.5">56 proveedores activos</p>
-          <div className="h-[280px] mt-2">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={suppliersByCountry}
-                  dataKey="count"
-                  nameKey="country"
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={50}
-                  outerRadius={90}
-                  paddingAngle={2}
-                >
-                  {suppliersByCountry.map((_, i) => (
-                    <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip contentStyle={{ background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: 8, fontSize: 12 }} />
-                <Legend wrapperStyle={{ fontSize: 11 }} iconSize={8} />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
-      </div>
-
-      {/* Logistics + BOM coverage */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 mb-6">
-        <Card className="p-5 border-border rounded-xl shadow-[var(--shadow-sm)] xl:col-span-2">
-          <div className="flex items-start justify-between mb-3">
-            <div>
-              <h3 className="text-[15px] font-medium text-foreground flex items-center gap-2">
-                <Truck className="h-4 w-4 text-muted-foreground" strokeWidth={1.75} />
-                {t("internals.logistics")}
-              </h3>
-              <p className="text-[12px] text-muted-foreground mt-0.5">{t("internals.logistics.sub")}</p>
-            </div>
-            <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
-              <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: "var(--color-primary)" }} /><Ship className="h-3 w-3" /> Sea</span>
-              <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: "var(--color-warning)" }} /><Truck className="h-3 w-3" /> Road</span>
-            </div>
-          </div>
-          <div className="h-[260px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={logisticsByRegion} margin={{ top: 5, right: 8, left: -10, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
-                <XAxis dataKey="region" stroke="var(--color-muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
-                <YAxis stroke="var(--color-muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
-                <Tooltip
-                  cursor={{ fill: "var(--color-muted)" }}
-                  contentStyle={{ background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: 8, fontSize: 12 }}
-                />
-                <Bar dataKey="sea" stackId="a" fill="var(--color-primary)" radius={[0, 0, 0, 0]} />
-                <Bar dataKey="road" stackId="a" fill="var(--color-warning)" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
-
-        <Card className="p-5 border-border rounded-xl shadow-[var(--shadow-sm)]">
-          <h3 className="text-[15px] font-medium text-foreground">{t("internals.bomCoverage")}</h3>
-          <p className="text-[12px] text-muted-foreground mt-0.5 mb-4">{t("internals.bomCoverage.sub")}</p>
-          <ul className="space-y-3.5">
-            {bomCoverage.map((b) => {
-              const pct = Math.round((b.priced / b.required) * 100);
-              const tone = pct >= 95 ? "text-success" : pct >= 85 ? "text-warning" : "text-danger";
-              return (
-                <li key={b.tower}>
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-[12.5px] font-medium text-foreground truncate pr-2">{b.tower}</span>
-                    <span className={`text-[11.5px] font-mono ${tone}`}>{pct}%</span>
-                  </div>
-                  <Progress value={pct} className="h-1.5" />
-                  <p className="text-[10.5px] text-muted-foreground mt-1 font-mono">{b.priced} / {b.required} componentes</p>
-                </li>
-              );
-            })}
-          </ul>
-        </Card>
-      </div>
-
-      {/* Recent prices */}
-      <Card className="p-0 border-border rounded-xl shadow-[var(--shadow-sm)] overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+      
+      {/* Map visualization */}
+      <Card className="p-0 border-border rounded-xl shadow-[var(--shadow-sm)] overflow-hidden mb-6">
+        <div className="px-5 py-4 border-b border-border flex items-center justify-between">
           <div>
-            <h3 className="text-[15px] font-medium text-foreground">{t("internals.recentPrices")}</h3>
-            <p className="text-[12px] text-muted-foreground mt-0.5">Tower × Commodity × Supplier × Region · incoterm</p>
+            <h3 className="text-[15px] font-medium text-foreground flex items-center gap-2">
+              <Globe2 className="h-4 w-4 text-muted-foreground" strokeWidth={1.75} />
+              Geolocalización de Proyectos
+            </h3>
+            <p className="text-[12px] text-muted-foreground mt-0.5">Ubicación y estado de suministro de internos en los parques eólicos activos</p>
           </div>
-          <Button variant="ghost" className="h-8 text-[12px] text-primary hover:bg-primary-tint">
-            {t("common.viewAll")} →
-          </Button>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-[13px]">
-            <thead className="bg-muted/40">
-              <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
-                <th className="px-5 py-2.5 font-semibold">Tower</th>
-                <th className="px-3 py-2.5 font-semibold">Commodity</th>
-                <th className="px-3 py-2.5 font-semibold">Supplier</th>
-                <th className="px-3 py-2.5 font-semibold">Region</th>
-                <th className="px-3 py-2.5 font-semibold">Incoterm</th>
-                <th className="px-3 py-2.5 font-semibold text-right">Price</th>
-                <th className="px-5 py-2.5 font-semibold">Date</th>
-              </tr>
-            </thead>
-            <tbody>
-              {recentPrices.map((r, i) => (
-                <tr key={i} className="border-t border-border hover:bg-muted/30 transition-colors">
-                  <td className="px-5 py-3 font-mono text-[12px] text-foreground">{r.tower}</td>
-                  <td className="px-3 py-3 text-foreground">{r.commodity}</td>
-                  <td className="px-3 py-3 text-muted-foreground">{r.supplier}</td>
-                  <td className="px-3 py-3 text-muted-foreground">{r.region}</td>
-                  <td className="px-3 py-3">
-                    <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-info-bg text-info">{r.incoterm}</span>
-                  </td>
-                  <td className="px-3 py-3 text-right font-mono text-[12.5px] text-foreground">{fmtCur(r.price, r.currency)}</td>
-                  <td className="px-5 py-3 font-mono text-[11.5px] text-muted-foreground">{r.date}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="h-[400px] w-full bg-muted/20 relative">
+          <Suspense fallback={<div className="h-full w-full flex items-center justify-center text-muted-foreground">Cargando mapa interactivo...</div>}>
+            <ProjectMap projects={mapProjects} height="400px" />
+          </Suspense>
         </div>
       </Card>
+
+
+
+
+      {/* Regional breakdown panel included directly in Dashboard */}
+      <div className="mt-8 pt-8 border-t border-border">
+        <RegionsPanel />
+      </div>
         </TabsContent>
 
         <TabsContent value="suppliers" className="mt-0">
@@ -483,11 +445,121 @@ function InternalsDashboard() {
         <TabsContent value="projects" className="mt-0">
           <ProjectsPanel />
         </TabsContent>
-
-        <TabsContent value="regions" className="mt-0">
-          <RegionsPanel />
-        </TabsContent>
       </Tabs>
+
+      {/* KPI Drilldown Dialog */}
+      <Dialog open={drilldownType !== null} onOpenChange={(open) => !open && setDrilldownType(null)}>
+        <DialogContent className="sm:max-w-[700px] max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Building2 className="h-5 w-5 text-primary" />
+              {drilldownType === "total" && "Todos los Proyectos Activos"}
+              {drilldownType === "critical" && "Proyectos con Plazo Crítico (< 32 semanas)"}
+              {drilldownType === "assigned" && "Proyectos con Suministro Asignado (En Curso)"}
+              {drilldownType === "pending" && "Proyectos con Suministro Pendiente (En Riesgo / Retrasados)"}
+              {drilldownType === "suppliers" && "Proveedores de Internos Homologados"}
+            </DialogTitle>
+            <DialogDescription>
+              {drilldownType === "total" && "Listado completo de proyectos de internos actualmente en ejecución."}
+              {drilldownType === "critical" && "Proyectos con plazos de entrega cortos (menos de 32 semanas) que requieren seguimiento urgente."}
+              {drilldownType === "assigned" && "Proyectos que ya cuentan con todos los proveedores asignados y cotizaciones vigentes."}
+              {drilldownType === "pending" && "Proyectos con componentes pendientes de asignación o que presentan desviaciones."}
+              {drilldownType === "suppliers" && "Proveedores de internos homologados en el sistema con sus datos de contacto."}
+            </DialogDescription>
+          </DialogHeader>
+
+          {drilldownType !== "suppliers" ? (
+            <div className="overflow-x-auto mt-4 rounded-lg border border-border">
+              <table className="w-full text-[13px]">
+                <thead className="bg-muted/40">
+                  <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground border-b border-border">
+                    <th className="px-4 py-2.5 font-semibold">Código / Proyecto</th>
+                    <th className="px-4 py-2.5 font-semibold">Modelo de Torre</th>
+                    <th className="px-4 py-2.5 font-semibold">Ubicación</th>
+                    <th className="px-4 py-2.5 font-semibold text-right">Plazo</th>
+                    <th className="px-4 py-2.5 font-semibold text-center">Estado</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {projects
+                    .filter((p) => {
+                      if (drilldownType === "critical") return p.leadWeeks < 32;
+                      if (drilldownType === "assigned") return p.status === "onTrack";
+                      if (drilldownType === "pending") return p.status !== "onTrack";
+                      return true; // "total"
+                    })
+                    .map((p) => (
+                      <tr key={p.id} className="hover:bg-muted/20 transition-colors">
+                        <td className="px-4 py-3 font-medium text-foreground">
+                          <div>{p.name}</div>
+                          <div className="text-[11px] text-muted-foreground">{p.code}</div>
+                        </td>
+                        <td className="px-4 py-3 text-muted-foreground">{p.towerModel}</td>
+                        <td className="px-4 py-3 text-muted-foreground">
+                          {p.location} · {p.country}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono font-medium">
+                          {p.leadWeeks} sem
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium ${
+                              statusTone[p.status]
+                            }`}
+                          >
+                            {p.status === "onTrack" && "En Curso"}
+                            {p.status === "atRisk" && "En Riesgo"}
+                            {p.status === "delayed" && "Retrasado"}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="overflow-x-auto mt-4 rounded-lg border border-border">
+              <table className="w-full text-[13px]">
+                <thead className="bg-muted/40">
+                  <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground border-b border-border">
+                    <th className="px-4 py-2.5 font-semibold">Proveedor</th>
+                    <th className="px-4 py-2.5 font-semibold">País / Región</th>
+                    <th className="px-4 py-2.5 font-semibold">Incoterm</th>
+                    <th className="px-4 py-2.5 font-semibold">Componentes Principales</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {suppliers.map((s) => (
+                    <tr key={s.id} className={`hover:bg-muted/20 transition-colors ${!s.active ? "opacity-50" : ""}`}>
+                      <td className="px-4 py-3">
+                        <div className="font-medium text-foreground">{s.name}</div>
+                        <div className="text-[11px] text-muted-foreground">{s.email}</div>
+                      </td>
+                      <td className="px-4 py-3 text-muted-foreground">
+                        {s.country} · {s.region}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10.5px] font-medium bg-muted border border-border">
+                          {s.incoterm}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-1">
+                          {s.components.map((c, i) => (
+                            <span key={i} className="px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[10.5px]">
+                              {c}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </PageShell>
   );
 }
@@ -495,20 +567,152 @@ function InternalsDashboard() {
 // ============================================================
 // Suppliers panel
 // ============================================================
+const AVAILABLE_COMPONENTS = ["Service lift 1000kg", "Internal ladder kit", "Cable tray section", "Switchgear cabinet 36kV", "LED lighting set", "Bolting M48 set", "Platforms", "MV transformer"];
+
+function AddSupplierDialog({ onAdd }: { onAdd: (s: Supplier) => void }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [country, setCountry] = useState("");
+  const [incoterm, setIncoterm] = useState("");
+  const [selectedComponents, setSelectedComponents] = useState<string[]>([]);
+  const [showDiscounts, setShowDiscounts] = useState(false);
+  const [discounts, setDiscounts] = useState([{ qty: "", discount: "" }]);
+
+  const toggleComponent = (c: string) => {
+    setSelectedComponents(prev => prev.includes(c) ? prev.filter(x => x !== c) : [...prev, c]);
+  };
+
+  const updateDiscount = (index: number, field: 'qty' | 'discount', value: string) => {
+    const newD = [...discounts];
+    newD[index][field] = value;
+    setDiscounts(newD);
+  };
+
+  const removeDiscount = (index: number) => {
+    setDiscounts(discounts.filter((_, i) => i !== index));
+  };
+
+  const handleSave = () => {
+    const newSupplier: Supplier = {
+      id: `S-${Math.floor(Math.random() * 1000)}`,
+      name: name || "Nuevo Proveedor Registrado",
+      email: email || "nuevo@proveedor.com",
+      country: country || "🌐 XX",
+      region: "Global",
+      incoterm: incoterm || "TBD",
+      role: "Distributor",
+      components: selectedComponents.length > 0 ? selectedComponents : ["Componente nuevo"],
+      active: true
+    };
+    onAdd(newSupplier);
+    setOpen(false);
+    // Reset state
+    setName(""); setEmail(""); setCountry(""); setIncoterm("");
+    setSelectedComponents([]);
+    setShowDiscounts(false);
+    setDiscounts([{ qty: "", discount: "" }]);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button className="h-9 gap-1.5 bg-primary hover:bg-primary-dark text-[13px] px-3">
+          <Plus className="h-4 w-4" strokeWidth={1.75} /> Nuevo Proveedor
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-[480px] max-h-[85vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Registrar Proveedor</DialogTitle>
+          <DialogDescription>Añade un nuevo proveedor a la base de datos de Internos.</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4 py-4">
+          <div className="grid gap-2">
+            <Label htmlFor="name" className="text-[12px]">Nombre de Empresa</Label>
+            <Input id="name" value={name} onChange={e => setName(e.target.value)} placeholder="Ej. Nordex Corp" className="h-9 text-[13px]" />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="email" className="text-[12px]">Correo de Contacto</Label>
+            <Input id="email" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="contacto@empresa.com" className="h-9 text-[13px]" />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-2">
+              <Label htmlFor="country" className="text-[12px]">País</Label>
+              <Input id="country" value={country} onChange={e => setCountry(e.target.value)} placeholder="Ej. 🇩🇪 DE" className="h-9 text-[13px]" />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="incoterm" className="text-[12px]">Incoterm</Label>
+              <Input id="incoterm" value={incoterm} onChange={e => setIncoterm(e.target.value)} placeholder="Ej. DDP" className="h-9 text-[13px]" />
+            </div>
+          </div>
+          <div className="grid gap-2 mt-2">
+            <Label className="text-[12px]">Componentes que fabrica</Label>
+            <div className="flex flex-wrap gap-2 mt-1">
+              {AVAILABLE_COMPONENTS.map(c => (
+                <Badge 
+                  key={c} 
+                  variant={selectedComponents.includes(c) ? "default" : "outline"} 
+                  className="cursor-pointer font-normal" 
+                  onClick={() => toggleComponent(c)}
+                >
+                  {c}
+                </Badge>
+              ))}
+            </div>
+          </div>
+          <div className="grid gap-2 mt-2 border-t border-border pt-4">
+            <div className="flex items-center justify-between">
+              <Label className="text-[12px]">Descuentos por Cantidad (Opcional)</Label>
+              <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-[11px]" onClick={() => setShowDiscounts(!showDiscounts)}>
+                {showDiscounts ? "Ocultar" : <><Plus className="h-3 w-3 mr-1"/> Añadir</>}
+              </Button>
+            </div>
+            {showDiscounts && (
+              <div className="space-y-2 border border-border p-3 rounded-md bg-muted/10 mt-1">
+                {discounts.map((d, i) => (
+                  <div key={i} className="flex gap-2 items-center">
+                    <Input placeholder="Cant. Mínima (ej. 100)" className="h-8 text-[12px]" value={d.qty} onChange={(e) => updateDiscount(i, 'qty', e.target.value)} />
+                    <Input placeholder="% Desc. (ej. 5)" className="h-8 text-[12px]" value={d.discount} onChange={(e) => updateDiscount(i, 'discount', e.target.value)} />
+                    <Button type="button" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-danger" onClick={() => removeDiscount(i)}><Trash2 className="h-3.5 w-3.5"/></Button>
+                  </div>
+                ))}
+                <Button type="button" variant="ghost" size="sm" className="w-full h-8 text-[11px] mt-1 text-primary hover:text-primary-dark" onClick={() => setDiscounts([...discounts, {qty: "", discount: ""}])}>
+                  <Plus className="h-3 w-3 mr-1" /> Añadir escalón de descuento
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="outline" className="h-9 text-[13px]" onClick={() => setOpen(false)}>Cancelar</Button>
+          <Button type="button" className="h-9 text-[13px] bg-primary" onClick={handleSave}>Guardar</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 function SuppliersPanel() {
   const { t } = useI18n();
   const [q, setQ] = useState("");
+  const [supplierList, setSupplierList] = useState(suppliers);
+
+  const handleToggleActive = (id: string) => {
+    setSupplierList(prev =>
+      prev.map(s => (s.id === id ? { ...s, active: !s.active } : s))
+    );
+  };
+
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
-    if (!s) return suppliers;
-    return suppliers.filter(
+    if (!s) return supplierList;
+    return supplierList.filter(
       (sp) =>
         sp.name.toLowerCase().includes(s) ||
         sp.region.toLowerCase().includes(s) ||
         sp.country.toLowerCase().includes(s) ||
         sp.components.some((c) => c.toLowerCase().includes(s)),
     );
-  }, [q]);
+  }, [q, supplierList]);
 
   const roleTone: Record<Supplier["role"], string> = {
     Manufacturer: "bg-primary-tint text-primary",
@@ -526,14 +730,17 @@ function SuppliersPanel() {
           </h3>
           <p className="text-[12px] text-muted-foreground mt-0.5">{t("internals.suppliers.sub")}</p>
         </div>
-        <div className="relative w-full sm:w-[320px]">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-          <Input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder={t("internals.suppliers.search")}
-            className="pl-9 h-9 text-[13px]"
-          />
+        <div className="flex items-center gap-3 w-full sm:w-auto">
+          <div className="relative w-full sm:w-[280px]">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+            <Input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={t("internals.suppliers.search")}
+              className="pl-9 h-9 text-[13px]"
+            />
+          </div>
+          <AddSupplierDialog onAdd={(newSupplier) => setSupplierList([newSupplier, ...supplierList])} />
         </div>
       </div>
       <div className="overflow-x-auto">
@@ -541,9 +748,10 @@ function SuppliersPanel() {
           <thead className="bg-muted/40">
             <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
               <th className="px-5 py-2.5 font-semibold">Supplier</th>
+              <th className="px-3 py-2.5 font-semibold">Status</th>
               <th className="px-3 py-2.5 font-semibold">Country</th>
               <th className="px-3 py-2.5 font-semibold">Region</th>
-              <th className="px-3 py-2.5 font-semibold">{t("internals.suppliers.role")}</th>
+              <th className="px-3 py-2.5 font-semibold">Incoterm</th>
               <th className="px-5 py-2.5 font-semibold">{t("internals.suppliers.components")}</th>
             </tr>
           </thead>
@@ -551,18 +759,30 @@ function SuppliersPanel() {
             {filtered.map((sp) => (
               <tr key={sp.id} className="border-t border-border hover:bg-muted/30 transition-colors align-top">
                 <td className="px-5 py-3">
-                  <div className="font-medium text-foreground">{sp.name}</div>
-                  <div className="text-[11px] font-mono text-muted-foreground">{sp.id}</div>
+                  <div className={`font-medium ${sp.active ? 'text-foreground' : 'text-muted-foreground'}`}>{sp.name}</div>
+                  <div className="text-[11px] text-muted-foreground mt-0.5"><span className="font-mono">{sp.id}</span> &middot; {sp.email}</div>
                 </td>
-                <td className="px-3 py-3 text-foreground whitespace-nowrap">{sp.country}</td>
-                <td className="px-3 py-3 text-muted-foreground whitespace-nowrap">{sp.region}</td>
                 <td className="px-3 py-3">
-                  <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium ${roleTone[sp.role]}`}>
-                    {sp.role}
+                  <div className="flex items-center gap-2">
+                    <Switch
+                      checked={sp.active}
+                      onCheckedChange={() => handleToggleActive(sp.id)}
+                      className="scale-75 origin-left"
+                    />
+                    <span className={`text-[11px] font-medium ${sp.active ? 'text-success' : 'text-muted-foreground'}`}>
+                      {sp.active ? 'Activo' : 'Inactivo'}
+                    </span>
+                  </div>
+                </td>
+                <td className={`px-3 py-3 whitespace-nowrap ${sp.active ? 'text-foreground' : 'text-muted-foreground'}`}>{sp.country}</td>
+                <td className={`px-3 py-3 whitespace-nowrap ${sp.active ? 'text-muted-foreground' : 'text-muted-foreground/50'}`}>{sp.region}</td>
+                <td className="px-3 py-3">
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium ${sp.active ? 'bg-info-bg text-info' : 'bg-muted text-muted-foreground'}`}>
+                    {sp.incoterm}
                   </span>
                 </td>
                 <td className="px-5 py-3">
-                  <div className="flex flex-wrap gap-1.5 max-w-[520px]">
+                  <div className={`flex flex-wrap gap-1.5 max-w-[520px] ${!sp.active && 'opacity-60'}`}>
                     {sp.components.map((c) => (
                       <Badge key={c} variant="secondary" className="font-normal text-[11px] bg-muted text-foreground">
                         {c}
@@ -1098,6 +1318,8 @@ function DetailMetric({ icon: Icon, label, value }: { icon: typeof Boxes; label:
 // ============================================================
 function RegionsPanel() {
   const { t } = useI18n();
+  const [selectedRegion, setSelectedRegion] = useState<string | null>(null);
+
   const groups = useMemo(() => {
     const map = new Map<string, Project[]>();
     for (const p of projects) {
@@ -1132,46 +1354,93 @@ function RegionsPanel() {
               <YAxis stroke="var(--color-muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
               <Tooltip cursor={{ fill: "var(--color-muted)" }} contentStyle={{ background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: 8, fontSize: 12 }} />
               <Legend wrapperStyle={{ fontSize: 11 }} iconSize={8} />
-              <Bar dataKey="projects" name={t("internals.regions.projects")} fill="var(--color-primary)" radius={[6, 6, 0, 0]} />
-              <Bar dataKey="towers" name={t("internals.regions.totalTowers")} fill="var(--color-info)" radius={[6, 6, 0, 0]} />
+              <Bar
+                dataKey="projects"
+                name={t("internals.regions.projects")}
+                fill="var(--color-primary)"
+                radius={[6, 6, 0, 0]}
+                onClick={(data) => {
+                  if (data && (data.region || (data.payload && data.payload.region))) {
+                    setSelectedRegion(data.region || data.payload.region);
+                  }
+                }}
+                className="cursor-pointer hover:opacity-85 transition-opacity"
+              />
+              <Bar
+                dataKey="towers"
+                name={t("internals.regions.totalTowers")}
+                fill="var(--color-info)"
+                radius={[6, 6, 0, 0]}
+                onClick={(data) => {
+                  if (data && (data.region || (data.payload && data.payload.region))) {
+                    setSelectedRegion(data.region || data.payload.region);
+                  }
+                }}
+                className="cursor-pointer hover:opacity-85 transition-opacity"
+              />
             </BarChart>
           </ResponsiveContainer>
         </div>
       </Card>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-        {groups.map(([region, items]) => {
-          const totalTowers = items.reduce((a, p) => a + p.towersCount, 0);
-          const countries = Array.from(new Set(items.map((p) => p.country)));
-          return (
-            <Card key={region} className="p-5 border-border rounded-xl shadow-[var(--shadow-sm)]">
-              <div className="flex items-start justify-between mb-3">
-                <div>
-                  <h4 className="text-[15px] font-semibold text-foreground">{region}</h4>
-                  <p className="text-[11.5px] text-muted-foreground mt-0.5">
-                    {items.length} {t("internals.regions.projects")} · {totalTowers} {t("internals.projects.towers").toLowerCase()}
-                  </p>
-                </div>
-                <div className="text-[18px]">{countries.join(" ")}</div>
-              </div>
-              <ul className="space-y-2">
-                {items.map((p) => (
-                  <li key={p.id} className="flex items-center justify-between text-[12.5px] py-1.5 border-t border-border first:border-0 first:pt-0">
-                    <div className="min-w-0 pr-2">
-                      <div className="font-medium text-foreground truncate">{p.name}</div>
-                      <div className="text-[11px] text-muted-foreground truncate">{p.location} · {p.country}</div>
-                    </div>
-                    <div className="text-right font-mono whitespace-nowrap">
-                      <span className="text-foreground">{p.towersCount}</span>
-                      <span className="text-muted-foreground text-[10.5px] ml-1">torres</span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          );
-        })}
-      </div>
+      {/* Dialog to show list of projects in selected region */}
+      <Dialog open={selectedRegion !== null} onOpenChange={(open) => !open && setSelectedRegion(null)}>
+        <DialogContent className="sm:max-w-[700px] max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Globe2 className="h-5 w-5 text-primary" />
+              Proyectos en la región: {selectedRegion}
+            </DialogTitle>
+            <DialogDescription>
+              Listado completo de parques eólicos activos y suministro de internos contratado en {selectedRegion}.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="overflow-x-auto mt-4 rounded-lg border border-border">
+            <table className="w-full text-[13px]">
+              <thead className="bg-muted/40">
+                <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground border-b border-border">
+                  <th className="px-4 py-2.5 font-semibold">Código / Proyecto</th>
+                  <th className="px-4 py-2.5 font-semibold">Modelo de Torre</th>
+                  <th className="px-4 py-2.5 font-semibold">Ubicación</th>
+                  <th className="px-4 py-2.5 font-semibold text-right">Plazo</th>
+                  <th className="px-4 py-2.5 font-semibold text-center">Estado</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {projects
+                  .filter((p) => p.region === selectedRegion)
+                  .map((p) => (
+                    <tr key={p.id} className="hover:bg-muted/20 transition-colors">
+                      <td className="px-4 py-3 font-medium text-foreground">
+                        <div>{p.name}</div>
+                        <div className="text-[11px] text-muted-foreground">{p.code}</div>
+                      </td>
+                      <td className="px-4 py-3 text-muted-foreground">{p.towerModel}</td>
+                      <td className="px-4 py-3 text-muted-foreground">
+                        {p.location} · {p.country}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono font-medium">
+                        {p.leadWeeks} sem
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium ${
+                            statusTone[p.status]
+                          }`}
+                        >
+                          {p.status === "onTrack" && "En Curso"}
+                          {p.status === "atRisk" && "En Riesgo"}
+                          {p.status === "delayed" && "Retrasado"}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -49,7 +49,17 @@ export function AppSidebar() {
       label: t("nav.operations"),
       items: [
         { url: "/steel", icon: Factory, label: t("nav.steel") },
-        { url: "/internals", icon: Wrench, label: t("nav.internals") },
+        { 
+          url: "/internals", 
+          icon: Wrench, 
+          label: t("nav.internals"),
+          subItems: [
+            { url: "/internals", search: { tab: "overview" }, label: "Dashboard" },
+            { url: "/internals", search: { tab: "suppliers" }, label: "Proveedores" },
+            { url: "/internals", search: { tab: "towers" }, label: "Torres & Componentes" },
+            { url: "/internals", search: { tab: "projects" }, label: "Proyectos" }
+          ]
+        },
         { 
           url: "/conversion", 
           icon: GitMerge, 
@@ -118,7 +128,7 @@ export function AppSidebar() {
                         isActive={active}
                         className="data-[active=true]:bg-white/15 data-[active=true]:text-sidebar-foreground data-[active=true]:font-medium hover:bg-white/10 text-sidebar-foreground/85"
                       >
-                        <Link to={item.url} {...(item.url === '/conversion' ? { search: { tab: 'dashboard' } } : {})} className="flex items-center gap-3">
+                        <Link to={item.url} {...(item.url === '/conversion' ? { search: { tab: 'dashboard' } } : item.url === '/internals' ? { search: { tab: 'overview' } } : {})} className="flex items-center gap-3">
                           <item.icon className="h-[18px] w-[18px]" strokeWidth={1.75} />
                           {!collapsed && <span className="text-[13.5px]">{item.label}</span>}
                         </Link>
