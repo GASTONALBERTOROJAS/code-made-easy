@@ -1199,8 +1199,8 @@ function ConversionPage() {
                         className="cursor-pointer border-b border-white/5 hover:bg-white/5"
                       >
                         <TableCell className="font-medium text-foreground">{rfq.id}</TableCell>
-                        <TableCell className="text-white/80">{rfq.project}</TableCell>
-                        <TableCell className="text-white/80">{rfq.manufacturer}</TableCell>
+                        <TableCell className="text-foreground">{rfq.project}</TableCell>
+                        <TableCell className="text-foreground">{rfq.manufacturer}</TableCell>
                         <TableCell>
                           <div className="flex flex-col">
                             <span className="text-[13px] text-white/80">{rfq.date}</span>
@@ -1294,11 +1294,11 @@ function ConversionPage() {
                   {manufacturers.map((manu) => (
                     <TableRow key={manu.id} className="border-b border-white/5 hover:bg-white/5">
                       <TableCell className="font-medium text-foreground">{manu.id}</TableCell>
-                      <TableCell className="text-white/80">{manu.name}</TableCell>
-                      <TableCell className="text-white/80">{manu.region}</TableCell>
-                      <TableCell className="text-white/80">{manu.country}</TableCell>
+                      <TableCell className="text-foreground">{manu.name}</TableCell>
+                      <TableCell className="text-foreground">{manu.region}</TableCell>
+                      <TableCell className="text-foreground">{manu.country}</TableCell>
                       <TableCell>
-                        <div className="flex items-center gap-2 text-white/80">
+                        <div className="flex items-center gap-2 text-foreground">
                           <Mail className="h-3.5 w-3.5 text-muted-foreground" />
                           <span>{manu.email}</span>
                         </div>
@@ -1377,18 +1377,18 @@ function ConversionPage() {
                         <TableCell>
                           <div className="flex items-center gap-3 w-48">
                             <Progress value={remanentPct} className="h-2 flex-1 bg-white/10" />
-                            <span className="text-[12px] font-bold text-white/80">{remanentPct}%</span>
+                            <span className="text-[12px] font-bold text-foreground">{remanentPct}%</span>
                           </div>
                         </TableCell>
                         <TableCell>
-                          <span className="text-white/80 font-medium">{cap.assignedSections}</span>
+                          <span className="text-foreground font-medium">{cap.assignedSections}</span>
                           <span className="text-muted-foreground text-xs"> / {cap.totalSections} secciones</span>
                         </TableCell>
                         <TableCell>
                           <div className="flex flex-wrap gap-1">
                             {cap.supportedModels.length > 0 ? (
                               cap.supportedModels.map((model) => (
-                                <Badge key={model} variant="outline" className="bg-white/5 border-white/10 text-white/80 text-[10px] py-0.5 px-2">
+                                <Badge key={model} variant="outline" className="bg-primary/5 border-primary/20 text-foreground text-[10px] py-0.5 px-2">
                                   {model}
                                 </Badge>
                               ))
