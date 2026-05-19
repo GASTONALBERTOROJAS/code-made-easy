@@ -50,7 +50,17 @@ export function AppSidebar() {
       items: [
         { url: "/steel", icon: Factory, label: t("nav.steel") },
         { url: "/internals", icon: Wrench, label: t("nav.internals") },
-        { url: "/conversion", icon: GitMerge, label: t("nav.conversion") },
+        { 
+          url: "/conversion", 
+          icon: GitMerge, 
+          label: t("nav.conversion"),
+          subItems: [
+            { url: "/conversion", search: { tab: "dashboard" }, label: "Dashboard" },
+            { url: "/conversion", search: { tab: "rfqs" }, label: "RFQ" },
+            { url: "/conversion", search: { tab: "manufacturers" }, label: "Fabricantes" },
+            { url: "/conversion", search: { tab: "capabilities" }, label: "Limitaciones Técnicas" }
+          ]
+        },
         { url: "/awarding", icon: Trophy, label: t("nav.awarding") },
         { url: "/suppliers", icon: Users, label: t("nav.suppliers") },
         { url: "/logistics", icon: Truck, label: t("nav.logistics") },
@@ -108,11 +118,27 @@ export function AppSidebar() {
                         isActive={active}
                         className="data-[active=true]:bg-white/15 data-[active=true]:text-sidebar-foreground data-[active=true]:font-medium hover:bg-white/10 text-sidebar-foreground/85"
                       >
-                        <Link to={item.url} className="flex items-center gap-3">
+                        <Link to={item.url} {...(item.url === '/conversion' ? { search: { tab: 'dashboard' } } : {})} className="flex items-center gap-3">
                           <item.icon className="h-[18px] w-[18px]" strokeWidth={1.75} />
                           {!collapsed && <span className="text-[13.5px]">{item.label}</span>}
                         </Link>
                       </SidebarMenuButton>
+                      
+                      {(item as any).subItems && !collapsed && active && (
+                        <div className="flex flex-col ml-9 mt-1 gap-1 border-l border-white/10 pl-2">
+                          {(item as any).subItems.map((sub: any) => (
+                            <Link 
+                              key={sub.label} 
+                              to={sub.url} 
+                              search={sub.search}
+                              activeProps={{ className: "text-sidebar-foreground font-medium bg-white/10" }}
+                              className="text-[12.5px] text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-white/5 px-2 py-1.5 rounded-md transition-colors"
+                            >
+                              {sub.label}
+                            </Link>
+                          ))}
+                        </div>
+                      )}
                     </SidebarMenuItem>
                   );
                 })}
