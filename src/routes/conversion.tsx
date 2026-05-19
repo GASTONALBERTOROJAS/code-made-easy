@@ -236,7 +236,7 @@ export const Route = createFileRoute("/conversion")({
 function ConversionPage() {
   const { tab } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
 
   // State Management
   const [manufacturers, setManufacturers] = useState<Manufacturer[]>(initialManufacturers);
@@ -257,6 +257,7 @@ function ConversionPage() {
   const [isRegisteringSupplier, setIsRegisteringSupplier] = useState(false);
   const [isCreatingRfq, setIsCreatingRfq] = useState(false);
   const [isRegisteringCap, setIsRegisteringCap] = useState(false);
+  const [triggeredAccelerations, setTriggeredAccelerations] = useState<string[]>([]);
 
   // Create RFQ form state
   const [newRfqProjectName, setNewRfqProjectName] = useState("");
@@ -524,153 +525,470 @@ function ConversionPage() {
       <Tabs value={tab} onValueChange={handleTabChange} className="w-full">
         {/* TAB 1: DASHBOARD PANEL */}
         <TabsContent value="dashboard" className="space-y-6">
-          {/* KPI grid */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <Card className="bg-white/5 border-white/10 hover:bg-white/10 transition duration-300">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-[13px] font-medium text-muted-foreground">
-                  {t("conversion.totalRequested")}
-                </CardTitle>
-                <FileText className="h-4 w-4 text-primary" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-foreground">{totalRfqsCount}</div>
-                <p className="text-[11px] text-muted-foreground mt-1">
-                  100% {t("conversion.pctOfTotal")}
-                </p>
-              </CardContent>
-            </Card>
+          {/* Localized labels for new widgets */}
+          {(() => {
+            const labels = {
+              es: {
+                timelineTitle: "Línea de Tiempo de Plazos Mínimos",
+                timelineSub: "Plazo de fabricación crítico de 32 semanas (Regla de Oro NORDEX)",
+                onTime: "En Tiempo",
+                delayed: "Demorado / Crítico",
+                remaining: "semanas restantes",
+                actionAcc: "Aceleración Fast-Track",
+                actionAccSent: "¡Aceleración Iniciada!",
+                workloadTitle: "Cola de Trabajo Pendiente por Torrero",
+                workloadSub: "Balanceo de carga y proyectos asignados en sourcing",
+                pendingProjects: "Proyectos en espera",
+                mapTitle: "Distribución Geográfica de Proyectos",
+                mapSub: "Seguimiento satelital de parques eólicos activos",
+                weeksLimit: "Límite 32 sem",
+                kpiWeeks: "Plazos (Regla 32 Sem)",
+                kpiWeeksSub: "Margen mínimo de fabricación",
+                underLimit: "Bajo límite mínimo",
+                okLimit: "Suficiente",
+                projectCount: "Proyectos",
+                triggeredToast: "¡Alerta de aceleración Fast-Track transmitida con éxito a compras y logística!"
+              },
+              en: {
+                timelineTitle: "Minimum Lead Time Timeline",
+                timelineSub: "32-week critical manufacturing lead time (NORDEX Golden Rule)",
+                onTime: "On Time",
+                delayed: "Delayed / Critical",
+                remaining: "weeks remaining",
+                actionAcc: "Fast-Track Acceleration",
+                actionAccSent: "Acceleration Started!",
+                workloadTitle: "Pending Workload per Manufacturer",
+                workloadSub: "Load balancing and assigned projects in sourcing",
+                pendingProjects: "Pending projects",
+                mapTitle: "Geographical Project Distribution",
+                mapSub: "Satellite tracking of active wind farms",
+                weeksLimit: "32-week Limit",
+                kpiWeeks: "Plazos (32-Week Rule)",
+                kpiWeeksSub: "Minimum manufacturing weeks",
+                underLimit: "Under minimum limit",
+                okLimit: "Sufficient",
+                projectCount: "Projects",
+                triggeredToast: "Fast-Track acceleration alert successfully transmitted to procurement and logistics!"
+              }
+            }[lang === "es" || lang === "en" ? lang : "es"];
 
-            <Card className="bg-white/5 border-white/10 hover:bg-white/10 transition duration-300">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-[13px] font-medium text-muted-foreground">
-                  {t("conversion.dash.kpi.rfqRate")}
-                </CardTitle>
-                <Activity className="h-4 w-4 text-emerald-400" />
-              </CardHeader>
-              <CardContent className="space-y-2">
-                <div className="text-2xl font-bold text-foreground">{answeredPct}%</div>
-                <Progress value={answeredPct} className="h-1 bg-white/10" />
-                <p className="text-[11px] text-muted-foreground">
-                  {answeredRfqsCount} / {totalRfqsCount} {t("conversion.answered").toLowerCase()}
-                </p>
-              </CardContent>
-            </Card>
+            // Projects with 32-week limit calculation
+            const projectsTimeData = [
+              { name: "Parque Eólico Vientos del Sur", weeks: 38, location: "Patagonia, AR", x: "32%", top: "78%", sections: 45, model: "SG-145 120m", steelProvider: "ArcelorMittal" },
+              { name: "Ampliación Norte", weeks: 26, location: "España, EU", x: "49%", top: "43%", sections: 24, model: "V150 110m", steelProvider: "NLMK" },
+              { name: "Renovación Costa Este", weeks: 15, location: "USA, NA", x: "28%", top: "38%", sections: 36, model: "GE-137 90m", steelProvider: "ThyssenKrupp" }
+            ];
 
-            <Card className="bg-white/5 border-white/10 hover:bg-white/10 transition duration-300">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-[13px] font-medium text-muted-foreground">
-                  {t("conversion.dash.kpi.activeManu")}
-                </CardTitle>
-                <Factory className="h-4 w-4 text-blue-400" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-foreground">
-                  {activeManufacturersCount} <span className="text-sm font-normal text-muted-foreground">/ {totalManufacturersCount}</span>
-                </div>
-                <p className="text-[11px] text-muted-foreground mt-1">
-                  {t("conversion.dash.kpi.activeManuSub")}
-                </p>
-              </CardContent>
-            </Card>
+            const onTimeProjects = projectsTimeData.filter(p => p.weeks >= 32).length;
+            const delayedProjects = projectsTimeData.filter(p => p.weeks < 32).length;
 
-            <Card className="bg-white/5 border-white/10 hover:bg-white/10 transition duration-300">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-[13px] font-medium text-muted-foreground">
-                  {t("conversion.dash.kpi.avgCoverage")}
-                </CardTitle>
-                <Award className="h-4 w-4 text-purple-400" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-foreground">{avgCoverage}</div>
-                <p className="text-[11px] text-muted-foreground mt-1">
-                  {t("conversion.dash.kpi.avgCoverageSub")}
-                </p>
-              </CardContent>
-            </Card>
-          </div>
+            const handleTriggerAcceleration = (projName: string) => {
+              if (triggeredAccelerations.includes(projName)) return;
+              setTriggeredAccelerations([...triggeredAccelerations, projName]);
+            };
 
-          {/* Quick Actions & Rejections charts */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <Card className="md:col-span-2 bg-white/5 border-white/10">
-              <CardHeader>
-                <CardTitle className="text-[16px] text-foreground">{t("conversion.dash.kpi.rejectedBreakdown")}</CardTitle>
-                <CardDescription>
-                  {t("conversion.rfqLog.sub")}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-2">
-                  <div className="flex justify-between text-[13px] text-muted-foreground">
-                    <span>{t("conversion.reason.capacity")}</span>
-                    <span className="font-semibold text-foreground">{rejectByCapacity} RFQs</span>
-                  </div>
-                  <Progress value={rejectedCount > 0 ? (rejectByCapacity / rejectedCount) * 100 : 0} className="h-2 bg-white/10" />
-                </div>
-                <div className="space-y-2">
-                  <div className="flex justify-between text-[13px] text-muted-foreground">
-                    <span>{t("conversion.reason.costs")}</span>
-                    <span className="font-semibold text-foreground">{rejectByCosts} RFQs</span>
-                  </div>
-                  <Progress value={rejectedCount > 0 ? (rejectByCosts / rejectedCount) * 100 : 0} className="h-2 bg-white/10" />
-                </div>
-                <div className="space-y-2">
-                  <div className="flex justify-between text-[13px] text-muted-foreground">
-                    <span>{t("conversion.reason.leadTime")}</span>
-                    <span className="font-semibold text-foreground">{rejectByLead} RFQs</span>
-                  </div>
-                  <Progress value={rejectedCount > 0 ? (rejectByLead / rejectedCount) * 100 : 0} className="h-2 bg-white/10" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="bg-white/5 border-white/10 flex flex-col justify-between">
-              <CardHeader>
-                <CardTitle className="text-[16px] text-foreground">{t("conversion.dash.actions.title")}</CardTitle>
-                <CardDescription>Accesos directos rápidos</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3 flex-1 flex flex-col justify-center">
-                <Button 
-                  onClick={() => setIsCreatingRfq(true)}
-                  className="w-full flex items-center justify-between h-11 bg-primary hover:bg-primary/90 text-white rounded-lg transition duration-200"
-                >
-                  <span className="font-medium text-[13.5px]">{t("conversion.dash.actions.createRfq")}</span>
-                  <ArrowUpRight className="h-4 w-4" />
-                </Button>
-                <Button 
-                  variant="outline"
-                  onClick={() => setIsRegisteringSupplier(true)}
-                  className="w-full flex items-center justify-between h-11 border-white/10 hover:bg-white/5 text-foreground rounded-lg transition duration-200"
-                >
-                  <span className="font-medium text-[13.5px]">{t("conversion.dash.actions.registerSupplier")}</span>
-                  <Plus className="h-4 w-4" />
-                </Button>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Regional Geo breakdown */}
-          <Card className="bg-white/5 border-white/10">
-            <CardHeader>
-              <CardTitle className="text-[16px] flex items-center gap-2 text-foreground">
-                <Globe className="h-5 w-5 text-blue-400" />
-                {t("conversion.dash.kpi.geoDist")}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-                {["Europa", "América", "Asia", "África", "Oceanía"].map((reg) => {
-                  const count = regionCounts[reg] || 0;
-                  return (
-                    <div key={reg} className="p-4 rounded-xl bg-white/5 border border-white/5 text-center space-y-1">
-                      <div className="text-[12px] text-muted-foreground">{reg}</div>
-                      <div className="text-xl font-bold text-foreground">{count}</div>
+            return (
+              <div className="space-y-6">
+                {/* Notification toast if any fast track acceleration is active */}
+                {triggeredAccelerations.length > 0 && (
+                  <div className="p-3 bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 text-xs rounded-xl flex items-center justify-between animate-fadeIn">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                      <span>{labels.triggeredToast} ({triggeredAccelerations.join(", ")})</span>
                     </div>
-                  );
-                })}
+                    <Button 
+                      variant="ghost" 
+                      onClick={() => setTriggeredAccelerations([])} 
+                      className="h-6 px-2 text-[10px] text-emerald-400 hover:bg-emerald-500/10 rounded"
+                    >
+                      Cerrar
+                    </Button>
+                  </div>
+                )}
+
+                {/* KPI grid */}
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                  <Card className="bg-white/5 border-white/10 hover:bg-white/10 transition duration-300">
+                    <CardHeader className="flex flex-row items-center justify-between pb-2">
+                      <CardTitle className="text-[13px] font-medium text-muted-foreground">
+                        {t("conversion.totalRequested")}
+                      </CardTitle>
+                      <FileText className="h-4 w-4 text-primary" />
+                    </CardHeader>
+                    <CardContent>
+                      <div className="text-2xl font-bold text-foreground">{totalRfqsCount}</div>
+                      <p className="text-[11px] text-muted-foreground mt-1">
+                        100% {t("conversion.pctOfTotal")}
+                      </p>
+                    </CardContent>
+                  </Card>
+
+                  <Card className="bg-white/5 border-white/10 hover:bg-white/10 transition duration-300">
+                    <CardHeader className="flex flex-row items-center justify-between pb-2">
+                      <CardTitle className="text-[13px] font-medium text-muted-foreground">
+                        {t("conversion.dash.kpi.rfqRate")}
+                      </CardTitle>
+                      <Activity className="h-4 w-4 text-emerald-400" />
+                    </CardHeader>
+                    <CardContent className="space-y-2">
+                      <div className="text-2xl font-bold text-foreground">{answeredPct}%</div>
+                      <Progress value={answeredPct} className="h-1 bg-white/10" />
+                      <p className="text-[11px] text-muted-foreground">
+                        {answeredRfqsCount} / {totalRfqsCount} {t("conversion.answered").toLowerCase()}
+                      </p>
+                    </CardContent>
+                  </Card>
+
+                  {/* 32-Week Golden Rule KPI Semáforo */}
+                  <Card className="bg-white/5 border-white/10 hover:bg-white/10 transition duration-300">
+                    <CardHeader className="flex flex-row items-center justify-between pb-2">
+                      <CardTitle className="text-[13px] font-medium text-muted-foreground">
+                        {labels.kpiWeeks}
+                      </CardTitle>
+                      <Clock className="h-4 w-4 text-yellow-500" />
+                    </CardHeader>
+                    <CardContent className="space-y-2">
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-2xl font-bold text-red-400">{delayedProjects}</span>
+                        <span className="text-xs text-muted-foreground">/ {projectsTimeData.length}</span>
+                        <span className="text-[11px] ml-auto text-red-400 bg-red-400/10 px-2 py-0.5 rounded-full font-medium">
+                          {labels.delayed.split(" / ")[0]}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground">
+                        {labels.kpiWeeksSub} (32 sem)
+                      </p>
+                    </CardContent>
+                  </Card>
+
+                  <Card className="bg-white/5 border-white/10 hover:bg-white/10 transition duration-300">
+                    <CardHeader className="flex flex-row items-center justify-between pb-2">
+                      <CardTitle className="text-[13px] font-medium text-muted-foreground">
+                        {t("conversion.dash.kpi.activeManu")}
+                      </CardTitle>
+                      <Factory className="h-4 w-4 text-blue-400" />
+                    </CardHeader>
+                    <CardContent>
+                      <div className="text-2xl font-bold text-foreground">
+                        {activeManufacturersCount} <span className="text-sm font-normal text-muted-foreground">/ {totalManufacturersCount}</span>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground mt-1">
+                        {t("conversion.dash.kpi.activeManuSub")}
+                      </p>
+                    </CardContent>
+                  </Card>
+                </div>
+
+                {/* Sourcing Timeline Monitor & Workload Queue grid */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* Timeline 32-Week Sourcing Window */}
+                  <Card className="bg-white/5 border-white/10">
+                    <CardHeader>
+                      <CardTitle className="text-[15px] font-bold text-foreground flex items-center gap-2">
+                        <Clock className="h-4 w-4 text-primary" />
+                        {labels.timelineTitle}
+                      </CardTitle>
+                      <CardDescription>{labels.timelineSub}</CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-6">
+                      <div className="relative pt-4">
+                        {/* 32-week cutline visual overlay */}
+                        <div className="absolute top-0 bottom-0 left-[64%] border-l-2 border-dashed border-red-500/40 z-10 flex flex-col justify-start">
+                          <span className="text-[9px] font-bold text-red-400 bg-zinc-950 px-1 py-0.5 rounded -translate-x-1/2 border border-red-500/20 -mt-2">
+                            {labels.weeksLimit}
+                          </span>
+                        </div>
+
+                        <div className="space-y-4">
+                          {projectsTimeData.map(proj => {
+                            const isDelayed = proj.weeks < 32;
+                            // Calculate percentage: standard max is 50 weeks for rendering
+                            const pctValue = Math.min((proj.weeks / 50) * 100, 100);
+
+                            return (
+                              <div key={proj.name} className="space-y-1.5 relative">
+                                <div className="flex justify-between items-center text-xs">
+                                  <span className="font-semibold text-foreground">{proj.name}</span>
+                                  <div className="flex items-center gap-2">
+                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                                      isDelayed ? "bg-red-500/10 text-red-400" : "bg-emerald-500/10 text-emerald-400"
+                                    }`}>
+                                      {proj.weeks} {labels.remaining}
+                                    </span>
+                                  </div>
+                                </div>
+                                
+                                <div className="flex items-center gap-3">
+                                  <div className="flex-1 h-3.5 bg-white/5 border border-white/5 rounded-full overflow-hidden relative">
+                                    <div 
+                                      className={`h-full rounded-full transition-all duration-500 ${
+                                        isDelayed 
+                                          ? "bg-gradient-to-r from-red-600 to-red-400" 
+                                          : "bg-gradient-to-r from-emerald-600 to-emerald-400"
+                                      }`}
+                                      style={{ width: `${pctValue}%` }}
+                                    />
+                                  </div>
+
+                                  {isDelayed && (
+                                    <Button
+                                      size="sm"
+                                      variant={triggeredAccelerations.includes(proj.name) ? "secondary" : "destructive"}
+                                      onClick={() => handleTriggerAcceleration(proj.name)}
+                                      disabled={triggeredAccelerations.includes(proj.name)}
+                                      className="h-7 text-[10px] font-semibold px-3 rounded-md transition-all duration-200"
+                                    >
+                                      {triggeredAccelerations.includes(proj.name) ? (
+                                        <span className="flex items-center gap-1">
+                                          <CheckCircle2 className="h-3 w-3" />
+                                          {labels.actionAccSent}
+                                        </span>
+                                      ) : (
+                                        labels.actionAcc
+                                      )}
+                                    </Button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  {/* Workload Balancer: Queue per supplier */}
+                  <Card className="bg-white/5 border-white/10">
+                    <CardHeader>
+                      <CardTitle className="text-[15px] font-bold text-foreground flex items-center gap-2">
+                        <BarChart3 className="h-4 w-4 text-blue-400" />
+                        {labels.workloadTitle}
+                      </CardTitle>
+                      <CardDescription>{labels.workloadSub}</CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      {manufacturers.filter(m => m.active).map(manu => {
+                        const pendingCount = rfqs.filter(r => r.manufacturer === manu.name && r.status === "Pendiente").length;
+                        const totalCountForManu = rfqs.filter(r => r.manufacturer === manu.name).length;
+                        // Calculate bar percentage
+                        const barPct = totalCountForManu > 0 ? (pendingCount / totalCountForManu) * 100 : 0;
+
+                        return (
+                          <div key={manu.id} className="space-y-2">
+                            <div className="flex justify-between items-center text-xs">
+                              <div className="flex flex-col">
+                                <span className="font-semibold text-foreground">{manu.name}</span>
+                                <span className="text-[10px] text-muted-foreground">{manu.country} ({manu.region})</span>
+                              </div>
+                              <div className="text-right">
+                                <span className="font-bold text-foreground">{pendingCount}</span>
+                                <span className="text-muted-foreground"> {labels.pendingProjects.toLowerCase()}</span>
+                              </div>
+                            </div>
+
+                            <div className="space-y-1">
+                              <div className="h-2 bg-white/5 border border-white/5 rounded-full overflow-hidden">
+                                <div 
+                                  className={`h-full rounded-full transition-all duration-500 ${
+                                    pendingCount > 1 
+                                      ? "bg-amber-500" 
+                                      : pendingCount === 1 
+                                      ? "bg-sky-500" 
+                                      : "bg-emerald-500"
+                                  }`}
+                                  style={{ width: `${barPct || (pendingCount > 0 ? 30 : 0)}%` }}
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </CardContent>
+                  </Card>
+                </div>
+
+                {/* Satellite Project Distribution Map & Actions grid */}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                  {/* Geographical map card */}
+                  <Card className="lg:col-span-2 bg-white/5 border-white/10 overflow-hidden relative">
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-[15px] font-bold text-foreground flex items-center gap-2">
+                        <Globe className="h-4 w-4 text-blue-400" />
+                        {labels.mapTitle}
+                      </CardTitle>
+                      <CardDescription>{labels.mapSub}</CardDescription>
+                    </CardHeader>
+                    <CardContent className="p-0 h-[320px] relative bg-black/20">
+                      {/* Stylized dark world map SVG */}
+                      <svg viewBox="0 0 1000 500" className="w-full h-full opacity-35" preserveAspectRatio="none">
+                        <defs>
+                          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+                            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgba(255,255,255,0.03)" strokeWidth="1" />
+                          </pattern>
+                        </defs>
+                        <rect width="100%" height="100%" fill="url(#grid)" />
+                        
+                        {/* Soft geometric continent shapes */}
+                        {/* North America */}
+                        <path d="M 80 120 C 120 70, 240 60, 310 110 C 350 170, 300 240, 220 220 C 130 200, 70 160, 80 120 Z" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.05)" strokeWidth="1.5" />
+                        {/* South America */}
+                        <path d="M 220 250 C 260 250, 320 290, 340 370 C 310 440, 230 460, 210 420 C 190 350, 190 280, 220 250 Z" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.05)" strokeWidth="1.5" />
+                        {/* Europe / Northern Asia */}
+                        <path d="M 420 120 C 510 60, 680 50, 780 120 C 820 200, 730 280, 620 260 C 500 240, 410 180, 420 120 Z" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.05)" strokeWidth="1.5" />
+                        {/* Africa */}
+                        <path d="M 440 240 C 520 200, 560 250, 570 330 C 530 390, 460 410, 440 360 C 420 300, 410 260, 440 240 Z" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.05)" strokeWidth="1.5" />
+                        {/* Australia */}
+                        <path d="M 740 340 C 780 320, 820 350, 810 390 C 780 420, 730 410, 740 340 Z" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.05)" strokeWidth="1.5" />
+                        
+                        {/* High-tech axis lines */}
+                        <line x1="0" y1="250" x2="1000" y2="250" stroke="rgba(255,255,255,0.04)" strokeDasharray="6,6" />
+                        <line x1="500" y1="0" x2="500" y2="500" stroke="rgba(255,255,255,0.04)" strokeDasharray="6,6" />
+                      </svg>
+
+                      {/* Absolute interactive markers */}
+                      {projectsTimeData.map(proj => {
+                        const isDelayed = proj.weeks < 32;
+
+                        return (
+                          <div 
+                            key={proj.name} 
+                            className="absolute group z-20" 
+                            style={{ left: proj.x, top: proj.top, transform: "translate(-50%, -50%)" }}
+                          >
+                            {/* Pulsing ring marker */}
+                            <span className="relative flex h-5 w-5 justify-center items-center">
+                              <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                                isDelayed ? "bg-red-400" : "bg-emerald-400"
+                              }`}></span>
+                              <span className={`relative inline-flex rounded-full h-3.5 w-3.5 border border-zinc-950 shadow-lg ${
+                                isDelayed ? "bg-red-500" : "bg-emerald-500"
+                              }`}></span>
+                            </span>
+
+                            {/* Floating Glassmorphism Tooltip card on Hover */}
+                            <div className="absolute bottom-7 left-1/2 -translate-x-1/2 hidden group-hover:block z-30 w-64 p-3.5 bg-zinc-950/95 backdrop-blur-md border border-white/15 rounded-xl shadow-2xl space-y-2 transition-all duration-300">
+                              <div className="text-[12px] font-bold text-white flex items-center justify-between">
+                                <span className="truncate pr-2">{proj.name}</span>
+                                <Badge className={`text-[10px] font-bold h-5 border-none px-2 rounded-full ${
+                                  isDelayed ? "bg-red-500/20 text-red-400" : "bg-emerald-500/20 text-emerald-400"
+                                }`}>
+                                  {proj.weeks} sem
+                                </Badge>
+                              </div>
+                              
+                              <div className="text-[10.5px] text-muted-foreground space-y-1 border-t border-white/5 pt-1.5">
+                                <div className="flex justify-between">
+                                  <span>📍 {proj.location}</span>
+                                  <span className="font-semibold text-foreground">Sede</span>
+                                </div>
+                                <div className="flex justify-between">
+                                  <span>📐 Modelo: {proj.model}</span>
+                                </div>
+                                <div className="flex justify-between">
+                                  <span>🏭 Capacidad: {proj.sections} tramos</span>
+                                </div>
+                                <div className="flex justify-between">
+                                  <span>⛓ Proveedor Acero:</span>
+                                  <span className="text-foreground font-medium">{proj.steelProvider}</span>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </CardContent>
+                  </Card>
+
+                  {/* Quick Actions (Dashboard sidebar widget) */}
+                  <Card className="bg-white/5 border-white/10 flex flex-col justify-between">
+                    <CardHeader>
+                      <CardTitle className="text-[15px] font-bold text-foreground flex items-center gap-2">
+                        <TrendingUp className="h-4 w-4 text-primary" />
+                        {t("conversion.dash.actions.title")}
+                      </CardTitle>
+                      <CardDescription>Accesos directos rápidos de control</CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-3 flex-1 flex flex-col justify-center">
+                      <Button 
+                        onClick={() => setIsCreatingRfq(true)}
+                        className="w-full flex items-center justify-between h-11 bg-primary hover:bg-primary/90 text-white rounded-lg transition duration-200"
+                      >
+                        <span className="font-medium text-[13.5px]">{t("conversion.dash.actions.createRfq")}</span>
+                        <ArrowUpRight className="h-4 w-4" />
+                      </Button>
+                      <Button 
+                        variant="outline"
+                        onClick={() => setIsRegisteringSupplier(true)}
+                        className="w-full flex items-center justify-between h-11 border-white/10 hover:bg-white/5 text-foreground rounded-lg transition duration-200"
+                      >
+                        <span className="font-medium text-[13.5px]">{t("conversion.dash.actions.registerSupplier")}</span>
+                        <Plus className="h-4 w-4" />
+                      </Button>
+                    </CardContent>
+                  </Card>
+                </div>
+
+                {/* Secondary row: Rejection reasons & geographical headquarters */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* Rejection reasons progress bars */}
+                  <Card className="bg-white/5 border-white/10">
+                    <CardHeader>
+                      <CardTitle className="text-[15px] font-bold text-foreground">{t("conversion.dash.kpi.rejectedBreakdown")}</CardTitle>
+                      <CardDescription>
+                        {t("conversion.rfqLog.sub")}
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      <div className="space-y-2">
+                        <div className="flex justify-between text-[13px] text-muted-foreground">
+                          <span>{t("conversion.reason.capacity")}</span>
+                          <span className="font-semibold text-foreground">{rejectByCapacity} RFQs</span>
+                        </div>
+                        <Progress value={rejectedCount > 0 ? (rejectByCapacity / rejectedCount) * 100 : 0} className="h-2 bg-white/10" />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex justify-between text-[13px] text-muted-foreground">
+                          <span>{t("conversion.reason.costs")}</span>
+                          <span className="font-semibold text-foreground">{rejectByCosts} RFQs</span>
+                        </div>
+                        <Progress value={rejectedCount > 0 ? (rejectByCosts / rejectedCount) * 100 : 0} className="h-2 bg-white/10" />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex justify-between text-[13px] text-muted-foreground">
+                          <span>{t("conversion.reason.leadTime")}</span>
+                          <span className="font-semibold text-foreground">{rejectByLead} RFQs</span>
+                        </div>
+                        <Progress value={rejectedCount > 0 ? (rejectByLead / rejectedCount) * 100 : 0} className="h-2 bg-white/10" />
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  {/* Regional geodistribution grid */}
+                  <Card className="bg-white/5 border-white/10">
+                    <CardHeader>
+                      <CardTitle className="text-[15px] font-bold flex items-center gap-2 text-foreground">
+                        <Globe className="h-5 w-5 text-blue-400" />
+                        {t("conversion.dash.kpi.geoDist")}
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                        {["Europa", "América", "Asia", "África", "Oceanía"].map((reg) => {
+                          const count = regionCounts[reg] || 0;
+                          return (
+                            <div key={reg} className="p-3 rounded-xl bg-white/5 border border-white/5 text-center space-y-1">
+                              <div className="text-[11px] text-muted-foreground">{reg}</div>
+                              <div className="text-lg font-bold text-foreground">{count}</div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
               </div>
-            </CardContent>
-          </Card>
+            );
+          })()}
         </TabsContent>
 
         {/* TAB 2: RFQS MANAGER & LOG */}

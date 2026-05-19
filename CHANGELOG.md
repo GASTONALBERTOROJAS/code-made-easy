@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file. This projec
 
 ---
 
+## [1.1.0] - 2026-05-19
+
+### Added
+- **Mejoras del Dashboard de Conversión (`src/routes/conversion.tsx` -> TabsContent="dashboard")**:
+  - **Semáforo del Plazo de Fabricación (Regla de las 32 Semanas)**: Integración en los KPIs principales para identificar proyectos demorados en base al margen crítico mínimo de 32 semanas establecido por Nordex.
+  - **Monitor de Línea de Tiempo (Visual Timeline Widget)**: Un gráfico interactivo lineal que contrasta las semanas restantes de los proyectos contra la marca crítica vertical de 32 semanas, coloreando en rojo los críticos y en verde los que están en tiempo.
+  - **Acciones Urgentes Fast-Track**: Botón reactivo que permite lanzar una solicitud de aceleración para proyectos demorados, activando un banner verde superior temporal y cambiando el estado del botón a "Aceleración Iniciada".
+  - **Balanceador de Cola de Trabajo por Fabricante (Sourcing Workload Balancer)**: Indicador visual de cotizaciones pendientes asignadas por fabricante en tiempo real.
+  - **Mapa Geográfico de Distribución de Proyectos**: Un mapa de vectores minimalista de alta gama (SVG) con pines interactivos que pulsan en base al estado de la regla de las 32 semanas (rojo crítico, verde en tiempo). Incluye tooltips de glassmorphic expandibles al pasar el ratón (hover) que muestran modelo, secciones, proveedor de acero y región.
+
+---
+
 ## [1.0.0] - 2026-05-19
 
 ### Added
