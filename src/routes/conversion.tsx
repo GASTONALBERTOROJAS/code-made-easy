@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PageShell } from "@/components/page-shell";
-import { useState, useEffect } from "react";
+import { useState, useEffect, lazy, Suspense } from "react";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -17,6 +17,12 @@ import {
   Filter, BarChart3, TrendingUp, Globe, Activity, Award, ArrowUpRight, 
   Plus, AlertTriangle, Send, Mail
 } from "lucide-react";
+import type { MapProject } from "@/components/project-map";
+
+// Lazy load ProjectMap to avoid SSR Leaflet window errors
+const ProjectMap = lazy(() =>
+  import("@/components/project-map").then((m) => ({ default: m.ProjectMap }))
+);
 
 // Types
 interface Manufacturer {
@@ -572,11 +578,11 @@ function ConversionPage() {
               }
             }[lang === "es" || lang === "en" ? lang : "es"];
 
-            // Projects with 32-week limit calculation
-            const projectsTimeData = [
-              { name: "Parque Eólico Vientos del Sur", weeks: 38, location: "Patagonia, AR", x: "32%", top: "78%", sections: 45, model: "SG-145 120m", steelProvider: "ArcelorMittal" },
-              { name: "Ampliación Norte", weeks: 26, location: "España, EU", x: "49%", top: "43%", sections: 24, model: "V150 110m", steelProvider: "NLMK" },
-              { name: "Renovación Costa Este", weeks: 15, location: "USA, NA", x: "28%", top: "38%", sections: 36, model: "GE-137 90m", steelProvider: "ThyssenKrupp" }
+            // Projects with 32-week limit calculation — with real lat/lng for Leaflet
+            const projectsTimeData: MapProject[] = [
+              { name: "Parque Eólico Vientos del Sur", weeks: 38, location: "Patagonia, Argentina", lat: -51.0, lng: -69.5, sections: 45, model: "SG-145 120m", steelProvider: "ArcelorMittal" },
+              { name: "Ampliación Norte", weeks: 26, location: "Zaragoza, España", lat: 41.65, lng: -0.88, sections: 24, model: "V150 110m", steelProvider: "NLMK" },
+              { name: "Renovación Costa Este", weeks: 15, location: "Texas, EE.UU.", lat: 31.5, lng: -99.0, sections: 36, model: "GE-137 90m", steelProvider: "ThyssenKrupp" }
             ];
 
             const onTimeProjects = projectsTimeData.filter(p => p.weeks >= 32).length;
@@ -809,93 +815,32 @@ function ConversionPage() {
 
                 {/* Satellite Project Distribution Map & Actions grid */}
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                  {/* Geographical map card */}
-                  <Card className="lg:col-span-2 bg-white/5 border-white/10 overflow-hidden relative">
+                  {/* Geographical map card — Leaflet interactive */}
+                  <Card className="lg:col-span-2 bg-white/5 border-white/10 overflow-hidden">
                     <CardHeader className="pb-2">
                       <CardTitle className="text-[15px] font-bold text-foreground flex items-center gap-2">
                         <Globe className="h-4 w-4 text-blue-400" />
                         {labels.mapTitle}
                       </CardTitle>
-                      <CardDescription>{labels.mapSub}</CardDescription>
+                      <CardDescription className="flex items-center gap-3">
+                        <span>{labels.mapSub}</span>
+                        <span className="flex items-center gap-1.5 ml-auto text-[10px]">
+                          <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span>
+                          <span className="text-emerald-400">En tiempo</span>
+                          <span className="w-2 h-2 rounded-full bg-red-500 inline-block ml-2"></span>
+                          <span className="text-red-400">Demorado</span>
+                        </span>
+                      </CardDescription>
                     </CardHeader>
-                    <CardContent className="p-0 h-[320px] relative bg-black/20">
-                      {/* Stylized dark world map SVG */}
-                      <svg viewBox="0 0 1000 500" className="w-full h-full opacity-35" preserveAspectRatio="none">
-                        <defs>
-                          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
-                            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgba(255,255,255,0.03)" strokeWidth="1" />
-                          </pattern>
-                        </defs>
-                        <rect width="100%" height="100%" fill="url(#grid)" />
-                        
-                        {/* Soft geometric continent shapes */}
-                        {/* North America */}
-                        <path d="M 80 120 C 120 70, 240 60, 310 110 C 350 170, 300 240, 220 220 C 130 200, 70 160, 80 120 Z" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.05)" strokeWidth="1.5" />
-                        {/* South America */}
-                        <path d="M 220 250 C 260 250, 320 290, 340 370 C 310 440, 230 460, 210 420 C 190 350, 190 280, 220 250 Z" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.05)" strokeWidth="1.5" />
-                        {/* Europe / Northern Asia */}
-                        <path d="M 420 120 C 510 60, 680 50, 780 120 C 820 200, 730 280, 620 260 C 500 240, 410 180, 420 120 Z" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.05)" strokeWidth="1.5" />
-                        {/* Africa */}
-                        <path d="M 440 240 C 520 200, 560 250, 570 330 C 530 390, 460 410, 440 360 C 420 300, 410 260, 440 240 Z" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.05)" strokeWidth="1.5" />
-                        {/* Australia */}
-                        <path d="M 740 340 C 780 320, 820 350, 810 390 C 780 420, 730 410, 740 340 Z" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.05)" strokeWidth="1.5" />
-                        
-                        {/* High-tech axis lines */}
-                        <line x1="0" y1="250" x2="1000" y2="250" stroke="rgba(255,255,255,0.04)" strokeDasharray="6,6" />
-                        <line x1="500" y1="0" x2="500" y2="500" stroke="rgba(255,255,255,0.04)" strokeDasharray="6,6" />
-                      </svg>
-
-                      {/* Absolute interactive markers */}
-                      {projectsTimeData.map(proj => {
-                        const isDelayed = proj.weeks < 32;
-
-                        return (
-                          <div 
-                            key={proj.name} 
-                            className="absolute group z-20" 
-                            style={{ left: proj.x, top: proj.top, transform: "translate(-50%, -50%)" }}
-                          >
-                            {/* Pulsing ring marker */}
-                            <span className="relative flex h-5 w-5 justify-center items-center">
-                              <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                                isDelayed ? "bg-red-400" : "bg-emerald-400"
-                              }`}></span>
-                              <span className={`relative inline-flex rounded-full h-3.5 w-3.5 border border-zinc-950 shadow-lg ${
-                                isDelayed ? "bg-red-500" : "bg-emerald-500"
-                              }`}></span>
-                            </span>
-
-                            {/* Floating Glassmorphism Tooltip card on Hover */}
-                            <div className="absolute bottom-7 left-1/2 -translate-x-1/2 hidden group-hover:block z-30 w-64 p-3.5 bg-zinc-950/95 backdrop-blur-md border border-white/15 rounded-xl shadow-2xl space-y-2 transition-all duration-300">
-                              <div className="text-[12px] font-bold text-white flex items-center justify-between">
-                                <span className="truncate pr-2">{proj.name}</span>
-                                <Badge className={`text-[10px] font-bold h-5 border-none px-2 rounded-full ${
-                                  isDelayed ? "bg-red-500/20 text-red-400" : "bg-emerald-500/20 text-emerald-400"
-                                }`}>
-                                  {proj.weeks} sem
-                                </Badge>
-                              </div>
-                              
-                              <div className="text-[10.5px] text-muted-foreground space-y-1 border-t border-white/5 pt-1.5">
-                                <div className="flex justify-between">
-                                  <span>📍 {proj.location}</span>
-                                  <span className="font-semibold text-foreground">Sede</span>
-                                </div>
-                                <div className="flex justify-between">
-                                  <span>📐 Modelo: {proj.model}</span>
-                                </div>
-                                <div className="flex justify-between">
-                                  <span>🏭 Capacidad: {proj.sections} tramos</span>
-                                </div>
-                                <div className="flex justify-between">
-                                  <span>⛓ Proveedor Acero:</span>
-                                  <span className="text-foreground font-medium">{proj.steelProvider}</span>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
+                    <CardContent className="p-0 overflow-hidden rounded-b-xl">
+                      <Suspense fallback={
+                        <div className="h-[420px] flex items-center justify-center bg-zinc-950 text-muted-foreground text-xs gap-2">
+                          <Globe className="h-4 w-4 animate-spin text-blue-400" />
+                          Cargando mapa interactivo...
+                        </div>
+                      }>
+                        <ProjectMap projects={projectsTimeData} height="420px" />
+                      </Suspense>
                     </CardContent>
                   </Card>
 
