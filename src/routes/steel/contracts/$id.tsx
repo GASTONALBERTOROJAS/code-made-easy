@@ -78,7 +78,7 @@ function EditContractDialog({ contract, onSave }: { contract: Contract; onSave: 
 // ============================================================
 // Add Surcharge Dialog
 // ============================================================
-function AddSurchargeDialog({ onAdd }: { onAdd: (s: any) => void }) {
+function AddSurchargeDialog({ onAdd, availableCurrencies }: { onAdd: (s: any) => void, availableCurrencies: string[] }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [desc, setDesc] = useState("");
@@ -86,7 +86,7 @@ function AddSurchargeDialog({ onAdd }: { onAdd: (s: any) => void }) {
   const [isIndexed, setIsIndexed] = useState(false);
   const [indexSource, setIndexSource] = useState("");
   const [formula, setFormula] = useState("");
-  const [currency, setCurrency] = useState("EUR");
+  const [currency, setCurrency] = useState(availableCurrencies[0] || "EUR");
 
   const handleSave = () => {
     if (!desc) return;
@@ -119,10 +119,11 @@ function AddSurchargeDialog({ onAdd }: { onAdd: (s: any) => void }) {
               <div className="grid gap-2">
                 <Label className="text-[12px]">{t("steel.contracts.details.dialog.surcharge.currency")}</Label>
                 <select value={currency} onChange={e => setCurrency(e.target.value)} className="h-9 text-[13px] rounded-md border border-input bg-transparent px-3 py-1 shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
-                  <option value="EUR">EUR</option>
-                  <option value="USD">USD</option>
-                  <option value="GBP">GBP</option>
-                  <option value="CNY">CNY</option>
+                  {availableCurrencies.length > 0 ? (
+                    availableCurrencies.map(c => <option key={c} value={c}>{c}</option>)
+                  ) : (
+                    <option value="EUR">EUR</option>
+                  )}
                 </select>
               </div>
             </div>
@@ -504,7 +505,7 @@ function ContractDetail() {
             <Card className="p-6 border-border shadow-[var(--shadow-sm)] lg:col-span-2">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.surcharges.title")}</h3>
-                <AddSurchargeDialog onAdd={addSurcharge} />
+                <AddSurchargeDialog onAdd={addSurcharge} availableCurrencies={contract.currencies.map(c => c.currency)} />
               </div>
               <table className="w-full text-[13px]">
                 <thead className="bg-muted/40"><tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
