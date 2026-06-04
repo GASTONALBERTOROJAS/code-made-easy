@@ -632,7 +632,7 @@ function ContractDetail() {
                 ) : (
                   <div className="flex items-start gap-3">
                     <TrendingDown className="h-5 w-5 text-success mt-0.5" />
-                    <div><p className="font-semibold text-[13px] text-success">Capacidad suficiente</p><p className="text-[12px] text-muted-foreground mt-1">El contrato tiene capacidad suficiente para la demanda actual.</p></div>
+                    <div><p className="font-semibold text-[13px] text-success">{t("steel.contracts.details.forecast.alert.success.title")}</p><p className="text-[12px] text-muted-foreground mt-1">{t("steel.contracts.details.forecast.alert.success.desc")}</p></div>
                   </div>
                 )}
               </Card>
