@@ -195,7 +195,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
         maxWeight: parseInt(maxWeight) || 32,
         steelGrades: steelGrades.length > 0 ? steelGrades : ["S355M"],
       },
-      quarterlyQuotas: [],
+      monthlyQuotas: [],
       consumptionHistory: [],
       negotiations: [
         { id: `N-${Date.now()}`, date: new Date().toISOString().slice(0, 10), description: `Borrador creado: ${supplier}`, year: 2026, outcome: "pending" },

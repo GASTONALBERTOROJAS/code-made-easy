@@ -38,8 +38,8 @@ export type CurrencyOption = {
   conditions: string; // e.g. "Precio fijo acordado para pedidos >500t"
 };
 
-export type QuarterlyQuota = {
-  quarter: string; // "Q1-2026"
+export type MonthlyQuota = {
+  month: string; // "2026-01"
   maxTonnage: number;
   consumed: number;
 };
@@ -95,8 +95,8 @@ export type Contract = {
   allowedRegions: { region: string; countries: string[] }[];
   // Plate conditions
   plateConditions: PlateConditions;
-  // Quarterly quotas (only for Europe deliveries)
-  quarterlyQuotas: QuarterlyQuota[];
+  // Monthly quotas (only for Europe deliveries)
+  monthlyQuotas: MonthlyQuota[];
   // Consumption history for forecast
   consumptionHistory: ConsumptionRecord[];
   // Negotiation history
@@ -212,11 +212,13 @@ export const MOCK_CONTRACTS: Contract[] = [
       { region: "Europe", countries: ["DE", "ES", "FR", "DK", "SE", "PL"] },
     ],
     plateConditions: { minThickness: 8, maxThickness: 80, maxWidth: 3500, maxLength: 16000, maxWeight: 28, steelGrades: ["S355M", "S355ML", "S420M"] },
-    quarterlyQuotas: [
-      { quarter: "Q1-2026", maxTonnage: 12000, consumed: 11200 },
-      { quarter: "Q2-2026", maxTonnage: 12000, consumed: 8500 },
-      { quarter: "Q3-2026", maxTonnage: 12000, consumed: 2100 },
-      { quarter: "Q4-2026", maxTonnage: 12000, consumed: 0 },
+    monthlyQuotas: [
+      { month: "Ene 2026", maxTonnage: 4000, consumed: 3800 },
+      { month: "Feb 2026", maxTonnage: 4000, consumed: 3800 },
+      { month: "Mar 2026", maxTonnage: 4000, consumed: 3600 },
+      { month: "Abr 2026", maxTonnage: 4000, consumed: 3000 },
+      { month: "May 2026", maxTonnage: 4000, consumed: 3000 },
+      { month: "Jun 2026", maxTonnage: 4000, consumed: 2500 },
     ],
     consumptionHistory: [
       { week: "2026-W01", consumed: 1800 }, { week: "2026-W02", consumed: 2100 },
@@ -258,11 +260,11 @@ export const MOCK_CONTRACTS: Contract[] = [
       { region: "Europe", countries: ["DE", "FR", "DK", "SE", "NL"] },
     ],
     plateConditions: { minThickness: 10, maxThickness: 100, maxWidth: 4000, maxLength: 18000, maxWeight: 32, steelGrades: ["S355M", "S420M", "S460M"] },
-    quarterlyQuotas: [
-      { quarter: "Q1-2026", maxTonnage: 8000, consumed: 7800 },
-      { quarter: "Q2-2026", maxTonnage: 8000, consumed: 7200 },
-      { quarter: "Q3-2026", maxTonnage: 0, consumed: 0 },
-      { quarter: "Q4-2026", maxTonnage: 0, consumed: 0 },
+    monthlyQuotas: [
+      { month: "Ene 2026", maxTonnage: 4000, consumed: 3900 },
+      { month: "Feb 2026", maxTonnage: 4000, consumed: 3900 },
+      { month: "Mar 2026", maxTonnage: 4000, consumed: 3600 },
+      { month: "Abr 2026", maxTonnage: 4000, consumed: 3600 },
     ],
     consumptionHistory: [
       { week: "2026-W01", consumed: 1500 }, { week: "2026-W02", consumed: 1800 },
@@ -305,7 +307,7 @@ export const MOCK_CONTRACTS: Contract[] = [
       { region: "MEA", countries: ["ZA", "MA", "EG"] },
     ],
     plateConditions: { minThickness: 6, maxThickness: 70, maxWidth: 3200, maxLength: 14000, maxWeight: 25, steelGrades: ["S355M"] },
-    quarterlyQuotas: [],
+    monthlyQuotas: [],
     consumptionHistory: [
       { week: "2026-W01", consumed: 2500 }, { week: "2026-W02", consumed: 2800 },
       { week: "2026-W03", consumed: 2650 }, { week: "2026-W04", consumed: 3000 },
@@ -343,7 +345,7 @@ export const MOCK_CONTRACTS: Contract[] = [
       { region: "North America", countries: ["US", "CA"] },
     ],
     plateConditions: { minThickness: 10, maxThickness: 90, maxWidth: 3800, maxLength: 16000, maxWeight: 30, steelGrades: ["S355M", "S460M"] },
-    quarterlyQuotas: [],
+    monthlyQuotas: [],
     consumptionHistory: [
       { week: "2026-W01", consumed: 800 }, { week: "2026-W02", consumed: 1100 },
       { week: "2026-W03", consumed: 950 }, { week: "2026-W04", consumed: 1200 },
@@ -379,11 +381,13 @@ export const MOCK_CONTRACTS: Contract[] = [
       { region: "LATAM", countries: ["BR", "AR", "CL", "MX"] },
     ],
     plateConditions: { minThickness: 8, maxThickness: 75, maxWidth: 3600, maxLength: 15000, maxWeight: 26, steelGrades: ["S355M", "S355ML"] },
-    quarterlyQuotas: [
-      { quarter: "Q1-2026", maxTonnage: 6000, consumed: 4200 },
-      { quarter: "Q2-2026", maxTonnage: 6000, consumed: 4300 },
-      { quarter: "Q3-2026", maxTonnage: 6000, consumed: 0 },
-      { quarter: "Q4-2026", maxTonnage: 6000, consumed: 0 },
+    monthlyQuotas: [
+      { month: "Ene 2026", maxTonnage: 2000, consumed: 1400 },
+      { month: "Feb 2026", maxTonnage: 2000, consumed: 1400 },
+      { month: "Mar 2026", maxTonnage: 2000, consumed: 1400 },
+      { month: "Abr 2026", maxTonnage: 2000, consumed: 1500 },
+      { month: "May 2026", maxTonnage: 2000, consumed: 1400 },
+      { month: "Jun 2026", maxTonnage: 2000, consumed: 1400 },
     ],
     consumptionHistory: [
       { week: "2026-W01", consumed: 600 }, { week: "2026-W02", consumed: 750 },
@@ -416,7 +420,7 @@ export const MOCK_CONTRACTS: Contract[] = [
       { region: "Europe", countries: ["DE", "DK", "SE", "PL", "NL"] },
     ],
     plateConditions: { minThickness: 10, maxThickness: 85, maxWidth: 3700, maxLength: 16500, maxWeight: 29, steelGrades: ["S355M", "S420M"] },
-    quarterlyQuotas: [],
+    monthlyQuotas: [],
     consumptionHistory: [],
     negotiations: [
       { id: "N9", date: "2026-04-01", description: "Inicio negociación Salzgitter 2026-2027", year: 2026, outcome: "pending" },
@@ -445,7 +449,7 @@ export const MOCK_CONTRACTS: Contract[] = [
       { region: "Europe", countries: ["DE", "DK", "SE"] },
     ],
     plateConditions: { minThickness: 10, maxThickness: 70, maxWeight: 25000, maxLength: 14000 },
-    quarterlyQuotas: [],
+    monthlyQuotas: [],
     consumptionHistory: [],
     negotiations: [
       { id: "N11", date: "2023-11-10", description: "Contrato Voestalpine 2024, 40.000t", year: 2023, outcome: "approved" },
@@ -473,7 +477,7 @@ export const MOCK_CONTRACTS: Contract[] = [
       { region: "North America", countries: ["US", "CA"] },
     ],
     plateConditions: { minThickness: 12, maxThickness: 65, maxWeight: 24000, maxLength: 13000 },
-    quarterlyQuotas: [],
+    monthlyQuotas: [],
     consumptionHistory: [
       { week: "2026-W01", consumed: 400 }, { week: "2026-W02", consumed: 550 },
       { week: "2026-W03", consumed: 480 }, { week: "2026-W04", consumed: 600 },

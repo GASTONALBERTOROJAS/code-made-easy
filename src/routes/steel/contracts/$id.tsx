@@ -426,16 +426,16 @@ function ContractDetail() {
               </table>
             </Card>
 
-            {/* Quarterly quotas */}
-            {contract.quarterlyQuotas.length > 0 && (
+            {/* Monthly quotas */}
+            {contract.monthlyQuotas.length > 0 && (
               <Card className="p-6 border-border shadow-[var(--shadow-sm)] lg:col-span-2">
                 <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><BarChart3 className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.quotas.title")}</h3>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                  {contract.quarterlyQuotas.map(q => {
+                <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
+                  {contract.monthlyQuotas.map(q => {
                     const pct = q.maxTonnage > 0 ? (q.consumed / q.maxTonnage) * 100 : 0;
                     return (
-                      <div key={q.quarter} className="p-4 rounded-lg border border-border">
-                        <p className="text-[12px] font-medium text-muted-foreground">{q.quarter}</p>
+                      <div key={q.month} className="p-4 rounded-lg border border-border">
+                        <p className="text-[12px] font-medium text-muted-foreground">{q.month}</p>
                         <p className="text-[18px] font-semibold mt-1">{fmt(q.consumed)}<span className="text-[12px] font-normal text-muted-foreground"> / {fmt(q.maxTonnage)}t</span></p>
                         <div className="h-1.5 w-full bg-muted overflow-hidden rounded-full mt-2">
                           <div className={`h-full rounded-full ${pct > 90 ? "bg-danger" : pct > 75 ? "bg-warning" : "bg-primary"}`} style={{ width: `${Math.min(pct, 100)}%` }} />
