@@ -138,6 +138,7 @@ function ContractDetail() {
   const { id } = Route.useParams();
   const baseContract = MOCK_CONTRACTS.find(c => c.id === id);
   const [contract, setContract] = useState(baseContract);
+  const [forecastView, setForecastView] = useState<"weekly" | "monthly" | "yearly">("weekly");
 
   if (!contract) return <div className="p-8 text-center text-muted-foreground">{t("steel.contracts.details.not_found")}</div>;
 
@@ -168,11 +169,34 @@ function ContractDetail() {
   }, [assignedProjects]);
 
   // Chart data for consumption
-  const chartData = history.map((h, i) => ({
-    name: h.week.replace("2026-", ""),
-    consumed: h.consumed,
-    avg: avgWeekly,
-  }));
+  const chartData = useMemo(() => {
+    if (forecastView === "weekly") {
+      return history.map((h) => ({
+        name: h.week.replace("2026-", ""),
+        consumed: h.consumed,
+        avg: avgWeekly,
+      }));
+    } else if (forecastView === "monthly") {
+      const avgMonthly = avgWeekly * 4.33; // approx weeks in month
+      return contract.monthlyQuotas.map((q) => ({
+        name: q.month.replace(" 2026", ""), // shorten for display
+        consumed: q.consumed,
+        avg: avgMonthly,
+      }));
+    } else {
+      const avgYearly = avgWeekly * 52;
+      const yearlyMap = contract.monthlyQuotas.reduce((acc, q) => {
+        const year = q.month.match(/\d{4}/)?.[0] || "2026";
+        acc[year] = (acc[year] || 0) + q.consumed;
+        return acc;
+      }, {} as Record<string, number>);
+      return Object.entries(yearlyMap).map(([year, consumed]) => ({
+        name: year,
+        consumed,
+        avg: avgYearly,
+      }));
+    }
+  }, [history, contract.monthlyQuotas, forecastView, avgWeekly]);
 
   const addSurcharge = (s: any) => setContract({ ...contract, surcharges: [...contract.surcharges, s] });
   const removeSurcharge = (sid: string) => setContract({ ...contract, surcharges: contract.surcharges.filter(s => s.id !== sid) });
@@ -497,7 +521,14 @@ function ContractDetail() {
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="lg:col-span-2">
               <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white">
-                <h3 className="text-[16px] font-semibold mb-6 flex items-center gap-2"><TrendingUp className="h-5 w-5 text-primary" /> {t("steel.contracts.details.forecast.title")}</h3>
+                <div className="flex items-center justify-between mb-6">
+                  <h3 className="text-[16px] font-semibold flex items-center gap-2"><TrendingUp className="h-5 w-5 text-primary" /> {t("steel.contracts.details.forecast.title")}</h3>
+                  <div className="flex bg-muted/30 p-1 rounded-lg">
+                    <button onClick={() => setForecastView("weekly")} className={`px-3 py-1 text-[12px] font-medium rounded-md transition-colors ${forecastView === "weekly" ? "bg-white shadow-sm text-primary" : "text-muted-foreground hover:text-foreground"}`}>Semanal</button>
+                    <button onClick={() => setForecastView("monthly")} className={`px-3 py-1 text-[12px] font-medium rounded-md transition-colors ${forecastView === "monthly" ? "bg-white shadow-sm text-primary" : "text-muted-foreground hover:text-foreground"}`}>Mensual</button>
+                    <button onClick={() => setForecastView("yearly")} className={`px-3 py-1 text-[12px] font-medium rounded-md transition-colors ${forecastView === "yearly" ? "bg-white shadow-sm text-primary" : "text-muted-foreground hover:text-foreground"}`}>Anual</button>
+                  </div>
+                </div>
                 {chartData.length > 0 ? (
                   <div className="h-[320px] w-full">
                     <ResponsiveContainer width="100%" height="100%">
