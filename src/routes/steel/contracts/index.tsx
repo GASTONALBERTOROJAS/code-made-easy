@@ -94,6 +94,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
   const [supplier, setSupplier] = useState("");
   const [country, setCountry] = useState("");
   const [volume, setVolume] = useState("");
+  const [leadTime, setLeadTime] = useState("25");
   const [validFrom, setValidFrom] = useState("");
   const [validUntil, setValidUntil] = useState("");
   const [allowedRegionsMap, setAllowedRegionsMap] = useState<Record<string, string[]>>({});
@@ -177,7 +178,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
       primaryCurrency: currencies[0].currency,
       validFrom: validFrom || "2026-07-01",
       validUntil: validUntil || "2027-06-30",
-      leadTimeDays: 25,
+      leadTimeDays: parseInt(leadTime) || 25,
       surcharges: additionalConditions ? [{
         id: `S-${Date.now()}`,
         type: "custom",
@@ -204,7 +205,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
     setOpen(false);
     setSupplier(""); setCountry(""); setVolume(""); 
     setCurrencies([{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price" }]);
-    setAllowedRegionsMap({}); setAdditionalConditions("");
+    setAllowedRegionsMap({}); setAdditionalConditions(""); setLeadTime("25");
     setMinThick("8"); setMaxThick("80"); setMaxWidth("4000"); setMaxLength("16000"); setMaxWeight("32"); setSteelGrades([]); setNewGradeInput("");
   };
 
@@ -243,10 +244,14 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
               <Input maxLength={50} value={country} onChange={e => setCountry(e.target.value)} placeholder={t("steel.contracts.new.countryPlaceholder")} className="h-9 text-[13px]" />
             </div>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div className="grid gap-2">
               <Label className="text-[12px] font-semibold">{t("steel.contracts.new.volume")}</Label>
               <Input type="number" min="0" max="9999999" value={volume} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 7) setVolume(e.target.value); }} className="h-9 text-[13px]" />
+            </div>
+            <div className="grid gap-2">
+              <Label className="text-[12px] font-semibold">{t("steel.contracts.new.leadTime")}</Label>
+              <Input type="number" min="0" value={leadTime} onKeyDown={preventInvalidNumberKeys} onChange={e => setLeadTime(e.target.value)} className="h-9 text-[13px]" />
             </div>
             <div className="grid gap-2">
               <Label className="text-[12px] font-semibold">{t("steel.contracts.new.validFrom")}</Label>
