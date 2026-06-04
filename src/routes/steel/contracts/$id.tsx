@@ -86,11 +86,12 @@ function AddSurchargeDialog({ onAdd }: { onAdd: (s: any) => void }) {
   const [isIndexed, setIsIndexed] = useState(false);
   const [indexSource, setIndexSource] = useState("");
   const [formula, setFormula] = useState("");
+  const [currency, setCurrency] = useState("EUR");
 
   const handleSave = () => {
     if (!desc) return;
-    onAdd({ id: `S-${Date.now()}`, type: "custom", description: desc, isIndexed, amount: Number(amount) || 0, indexSource: isIndexed ? indexSource : undefined, formula: isIndexed ? formula : undefined });
-    setOpen(false); setDesc(""); setAmount(""); setIsIndexed(false); setIndexSource(""); setFormula("");
+    onAdd({ id: `S-${Date.now()}`, type: "custom", description: desc, isIndexed, amount: Number(amount) || 0, currency: !isIndexed ? currency : undefined, indexSource: isIndexed ? indexSource : undefined, formula: isIndexed ? formula : undefined });
+    setOpen(false); setDesc(""); setAmount(""); setIsIndexed(false); setIndexSource(""); setFormula(""); setCurrency("EUR");
   };
 
   return (
@@ -110,9 +111,20 @@ function AddSurchargeDialog({ onAdd }: { onAdd: (s: any) => void }) {
             <Label htmlFor="s-idx" className="text-[12px]">{t("steel.contracts.details.dialog.surcharge.indexed")}</Label>
           </div>
           {!isIndexed ? (
-            <div className="grid gap-2">
-              <Label className="text-[12px]">{t("steel.contracts.details.dialog.surcharge.fixed_value")} (€/t)</Label>
-              <Input type="number" value={amount} onChange={e => setAmount(e.target.value)} className="h-9 text-[13px]" />
+            <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-2">
+                <Label className="text-[12px]">{t("steel.contracts.details.dialog.surcharge.fixed_value")}</Label>
+                <Input type="number" value={amount} onChange={e => setAmount(e.target.value)} className="h-9 text-[13px]" />
+              </div>
+              <div className="grid gap-2">
+                <Label className="text-[12px]">{t("steel.contracts.details.dialog.surcharge.currency")}</Label>
+                <select value={currency} onChange={e => setCurrency(e.target.value)} className="h-9 text-[13px] rounded-md border border-input bg-transparent px-3 py-1 shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
+                  <option value="EUR">EUR</option>
+                  <option value="USD">USD</option>
+                  <option value="GBP">GBP</option>
+                  <option value="CNY">CNY</option>
+                </select>
+              </div>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-4">
@@ -502,10 +514,10 @@ function ContractDetail() {
                 <tbody className="divide-y divide-border">
                   {contract.surcharges.map(s => (
                     <tr key={s.id}>
-                      <td className="px-4 py-3"><Badge variant={s.isIndexed ? "secondary" : "outline"} className="text-[10px]">{s.isIndexed ? "INDEXED" : "FIXED"}</Badge></td>
-                      <td className="px-4 py-3">{s.description}</td>
-                      <td className="px-4 py-3 font-mono text-[12px]">{s.isIndexed ? s.formula : `+${s.amount} ${contract.primaryCurrency}`}</td>
-                      <td className="px-4 py-3 text-muted-foreground">{s.indexSource || "-"}</td>
+                      <td className="px-4 py-3"><Badge variant="outline" className={`text-[10px] uppercase font-bold ${s.isIndexed ? "text-primary border-primary/30 bg-primary/5" : "text-foreground"}`}>{s.isIndexed ? "Indexed" : "Fixed"}</Badge></td>
+                      <td className="px-4 py-3 font-medium">{s.description}</td>
+                      <td className="px-4 py-3 font-mono text-[12px]">{s.isIndexed ? s.formula : `+${s.amount} ${s.currency || "EUR"}`}</td>
+                      <td className="px-4 py-3 text-muted-foreground">{s.isIndexed ? s.indexSource : "-"}</td>
                       <td className="px-4 py-3 text-right"><button onClick={() => removeSurcharge(s.id)} className="text-muted-foreground hover:text-danger p-1"><Trash2 className="h-4 w-4" /></button></td>
                     </tr>
                   ))}

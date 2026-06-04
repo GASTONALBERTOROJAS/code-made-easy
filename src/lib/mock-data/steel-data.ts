@@ -66,6 +66,7 @@ export type Surcharge = {
   formula?: string;
   indexSource?: string;
   description: string;
+  currency?: string;
 };
 
 export type NegotiationRecord = {
