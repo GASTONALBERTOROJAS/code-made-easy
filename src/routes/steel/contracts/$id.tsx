@@ -148,15 +148,7 @@ function ContractDetail() {
   const percentageUsed = Math.min((contract.consumedVolumeT / contract.targetVolumeT) * 100, 100);
   const remaining = contract.targetVolumeT - contract.consumedVolumeT;
 
-  // Forecast calculation
-  const history = contract.consumptionHistory;
-  const avgWeekly = history.length > 0 ? history.reduce((s, h) => s + h.consumed, 0) / history.length : 0;
-  const weeksRemaining = avgWeekly > 0 ? remaining / avgWeekly : Infinity;
-  const depletionDate = avgWeekly > 0
-    ? new Date(Date.now() + weeksRemaining * 7 * 24 * 60 * 60 * 1000).toLocaleDateString("es-ES", { month: "short", year: "numeric" })
-    : "N/A";
   const contractEnd = new Date(contract.validUntil);
-  const depletionBeforeEnd = avgWeekly > 0 && (Date.now() + weeksRemaining * 7 * 24 * 60 * 60 * 1000) < contractEnd.getTime();
 
   // Regions in use (from assigned projects)
   const regionsInUse = useMemo(() => {
@@ -168,35 +160,95 @@ function ContractDetail() {
     return Array.from(map.entries()).map(([region, countries]) => ({ region, countries: Array.from(countries) }));
   }, [assignedProjects]);
 
-  // Chart data for consumption
+  // Chart data for consumption (Cumulative & Predictive)
   const chartData = useMemo(() => {
-    if (forecastView === "weekly") {
-      return history.map((h) => ({
-        name: h.week.replace("2026-", ""),
-        consumed: h.consumed,
-        avg: avgWeekly,
-      }));
-    } else if (forecastView === "monthly") {
-      const avgMonthly = avgWeekly * 4.33; // approx weeks in month
-      return contract.monthlyQuotas.map((q) => ({
-        name: q.month.replace(" 2026", ""), // shorten for display
-        consumed: q.consumed,
-        avg: avgMonthly,
-      }));
-    } else {
-      const avgYearly = avgWeekly * 52;
-      const yearlyMap = contract.monthlyQuotas.reduce((acc, q) => {
-        const year = q.month.match(/\d{4}/)?.[0] || "2026";
-        acc[year] = (acc[year] || 0) + q.consumed;
-        return acc;
-      }, {} as Record<string, number>);
-      return Object.entries(yearlyMap).map(([year, consumed]) => ({
-        name: year,
-        consumed,
-        avg: avgYearly,
-      }));
+    // 1. Calculate future monthly demand from assigned projects
+    const futureDemandByMonth = new Map<string, number>();
+    assignedProjects.forEach(p => {
+      // Only consider projects that aren't fully delivered/consumed in the past
+      if (p.status === "delivered" || p.status === "sourcing_rejected") return;
+      
+      const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
+      if (!assignment || !p.exworksSchedule || p.steelRequiredT === 0) return;
+      
+      const contractShare = assignment.tonnageAssigned / p.steelRequiredT;
+      
+      p.exworksSchedule.forEach(ex => {
+        // ex.month is "YYYY-MM"
+        const monthMap: Record<string, string> = {
+          "01": "Ene", "02": "Feb", "03": "Mar", "04": "Abr",
+          "05": "May", "06": "Jun", "07": "Jul", "08": "Ago",
+          "09": "Sep", "10": "Oct", "11": "Nov", "12": "Dic"
+        };
+        const [y, m] = ex.month.split("-");
+        const formattedMonth = `${monthMap[m]} ${y}`;
+        
+        futureDemandByMonth.set(formattedMonth, (futureDemandByMonth.get(formattedMonth) || 0) + (ex.tonnage * contractShare));
+      });
+    });
+
+    // 2. Build cumulative timeline
+    let runningTotal = 0;
+    let isFuture = false;
+    let hasFoundFuture = false;
+    let data = [];
+    
+    // We assume contract.monthlyQuotas contains all months chronologically
+    for (const q of contract.monthlyQuotas) {
+      const monthLabel = q.month; // "Ene 2026"
+      const shortName = monthLabel.replace(" 2026", ""); // keep short for display if needed
+      
+      // Determine if we are in the "future" (where historical consumed is 0 consistently, or based on current date)
+      // For this mock, we assume months with 0 consumption at the end of the array are "future"
+      if (q.consumed === 0 && !hasFoundFuture) {
+        // Let's verify if all subsequent months are also 0. If so, it's future.
+        hasFoundFuture = true;
+        isFuture = true;
+      } else if (q.consumed > 0) {
+        isFuture = false;
+        hasFoundFuture = false;
+      }
+      
+      if (!isFuture) {
+        runningTotal += q.consumed;
+        data.push({
+          name: shortName,
+          fullMonth: monthLabel,
+          cumulativeConsumed: runningTotal,
+          predictedCumulative: null, // Don't show prediction line in the past
+          isPrediction: false
+        });
+      } else {
+        const plannedForMonth = futureDemandByMonth.get(monthLabel) || 0;
+        // In the transition month, we want the predicted line to start exactly at the end of cumulativeConsumed
+        const previousTotal = runningTotal;
+        runningTotal += plannedForMonth;
+        
+        // If it's the very first future month, we add a data point to connect the solid line to the dashed line seamlessly
+        if (data.length > 0 && data[data.length - 1].predictedCumulative === null) {
+          data[data.length - 1].predictedCumulative = data[data.length - 1].cumulativeConsumed;
+        }
+
+        data.push({
+          name: shortName,
+          fullMonth: monthLabel,
+          cumulativeConsumed: null, // Don't show solid line in the future
+          predictedCumulative: runningTotal,
+          isPrediction: true
+        });
+      }
     }
-  }, [history, contract.monthlyQuotas, forecastView, avgWeekly]);
+    
+    return data;
+  }, [contract.monthlyQuotas, assignedProjects, contract.id]);
+
+  // Derived metrics from the new cumulative chartData
+  const lastDataPoint = chartData[chartData.length - 1];
+  const finalPredictedVolume = lastDataPoint ? (lastDataPoint.predictedCumulative || lastDataPoint.cumulativeConsumed || 0) : 0;
+  
+  const estimatedDepletionPoint = chartData.find(d => (d.predictedCumulative || d.cumulativeConsumed || 0) >= contract.targetVolumeT);
+  const depletionDate = estimatedDepletionPoint ? estimatedDepletionPoint.fullMonth : "No se agotará";
+  const depletionBeforeEnd = estimatedDepletionPoint ? true : false;
 
   const addSurcharge = (s: any) => setContract({ ...contract, surcharges: [...contract.surcharges, s] });
   const removeSurcharge = (sid: string) => setContract({ ...contract, surcharges: contract.surcharges.filter(s => s.id !== sid) });
@@ -522,29 +574,29 @@ function ContractDetail() {
             <div className="lg:col-span-2">
               <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white">
                 <div className="flex items-center justify-between mb-6">
-                  <h3 className="text-[16px] font-semibold flex items-center gap-2"><TrendingUp className="h-5 w-5 text-primary" /> {t("steel.contracts.details.forecast.title")}</h3>
-                  <div className="flex bg-muted/30 p-1 rounded-lg">
-                    <button onClick={() => setForecastView("weekly")} className={`px-3 py-1 text-[12px] font-medium rounded-md transition-colors ${forecastView === "weekly" ? "bg-white shadow-sm text-primary" : "text-muted-foreground hover:text-foreground"}`}>Semanal</button>
-                    <button onClick={() => setForecastView("monthly")} className={`px-3 py-1 text-[12px] font-medium rounded-md transition-colors ${forecastView === "monthly" ? "bg-white shadow-sm text-primary" : "text-muted-foreground hover:text-foreground"}`}>Mensual</button>
-                    <button onClick={() => setForecastView("yearly")} className={`px-3 py-1 text-[12px] font-medium rounded-md transition-colors ${forecastView === "yearly" ? "bg-white shadow-sm text-primary" : "text-muted-foreground hover:text-foreground"}`}>Anual</button>
-                  </div>
+                  <h3 className="text-[16px] font-semibold flex items-center gap-2"><TrendingUp className="h-5 w-5 text-primary" /> {t("steel.contracts.details.forecast.title")} (Proyección Acumulada)</h3>
                 </div>
                 {chartData.length > 0 ? (
                   <div className="h-[320px] w-full">
                     <ResponsiveContainer width="100%" height="100%">
-                      <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                      <AreaChart data={chartData} margin={{ top: 20, right: 30, left: -10, bottom: 0 }}>
                         <defs>
                           <linearGradient id="colorCons" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="var(--color-primary)" stopOpacity={0.25} />
+                            <stop offset="5%" stopColor="var(--color-primary)" stopOpacity={0.3} />
                             <stop offset="95%" stopColor="var(--color-primary)" stopOpacity={0} />
+                          </linearGradient>
+                          <linearGradient id="colorPred" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="var(--color-warning)" stopOpacity={0.3} />
+                            <stop offset="95%" stopColor="var(--color-warning)" stopOpacity={0} />
                           </linearGradient>
                         </defs>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-border)" opacity={0.5} />
                         <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "var(--color-muted-foreground)" }} dy={10} />
-                        <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "var(--color-muted-foreground)" }} />
-                        <Tooltip contentStyle={{ borderRadius: "12px", border: "none", boxShadow: "var(--shadow-lg)", backgroundColor: "var(--color-card)", fontSize: "13px" }} itemStyle={{ fontWeight: 500 }} />
-                        <ReferenceLine y={avgWeekly} stroke="var(--color-warning)" strokeDasharray="5 5" label={{ value: `Avg: ${fmt(avgWeekly)}t`, position: "right", fontSize: 12, fill: "var(--color-warning)", fontWeight: 500 }} />
-                        <Area type="monotone" dataKey="consumed" stroke="var(--color-primary)" strokeWidth={3} fillOpacity={1} fill="url(#colorCons)" />
+                        <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "var(--color-muted-foreground)" }} tickFormatter={(val) => `${val/1000}k`} domain={[0, contract.targetVolumeT * 1.1]} />
+                        <Tooltip contentStyle={{ borderRadius: "12px", border: "none", boxShadow: "var(--shadow-lg)", backgroundColor: "var(--color-card)", fontSize: "13px" }} itemStyle={{ fontWeight: 500 }} formatter={(value: number) => [`${fmt(value)}t`, "Toneladas"]} />
+                        <ReferenceLine y={contract.targetVolumeT} stroke="var(--color-danger)" strokeDasharray="4 4" label={{ value: `Límite: ${fmt(contract.targetVolumeT)}t`, position: "insideTopLeft", fontSize: 12, fill: "var(--color-danger)", fontWeight: 600 }} />
+                        <Area type="monotone" dataKey="cumulativeConsumed" stroke="var(--color-primary)" strokeWidth={3} fillOpacity={1} fill="url(#colorCons)" name="Consumo Real" />
+                        <Area type="monotone" dataKey="predictedCumulative" stroke="var(--color-warning)" strokeWidth={3} strokeDasharray="6 4" fillOpacity={1} fill="url(#colorPred)" name="Demanda Proyectada" />
                       </AreaChart>
                     </ResponsiveContainer>
                   </div>
@@ -556,8 +608,8 @@ function ContractDetail() {
               <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
                 <h3 className="text-[14px] font-semibold mb-4">{t("steel.contracts.details.forecast.projection")}</h3>
                 <div className="space-y-4">
-                  <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.forecast.avg")}</p><p className="text-xl font-bold">{fmt(avgWeekly)}<span className="text-sm font-normal"> t/sem</span></p></div>
-                  <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.forecast.weeks_left")}</p><p className="text-xl font-bold">{weeksRemaining === Infinity ? "∞" : Math.round(weeksRemaining)}</p></div>
+                  <div><p className="text-[12px] text-muted-foreground">Demanda Final Estimada</p><p className={`text-xl font-bold ${finalPredictedVolume > contract.targetVolumeT ? "text-danger" : ""}`}>{fmt(finalPredictedVolume)}<span className="text-sm font-normal text-muted-foreground"> / {fmt(contract.targetVolumeT)} t</span></p></div>
+                  <div><p className="text-[12px] text-muted-foreground">Balance Proyectado</p><p className="text-xl font-bold">{fmt(contract.targetVolumeT - finalPredictedVolume)}<span className="text-sm font-normal text-muted-foreground"> t</span></p></div>
                   <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.forecast.depletion")}</p><p className="text-xl font-bold">{depletionDate}</p></div>
                   <div className="pt-3 border-t border-border">
                     <p className="text-[12px] text-muted-foreground mb-1">{t("steel.contracts.details.forecast.end_date")}</p>
@@ -566,16 +618,16 @@ function ContractDetail() {
                 </div>
               </Card>
 
-              <Card className={`p-5 border shadow-[var(--shadow-sm)] ${depletionBeforeEnd ? "border-danger/30 bg-danger/5" : remaining < 5000 ? "border-warning/30 bg-warning/5" : "border-success/30 bg-success/5"}`}>
+              <Card className={`p-5 border shadow-[var(--shadow-sm)] ${depletionBeforeEnd ? "border-danger/30 bg-danger/5" : (contract.targetVolumeT - finalPredictedVolume) < 5000 ? "border-warning/30 bg-warning/5" : "border-success/30 bg-success/5"}`}>
                 {depletionBeforeEnd ? (
                   <div className="flex items-start gap-3">
                     <AlertTriangle className="h-5 w-5 text-danger mt-0.5" />
-                    <div><p className="font-semibold text-[13px] text-danger">Se necesita nuevo contrato</p><p className="text-[12px] text-muted-foreground mt-1">El contrato se agotará antes de su vencimiento. Se recomienda iniciar negociación.</p></div>
+                    <div><p className="font-semibold text-[13px] text-danger">Se necesita nuevo contrato</p><p className="text-[12px] text-muted-foreground mt-1">El contrato se agotará en {depletionDate}, antes de su vencimiento. Inicia negociación.</p></div>
                   </div>
-                ) : remaining < 5000 ? (
+                ) : (contract.targetVolumeT - finalPredictedVolume) < 5000 ? (
                   <div className="flex items-start gap-3">
                     <AlertTriangle className="h-5 w-5 text-warning mt-0.5" />
-                    <div><p className="font-semibold text-[13px] text-warning">Volumen bajo</p><p className="text-[12px] text-muted-foreground mt-1">El volumen restante es bajo ({fmt(remaining)}t). Monitorear de cerca.</p></div>
+                    <div><p className="font-semibold text-[13px] text-warning">Volumen final ajustado</p><p className="text-[12px] text-muted-foreground mt-1">El volumen sobrante estimado es bajo ({fmt(contract.targetVolumeT - finalPredictedVolume)}t).</p></div>
                   </div>
                 ) : (
                   <div className="flex items-start gap-3">
