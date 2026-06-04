@@ -138,6 +138,12 @@ function ContractDetail() {
   const { id } = Route.useParams();
   const baseContract = MOCK_CONTRACTS.find(c => c.id === id);
   const [contract, setContract] = useState(baseContract);
+  
+  // History tab states
+  const [isAddNoteOpen, setIsAddNoteOpen] = useState(false);
+  const [newNoteDesc, setNewNoteDesc] = useState("");
+  const [newNoteOutcome, setNewNoteOutcome] = useState<"approved" | "rejected" | "pending">("pending");
+
   const [forecastView, setForecastView] = useState<"weekly" | "monthly" | "yearly">("weekly");
 
   if (!contract) return <div className="p-8 text-center text-muted-foreground">{t("steel.contracts.details.not_found")}</div>;
@@ -643,7 +649,63 @@ function ContractDetail() {
         {/* ===== TAB: History ===== */}
         <TabsContent value="history" className="mt-0">
           <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
-            <h3 className="text-[15px] font-semibold mb-6 flex items-center gap-2"><History className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.history.title")}</h3>
+            <div className="flex items-center justify-between mb-6">
+              <h3 className="text-[15px] font-semibold flex items-center gap-2"><History className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.history.title")}</h3>
+              
+              <Dialog open={isAddNoteOpen} onOpenChange={setIsAddNoteOpen}>
+                <DialogTrigger asChild>
+                  <Button variant="outline" size="sm" className="h-8 text-[12px]"><Plus className="h-3 w-3 mr-1" /> Añadir Nota</Button>
+                </DialogTrigger>
+                <DialogContent className="sm:max-w-[425px]">
+                  <DialogHeader>
+                    <DialogTitle>Añadir Nuevo Evento</DialogTitle>
+                    <DialogDescription>
+                      Registra una nueva negociación, reunión o hito para este contrato.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="grid gap-4 py-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="desc" className="text-[12px]">Descripción del hito</Label>
+                      <Input id="desc" value={newNoteDesc} onChange={(e) => setNewNoteDesc(e.target.value)} placeholder="Ej. Revisión de precios Q4..." className="h-8 text-[13px]" />
+                    </div>
+                    <div className="space-y-2">
+                      <Label className="text-[12px]">Estado / Resultado</Label>
+                      <div className="flex gap-2">
+                        <button onClick={() => setNewNoteOutcome("pending")} className={`flex-1 py-1.5 text-[12px] rounded-md font-medium border ${newNoteOutcome === "pending" ? "border-warning bg-warning/10 text-warning" : "border-border text-muted-foreground hover:bg-muted/50"}`}>En proceso</button>
+                        <button onClick={() => setNewNoteOutcome("approved")} className={`flex-1 py-1.5 text-[12px] rounded-md font-medium border ${newNoteOutcome === "approved" ? "border-success bg-success/10 text-success" : "border-border text-muted-foreground hover:bg-muted/50"}`}>Aprobado</button>
+                        <button onClick={() => setNewNoteOutcome("rejected")} className={`flex-1 py-1.5 text-[12px] rounded-md font-medium border ${newNoteOutcome === "rejected" ? "border-danger bg-danger/10 text-danger" : "border-border text-muted-foreground hover:bg-muted/50"}`}>Rechazado</button>
+                      </div>
+                    </div>
+                  </div>
+                  <DialogFooter>
+                    <Button variant="outline" onClick={() => setIsAddNoteOpen(false)} className="h-8 text-[12px]">Cancelar</Button>
+                    <Button 
+                      className="h-8 text-[12px]"
+                      disabled={!newNoteDesc.trim()}
+                      onClick={() => {
+                        const today = new Date();
+                        const newNote = {
+                          id: `N-NEW-${Date.now()}`,
+                          date: today.toISOString().split('T')[0],
+                          description: newNoteDesc,
+                          year: today.getFullYear(),
+                          outcome: newNoteOutcome
+                        };
+                        setContract({
+                          ...contract,
+                          negotiations: [newNote, ...contract.negotiations]
+                        });
+                        setNewNoteDesc("");
+                        setNewNoteOutcome("pending");
+                        setIsAddNoteOpen(false);
+                      }}
+                    >
+                      Guardar Evento
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
+            </div>
             <div className="space-y-4">
               {contract.negotiations.map((n, i) => (
                 <div key={n.id} className="flex gap-4">
