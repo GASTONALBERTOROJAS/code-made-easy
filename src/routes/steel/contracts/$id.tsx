@@ -12,6 +12,12 @@ import {
   DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
 import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
+import {
   ArrowLeft, Edit, Factory, Calendar, Clock, DollarSign, Activity,
   Plus, Trash2, Globe2, TrendingUp, TrendingDown, AlertTriangle,
   FolderKanban, BarChart3, History, Coins, MapPin, CheckCircle,
@@ -427,26 +433,62 @@ function ContractDetail() {
             </Card>
 
             {/* Monthly quotas */}
-            {contract.monthlyQuotas.length > 0 && (
-              <Card className="p-6 border-border shadow-[var(--shadow-sm)] lg:col-span-2">
-                <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><BarChart3 className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.quotas.title")}</h3>
-                <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
-                  {contract.monthlyQuotas.map(q => {
-                    const pct = q.maxTonnage > 0 ? (q.consumed / q.maxTonnage) * 100 : 0;
-                    return (
-                      <div key={q.month} className="p-4 rounded-lg border border-border">
-                        <p className="text-[12px] font-medium text-muted-foreground">{q.month}</p>
-                        <p className="text-[18px] font-semibold mt-1">{fmt(q.consumed)}<span className="text-[12px] font-normal text-muted-foreground"> / {fmt(q.maxTonnage)}t</span></p>
-                        <div className="h-1.5 w-full bg-muted overflow-hidden rounded-full mt-2">
-                          <div className={`h-full rounded-full ${pct > 90 ? "bg-danger" : pct > 75 ? "bg-warning" : "bg-primary"}`} style={{ width: `${Math.min(pct, 100)}%` }} />
-                        </div>
-                        <p className="text-[10px] text-right mt-1 text-muted-foreground">{pct.toFixed(0)}%</p>
-                      </div>
-                    );
-                  })}
-                </div>
-              </Card>
-            )}
+            {contract.monthlyQuotas.length > 0 && (() => {
+              const quotasByYear = contract.monthlyQuotas.reduce((acc, q) => {
+                const year = q.month.match(/\d{4}/)?.[0] || "2026";
+                if (!acc[year]) acc[year] = [];
+                acc[year].push(q);
+                return acc;
+              }, {} as Record<string, typeof contract.monthlyQuotas>);
+
+              return (
+                <Card className="p-6 border-border shadow-[var(--shadow-sm)] lg:col-span-2">
+                  <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><BarChart3 className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.quotas.title")}</h3>
+                  
+                  <Accordion type="multiple" defaultValue={Object.keys(quotasByYear)} className="w-full space-y-3">
+                    {Object.entries(quotasByYear).sort(([a], [b]) => a.localeCompare(b)).map(([year, quotas]) => {
+                      const yearConsumed = quotas.reduce((sum, q) => sum + q.consumed, 0);
+                      const yearMax = quotas.reduce((sum, q) => sum + q.maxTonnage, 0);
+                      const yearPct = yearMax > 0 ? (yearConsumed / yearMax) * 100 : 0;
+                      
+                      return (
+                        <AccordionItem key={year} value={year} className="border border-border rounded-lg px-4 bg-muted/20 data-[state=open]:bg-background data-[state=open]:shadow-sm transition-all">
+                          <AccordionTrigger className="hover:no-underline py-3">
+                            <div className="flex items-center justify-between w-full pr-4">
+                              <span className="font-semibold text-[15px]">{year}</span>
+                              <div className="flex items-center gap-4 text-[13px] font-normal text-muted-foreground">
+                                <span>{fmt(yearConsumed)} / {fmt(yearMax)}t</span>
+                                <div className="w-24 h-1.5 bg-border rounded-full overflow-hidden hidden sm:block">
+                                  <div className={`h-full rounded-full ${yearPct > 90 ? "bg-danger" : yearPct > 75 ? "bg-warning" : "bg-primary"}`} style={{ width: `${Math.min(yearPct, 100)}%` }} />
+                                </div>
+                                <span className="w-8 text-right font-medium">{yearPct.toFixed(0)}%</span>
+                              </div>
+                            </div>
+                          </AccordionTrigger>
+                          <AccordionContent className="pt-2 pb-4">
+                            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
+                              {quotas.map(q => {
+                                const pct = q.maxTonnage > 0 ? (q.consumed / q.maxTonnage) * 100 : 0;
+                                return (
+                                  <div key={q.month} className="p-3.5 rounded-lg border border-border bg-card shadow-sm">
+                                    <p className="text-[12px] font-medium text-muted-foreground">{q.month}</p>
+                                    <p className="text-[17px] font-semibold mt-1">{fmt(q.consumed)}<span className="text-[11px] font-normal text-muted-foreground"> / {fmt(q.maxTonnage)}t</span></p>
+                                    <div className="h-1.5 w-full bg-muted overflow-hidden rounded-full mt-2.5">
+                                      <div className={`h-full rounded-full ${pct > 90 ? "bg-danger" : pct > 75 ? "bg-warning" : "bg-primary"}`} style={{ width: `${Math.min(pct, 100)}%` }} />
+                                    </div>
+                                    <p className="text-[10px] text-right mt-1 text-muted-foreground font-medium">{pct.toFixed(0)}%</p>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </AccordionContent>
+                        </AccordionItem>
+                      );
+                    })}
+                  </Accordion>
+                </Card>
+              );
+            })()}
           </div>
         </TabsContent>
 
