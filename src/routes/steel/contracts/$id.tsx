@@ -81,7 +81,8 @@ function EditContractDialog({ contract, onSave }: { contract: Contract; onSave: 
 function AddSurchargeDialog({ onAdd, availableCurrencies }: { onAdd: (s: any) => void, availableCurrencies: string[] }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const [desc, setDesc] = useState("");
+  const [surchargeType, setSurchargeType] = useState("thickness");
+  const [condition, setCondition] = useState("");
   const [amount, setAmount] = useState("");
   const [isIndexed, setIsIndexed] = useState(false);
   const [indexSource, setIndexSource] = useState("");
@@ -89,9 +90,16 @@ function AddSurchargeDialog({ onAdd, availableCurrencies }: { onAdd: (s: any) =>
   const [currency, setCurrency] = useState(availableCurrencies[0] || "EUR");
 
   const handleSave = () => {
-    if (!desc) return;
-    onAdd({ id: `S-${Date.now()}`, type: "custom", description: desc, isIndexed, amount: Number(amount) || 0, currency: !isIndexed ? currency : undefined, indexSource: isIndexed ? indexSource : undefined, formula: isIndexed ? formula : undefined });
-    setOpen(false); setDesc(""); setAmount(""); setIsIndexed(false); setIndexSource(""); setFormula(""); setCurrency("EUR");
+    if (!condition) return;
+    
+    // Generate description based on type
+    const typeLabels: Record<string, string> = {
+      thickness: "Espesor", width: "Ancho", weight: "Peso", grade: "Calidad"
+    };
+    const finalDesc = surchargeType === "custom" ? condition : `${typeLabels[surchargeType]} ${condition}`;
+    
+    onAdd({ id: `S-${Date.now()}`, type: surchargeType, description: finalDesc, isIndexed, amount: Number(amount) || 0, currency: !isIndexed ? currency : undefined, indexSource: isIndexed ? indexSource : undefined, formula: isIndexed ? formula : undefined });
+    setOpen(false); setCondition(""); setSurchargeType("thickness"); setAmount(""); setIsIndexed(false); setIndexSource(""); setFormula(""); setCurrency("EUR");
   };
 
   return (
@@ -102,9 +110,21 @@ function AddSurchargeDialog({ onAdd, availableCurrencies }: { onAdd: (s: any) =>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader><DialogTitle>{t("steel.contracts.details.dialog.surcharge.title")}</DialogTitle></DialogHeader>
         <div className="grid gap-4 py-4">
-          <div className="grid gap-2">
-            <Label className="text-[12px]">{t("steel.contracts.details.dialog.surcharge.desc")}</Label>
-            <Input value={desc} onChange={e => setDesc(e.target.value)} placeholder="Ej. Espesor > 40mm" className="h-9 text-[13px]" />
+          <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-2">
+              <Label className="text-[12px]">Tipo de Recargo</Label>
+              <select value={surchargeType} onChange={e => setSurchargeType(e.target.value)} className="h-9 text-[13px] rounded-md border border-input bg-transparent px-3 py-1 shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
+                <option value="thickness">Espesor (Thickness)</option>
+                <option value="width">Ancho (Width)</option>
+                <option value="weight">Peso (Weight)</option>
+                <option value="grade">Calidad (Grade)</option>
+                <option value="custom">Otro / Personalizado</option>
+              </select>
+            </div>
+            <div className="grid gap-2">
+              <Label className="text-[12px]">{surchargeType === "custom" ? t("steel.contracts.details.dialog.surcharge.desc") : "Condición"}</Label>
+              <Input value={condition} onChange={e => setCondition(e.target.value)} placeholder={surchargeType === "custom" ? "Ej. Z-Testing" : "Ej. > 40mm"} className="h-9 text-[13px]" />
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <input type="checkbox" id="s-idx" checked={isIndexed} onChange={e => setIsIndexed(e.target.checked)} className="rounded" />
