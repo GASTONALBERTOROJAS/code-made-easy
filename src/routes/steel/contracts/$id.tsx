@@ -247,7 +247,7 @@ function ContractDetail() {
   const finalPredictedVolume = lastDataPoint ? (lastDataPoint.predictedCumulative || lastDataPoint.cumulativeConsumed || 0) : 0;
   
   const estimatedDepletionPoint = chartData.find(d => (d.predictedCumulative || d.cumulativeConsumed || 0) >= contract.targetVolumeT);
-  const depletionDate = estimatedDepletionPoint ? estimatedDepletionPoint.fullMonth : "No se agotará";
+  const depletionDate = estimatedDepletionPoint ? estimatedDepletionPoint.fullMonth : t("steel.contracts.details.forecast.no_depletion");
   const depletionBeforeEnd = estimatedDepletionPoint ? true : false;
 
   const addSurcharge = (s: any) => setContract({ ...contract, surcharges: [...contract.surcharges, s] });
@@ -574,7 +574,7 @@ function ContractDetail() {
             <div className="lg:col-span-2">
               <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white">
                 <div className="flex items-center justify-between mb-6">
-                  <h3 className="text-[16px] font-semibold flex items-center gap-2"><TrendingUp className="h-5 w-5 text-primary" /> {t("steel.contracts.details.forecast.title")} (Proyección Acumulada)</h3>
+                  <h3 className="text-[16px] font-semibold flex items-center gap-2"><TrendingUp className="h-5 w-5 text-primary" /> {t("steel.contracts.details.forecast.title")} {t("steel.contracts.details.forecast.cumulative")}</h3>
                 </div>
                 {chartData.length > 0 ? (
                   <div className="h-[320px] w-full">
@@ -593,10 +593,10 @@ function ContractDetail() {
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-border)" opacity={0.5} />
                         <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "var(--color-muted-foreground)" }} dy={10} />
                         <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "var(--color-muted-foreground)" }} tickFormatter={(val) => `${val/1000}k`} domain={[0, contract.targetVolumeT * 1.1]} />
-                        <Tooltip contentStyle={{ borderRadius: "12px", border: "none", boxShadow: "var(--shadow-lg)", backgroundColor: "var(--color-card)", fontSize: "13px" }} itemStyle={{ fontWeight: 500 }} formatter={(value: number) => [`${fmt(value)}t`, "Toneladas"]} />
-                        <ReferenceLine y={contract.targetVolumeT} stroke="var(--color-danger)" strokeDasharray="4 4" label={{ value: `Límite: ${fmt(contract.targetVolumeT)}t`, position: "insideTopLeft", fontSize: 12, fill: "var(--color-danger)", fontWeight: 600 }} />
-                        <Area type="monotone" dataKey="cumulativeConsumed" stroke="var(--color-primary)" strokeWidth={3} fillOpacity={1} fill="url(#colorCons)" name="Consumo Real" />
-                        <Area type="monotone" dataKey="predictedCumulative" stroke="var(--color-warning)" strokeWidth={3} strokeDasharray="6 4" fillOpacity={1} fill="url(#colorPred)" name="Demanda Proyectada" />
+                        <Tooltip contentStyle={{ borderRadius: "12px", border: "none", boxShadow: "var(--shadow-lg)", backgroundColor: "var(--color-card)", fontSize: "13px" }} itemStyle={{ fontWeight: 500 }} formatter={(value: number) => [`${fmt(value)}t`, t("steel.contracts.details.forecast.tons")]} />
+                        <ReferenceLine y={contract.targetVolumeT} stroke="var(--color-danger)" strokeDasharray="4 4" label={{ value: `${t("steel.contracts.details.forecast.limit")}: ${fmt(contract.targetVolumeT)}t`, position: "insideTopLeft", fontSize: 12, fill: "var(--color-danger)", fontWeight: 600 }} />
+                        <Area type="monotone" dataKey="cumulativeConsumed" stroke="var(--color-primary)" strokeWidth={3} fillOpacity={1} fill="url(#colorCons)" name={t("steel.contracts.details.forecast.real_consumption")} />
+                        <Area type="monotone" dataKey="predictedCumulative" stroke="var(--color-warning)" strokeWidth={3} strokeDasharray="6 4" fillOpacity={1} fill="url(#colorPred)" name={t("steel.contracts.details.forecast.projected_demand")} />
                       </AreaChart>
                     </ResponsiveContainer>
                   </div>
@@ -608,8 +608,8 @@ function ContractDetail() {
               <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
                 <h3 className="text-[14px] font-semibold mb-4">{t("steel.contracts.details.forecast.projection")}</h3>
                 <div className="space-y-4">
-                  <div><p className="text-[12px] text-muted-foreground">Demanda Final Estimada</p><p className={`text-xl font-bold ${finalPredictedVolume > contract.targetVolumeT ? "text-danger" : ""}`}>{fmt(finalPredictedVolume)}<span className="text-sm font-normal text-muted-foreground"> / {fmt(contract.targetVolumeT)} t</span></p></div>
-                  <div><p className="text-[12px] text-muted-foreground">Balance Proyectado</p><p className="text-xl font-bold">{fmt(contract.targetVolumeT - finalPredictedVolume)}<span className="text-sm font-normal text-muted-foreground"> t</span></p></div>
+                  <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.forecast.final_demand")}</p><p className={`text-xl font-bold ${finalPredictedVolume > contract.targetVolumeT ? "text-danger" : ""}`}>{fmt(finalPredictedVolume)}<span className="text-sm font-normal text-muted-foreground"> / {fmt(contract.targetVolumeT)} t</span></p></div>
+                  <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.forecast.projected_balance")}</p><p className="text-xl font-bold">{fmt(contract.targetVolumeT - finalPredictedVolume)}<span className="text-sm font-normal text-muted-foreground"> t</span></p></div>
                   <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.forecast.depletion")}</p><p className="text-xl font-bold">{depletionDate}</p></div>
                   <div className="pt-3 border-t border-border">
                     <p className="text-[12px] text-muted-foreground mb-1">{t("steel.contracts.details.forecast.end_date")}</p>
@@ -622,12 +622,12 @@ function ContractDetail() {
                 {depletionBeforeEnd ? (
                   <div className="flex items-start gap-3">
                     <AlertTriangle className="h-5 w-5 text-danger mt-0.5" />
-                    <div><p className="font-semibold text-[13px] text-danger">Se necesita nuevo contrato</p><p className="text-[12px] text-muted-foreground mt-1">El contrato se agotará en {depletionDate}, antes de su vencimiento. Inicia negociación.</p></div>
+                    <div><p className="font-semibold text-[13px] text-danger">{t("steel.contracts.details.forecast.alert.danger.title")}</p><p className="text-[12px] text-muted-foreground mt-1">{t("steel.contracts.details.forecast.alert.danger.desc").replace("{date}", depletionDate)}</p></div>
                   </div>
                 ) : (contract.targetVolumeT - finalPredictedVolume) < 5000 ? (
                   <div className="flex items-start gap-3">
                     <AlertTriangle className="h-5 w-5 text-warning mt-0.5" />
-                    <div><p className="font-semibold text-[13px] text-warning">Volumen final ajustado</p><p className="text-[12px] text-muted-foreground mt-1">El volumen sobrante estimado es bajo ({fmt(contract.targetVolumeT - finalPredictedVolume)}t).</p></div>
+                    <div><p className="font-semibold text-[13px] text-warning">{t("steel.contracts.details.forecast.alert.warning.title")}</p><p className="text-[12px] text-muted-foreground mt-1">{t("steel.contracts.details.forecast.alert.warning.desc").replace("{tons}", fmt(contract.targetVolumeT - finalPredictedVolume))}</p></div>
                   </div>
                 ) : (
                   <div className="flex items-start gap-3">
