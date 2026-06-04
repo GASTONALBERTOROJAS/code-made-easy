@@ -14,6 +14,8 @@ import { Topbar } from "@/components/topbar";
 import { I18nProvider } from "@/lib/i18n";
 import { RoleProvider, useRole } from "@/lib/role";
 import { useRouterState, Navigate } from "@tanstack/react-router";
+import { NotificationsProvider } from "@/lib/hooks/use-notifications";
+import { Toaster } from "sonner";
 
 function NotFoundComponent() {
   return (
@@ -84,7 +86,10 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
         <RoleProvider>
-          <AppChrome />
+          <NotificationsProvider>
+            <AppChrome />
+            <Toaster position="bottom-right" richColors />
+          </NotificationsProvider>
         </RoleProvider>
       </I18nProvider>
     </QueryClientProvider>

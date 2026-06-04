@@ -8,7 +8,8 @@ export type RoleId =
   | "awarding"
   | "logistics"
   | "suppliers"
-  | "admin";
+  | "admin"
+  | "financial";
 
 export type RoleDef = {
   id: RoleId;
@@ -23,7 +24,7 @@ export type RoleDef = {
 export const ROLES: RoleDef[] = [
   {
     id: "director",
-    routes: ["/dashboard", "/projects", "/steel", "/internals", "/conversion", "/awarding", "/suppliers", "/logistics"],
+    routes: ["/dashboard", "/projects", "/steel", "/internals", "/conversion", "/awarding", "/suppliers", "/logistics", "/financial"],
     defaultRoute: "/dashboard",
     accent: "var(--color-primary)",
   },
@@ -34,6 +35,7 @@ export const ROLES: RoleDef[] = [
   { id: "logistics",  routes: ["/dashboard", "/logistics", "/suppliers", "/projects"],  defaultRoute: "/logistics",  accent: "var(--color-info)" },
   { id: "suppliers",  routes: ["/dashboard", "/suppliers", "/projects"],                defaultRoute: "/suppliers",  accent: "var(--color-chart-2)" },
   { id: "admin",      routes: ["/dashboard", "/users", "/settings"],                    defaultRoute: "/users",      accent: "var(--color-muted-foreground)" },
+  { id: "financial",  routes: ["/dashboard", "/financial", "/projects"],                defaultRoute: "/financial",  accent: "var(--color-chart-3)" },
 ];
 
 const Ctx = createContext<{ role: RoleId | null; setRole: (r: RoleId | null) => void; def: RoleDef | null }>({

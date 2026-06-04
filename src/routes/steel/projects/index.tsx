@@ -1,0 +1,233 @@
+import { useState, useMemo } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { PageShell } from "@/components/page-shell";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Search, FolderKanban, Plus, AlertTriangle, CalendarDays, MapPin } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  MOCK_PROJECTS,
+  PROJECT_STATUS_LABELS,
+  PROJECT_STATUS_COLORS,
+  COUNTRY_NAMES,
+  type ProjectStatus,
+} from "@/lib/mock-data/steel-data";
+
+export const Route = createFileRoute("/steel/projects/")({
+  component: ProjectsList,
+});
+
+function ProjectsList() {
+  const [q, setQ] = useState("");
+  const [filterStatus, setFilterStatus] = useState<string>("all");
+
+  const filtered = useMemo(() => {
+    return MOCK_PROJECTS.filter(p => {
+      const search = q.trim().toLowerCase();
+      if (search && !p.name.toLowerCase().includes(search) && !p.customer.toLowerCase().includes(search) && !p.id.toLowerCase().includes(search)) return false;
+      if (filterStatus !== "all" && p.status !== filterStatus) return false;
+      return true;
+    });
+  }, [q, filterStatus]);
+
+  // Aggregation for Master Schedule (Month x Country)
+  const masterSchedule = useMemo(() => {
+    const data: Record<string, Record<string, number>> = {};
+    const allMonths = new Set<string>();
+    
+    filtered.forEach(p => {
+      const country = COUNTRY_NAMES[p.destination] || p.destination;
+      if (!data[country]) data[country] = {};
+      
+      p.exworksSchedule.forEach(exw => {
+        allMonths.add(exw.month);
+        data[country][exw.month] = (data[country][exw.month] || 0) + exw.tonnage;
+      });
+    });
+
+    const months = Array.from(allMonths).sort();
+    return { data, months };
+  }, [filtered]);
+
+  const fmt = (v: number) => new Intl.NumberFormat("en-US").format(v);
+
+  return (
+    <PageShell 
+      title="Demanda de Proyectos" 
+      subtitle="Gestionar consumo de acero, programación Exworks y validación SPOT"
+      actions={
+        <Button className="h-9 gap-1.5 bg-primary hover:bg-primary-dark text-[13px]">
+          <Plus className="h-4 w-4" /> Nuevo Proyecto
+        </Button>
+      }
+    >
+      <Tabs defaultValue="list" className="w-full">
+        <TabsList className="mb-6 bg-muted/20 p-1.5 rounded-xl">
+          <TabsTrigger value="list" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><FolderKanban className="h-3.5 w-3.5" /> Listado de Proyectos</TabsTrigger>
+          <TabsTrigger value="schedule" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><CalendarDays className="h-3.5 w-3.5" /> Master Schedule (Mensual)</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="list" className="mt-0">
+          <Card className="p-0 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white overflow-hidden">
+            <div className="px-6 py-5 border-b border-muted/30 flex flex-wrap items-center justify-between gap-4">
+              <div className="relative w-[320px]">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder="Buscar proyecto o cliente..."
+                  className="pl-9 h-10 text-[13.5px] bg-muted/20 border-0 shadow-none focus-visible:ring-1 focus-visible:ring-primary/30 rounded-xl"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-[12.5px] font-medium text-muted-foreground mr-2">Filtro Rápido:</span>
+                <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} className="h-10 rounded-xl border-0 bg-muted/20 px-4 text-[13px] font-medium text-foreground focus:ring-1 focus:ring-primary/30 outline-none cursor-pointer">
+                  <option value="all">Todos los estados</option>
+                  <option value="cao">CAO</option>
+                  <option value="pre_release">Pre-Release</option>
+                  <option value="pre_approved">Pre-Aprobados</option>
+                  <option value="approved">Aprobados</option>
+                  <option value="sourcing_rejected">Rechazados (Sourcing)</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-[13.5px]">
+                <thead className="bg-muted/10 border-b border-muted/30">
+                  <tr className="text-left text-[11.5px] uppercase tracking-wider text-muted-foreground">
+                    <th className="px-6 py-4 font-semibold">Proyecto</th>
+                    <th className="px-4 py-4 font-semibold">Destino</th>
+                    <th className="px-4 py-4 font-semibold">Torres</th>
+                    <th className="px-4 py-4 font-semibold text-right">Acero Req.</th>
+                    <th className="px-4 py-4 font-semibold">Estado</th>
+                    <th className="px-4 py-4 font-semibold">Contratos</th>
+                    <th className="px-6 py-4 font-semibold text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-muted/20">
+                  {filtered.map((p) => (
+                    <tr key={p.id} className="hover:bg-muted/5 transition-colors group">
+                      <td className="px-6 py-4">
+                        <div className="font-semibold text-[14px] text-foreground flex items-center gap-2">
+                          {p.name}
+                          {p.spotRequired && (
+                            <span className="flex items-center gap-1 text-[10px] uppercase font-bold bg-danger/10 text-danger px-1.5 py-0.5 rounded shadow-sm" title="Condiciones de chapa no compatibles con ningún contrato. Requiere negociación SPOT.">
+                              <AlertTriangle className="h-3.5 w-3.5" /> SPOT
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[12px] text-muted-foreground mt-1">
+                          <span className="font-mono bg-muted/30 px-1.5 py-0.5 rounded text-[11px]">{p.id}</span> · {p.customer}
+                        </div>
+                      </td>
+                      <td className="px-4 py-4">
+                        <div className="flex items-center gap-1.5 text-muted-foreground">
+                          <MapPin className="h-4 w-4" />
+                          <span className="font-medium text-foreground">{COUNTRY_NAMES[p.destination] || p.destination}</span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-4">
+                        <div className="font-medium">{p.numTowers}x</div>
+                        <div className="text-[11px] text-muted-foreground">{p.towerType}</div>
+                      </td>
+                      <td className="px-4 py-4 text-right font-mono font-medium">
+                        {fmt(p.steelRequiredT)}t
+                      </td>
+                      <td className="px-4 py-4">
+                        <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold tracking-wide border ${PROJECT_STATUS_COLORS[p.status]}`}>
+                          {PROJECT_STATUS_LABELS[p.status]}
+                        </span>
+                      </td>
+                      <td className="px-4 py-4">
+                        {p.contractAssignments.length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            {p.contractAssignments.map(a => (
+                              <span key={a.contractId} className="px-2 py-1 rounded-md bg-muted/50 text-[11px] text-muted-foreground font-medium border border-border/50">
+                                {a.contractId}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-[11.5px] text-muted-foreground italic bg-muted/20 px-2 py-1 rounded">Sin asignar</span>
+                        )}
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        <Link to="/steel/projects/$id" params={{ id: p.id }}>
+                          <Button variant="ghost" size="sm" className="h-8 px-3 text-[12px] font-medium rounded-lg opacity-0 group-hover:opacity-100 transition-opacity bg-primary/5 text-primary hover:bg-primary/10">
+                            Gestionar
+                          </Button>
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                  {filtered.length === 0 && (
+                    <tr><td colSpan={7} className="px-5 py-10 text-center text-muted-foreground">No se encontraron proyectos</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="schedule" className="mt-0">
+          <Card className="p-0 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white overflow-hidden">
+            <div className="px-6 py-5 border-b border-muted/30">
+              <h3 className="text-[16px] font-semibold flex items-center gap-2">
+                <CalendarDays className="h-4.5 w-4.5 text-primary" /> Demanda Mensual por País (Exworks)
+              </h3>
+              <p className="text-[13px] text-muted-foreground mt-1">Tonelaje necesario consolidado según el Master Schedule de los proyectos filtrados.</p>
+            </div>
+            {masterSchedule.months.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-[13px]">
+                  <thead className="bg-muted/10 border-b border-muted/30">
+                    <tr className="text-left text-[11.5px] uppercase tracking-wider text-muted-foreground">
+                      <th className="px-6 py-4 font-semibold border-r border-muted/30">Destino</th>
+                      {masterSchedule.months.map(m => (
+                        <th key={m} className="px-4 py-4 font-semibold text-right">{m}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-muted/20">
+                    {Object.entries(masterSchedule.data).map(([country, monthsData]) => (
+                      <tr key={country} className="hover:bg-muted/5 transition-colors">
+                        <td className="px-6 py-3.5 font-semibold text-[13.5px] border-r border-muted/30 flex items-center gap-2 bg-muted/5">
+                          <MapPin className="h-4 w-4 text-primary/70" /> {country}
+                        </td>
+                        {masterSchedule.months.map(m => {
+                          const val = monthsData[m] || 0;
+                          return (
+                            <td key={m} className="px-4 py-3.5 text-right font-mono text-[13px]">
+                              {val > 0 ? (
+                                <div className="inline-flex flex-col items-end">
+                                  <span className="font-semibold text-foreground">{fmt(val)}</span>
+                                  {val > 15000 && <div className="h-0.5 w-full bg-danger/50 rounded-full mt-0.5" title="Alta demanda"></div>}
+                                  {val > 0 && val <= 15000 && <div className="h-0.5 w-full bg-primary/30 rounded-full mt-0.5"></div>}
+                                </div>
+                              ) : (
+                                <span className="text-muted-foreground/30">-</span>
+                              )}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="p-16 text-center text-muted-foreground">
+                <CalendarDays className="h-10 w-10 text-muted-foreground/30 mx-auto mb-4" />
+                No hay datos de planificación mensual para los proyectos actuales.
+              </div>
+            )}
+          </Card>
+        </TabsContent>
+
+      </Tabs>
+    </PageShell>
+  );
+}

@@ -1,0 +1,546 @@
+import { useState, useMemo } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { PageShell } from "@/components/page-shell";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter,
+  DialogHeader, DialogTitle, DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  ArrowLeft, Edit, Factory, Calendar, Clock, DollarSign, Activity,
+  Plus, Trash2, Globe2, TrendingUp, TrendingDown, AlertTriangle,
+  FolderKanban, BarChart3, History, Coins, MapPin, CheckCircle,
+} from "lucide-react";
+import {
+  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine,
+} from "recharts";
+import {
+  MOCK_CONTRACTS, MOCK_PROJECTS, COUNTRY_NAMES,
+  getProjectsForContract,
+  PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS,
+  type Contract, type Project,
+} from "@/lib/mock-data/steel-data";
+import { useI18n } from "@/lib/i18n";
+
+export const Route = createFileRoute("/steel/contracts/$id")({
+  component: ContractDetail,
+});
+
+// ============================================================
+// Edit Dialog
+// ============================================================
+function EditContractDialog({ contract, onSave }: { contract: Contract; onSave: (c: Contract) => void }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [supplier, setSupplier] = useState(contract.supplierName);
+  const [leadTime, setLeadTime] = useState(String(contract.leadTimeDays));
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button className="h-9 gap-1.5 bg-primary text-[13px]"><Edit className="h-4 w-4" /> {t("steel.contracts.details.dialog.edit.trigger")}</Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-[425px]">
+        <DialogHeader>
+          <DialogTitle>{t("steel.contracts.details.dialog.edit.title")} {contract.id}</DialogTitle>
+          <DialogDescription>{t("steel.contracts.details.dialog.edit.desc")}</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4 py-4">
+          <div className="grid gap-2">
+            <Label className="text-[12px]">{t("steel.contracts.details.dialog.edit.supplier")}</Label>
+            <Input value={supplier} onChange={e => setSupplier(e.target.value)} className="h-9 text-[13px]" />
+          </div>
+          <div className="grid gap-2">
+            <Label className="text-[12px]">{t("steel.contracts.details.dialog.edit.lead_time")}</Label>
+            <Input type="number" value={leadTime} onChange={e => setLeadTime(e.target.value)} className="h-9 text-[13px]" />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setOpen(false)} className="h-9 text-[13px]">{t("steel.contracts.details.dialog.cancel")}</Button>
+          <Button onClick={() => { onSave({ ...contract, supplierName: supplier, leadTimeDays: Number(leadTime) }); setOpen(false); }} className="h-9 text-[13px] bg-primary">{t("steel.contracts.details.dialog.save")}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ============================================================
+// Add Surcharge Dialog
+// ============================================================
+function AddSurchargeDialog({ onAdd }: { onAdd: (s: any) => void }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [desc, setDesc] = useState("");
+  const [amount, setAmount] = useState("");
+  const [isIndexed, setIsIndexed] = useState(false);
+  const [indexSource, setIndexSource] = useState("");
+  const [formula, setFormula] = useState("");
+
+  const handleSave = () => {
+    if (!desc) return;
+    onAdd({ id: `S-${Date.now()}`, type: "custom", description: desc, isIndexed, amount: Number(amount) || 0, indexSource: isIndexed ? indexSource : undefined, formula: isIndexed ? formula : undefined });
+    setOpen(false); setDesc(""); setAmount(""); setIsIndexed(false); setIndexSource(""); setFormula("");
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm" className="h-7 text-[11px] gap-1.5"><Plus className="h-3 w-3" /> {t("steel.contracts.details.dialog.surcharge.trigger")}</Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-[425px]">
+        <DialogHeader><DialogTitle>{t("steel.contracts.details.dialog.surcharge.title")}</DialogTitle></DialogHeader>
+        <div className="grid gap-4 py-4">
+          <div className="grid gap-2">
+            <Label className="text-[12px]">{t("steel.contracts.details.dialog.surcharge.desc")}</Label>
+            <Input value={desc} onChange={e => setDesc(e.target.value)} placeholder="Ej. Espesor > 40mm" className="h-9 text-[13px]" />
+          </div>
+          <div className="flex items-center gap-2">
+            <input type="checkbox" id="s-idx" checked={isIndexed} onChange={e => setIsIndexed(e.target.checked)} className="rounded" />
+            <Label htmlFor="s-idx" className="text-[12px]">{t("steel.contracts.details.dialog.surcharge.indexed")}</Label>
+          </div>
+          {!isIndexed ? (
+            <div className="grid gap-2">
+              <Label className="text-[12px]">{t("steel.contracts.details.dialog.surcharge.fixed_value")} (€/t)</Label>
+              <Input type="number" value={amount} onChange={e => setAmount(e.target.value)} className="h-9 text-[13px]" />
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-2"><Label className="text-[12px]">{t("steel.contracts.details.dialog.surcharge.index")}</Label><Input value={indexSource} onChange={e => setIndexSource(e.target.value)} className="h-9 text-[13px]" /></div>
+              <div className="grid gap-2"><Label className="text-[12px]">{t("steel.contracts.details.dialog.surcharge.formula")}</Label><Input value={formula} onChange={e => setFormula(e.target.value)} className="h-9 text-[13px]" /></div>
+            </div>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setOpen(false)} className="h-9 text-[13px]">{t("steel.contracts.details.dialog.cancel")}</Button>
+          <Button onClick={handleSave} className="h-9 text-[13px] bg-primary">{t("steel.contracts.details.dialog.save")}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ============================================================
+// Main Component
+// ============================================================
+function ContractDetail() {
+  const { t } = useI18n();
+  const { id } = Route.useParams();
+  const baseContract = MOCK_CONTRACTS.find(c => c.id === id);
+  const [contract, setContract] = useState(baseContract);
+
+  if (!contract) return <div className="p-8 text-center text-muted-foreground">{t("steel.contracts.details.not_found")}</div>;
+
+  const PROJECT_COLORS = ['var(--color-primary)', 'var(--color-success)', 'var(--color-warning)', 'var(--color-info)', '#8C52FF', '#F25C05'];
+
+  const assignedProjects = getProjectsForContract(contract.id);
+  const percentageUsed = Math.min((contract.consumedVolumeT / contract.targetVolumeT) * 100, 100);
+  const remaining = contract.targetVolumeT - contract.consumedVolumeT;
+
+  // Forecast calculation
+  const history = contract.consumptionHistory;
+  const avgWeekly = history.length > 0 ? history.reduce((s, h) => s + h.consumed, 0) / history.length : 0;
+  const weeksRemaining = avgWeekly > 0 ? remaining / avgWeekly : Infinity;
+  const depletionDate = avgWeekly > 0
+    ? new Date(Date.now() + weeksRemaining * 7 * 24 * 60 * 60 * 1000).toLocaleDateString("es-ES", { month: "short", year: "numeric" })
+    : "N/A";
+  const contractEnd = new Date(contract.validUntil);
+  const depletionBeforeEnd = avgWeekly > 0 && (Date.now() + weeksRemaining * 7 * 24 * 60 * 60 * 1000) < contractEnd.getTime();
+
+  // Regions in use (from assigned projects)
+  const regionsInUse = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    assignedProjects.forEach(p => {
+      if (!map.has(p.region)) map.set(p.region, new Set());
+      map.get(p.region)!.add(p.country);
+    });
+    return Array.from(map.entries()).map(([region, countries]) => ({ region, countries: Array.from(countries) }));
+  }, [assignedProjects]);
+
+  // Chart data for consumption
+  const chartData = history.map((h, i) => ({
+    name: h.week.replace("2026-", ""),
+    consumed: h.consumed,
+    avg: avgWeekly,
+  }));
+
+  const addSurcharge = (s: any) => setContract({ ...contract, surcharges: [...contract.surcharges, s] });
+  const removeSurcharge = (sid: string) => setContract({ ...contract, surcharges: contract.surcharges.filter(s => s.id !== sid) });
+
+  const fmt = (v: number) => new Intl.NumberFormat("en-US").format(Math.round(v));
+
+  return (
+    <PageShell
+      title={contract.supplierName}
+      subtitle={`${contract.id} · ${COUNTRY_NAMES[contract.supplierCountry] || contract.supplierCountry}`}
+      actions={
+        <div className="flex gap-2">
+          <Link to="/steel/contracts"><Button variant="outline" className="h-9 gap-1.5 text-[13px]"><ArrowLeft className="h-4 w-4" /> {t("steel.contracts.details.back")}</Button></Link>
+          <EditContractDialog contract={contract} onSave={setContract} />
+        </div>
+      }
+    >
+      <Tabs defaultValue="projects" className="w-full">
+        <TabsList className="mb-6 bg-muted/20 p-1.5 rounded-xl">
+          <TabsTrigger value="projects" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><FolderKanban className="h-3.5 w-3.5" /> {t("steel.contracts.details.tab.projects")}</TabsTrigger>
+          <TabsTrigger value="details" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><Factory className="h-3.5 w-3.5" /> {t("steel.contracts.details.tab.details")}</TabsTrigger>
+          <TabsTrigger value="forecast" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><BarChart3 className="h-3.5 w-3.5" /> {t("steel.contracts.details.tab.forecast")}</TabsTrigger>
+          <TabsTrigger value="history" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><History className="h-3.5 w-3.5" /> {t("steel.contracts.details.tab.history")}</TabsTrigger>
+        </TabsList>
+
+        {/* ===== TAB: Assigned Projects ===== */}
+        <TabsContent value="projects" className="mt-0">
+          <div className="grid gap-6 lg:grid-cols-3">
+            <div className="lg:col-span-2">
+              <Card className="p-0 border-0 rounded-2xl shadow-[var(--shadow-card)] bg-white overflow-hidden">
+                <div className="px-6 py-5 border-b border-muted/30">
+                  <h3 className="text-[16px] font-semibold flex items-center gap-2">
+                    <FolderKanban className="h-4.5 w-4.5 text-primary" /> {t("steel.contracts.details.projects.title")}
+                  </h3>
+                  <p className="text-[13px] text-muted-foreground mt-1">{t("steel.contracts.details.projects.subtitle")}</p>
+                </div>
+                
+                {/* Visualización: Desglose de Proyectos Asignados */}
+                <div className="px-6 py-6 border-b border-muted/20 bg-muted/5">
+                  <p className="text-[12px] font-semibold text-muted-foreground mb-3 uppercase tracking-wider">{t("steel.contracts.details.projects.breakdown")}</p>
+                  <div className="h-8 w-full bg-muted/30 rounded-full flex overflow-hidden shadow-inner relative">
+                    {assignedProjects.map((p, idx) => {
+                      const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
+                      const tonnage = assignment?.tonnageAssigned || 0;
+                      const pct = (tonnage / contract.targetVolumeT) * 100;
+                      if (pct === 0) return null;
+                      return (
+                        <div 
+                          key={p.id}
+                          className="h-full border-r border-white/20 transition-all hover:brightness-110 flex items-center justify-center overflow-hidden"
+                          style={{ width: `${pct}%`, backgroundColor: PROJECT_COLORS[idx % PROJECT_COLORS.length] }}
+                          title={`${p.name}: ${pct.toFixed(1)}% (${fmt(tonnage)}t)`}
+                        >
+                          {pct > 5 && <span className="text-[10px] font-bold text-white mix-blend-overlay">{pct.toFixed(1)}%</span>}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="flex flex-wrap gap-4 mt-4">
+                    {assignedProjects.filter(p => {
+                       const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
+                       return (assignment?.tonnageAssigned || 0) > 0;
+                    }).map((p, idx) => {
+                      const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
+                      const tonnage = assignment?.tonnageAssigned || 0;
+                      return (
+                        <div key={p.id} className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+                          <span className="h-3 w-3 rounded-full shadow-sm" style={{ backgroundColor: PROJECT_COLORS[idx % PROJECT_COLORS.length] }} />
+                          <span className="font-medium text-foreground">{p.name}</span>
+                          <span className="text-[11px]">({fmt(tonnage)}t)</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-[13.5px]">
+                    <thead className="bg-muted/10 border-b border-muted/30">
+                      <tr className="text-left text-[11.5px] uppercase tracking-wider text-muted-foreground">
+                        <th className="px-6 py-4 font-semibold">{t("steel.contracts.details.projects.table.project")}</th>
+                        <th className="px-4 py-4 font-semibold">{t("steel.contracts.details.projects.table.status")}</th>
+                        <th className="px-4 py-4 font-semibold">{t("steel.contracts.details.projects.table.country")}</th>
+                        <th className="px-4 py-4 font-semibold text-right">{t("steel.contracts.details.projects.table.tons")}</th>
+                        <th className="px-4 py-4 font-semibold text-right">{t("steel.contracts.details.projects.table.pct")}</th>
+                        <th className="px-6 py-4 font-semibold">{t("steel.contracts.details.projects.table.consumption")}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-muted/20">
+                      {assignedProjects.map(p => {
+                        const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
+                        const tonnage = assignment?.tonnageAssigned || 0;
+                        const pct = (tonnage / contract.targetVolumeT) * 100;
+                        return (
+                          <tr key={p.id} className="hover:bg-muted/5 transition-colors">
+                            <td className="px-6 py-4">
+                              <div className="font-semibold text-[14px] text-foreground">{p.name}</div>
+                              <div className="text-[12px] text-muted-foreground mt-0.5">{p.id} · {p.customer}</div>
+                            </td>
+                            <td className="px-4 py-4">
+                              <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold tracking-wide border ${PROJECT_STATUS_COLORS[p.status]}`}>
+                                {PROJECT_STATUS_LABELS[p.status]}
+                              </span>
+                            </td>
+                            <td className="px-4 py-4 text-muted-foreground font-medium">{COUNTRY_NAMES[p.country] || p.country}</td>
+                            <td className="px-4 py-4 text-right font-medium font-mono">{fmt(tonnage)}t</td>
+                            <td className="px-4 py-4 text-right font-mono text-muted-foreground">{pct.toFixed(1)}%</td>
+                            <td className="px-6 py-4">
+                              <div className="w-full max-w-[100px]">
+                                <div className="h-2 w-full bg-muted/40 overflow-hidden rounded-full shadow-inner">
+                                  <div className="h-full bg-gradient-to-r from-primary to-primary-light rounded-full" style={{ width: `${Math.min(pct, 100)}%` }} />
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      {assignedProjects.length === 0 && (
+                        <tr><td colSpan={6} className="p-8 text-center text-muted-foreground">{t("steel.contracts.details.projects.table_empty")}</td></tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            </div>
+
+            {/* Sidebar: Balance + Regions */}
+            <div className="space-y-6">
+              {/* Balance */}
+              <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-gradient-to-br from-muted/20 to-white">
+                <h3 className="text-[15px] font-semibold mb-5 flex items-center gap-2"><Activity className="h-4.5 w-4.5 text-primary" /> {t("steel.contracts.details.balance.title")}</h3>
+                <div className="space-y-4">
+                  <div className="flex justify-between text-[13px]"><span className="text-muted-foreground font-medium">{t("steel.contracts.details.balance.consumed")}</span><span className="font-semibold">{fmt(contract.consumedVolumeT)}t</span></div>
+                  <div className="flex justify-between text-[13px]"><span className="text-muted-foreground font-medium">{t("steel.contracts.details.balance.target")}</span><span className="font-semibold">{fmt(contract.targetVolumeT)}t</span></div>
+                  <div className="h-2.5 w-full bg-muted/40 overflow-hidden rounded-full shadow-inner">
+                    <div className={`h-full rounded-full transition-all ${percentageUsed > 90 ? "bg-gradient-to-r from-danger to-danger/80" : percentageUsed > 75 ? "bg-gradient-to-r from-warning to-warning/80" : "bg-gradient-to-r from-primary to-primary-light"}`} style={{ width: `${percentageUsed}%` }} />
+                  </div>
+                  <p className="text-[12px] text-right text-muted-foreground font-medium">{percentageUsed.toFixed(1)}{t("steel.contracts.details.balance.pct_used")}</p>
+                  <div className="pt-4 border-t border-muted/30">
+                    <p className="text-[13px] text-muted-foreground font-medium">{t("steel.contracts.details.balance.available")}</p>
+                    <p className={`text-3xl font-light mt-1 ${percentageUsed > 90 ? "text-danger" : "text-success"}`}>{fmt(remaining)}<span className="text-sm font-normal ml-1">t</span></p>
+                  </div>
+                </div>
+              </Card>
+
+              {/* Regions in use */}
+              <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white flex flex-col">
+                <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><MapPin className="h-4.5 w-4.5 text-primary" /> {t("steel.contracts.details.regions.title")}</h3>
+                
+                <div className="flex-1">
+                  <h4 className="text-[11px] font-semibold text-muted-foreground mb-3 uppercase tracking-wider">{t("steel.contracts.details.regions.in_use")}</h4>
+                  {regionsInUse.length > 0 ? regionsInUse.map(r => (
+                    <div key={r.region} className="mb-4 bg-muted/10 p-3 rounded-xl border border-muted/20">
+                      <p className="text-[13px] font-semibold text-foreground flex items-center gap-1.5"><Globe2 className="h-3.5 w-3.5 text-primary/70" /> {r.region}</p>
+                      <div className="flex flex-wrap gap-1.5 mt-2">
+                        {r.countries.map(c => <span key={c} className="px-2 py-1 rounded-md bg-white border border-border text-[11.5px] font-medium shadow-sm">{COUNTRY_NAMES[c] || c}</span>)}
+                      </div>
+                    </div>
+                  )) : <p className="text-[13px] text-muted-foreground italic">{t("steel.contracts.details.projects.empty")}</p>}
+                </div>
+
+                <div className="mt-4 pt-4 border-t border-muted/30 bg-primary/5 -mx-6 -mb-6 p-6 rounded-b-2xl">
+                  <h4 className="text-[11px] font-semibold text-primary mb-3 uppercase tracking-wider flex items-center gap-1.5">
+                    <CheckCircle className="h-3.5 w-3.5" /> {t("steel.contracts.details.regions.allowed")}
+                  </h4>
+                  {contract.allowedRegions.map(r => (
+                    <div key={r.region} className="mb-2">
+                      <p className="text-[12px] font-semibold text-primary-dark">{r.region}</p>
+                      <div className="flex flex-wrap gap-1.5 mt-1">
+                        {r.countries.map(c => <span key={c} className="px-2 py-0.5 rounded border border-primary/20 bg-white/60 text-[11px] text-primary-dark font-medium">{c}</span>)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            </div>
+          </div>
+        </TabsContent>
+
+        {/* ===== TAB: Details ===== */}
+        <TabsContent value="details" className="mt-0">
+          <div className="grid gap-6 lg:grid-cols-2">
+            {/* General */}
+            <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
+              <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><Factory className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.general.title")}</h3>
+              <div className="grid grid-cols-2 gap-y-4 gap-x-8">
+                <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.general.status")}</p><Badge variant={contract.status === "active" ? "default" : "outline"} className="mt-1 uppercase text-[10px]">{t(`steel.contracts.status.${contract.status}`)}</Badge></div>
+                <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.general.year")}</p><p className="mt-1 font-medium">{contract.year}</p></div>
+                <div><p className="text-[12px] text-muted-foreground flex items-center gap-1"><Calendar className="h-3 w-3" /> {t("steel.contracts.details.general.validity")}</p><p className="mt-1 font-medium text-[13px]">{contract.validFrom} → {contract.validUntil}</p></div>
+                <div><p className="text-[12px] text-muted-foreground flex items-center gap-1"><Clock className="h-3 w-3" /> {t("steel.contracts.details.general.lead_time")}</p><p className="mt-1 font-medium text-[13px]">{contract.leadTimeDays} {t("steel.contracts.details.dialog.edit.lead_time").toLowerCase().replace(' (días)', '').replace(' (days)', '')} días</p></div>
+                <div className="col-span-2 pt-4 border-t border-muted/20">
+                  <p className="text-[12px] text-muted-foreground font-semibold mb-3 uppercase tracking-wider">{t("steel.contracts.details.general.plate_conditions")}</p>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div className="bg-muted/10 p-3 rounded-lg border border-border">
+                      <p className="text-[11px] text-muted-foreground mb-1">{t("steel.contracts.details.general.thickness")}</p>
+                      <p className="text-[14px] font-semibold">{contract.plateConditions.minThickness} - {contract.plateConditions.maxThickness}<span className="text-[11px] font-normal text-muted-foreground ml-0.5">mm</span></p>
+                    </div>
+                    <div className="bg-muted/10 p-3 rounded-lg border border-border">
+                      <p className="text-[11px] text-muted-foreground mb-1">{t("steel.contracts.details.general.dims")}</p>
+                      <p className="text-[14px] font-semibold">{fmt(contract.plateConditions.maxWidth)}<span className="text-[11px] font-normal text-muted-foreground mx-0.5">x</span>{fmt(contract.plateConditions.maxLength)}<span className="text-[11px] font-normal text-muted-foreground ml-0.5">mm</span></p>
+                    </div>
+                    <div className="bg-muted/10 p-3 rounded-lg border border-border">
+                      <p className="text-[11px] text-muted-foreground mb-1">{t("steel.contracts.details.general.weight")}</p>
+                      <p className="text-[14px] font-semibold">{fmt(contract.plateConditions.maxWeight)}<span className="text-[11px] font-normal text-muted-foreground ml-0.5">t</span></p>
+                    </div>
+                    <div className="bg-muted/10 p-3 rounded-lg border border-border">
+                      <p className="text-[11px] text-muted-foreground mb-1.5">{t("steel.contracts.details.general.grades")}</p>
+                      <div className="flex flex-wrap gap-1">
+                        {contract.plateConditions.steelGrades?.map((g: string) => (
+                          <span key={g} className="px-1.5 py-0.5 bg-primary/10 text-primary-dark rounded text-[10px] font-medium">{g}</span>
+                        )) || <span className="text-[11px] italic text-muted-foreground">N/A</span>}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </Card>
+
+            {/* Multi-currency */}
+            <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
+              <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><Coins className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.currencies.title")}</h3>
+              <div className="space-y-3">
+                {contract.currencies.map((cur, i) => (
+                  <div key={i} className="flex items-start gap-3 p-3 rounded-lg border border-border bg-muted/10">
+                    <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary font-bold text-[12px]">{cur.currency}</div>
+                    <div>
+                      <p className="font-medium text-[14px]">{cur.basePrice} {cur.currency}/t</p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">{cur.conditions}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Card>
+
+            {/* Surcharges */}
+            <Card className="p-6 border-border shadow-[var(--shadow-sm)] lg:col-span-2">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.surcharges.title")}</h3>
+                <AddSurchargeDialog onAdd={addSurcharge} />
+              </div>
+              <table className="w-full text-[13px]">
+                <thead className="bg-muted/40"><tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+                  <th className="px-4 py-2 font-semibold">{t("steel.contracts.details.surcharges.type")}</th><th className="px-4 py-2 font-semibold">{t("steel.contracts.details.surcharges.description")}</th>
+                  <th className="px-4 py-2 font-semibold">{t("steel.contracts.details.surcharges.value")}</th><th className="px-4 py-2 font-semibold">{t("steel.contracts.details.surcharges.index")}</th><th className="px-4 py-2"></th>
+                </tr></thead>
+                <tbody className="divide-y divide-border">
+                  {contract.surcharges.map(s => (
+                    <tr key={s.id}>
+                      <td className="px-4 py-3"><Badge variant={s.isIndexed ? "secondary" : "outline"} className="text-[10px]">{s.isIndexed ? "INDEXED" : "FIXED"}</Badge></td>
+                      <td className="px-4 py-3">{s.description}</td>
+                      <td className="px-4 py-3 font-mono text-[12px]">{s.isIndexed ? s.formula : `+${s.amount} ${contract.primaryCurrency}`}</td>
+                      <td className="px-4 py-3 text-muted-foreground">{s.indexSource || "-"}</td>
+                      <td className="px-4 py-3 text-right"><button onClick={() => removeSurcharge(s.id)} className="text-muted-foreground hover:text-danger p-1"><Trash2 className="h-4 w-4" /></button></td>
+                    </tr>
+                  ))}
+                  {contract.surcharges.length === 0 && <tr><td colSpan={5} className="p-4 text-center text-muted-foreground">{t("steel.contracts.details.surcharges.empty")}</td></tr>}
+                </tbody>
+              </table>
+            </Card>
+
+            {/* Quarterly quotas */}
+            {contract.quarterlyQuotas.length > 0 && (
+              <Card className="p-6 border-border shadow-[var(--shadow-sm)] lg:col-span-2">
+                <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><BarChart3 className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.quotas.title")}</h3>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  {contract.quarterlyQuotas.map(q => {
+                    const pct = q.maxTonnage > 0 ? (q.consumed / q.maxTonnage) * 100 : 0;
+                    return (
+                      <div key={q.quarter} className="p-4 rounded-lg border border-border">
+                        <p className="text-[12px] font-medium text-muted-foreground">{q.quarter}</p>
+                        <p className="text-[18px] font-semibold mt-1">{fmt(q.consumed)}<span className="text-[12px] font-normal text-muted-foreground"> / {fmt(q.maxTonnage)}t</span></p>
+                        <div className="h-1.5 w-full bg-muted overflow-hidden rounded-full mt-2">
+                          <div className={`h-full rounded-full ${pct > 90 ? "bg-danger" : pct > 75 ? "bg-warning" : "bg-primary"}`} style={{ width: `${Math.min(pct, 100)}%` }} />
+                        </div>
+                        <p className="text-[10px] text-right mt-1 text-muted-foreground">{pct.toFixed(0)}%</p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </Card>
+            )}
+          </div>
+        </TabsContent>
+
+        {/* ===== TAB: Forecast ===== */}
+        <TabsContent value="forecast" className="mt-0">
+          <div className="grid gap-6 lg:grid-cols-3">
+            <div className="lg:col-span-2">
+              <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white">
+                <h3 className="text-[16px] font-semibold mb-6 flex items-center gap-2"><TrendingUp className="h-5 w-5 text-primary" /> {t("steel.contracts.details.forecast.title")}</h3>
+                {chartData.length > 0 ? (
+                  <div className="h-[320px] w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                        <defs>
+                          <linearGradient id="colorCons" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="var(--color-primary)" stopOpacity={0.25} />
+                            <stop offset="95%" stopColor="var(--color-primary)" stopOpacity={0} />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-border)" opacity={0.5} />
+                        <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "var(--color-muted-foreground)" }} dy={10} />
+                        <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "var(--color-muted-foreground)" }} />
+                        <Tooltip contentStyle={{ borderRadius: "12px", border: "none", boxShadow: "var(--shadow-lg)", backgroundColor: "var(--color-card)", fontSize: "13px" }} itemStyle={{ fontWeight: 500 }} />
+                        <ReferenceLine y={avgWeekly} stroke="var(--color-warning)" strokeDasharray="5 5" label={{ value: `Avg: ${fmt(avgWeekly)}t`, position: "right", fontSize: 12, fill: "var(--color-warning)", fontWeight: 500 }} />
+                        <Area type="monotone" dataKey="consumed" stroke="var(--color-primary)" strokeWidth={3} fillOpacity={1} fill="url(#colorCons)" />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+                ) : <p className="text-center text-muted-foreground py-12">{t("steel.contracts.details.forecast.no_data")}</p>}
+              </Card>
+            </div>
+
+            <div className="space-y-6">
+              <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
+                <h3 className="text-[14px] font-semibold mb-4">{t("steel.contracts.details.forecast.projection")}</h3>
+                <div className="space-y-4">
+                  <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.forecast.avg")}</p><p className="text-xl font-bold">{fmt(avgWeekly)}<span className="text-sm font-normal"> t/sem</span></p></div>
+                  <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.forecast.weeks_left")}</p><p className="text-xl font-bold">{weeksRemaining === Infinity ? "∞" : Math.round(weeksRemaining)}</p></div>
+                  <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.forecast.depletion")}</p><p className="text-xl font-bold">{depletionDate}</p></div>
+                  <div className="pt-3 border-t border-border">
+                    <p className="text-[12px] text-muted-foreground mb-1">{t("steel.contracts.details.forecast.end_date")}</p>
+                    <p className="font-medium text-[13px]">{contract.validUntil}</p>
+                  </div>
+                </div>
+              </Card>
+
+              <Card className={`p-5 border shadow-[var(--shadow-sm)] ${depletionBeforeEnd ? "border-danger/30 bg-danger/5" : remaining < 5000 ? "border-warning/30 bg-warning/5" : "border-success/30 bg-success/5"}`}>
+                {depletionBeforeEnd ? (
+                  <div className="flex items-start gap-3">
+                    <AlertTriangle className="h-5 w-5 text-danger mt-0.5" />
+                    <div><p className="font-semibold text-[13px] text-danger">Se necesita nuevo contrato</p><p className="text-[12px] text-muted-foreground mt-1">El contrato se agotará antes de su vencimiento. Se recomienda iniciar negociación.</p></div>
+                  </div>
+                ) : remaining < 5000 ? (
+                  <div className="flex items-start gap-3">
+                    <AlertTriangle className="h-5 w-5 text-warning mt-0.5" />
+                    <div><p className="font-semibold text-[13px] text-warning">Volumen bajo</p><p className="text-[12px] text-muted-foreground mt-1">El volumen restante es bajo ({fmt(remaining)}t). Monitorear de cerca.</p></div>
+                  </div>
+                ) : (
+                  <div className="flex items-start gap-3">
+                    <TrendingDown className="h-5 w-5 text-success mt-0.5" />
+                    <div><p className="font-semibold text-[13px] text-success">Capacidad suficiente</p><p className="text-[12px] text-muted-foreground mt-1">El contrato tiene capacidad suficiente para la demanda actual.</p></div>
+                  </div>
+                )}
+              </Card>
+            </div>
+          </div>
+        </TabsContent>
+
+        {/* ===== TAB: History ===== */}
+        <TabsContent value="history" className="mt-0">
+          <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
+            <h3 className="text-[15px] font-semibold mb-6 flex items-center gap-2"><History className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.history.title")}</h3>
+            <div className="space-y-4">
+              {contract.negotiations.map((n, i) => (
+                <div key={n.id} className="flex gap-4">
+                  <div className="flex flex-col items-center">
+                    <div className={`h-3 w-3 rounded-full ${n.outcome === "approved" ? "bg-success" : n.outcome === "rejected" ? "bg-danger" : "bg-warning"}`} />
+                    {i < contract.negotiations.length - 1 && <div className="w-px flex-1 bg-border mt-1" />}
+                  </div>
+                  <div className="pb-4">
+                    <div className="flex items-center gap-2">
+                      <p className="text-[13px] font-medium">{n.description}</p>
+                      <span className={`px-1.5 py-0.5 rounded text-[9px] font-medium uppercase ${n.outcome === "approved" ? "bg-success/10 text-success" : n.outcome === "rejected" ? "bg-danger/10 text-danger" : "bg-warning/10 text-warning"}`}>{n.outcome === "approved" ? t("steel.contracts.details.history.approved") : n.outcome === "rejected" ? t("steel.contracts.details.history.rejected") : t("steel.contracts.details.history.pending")}</span>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground mt-1">{n.date} · {t("steel.contracts.details.general.year")} {n.year}</p>
+                  </div>
+                </div>
+              ))}
+              {contract.negotiations.length === 0 && <p className="text-center text-muted-foreground">{t("steel.contracts.details.history.empty")}</p>}
+            </div>
+          </Card>
+        </TabsContent>
+      </Tabs>
+    </PageShell>
+  );
+}

@@ -1,6 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { PlaceholderPage } from "@/components/placeholder-page";
+import { createFileRoute, Outlet } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/steel")({
-  component: () => <PlaceholderPage titleKey="nav.steel" />,
+  component: () => <Outlet />,
 });

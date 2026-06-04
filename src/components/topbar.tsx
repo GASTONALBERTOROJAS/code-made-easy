@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n";
 import { useRole } from "@/lib/role";
 import { useNavigate } from "@tanstack/react-router";
+import { NotificationBell } from "@/components/notifications/notification-bell";
 
 export function Topbar() {
   const { t, lang, setLang } = useI18n();
@@ -58,10 +59,7 @@ export function Topbar() {
           </button>
         </div>
 
-        <Button variant="ghost" size="icon" className="h-9 w-9 relative text-muted-foreground hover:text-foreground">
-          <Bell className="h-[18px] w-[18px]" strokeWidth={1.75} />
-          <span className="absolute top-2 right-2 h-1.5 w-1.5 rounded-full bg-warning" />
-        </Button>
+        <NotificationBell />
 
         <Button className="h-9 gap-1.5 bg-primary text-primary-foreground hover:bg-primary-dark text-[13px] font-medium">
           <Plus className="h-4 w-4" strokeWidth={2} />
