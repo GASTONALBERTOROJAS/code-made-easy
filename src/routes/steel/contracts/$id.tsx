@@ -362,7 +362,7 @@ function ContractDetail() {
                 <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.general.status")}</p><Badge variant={contract.status === "active" ? "default" : "outline"} className="mt-1 uppercase text-[10px]">{t(`steel.contracts.status.${contract.status}`)}</Badge></div>
                 <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.general.year")}</p><p className="mt-1 font-medium">{contract.year}</p></div>
                 <div><p className="text-[12px] text-muted-foreground flex items-center gap-1"><Calendar className="h-3 w-3" /> {t("steel.contracts.details.general.validity")}</p><p className="mt-1 font-medium text-[13px]">{contract.validFrom} → {contract.validUntil}</p></div>
-                <div><p className="text-[12px] text-muted-foreground flex items-center gap-1"><Clock className="h-3 w-3" /> {t("steel.contracts.details.general.lead_time")}</p><p className="mt-1 font-medium text-[13px]">{contract.leadTimeDays} {t("steel.contracts.details.dialog.edit.lead_time").toLowerCase().replace(' (días)', '').replace(' (days)', '')} días</p></div>
+                <div><p className="text-[12px] text-muted-foreground flex items-center gap-1"><Clock className="h-3 w-3" /> {t("steel.contracts.details.general.lead_time")}</p><p className="mt-1 font-medium text-[13px]">{contract.leadTimeDays} {t("steel.contracts.details.general.days")}</p></div>
                 <div className="col-span-2 pt-4 border-t border-muted/20">
                   <p className="text-[12px] text-muted-foreground font-semibold mb-3 uppercase tracking-wider">{t("steel.contracts.details.general.plate_conditions")}</p>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
