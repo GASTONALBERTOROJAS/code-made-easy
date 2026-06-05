@@ -22,7 +22,7 @@ import {
 import {
   MOCK_CONTRACTS, MOCK_PROJECTS, REGIONS, COUNTRY_NAMES,
   getEffectiveStatus,
-  type Contract,
+  type Contract, type MonthlyQuota,
 } from "@/lib/mock-data/steel-data";
 import { useI18n } from "@/lib/i18n";
 
@@ -133,6 +133,24 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
   const [newGradeInput, setNewGradeInput] = useState("");
   const [currencies, setCurrencies] = useState([{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price" }]);
 
+  const [hasQuotas, setHasQuotas] = useState(false);
+  const [monthlyQuotas, setMonthlyQuotas] = useState<MonthlyQuota[]>([]);
+
+  const addQuota = () => {
+    const nextMonth = monthlyQuotas.length > 0 
+      ? new Date(new Date(monthlyQuotas[monthlyQuotas.length - 1].month + "-01").setMonth(new Date(monthlyQuotas[monthlyQuotas.length - 1].month + "-01").getMonth() + 1)).toISOString().slice(0, 7)
+      : "2026-01";
+    setMonthlyQuotas([...monthlyQuotas, { month: nextMonth, maxTonnage: 1000, consumed: 0 }]);
+  };
+  const updateQuota = (index: number, field: keyof MonthlyQuota, value: string | number) => {
+    const newQuotas = [...monthlyQuotas];
+    newQuotas[index] = { ...newQuotas[index], [field]: value };
+    setMonthlyQuotas(newQuotas);
+  };
+  const removeQuota = (index: number) => {
+    setMonthlyQuotas(monthlyQuotas.filter((_, i) => i !== index));
+  };
+
   const toggleSteelGrade = (grade: string) => {
     setSteelGrades(prev => prev.includes(grade) ? prev.filter(g => g !== grade) : [...prev, grade]);
   };
@@ -195,7 +213,11 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
         maxWeight: parseInt(maxWeight) || 32,
         steelGrades: steelGrades.length > 0 ? steelGrades : ["S355M"],
       },
-      monthlyQuotas: [],
+      monthlyQuotas: hasQuotas ? monthlyQuotas.map(q => ({
+        month: q.month,
+        maxTonnage: Number(q.maxTonnage) || 0,
+        consumed: Number(q.consumed) || 0,
+      })) : [],
       consumptionHistory: [],
       negotiations: [
         { id: `N-${Date.now()}`, date: new Date().toISOString().slice(0, 10), description: `Borrador creado: ${supplier}`, year: 2026, outcome: "pending" },
@@ -205,6 +227,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
     setOpen(false);
     setSupplier(""); setCountry(""); setVolume(""); 
     setCurrencies([{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price" }]);
+    setHasQuotas(false); setMonthlyQuotas([]);
     setAllowedRegionsMap({}); setAdditionalConditions(""); setLeadTime("25");
     setMinThick("8"); setMaxThick("80"); setMaxWidth("4000"); setMaxLength("16000"); setMaxWeight("32"); setSteelGrades([]); setNewGradeInput("");
   };
@@ -365,6 +388,39 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
                 </div>
               );
             })}
+          </div>
+
+          <div className="border-t border-border pt-4">
+            <div className="flex items-center space-x-2 mb-4">
+              <Checkbox id="hasQuotas" checked={hasQuotas} onCheckedChange={(checked) => setHasQuotas(checked as boolean)} />
+              <label htmlFor="hasQuotas" className="text-[13px] font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer">
+                Has Monthly Quotas?
+              </label>
+            </div>
+            
+            {hasQuotas && (
+              <div className="bg-muted/5 p-4 rounded-lg border border-border">
+                <div className="flex items-center justify-between mb-3">
+                  <Label className="text-[12px] font-semibold">Monthly Quotas</Label>
+                  <Button type="button" variant="outline" onClick={addQuota} className="h-7 text-[11px] px-3 bg-background">
+                    <Plus className="w-3 h-3 mr-1" /> Add Month
+                  </Button>
+                </div>
+                {monthlyQuotas.map((quota, idx) => (
+                  <div key={idx} className="grid grid-cols-[150px_1fr_auto] gap-2 items-center mb-2">
+                    <Input type="month" value={quota.month} onChange={e => updateQuota(idx, "month", e.target.value)} className="h-9 text-[13px] bg-background" />
+                    <div className="relative">
+                      <Label className="absolute -top-2 left-2 bg-background px-1 text-[9px] text-muted-foreground uppercase">Max Tonnage</Label>
+                      <Input type="number" min="0" value={quota.maxTonnage} onChange={e => updateQuota(idx, "maxTonnage", e.target.value)} className="h-9 text-[13px] bg-background" />
+                    </div>
+                    <Button variant="ghost" onClick={() => removeQuota(idx)} className="h-9 w-9 p-0 shrink-0 text-danger hover:text-danger hover:bg-danger/10">×</Button>
+                  </div>
+                ))}
+                {monthlyQuotas.length === 0 && (
+                  <p className="text-[12px] text-muted-foreground italic">Click "Add Month" to define quotas.</p>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="border-t border-border pt-4">

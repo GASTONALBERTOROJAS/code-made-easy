@@ -11,6 +11,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter,
   DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Accordion,
   AccordionContent,
@@ -99,6 +100,7 @@ function EditContractDialog({ contract, onSave, currentTab }: { contract: Contra
   };
 
   // Quotas state
+  const [hasQuotas, setHasQuotas] = useState((contract.monthlyQuotas || []).length > 0);
   const [monthlyQuotas, setMonthlyQuotas] = useState<MonthlyQuota[]>(contract.monthlyQuotas || []);
 
   const addQuota = () => {
@@ -185,11 +187,11 @@ function EditContractDialog({ contract, onSave, currentTab }: { contract: Contra
         conditions: c.conditions || "Precio base"
       })),
       primaryCurrency: currencies[0]?.currency || "EUR",
-      monthlyQuotas: monthlyQuotas.map(q => ({
+      monthlyQuotas: hasQuotas ? monthlyQuotas.map(q => ({
         month: q.month,
         maxTonnage: Number(q.maxTonnage) || 0,
         consumed: Number(q.consumed) || 0,
-      })),
+      })) : [],
     }); 
     setOpen(false); 
   };
@@ -369,24 +371,35 @@ function EditContractDialog({ contract, onSave, currentTab }: { contract: Contra
 
               {/* MONTHLY QUOTAS */}
               <div className="border-t border-border pt-4">
-                <div className="flex items-center justify-between mb-3">
-                  <Label className="text-[12px] font-semibold">Monthly Quotas</Label>
-                  <Button type="button" variant="outline" onClick={addQuota} className="h-7 text-[11px] px-3">
-                    <Plus className="w-3 h-3 mr-1" /> Add Month
-                  </Button>
+                <div className="flex items-center space-x-2 mb-4">
+                  <Checkbox id="hasQuotasEdit" checked={hasQuotas} onCheckedChange={(checked) => setHasQuotas(checked as boolean)} />
+                  <label htmlFor="hasQuotasEdit" className="text-[13px] font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer">
+                    Has Monthly Quotas?
+                  </label>
                 </div>
-                {monthlyQuotas.map((quota, idx) => (
-                  <div key={idx} className="grid grid-cols-[150px_1fr_auto] gap-2 items-center mb-2">
-                    <Input type="month" value={quota.month} onChange={e => updateQuota(idx, "month", e.target.value)} className="h-9 text-[13px]" />
-                    <div className="relative">
-                      <Label className="absolute -top-2 left-2 bg-background px-1 text-[9px] text-muted-foreground uppercase">Max Tonnage</Label>
-                      <Input type="number" min="0" value={quota.maxTonnage} onChange={e => updateQuota(idx, "maxTonnage", e.target.value)} className="h-9 text-[13px]" />
+
+                {hasQuotas && (
+                  <div className="bg-muted/5 p-4 rounded-lg border border-border">
+                    <div className="flex items-center justify-between mb-3">
+                      <Label className="text-[12px] font-semibold">Monthly Quotas</Label>
+                      <Button type="button" variant="outline" onClick={addQuota} className="h-7 text-[11px] px-3 bg-background">
+                        <Plus className="w-3 h-3 mr-1" /> Add Month
+                      </Button>
                     </div>
-                    <Button variant="ghost" onClick={() => removeQuota(idx)} className="h-9 w-9 p-0 shrink-0 text-danger hover:text-danger hover:bg-danger/10">×</Button>
+                    {monthlyQuotas.map((quota, idx) => (
+                      <div key={idx} className="grid grid-cols-[150px_1fr_auto] gap-2 items-center mb-2">
+                        <Input type="month" value={quota.month} onChange={e => updateQuota(idx, "month", e.target.value)} className="h-9 text-[13px] bg-background" />
+                        <div className="relative">
+                          <Label className="absolute -top-2 left-2 bg-background px-1 text-[9px] text-muted-foreground uppercase">Max Tonnage</Label>
+                          <Input type="number" min="0" value={quota.maxTonnage} onChange={e => updateQuota(idx, "maxTonnage", e.target.value)} className="h-9 text-[13px] bg-background" />
+                        </div>
+                        <Button variant="ghost" onClick={() => removeQuota(idx)} className="h-9 w-9 p-0 shrink-0 text-danger hover:text-danger hover:bg-danger/10">×</Button>
+                      </div>
+                    ))}
+                    {monthlyQuotas.length === 0 && (
+                      <p className="text-[12px] text-muted-foreground italic">Click "Add Month" to define quotas.</p>
+                    )}
                   </div>
-                ))}
-                {monthlyQuotas.length === 0 && (
-                  <p className="text-[13px] text-muted-foreground italic">No quotas defined.</p>
                 )}
               </div>
 
