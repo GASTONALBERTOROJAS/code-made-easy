@@ -40,7 +40,7 @@ export const Route = createFileRoute("/steel/contracts/$id")({
 // ============================================================
 // Edit Dialog
 // ============================================================
-function EditContractDialog({ contract, onSave }: { contract: Contract; onSave: (c: Contract) => void }) {
+function EditContractDialog({ contract, onSave, currentTab }: { contract: Contract; onSave: (c: Contract) => void; currentTab: string }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [supplier, setSupplier] = useState(contract.supplierName);
@@ -137,106 +137,117 @@ function EditContractDialog({ contract, onSave }: { contract: Contract; onSave: 
         </DialogHeader>
 
         <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-4">
-            <div className="grid gap-2">
-              <Label className="text-[12px] font-semibold">{t("steel.contracts.new.supplier")}</Label>
-              <Input maxLength={70} value={supplier} onChange={e => setSupplier(e.target.value)} className="h-9 text-[13px]" />
-            </div>
-            <div className="grid gap-2">
-              <Label className="text-[12px] font-semibold">{t("steel.contracts.new.country")}</Label>
-              <Input maxLength={50} value={country} onChange={e => setCountry(e.target.value)} className="h-9 text-[13px]" />
-            </div>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="grid gap-2">
-              <Label className="text-[12px] font-semibold">{t("steel.contracts.new.volume")}</Label>
-              <Input type="number" min="0" max="9999999" value={volume} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 7) setVolume(e.target.value); }} className="h-9 text-[13px]" />
-            </div>
-            <div className="grid gap-2">
-              <Label className="text-[12px] font-semibold">{t("steel.contracts.new.leadTime")}</Label>
-              <Input type="number" min="0" value={leadTime} onKeyDown={preventInvalidNumberKeys} onChange={e => setLeadTime(e.target.value)} className="h-9 text-[13px]" />
-            </div>
-            <div className="grid gap-2">
-              <Label className="text-[12px] font-semibold">{t("steel.contracts.new.validFrom")}</Label>
-              <Input type="date" value={validFrom} onChange={e => setValidFrom(e.target.value)} className="h-9 text-[13px]" />
-            </div>
-            <div className="grid gap-2">
-              <Label className="text-[12px] font-semibold">{t("steel.contracts.new.validUntil")}</Label>
-              <Input type="date" value={validUntil} onChange={e => setValidUntil(e.target.value)} className="h-9 text-[13px]" />
-            </div>
-          </div>
+          {currentTab === "projects" && (
+            <>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-2">
+                  <Label className="text-[12px] font-semibold">{t("steel.contracts.new.supplier")}</Label>
+                  <Input maxLength={70} value={supplier} onChange={e => setSupplier(e.target.value)} className="h-9 text-[13px]" />
+                </div>
+                <div className="grid gap-2">
+                  <Label className="text-[12px] font-semibold">{t("steel.contracts.new.country")}</Label>
+                  <Input maxLength={50} value={country} onChange={e => setCountry(e.target.value)} className="h-9 text-[13px]" />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-4">
+                <div className="grid gap-2">
+                  <Label className="text-[12px] font-semibold">{t("steel.contracts.new.volume")}</Label>
+                  <Input type="number" min="0" max="9999999" value={volume} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 7) setVolume(e.target.value); }} className="h-9 text-[13px]" />
+                </div>
+              </div>
 
-          <div className="border-t border-border pt-4">
-            <Label className="text-[12px] font-semibold block mb-3">{t("steel.contracts.new.regions")}</Label>
-            <div className="space-y-3">
-              <select onChange={e => { addRegion(e.target.value); e.target.value = ""; }} className="w-full h-9 rounded-md border border-border bg-muted/10 px-3 text-[13px] text-muted-foreground">
-                <option value="">{t("steel.contracts.new.addRegion")}</option>
-                {Object.keys(REGIONS).filter(r => !allowedRegionsMap[r]).map(r => <option key={r} value={r}>{r}</option>)}
-              </select>
-              {Object.entries(allowedRegionsMap).map(([r, countries]) => (
-                <div key={r} className="p-3 bg-muted/10 rounded-lg border">
-                  <div className="flex justify-between mb-2">
-                    <span className="text-[13px] font-semibold">{r}</span>
-                    <button onClick={() => removeRegion(r)} className="text-[11px] text-danger">{t("common.delete")}</button>
-                  </div>
-                  <select onChange={e => { addCountry(r, e.target.value); e.target.value = ""; }} className="h-8 rounded-md border border-border bg-background px-2 text-[12px] w-[180px]">
-                    <option value="">{t("steel.contracts.new.addCountry")}</option>
-                    {REGIONS[r].filter(c => !countries.includes(c)).map(c => <option key={c} value={c}>{COUNTRY_NAMES[c] || c}</option>)}
+              <div className="border-t border-border pt-4">
+                <Label className="text-[12px] font-semibold block mb-3">{t("steel.contracts.new.regions")}</Label>
+                <div className="space-y-3">
+                  <select onChange={e => { addRegion(e.target.value); e.target.value = ""; }} className="w-full h-9 rounded-md border border-border bg-muted/10 px-3 text-[13px] text-muted-foreground">
+                    <option value="">{t("steel.contracts.new.addRegion")}</option>
+                    {Object.keys(REGIONS).filter(r => !allowedRegionsMap[r]).map(r => <option key={r} value={r}>{r}</option>)}
                   </select>
-                  <div className="flex flex-wrap gap-1.5 mt-2">
-                    {countries.map(c => <Badge key={c}>{COUNTRY_NAMES[c] || c}<button onClick={() => removeCountry(r, c)} className="ml-1">×</button></Badge>)}
+                  {Object.entries(allowedRegionsMap).map(([r, countries]) => (
+                    <div key={r} className="p-3 bg-muted/10 rounded-lg border">
+                      <div className="flex justify-between mb-2">
+                        <span className="text-[13px] font-semibold">{r}</span>
+                        <button onClick={() => removeRegion(r)} className="text-[11px] text-danger">{t("common.delete")}</button>
+                      </div>
+                      <select onChange={e => { addCountry(r, e.target.value); e.target.value = ""; }} className="h-8 rounded-md border border-border bg-background px-2 text-[12px] w-[180px]">
+                        <option value="">{t("steel.contracts.new.addCountry")}</option>
+                        {REGIONS[r].filter(c => !countries.includes(c)).map(c => <option key={c} value={c}>{COUNTRY_NAMES[c] || c}</option>)}
+                      </select>
+                      <div className="flex flex-wrap gap-1.5 mt-2">
+                        {countries.map(c => <Badge key={c}>{COUNTRY_NAMES[c] || c}<button onClick={() => removeCountry(r, c)} className="ml-1">×</button></Badge>)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+
+          {currentTab === "details" && (
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="grid gap-2">
+                  <Label className="text-[12px] font-semibold">{t("steel.contracts.new.leadTime")}</Label>
+                  <Input type="number" min="0" value={leadTime} onKeyDown={preventInvalidNumberKeys} onChange={e => setLeadTime(e.target.value)} className="h-9 text-[13px]" />
+                </div>
+                <div className="grid gap-2">
+                  <Label className="text-[12px] font-semibold">{t("steel.contracts.new.validFrom")}</Label>
+                  <Input type="date" value={validFrom} onChange={e => setValidFrom(e.target.value)} className="h-9 text-[13px]" />
+                </div>
+                <div className="grid gap-2">
+                  <Label className="text-[12px] font-semibold">{t("steel.contracts.new.validUntil")}</Label>
+                  <Input type="date" value={validUntil} onChange={e => setValidUntil(e.target.value)} className="h-9 text-[13px]" />
+                </div>
+              </div>
+
+              <div className="border-t border-border pt-4">
+                <Label className="text-[12px] font-semibold">{t("steel.contracts.new.plateConds")}</Label>
+                <div className="grid grid-cols-2 gap-4 mt-2 mb-3">
+                  <div className="grid gap-1">
+                    <Label className="text-[11px] text-muted-foreground">{t("steel.contracts.new.minThick")}</Label>
+                    <Input type="number" min="0" max="500" value={minThick} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 6) setMinThick(e.target.value); }} className="h-8 text-[12px]" />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label className="text-[11px] text-muted-foreground">{t("steel.contracts.new.maxThick")}</Label>
+                    <Input type="number" min="0" max="500" value={maxThick} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 6) setMaxThick(e.target.value); }} className="h-8 text-[12px]" />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label className="text-[11px] text-muted-foreground">{t("steel.contracts.new.maxWidth")}</Label>
+                    <Input type="number" min="0" max="5000" value={maxWidth} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 6) setMaxWidth(e.target.value); }} className="h-8 text-[12px]" />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label className="text-[11px] text-muted-foreground">{t("steel.contracts.new.maxLength")}</Label>
+                    <Input type="number" min="0" max="30000" value={maxLength} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 6) setMaxLength(e.target.value); }} className="h-8 text-[12px]" />
+                  </div>
+                  <div className="grid gap-1 col-span-2">
+                    <Label className="text-[11px] text-muted-foreground">{t("steel.contracts.new.maxWeight")}</Label>
+                    <Input type="number" min="0" max="100" value={maxWeight} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 6) setMaxWeight(e.target.value); }} className="h-8 text-[12px]" />
                   </div>
                 </div>
-              ))}
-            </div>
-          </div>
 
-          <div className="border-t border-border pt-4">
-            <Label className="text-[12px] font-semibold">{t("steel.contracts.new.plateConds")}</Label>
-            <div className="grid grid-cols-2 gap-4 mt-2 mb-3">
-              <div className="grid gap-1">
-                <Label className="text-[11px] text-muted-foreground">{t("steel.contracts.new.minThick")}</Label>
-                <Input type="number" min="0" max="500" value={minThick} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 6) setMinThick(e.target.value); }} className="h-8 text-[12px]" />
+                <div className="grid gap-1">
+                  <Label className="text-[11px] text-muted-foreground mb-1">{t("steel.contracts.new.steelGrades")}</Label>
+                  <div className="flex flex-wrap gap-2 items-center">
+                    {steelGrades.map(g => (
+                      <Badge key={g} variant="default" className="font-normal text-[11px] flex items-center gap-1.5 pl-2.5 pr-1.5 py-1">
+                        {g}
+                        <button onClick={() => toggleSteelGrade(g)} className="h-4 w-4 rounded-full hover:bg-black/20 flex items-center justify-center transition-colors">
+                          <span className="sr-only">Eliminar</span>×
+                        </button>
+                      </Badge>
+                    ))}
+                    <Input 
+                      value={newGradeInput}
+                      onChange={e => setNewGradeInput(e.target.value)}
+                      onKeyDown={handleAddGrade}
+                      placeholder={t("steel.contracts.new.addGrade")}
+                      className="h-7 w-[140px] text-[11px] px-2 py-0 border-dashed bg-transparent"
+                    />
+                  </div>
+                </div>
               </div>
-              <div className="grid gap-1">
-                <Label className="text-[11px] text-muted-foreground">{t("steel.contracts.new.maxThick")}</Label>
-                <Input type="number" min="0" max="500" value={maxThick} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 6) setMaxThick(e.target.value); }} className="h-8 text-[12px]" />
-              </div>
-              <div className="grid gap-1">
-                <Label className="text-[11px] text-muted-foreground">{t("steel.contracts.new.maxWidth")}</Label>
-                <Input type="number" min="0" max="5000" value={maxWidth} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 6) setMaxWidth(e.target.value); }} className="h-8 text-[12px]" />
-              </div>
-              <div className="grid gap-1">
-                <Label className="text-[11px] text-muted-foreground">{t("steel.contracts.new.maxLength")}</Label>
-                <Input type="number" min="0" max="30000" value={maxLength} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 6) setMaxLength(e.target.value); }} className="h-8 text-[12px]" />
-              </div>
-              <div className="grid gap-1 col-span-2">
-                <Label className="text-[11px] text-muted-foreground">{t("steel.contracts.new.maxWeight")}</Label>
-                <Input type="number" min="0" max="100" value={maxWeight} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 6) setMaxWeight(e.target.value); }} className="h-8 text-[12px]" />
-              </div>
-            </div>
-
-            <div className="grid gap-1">
-              <Label className="text-[11px] text-muted-foreground mb-1">{t("steel.contracts.new.steelGrades")}</Label>
-              <div className="flex flex-wrap gap-2 items-center">
-                {steelGrades.map(g => (
-                  <Badge key={g} variant="default" className="font-normal text-[11px] flex items-center gap-1.5 pl-2.5 pr-1.5 py-1">
-                    {g}
-                    <button onClick={() => toggleSteelGrade(g)} className="h-4 w-4 rounded-full hover:bg-black/20 flex items-center justify-center transition-colors">
-                      <span className="sr-only">Eliminar</span>×
-                    </button>
-                  </Badge>
-                ))}
-                <Input 
-                  value={newGradeInput}
-                  onChange={e => setNewGradeInput(e.target.value)}
-                  onKeyDown={handleAddGrade}
-                  placeholder={t("steel.contracts.new.addGrade")}
-                  className="h-7 w-[140px] text-[11px] px-2 py-0 border-dashed bg-transparent"
-                />
-              </div>
-            </div>
-          </div>
+            </>
+          )}
         </div>
         <DialogFooter className="mt-4 pt-4 border-t">
           <Button variant="outline" onClick={() => setOpen(false)} className="h-9 text-[13px]">{t("steel.contracts.details.dialog.cancel")}</Button>
@@ -343,6 +354,7 @@ function ContractDetail() {
   const { id } = Route.useParams();
   const baseContract = MOCK_CONTRACTS.find(c => c.id === id);
   const [contract, setContract] = useState(baseContract);
+  const [currentTab, setCurrentTab] = useState("projects");
   
   // History tab states
   const [isAddNoteOpen, setIsAddNoteOpen] = useState(false);
@@ -473,11 +485,13 @@ function ContractDetail() {
       actions={
         <div className="flex gap-2">
           <Link to="/steel/contracts"><Button variant="outline" className="h-9 gap-1.5 text-[13px]"><ArrowLeft className="h-4 w-4" /> {t("steel.contracts.details.back")}</Button></Link>
-          <EditContractDialog contract={contract} onSave={setContract} />
+          {["projects", "details"].includes(currentTab) && (
+            <EditContractDialog contract={contract} onSave={setContract} currentTab={currentTab} />
+          )}
         </div>
       }
     >
-      <Tabs defaultValue="projects" className="w-full">
+      <Tabs value={currentTab} onValueChange={setCurrentTab} className="w-full">
         <TabsList className="mb-6 bg-muted/20 p-1.5 rounded-xl">
           <TabsTrigger value="projects" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><FolderKanban className="h-3.5 w-3.5" /> {t("steel.contracts.details.tab.projects")}</TabsTrigger>
           <TabsTrigger value="details" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><Factory className="h-3.5 w-3.5" /> {t("steel.contracts.details.tab.details")}</TabsTrigger>
