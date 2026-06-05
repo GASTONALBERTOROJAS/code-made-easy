@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Search, Plus, Building2, MapPin, Phone, Mail, FileText, Check, ChevronsUpDown } from "lucide-react";
+import { Search, Plus, Building2, MapPin, Phone, Mail, FileText, Check, ChevronsUpDown, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -17,6 +17,16 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter,
   DialogHeader, DialogTitle, DialogTrigger,
@@ -56,6 +66,14 @@ function SuppliersPage() {
   const [newContacts, setNewContacts] = useState<SupplierContact[]>([]);
   const [countryOpen, setCountryOpen] = useState(false);
   const [newNotes, setNewNotes] = useState("");
+  const [supplierToDelete, setSupplierToDelete] = useState<Supplier | null>(null);
+
+  const handleDelete = () => {
+    if (supplierToDelete) {
+      setSuppliers(prev => prev.filter(s => s.id !== supplierToDelete.id));
+      setSupplierToDelete(null);
+    }
+  };
 
   const handleSave = () => {
     if (!newName || newContacts.length === 0) return;
@@ -218,6 +236,7 @@ function SuppliersPage() {
                 <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">{t("suppliers.table.phone")}</th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">{t("suppliers.table.email")}</th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground">{t("suppliers.table.notes")}</th>
+                <th className="px-6 py-4 font-semibold text-muted-foreground text-right"></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -268,11 +287,16 @@ function SuppliersPage() {
                         <span className="truncate">{supplier.notes || "—"}</span>
                       </div>
                     </td>
+                    <td className="px-6 py-4 text-right">
+                      <Button variant="ghost" size="icon" onClick={() => setSupplierToDelete(supplier)} className="text-muted-foreground hover:text-danger hover:bg-danger/10">
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={5} className="px-6 py-12 text-center text-muted-foreground">
+                  <td colSpan={6} className="px-6 py-12 text-center text-muted-foreground">
                     <Building2 className="w-12 h-12 mx-auto mb-3 opacity-20" />
                     <p>{t("suppliers.empty")}</p>
                   </td>
@@ -282,6 +306,22 @@ function SuppliersPage() {
           </table>
         </div>
       </Card>
+
+      <AlertDialog open={!!supplierToDelete} onOpenChange={(open) => !open && setSupplierToDelete(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar proveedor?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Estás a punto de eliminar a <strong>{supplierToDelete?.name}</strong>. Esta acción no se puede deshacer.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete} className="bg-danger hover:bg-danger/90 text-white">Eliminar</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
     </PageShell>
   );
 }
