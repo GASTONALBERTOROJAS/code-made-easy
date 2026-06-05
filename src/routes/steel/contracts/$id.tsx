@@ -925,12 +925,14 @@ function ContractDetail() {
 
             {/* Monthly quotas */}
             {contract.monthlyQuotas.length > 0 && (() => {
-              const quotasByYear = contract.monthlyQuotas.reduce((acc, q) => {
-                const year = q.month.match(/\d{4}/)?.[0] || "2026";
-                if (!acc[year]) acc[year] = [];
-                acc[year].push(q);
-                return acc;
-              }, {} as Record<string, typeof contract.monthlyQuotas>);
+              const quotasByYear = [...contract.monthlyQuotas]
+                .sort((a, b) => a.month.localeCompare(b.month))
+                .reduce((acc, q) => {
+                  const year = q.month.match(/\d{4}/)?.[0] || "2026";
+                  if (!acc[year]) acc[year] = [];
+                  acc[year].push(q);
+                  return acc;
+                }, {} as Record<string, typeof contract.monthlyQuotas>);
 
               return (
                 <Card className="p-6 border-border shadow-[var(--shadow-sm)] lg:col-span-2">
