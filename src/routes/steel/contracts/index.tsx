@@ -189,6 +189,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
       targetVolumeT: parseInt(volume) || 50000,
       consumedVolumeT: 0,
       currencies: currencies.map(c => ({
+        type: c.type,
         currency: c.currency,
         basePrice: parseFloat(c.basePrice) || 0,
         conditions: c.conditions || "Precio base"

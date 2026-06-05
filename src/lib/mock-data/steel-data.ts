@@ -48,6 +48,7 @@ export const SUPPLIER_DB = [
 // ============================================================
 
 export type CurrencyOption = {
+  type?: string;
   currency: string;
   basePrice: number;
   conditions: string; // e.g. "Precio fijo acordado para pedidos >500t"
