@@ -376,15 +376,11 @@ function EditContractDialog({ contract, onSave, currentTab }: { contract: Contra
                   </Button>
                 </div>
                 {monthlyQuotas.map((quota, idx) => (
-                  <div key={idx} className="grid grid-cols-[120px_1fr_1fr_auto] gap-2 items-center mb-2">
+                  <div key={idx} className="grid grid-cols-[150px_1fr_auto] gap-2 items-center mb-2">
                     <Input type="month" value={quota.month} onChange={e => updateQuota(idx, "month", e.target.value)} className="h-9 text-[13px]" />
                     <div className="relative">
                       <Label className="absolute -top-2 left-2 bg-background px-1 text-[9px] text-muted-foreground uppercase">Max Tonnage</Label>
                       <Input type="number" min="0" value={quota.maxTonnage} onChange={e => updateQuota(idx, "maxTonnage", e.target.value)} className="h-9 text-[13px]" />
-                    </div>
-                    <div className="relative">
-                      <Label className="absolute -top-2 left-2 bg-background px-1 text-[9px] text-muted-foreground uppercase">Consumed</Label>
-                      <Input type="number" value={quota.consumed} disabled className="h-9 text-[13px] bg-muted/50 cursor-not-allowed" />
                     </div>
                     <Button variant="ghost" onClick={() => removeQuota(idx)} className="h-9 w-9 p-0 shrink-0 text-danger hover:text-danger hover:bg-danger/10">×</Button>
                   </div>
