@@ -578,7 +578,21 @@ function ContractDetail() {
   const { t } = useI18n();
   const { id } = Route.useParams();
   const baseContract = MOCK_CONTRACTS.find(c => c.id === id);
-  const [contract, setContract] = useState(baseContract);
+  const [contractRaw, setContractRaw] = useState(baseContract);
+  
+  const contract = contractRaw ? {
+    ...contractRaw,
+    surcharges: contractRaw.surcharges || [],
+    monthlyQuotas: contractRaw.monthlyQuotas || [],
+    allowedRegions: contractRaw.allowedRegions || [],
+    plateConditions: contractRaw.plateConditions || { minThickness: 0, maxThickness: 0, maxWidth: 0, maxLength: 0, maxWeight: 0, steelGrades: [] },
+    currencies: contractRaw.currencies || [],
+    negotiations: contractRaw.negotiations || [],
+    consumptionHistory: contractRaw.consumptionHistory || [],
+  } : undefined;
+
+  const setContract = (c: any) => setContractRaw(c);
+
   const [currentTab, setCurrentTab] = useState("projects");
   
   // History tab states
