@@ -29,13 +29,28 @@ import {
   MOCK_CONTRACTS, MOCK_PROJECTS, COUNTRY_NAMES, REGIONS, SUPPLIER_DB,
   getProjectsForContract,
   PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS,
-  type Contract, type Project,
+  type Contract, type Project, type CurrencyOption, type MonthlyQuota,
 } from "@/lib/mock-data/steel-data";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/steel/contracts/$id")({
   component: ContractDetail,
 });
+
+// ============================================================
+// PREDEFINED CONDITIONS
+// ============================================================
+const PREDEFINED_CONDITIONS = [
+  "Base Price",
+  "Thickness",
+  "Weight",
+  "Length",
+  "Z-Testing",
+  "Base Metal Surcharge",
+  "Alloy Surcharge",
+  "Quality Grade",
+  "Custom..."
+];
 
 // ============================================================
 // Edit Dialog
@@ -50,25 +65,68 @@ function EditContractDialog({ contract, onSave, currentTab }: { contract: Contra
   const [validFrom, setValidFrom] = useState(contract.validFrom);
   const [validUntil, setValidUntil] = useState(contract.validUntil);
   
-  const [minThick, setMinThick] = useState(String(contract.plateConditions.minThickness));
-  const [maxThick, setMaxThick] = useState(String(contract.plateConditions.maxThickness));
-  const [maxWidth, setMaxWidth] = useState(String(contract.plateConditions.maxWidth));
-  const [maxLength, setMaxLength] = useState(String(contract.plateConditions.maxLength));
-  const [maxWeight, setMaxWeight] = useState(String(contract.plateConditions.maxWeight));
-  const [steelGrades, setSteelGrades] = useState<string[]>(contract.plateConditions.steelGrades);
+  const [minThick, setMinThick] = useState(String(contract.plateConditions?.minThickness || 0));
+  const [maxThick, setMaxThick] = useState(String(contract.plateConditions?.maxThickness || 0));
+  const [maxWidth, setMaxWidth] = useState(String(contract.plateConditions?.maxWidth || 0));
+  const [maxLength, setMaxLength] = useState(String(contract.plateConditions?.maxLength || 0));
+  const [maxWeight, setMaxWeight] = useState(String(contract.plateConditions?.maxWeight || 0));
+  const [steelGrades, setSteelGrades] = useState<string[]>(contract.plateConditions?.steelGrades || []);
   const [newGradeInput, setNewGradeInput] = useState("");
+  
+  // Currencies state
+  const [currencies, setCurrencies] = useState(
+    contract.currencies?.length > 0 
+      ? contract.currencies.map(c => ({ 
+          currency: c.currency, 
+          basePrice: String(c.basePrice), 
+          type: PREDEFINED_CONDITIONS.includes(c.conditions) ? c.conditions : "Custom...", 
+          conditions: c.conditions 
+        }))
+      : [{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price" }]
+  );
 
-  const initialRegionsMap: Record<string, string[]> = {};
-  contract.allowedRegions.forEach(ar => {
-    initialRegionsMap[ar.region] = [...ar.countries];
-  });
-  const [allowedRegionsMap, setAllowedRegionsMap] = useState<Record<string, string[]>>(initialRegionsMap);
+  const addCurrency = () => setCurrencies([...currencies, { currency: "USD", basePrice: "", type: "Base Price", conditions: "Base Price" }]);
+  const updateCurrency = (index: number, field: string, value: string) => {
+    const newCurrencies = [...currencies];
+    newCurrencies[index] = { ...newCurrencies[index], [field]: value };
+    if (field === "type") {
+      newCurrencies[index].conditions = value !== "Custom..." ? value : "";
+    }
+    setCurrencies(newCurrencies);
+  };
+  const removeCurrency = (index: number) => {
+    if (currencies.length > 1) setCurrencies(currencies.filter((_, i) => i !== index));
+  };
+
+  // Quotas state
+  const [monthlyQuotas, setMonthlyQuotas] = useState<MonthlyQuota[]>(contract.monthlyQuotas || []);
+
+  const addQuota = () => {
+    const nextMonth = monthlyQuotas.length > 0 
+      ? new Date(new Date(monthlyQuotas[monthlyQuotas.length - 1].month + "-01").setMonth(new Date(monthlyQuotas[monthlyQuotas.length - 1].month + "-01").getMonth() + 1)).toISOString().slice(0, 7)
+      : "2026-01";
+    setMonthlyQuotas([...monthlyQuotas, { month: nextMonth, maxTonnage: 1000, consumed: 0 }]);
+  };
+  const updateQuota = (index: number, field: keyof MonthlyQuota, value: string | number) => {
+    const newQuotas = [...monthlyQuotas];
+    newQuotas[index] = { ...newQuotas[index], [field]: value };
+    setMonthlyQuotas(newQuotas);
+  };
+  const removeQuota = (index: number) => {
+    setMonthlyQuotas(monthlyQuotas.filter((_, i) => i !== index));
+  };
 
   const preventInvalidNumberKeys = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (['e', 'E', '+', '-'].includes(e.key)) {
       e.preventDefault();
     }
   };
+
+  const initialRegionsMap: Record<string, string[]> = {};
+  contract.allowedRegions.forEach(ar => {
+    initialRegionsMap[ar.region] = [...ar.countries];
+  });
+  const [allowedRegionsMap, setAllowedRegionsMap] = useState<Record<string, string[]>>(initialRegionsMap);
 
   const addRegion = (r: string) => {
     if (!r || allowedRegionsMap[r]) return;
@@ -114,13 +172,24 @@ function EditContractDialog({ contract, onSave, currentTab }: { contract: Contra
       validUntil: validUntil || contract.validUntil,
       allowedRegions: Object.entries(allowedRegionsMap).map(([region, countries]) => ({ region, countries })),
       plateConditions: {
-        minThickness: parseInt(minThick) || 8,
-        maxThickness: parseInt(maxThick) || 80,
-        maxWidth: parseInt(maxWidth) || 4000,
-        maxLength: parseInt(maxLength) || 16000,
-        maxWeight: parseInt(maxWeight) || 32,
-        steelGrades: steelGrades.length > 0 ? steelGrades : ["S355M"],
-      }
+        minThickness: parseInt(minThick) || 0,
+        maxThickness: parseInt(maxThick) || 0,
+        maxWidth: parseInt(maxWidth) || 0,
+        maxLength: parseInt(maxLength) || 0,
+        maxWeight: parseInt(maxWeight) || 0,
+        steelGrades,
+      },
+      currencies: currencies.map(c => ({
+        currency: c.currency,
+        basePrice: parseFloat(c.basePrice) || 0,
+        conditions: c.conditions || "Precio base"
+      })),
+      primaryCurrency: currencies[0]?.currency || "EUR",
+      monthlyQuotas: monthlyQuotas.map(q => ({
+        month: q.month,
+        maxTonnage: Number(q.maxTonnage) || 0,
+        consumed: Number(q.consumed) || 0,
+      })),
     }); 
     setOpen(false); 
   };
@@ -213,6 +282,116 @@ function EditContractDialog({ contract, onSave, currentTab }: { contract: Contra
                   <Label className="text-[12px] font-semibold">{t("steel.contracts.new.validUntil")}</Label>
                   <Input type="date" value={validUntil} onChange={e => setValidUntil(e.target.value)} className="h-9 text-[13px]" />
                 </div>
+              </div>
+
+              {/* CURRENCIES */}
+              <div className="border-t border-border pt-4">
+                <div className="flex items-center justify-between mb-3">
+                  <Label className="text-[12px] font-semibold">{t("steel.contracts.new.pricing")}</Label>
+                  <Button type="button" variant="outline" onClick={addCurrency} className="h-7 text-[11px] px-3">
+                    <Plus className="w-3 h-3 mr-1" /> {t("steel.contracts.new.addCondition")}
+                  </Button>
+                </div>
+                {currencies.map((curr, idx) => {
+                  const getConditionLabel = (cond: string) => {
+                    switch (cond) {
+                      case "Base Price": return t("steel.contracts.new.cond.base");
+                      case "Quality Grade": return t("steel.contracts.new.cond.quality");
+                      case "Thickness": return t("steel.contracts.new.cond.thickness");
+                      case "Weight": return t("steel.contracts.new.cond.weight");
+                      case "Length": return t("steel.contracts.new.cond.length");
+                      case "Z-Testing": return t("steel.contracts.new.cond.ztest");
+                      case "Base Metal Surcharge": return t("steel.contracts.new.cond.baseMetal");
+                      case "Alloy Surcharge": return t("steel.contracts.new.cond.alloy");
+                      case "Custom...": return t("steel.contracts.new.cond.custom");
+                      default: return cond;
+                    }
+                  };
+                  const getPlaceholder = (cond: string) => {
+                    switch (cond) {
+                      case "Thickness": return t("steel.contracts.new.cond.placeholder.thickness");
+                      case "Weight": return t("steel.contracts.new.cond.placeholder.weight");
+                      case "Length": return t("steel.contracts.new.cond.placeholder.length");
+                      default: return t("steel.contracts.new.cond.placeholder.other");
+                    }
+                  };
+
+                  return (
+                    <div key={idx} className="grid grid-cols-[150px_80px_100px_1fr_auto] gap-2 items-start mb-2">
+                      <div>
+                        <select value={curr.type} onChange={e => updateCurrency(idx, "type", e.target.value)} className="h-9 w-full rounded-md border border-border bg-background px-3 text-[13px]">
+                          {PREDEFINED_CONDITIONS.map(cond => <option key={cond} value={cond}>{getConditionLabel(cond)}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        {["EUR", "USD", "CNY"].includes(curr.currency) ? (
+                          <select value={curr.currency} onChange={e => updateCurrency(idx, "currency", e.target.value)} className="h-9 w-full rounded-md border border-border bg-background px-3 text-[13px]">
+                            <option value="EUR">EUR</option>
+                            <option value="USD">USD</option>
+                            <option value="CNY">CNY</option>
+                            <option value="Other">{t("steel.contracts.new.cond.custom")}</option>
+                          </select>
+                        ) : (
+                          <div className="relative">
+                            <Input maxLength={3} value={curr.currency === "Other" ? "" : curr.currency} onChange={e => updateCurrency(idx, "currency", e.target.value.replace(/[^A-Za-z]/g, '').toUpperCase())} placeholder="XXX" className="h-9 pr-6 text-[13px] uppercase font-medium tracking-widest" autoFocus />
+                            <button type="button" className="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground text-[12px] font-bold" onClick={() => updateCurrency(idx, "currency", "EUR")}>✕</button>
+                          </div>
+                        )}
+                      </div>
+                      <div>
+                        <Input type="number" value={curr.basePrice} onChange={e => updateCurrency(idx, "basePrice", e.target.value)} placeholder="Price" className="h-9 text-[13px]" />
+                      </div>
+                      <div>
+                        {curr.type === "Quality Grade" ? (
+                          <Input
+                            list="available-grades"
+                            value={curr.conditions.replace("Grade: ", "") === "Quality Grade" ? "" : curr.conditions.replace("Grade: ", "")}
+                            onChange={e => updateCurrency(idx, "conditions", `Grade: ${e.target.value.toUpperCase()}`)}
+                            placeholder={t("steel.contracts.new.gradeExample")}
+                            className="h-9 w-full rounded-md border border-border bg-background px-3 text-[13px]"
+                          />
+                        ) : curr.type !== "Base Price" ? (
+                          <Input 
+                            value={curr.conditions === curr.type ? "" : curr.conditions} 
+                            onChange={e => updateCurrency(idx, "conditions", e.target.value)} 
+                            placeholder={getPlaceholder(curr.type)}
+                            className="h-9 text-[13px]" 
+                          />
+                        ) : null}
+                      </div>
+                      {currencies.length > 1 ? (
+                        <Button variant="ghost" onClick={() => removeCurrency(idx)} className="h-9 w-9 p-0 shrink-0 text-danger hover:text-danger hover:bg-danger/10">×</Button>
+                      ) : <div className="w-9" />}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* MONTHLY QUOTAS */}
+              <div className="border-t border-border pt-4">
+                <div className="flex items-center justify-between mb-3">
+                  <Label className="text-[12px] font-semibold">Monthly Quotas</Label>
+                  <Button type="button" variant="outline" onClick={addQuota} className="h-7 text-[11px] px-3">
+                    <Plus className="w-3 h-3 mr-1" /> Add Month
+                  </Button>
+                </div>
+                {monthlyQuotas.map((quota, idx) => (
+                  <div key={idx} className="grid grid-cols-[120px_1fr_1fr_auto] gap-2 items-center mb-2">
+                    <Input type="month" value={quota.month} onChange={e => updateQuota(idx, "month", e.target.value)} className="h-9 text-[13px]" />
+                    <div className="relative">
+                      <Label className="absolute -top-2 left-2 bg-background px-1 text-[9px] text-muted-foreground uppercase">Max Tonnage</Label>
+                      <Input type="number" min="0" value={quota.maxTonnage} onChange={e => updateQuota(idx, "maxTonnage", e.target.value)} className="h-9 text-[13px]" />
+                    </div>
+                    <div className="relative">
+                      <Label className="absolute -top-2 left-2 bg-background px-1 text-[9px] text-muted-foreground uppercase">Consumed</Label>
+                      <Input type="number" value={quota.consumed} disabled className="h-9 text-[13px] bg-muted/50 cursor-not-allowed" />
+                    </div>
+                    <Button variant="ghost" onClick={() => removeQuota(idx)} className="h-9 w-9 p-0 shrink-0 text-danger hover:text-danger hover:bg-danger/10">×</Button>
+                  </div>
+                ))}
+                {monthlyQuotas.length === 0 && (
+                  <p className="text-[13px] text-muted-foreground italic">No quotas defined.</p>
+                )}
               </div>
 
               <div className="border-t border-border pt-4">
