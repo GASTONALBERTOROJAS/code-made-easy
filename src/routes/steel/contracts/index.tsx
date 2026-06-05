@@ -274,7 +274,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
                 </SelectTrigger>
                 <SelectContent className="max-h-[250px]">
                   {Object.entries(COUNTRY_NAMES).sort((a, b) => a[1].localeCompare(b[1])).map(([code, name]) => (
-                    <SelectItem key={code} value={code} className="text-[13px]">{name} ({code})</SelectItem>
+                    <SelectItem key={code} value={code} className="text-[13px]">{name}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
