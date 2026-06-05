@@ -875,18 +875,25 @@ function ContractDetail() {
           </div>
         </TabsContent>
 
-        {/* ===== TAB: Details ===== */}
         <TabsContent value="details" className="mt-0">
-          <div className="grid gap-6 lg:grid-cols-3 items-start">
+          <div className="flex flex-col gap-6">
             {/* General */}
-            <Card className="p-6 border-border shadow-[var(--shadow-sm)] lg:col-span-2">
+            <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
               <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><Factory className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.general.title")}</h3>
-              <div className="grid grid-cols-2 gap-y-4 gap-x-8">
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-y-4 gap-x-6">
                 <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.general.status")}</p><Badge variant={contract.status === "active" ? "default" : "outline"} className="mt-1 uppercase text-[10px]">{t(`steel.contracts.status.${contract.status}`)}</Badge></div>
                 <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.general.year")}</p><p className="mt-1 font-medium">{contract.year}</p></div>
                 <div><p className="text-[12px] text-muted-foreground flex items-center gap-1"><Calendar className="h-3 w-3" /> {t("steel.contracts.details.general.validity")}</p><p className="mt-1 font-medium text-[13px]">{contract.validFrom} → {contract.validUntil}</p></div>
                 <div><p className="text-[12px] text-muted-foreground flex items-center gap-1"><Clock className="h-3 w-3" /> {t("steel.contracts.details.general.lead_time")}</p><p className="mt-1 font-medium text-[13px]">{contract.leadTimeDays} {t("steel.contracts.details.general.days")}</p></div>
-                <div className="col-span-2 pt-4 border-t border-muted/20">
+                <div>
+                  <p className="text-[12px] text-muted-foreground flex items-center gap-1"><Coins className="h-3 w-3" /> {t("steel.contracts.details.currencies.title")}</p>
+                  <div className="flex flex-wrap gap-1 mt-1">
+                    {[...new Set(contract.currencies.map(c => c.currency))].map((cur, i) => (
+                      <Badge key={i} variant="secondary" className="px-2 py-0.5 text-[11px] font-medium bg-primary/10 text-primary border border-primary/20">{cur}</Badge>
+                    ))}
+                  </div>
+                </div>
+                <div className="col-span-2 md:col-span-5 pt-4 border-t border-muted/20">
                   <p className="text-[12px] text-muted-foreground font-semibold mb-3 uppercase tracking-wider">{t("steel.contracts.details.general.plate_conditions")}</p>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     <div className="bg-muted/10 p-3 rounded-lg border border-border">
@@ -912,7 +919,7 @@ function ContractDetail() {
                   </div>
                 </div>
                 {contract.notes && (
-                  <div className="col-span-2 pt-4 border-t border-muted/20">
+                  <div className="col-span-2 md:col-span-5 pt-4 border-t border-muted/20">
                     <p className="text-[12px] text-muted-foreground font-semibold mb-2 uppercase tracking-wider">{t("steel.contracts.new.notesPlaceholder")}</p>
                     <div className="bg-muted/10 p-4 rounded-lg border border-border">
                       <p className="text-[13px] whitespace-pre-wrap">{contract.notes}</p>
@@ -922,17 +929,6 @@ function ContractDetail() {
               </div>
             </Card>
 
-            {/* Multi-currency */}
-            <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
-              <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><Coins className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.currencies.title")}</h3>
-              <div className="flex flex-wrap gap-2">
-                {[...new Set(contract.currencies.map(c => c.currency))].map((cur, i) => (
-                  <Badge key={i} variant="secondary" className="px-3 py-1.5 text-[13px] font-medium bg-primary/10 text-primary border border-primary/20">
-                    {cur}
-                  </Badge>
-                ))}
-              </div>
-            </Card>
 
             {/* Tables Container */}
             <div className="col-span-full grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
