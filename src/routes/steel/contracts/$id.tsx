@@ -928,26 +928,34 @@ function ContractDetail() {
               {/* Base Prices */}
               <Card className="p-6 border-border shadow-[var(--shadow-sm)] h-full">
                 <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> Condiciones y Precios Base</h3>
+                  <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.basePrices.title")}</h3>
                 </div>
                 <table className="w-full text-[13px]">
                   <thead className="bg-muted/40">
                     <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
-                      <th className="px-4 py-2 font-semibold">Tipo</th>
-                      <th className="px-4 py-2 font-semibold">Condición</th>
-                      <th className="px-4 py-2 font-semibold">Precio Base</th>
+                      <th className="px-4 py-2 font-semibold">{t("steel.contracts.details.basePrices.type")}</th>
+                      <th className="px-4 py-2 font-semibold">{t("steel.contracts.details.basePrices.condition")}</th>
+                      <th className="px-4 py-2 font-semibold">{t("steel.contracts.details.basePrices.basePrice")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {contract.currencies.map((cur, i) => (
-                      <tr key={i}>
-                        <td className="px-4 py-3"><Badge variant="outline" className="text-[10px] uppercase font-bold text-foreground">{cur.type || "Base Price"}</Badge></td>
-                        <td className="px-4 py-3 font-medium uppercase text-[11px] tracking-wider text-muted-foreground">{cur.conditions}</td>
-                        <td className="px-4 py-3 font-mono text-[13px] font-semibold">{cur.basePrice} {cur.currency}/t</td>
-                      </tr>
-                    ))}
+                    {contract.currencies.map((cur, i) => {
+                      const typeLabel = cur.type === "Base Price" ? t("steel.contracts.new.cond.base") :
+                                        cur.type === "Thickness" ? t("steel.contracts.new.cond.thickness") :
+                                        cur.type === "Weight" ? t("steel.contracts.new.cond.weight") :
+                                        cur.type === "Quality Grade" ? t("steel.contracts.new.cond.quality") :
+                                        cur.type === "Custom..." ? t("steel.contracts.new.cond.custom") :
+                                        cur.type || t("steel.contracts.new.cond.base");
+                      return (
+                        <tr key={i}>
+                          <td className="px-4 py-3"><Badge variant="outline" className="text-[10px] uppercase font-bold text-foreground">{typeLabel}</Badge></td>
+                          <td className="px-4 py-3 font-medium uppercase text-[11px] tracking-wider text-muted-foreground">{cur.conditions}</td>
+                          <td className="px-4 py-3 font-mono text-[13px] font-semibold">{cur.basePrice} {cur.currency}/t</td>
+                        </tr>
+                      );
+                    })}
                     {contract.currencies.length === 0 && (
-                      <tr><td colSpan={3} className="p-4 text-center text-muted-foreground">Sin precios base definidos</td></tr>
+                      <tr><td colSpan={3} className="p-4 text-center text-muted-foreground">{t("steel.contracts.details.basePrices.empty")}</td></tr>
                     )}
                   </tbody>
                 </table>
