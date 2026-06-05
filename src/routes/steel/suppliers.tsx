@@ -67,6 +67,22 @@ function SuppliersPage() {
   const [countryOpen, setCountryOpen] = useState(false);
   const [newNotes, setNewNotes] = useState("");
   const [supplierToDelete, setSupplierToDelete] = useState<Supplier | null>(null);
+  const [editingSupplierId, setEditingSupplierId] = useState<string | null>(null);
+
+  const handleOpenDialog = (supplier?: Supplier) => {
+    if (supplier) {
+      setEditingSupplierId(supplier.id);
+      setNewName(supplier.name);
+      setNewContacts(supplier.contacts.map(c => ({...c})));
+      setNewNotes(supplier.notes);
+    } else {
+      setEditingSupplierId(null);
+      setNewName("");
+      setNewContacts([]);
+      setNewNotes("");
+    }
+    setDialogOpen(true);
+  };
 
   const handleDelete = () => {
     if (supplierToDelete) {
@@ -77,17 +93,23 @@ function SuppliersPage() {
 
   const handleSave = () => {
     if (!newName || newContacts.length === 0) return;
-    const newSupplier: Supplier = {
-      id: `S-${Date.now()}`,
-      name: newName,
-      contacts: newContacts,
-      notes: newNotes,
-    };
-    setSuppliers([...suppliers, newSupplier]);
+    
+    if (editingSupplierId) {
+      setSuppliers(prev => prev.map(s => 
+        s.id === editingSupplierId 
+          ? { ...s, name: newName, contacts: newContacts, notes: newNotes } 
+          : s
+      ));
+    } else {
+      const newSupplier: Supplier = {
+        id: `S-${Date.now()}`,
+        name: newName,
+        contacts: newContacts,
+        notes: newNotes,
+      };
+      setSuppliers([...suppliers, newSupplier]);
+    }
     setDialogOpen(false);
-    setNewName("");
-    setNewContacts([]);
-    setNewNotes("");
   };
 
   return (
@@ -105,15 +127,17 @@ function SuppliersPage() {
         </div>
         
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-          <DialogTrigger asChild>
-            <Button className="bg-primary text-primary-foreground gap-2 h-10 px-4 shadow-sm font-medium whitespace-nowrap">
-              <Plus className="w-4 h-4" /> {t("suppliers.new")}
-            </Button>
-          </DialogTrigger>
+          <Button onClick={() => handleOpenDialog()} className="bg-primary text-primary-foreground gap-2 h-10 px-4 shadow-sm font-medium whitespace-nowrap">
+            <Plus className="w-4 h-4" /> {t("suppliers.new")}
+          </Button>
           <DialogContent className="sm:max-w-[600px]">
             <DialogHeader className="mb-4">
-              <DialogTitle className="text-xl">{t("suppliers.dialog.title")}</DialogTitle>
-              <DialogDescription className="text-muted-foreground">{t("suppliers.dialog.desc")}</DialogDescription>
+              <DialogTitle className="text-xl">
+                {editingSupplierId ? "Editar proveedor" : t("suppliers.dialog.title")}
+              </DialogTitle>
+              <DialogDescription className="text-muted-foreground">
+                {editingSupplierId ? "Actualiza los datos del proveedor seleccionado." : t("suppliers.dialog.desc")}
+              </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-5">
@@ -242,7 +266,11 @@ function SuppliersPage() {
             <tbody className="divide-y divide-border">
               {filteredSuppliers.length > 0 ? (
                 filteredSuppliers.map((supplier) => (
-                  <tr key={supplier.id} className="hover:bg-muted/20 transition-colors group">
+                  <tr 
+                    key={supplier.id} 
+                    className="hover:bg-muted/20 transition-colors group cursor-pointer"
+                    onClick={() => handleOpenDialog(supplier)}
+                  >
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-3">
                         <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
@@ -288,7 +316,15 @@ function SuppliersPage() {
                       </div>
                     </td>
                     <td className="px-6 py-4 text-right">
-                      <Button variant="ghost" size="icon" onClick={() => setSupplierToDelete(supplier)} className="text-muted-foreground hover:text-danger hover:bg-danger/10">
+                      <Button 
+                        variant="ghost" 
+                        size="icon" 
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSupplierToDelete(supplier);
+                        }} 
+                        className="text-muted-foreground hover:text-danger hover:bg-danger/10"
+                      >
                         <Trash2 className="w-4 h-4" />
                       </Button>
                     </td>
