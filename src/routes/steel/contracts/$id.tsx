@@ -65,6 +65,7 @@ function EditContractDialog({ contract, onSave, currentTab }: { contract: Contra
   const [leadTime, setLeadTime] = useState(String(contract.leadTimeDays));
   const [validFrom, setValidFrom] = useState(contract.validFrom);
   const [validUntil, setValidUntil] = useState(contract.validUntil);
+  const [notes, setNotes] = useState(contract.notes || "");
   
   const [minThick, setMinThick] = useState(String(contract.plateConditions?.minThickness || 0));
   const [maxThick, setMaxThick] = useState(String(contract.plateConditions?.maxThickness || 0));
@@ -193,6 +194,7 @@ function EditContractDialog({ contract, onSave, currentTab }: { contract: Contra
         consumed: Number(q.consumed) || 0,
         regionScope: q.regionScope || "Global",
       })) : [],
+      notes: notes || undefined,
     }); 
     setOpen(false); 
   };
@@ -459,6 +461,12 @@ function EditContractDialog({ contract, onSave, currentTab }: { contract: Contra
                     />
                   </div>
                 </div>
+              </div>
+
+              {/* NOTES */}
+              <div className="border-t border-border pt-4">
+                <Label className="text-[12px] font-semibold block mb-2">{t("steel.contracts.new.notesPlaceholder")}</Label>
+                <textarea maxLength={1000} value={notes} onChange={e => setNotes(e.target.value)} placeholder={t("steel.contracts.new.notesPlaceholder")} className="w-full h-20 p-3 rounded-md border border-border bg-background resize-none text-[13px]" />
               </div>
             </>
           )}
@@ -902,7 +910,16 @@ function ContractDetail() {
                       </div>
                     </div>
                   </div>
+                  </div>
                 </div>
+                {contract.notes && (
+                  <div className="col-span-2 pt-4 border-t border-muted/20">
+                    <p className="text-[12px] text-muted-foreground font-semibold mb-2 uppercase tracking-wider">{t("steel.contracts.new.notesPlaceholder")}</p>
+                    <div className="bg-muted/10 p-4 rounded-lg border border-border">
+                      <p className="text-[13px] whitespace-pre-wrap">{contract.notes}</p>
+                    </div>
+                  </div>
+                )}
               </div>
             </Card>
 

@@ -197,13 +197,8 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
       validFrom: validFrom || "2026-07-01",
       validUntil: validUntil || "2027-06-30",
       leadTimeDays: parseInt(leadTime) || 25,
-      surcharges: additionalConditions ? [{
-        id: `S-${Date.now()}`,
-        type: "custom",
-        isIndexed: false,
-        amount: 0,
-        description: additionalConditions
-      }] : [],
+      surcharges: [],
+      notes: additionalConditions || undefined,
       allowedRegions: Object.entries(allowedRegionsMap).map(([region, countries]) => ({ region, countries })),
       plateConditions: {
         minThickness: parseInt(minThick) || 8,

@@ -118,6 +118,8 @@ export type Contract = {
   consumptionHistory: ConsumptionRecord[];
   // Negotiation history
   negotiations: NegotiationRecord[];
+  // Additional notes/comments
+  notes?: string;
 };
 
 export type TowerManufacturer = {
