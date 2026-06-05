@@ -930,6 +930,7 @@ function ContractDetail() {
                   <div key={i} className="flex items-center gap-3 p-3 rounded-lg border border-border bg-muted/10">
                     <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary font-bold text-[12px]">{cur.currency}</div>
                     <div>
+                      <p className="text-[11px] text-muted-foreground uppercase tracking-wider mb-0.5">{cur.conditions}</p>
                       <p className="font-medium text-[14px]">{cur.basePrice} {cur.currency}/t</p>
                     </div>
                   </div>
