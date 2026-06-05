@@ -20,6 +20,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   MOCK_CONTRACTS, MOCK_PROJECTS, REGIONS, COUNTRY_NAMES,
   getEffectiveStatus,
   type Contract, type MonthlyQuota,
@@ -261,7 +268,16 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
             </div>
             <div className="grid gap-2">
               <Label className="text-[12px] font-semibold">{t("steel.contracts.new.country")}</Label>
-              <Input maxLength={50} value={country} onChange={e => setCountry(e.target.value)} placeholder={t("steel.contracts.new.countryPlaceholder")} className="h-9 text-[13px]" />
+              <Select value={country} onValueChange={setCountry}>
+                <SelectTrigger className="h-9 text-[13px]">
+                  <SelectValue placeholder={t("steel.contracts.new.countryPlaceholder")} />
+                </SelectTrigger>
+                <SelectContent className="max-h-[250px]">
+                  {Object.entries(COUNTRY_NAMES).sort((a, b) => a[1].localeCompare(b[1])).map(([code, name]) => (
+                    <SelectItem key={code} value={code} className="text-[13px]">{name} ({code})</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
