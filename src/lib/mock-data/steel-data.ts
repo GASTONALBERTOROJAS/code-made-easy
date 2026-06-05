@@ -29,6 +29,21 @@ export const COUNTRY_NAMES: Record<string, string> = {
 };
 
 // ============================================================
+// SUPPLIER DATABASE
+// ============================================================
+export const SUPPLIER_DB = [
+  { id: "S-001", name: "Ilsenburger Grobblech", country: "DE" },
+  { id: "S-002", name: "ArcelorMittal", country: "ES" },
+  { id: "S-003", name: "NLMK Clabecq", country: "BE" },
+  { id: "S-004", name: "SSAB", country: "SE" },
+  { id: "S-005", name: "Dillinger Hütte", country: "DE" },
+  { id: "S-006", name: "Baosteel", country: "CN" },
+  { id: "S-007", name: "Shagang", country: "CN" },
+  { id: "S-008", name: "Dongkuk Steel", country: "KR" },
+  { id: "S-009", name: "Usiminas", country: "BR" },
+];
+
+// ============================================================
 // TYPES
 // ============================================================
 

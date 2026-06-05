@@ -26,7 +26,7 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine,
 } from "recharts";
 import {
-  MOCK_CONTRACTS, MOCK_PROJECTS, COUNTRY_NAMES, REGIONS,
+  MOCK_CONTRACTS, MOCK_PROJECTS, COUNTRY_NAMES, REGIONS, SUPPLIER_DB,
   getProjectsForContract,
   PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS,
   type Contract, type Project,
@@ -142,11 +142,26 @@ function EditContractDialog({ contract, onSave, currentTab }: { contract: Contra
               <div className="grid grid-cols-2 gap-4">
                 <div className="grid gap-2">
                   <Label className="text-[12px] font-semibold">{t("steel.contracts.new.supplier")}</Label>
-                  <Input maxLength={70} value={supplier} onChange={e => setSupplier(e.target.value)} className="h-9 text-[13px]" />
+                  <select 
+                    value={supplier} 
+                    onChange={e => {
+                      const sel = SUPPLIER_DB.find(s => s.name === e.target.value);
+                      if (sel) {
+                        setSupplier(sel.name);
+                        setCountry(COUNTRY_NAMES[sel.country] || sel.country);
+                      }
+                    }} 
+                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-[13px]"
+                  >
+                    <option value={contract.supplierName}>{contract.supplierName}</option>
+                    {SUPPLIER_DB.filter(s => s.name !== contract.supplierName).map(s => (
+                      <option key={s.id} value={s.name}>{s.name}</option>
+                    ))}
+                  </select>
                 </div>
                 <div className="grid gap-2">
                   <Label className="text-[12px] font-semibold">{t("steel.contracts.new.country")}</Label>
-                  <Input maxLength={50} value={country} onChange={e => setCountry(e.target.value)} className="h-9 text-[13px]" />
+                  <Input value={country} disabled className="h-9 text-[13px] bg-muted/50 cursor-not-allowed" />
                 </div>
               </div>
               <div className="grid grid-cols-1 gap-4">
