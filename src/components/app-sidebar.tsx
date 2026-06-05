@@ -57,7 +57,8 @@ export function AppSidebar() {
             { url: "/steel", search: {}, label: "Dashboard" },
             { url: "/steel/contracts", search: {}, label: "Contratos" },
             { url: "/steel/projects", search: {}, label: "Demanda / Proyectos" },
-            { url: "/steel/analysis", search: {}, label: "Análisis de Mercado" }
+            { url: "/steel/analysis", search: {}, label: "Análisis de Mercado" },
+            { url: "/steel/suppliers", search: {}, label: "Proveedores" }
           ]
         },
         { 
@@ -84,7 +85,6 @@ export function AppSidebar() {
         },
         { url: "/awarding", icon: Trophy, label: t("nav.awarding") },
         { url: "/financial", icon: Coins, label: t("nav.financial") },
-        { url: "/suppliers", icon: Users, label: t("nav.suppliers") },
         { url: "/logistics", icon: Truck, label: t("nav.logistics") },
       ],
     },

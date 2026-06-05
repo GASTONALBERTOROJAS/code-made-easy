@@ -25,7 +25,7 @@ import { useI18n } from "@/lib/i18n";
 import { MOCK_SUPPLIERS, type Supplier } from "@/lib/mock-data/suppliers-data";
 import { COUNTRY_NAMES } from "@/lib/mock-data/steel-data";
 
-export const Route = createFileRoute("/suppliers")({
+export const Route = createFileRoute("/steel/suppliers")({
   component: SuppliersPage,
 });
 
