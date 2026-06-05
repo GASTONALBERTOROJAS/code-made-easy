@@ -76,7 +76,7 @@ function SuppliersPage() {
   };
 
   return (
-    <PageShell title={t("suppliers.title")} description={t("suppliers.subtitle")}>
+    <PageShell title={t("suppliers.title")} subtitle={t("suppliers.subtitle")}>
       {/* Top Bar */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
         <div className="relative w-full max-w-sm">
