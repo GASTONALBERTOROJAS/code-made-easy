@@ -195,10 +195,7 @@ function EditContractDialog({ contract, onSave, currentTab }: { contract: Contra
         regionScope: q.regionScope || "Global",
       })) : [],
       notes: notes || undefined,
-    };
-    onSave(updatedContract);
-    const idx = MOCK_CONTRACTS.findIndex(c => c.id === contract.id);
-    if (idx !== -1) MOCK_CONTRACTS[idx] = updatedContract;
+    }); 
     setOpen(false); 
   };
 
@@ -578,21 +575,7 @@ function ContractDetail() {
   const { t } = useI18n();
   const { id } = Route.useParams();
   const baseContract = MOCK_CONTRACTS.find(c => c.id === id);
-  const [contractRaw, setContractRaw] = useState(baseContract);
-  
-  const contract = contractRaw ? {
-    ...contractRaw,
-    surcharges: contractRaw.surcharges || [],
-    monthlyQuotas: contractRaw.monthlyQuotas || [],
-    allowedRegions: contractRaw.allowedRegions || [],
-    plateConditions: contractRaw.plateConditions || { minThickness: 0, maxThickness: 0, maxWidth: 0, maxLength: 0, maxWeight: 0, steelGrades: [] },
-    currencies: contractRaw.currencies || [],
-    negotiations: contractRaw.negotiations || [],
-    consumptionHistory: contractRaw.consumptionHistory || [],
-  } : undefined;
-
-  const setContract = (c: any) => setContractRaw(c);
-
+  const [contract, setContract] = useState(baseContract);
   const [currentTab, setCurrentTab] = useState("projects");
   
   // History tab states
@@ -712,19 +695,8 @@ function ContractDetail() {
   const depletionDate = estimatedDepletionPoint ? estimatedDepletionPoint.fullMonth : t("steel.contracts.details.forecast.no_depletion");
   const depletionBeforeEnd = estimatedDepletionPoint ? true : false;
 
-  const addSurcharge = (s: any) => {
-    const updated = { ...contract, surcharges: [...(contract.surcharges || []), s] };
-    setContract(updated);
-    const idx = MOCK_CONTRACTS.findIndex(c => c.id === contract.id);
-    if (idx !== -1) MOCK_CONTRACTS[idx] = updated;
-  };
-
-  const removeSurcharge = (sid: string) => {
-    const updated = { ...contract, surcharges: (contract.surcharges || []).filter((s: any) => s.id !== sid) };
-    setContract(updated);
-    const idx = MOCK_CONTRACTS.findIndex(c => c.id === contract.id);
-    if (idx !== -1) MOCK_CONTRACTS[idx] = updated;
-  };
+  const addSurcharge = (s: any) => setContract({ ...contract, surcharges: [...contract.surcharges, s] });
+  const removeSurcharge = (sid: string) => setContract({ ...contract, surcharges: contract.surcharges.filter(s => s.id !== sid) });
 
   const fmt = (v: number) => new Intl.NumberFormat("en-US").format(Math.round(v));
 
@@ -953,17 +925,39 @@ function ContractDetail() {
             {/* Multi-currency */}
             <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
               <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><Coins className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.currencies.title")}</h3>
-              <div className="space-y-3">
-                {contract.currencies.map((cur, i) => (
-                  <div key={i} className="flex items-center gap-3 p-3 rounded-lg border border-border bg-muted/10">
-                    <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary font-bold text-[12px]">{cur.currency}</div>
-                    <div>
-                      <p className="text-[11px] text-muted-foreground uppercase tracking-wider mb-0.5">{cur.conditions}</p>
-                      <p className="font-medium text-[14px]">{cur.basePrice} {cur.currency}/t</p>
-                    </div>
-                  </div>
+              <div className="flex flex-wrap gap-2">
+                {[...new Set(contract.currencies.map(c => c.currency))].map((cur, i) => (
+                  <Badge key={i} variant="secondary" className="px-3 py-1.5 text-[13px] font-medium bg-primary/10 text-primary border border-primary/20">
+                    {cur}
+                  </Badge>
                 ))}
               </div>
+            </Card>
+
+            {/* Base Prices */}
+            <Card className="p-6 border-border shadow-[var(--shadow-sm)] lg:col-span-2">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> Precios Base</h3>
+              </div>
+              <table className="w-full text-[13px]">
+                <thead className="bg-muted/40">
+                  <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+                    <th className="px-4 py-2 font-semibold">Condición</th>
+                    <th className="px-4 py-2 font-semibold">Precio Base</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {contract.currencies.map((cur, i) => (
+                    <tr key={i}>
+                      <td className="px-4 py-3 font-medium uppercase text-[11px] tracking-wider text-muted-foreground">{cur.conditions}</td>
+                      <td className="px-4 py-3 font-mono text-[13px] font-semibold">{cur.basePrice} {cur.currency}/t</td>
+                    </tr>
+                  ))}
+                  {contract.currencies.length === 0 && (
+                    <tr><td colSpan={2} className="p-4 text-center text-muted-foreground">Sin precios base definidos</td></tr>
+                  )}
+                </tbody>
+              </table>
             </Card>
 
             {/* Surcharges */}
@@ -978,7 +972,7 @@ function ContractDetail() {
                   <th className="px-4 py-2 font-semibold">{t("steel.contracts.details.surcharges.value")}</th><th className="px-4 py-2 font-semibold">{t("steel.contracts.details.surcharges.index")}</th><th className="px-4 py-2"></th>
                 </tr></thead>
                 <tbody className="divide-y divide-border">
-                  {(contract.surcharges || []).map(s => (
+                  {contract.surcharges.map(s => (
                     <tr key={s.id}>
                       <td className="px-4 py-3"><Badge variant="outline" className={`text-[10px] uppercase font-bold ${s.isIndexed ? "text-primary border-primary/30 bg-primary/5" : "text-foreground"}`}>{s.isIndexed ? "Indexed" : "Fixed"}</Badge></td>
                       <td className="px-4 py-3 font-medium">{s.description}</td>
@@ -987,7 +981,7 @@ function ContractDetail() {
                       <td className="px-4 py-3 text-right"><button onClick={() => removeSurcharge(s.id)} className="text-muted-foreground hover:text-danger p-1"><Trash2 className="h-4 w-4" /></button></td>
                     </tr>
                   ))}
-                  {(!contract.surcharges || contract.surcharges.length === 0) && <tr><td colSpan={5} className="p-4 text-center text-muted-foreground">{t("steel.contracts.details.surcharges.empty")}</td></tr>}
+                  {contract.surcharges.length === 0 && <tr><td colSpan={5} className="p-4 text-center text-muted-foreground">{t("steel.contracts.details.surcharges.empty")}</td></tr>}
                 </tbody>
               </table>
             </Card>
