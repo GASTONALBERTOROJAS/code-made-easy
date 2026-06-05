@@ -195,7 +195,10 @@ function EditContractDialog({ contract, onSave, currentTab }: { contract: Contra
         regionScope: q.regionScope || "Global",
       })) : [],
       notes: notes || undefined,
-    }); 
+    };
+    onSave(updatedContract);
+    const idx = MOCK_CONTRACTS.findIndex(c => c.id === contract.id);
+    if (idx !== -1) MOCK_CONTRACTS[idx] = updatedContract;
     setOpen(false); 
   };
 
@@ -695,8 +698,19 @@ function ContractDetail() {
   const depletionDate = estimatedDepletionPoint ? estimatedDepletionPoint.fullMonth : t("steel.contracts.details.forecast.no_depletion");
   const depletionBeforeEnd = estimatedDepletionPoint ? true : false;
 
-  const addSurcharge = (s: any) => setContract({ ...contract, surcharges: [...contract.surcharges, s] });
-  const removeSurcharge = (sid: string) => setContract({ ...contract, surcharges: contract.surcharges.filter(s => s.id !== sid) });
+  const addSurcharge = (s: any) => {
+    const updated = { ...contract, surcharges: [...contract.surcharges, s] };
+    setContract(updated);
+    const idx = MOCK_CONTRACTS.findIndex(c => c.id === contract.id);
+    if (idx !== -1) MOCK_CONTRACTS[idx] = updated;
+  };
+
+  const removeSurcharge = (sid: string) => {
+    const updated = { ...contract, surcharges: contract.surcharges.filter(s => s.id !== sid) };
+    setContract(updated);
+    const idx = MOCK_CONTRACTS.findIndex(c => c.id === contract.id);
+    if (idx !== -1) MOCK_CONTRACTS[idx] = updated;
+  };
 
   const fmt = (v: number) => new Intl.NumberFormat("en-US").format(Math.round(v));
 
