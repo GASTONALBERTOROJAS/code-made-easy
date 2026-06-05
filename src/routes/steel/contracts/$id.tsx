@@ -107,7 +107,7 @@ function EditContractDialog({ contract, onSave, currentTab }: { contract: Contra
     const nextMonth = monthlyQuotas.length > 0 
       ? new Date(new Date(monthlyQuotas[monthlyQuotas.length - 1].month + "-01").setMonth(new Date(monthlyQuotas[monthlyQuotas.length - 1].month + "-01").getMonth() + 1)).toISOString().slice(0, 7)
       : "2026-01";
-    setMonthlyQuotas([...monthlyQuotas, { month: nextMonth, maxTonnage: 1000, consumed: 0 }]);
+    setMonthlyQuotas([...monthlyQuotas, { month: nextMonth, maxTonnage: 1000, consumed: 0, regionScope: "Global" }]);
   };
   const updateQuota = (index: number, field: keyof MonthlyQuota, value: string | number) => {
     const newQuotas = [...monthlyQuotas];
@@ -191,6 +191,7 @@ function EditContractDialog({ contract, onSave, currentTab }: { contract: Contra
         month: q.month,
         maxTonnage: Number(q.maxTonnage) || 0,
         consumed: Number(q.consumed) || 0,
+        regionScope: q.regionScope || "Global",
       })) : [],
     }); 
     setOpen(false); 
@@ -387,8 +388,18 @@ function EditContractDialog({ contract, onSave, currentTab }: { contract: Contra
                       </Button>
                     </div>
                     {monthlyQuotas.map((quota, idx) => (
-                      <div key={idx} className="grid grid-cols-[150px_1fr_auto] gap-2 items-center mb-2">
+                      <div key={idx} className="grid grid-cols-[130px_110px_1fr_auto] gap-2 items-center mb-2">
                         <Input type="month" value={quota.month} onChange={e => updateQuota(idx, "month", e.target.value)} className="h-9 text-[13px] bg-background" />
+                        <select
+                          value={quota.regionScope || "Global"}
+                          onChange={e => updateQuota(idx, "regionScope", e.target.value)}
+                          className="h-9 rounded-md border border-border bg-background px-2 text-[12px]"
+                        >
+                          <option value="Global">Global</option>
+                          {contract.allowedRegions.map(ar => (
+                            <option key={ar.region} value={ar.region}>{ar.region}</option>
+                          ))}
+                        </select>
                         <div className="relative">
                           <Label className="absolute -top-2 left-2 bg-background px-1 text-[9px] text-muted-foreground uppercase">Max Tonnage</Label>
                           <Input type="number" min="0" value={quota.maxTonnage} onChange={e => updateQuota(idx, "maxTonnage", e.target.value)} className="h-9 text-[13px] bg-background" />
@@ -976,9 +987,14 @@ function ContractDetail() {
                               {quotas.map(q => {
                                 const pct = q.maxTonnage > 0 ? (q.consumed / q.maxTonnage) * 100 : 0;
                                 return (
-                                  <div key={q.month} className="p-3.5 rounded-lg border border-border bg-card shadow-sm">
-                                    <p className="text-[12px] font-medium text-muted-foreground">{q.month}</p>
-                                    <p className="text-[17px] font-semibold mt-1">{fmt(q.consumed)}<span className="text-[11px] font-normal text-muted-foreground"> / {fmt(q.maxTonnage)}t</span></p>
+                                  <div key={`${q.month}-${q.regionScope || 'Global'}`} className="p-3.5 rounded-lg border border-border bg-card shadow-sm">
+                                    <div className="flex items-center justify-between mb-1">
+                                      <p className="text-[12px] font-medium text-muted-foreground">{q.month}</p>
+                                      {q.regionScope && q.regionScope !== "Global" && (
+                                        <span className="text-[9px] font-bold uppercase tracking-wider bg-primary/10 text-primary px-1.5 py-0.5 rounded-sm">{q.regionScope}</span>
+                                      )}
+                                    </div>
+                                    <p className="text-[17px] font-semibold">{fmt(q.consumed)}<span className="text-[11px] font-normal text-muted-foreground"> / {fmt(q.maxTonnage)}t</span></p>
                                     <div className="h-1.5 w-full bg-muted overflow-hidden rounded-full mt-2.5">
                                       <div className={`h-full rounded-full ${pct > 90 ? "bg-danger" : pct > 75 ? "bg-warning" : "bg-primary"}`} style={{ width: `${Math.min(pct, 100)}%` }} />
                                     </div>

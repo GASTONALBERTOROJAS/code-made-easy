@@ -140,7 +140,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
     const nextMonth = monthlyQuotas.length > 0 
       ? new Date(new Date(monthlyQuotas[monthlyQuotas.length - 1].month + "-01").setMonth(new Date(monthlyQuotas[monthlyQuotas.length - 1].month + "-01").getMonth() + 1)).toISOString().slice(0, 7)
       : "2026-01";
-    setMonthlyQuotas([...monthlyQuotas, { month: nextMonth, maxTonnage: 1000, consumed: 0 }]);
+    setMonthlyQuotas([...monthlyQuotas, { month: nextMonth, maxTonnage: 1000, consumed: 0, regionScope: "Global" }]);
   };
   const updateQuota = (index: number, field: keyof MonthlyQuota, value: string | number) => {
     const newQuotas = [...monthlyQuotas];
@@ -217,6 +217,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
         month: q.month,
         maxTonnage: Number(q.maxTonnage) || 0,
         consumed: Number(q.consumed) || 0,
+        regionScope: q.regionScope || "Global",
       })) : [],
       consumptionHistory: [],
       negotiations: [
@@ -407,8 +408,18 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
                   </Button>
                 </div>
                 {monthlyQuotas.map((quota, idx) => (
-                  <div key={idx} className="grid grid-cols-[150px_1fr_auto] gap-2 items-center mb-2">
+                  <div key={idx} className="grid grid-cols-[130px_110px_1fr_auto] gap-2 items-center mb-2">
                     <Input type="month" value={quota.month} onChange={e => updateQuota(idx, "month", e.target.value)} className="h-9 text-[13px] bg-background" />
+                    <select
+                      value={quota.regionScope || "Global"}
+                      onChange={e => updateQuota(idx, "regionScope", e.target.value)}
+                      className="h-9 rounded-md border border-border bg-background px-2 text-[12px]"
+                    >
+                      <option value="Global">Global</option>
+                      {Object.keys(allowedRegionsMap).map(r => (
+                        <option key={r} value={r}>{r}</option>
+                      ))}
+                    </select>
                     <div className="relative">
                       <Label className="absolute -top-2 left-2 bg-background px-1 text-[9px] text-muted-foreground uppercase">Max Tonnage</Label>
                       <Input type="number" min="0" value={quota.maxTonnage} onChange={e => updateQuota(idx, "maxTonnage", e.target.value)} className="h-9 text-[13px] bg-background" />

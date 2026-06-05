@@ -57,6 +57,7 @@ export type MonthlyQuota = {
   month: string; // "2026-01"
   maxTonnage: number;
   consumed: number;
+  regionScope?: string; // e.g. "Global" or "Europe"
 };
 
 export type ConsumptionRecord = {
@@ -412,18 +413,18 @@ export const MOCK_CONTRACTS: Contract[] = [
     ],
     plateConditions: { minThickness: 8, maxThickness: 75, maxWidth: 3600, maxLength: 15000, maxWeight: 26, steelGrades: ["S355M", "S355ML"] },
     monthlyQuotas: [
-      { month: "2026-01", maxTonnage: 2000, consumed: 1400 },
-      { month: "2026-02", maxTonnage: 2000, consumed: 1400 },
-      { month: "2026-03", maxTonnage: 2000, consumed: 1400 },
-      { month: "2026-04", maxTonnage: 2000, consumed: 1500 },
-      { month: "2026-05", maxTonnage: 2000, consumed: 1400 },
-      { month: "2026-06", maxTonnage: 2000, consumed: 1400 },
-      { month: "2026-07", maxTonnage: 2000, consumed: 0 },
-      { month: "2026-08", maxTonnage: 2000, consumed: 0 },
-      { month: "2026-09", maxTonnage: 2000, consumed: 0 },
-      { month: "2026-10", maxTonnage: 2000, consumed: 0 },
-      { month: "2026-11", maxTonnage: 2000, consumed: 0 },
-      { month: "2026-12", maxTonnage: 2000, consumed: 0 },
+      { month: "2026-01", maxTonnage: 2000, consumed: 1400, regionScope: "Europe" },
+      { month: "2026-02", maxTonnage: 2000, consumed: 1400, regionScope: "Europe" },
+      { month: "2026-03", maxTonnage: 2000, consumed: 1400, regionScope: "Europe" },
+      { month: "2026-04", maxTonnage: 2000, consumed: 1500, regionScope: "Europe" },
+      { month: "2026-05", maxTonnage: 2000, consumed: 1400, regionScope: "Europe" },
+      { month: "2026-06", maxTonnage: 2000, consumed: 1400, regionScope: "Europe" },
+      { month: "2026-07", maxTonnage: 2000, consumed: 0, regionScope: "Europe" },
+      { month: "2026-08", maxTonnage: 2000, consumed: 0, regionScope: "Europe" },
+      { month: "2026-09", maxTonnage: 2000, consumed: 0, regionScope: "Europe" },
+      { month: "2026-10", maxTonnage: 2000, consumed: 0, regionScope: "Europe" },
+      { month: "2026-11", maxTonnage: 2000, consumed: 0, regionScope: "Europe" },
+      { month: "2026-12", maxTonnage: 2000, consumed: 0, regionScope: "Europe" },
     ],
     consumptionHistory: [
       { week: "2026-W01", consumed: 600 }, { week: "2026-W02", consumed: 750 },
