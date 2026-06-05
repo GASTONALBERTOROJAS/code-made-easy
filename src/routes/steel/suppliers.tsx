@@ -22,7 +22,7 @@ import {
   DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
 import { useI18n } from "@/lib/i18n";
-import { MOCK_SUPPLIERS, type Supplier } from "@/lib/mock-data/suppliers-data";
+import { MOCK_SUPPLIERS, type Supplier, type SupplierContact } from "@/lib/mock-data/suppliers-data";
 import { COUNTRY_NAMES } from "@/lib/mock-data/steel-data";
 
 export const Route = createFileRoute("/steel/suppliers")({
@@ -38,10 +38,13 @@ function SuppliersPage() {
   const filteredSuppliers = useMemo(() => {
     return suppliers.filter(s => {
       const q = searchTerm.toLowerCase();
-      const cName = COUNTRY_NAMES[s.country] || s.country;
+      const matchCountry = s.contacts.some(c => {
+        const cName = COUNTRY_NAMES[c.country] || c.country;
+        return cName.toLowerCase().includes(q);
+      });
       return (
         s.name.toLowerCase().includes(q) ||
-        cName.toLowerCase().includes(q) ||
+        matchCountry ||
         s.notes.toLowerCase().includes(q)
       );
     });
@@ -50,28 +53,22 @@ function SuppliersPage() {
   // Dialog state
   const [dialogOpen, setDialogOpen] = useState(false);
   const [newName, setNewName] = useState("");
-  const [newCountry, setNewCountry] = useState("");
+  const [newContacts, setNewContacts] = useState<SupplierContact[]>([]);
   const [countryOpen, setCountryOpen] = useState(false);
-  const [newPhone, setNewPhone] = useState("");
-  const [newEmail, setNewEmail] = useState("");
   const [newNotes, setNewNotes] = useState("");
 
   const handleSave = () => {
-    if (!newName || !newCountry) return;
+    if (!newName || newContacts.length === 0) return;
     const newSupplier: Supplier = {
       id: `S-${Date.now()}`,
       name: newName,
-      country: newCountry,
-      phone: newPhone,
-      email: newEmail,
+      contacts: newContacts,
       notes: newNotes,
     };
     setSuppliers([...suppliers, newSupplier]);
     setDialogOpen(false);
     setNewName("");
-    setNewCountry("");
-    setNewPhone("");
-    setNewEmail("");
+    setNewContacts([]);
     setNewNotes("");
   };
 
@@ -115,9 +112,13 @@ function SuppliersPage() {
                         variant="outline"
                         role="combobox"
                         aria-expanded={countryOpen}
-                        className="w-full justify-between h-9 text-[13px] font-normal"
+                        className="w-full justify-between min-h-9 h-auto py-1.5 text-[13px] font-normal"
                       >
-                        {newCountry ? COUNTRY_NAMES[newCountry] : "Seleccionar país..."}
+                        <div className="flex flex-wrap gap-1 text-left">
+                          {newContacts.length > 0 
+                            ? newContacts.map(c => COUNTRY_NAMES[c.country] || c.country).join(", ") 
+                            : "Añadir país..."}
+                        </div>
                         <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                       </Button>
                     </PopoverTrigger>
@@ -127,19 +128,25 @@ function SuppliersPage() {
                         <CommandList>
                           <CommandEmpty>No se encontró.</CommandEmpty>
                           <CommandGroup>
-                            {Object.entries(COUNTRY_NAMES).sort((a, b) => a[1].localeCompare(b[1])).map(([code, name]) => (
-                              <CommandItem
-                                key={code}
-                                value={name}
-                                onSelect={() => {
-                                  setNewCountry(code === newCountry ? "" : code);
-                                  setCountryOpen(false);
-                                }}
-                              >
-                                <Check className={cn("mr-2 h-4 w-4", newCountry === code ? "opacity-100" : "opacity-0")} />
-                                {name}
-                              </CommandItem>
-                            ))}
+                            {Object.entries(COUNTRY_NAMES).sort((a, b) => a[1].localeCompare(b[1])).map(([code, name]) => {
+                              const isSelected = newContacts.some(c => c.country === code);
+                              return (
+                                <CommandItem
+                                  key={code}
+                                  value={name}
+                                  onSelect={() => {
+                                    if (isSelected) {
+                                      setNewContacts(prev => prev.filter(c => c.country !== code));
+                                    } else {
+                                      setNewContacts(prev => [...prev, { country: code, phone: "", email: "" }]);
+                                    }
+                                  }}
+                                >
+                                  <Check className={cn("mr-2 h-4 w-4", isSelected ? "opacity-100" : "opacity-0")} />
+                                  {name}
+                                </CommandItem>
+                              );
+                            })}
                           </CommandGroup>
                         </CommandList>
                       </Command>
@@ -148,16 +155,38 @@ function SuppliersPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="grid gap-2">
-                  <Label className="text-[12px] font-semibold">{t("suppliers.table.phone")}</Label>
-                  <Input maxLength={30} value={newPhone} onChange={e => setNewPhone(e.target.value)} className="h-9" placeholder="+34 600 000 000" />
+              {newContacts.length > 0 && (
+                <div className="grid gap-3 p-4 bg-muted/30 rounded-md border border-border">
+                  <Label className="text-[12px] font-semibold mb-1">Contacto por País</Label>
+                  {newContacts.map((contact, idx) => (
+                    <div key={contact.country} className="grid grid-cols-[100px_1fr_1fr] gap-3 items-center">
+                      <div className="text-[13px] font-medium truncate" title={COUNTRY_NAMES[contact.country] || contact.country}>
+                        {COUNTRY_NAMES[contact.country] || contact.country}
+                      </div>
+                      <Input 
+                        placeholder="Teléfono" 
+                        value={contact.phone} 
+                        onChange={e => {
+                          const updated = [...newContacts];
+                          updated[idx].phone = e.target.value;
+                          setNewContacts(updated);
+                        }} 
+                        className="h-8 text-[12px]"
+                      />
+                      <Input 
+                        placeholder="Email" 
+                        value={contact.email} 
+                        onChange={e => {
+                          const updated = [...newContacts];
+                          updated[idx].email = e.target.value;
+                          setNewContacts(updated);
+                        }} 
+                        className="h-8 text-[12px]"
+                      />
+                    </div>
+                  ))}
                 </div>
-                <div className="grid gap-2">
-                  <Label className="text-[12px] font-semibold">{t("suppliers.table.email")}</Label>
-                  <Input maxLength={100} value={newEmail} onChange={e => setNewEmail(e.target.value)} className="h-9" placeholder="contacto@empresa.com" />
-                </div>
-              </div>
+              )}
 
               <div className="grid gap-2">
                 <Label className="text-[12px] font-semibold">{t("suppliers.table.notes")}</Label>
@@ -172,7 +201,7 @@ function SuppliersPage() {
 
             <DialogFooter className="mt-6 border-t pt-4">
               <Button variant="outline" onClick={() => setDialogOpen(false)}>{t("suppliers.dialog.cancel")}</Button>
-              <Button onClick={handleSave} disabled={!newName || !newCountry}>{t("suppliers.dialog.save")}</Button>
+              <Button onClick={handleSave} disabled={!newName || newContacts.length === 0}>{t("suppliers.dialog.save")}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -204,21 +233,33 @@ function SuppliersPage() {
                       </div>
                     </td>
                     <td className="px-6 py-4">
-                      <div className="flex items-center gap-2 text-muted-foreground">
-                        <MapPin className="w-4 h-4" />
-                        <span className="font-medium">{COUNTRY_NAMES[supplier.country] || supplier.country}</span>
+                      <div className="flex flex-col gap-2 text-muted-foreground">
+                        {supplier.contacts.map(c => (
+                          <div key={c.country} className="flex items-center gap-2 h-5">
+                            <MapPin className="w-4 h-4 shrink-0" />
+                            <span className="font-medium truncate">{COUNTRY_NAMES[c.country] || c.country}</span>
+                          </div>
+                        ))}
                       </div>
                     </td>
                     <td className="px-6 py-4">
-                      <div className="flex items-center gap-2 text-muted-foreground">
-                        <Phone className="w-4 h-4" />
-                        <span>{supplier.phone || "—"}</span>
+                      <div className="flex flex-col gap-2 text-muted-foreground">
+                        {supplier.contacts.map(c => (
+                          <div key={c.country} className="flex items-center gap-2 h-5">
+                            <Phone className="w-3.5 h-3.5 shrink-0 opacity-70" />
+                            <span className="truncate">{c.phone || "—"}</span>
+                          </div>
+                        ))}
                       </div>
                     </td>
                     <td className="px-6 py-4">
-                      <div className="flex items-center gap-2 text-muted-foreground">
-                        <Mail className="w-4 h-4" />
-                        <span>{supplier.email || "—"}</span>
+                      <div className="flex flex-col gap-2 text-muted-foreground">
+                        {supplier.contacts.map(c => (
+                          <div key={c.country} className="flex items-center gap-2 h-5">
+                            <Mail className="w-3.5 h-3.5 shrink-0 opacity-70" />
+                            <span className="truncate">{c.email || "—"}</span>
+                          </div>
+                        ))}
                       </div>
                     </td>
                     <td className="px-6 py-4 text-muted-foreground max-w-[300px] truncate" title={supplier.notes}>
