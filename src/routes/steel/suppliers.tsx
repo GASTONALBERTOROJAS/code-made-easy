@@ -48,13 +48,17 @@ function SuppliersPage() {
   const filteredSuppliers = useMemo(() => {
     return suppliers.filter(s => {
       const q = searchTerm.toLowerCase();
-      const matchCountry = s.contacts.some(c => {
+      const matchContacts = s.contacts.some(c => {
         const cName = COUNTRY_NAMES[c.country] || c.country;
-        return cName.toLowerCase().includes(q);
+        return (
+          cName.toLowerCase().includes(q) ||
+          c.phone.toLowerCase().includes(q) ||
+          c.email.toLowerCase().includes(q)
+        );
       });
       return (
         s.name.toLowerCase().includes(q) ||
-        matchCountry ||
+        matchContacts ||
         s.notes.toLowerCase().includes(q)
       );
     });
