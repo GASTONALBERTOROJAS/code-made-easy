@@ -188,7 +188,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
       year: 2026,
       targetVolumeT: parseInt(volume) || 50000,
       consumedVolumeT: 0,
-      currencies: currencies.map(c => ({
+      currencies: currencies.filter(c => c.type === "Base Price").map(c => ({
         currency: c.currency,
         basePrice: parseFloat(c.basePrice) || 0,
         conditions: c.conditions || "Precio base"
@@ -197,7 +197,14 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
       validFrom: validFrom || "2026-07-01",
       validUntil: validUntil || "2027-06-30",
       leadTimeDays: parseInt(leadTime) || 25,
-      surcharges: [],
+      surcharges: currencies.filter(c => c.type !== "Base Price").map(c => ({
+        id: `S-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        type: c.type === "Custom..." ? "custom" : c.type.toLowerCase(),
+        isIndexed: false,
+        amount: parseFloat(c.basePrice) || 0,
+        description: c.conditions || c.type,
+        currency: c.currency
+      })),
       notes: additionalConditions || undefined,
       allowedRegions: Object.entries(allowedRegionsMap).map(([region, countries]) => ({ region, countries })),
       plateConditions: {
