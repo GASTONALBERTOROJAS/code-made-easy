@@ -44,7 +44,7 @@ function EditContractDialog({ contract, onSave, currentTab }: { contract: Contra
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [supplier, setSupplier] = useState(contract.supplierName);
-  const [country, setCountry] = useState(contract.supplierCountry);
+  const [country, setCountry] = useState(COUNTRY_NAMES[contract.supplierCountry] || contract.supplierCountry);
   const [volume, setVolume] = useState(String(contract.targetVolumeT));
   const [leadTime, setLeadTime] = useState(String(contract.leadTimeDays));
   const [validFrom, setValidFrom] = useState(contract.validFrom);
