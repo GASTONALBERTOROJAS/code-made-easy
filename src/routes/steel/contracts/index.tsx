@@ -628,7 +628,7 @@ function ContractsList() {
     <PageShell
       title={t("steel.contracts.title")}
       subtitle={t("steel.contracts.subtitle")}
-      actions={<NewContractDialog onAdd={(c) => setContracts([c, ...contracts])} contracts={contracts} />}
+      actions={<NewContractDialog onAdd={(c) => { setContracts([c, ...contracts]); MOCK_CONTRACTS.push(c); }} contracts={contracts} />}
     >
       {/* KPIs */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
