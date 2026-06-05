@@ -11,21 +11,21 @@ export const REGIONS: Record<string, string[]> = {
 
 export const COUNTRY_NAMES: Record<string, string> = {
   // Europe
-  DE: "Alemania", ES: "España", FR: "Francia", DK: "Dinamarca", SE: "Suecia",
-  PL: "Polonia", IT: "Italia", PT: "Portugal", UK: "Reino Unido", NL: "Países Bajos",
-  TR: "Turquía", BE: "Bélgica", CH: "Suiza", AT: "Austria", FI: "Finlandia", 
-  NO: "Noruega", IE: "Irlanda", GR: "Grecia", CZ: "República Checa", RO: "Rumania", HU: "Hungría",
+  DE: "Germany", ES: "Spain", FR: "France", DK: "Denmark", SE: "Sweden",
+  PL: "Poland", IT: "Italy", PT: "Portugal", UK: "United Kingdom", NL: "Netherlands",
+  TR: "Turkey", BE: "Belgium", CH: "Switzerland", AT: "Austria", FI: "Finland", 
+  NO: "Norway", IE: "Ireland", GR: "Greece", CZ: "Czech Republic", RO: "Romania", HU: "Hungary",
   // Asia
-  CN: "China", IN: "India", KR: "Corea del Sur", JP: "Japón", VN: "Vietnam",
-  TH: "Tailandia", MY: "Malasia", ID: "Indonesia", PH: "Filipinas", TW: "Taiwán", SG: "Singapur",
+  CN: "China", IN: "India", KR: "South Korea", JP: "Japan", VN: "Vietnam",
+  TH: "Thailand", MY: "Malaysia", ID: "Indonesia", PH: "Philippines", TW: "Taiwan", SG: "Singapore",
   // LATAM
-  BR: "Brasil", AR: "Argentina", CL: "Chile", MX: "México", CO: "Colombia",
-  PE: "Perú", EC: "Ecuador", UY: "Uruguay", PY: "Paraguay",
+  BR: "Brazil", AR: "Argentina", CL: "Chile", MX: "Mexico", CO: "Colombia",
+  PE: "Peru", EC: "Ecuador", UY: "Uruguay", PY: "Paraguay",
   // North America
-  US: "Estados Unidos", CA: "Canadá",
+  US: "United States", CA: "Canada",
   // MEA
-  ZA: "Sudáfrica", MA: "Marruecos", EG: "Egipto", SA: "Arabia Saudita", 
-  AE: "Emiratos Árabes", QA: "Qatar", IL: "Israel", NG: "Nigeria", KE: "Kenia",
+  ZA: "South Africa", MA: "Morocco", EG: "Egypt", SA: "Saudi Arabia", 
+  AE: "United Arab Emirates", QA: "Qatar", IL: "Israel", NG: "Nigeria", KE: "Kenya",
 };
 
 // ============================================================
