@@ -4,11 +4,20 @@ import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Search, Plus, Globe2, Euro, DollarSign, Filter, Calendar, ChevronDown, FilterX } from "lucide-react";
+import { Search, Plus, Globe2, Euro, DollarSign, Filter, Calendar, ChevronDown, FilterX, Check, ChevronsUpDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Checkbox } from "@/components/ui/checkbox";
+import { cn } from "@/lib/utils";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter,
   DialogHeader, DialogTitle, DialogTrigger,
@@ -100,7 +109,8 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
   const [open, setOpen] = useState(false);
   const [supplier, setSupplier] = useState("");
   const [country, setCountry] = useState("");
-  const [volume, setVolume] = useState("");
+  const [countryOpen, setCountryOpen] = useState(false);
+  const [volume, setVolume] = useState("50000");
   const [leadTime, setLeadTime] = useState("25");
   const [validFrom, setValidFrom] = useState("");
   const [validUntil, setValidUntil] = useState("");
@@ -268,16 +278,49 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
             </div>
             <div className="grid gap-2">
               <Label className="text-[12px] font-semibold">{t("steel.contracts.new.country")}</Label>
-              <Select value={country} onValueChange={setCountry}>
-                <SelectTrigger className="h-9 text-[13px]">
-                  <SelectValue placeholder={t("steel.contracts.new.countryPlaceholder")} />
-                </SelectTrigger>
-                <SelectContent className="max-h-[250px]">
-                  {Object.entries(COUNTRY_NAMES).sort((a, b) => a[1].localeCompare(b[1])).map(([code, name]) => (
-                    <SelectItem key={code} value={code} className="text-[13px]">{name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Popover open={countryOpen} onOpenChange={setCountryOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    role="combobox"
+                    aria-expanded={countryOpen}
+                    className="w-full justify-between h-9 text-[13px] font-normal"
+                  >
+                    {country
+                      ? COUNTRY_NAMES[country]
+                      : t("steel.contracts.new.countryPlaceholder")}
+                    <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[300px] p-0">
+                  <Command>
+                    <CommandInput placeholder="Buscar país..." />
+                    <CommandList>
+                      <CommandEmpty>No se encontró el país.</CommandEmpty>
+                      <CommandGroup>
+                        {Object.entries(COUNTRY_NAMES).sort((a, b) => a[1].localeCompare(b[1])).map(([code, name]) => (
+                          <CommandItem
+                            key={code}
+                            value={name}
+                            onSelect={() => {
+                              setCountry(code === country ? "" : code);
+                              setCountryOpen(false);
+                            }}
+                          >
+                            <Check
+                              className={cn(
+                                "mr-2 h-4 w-4",
+                                country === code ? "opacity-100" : "opacity-0"
+                              )}
+                            />
+                            {name}
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
             </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
