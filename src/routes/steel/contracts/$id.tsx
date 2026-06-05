@@ -877,9 +877,9 @@ function ContractDetail() {
 
         {/* ===== TAB: Details ===== */}
         <TabsContent value="details" className="mt-0">
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid gap-6 lg:grid-cols-3 items-start">
             {/* General */}
-            <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
+            <Card className="p-6 border-border shadow-[var(--shadow-sm)] lg:col-span-2">
               <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><Factory className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.general.title")}</h3>
               <div className="grid grid-cols-2 gap-y-4 gap-x-8">
                 <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.general.status")}</p><Badge variant={contract.status === "active" ? "default" : "outline"} className="mt-1 uppercase text-[10px]">{t(`steel.contracts.status.${contract.status}`)}</Badge></div>
