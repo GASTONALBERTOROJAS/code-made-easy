@@ -937,7 +937,7 @@ function ContractDetail() {
             {/* Base Prices */}
             <Card className="p-6 border-border shadow-[var(--shadow-sm)] lg:col-span-2">
               <div className="flex items-center justify-between mb-4">
-                <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> Precios Base</h3>
+                <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> Condiciones y Precios Base</h3>
               </div>
               <table className="w-full text-[13px]">
                 <thead className="bg-muted/40">
