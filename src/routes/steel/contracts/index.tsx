@@ -217,7 +217,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
       })) : [],
       consumptionHistory: [],
       negotiations: [
-        { id: `N-${Date.now()}`, date: new Date().toISOString().slice(0, 10), description: `Borrador creado: ${supplier}`, year: 2026, outcome: "pending" },
+        { id: `N-${Date.now()}`, date: new Date().toISOString().slice(0, 10), description: additionalConditions ? `Borrador creado: ${supplier}\n\nNotas adicionales: ${additionalConditions}` : `Borrador creado: ${supplier}`, year: 2026, outcome: "pending" },
       ],
     };
     onAdd(newContract);

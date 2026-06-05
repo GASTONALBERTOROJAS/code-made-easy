@@ -918,14 +918,7 @@ function ContractDetail() {
                     </div>
                   </div>
                 </div>
-                {contract.notes && (
-                  <div className="col-span-2 md:col-span-5 pt-4 border-t border-muted/20">
-                    <p className="text-[12px] text-muted-foreground font-semibold mb-2 uppercase tracking-wider">{t("steel.contracts.new.notesPlaceholder")}</p>
-                    <div className="bg-muted/10 p-4 rounded-lg border border-border">
-                      <p className="text-[13px] whitespace-pre-wrap">{contract.notes}</p>
-                    </div>
-                  </div>
-                )}
+
               </div>
             </Card>
 
