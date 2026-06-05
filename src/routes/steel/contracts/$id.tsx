@@ -910,7 +910,6 @@ function ContractDetail() {
                       </div>
                     </div>
                   </div>
-                  </div>
                 </div>
                 {contract.notes && (
                   <div className="col-span-2 pt-4 border-t border-muted/20">
