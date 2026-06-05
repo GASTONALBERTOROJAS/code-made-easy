@@ -699,14 +699,14 @@ function ContractDetail() {
   const depletionBeforeEnd = estimatedDepletionPoint ? true : false;
 
   const addSurcharge = (s: any) => {
-    const updated = { ...contract, surcharges: [...contract.surcharges, s] };
+    const updated = { ...contract, surcharges: [...(contract.surcharges || []), s] };
     setContract(updated);
     const idx = MOCK_CONTRACTS.findIndex(c => c.id === contract.id);
     if (idx !== -1) MOCK_CONTRACTS[idx] = updated;
   };
 
   const removeSurcharge = (sid: string) => {
-    const updated = { ...contract, surcharges: contract.surcharges.filter(s => s.id !== sid) };
+    const updated = { ...contract, surcharges: (contract.surcharges || []).filter((s: any) => s.id !== sid) };
     setContract(updated);
     const idx = MOCK_CONTRACTS.findIndex(c => c.id === contract.id);
     if (idx !== -1) MOCK_CONTRACTS[idx] = updated;
@@ -964,7 +964,7 @@ function ContractDetail() {
                   <th className="px-4 py-2 font-semibold">{t("steel.contracts.details.surcharges.value")}</th><th className="px-4 py-2 font-semibold">{t("steel.contracts.details.surcharges.index")}</th><th className="px-4 py-2"></th>
                 </tr></thead>
                 <tbody className="divide-y divide-border">
-                  {contract.surcharges.map(s => (
+                  {(contract.surcharges || []).map(s => (
                     <tr key={s.id}>
                       <td className="px-4 py-3"><Badge variant="outline" className={`text-[10px] uppercase font-bold ${s.isIndexed ? "text-primary border-primary/30 bg-primary/5" : "text-foreground"}`}>{s.isIndexed ? "Indexed" : "Fixed"}</Badge></td>
                       <td className="px-4 py-3 font-medium">{s.description}</td>
@@ -973,7 +973,7 @@ function ContractDetail() {
                       <td className="px-4 py-3 text-right"><button onClick={() => removeSurcharge(s.id)} className="text-muted-foreground hover:text-danger p-1"><Trash2 className="h-4 w-4" /></button></td>
                     </tr>
                   ))}
-                  {contract.surcharges.length === 0 && <tr><td colSpan={5} className="p-4 text-center text-muted-foreground">{t("steel.contracts.details.surcharges.empty")}</td></tr>}
+                  {(!contract.surcharges || contract.surcharges.length === 0) && <tr><td colSpan={5} className="p-4 text-center text-muted-foreground">{t("steel.contracts.details.surcharges.empty")}</td></tr>}
                 </tbody>
               </table>
             </Card>
