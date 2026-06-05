@@ -26,7 +26,7 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine,
 } from "recharts";
 import {
-  MOCK_CONTRACTS, MOCK_PROJECTS, COUNTRY_NAMES,
+  MOCK_CONTRACTS, MOCK_PROJECTS, COUNTRY_NAMES, REGIONS,
   getProjectsForContract,
   PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS,
   type Contract, type Project,
@@ -44,31 +44,203 @@ function EditContractDialog({ contract, onSave }: { contract: Contract; onSave: 
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [supplier, setSupplier] = useState(contract.supplierName);
+  const [country, setCountry] = useState(contract.supplierCountry);
+  const [volume, setVolume] = useState(String(contract.targetVolumeT));
   const [leadTime, setLeadTime] = useState(String(contract.leadTimeDays));
+  const [validFrom, setValidFrom] = useState(contract.validFrom);
+  const [validUntil, setValidUntil] = useState(contract.validUntil);
+  
+  const [minThick, setMinThick] = useState(String(contract.plateConditions.minThickness));
+  const [maxThick, setMaxThick] = useState(String(contract.plateConditions.maxThickness));
+  const [maxWidth, setMaxWidth] = useState(String(contract.plateConditions.maxWidth));
+  const [maxLength, setMaxLength] = useState(String(contract.plateConditions.maxLength));
+  const [maxWeight, setMaxWeight] = useState(String(contract.plateConditions.maxWeight));
+  const [steelGrades, setSteelGrades] = useState<string[]>(contract.plateConditions.steelGrades);
+  const [newGradeInput, setNewGradeInput] = useState("");
+
+  const initialRegionsMap: Record<string, string[]> = {};
+  contract.allowedRegions.forEach(ar => {
+    initialRegionsMap[ar.region] = [...ar.countries];
+  });
+  const [allowedRegionsMap, setAllowedRegionsMap] = useState<Record<string, string[]>>(initialRegionsMap);
+
+  const preventInvalidNumberKeys = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (['e', 'E', '+', '-'].includes(e.key)) {
+      e.preventDefault();
+    }
+  };
+
+  const addRegion = (r: string) => {
+    if (!r || allowedRegionsMap[r]) return;
+    setAllowedRegionsMap(prev => ({ ...prev, [r]: [] }));
+  };
+  const removeRegion = (r: string) => {
+    const next = { ...allowedRegionsMap };
+    delete next[r];
+    setAllowedRegionsMap(next);
+  };
+  const addCountry = (r: string, c: string) => {
+    if (!c || allowedRegionsMap[r]?.includes(c)) return;
+    setAllowedRegionsMap(prev => ({ ...prev, [r]: [...prev[r], c] }));
+  };
+  const removeCountry = (r: string, c: string) => {
+    setAllowedRegionsMap(prev => ({ ...prev, [r]: prev[r].filter(x => x !== c) }));
+  };
+
+  const toggleSteelGrade = (grade: string) => {
+    setSteelGrades(prev => prev.includes(grade) ? prev.filter(g => g !== grade) : [...prev, grade]);
+  };
+
+  const handleAddGrade = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' && newGradeInput.trim()) {
+      e.preventDefault();
+      const grade = newGradeInput.trim().toUpperCase();
+      if (!steelGrades.includes(grade)) {
+        setSteelGrades([...steelGrades, grade]);
+      }
+      setNewGradeInput("");
+    }
+  };
+
+  const handleSave = () => {
+    if (!supplier) return;
+    onSave({ 
+      ...contract, 
+      supplierName: supplier, 
+      supplierCountry: country || "XX",
+      targetVolumeT: parseInt(volume) || 50000,
+      leadTimeDays: Number(leadTime) || 25,
+      validFrom: validFrom || contract.validFrom,
+      validUntil: validUntil || contract.validUntil,
+      allowedRegions: Object.entries(allowedRegionsMap).map(([region, countries]) => ({ region, countries })),
+      plateConditions: {
+        minThickness: parseInt(minThick) || 8,
+        maxThickness: parseInt(maxThick) || 80,
+        maxWidth: parseInt(maxWidth) || 4000,
+        maxLength: parseInt(maxLength) || 16000,
+        maxWeight: parseInt(maxWeight) || 32,
+        steelGrades: steelGrades.length > 0 ? steelGrades : ["S355M"],
+      }
+    }); 
+    setOpen(false); 
+  };
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button className="h-9 gap-1.5 bg-primary text-[13px]"><Edit className="h-4 w-4" /> {t("steel.contracts.details.dialog.edit.trigger")}</Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[425px]">
-        <DialogHeader>
+      <DialogContent className="sm:max-w-[700px] max-h-[85vh] overflow-y-auto">
+        <DialogHeader className="mb-4">
           <DialogTitle>{t("steel.contracts.details.dialog.edit.title")} {contract.id}</DialogTitle>
           <DialogDescription>{t("steel.contracts.details.dialog.edit.desc")}</DialogDescription>
         </DialogHeader>
-        <div className="grid gap-4 py-4">
-          <div className="grid gap-2">
-            <Label className="text-[12px]">{t("steel.contracts.details.dialog.edit.supplier")}</Label>
-            <Input value={supplier} onChange={e => setSupplier(e.target.value)} className="h-9 text-[13px]" />
+
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-2">
+              <Label className="text-[12px] font-semibold">{t("steel.contracts.new.supplier")}</Label>
+              <Input maxLength={70} value={supplier} onChange={e => setSupplier(e.target.value)} className="h-9 text-[13px]" />
+            </div>
+            <div className="grid gap-2">
+              <Label className="text-[12px] font-semibold">{t("steel.contracts.new.country")}</Label>
+              <Input maxLength={50} value={country} onChange={e => setCountry(e.target.value)} className="h-9 text-[13px]" />
+            </div>
           </div>
-          <div className="grid gap-2">
-            <Label className="text-[12px]">{t("steel.contracts.details.dialog.edit.lead_time")}</Label>
-            <Input type="number" value={leadTime} onChange={e => setLeadTime(e.target.value)} className="h-9 text-[13px]" />
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div className="grid gap-2">
+              <Label className="text-[12px] font-semibold">{t("steel.contracts.new.volume")}</Label>
+              <Input type="number" min="0" max="9999999" value={volume} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 7) setVolume(e.target.value); }} className="h-9 text-[13px]" />
+            </div>
+            <div className="grid gap-2">
+              <Label className="text-[12px] font-semibold">{t("steel.contracts.new.leadTime")}</Label>
+              <Input type="number" min="0" value={leadTime} onKeyDown={preventInvalidNumberKeys} onChange={e => setLeadTime(e.target.value)} className="h-9 text-[13px]" />
+            </div>
+            <div className="grid gap-2">
+              <Label className="text-[12px] font-semibold">{t("steel.contracts.new.validFrom")}</Label>
+              <Input type="date" value={validFrom} onChange={e => setValidFrom(e.target.value)} className="h-9 text-[13px]" />
+            </div>
+            <div className="grid gap-2">
+              <Label className="text-[12px] font-semibold">{t("steel.contracts.new.validUntil")}</Label>
+              <Input type="date" value={validUntil} onChange={e => setValidUntil(e.target.value)} className="h-9 text-[13px]" />
+            </div>
+          </div>
+
+          <div className="border-t border-border pt-4">
+            <Label className="text-[12px] font-semibold block mb-3">{t("steel.contracts.new.regions")}</Label>
+            <div className="space-y-3">
+              <select onChange={e => { addRegion(e.target.value); e.target.value = ""; }} className="w-full h-9 rounded-md border border-border bg-muted/10 px-3 text-[13px] text-muted-foreground">
+                <option value="">{t("steel.contracts.new.addRegion")}</option>
+                {Object.keys(REGIONS).filter(r => !allowedRegionsMap[r]).map(r => <option key={r} value={r}>{r}</option>)}
+              </select>
+              {Object.entries(allowedRegionsMap).map(([r, countries]) => (
+                <div key={r} className="p-3 bg-muted/10 rounded-lg border">
+                  <div className="flex justify-between mb-2">
+                    <span className="text-[13px] font-semibold">{r}</span>
+                    <button onClick={() => removeRegion(r)} className="text-[11px] text-danger">{t("common.delete")}</button>
+                  </div>
+                  <select onChange={e => { addCountry(r, e.target.value); e.target.value = ""; }} className="h-8 rounded-md border border-border bg-background px-2 text-[12px] w-[180px]">
+                    <option value="">{t("steel.contracts.new.addCountry")}</option>
+                    {REGIONS[r].filter(c => !countries.includes(c)).map(c => <option key={c} value={c}>{COUNTRY_NAMES[c] || c}</option>)}
+                  </select>
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {countries.map(c => <Badge key={c}>{COUNTRY_NAMES[c] || c}<button onClick={() => removeCountry(r, c)} className="ml-1">×</button></Badge>)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="border-t border-border pt-4">
+            <Label className="text-[12px] font-semibold">{t("steel.contracts.new.plateConds")}</Label>
+            <div className="grid grid-cols-2 gap-4 mt-2 mb-3">
+              <div className="grid gap-1">
+                <Label className="text-[11px] text-muted-foreground">{t("steel.contracts.new.minThick")}</Label>
+                <Input type="number" min="0" max="500" value={minThick} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 6) setMinThick(e.target.value); }} className="h-8 text-[12px]" />
+              </div>
+              <div className="grid gap-1">
+                <Label className="text-[11px] text-muted-foreground">{t("steel.contracts.new.maxThick")}</Label>
+                <Input type="number" min="0" max="500" value={maxThick} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 6) setMaxThick(e.target.value); }} className="h-8 text-[12px]" />
+              </div>
+              <div className="grid gap-1">
+                <Label className="text-[11px] text-muted-foreground">{t("steel.contracts.new.maxWidth")}</Label>
+                <Input type="number" min="0" max="5000" value={maxWidth} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 6) setMaxWidth(e.target.value); }} className="h-8 text-[12px]" />
+              </div>
+              <div className="grid gap-1">
+                <Label className="text-[11px] text-muted-foreground">{t("steel.contracts.new.maxLength")}</Label>
+                <Input type="number" min="0" max="30000" value={maxLength} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 6) setMaxLength(e.target.value); }} className="h-8 text-[12px]" />
+              </div>
+              <div className="grid gap-1 col-span-2">
+                <Label className="text-[11px] text-muted-foreground">{t("steel.contracts.new.maxWeight")}</Label>
+                <Input type="number" min="0" max="100" value={maxWeight} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 6) setMaxWeight(e.target.value); }} className="h-8 text-[12px]" />
+              </div>
+            </div>
+
+            <div className="grid gap-1">
+              <Label className="text-[11px] text-muted-foreground mb-1">{t("steel.contracts.new.steelGrades")}</Label>
+              <div className="flex flex-wrap gap-2 items-center">
+                {steelGrades.map(g => (
+                  <Badge key={g} variant="default" className="font-normal text-[11px] flex items-center gap-1.5 pl-2.5 pr-1.5 py-1">
+                    {g}
+                    <button onClick={() => toggleSteelGrade(g)} className="h-4 w-4 rounded-full hover:bg-black/20 flex items-center justify-center transition-colors">
+                      <span className="sr-only">Eliminar</span>×
+                    </button>
+                  </Badge>
+                ))}
+                <Input 
+                  value={newGradeInput}
+                  onChange={e => setNewGradeInput(e.target.value)}
+                  onKeyDown={handleAddGrade}
+                  placeholder={t("steel.contracts.new.addGrade")}
+                  className="h-7 w-[140px] text-[11px] px-2 py-0 border-dashed bg-transparent"
+                />
+              </div>
+            </div>
           </div>
         </div>
-        <DialogFooter>
+        <DialogFooter className="mt-4 pt-4 border-t">
           <Button variant="outline" onClick={() => setOpen(false)} className="h-9 text-[13px]">{t("steel.contracts.details.dialog.cancel")}</Button>
-          <Button onClick={() => { onSave({ ...contract, supplierName: supplier, leadTimeDays: Number(leadTime) }); setOpen(false); }} className="h-9 text-[13px] bg-primary">{t("steel.contracts.details.dialog.save")}</Button>
+          <Button onClick={handleSave} className="h-9 text-[13px] bg-primary">{t("steel.contracts.details.dialog.save")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
