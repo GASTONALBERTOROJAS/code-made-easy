@@ -643,7 +643,7 @@ function ContractDetail() {
                     <div key={r.region} className="mb-2">
                       <p className="text-[12px] font-semibold text-primary-dark">{r.region}</p>
                       <div className="flex flex-wrap gap-1.5 mt-1">
-                        {r.countries.map(c => <span key={c} className="px-2 py-0.5 rounded border border-primary/20 bg-white/60 text-[11px] text-primary-dark font-medium">{c}</span>)}
+                        {r.countries.map(c => <span key={c} className="px-2 py-0.5 rounded border border-primary/20 bg-white/60 text-[11px] text-primary-dark font-medium">{COUNTRY_NAMES[c] || c}</span>)}
                       </div>
                     </div>
                   ))}
