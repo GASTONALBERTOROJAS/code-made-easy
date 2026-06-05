@@ -934,59 +934,62 @@ function ContractDetail() {
               </div>
             </Card>
 
-            {/* Base Prices */}
-            <Card className="p-6 border-border shadow-[var(--shadow-sm)] lg:col-span-2">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> Condiciones y Precios Base</h3>
-              </div>
-              <table className="w-full text-[13px]">
-                <thead className="bg-muted/40">
-                  <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
-                    <th className="px-4 py-2 font-semibold">Tipo</th>
-                    <th className="px-4 py-2 font-semibold">Condición</th>
-                    <th className="px-4 py-2 font-semibold">Precio Base</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {contract.currencies.map((cur, i) => (
-                    <tr key={i}>
-                      <td className="px-4 py-3"><Badge variant="outline" className="text-[10px] uppercase font-bold text-foreground">{cur.type || "Base Price"}</Badge></td>
-                      <td className="px-4 py-3 font-medium uppercase text-[11px] tracking-wider text-muted-foreground">{cur.conditions}</td>
-                      <td className="px-4 py-3 font-mono text-[13px] font-semibold">{cur.basePrice} {cur.currency}/t</td>
+            {/* Tables Container */}
+            <div className="col-span-full grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+              {/* Base Prices */}
+              <Card className="p-6 border-border shadow-[var(--shadow-sm)] h-full">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> Condiciones y Precios Base</h3>
+                </div>
+                <table className="w-full text-[13px]">
+                  <thead className="bg-muted/40">
+                    <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+                      <th className="px-4 py-2 font-semibold">Tipo</th>
+                      <th className="px-4 py-2 font-semibold">Condición</th>
+                      <th className="px-4 py-2 font-semibold">Precio Base</th>
                     </tr>
-                  ))}
-                  {contract.currencies.length === 0 && (
-                    <tr><td colSpan={3} className="p-4 text-center text-muted-foreground">Sin precios base definidos</td></tr>
-                  )}
-                </tbody>
-              </table>
-            </Card>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {contract.currencies.map((cur, i) => (
+                      <tr key={i}>
+                        <td className="px-4 py-3"><Badge variant="outline" className="text-[10px] uppercase font-bold text-foreground">{cur.type || "Base Price"}</Badge></td>
+                        <td className="px-4 py-3 font-medium uppercase text-[11px] tracking-wider text-muted-foreground">{cur.conditions}</td>
+                        <td className="px-4 py-3 font-mono text-[13px] font-semibold">{cur.basePrice} {cur.currency}/t</td>
+                      </tr>
+                    ))}
+                    {contract.currencies.length === 0 && (
+                      <tr><td colSpan={3} className="p-4 text-center text-muted-foreground">Sin precios base definidos</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </Card>
 
-            {/* Surcharges */}
-            <Card className="p-6 border-border shadow-[var(--shadow-sm)] lg:col-span-2">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.surcharges.title")}</h3>
-                <AddSurchargeDialog onAdd={addSurcharge} availableCurrencies={contract.currencies.map(c => c.currency)} />
-              </div>
-              <table className="w-full text-[13px]">
-                <thead className="bg-muted/40"><tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
-                  <th className="px-4 py-2 font-semibold">{t("steel.contracts.details.surcharges.type")}</th><th className="px-4 py-2 font-semibold">{t("steel.contracts.details.surcharges.description")}</th>
-                  <th className="px-4 py-2 font-semibold">{t("steel.contracts.details.surcharges.value")}</th><th className="px-4 py-2 font-semibold">{t("steel.contracts.details.surcharges.index")}</th><th className="px-4 py-2"></th>
-                </tr></thead>
-                <tbody className="divide-y divide-border">
-                  {contract.surcharges.map(s => (
-                    <tr key={s.id}>
-                      <td className="px-4 py-3"><Badge variant="outline" className={`text-[10px] uppercase font-bold ${s.isIndexed ? "text-primary border-primary/30 bg-primary/5" : "text-foreground"}`}>{s.isIndexed ? "Indexed" : "Fixed"}</Badge></td>
-                      <td className="px-4 py-3 font-medium">{s.description}</td>
-                      <td className="px-4 py-3 font-mono text-[12px]">{s.isIndexed ? s.formula : `+${s.amount} ${s.currency || "EUR"}`}</td>
-                      <td className="px-4 py-3 text-muted-foreground">{s.isIndexed ? s.indexSource : "-"}</td>
-                      <td className="px-4 py-3 text-right"><button onClick={() => removeSurcharge(s.id)} className="text-muted-foreground hover:text-danger p-1"><Trash2 className="h-4 w-4" /></button></td>
-                    </tr>
-                  ))}
-                  {contract.surcharges.length === 0 && <tr><td colSpan={5} className="p-4 text-center text-muted-foreground">{t("steel.contracts.details.surcharges.empty")}</td></tr>}
-                </tbody>
-              </table>
-            </Card>
+              {/* Surcharges */}
+              <Card className="p-6 border-border shadow-[var(--shadow-sm)] h-full">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.surcharges.title")}</h3>
+                  <AddSurchargeDialog onAdd={addSurcharge} availableCurrencies={contract.currencies.map(c => c.currency)} />
+                </div>
+                <table className="w-full text-[13px]">
+                  <thead className="bg-muted/40"><tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+                    <th className="px-4 py-2 font-semibold">{t("steel.contracts.details.surcharges.type")}</th><th className="px-4 py-2 font-semibold">{t("steel.contracts.details.surcharges.description")}</th>
+                    <th className="px-4 py-2 font-semibold">{t("steel.contracts.details.surcharges.value")}</th><th className="px-4 py-2 font-semibold">{t("steel.contracts.details.surcharges.index")}</th><th className="px-4 py-2"></th>
+                  </tr></thead>
+                  <tbody className="divide-y divide-border">
+                    {contract.surcharges.map(s => (
+                      <tr key={s.id}>
+                        <td className="px-4 py-3"><Badge variant="outline" className={`text-[10px] uppercase font-bold ${s.isIndexed ? "text-primary border-primary/30 bg-primary/5" : "text-foreground"}`}>{s.isIndexed ? "Indexed" : "Fixed"}</Badge></td>
+                        <td className="px-4 py-3 font-medium">{s.description}</td>
+                        <td className="px-4 py-3 font-mono text-[12px]">{s.isIndexed ? s.formula : `+${s.amount} ${s.currency || "EUR"}`}</td>
+                        <td className="px-4 py-3 text-muted-foreground">{s.isIndexed ? s.indexSource : "-"}</td>
+                        <td className="px-4 py-3 text-right"><button onClick={() => removeSurcharge(s.id)} className="text-muted-foreground hover:text-danger p-1"><Trash2 className="h-4 w-4" /></button></td>
+                      </tr>
+                    ))}
+                    {contract.surcharges.length === 0 && <tr><td colSpan={5} className="p-4 text-center text-muted-foreground">{t("steel.contracts.details.surcharges.empty")}</td></tr>}
+                  </tbody>
+                </table>
+              </Card>
+            </div>
 
             {/* Monthly quotas */}
             {contract.monthlyQuotas.length > 0 && (() => {
