@@ -288,31 +288,91 @@ function SuppliersPage() {
                 <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
                     {t("suppliers.table.name")}
-                    <Filter className="w-3.5 h-3.5 opacity-40" />
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <button className={cn("p-1 hover:bg-muted/50 rounded-md transition-colors", filterName && "text-primary")}>
+                          <Filter className={cn("w-3.5 h-3.5", filterName ? "opacity-100" : "opacity-40")} />
+                        </button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-60 p-3" align="start">
+                        <div className="space-y-2">
+                          <h4 className="font-medium text-sm leading-none">Filtrar por nombre</h4>
+                          <Input placeholder="Buscar..." value={filterName} onChange={e => setFilterName(e.target.value)} className="h-8 text-xs" />
+                        </div>
+                      </PopoverContent>
+                    </Popover>
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
                     {t("suppliers.table.country")}
-                    <Filter className="w-3.5 h-3.5 opacity-40" />
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <button className={cn("p-1 hover:bg-muted/50 rounded-md transition-colors", filterCountry && "text-primary")}>
+                          <Filter className={cn("w-3.5 h-3.5", filterCountry ? "opacity-100" : "opacity-40")} />
+                        </button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-60 p-3" align="start">
+                        <div className="space-y-2">
+                          <h4 className="font-medium text-sm leading-none">Filtrar por país</h4>
+                          <Input placeholder="Buscar..." value={filterCountry} onChange={e => setFilterCountry(e.target.value)} className="h-8 text-xs" />
+                        </div>
+                      </PopoverContent>
+                    </Popover>
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
                     {t("suppliers.table.phone")}
-                    <Filter className="w-3.5 h-3.5 opacity-40" />
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <button className={cn("p-1 hover:bg-muted/50 rounded-md transition-colors", filterPhone && "text-primary")}>
+                          <Filter className={cn("w-3.5 h-3.5", filterPhone ? "opacity-100" : "opacity-40")} />
+                        </button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-60 p-3" align="start">
+                        <div className="space-y-2">
+                          <h4 className="font-medium text-sm leading-none">Filtrar por teléfono</h4>
+                          <Input placeholder="Buscar..." value={filterPhone} onChange={e => setFilterPhone(e.target.value)} className="h-8 text-xs" />
+                        </div>
+                      </PopoverContent>
+                    </Popover>
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
                     {t("suppliers.table.email")}
-                    <Filter className="w-3.5 h-3.5 opacity-40" />
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <button className={cn("p-1 hover:bg-muted/50 rounded-md transition-colors", filterEmail && "text-primary")}>
+                          <Filter className={cn("w-3.5 h-3.5", filterEmail ? "opacity-100" : "opacity-40")} />
+                        </button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-60 p-3" align="start">
+                        <div className="space-y-2">
+                          <h4 className="font-medium text-sm leading-none">Filtrar por email</h4>
+                          <Input placeholder="Buscar..." value={filterEmail} onChange={e => setFilterEmail(e.target.value)} className="h-8 text-xs" />
+                        </div>
+                      </PopoverContent>
+                    </Popover>
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground">
                   <div className="flex items-center gap-1.5">
                     {t("suppliers.table.notes")}
-                    <Filter className="w-3.5 h-3.5 opacity-40" />
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <button className={cn("p-1 hover:bg-muted/50 rounded-md transition-colors", filterNotes && "text-primary")}>
+                          <Filter className={cn("w-3.5 h-3.5", filterNotes ? "opacity-100" : "opacity-40")} />
+                        </button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-60 p-3" align="start">
+                        <div className="space-y-2">
+                          <h4 className="font-medium text-sm leading-none">Filtrar por notas</h4>
+                          <Input placeholder="Buscar..." value={filterNotes} onChange={e => setFilterNotes(e.target.value)} className="h-8 text-xs" />
+                        </div>
+                      </PopoverContent>
+                    </Popover>
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground text-right"></th>
