@@ -44,11 +44,18 @@ function SuppliersPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [suppliers, setSuppliers] = useState<Supplier[]>(MOCK_SUPPLIERS);
 
+  const [filterName, setFilterName] = useState("");
+  const [filterCountry, setFilterCountry] = useState("");
+  const [filterPhone, setFilterPhone] = useState("");
+  const [filterEmail, setFilterEmail] = useState("");
+  const [filterNotes, setFilterNotes] = useState("");
+
   // Filtered suppliers
   const filteredSuppliers = useMemo(() => {
     return suppliers.filter(s => {
+      // Global search
       const q = searchTerm.toLowerCase();
-      const matchContacts = s.contacts.some(c => {
+      const matchContactsGlobal = s.contacts.some(c => {
         const cName = COUNTRY_NAMES[c.country] || c.country;
         return (
           cName.toLowerCase().includes(q) ||
@@ -56,13 +63,32 @@ function SuppliersPage() {
           c.email.toLowerCase().includes(q)
         );
       });
-      return (
+      const matchesGlobal = !q || (
         s.name.toLowerCase().includes(q) ||
-        matchContacts ||
+        matchContactsGlobal ||
         s.notes.toLowerCase().includes(q)
       );
+
+      // Column filters
+      const matchesName = !filterName || s.name.toLowerCase().includes(filterName.toLowerCase());
+      const matchesNotes = !filterNotes || s.notes.toLowerCase().includes(filterNotes.toLowerCase());
+      
+      const matchesCountry = !filterCountry || s.contacts.some(c => {
+        const cName = COUNTRY_NAMES[c.country] || c.country;
+        return cName.toLowerCase().includes(filterCountry.toLowerCase());
+      });
+      
+      const matchesPhone = !filterPhone || s.contacts.some(c => 
+        c.phone.toLowerCase().includes(filterPhone.toLowerCase())
+      );
+      
+      const matchesEmail = !filterEmail || s.contacts.some(c => 
+        c.email.toLowerCase().includes(filterEmail.toLowerCase())
+      );
+
+      return matchesGlobal && matchesName && matchesNotes && matchesCountry && matchesPhone && matchesEmail;
     });
-  }, [suppliers, searchTerm]);
+  }, [suppliers, searchTerm, filterName, filterCountry, filterPhone, filterEmail, filterNotes]);
 
   // Dialog state
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -265,6 +291,24 @@ function SuppliersPage() {
                 <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">{t("suppliers.table.email")}</th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground">{t("suppliers.table.notes")}</th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground text-right"></th>
+              </tr>
+              <tr className="border-b border-border bg-muted/10">
+                <th className="px-4 py-2">
+                  <Input placeholder="Filtrar por nombre..." value={filterName} onChange={e => setFilterName(e.target.value)} className="h-8 text-[13px] bg-background font-normal" />
+                </th>
+                <th className="px-4 py-2">
+                  <Input placeholder="Filtrar por país..." value={filterCountry} onChange={e => setFilterCountry(e.target.value)} className="h-8 text-[13px] bg-background font-normal" />
+                </th>
+                <th className="px-4 py-2">
+                  <Input placeholder="Filtrar por teléfono..." value={filterPhone} onChange={e => setFilterPhone(e.target.value)} className="h-8 text-[13px] bg-background font-normal" />
+                </th>
+                <th className="px-4 py-2">
+                  <Input placeholder="Filtrar por email..." value={filterEmail} onChange={e => setFilterEmail(e.target.value)} className="h-8 text-[13px] bg-background font-normal" />
+                </th>
+                <th className="px-4 py-2">
+                  <Input placeholder="Filtrar por notas..." value={filterNotes} onChange={e => setFilterNotes(e.target.value)} className="h-8 text-[13px] bg-background font-normal" />
+                </th>
+                <th className="px-4 py-2"></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
