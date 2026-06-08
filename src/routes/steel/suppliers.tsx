@@ -52,6 +52,13 @@ function SuppliersPage() {
 
   // Filtered suppliers
   const filteredSuppliers = useMemo(() => {
+    const checkTerms = (filterStr: string, texts: string[]) => {
+      if (!filterStr) return true;
+      const terms = filterStr.split(',').map(t => t.trim().toLowerCase()).filter(Boolean);
+      if (terms.length === 0) return true;
+      return terms.some(term => texts.some(text => text.toLowerCase().includes(term)));
+    };
+
     return suppliers.filter(s => {
       // Global search
       const q = searchTerm.toLowerCase();
@@ -70,21 +77,11 @@ function SuppliersPage() {
       );
 
       // Column filters
-      const matchesName = !filterName || s.name.toLowerCase().includes(filterName.toLowerCase());
-      const matchesNotes = !filterNotes || s.notes.toLowerCase().includes(filterNotes.toLowerCase());
-      
-      const matchesCountry = !filterCountry || s.contacts.some(c => {
-        const cName = COUNTRY_NAMES[c.country] || c.country;
-        return cName.toLowerCase().includes(filterCountry.toLowerCase());
-      });
-      
-      const matchesPhone = !filterPhone || s.contacts.some(c => 
-        c.phone.toLowerCase().includes(filterPhone.toLowerCase())
-      );
-      
-      const matchesEmail = !filterEmail || s.contacts.some(c => 
-        c.email.toLowerCase().includes(filterEmail.toLowerCase())
-      );
+      const matchesName = checkTerms(filterName, [s.name]);
+      const matchesNotes = checkTerms(filterNotes, [s.notes]);
+      const matchesCountry = checkTerms(filterCountry, s.contacts.map(c => COUNTRY_NAMES[c.country] || c.country));
+      const matchesPhone = checkTerms(filterPhone, s.contacts.map(c => c.phone));
+      const matchesEmail = checkTerms(filterEmail, s.contacts.map(c => c.email));
 
       return matchesGlobal && matchesName && matchesNotes && matchesCountry && matchesPhone && matchesEmail;
     });
@@ -294,10 +291,10 @@ function SuppliersPage() {
                           <Filter className={cn("w-3.5 h-3.5", filterName ? "opacity-100" : "opacity-40")} />
                         </button>
                       </PopoverTrigger>
-                      <PopoverContent className="w-60 p-3" align="start">
+                      <PopoverContent className="w-64 p-3" align="start">
                         <div className="space-y-2">
                           <h4 className="font-medium text-sm leading-none">Filtrar por nombre</h4>
-                          <Input placeholder="Buscar..." value={filterName} onChange={e => setFilterName(e.target.value)} className="h-8 text-xs" />
+                          <Input placeholder="Buscar (separa con comas)..." value={filterName} onChange={e => setFilterName(e.target.value)} className="h-8 text-xs" />
                         </div>
                       </PopoverContent>
                     </Popover>
@@ -312,10 +309,10 @@ function SuppliersPage() {
                           <Filter className={cn("w-3.5 h-3.5", filterCountry ? "opacity-100" : "opacity-40")} />
                         </button>
                       </PopoverTrigger>
-                      <PopoverContent className="w-60 p-3" align="start">
+                      <PopoverContent className="w-64 p-3" align="start">
                         <div className="space-y-2">
                           <h4 className="font-medium text-sm leading-none">Filtrar por país</h4>
-                          <Input placeholder="Buscar..." value={filterCountry} onChange={e => setFilterCountry(e.target.value)} className="h-8 text-xs" />
+                          <Input placeholder="Buscar (separa con comas)..." value={filterCountry} onChange={e => setFilterCountry(e.target.value)} className="h-8 text-xs" />
                         </div>
                       </PopoverContent>
                     </Popover>
@@ -330,10 +327,10 @@ function SuppliersPage() {
                           <Filter className={cn("w-3.5 h-3.5", filterPhone ? "opacity-100" : "opacity-40")} />
                         </button>
                       </PopoverTrigger>
-                      <PopoverContent className="w-60 p-3" align="start">
+                      <PopoverContent className="w-64 p-3" align="start">
                         <div className="space-y-2">
                           <h4 className="font-medium text-sm leading-none">Filtrar por teléfono</h4>
-                          <Input placeholder="Buscar..." value={filterPhone} onChange={e => setFilterPhone(e.target.value)} className="h-8 text-xs" />
+                          <Input placeholder="Buscar (separa con comas)..." value={filterPhone} onChange={e => setFilterPhone(e.target.value)} className="h-8 text-xs" />
                         </div>
                       </PopoverContent>
                     </Popover>
@@ -348,10 +345,10 @@ function SuppliersPage() {
                           <Filter className={cn("w-3.5 h-3.5", filterEmail ? "opacity-100" : "opacity-40")} />
                         </button>
                       </PopoverTrigger>
-                      <PopoverContent className="w-60 p-3" align="start">
+                      <PopoverContent className="w-64 p-3" align="start">
                         <div className="space-y-2">
                           <h4 className="font-medium text-sm leading-none">Filtrar por email</h4>
-                          <Input placeholder="Buscar..." value={filterEmail} onChange={e => setFilterEmail(e.target.value)} className="h-8 text-xs" />
+                          <Input placeholder="Buscar (separa con comas)..." value={filterEmail} onChange={e => setFilterEmail(e.target.value)} className="h-8 text-xs" />
                         </div>
                       </PopoverContent>
                     </Popover>
@@ -366,10 +363,10 @@ function SuppliersPage() {
                           <Filter className={cn("w-3.5 h-3.5", filterNotes ? "opacity-100" : "opacity-40")} />
                         </button>
                       </PopoverTrigger>
-                      <PopoverContent className="w-60 p-3" align="start">
+                      <PopoverContent className="w-64 p-3" align="start">
                         <div className="space-y-2">
                           <h4 className="font-medium text-sm leading-none">Filtrar por notas</h4>
-                          <Input placeholder="Buscar..." value={filterNotes} onChange={e => setFilterNotes(e.target.value)} className="h-8 text-xs" />
+                          <Input placeholder="Buscar (separa con comas)..." value={filterNotes} onChange={e => setFilterNotes(e.target.value)} className="h-8 text-xs" />
                         </div>
                       </PopoverContent>
                     </Popover>
