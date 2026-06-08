@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Search, Plus, Building2, MapPin, Phone, Mail, FileText, Check, ChevronsUpDown, Trash2 } from "lucide-react";
+import { Search, Plus, Building2, MapPin, Phone, Mail, FileText, Check, ChevronsUpDown, Trash2, Filter } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -285,11 +285,36 @@ function SuppliersPage() {
           <table className="w-full text-[13px] text-left">
             <thead className="bg-muted/30">
               <tr className="border-b border-border">
-                <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">{t("suppliers.table.name")}</th>
-                <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">{t("suppliers.table.country")}</th>
-                <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">{t("suppliers.table.phone")}</th>
-                <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">{t("suppliers.table.email")}</th>
-                <th className="px-6 py-4 font-semibold text-muted-foreground">{t("suppliers.table.notes")}</th>
+                <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
+                  <div className="flex items-center gap-1.5">
+                    {t("suppliers.table.name")}
+                    <Filter className="w-3.5 h-3.5 opacity-40" />
+                  </div>
+                </th>
+                <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
+                  <div className="flex items-center gap-1.5">
+                    {t("suppliers.table.country")}
+                    <Filter className="w-3.5 h-3.5 opacity-40" />
+                  </div>
+                </th>
+                <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
+                  <div className="flex items-center gap-1.5">
+                    {t("suppliers.table.phone")}
+                    <Filter className="w-3.5 h-3.5 opacity-40" />
+                  </div>
+                </th>
+                <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
+                  <div className="flex items-center gap-1.5">
+                    {t("suppliers.table.email")}
+                    <Filter className="w-3.5 h-3.5 opacity-40" />
+                  </div>
+                </th>
+                <th className="px-6 py-4 font-semibold text-muted-foreground">
+                  <div className="flex items-center gap-1.5">
+                    {t("suppliers.table.notes")}
+                    <Filter className="w-3.5 h-3.5 opacity-40" />
+                  </div>
+                </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground text-right"></th>
               </tr>
               <tr className="border-b border-border bg-muted/10">
