@@ -317,24 +317,6 @@ function SuppliersPage() {
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground text-right"></th>
               </tr>
-              <tr className="border-b border-border bg-muted/10">
-                <th className="px-4 py-2">
-                  <Input placeholder="Filtrar por nombre..." value={filterName} onChange={e => setFilterName(e.target.value)} className="h-8 text-[13px] bg-background font-normal" />
-                </th>
-                <th className="px-4 py-2">
-                  <Input placeholder="Filtrar por país..." value={filterCountry} onChange={e => setFilterCountry(e.target.value)} className="h-8 text-[13px] bg-background font-normal" />
-                </th>
-                <th className="px-4 py-2">
-                  <Input placeholder="Filtrar por teléfono..." value={filterPhone} onChange={e => setFilterPhone(e.target.value)} className="h-8 text-[13px] bg-background font-normal" />
-                </th>
-                <th className="px-4 py-2">
-                  <Input placeholder="Filtrar por email..." value={filterEmail} onChange={e => setFilterEmail(e.target.value)} className="h-8 text-[13px] bg-background font-normal" />
-                </th>
-                <th className="px-4 py-2">
-                  <Input placeholder="Filtrar por notas..." value={filterNotes} onChange={e => setFilterNotes(e.target.value)} className="h-8 text-[13px] bg-background font-normal" />
-                </th>
-                <th className="px-4 py-2"></th>
-              </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {filteredSuppliers.length > 0 ? (
