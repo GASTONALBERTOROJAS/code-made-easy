@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area } from "recharts";
-import { TrendingUp, TrendingDown, Activity, Euro, DollarSign } from "lucide-react";
+import { TrendingUp, TrendingDown, Activity } from "lucide-react";
 import { MOCK_MARKET_DATA } from "@/lib/mock-data/steel-data";
 
 export const Route = createFileRoute("/steel/analysis")({
@@ -16,15 +16,6 @@ const historicalMeps = [
   { month: "Apr", value: 815 },
   { month: "May", value: 850 },
   { month: "Jun", value: 860 },
-];
-
-const historicalForex = [
-  { month: "Jan", rate: 1.08 },
-  { month: "Feb", rate: 1.09 },
-  { month: "Mar", rate: 1.11 },
-  { month: "Apr", rate: 1.12 },
-  { month: "May", rate: 1.10 },
-  { month: "Jun", rate: 1.08 },
 ];
 
 function PriceAnalysis() {
@@ -64,29 +55,9 @@ function PriceAnalysis() {
             </div>
           </Card>
         ))}
-        {MOCK_MARKET_DATA.forex.map((fx) => (
-          <Card key={fx.pair} className="p-5 border-border shadow-[var(--shadow-sm)]">
-            <div className="flex justify-between items-start">
-              <div>
-                <p className="text-[12px] font-medium text-muted-foreground uppercase">FOREX: {fx.pair}</p>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <p className="text-[26px] font-semibold">{fx.rate}</p>
-                  <span className={`text-[12px] font-medium flex items-center ${fx.trend === 'up' ? 'text-danger' : 'text-success'}`}>
-                    {fx.changePct > 0 ? <TrendingUp className="h-3 w-3 mr-0.5" /> : <TrendingDown className="h-3 w-3 mr-0.5" />}
-                    {fx.changePct > 0 ? '+' : ''}{fx.changePct}%
-                  </span>
-                </div>
-                <p className="text-[11px] text-muted-foreground mt-1">Última act. {fx.date}</p>
-              </div>
-              <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
-                {fx.pair.includes('USD') ? <DollarSign className="h-5 w-5" /> : <Euro className="h-5 w-5" />}
-              </div>
-            </div>
-          </Card>
-        ))}
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid gap-6">
         <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
           <h3 className="text-[15px] font-semibold mb-6">Tendencia MEPS (EUR/t)</h3>
           <div className="h-[300px] w-full">
@@ -107,23 +78,6 @@ function PriceAnalysis() {
                 />
                 <Area type="monotone" dataKey="value" stroke="var(--color-danger)" strokeWidth={2} fillOpacity={1} fill="url(#colorMeps)" />
               </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
-
-        <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
-          <h3 className="text-[15px] font-semibold mb-6">Tendencia FOREX (EUR/USD)</h3>
-          <div className="h-[300px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={historicalForex} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-border)" />
-                <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: 'var(--color-muted-foreground)' }} />
-                <YAxis domain={['dataMin - 0.02', 'dataMax + 0.02']} axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: 'var(--color-muted-foreground)' }} />
-                <Tooltip 
-                  contentStyle={{ borderRadius: '8px', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-card)', fontSize: '13px' }}
-                />
-                <Line type="monotone" dataKey="rate" stroke="var(--color-primary)" strokeWidth={2} dot={{ r: 4, strokeWidth: 2 }} activeDot={{ r: 6 }} />
-              </LineChart>
             </ResponsiveContainer>
           </div>
         </Card>
