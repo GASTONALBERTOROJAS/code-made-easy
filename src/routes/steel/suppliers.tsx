@@ -27,13 +27,81 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter,
-  DialogHeader, DialogTitle, DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Separator } from "@/components/ui/separator";
+import { Badge } from "@/components/ui/badge";
 import { useI18n } from "@/lib/i18n";
 import { MOCK_SUPPLIERS, type Supplier, type SupplierContact } from "@/lib/mock-data/suppliers-data";
 import { COUNTRY_NAMES } from "@/lib/mock-data/steel-data";
+
+interface TableFacetedFilterProps {
+  title: string;
+  options: string[];
+  selectedValues: string[];
+  onSelectedChange: (values: string[]) => void;
+}
+
+function TableFacetedFilter({ title, options, selectedValues, onSelectedChange }: TableFacetedFilterProps) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button className={cn("p-1 hover:bg-muted/50 rounded-md transition-colors", selectedValues.length > 0 && "text-primary")}>
+          <Filter className={cn("w-3.5 h-3.5", selectedValues.length > 0 ? "opacity-100" : "opacity-40")} />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[200px] p-0" align="start">
+        <Command>
+          <CommandInput placeholder={title} />
+          <CommandList>
+            <CommandEmpty>No hay resultados.</CommandEmpty>
+            <CommandGroup>
+              {options.map((option) => {
+                const isSelected = selectedValues.includes(option);
+                return (
+                  <CommandItem
+                    key={option}
+                    onSelect={() => {
+                      if (isSelected) {
+                        onSelectedChange(selectedValues.filter((v) => v !== option));
+                      } else {
+                        onSelectedChange([...selectedValues, option]);
+                      }
+                    }}
+                  >
+                    <div
+                      className={cn(
+                        "mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary",
+                        isSelected
+                          ? "bg-primary text-primary-foreground"
+                          : "opacity-50 [&_svg]:invisible"
+                      )}
+                    >
+                      <Check className={cn("h-4 w-4")} />
+                    </div>
+                    <span>{option}</span>
+                  </CommandItem>
+                );
+              })}
+            </CommandGroup>
+            {selectedValues.length > 0 && (
+              <>
+                <Separator />
+                <CommandGroup>
+                  <CommandItem
+                    onSelect={() => onSelectedChange([])}
+                    className="justify-center text-center"
+                  >
+                    Limpiar filtros
+                  </CommandItem>
+                </CommandGroup>
+              </>
+            )}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 export const Route = createFileRoute("/steel/suppliers")({
   component: SuppliersPage,
@@ -44,19 +112,24 @@ function SuppliersPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [suppliers, setSuppliers] = useState<Supplier[]>(MOCK_SUPPLIERS);
 
-  const [filterName, setFilterName] = useState("");
-  const [filterCountry, setFilterCountry] = useState("");
-  const [filterPhone, setFilterPhone] = useState("");
-  const [filterEmail, setFilterEmail] = useState("");
-  const [filterNotes, setFilterNotes] = useState("");
+  const [filterName, setFilterName] = useState<string[]>([]);
+  const [filterCountry, setFilterCountry] = useState<string[]>([]);
+  const [filterPhone, setFilterPhone] = useState<string[]>([]);
+  const [filterEmail, setFilterEmail] = useState<string[]>([]);
+  const [filterNotes, setFilterNotes] = useState<string[]>([]);
+
+  // Calculate unique options
+  const uniqueNames = useMemo(() => Array.from(new Set(suppliers.map(s => s.name))).sort(), [suppliers]);
+  const uniqueCountries = useMemo(() => Array.from(new Set(suppliers.flatMap(s => s.contacts.map(c => COUNTRY_NAMES[c.country] || c.country)))).sort(), [suppliers]);
+  const uniquePhones = useMemo(() => Array.from(new Set(suppliers.flatMap(s => s.contacts.map(c => c.phone)))).sort(), [suppliers]);
+  const uniqueEmails = useMemo(() => Array.from(new Set(suppliers.flatMap(s => s.contacts.map(c => c.email)))).sort(), [suppliers]);
+  const uniqueNotes = useMemo(() => Array.from(new Set(suppliers.map(s => s.notes).filter(Boolean))).sort(), [suppliers]);
 
   // Filtered suppliers
   const filteredSuppliers = useMemo(() => {
-    const checkTerms = (filterStr: string, texts: string[]) => {
-      if (!filterStr) return true;
-      const terms = filterStr.split(',').map(t => t.trim().toLowerCase()).filter(Boolean);
-      if (terms.length === 0) return true;
-      return terms.some(term => texts.some(text => text.toLowerCase().includes(term)));
+    const checkTerms = (selected: string[], texts: string[]) => {
+      if (!selected || selected.length === 0) return true;
+      return selected.some(term => texts.some(text => text === term));
     };
 
     return suppliers.filter(s => {
@@ -285,91 +358,31 @@ function SuppliersPage() {
                 <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
                     {t("suppliers.table.name")}
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <button className={cn("p-1 hover:bg-muted/50 rounded-md transition-colors", filterName && "text-primary")}>
-                          <Filter className={cn("w-3.5 h-3.5", filterName ? "opacity-100" : "opacity-40")} />
-                        </button>
-                      </PopoverTrigger>
-                      <PopoverContent className="w-64 p-3" align="start">
-                        <div className="space-y-2">
-                          <h4 className="font-medium text-sm leading-none">Filtrar por nombre</h4>
-                          <Input placeholder="Buscar (separa con comas)..." value={filterName} onChange={e => setFilterName(e.target.value)} className="h-8 text-xs" />
-                        </div>
-                      </PopoverContent>
-                    </Popover>
+                    <TableFacetedFilter title="Filtrar por nombre" options={uniqueNames} selectedValues={filterName} onSelectedChange={setFilterName} />
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
                     {t("suppliers.table.country")}
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <button className={cn("p-1 hover:bg-muted/50 rounded-md transition-colors", filterCountry && "text-primary")}>
-                          <Filter className={cn("w-3.5 h-3.5", filterCountry ? "opacity-100" : "opacity-40")} />
-                        </button>
-                      </PopoverTrigger>
-                      <PopoverContent className="w-64 p-3" align="start">
-                        <div className="space-y-2">
-                          <h4 className="font-medium text-sm leading-none">Filtrar por país</h4>
-                          <Input placeholder="Buscar (separa con comas)..." value={filterCountry} onChange={e => setFilterCountry(e.target.value)} className="h-8 text-xs" />
-                        </div>
-                      </PopoverContent>
-                    </Popover>
+                    <TableFacetedFilter title="Filtrar por país" options={uniqueCountries} selectedValues={filterCountry} onSelectedChange={setFilterCountry} />
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
                     {t("suppliers.table.phone")}
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <button className={cn("p-1 hover:bg-muted/50 rounded-md transition-colors", filterPhone && "text-primary")}>
-                          <Filter className={cn("w-3.5 h-3.5", filterPhone ? "opacity-100" : "opacity-40")} />
-                        </button>
-                      </PopoverTrigger>
-                      <PopoverContent className="w-64 p-3" align="start">
-                        <div className="space-y-2">
-                          <h4 className="font-medium text-sm leading-none">Filtrar por teléfono</h4>
-                          <Input placeholder="Buscar (separa con comas)..." value={filterPhone} onChange={e => setFilterPhone(e.target.value)} className="h-8 text-xs" />
-                        </div>
-                      </PopoverContent>
-                    </Popover>
+                    <TableFacetedFilter title="Filtrar por teléfono" options={uniquePhones} selectedValues={filterPhone} onSelectedChange={setFilterPhone} />
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
                     {t("suppliers.table.email")}
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <button className={cn("p-1 hover:bg-muted/50 rounded-md transition-colors", filterEmail && "text-primary")}>
-                          <Filter className={cn("w-3.5 h-3.5", filterEmail ? "opacity-100" : "opacity-40")} />
-                        </button>
-                      </PopoverTrigger>
-                      <PopoverContent className="w-64 p-3" align="start">
-                        <div className="space-y-2">
-                          <h4 className="font-medium text-sm leading-none">Filtrar por email</h4>
-                          <Input placeholder="Buscar (separa con comas)..." value={filterEmail} onChange={e => setFilterEmail(e.target.value)} className="h-8 text-xs" />
-                        </div>
-                      </PopoverContent>
-                    </Popover>
+                    <TableFacetedFilter title="Filtrar por email" options={uniqueEmails} selectedValues={filterEmail} onSelectedChange={setFilterEmail} />
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground">
                   <div className="flex items-center gap-1.5">
                     {t("suppliers.table.notes")}
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <button className={cn("p-1 hover:bg-muted/50 rounded-md transition-colors", filterNotes && "text-primary")}>
-                          <Filter className={cn("w-3.5 h-3.5", filterNotes ? "opacity-100" : "opacity-40")} />
-                        </button>
-                      </PopoverTrigger>
-                      <PopoverContent className="w-64 p-3" align="start">
-                        <div className="space-y-2">
-                          <h4 className="font-medium text-sm leading-none">Filtrar por notas</h4>
-                          <Input placeholder="Buscar (separa con comas)..." value={filterNotes} onChange={e => setFilterNotes(e.target.value)} className="h-8 text-xs" />
-                        </div>
-                      </PopoverContent>
-                    </Popover>
+                    <TableFacetedFilter title="Filtrar por notas" options={uniqueNotes} selectedValues={filterNotes} onSelectedChange={setFilterNotes} />
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground text-right"></th>
