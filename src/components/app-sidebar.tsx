@@ -54,11 +54,11 @@ export function AppSidebar() {
           icon: Factory, 
           label: t("nav.steel"),
           subItems: [
-            { url: "/steel", search: {}, label: "Dashboard" },
-            { url: "/steel/contracts", search: {}, label: "Contratos" },
-            { url: "/steel/projects", search: {}, label: "Demanda / Proyectos" },
-            { url: "/steel/analysis", search: {}, label: "Análisis de Mercado" },
-            { url: "/steel/suppliers", search: {}, label: "Proveedores" }
+            { url: "/steel", search: {}, label: t("nav.steel.dashboard" as never) },
+            { url: "/steel/contracts", search: {}, label: t("nav.steel.contracts" as never) },
+            { url: "/steel/projects", search: {}, label: t("nav.steel.projects" as never) },
+            { url: "/steel/analysis", search: {}, label: t("nav.steel.analysis" as never) },
+            { url: "/steel/suppliers", search: {}, label: t("nav.steel.suppliers" as never) }
           ]
         },
         { 
@@ -66,10 +66,10 @@ export function AppSidebar() {
           icon: Wrench, 
           label: t("nav.internals"),
           subItems: [
-            { url: "/internals", search: { tab: "overview" }, label: "Dashboard" },
-            { url: "/internals", search: { tab: "suppliers" }, label: "Proveedores" },
-            { url: "/internals", search: { tab: "towers" }, label: "Torres & Componentes" },
-            { url: "/internals", search: { tab: "projects" }, label: "Proyectos" }
+            { url: "/internals", search: { tab: "overview" }, label: t("nav.internals.dashboard" as never) },
+            { url: "/internals", search: { tab: "suppliers" }, label: t("nav.internals.suppliers" as never) },
+            { url: "/internals", search: { tab: "towers" }, label: t("nav.internals.towers" as never) },
+            { url: "/internals", search: { tab: "projects" }, label: t("nav.internals.projects" as never) }
           ]
         },
         { 
@@ -77,10 +77,10 @@ export function AppSidebar() {
           icon: GitMerge, 
           label: t("nav.conversion"),
           subItems: [
-            { url: "/conversion", search: { tab: "dashboard" }, label: "Dashboard" },
-            { url: "/conversion", search: { tab: "rfqs" }, label: "RFQ" },
-            { url: "/conversion", search: { tab: "manufacturers" }, label: "Fabricantes" },
-            { url: "/conversion", search: { tab: "capabilities" }, label: "Limitaciones Técnicas" }
+            { url: "/conversion", search: { tab: "dashboard" }, label: t("nav.conversion.dashboard" as never) },
+            { url: "/conversion", search: { tab: "rfqs" }, label: t("nav.conversion.rfqs" as never) },
+            { url: "/conversion", search: { tab: "manufacturers" }, label: t("nav.conversion.manufacturers" as never) },
+            { url: "/conversion", search: { tab: "capabilities" }, label: t("nav.conversion.capabilities" as never) }
           ]
         },
         { url: "/awarding", icon: Trophy, label: t("nav.awarding") },
