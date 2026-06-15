@@ -141,6 +141,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
   const removeCountry = (r: string, c: string) => {
     setAllowedRegionsMap(prev => ({ ...prev, [r]: prev[r].filter(x => x !== c) }));
   };
+  const [incoterm, setIncoterm] = useState("FCA");
   const [minThick, setMinThick] = useState("8");
   const [maxThick, setMaxThick] = useState("80");
   const [maxWidth, setMaxWidth] = useState("4000");
@@ -215,6 +216,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
       validFrom: validFrom || "2026-07-01",
       validUntil: validUntil || "2027-06-30",
       leadTimeDays: parseInt(leadTime) || 25,
+      incoterm: incoterm || "FCA",
       surcharges: [],
       notes: additionalConditions || undefined,
       allowedRegions: Object.entries(allowedRegionsMap).map(([region, countries]) => ({ region, countries })),
@@ -239,7 +241,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
     };
     onAdd(newContract);
     setOpen(false);
-    setSupplier(""); setCountry(""); setVolume(""); 
+    setSupplier(""); setCountry(""); setVolume(""); setIncoterm("FCA");
     setCurrencies([{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price" }]);
     setHasQuotas(false); setMonthlyQuotas([]);
     setAllowedRegionsMap({}); setAdditionalConditions(""); setLeadTime("25");
@@ -275,6 +277,10 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
             <div className="grid gap-2">
               <Label className="text-[12px] font-semibold">{t("steel.contracts.new.supplier")}</Label>
               <Input maxLength={70} value={supplier} onChange={e => setSupplier(e.target.value)} placeholder={t("steel.contracts.new.supplierPlaceholder")} className="h-9 text-[13px]" />
+            </div>
+            <div className="grid gap-2">
+              <Label className="text-[12px] font-semibold">Incoterm</Label>
+              <Input maxLength={15} value={incoterm} onChange={e => setIncoterm(e.target.value.toUpperCase())} placeholder="e.g. FCA, DAP, EXW" className="h-9 text-[13px]" />
             </div>
             <div className="grid gap-2">
               <Label className="text-[12px] font-semibold">{t("steel.contracts.new.country")}</Label>
@@ -768,6 +774,7 @@ function ContractsList() {
                 <th className="px-4 py-4 font-semibold">Región</th>
                 <th className="px-4 py-4 font-semibold">País</th>
                 <th className="px-4 py-4 font-semibold">Regiones Entrega</th>
+                <th className="px-4 py-4 font-semibold">Incoterm</th>
                 <th className="px-4 py-4 font-semibold">Vigencia</th>
               </tr>
             </thead>
@@ -830,6 +837,9 @@ function ContractsList() {
                         <span key={r.region} className="px-2 py-0.5 rounded-md bg-muted/40 text-[11.5px] font-medium text-foreground/80">{r.region}</span>
                       ))}
                     </div>
+                  </td>
+                  <td className="px-4 py-4 text-muted-foreground text-[12.5px] font-medium whitespace-nowrap">
+                    {c.incoterm || "-"}
                   </td>
                   <td className="px-4 py-4 text-muted-foreground text-[12.5px] font-medium whitespace-nowrap">
                     <div className="flex items-center gap-1.5">
