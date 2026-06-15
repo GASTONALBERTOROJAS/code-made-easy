@@ -65,6 +65,13 @@ function ProjectsList() {
 
   const fmt = (v: number) => new Intl.NumberFormat("en-US").format(v);
 
+  const formatMonth = (yyyy_mm: string) => {
+    const [y, m] = yyyy_mm.split('-');
+    const date = new Date(parseInt(y), parseInt(m) - 1, 1);
+    const monthName = new Intl.DateTimeFormat('es-ES', { month: 'long' }).format(date);
+    return `${monthName.charAt(0).toUpperCase() + monthName.slice(1)} ${y}`;
+  };
+
   return (
     <PageShell 
       title="Demanda de Proyectos" 
@@ -194,7 +201,7 @@ function ProjectsList() {
                     <tr className="text-left text-[11.5px] uppercase tracking-wider text-muted-foreground">
                       <th className="px-6 py-4 font-semibold border-r border-muted/30">Destino</th>
                       {masterSchedule.months.map(m => (
-                        <th key={m} className="px-4 py-4 font-semibold text-right">{m}</th>
+                        <th key={m} className="px-4 py-4 font-semibold text-right">{formatMonth(m)}</th>
                       ))}
                     </tr>
                   </thead>
