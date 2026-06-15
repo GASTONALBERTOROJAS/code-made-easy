@@ -558,19 +558,17 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
                       <Button variant="secondary" type="button" onClick={() => addCountry(r)} disabled={!draft.code} className="h-8 px-3 text-[12px]">{t("common.add", "Add")}</Button>
                     </div>
                     {countries.length > 0 && (
-                      <div className="mt-2 space-y-1">
+                      <div className="mt-2 flex flex-wrap gap-2">
                         {countries.map(c => (
-                          <div key={c.code} className="flex items-center justify-between bg-background border border-border rounded-md p-1.5 px-3 text-[12px]">
+                          <div key={c.code} className="flex items-center gap-2 bg-background border border-border rounded-md p-1 px-2.5 text-[12px] w-fit">
                             <span className="font-medium">{COUNTRY_NAMES[c.code] || c.code}</span>
-                            <div className="flex items-center gap-3">
-                              {!isGlobalIncoterm && (
-                                <span className="text-muted-foreground flex items-center gap-2">
-                                  {c.incoterm && <Badge variant="secondary" className="font-normal text-[10px]">{c.incoterm}</Badge>}
-                                  {c.freightCost && <span>{c.freightCost} €/t</span>}
-                                </span>
-                              )}
-                              <button onClick={() => removeCountry(r, c.code)} className="text-danger text-[14px] leading-none hover:text-danger/70">×</button>
-                            </div>
+                            {(!isGlobalIncoterm && (c.incoterm || c.freightCost)) && (
+                              <div className="flex items-center gap-1.5 border-l border-border pl-2 ml-1">
+                                {c.incoterm && <Badge variant="secondary" className="font-normal text-[10px] h-5 px-1.5">{c.incoterm}</Badge>}
+                                {c.freightCost && <span className="text-muted-foreground whitespace-nowrap">{c.freightCost} €/t</span>}
+                              </div>
+                            )}
+                            <button onClick={() => removeCountry(r, c.code)} className="text-danger ml-1 text-[14px] leading-none hover:text-danger/70">×</button>
                           </div>
                         ))}
                       </div>
