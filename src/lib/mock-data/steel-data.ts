@@ -111,7 +111,7 @@ export type Contract = {
   incoterm?: string;
   surcharges: Surcharge[];
   // Regions
-  allowedRegions: { region: string; countries: string[]; incoterm?: string }[];
+  allowedRegions: { region: string; countries: string[]; incoterm?: string; freightCost?: number }[];
   // Plate conditions
   plateConditions: PlateConditions;
   // Monthly quotas (only for Europe deliveries)

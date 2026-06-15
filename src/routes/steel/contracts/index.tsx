@@ -114,11 +114,11 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
   const [leadTime, setLeadTime] = useState("25");
   const [validFrom, setValidFrom] = useState("");
   const [validUntil, setValidUntil] = useState("");
-  const [allowedRegionsMap, setAllowedRegionsMap] = useState<Record<string, { countries: string[], incoterm: string }>>({});
+  const [allowedRegionsMap, setAllowedRegionsMap] = useState<Record<string, { countries: string[], incoterm: string, freightCost: string }>>({});
   
   const addRegion = (r: string) => {
     if (!r || allowedRegionsMap[r]) return;
-    setAllowedRegionsMap(prev => ({ ...prev, [r]: { countries: [], incoterm: "" } }));
+    setAllowedRegionsMap(prev => ({ ...prev, [r]: { countries: [], incoterm: "", freightCost: "" } }));
   };
   
   const preventInvalidNumberKeys = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -144,6 +144,10 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
 
   const updateRegionIncoterm = (r: string, val: string) => {
     setAllowedRegionsMap(prev => ({ ...prev, [r]: { ...prev[r], incoterm: val } }));
+  };
+
+  const updateRegionFreightCost = (r: string, val: string) => {
+    setAllowedRegionsMap(prev => ({ ...prev, [r]: { ...prev[r], freightCost: val } }));
   };
   const [incoterm, setIncoterm] = useState("FCA");
   const [isGlobalIncoterm, setIsGlobalIncoterm] = useState(true);
@@ -227,7 +231,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
       allowedRegions: Object.entries(allowedRegionsMap).map(([region, data]) => ({ 
         region, 
         countries: data.countries,
-        ...(isGlobalIncoterm ? {} : { incoterm: data.incoterm || "FCA" })
+        ...(isGlobalIncoterm ? {} : { incoterm: data.incoterm || "FCA", freightCost: data.freightCost ? parseFloat(data.freightCost) : undefined })
       })),
       plateConditions: {
         minThickness: parseInt(minThick) || 8,
@@ -539,7 +543,10 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
                         {REGIONS[r].filter(c => !data.countries.includes(c)).map(c => <option key={c} value={c}>{COUNTRY_NAMES[c] || c}</option>)}
                       </select>
                       {!isGlobalIncoterm && (
-                        <Input maxLength={15} value={data.incoterm || ""} onChange={e => updateRegionIncoterm(r, e.target.value.toUpperCase())} placeholder="Incoterm (e.g. DAP)" className="h-8 text-[12px] w-[150px]" />
+                        <>
+                          <Input maxLength={15} value={data.incoterm || ""} onChange={e => updateRegionIncoterm(r, e.target.value.toUpperCase())} placeholder="Incoterm (e.g. DAP)" className="h-8 text-[12px] w-[140px]" />
+                          <Input type="number" min="0" value={data.freightCost || ""} onChange={e => updateRegionFreightCost(r, e.target.value)} placeholder="Coste €/t" className="h-8 text-[12px] w-[90px]" />
+                        </>
                       )}
                     </div>
                     <div className="flex flex-wrap gap-1.5 mt-1">
