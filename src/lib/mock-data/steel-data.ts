@@ -52,7 +52,6 @@ export type CurrencyOption = {
   currency: string;
   basePrice: number;
   conditions: string; // e.g. "Precio fijo acordado para pedidos >500t"
-  incoterm?: string;
 };
 
 export type MonthlyQuota = {
@@ -112,7 +111,7 @@ export type Contract = {
   incoterm?: string;
   surcharges: Surcharge[];
   // Regions
-  allowedRegions: { region: string; countries: string[] }[];
+  allowedRegions: { region: string; countries: string[]; incoterm?: string }[];
   // Plate conditions
   plateConditions: PlateConditions;
   // Monthly quotas (only for Europe deliveries)

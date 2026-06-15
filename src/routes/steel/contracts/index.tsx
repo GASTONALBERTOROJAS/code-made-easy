@@ -114,11 +114,11 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
   const [leadTime, setLeadTime] = useState("25");
   const [validFrom, setValidFrom] = useState("");
   const [validUntil, setValidUntil] = useState("");
-  const [allowedRegionsMap, setAllowedRegionsMap] = useState<Record<string, string[]>>({});
+  const [allowedRegionsMap, setAllowedRegionsMap] = useState<Record<string, { countries: string[], incoterm: string }>>({});
   
   const addRegion = (r: string) => {
     if (!r || allowedRegionsMap[r]) return;
-    setAllowedRegionsMap(prev => ({ ...prev, [r]: [] }));
+    setAllowedRegionsMap(prev => ({ ...prev, [r]: { countries: [], incoterm: "" } }));
   };
   
   const preventInvalidNumberKeys = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -134,12 +134,16 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
   };
   
   const addCountry = (r: string, c: string) => {
-    if (!c || allowedRegionsMap[r]?.includes(c)) return;
-    setAllowedRegionsMap(prev => ({ ...prev, [r]: [...prev[r], c] }));
+    if (!c || allowedRegionsMap[r]?.countries.includes(c)) return;
+    setAllowedRegionsMap(prev => ({ ...prev, [r]: { ...prev[r], countries: [...prev[r].countries, c] } }));
   };
   
   const removeCountry = (r: string, c: string) => {
-    setAllowedRegionsMap(prev => ({ ...prev, [r]: prev[r].filter(x => x !== c) }));
+    setAllowedRegionsMap(prev => ({ ...prev, [r]: { ...prev[r], countries: prev[r].countries.filter(x => x !== c) } }));
+  };
+
+  const updateRegionIncoterm = (r: string, val: string) => {
+    setAllowedRegionsMap(prev => ({ ...prev, [r]: { ...prev[r], incoterm: val } }));
   };
   const [incoterm, setIncoterm] = useState("FCA");
   const [isGlobalIncoterm, setIsGlobalIncoterm] = useState(true);
@@ -211,8 +215,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
         type: c.type,
         currency: c.currency,
         basePrice: parseFloat(c.basePrice) || 0,
-        conditions: c.conditions || "Precio base",
-        ...(isGlobalIncoterm ? {} : { incoterm: c.incoterm || "FCA" })
+        conditions: c.conditions || "Precio base"
       })),
       primaryCurrency: currencies.find(c => c.type === "Base Price")?.currency || currencies[0]?.currency || "EUR",
       validFrom: validFrom || "2026-07-01",
@@ -221,7 +224,11 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
       ...(isGlobalIncoterm ? { incoterm: incoterm || "FCA" } : {}),
       surcharges: [],
       notes: additionalConditions || undefined,
-      allowedRegions: Object.entries(allowedRegionsMap).map(([region, countries]) => ({ region, countries })),
+      allowedRegions: Object.entries(allowedRegionsMap).map(([region, data]) => ({ 
+        region, 
+        countries: data.countries,
+        ...(isGlobalIncoterm ? {} : { incoterm: data.incoterm || "FCA" })
+      })),
       plateConditions: {
         minThickness: parseInt(minThick) || 8,
         maxThickness: parseInt(maxThick) || 80,
@@ -519,18 +526,25 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
                 <option value="">{t("steel.contracts.new.addRegion")}</option>
                 {Object.keys(REGIONS).filter(r => !allowedRegionsMap[r]).map(r => <option key={r} value={r}>{r}</option>)}
               </select>
-              {Object.entries(allowedRegionsMap).map(([r, countries]) => (
+              {Object.entries(allowedRegionsMap).map(([r, data]) => (
                 <div key={r} className="p-3 bg-muted/10 rounded-lg border">
                   <div className="flex justify-between mb-2">
                     <span className="text-[13px] font-semibold">{r}</span>
                     <button onClick={() => removeRegion(r)} className="text-[11px] text-danger">{t("common.delete")}</button>
                   </div>
-                  <select onChange={e => { addCountry(r, e.target.value); e.target.value = ""; }} className="h-8 rounded-md border border-border bg-background px-2 text-[12px] w-[180px]">
-                    <option value="">{t("steel.contracts.new.addCountry")}</option>
-                    {REGIONS[r].filter(c => !countries.includes(c)).map(c => <option key={c} value={c}>{COUNTRY_NAMES[c] || c}</option>)}
-                  </select>
-                  <div className="flex flex-wrap gap-1.5 mt-2">
-                    {countries.map(c => <Badge key={c}>{COUNTRY_NAMES[c] || c}<button onClick={() => removeCountry(r, c)} className="ml-1">×</button></Badge>)}
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center gap-2">
+                      <select onChange={e => { addCountry(r, e.target.value); e.target.value = ""; }} className="h-8 rounded-md border border-border bg-background px-2 text-[12px] w-[180px]">
+                        <option value="">{t("steel.contracts.new.addCountry")}</option>
+                        {REGIONS[r].filter(c => !data.countries.includes(c)).map(c => <option key={c} value={c}>{COUNTRY_NAMES[c] || c}</option>)}
+                      </select>
+                      {!isGlobalIncoterm && (
+                        <Input maxLength={15} value={data.incoterm || ""} onChange={e => updateRegionIncoterm(r, e.target.value.toUpperCase())} placeholder="Incoterm (e.g. DAP)" className="h-8 text-[12px] w-[150px]" />
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 mt-1">
+                      {data.countries.map(c => <Badge key={c}>{COUNTRY_NAMES[c] || c}<button onClick={() => removeCountry(r, c)} className="ml-1">×</button></Badge>)}
+                    </div>
                   </div>
                 </div>
               ))}
