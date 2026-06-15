@@ -4,7 +4,7 @@ import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Search, FolderKanban, Plus, AlertTriangle, CalendarDays, MapPin } from "lucide-react";
+import { Search, FolderKanban, AlertTriangle, CalendarDays, MapPin } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -57,11 +57,6 @@ function ProjectsList() {
     <PageShell 
       title="Demanda de Proyectos" 
       subtitle="Gestionar consumo de acero, programación Exworks y validación SPOT"
-      actions={
-        <Button className="h-9 gap-1.5 bg-primary hover:bg-primary-dark text-[13px]">
-          <Plus className="h-4 w-4" /> Nuevo Proyecto
-        </Button>
-      }
     >
       <Tabs defaultValue="list" className="w-full">
         <TabsList className="mb-6 bg-muted/20 p-1.5 rounded-xl">

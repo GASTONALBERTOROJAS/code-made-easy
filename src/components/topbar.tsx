@@ -1,4 +1,4 @@
-import { Bell, Plus, Search, ArrowLeftRight } from "lucide-react";
+import { Bell, Search, ArrowLeftRight } from "lucide-react";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -60,11 +60,6 @@ export function Topbar() {
         </div>
 
         <NotificationBell />
-
-        <Button className="h-9 gap-1.5 bg-primary text-primary-foreground hover:bg-primary-dark text-[13px] font-medium">
-          <Plus className="h-4 w-4" strokeWidth={2} />
-          <span className="hidden sm:inline">{t("topbar.new")}</span>
-        </Button>
       </div>
     </header>
   );
