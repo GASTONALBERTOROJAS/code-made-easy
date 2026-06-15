@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, Fragment } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
@@ -12,6 +12,7 @@ import {
   PROJECT_STATUS_LABELS,
   PROJECT_STATUS_COLORS,
   COUNTRY_NAMES,
+  REGIONS,
   type ProjectStatus,
 } from "@/lib/mock-data/steel-data";
 
@@ -32,18 +33,29 @@ function ProjectsList() {
     });
   }, [q, filterStatus]);
 
-  // Aggregation for Master Schedule (Month x Country)
+  // Aggregation for Master Schedule (Region x Country x Month)
   const masterSchedule = useMemo(() => {
-    const data: Record<string, Record<string, number>> = {};
+    const data: Record<string, Record<string, Record<string, number>>> = {};
     const allMonths = new Set<string>();
     
     filtered.forEach(p => {
-      const country = COUNTRY_NAMES[p.destination] || p.destination;
-      if (!data[country]) data[country] = {};
+      const countryCode = p.destination;
+      const countryName = COUNTRY_NAMES[countryCode] || countryCode;
+      
+      let region = "Other";
+      for (const [r, countries] of Object.entries(REGIONS)) {
+        if (countries.includes(countryCode)) {
+          region = r;
+          break;
+        }
+      }
+
+      if (!data[region]) data[region] = {};
+      if (!data[region][countryName]) data[region][countryName] = {};
       
       p.exworksSchedule.forEach(exw => {
         allMonths.add(exw.month);
-        data[country][exw.month] = (data[country][exw.month] || 0) + exw.tonnage;
+        data[region][countryName][exw.month] = (data[region][countryName][exw.month] || 0) + exw.tonnage;
       });
     });
 
@@ -187,28 +199,37 @@ function ProjectsList() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-muted/20">
-                    {Object.entries(masterSchedule.data).map(([country, monthsData]) => (
-                      <tr key={country} className="hover:bg-muted/5 transition-colors">
-                        <td className="px-6 py-3.5 font-semibold text-[13.5px] border-r border-muted/30 flex items-center gap-2 bg-muted/5">
-                          <MapPin className="h-4 w-4 text-primary/70" /> {country}
-                        </td>
-                        {masterSchedule.months.map(m => {
-                          const val = monthsData[m] || 0;
-                          return (
-                            <td key={m} className="px-4 py-3.5 text-right font-mono text-[13px]">
-                              {val > 0 ? (
-                                <div className="inline-flex flex-col items-end">
-                                  <span className="font-semibold text-foreground">{fmt(val)}</span>
-                                  {val > 15000 && <div className="h-0.5 w-full bg-danger/50 rounded-full mt-0.5" title="Alta demanda"></div>}
-                                  {val > 0 && val <= 15000 && <div className="h-0.5 w-full bg-primary/30 rounded-full mt-0.5"></div>}
-                                </div>
-                              ) : (
-                                <span className="text-muted-foreground/30">-</span>
-                              )}
+                    {Object.entries(masterSchedule.data).map(([region, countriesData]) => (
+                      <Fragment key={region}>
+                        <tr className="bg-muted/10">
+                          <td colSpan={masterSchedule.months.length + 1} className="px-6 py-2.5 font-bold text-[11px] uppercase tracking-wider text-muted-foreground">
+                            {region}
+                          </td>
+                        </tr>
+                        {Object.entries(countriesData).map(([country, monthsData]) => (
+                          <tr key={country} className="hover:bg-muted/5 transition-colors">
+                            <td className="px-6 py-3.5 pl-10 font-semibold text-[13.5px] border-r border-muted/30 flex items-center gap-2 bg-muted/5">
+                              <MapPin className="h-4 w-4 text-primary/70" /> {country}
                             </td>
-                          );
-                        })}
-                      </tr>
+                            {masterSchedule.months.map(m => {
+                              const val = monthsData[m] || 0;
+                              return (
+                                <td key={m} className="px-4 py-3.5 text-right font-mono text-[13px]">
+                                  {val > 0 ? (
+                                    <div className="inline-flex flex-col items-end">
+                                      <span className="font-semibold text-foreground">{fmt(val)}</span>
+                                      {val > 15000 && <div className="h-0.5 w-full bg-danger/50 rounded-full mt-0.5" title="Alta demanda"></div>}
+                                      {val > 0 && val <= 15000 && <div className="h-0.5 w-full bg-primary/30 rounded-full mt-0.5"></div>}
+                                    </div>
+                                  ) : (
+                                    <span className="text-muted-foreground/30">-</span>
+                                  )}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </Fragment>
                     ))}
                   </tbody>
                 </table>
