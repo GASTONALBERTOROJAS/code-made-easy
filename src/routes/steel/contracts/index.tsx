@@ -301,20 +301,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
               <Label className="text-[12px] font-semibold">{t("steel.contracts.new.supplier")}</Label>
               <Input maxLength={70} value={supplier} onChange={e => setSupplier(e.target.value)} placeholder={t("steel.contracts.new.supplierPlaceholder")} className="h-9 text-[13px]" />
             </div>
-            <div className="grid gap-2">
-              <div className="flex items-center justify-between">
-                <Label className="text-[12px] font-semibold">Incoterm</Label>
-                <div className="flex items-center space-x-2">
-                  <Checkbox id="global-incoterm" checked={isGlobalIncoterm} onCheckedChange={(checked) => setIsGlobalIncoterm(checked as boolean)} />
-                  <label htmlFor="global-incoterm" className="text-[11px] font-medium leading-none cursor-pointer">Global</label>
-                </div>
-              </div>
-              {isGlobalIncoterm ? (
-                <Input maxLength={15} value={incoterm} onChange={e => setIncoterm(e.target.value.toUpperCase())} placeholder="e.g. FCA, DAP, EXW" className="h-9 text-[13px]" />
-              ) : (
-                <div className="h-9 flex items-center px-3 border border-dashed border-muted-foreground/30 bg-muted/5 rounded-md text-[12px] text-muted-foreground">Definido por condición</div>
-              )}
-            </div>
+
             <div className="grid gap-2">
               <Label className="text-[12px] font-semibold">{t("steel.contracts.new.country")}</Label>
               <Popover open={countryOpen} onOpenChange={setCountryOpen}>
@@ -486,11 +473,31 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
           </div>
 
           <div className="border-t border-border pt-4">
-            <div className="flex items-center space-x-2 mb-4">
-              <Checkbox id="hasQuotas" checked={hasQuotas} onCheckedChange={(checked) => setHasQuotas(checked as boolean)} />
-              <label htmlFor="hasQuotas" className="text-[13px] font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer">
-                Has Monthly Quotas?
-              </label>
+            <div className="grid grid-cols-2 gap-6 mb-4">
+              <div className="grid gap-2">
+                <div className="flex items-center justify-between">
+                  <Label className="text-[12px] font-semibold">Incoterm</Label>
+                  <div className="flex items-center space-x-2">
+                    <Checkbox id="global-incoterm" checked={isGlobalIncoterm} onCheckedChange={(checked) => setIsGlobalIncoterm(checked as boolean)} />
+                    <label htmlFor="global-incoterm" className="text-[11px] font-medium leading-none cursor-pointer">Global</label>
+                  </div>
+                </div>
+                {isGlobalIncoterm ? (
+                  <Input maxLength={15} value={incoterm} onChange={e => setIncoterm(e.target.value.toUpperCase())} placeholder="e.g. FCA, DAP, EXW" className="h-9 text-[13px]" />
+                ) : (
+                  <div className="h-9 flex items-center px-3 border border-dashed border-muted-foreground/30 bg-muted/5 rounded-md text-[12px] text-muted-foreground">Definido por país destino</div>
+                )}
+              </div>
+              
+              <div className="grid gap-2">
+                <Label className="text-[12px] font-semibold">Quotas</Label>
+                <div className="flex items-center space-x-2 h-9">
+                  <Checkbox id="hasQuotas" checked={hasQuotas} onCheckedChange={(checked) => setHasQuotas(checked as boolean)} />
+                  <label htmlFor="hasQuotas" className="text-[13px] font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer">
+                    Has Monthly Quotas?
+                  </label>
+                </div>
+              </div>
             </div>
             
             {hasQuotas && (
