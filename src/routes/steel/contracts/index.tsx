@@ -551,8 +551,8 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
                       </select>
                       {!isGlobalIncoterm && (
                         <>
-                          <Input maxLength={15} value={draft.incoterm} onChange={e => updateCountryDraft(r, "incoterm", e.target.value.toUpperCase())} onKeyDown={e => e.key === 'Enter' && addCountry(r)} placeholder="Incoterm (e.g. DAP)" className="h-8 text-[12px] w-[140px]" />
-                          <Input type="number" min="0" value={draft.freightCost} onChange={e => updateCountryDraft(r, "freightCost", e.target.value)} onKeyDown={e => e.key === 'Enter' && addCountry(r)} placeholder="Coste €/t" className="h-8 text-[12px] w-[90px]" />
+                          <Input maxLength={15} value={draft.incoterm} onChange={e => updateCountryDraft(r, "incoterm", e.target.value.toUpperCase())} onKeyDown={e => e.key === 'Enter' && addCountry(r)} placeholder="Incoterm" className="h-8 text-[12px] w-[100px]" />
+                          <Input type="number" min="0" value={draft.freightCost} onChange={e => updateCountryDraft(r, "freightCost", e.target.value)} onKeyDown={e => e.key === 'Enter' && addCountry(r)} placeholder="Coste €/t" className="h-8 text-[12px] w-[110px]" />
                         </>
                       )}
                       <Button variant="secondary" type="button" onClick={() => addCountry(r)} disabled={!draft.code} className="h-8 px-3 text-[12px]">{t("common.add", "Add")}</Button>
