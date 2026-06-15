@@ -100,6 +100,7 @@ const PREDEFINED_CONDITIONS = [
 ];
 
 const AVAILABLE_STEEL_GRADES = ["S355M", "S355ML", "S420M", "S460M", "S500M", "S355J2+N", "S355NL"];
+const INCOTERMS = ["EXW", "FCA", "CPT", "CIP", "DAP", "DPU", "DDP", "FAS", "FOB", "CFR", "CIF"];
 
 // ============================================================
 // New Contract Dialog
@@ -483,7 +484,10 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
                   </div>
                 </div>
                 {isGlobalIncoterm ? (
-                  <Input maxLength={15} value={incoterm} onChange={e => setIncoterm(e.target.value.toUpperCase())} placeholder="e.g. FCA, DAP, EXW" className="h-9 text-[13px]" />
+                  <select value={incoterm} onChange={e => setIncoterm(e.target.value)} className="h-9 rounded-md border border-border bg-background px-3 text-[13px]">
+                    <option value="">Seleccionar...</option>
+                    {INCOTERMS.map(i => <option key={i} value={i}>{i}</option>)}
+                  </select>
                 ) : (
                   <div className="h-9 flex items-center px-3 border border-dashed border-muted-foreground/30 bg-muted/5 rounded-md text-[12px] text-muted-foreground">Definido por país destino</div>
                 )}
@@ -558,7 +562,10 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
                       </select>
                       {!isGlobalIncoterm && (
                         <>
-                          <Input maxLength={15} value={draft.incoterm} onChange={e => updateCountryDraft(r, "incoterm", e.target.value.toUpperCase())} onKeyDown={e => e.key === 'Enter' && addCountry(r)} placeholder="Incoterm" className="h-8 text-[12px] w-[100px]" />
+                          <select value={draft.incoterm} onChange={e => updateCountryDraft(r, "incoterm", e.target.value)} onKeyDown={e => e.key === 'Enter' && addCountry(r)} className="h-8 rounded-md border border-border bg-background px-2 text-[12px] w-[100px]">
+                            <option value="">Incoterm</option>
+                            {INCOTERMS.map(i => <option key={i} value={i}>{i}</option>)}
+                          </select>
                           <Input type="number" min="0" value={draft.freightCost} onChange={e => updateCountryDraft(r, "freightCost", e.target.value)} onKeyDown={e => e.key === 'Enter' && addCountry(r)} placeholder="Coste €/t" className="h-8 text-[12px] w-[110px]" />
                         </>
                       )}
