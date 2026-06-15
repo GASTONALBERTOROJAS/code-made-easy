@@ -242,7 +242,7 @@ function ProjectsList() {
                       </td>
                       <td className="px-6 py-4 text-right">
                         <Link to="/steel/projects/$id" params={{ id: p.id }}>
-                          <Button variant="ghost" size="sm" className="h-8 px-3 text-[12px] font-medium rounded-lg opacity-0 group-hover:opacity-100 transition-opacity bg-primary/5 text-primary hover:bg-primary/10">
+                          <Button variant="ghost" size="sm" className="h-8 px-3 text-[12px] font-medium rounded-lg transition-colors bg-primary/5 text-primary hover:bg-primary/10">
                             {t("projects.table.manage" as never)}
                           </Button>
                         </Link>
