@@ -18,12 +18,14 @@ import {
   REGIONS,
   type ProjectStatus,
 } from "@/lib/mock-data/steel-data";
+import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/steel/projects/")({
   component: ProjectsList,
 });
 
 function ProjectsList() {
+  const { t, lang } = useI18n();
   const [q, setQ] = useState<string[]>([]);
   const [filterStatus, setFilterStatus] = useState<string>("all");
 
@@ -86,19 +88,19 @@ function ProjectsList() {
   const formatMonth = (yyyy_mm: string) => {
     const [y, m] = yyyy_mm.split('-');
     const date = new Date(parseInt(y), parseInt(m) - 1, 1);
-    const monthName = new Intl.DateTimeFormat('es-ES', { month: 'long' }).format(date);
+    const monthName = new Intl.DateTimeFormat(lang === 'es' ? 'es-ES' : 'en-US', { month: 'long' }).format(date);
     return `${monthName.charAt(0).toUpperCase() + monthName.slice(1)} ${y}`;
   };
 
   return (
     <PageShell 
-      title="Demanda de Proyectos" 
-      subtitle="Gestionar consumo de acero, programación Exworks y validación SPOT"
+      title={t("projects.title" as never)} 
+      subtitle={t("projects.subtitle" as never)}
     >
       <Tabs defaultValue="list" className="w-full">
         <TabsList className="mb-6 bg-muted/20 p-1.5 rounded-xl">
-          <TabsTrigger value="list" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><FolderKanban className="h-3.5 w-3.5" /> Listado de Proyectos</TabsTrigger>
-          <TabsTrigger value="schedule" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><CalendarDays className="h-3.5 w-3.5" /> Master Schedule (Mensual)</TabsTrigger>
+          <TabsTrigger value="list" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><FolderKanban className="h-3.5 w-3.5" /> {t("projects.tab.list" as never)}</TabsTrigger>
+          <TabsTrigger value="schedule" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><CalendarDays className="h-3.5 w-3.5" /> {t("projects.tab.schedule" as never)}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="list" className="mt-0">
@@ -114,15 +116,15 @@ function ProjectsList() {
                           {q.map(term => <Badge variant="secondary" key={term} className="truncate max-w-[80px] text-[10px] py-0 font-medium">{term}</Badge>)}
                         </div>
                       ) : (
-                        <span className="text-muted-foreground text-[13.5px]">Buscar proyecto o cliente...</span>
+                        <span className="text-muted-foreground text-[13.5px]">{t("projects.search.placeholder" as never)}</span>
                       )}
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent className="w-[320px] p-0" align="start">
                     <Command>
-                      <CommandInput placeholder="Escribe para buscar..." className="h-9 text-[13px]" />
+                      <CommandInput placeholder={t("projects.search.type" as never)} className="h-9 text-[13px]" />
                       <CommandList>
-                        <CommandEmpty className="py-4 text-center text-sm text-muted-foreground">No hay resultados.</CommandEmpty>
+                        <CommandEmpty className="py-4 text-center text-sm text-muted-foreground">{t("projects.search.empty" as never)}</CommandEmpty>
                         <CommandGroup>
                           {searchOptions.map(opt => {
                             const isSelected = q.includes(opt);
@@ -155,7 +157,7 @@ function ProjectsList() {
                             <div className="h-px bg-border" />
                             <CommandGroup>
                               <CommandItem onSelect={() => setQ([])} className="justify-center text-center text-[12px] text-muted-foreground cursor-pointer">
-                                Limpiar selección
+                                {t("projects.search.clear" as never)}
                               </CommandItem>
                             </CommandGroup>
                           </>
@@ -166,9 +168,9 @@ function ProjectsList() {
                 </Popover>
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-[12.5px] font-medium text-muted-foreground mr-2">Filtro Rápido:</span>
+                <span className="text-[12.5px] font-medium text-muted-foreground mr-2">{t("projects.filter.quick" as never)}</span>
                 <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} className="h-10 rounded-xl border-0 bg-muted/20 px-4 text-[13px] font-medium text-foreground focus:ring-1 focus:ring-primary/30 outline-none cursor-pointer">
-                  <option value="all">Todos los estados</option>
+                  <option value="all">{t("projects.filter.all" as never)}</option>
                   <option value="cao">CAO</option>
                   <option value="pre_release">Pre-Release</option>
                   <option value="pre_approved">Pre-Aprobados</option>
@@ -182,13 +184,13 @@ function ProjectsList() {
               <table className="w-full text-[13.5px]">
                 <thead className="bg-muted/10 border-b border-muted/30">
                   <tr className="text-left text-[11.5px] uppercase tracking-wider text-muted-foreground">
-                    <th className="px-6 py-4 font-semibold">Proyecto</th>
-                    <th className="px-4 py-4 font-semibold">Destino</th>
-                    <th className="px-4 py-4 font-semibold">Torres</th>
-                    <th className="px-4 py-4 font-semibold text-right">Acero Req.</th>
-                    <th className="px-4 py-4 font-semibold">Estado</th>
-                    <th className="px-4 py-4 font-semibold">Contratos</th>
-                    <th className="px-6 py-4 font-semibold text-right">Acciones</th>
+                    <th className="px-6 py-4 font-semibold">{t("projects.table.project" as never)}</th>
+                    <th className="px-4 py-4 font-semibold">{t("projects.table.destination" as never)}</th>
+                    <th className="px-4 py-4 font-semibold">{t("projects.table.towers" as never)}</th>
+                    <th className="px-4 py-4 font-semibold text-right">{t("projects.table.steel" as never)}</th>
+                    <th className="px-4 py-4 font-semibold">{t("projects.table.status" as never)}</th>
+                    <th className="px-4 py-4 font-semibold">{t("projects.table.contracts" as never)}</th>
+                    <th className="px-6 py-4 font-semibold text-right">{t("projects.table.actions" as never)}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-muted/20">
@@ -235,20 +237,20 @@ function ProjectsList() {
                             ))}
                           </div>
                         ) : (
-                          <span className="text-[11.5px] text-muted-foreground italic bg-muted/20 px-2 py-1 rounded">Sin asignar</span>
+                          <span className="text-[11.5px] text-muted-foreground italic bg-muted/20 px-2 py-1 rounded">{t("projects.table.unassigned" as never)}</span>
                         )}
                       </td>
                       <td className="px-6 py-4 text-right">
                         <Link to="/steel/projects/$id" params={{ id: p.id }}>
                           <Button variant="ghost" size="sm" className="h-8 px-3 text-[12px] font-medium rounded-lg opacity-0 group-hover:opacity-100 transition-opacity bg-primary/5 text-primary hover:bg-primary/10">
-                            Gestionar
+                            {t("projects.table.manage" as never)}
                           </Button>
                         </Link>
                       </td>
                     </tr>
                   ))}
                   {filtered.length === 0 && (
-                    <tr><td colSpan={7} className="px-5 py-10 text-center text-muted-foreground">No se encontraron proyectos</td></tr>
+                    <tr><td colSpan={7} className="px-5 py-10 text-center text-muted-foreground">{t("projects.table.empty" as never)}</td></tr>
                   )}
                 </tbody>
               </table>
@@ -260,16 +262,16 @@ function ProjectsList() {
           <Card className="p-0 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white overflow-hidden">
             <div className="px-6 py-5 border-b border-muted/30">
               <h3 className="text-[16px] font-semibold flex items-center gap-2">
-                <CalendarDays className="h-4.5 w-4.5 text-primary" /> Demanda Mensual por País (Exworks)
+                <CalendarDays className="h-4.5 w-4.5 text-primary" /> {t("projects.schedule.title" as never)}
               </h3>
-              <p className="text-[13px] text-muted-foreground mt-1">Tonelaje necesario consolidado según el Master Schedule de los proyectos filtrados.</p>
+              <p className="text-[13px] text-muted-foreground mt-1">{t("projects.schedule.subtitle" as never)}</p>
             </div>
             {masterSchedule.months.length > 0 ? (
               <div className="overflow-x-auto">
                 <table className="w-full text-[13px]">
                   <thead className="bg-muted/10 border-b border-muted/30">
                     <tr className="text-left text-[11.5px] uppercase tracking-wider text-muted-foreground">
-                      <th className="px-6 py-4 font-semibold border-r border-muted/30">Destino</th>
+                      <th className="px-6 py-4 font-semibold border-r border-muted/30">{t("projects.table.destination" as never)}</th>
                       {masterSchedule.months.map(m => (
                         <th key={m} className="px-4 py-4 font-semibold text-right">{formatMonth(m)}</th>
                       ))}
