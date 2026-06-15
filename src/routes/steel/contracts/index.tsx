@@ -142,6 +142,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
     setAllowedRegionsMap(prev => ({ ...prev, [r]: prev[r].filter(x => x !== c) }));
   };
   const [incoterm, setIncoterm] = useState("FCA");
+  const [isGlobalIncoterm, setIsGlobalIncoterm] = useState(true);
   const [minThick, setMinThick] = useState("8");
   const [maxThick, setMaxThick] = useState("80");
   const [maxWidth, setMaxWidth] = useState("4000");
@@ -149,7 +150,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
   const [maxWeight, setMaxWeight] = useState("32");
   const [steelGrades, setSteelGrades] = useState<string[]>([]);
   const [newGradeInput, setNewGradeInput] = useState("");
-  const [currencies, setCurrencies] = useState([{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price" }]);
+  const [currencies, setCurrencies] = useState([{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }]);
 
   const [hasQuotas, setHasQuotas] = useState(false);
   const [monthlyQuotas, setMonthlyQuotas] = useState<MonthlyQuota[]>([]);
@@ -174,7 +175,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
   };
   const [additionalConditions, setAdditionalConditions] = useState("");
 
-  const addCurrency = () => setCurrencies([...currencies, { currency: "USD", basePrice: "", type: "Base Price", conditions: "Base Price" }]);
+  const addCurrency = () => setCurrencies([...currencies, { currency: "USD", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }]);
   const updateCurrency = (index: number, field: string, value: string) => {
     const newCurrencies = [...currencies];
     newCurrencies[index] = { ...newCurrencies[index], [field]: value };
@@ -210,13 +211,14 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
         type: c.type,
         currency: c.currency,
         basePrice: parseFloat(c.basePrice) || 0,
-        conditions: c.conditions || "Precio base"
+        conditions: c.conditions || "Precio base",
+        ...(isGlobalIncoterm ? {} : { incoterm: c.incoterm || "FCA" })
       })),
       primaryCurrency: currencies.find(c => c.type === "Base Price")?.currency || currencies[0]?.currency || "EUR",
       validFrom: validFrom || "2026-07-01",
       validUntil: validUntil || "2027-06-30",
       leadTimeDays: parseInt(leadTime) || 25,
-      incoterm: incoterm || "FCA",
+      ...(isGlobalIncoterm ? { incoterm: incoterm || "FCA" } : {}),
       surcharges: [],
       notes: additionalConditions || undefined,
       allowedRegions: Object.entries(allowedRegionsMap).map(([region, countries]) => ({ region, countries })),
@@ -241,8 +243,8 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
     };
     onAdd(newContract);
     setOpen(false);
-    setSupplier(""); setCountry(""); setVolume(""); setIncoterm("FCA");
-    setCurrencies([{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price" }]);
+    setSupplier(""); setCountry(""); setVolume(""); setIncoterm("FCA"); setIsGlobalIncoterm(true);
+    setCurrencies([{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }]);
     setHasQuotas(false); setMonthlyQuotas([]);
     setAllowedRegionsMap({}); setAdditionalConditions(""); setLeadTime("25");
     setMinThick("8"); setMaxThick("80"); setMaxWidth("4000"); setMaxLength("16000"); setMaxWeight("32"); setSteelGrades([]); setNewGradeInput("");
@@ -279,8 +281,18 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
               <Input maxLength={70} value={supplier} onChange={e => setSupplier(e.target.value)} placeholder={t("steel.contracts.new.supplierPlaceholder")} className="h-9 text-[13px]" />
             </div>
             <div className="grid gap-2">
-              <Label className="text-[12px] font-semibold">Incoterm</Label>
-              <Input maxLength={15} value={incoterm} onChange={e => setIncoterm(e.target.value.toUpperCase())} placeholder="e.g. FCA, DAP, EXW" className="h-9 text-[13px]" />
+              <div className="flex items-center justify-between">
+                <Label className="text-[12px] font-semibold">Incoterm</Label>
+                <div className="flex items-center space-x-2">
+                  <Checkbox id="global-incoterm" checked={isGlobalIncoterm} onCheckedChange={(checked) => setIsGlobalIncoterm(checked as boolean)} />
+                  <label htmlFor="global-incoterm" className="text-[11px] font-medium leading-none cursor-pointer">Global</label>
+                </div>
+              </div>
+              {isGlobalIncoterm ? (
+                <Input maxLength={15} value={incoterm} onChange={e => setIncoterm(e.target.value.toUpperCase())} placeholder="e.g. FCA, DAP, EXW" className="h-9 text-[13px]" />
+              ) : (
+                <div className="h-9 flex items-center px-3 border border-dashed border-muted-foreground/30 bg-muted/5 rounded-md text-[12px] text-muted-foreground">Definido por condición</div>
+              )}
             </div>
             <div className="grid gap-2">
               <Label className="text-[12px] font-semibold">{t("steel.contracts.new.country")}</Label>
@@ -380,7 +392,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
               };
 
               return (
-                <div key={idx} className="grid grid-cols-[150px_80px_100px_1fr_auto] gap-2 items-start mb-2">
+                <div key={idx} className={cn("grid gap-2 items-start mb-2", isGlobalIncoterm ? "grid-cols-[150px_80px_100px_1fr_auto]" : "grid-cols-[120px_70px_80px_80px_1fr_auto]")}>
                   <div>
                     <select value={curr.type} onChange={e => updateCurrency(idx, "type", e.target.value)} className="h-9 w-full rounded-md border border-border bg-background px-3 text-[13px]">
                       {PREDEFINED_CONDITIONS.map(cond => <option key={cond} value={cond}>{getConditionLabel(cond)}</option>)}
@@ -444,6 +456,11 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
                       />
                     ) : null}
                   </div>
+                  {!isGlobalIncoterm && (
+                    <div>
+                      <Input maxLength={15} value={curr.incoterm || ""} onChange={e => updateCurrency(idx, "incoterm", e.target.value.toUpperCase())} placeholder="Incoterm" className="h-9 text-[13px]" />
+                    </div>
+                  )}
                   {currencies.length > 1 ? (
                     <Button variant="ghost" onClick={() => removeCurrency(idx)} className="h-9 w-9 p-0 shrink-0 text-danger hover:text-danger hover:bg-danger/10">×</Button>
                   ) : <div className="w-9" />}
@@ -839,7 +856,7 @@ function ContractsList() {
                     </div>
                   </td>
                   <td className="px-4 py-4 text-muted-foreground text-[12.5px] font-medium whitespace-nowrap">
-                    {c.incoterm || "-"}
+                    {c.incoterm || <span className="text-primary font-semibold italic text-[11px] bg-primary/5 px-2 py-0.5 rounded-full">Múltiple</span>}
                   </td>
                   <td className="px-4 py-4 text-muted-foreground text-[12.5px] font-medium whitespace-nowrap">
                     <div className="flex items-center gap-1.5">

@@ -52,6 +52,7 @@ export type CurrencyOption = {
   currency: string;
   basePrice: number;
   conditions: string; // e.g. "Precio fijo acordado para pedidos >500t"
+  incoterm?: string;
 };
 
 export type MonthlyQuota = {
@@ -108,7 +109,7 @@ export type Contract = {
   validFrom: string;
   validUntil: string;
   leadTimeDays: number;
-  incoterm: string;
+  incoterm?: string;
   surcharges: Surcharge[];
   // Regions
   allowedRegions: { region: string; countries: string[] }[];
