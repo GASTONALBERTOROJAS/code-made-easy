@@ -403,7 +403,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
               };
 
               return (
-                <div key={idx} className={cn("grid gap-2 items-start mb-2", isGlobalIncoterm ? "grid-cols-[150px_80px_100px_1fr_auto]" : "grid-cols-[120px_70px_80px_80px_1fr_auto]")}>
+                <div key={idx} className="grid grid-cols-[150px_80px_100px_1fr_auto] gap-2 items-start mb-2">
                   <div>
                     <select value={curr.type} onChange={e => updateCurrency(idx, "type", e.target.value)} className="h-9 w-full rounded-md border border-border bg-background px-3 text-[13px]">
                       {PREDEFINED_CONDITIONS.map(cond => <option key={cond} value={cond}>{getConditionLabel(cond)}</option>)}
@@ -467,11 +467,6 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
                       />
                     ) : null}
                   </div>
-                  {!isGlobalIncoterm && (
-                    <div>
-                      <Input maxLength={15} value={curr.incoterm || ""} onChange={e => updateCurrency(idx, "incoterm", e.target.value.toUpperCase())} placeholder="Incoterm" className="h-9 text-[13px]" />
-                    </div>
-                  )}
                   {currencies.length > 1 ? (
                     <Button variant="ghost" onClick={() => removeCurrency(idx)} className="h-9 w-9 p-0 shrink-0 text-danger hover:text-danger hover:bg-danger/10">×</Button>
                   ) : <div className="w-9" />}
