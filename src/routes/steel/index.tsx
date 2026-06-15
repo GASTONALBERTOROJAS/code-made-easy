@@ -192,7 +192,7 @@ function SteelDashboard() {
                     ))}
                   </Pie>
                   <RechartsTooltip 
-                    formatter={(value: number) => [`${fmt(value)} t`, 'Demand']}
+                    formatter={(value: number, name: string) => [`${fmt(value)} t`, name]}
                     contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: 'var(--shadow-lg)' }}
                   />
                   <Legend verticalAlign="bottom" height={36} iconType="circle" wrapperStyle={{ fontSize: '12px', paddingTop: '20px' }} />
