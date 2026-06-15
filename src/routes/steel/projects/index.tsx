@@ -4,8 +4,11 @@ import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Search, FolderKanban, AlertTriangle, CalendarDays, MapPin } from "lucide-react";
+import { Search, FolderKanban, AlertTriangle, CalendarDays, MapPin, Check } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem } from "@/components/ui/command";
+import { cn } from "@/lib/utils";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   MOCK_PROJECTS,
@@ -21,13 +24,28 @@ export const Route = createFileRoute("/steel/projects/")({
 });
 
 function ProjectsList() {
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState<string[]>([]);
   const [filterStatus, setFilterStatus] = useState<string>("all");
+
+  const searchOptions = useMemo(() => {
+    const options = new Set<string>();
+    MOCK_PROJECTS.forEach(p => {
+      options.add(p.name);
+      options.add(p.customer);
+      options.add(p.id);
+    });
+    return Array.from(options).sort();
+  }, []);
 
   const filtered = useMemo(() => {
     return MOCK_PROJECTS.filter(p => {
-      const search = q.trim().toLowerCase();
-      if (search && !p.name.toLowerCase().includes(search) && !p.customer.toLowerCase().includes(search) && !p.id.toLowerCase().includes(search)) return false;
+      let matchesSearch = true;
+      if (q.length > 0) {
+        matchesSearch = q.some(term => 
+          p.name === term || p.customer === term || p.id === term
+        );
+      }
+      if (!matchesSearch) return false;
       if (filterStatus !== "all" && p.status !== filterStatus) return false;
       return true;
     });
@@ -87,13 +105,65 @@ function ProjectsList() {
           <Card className="p-0 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white overflow-hidden">
             <div className="px-6 py-5 border-b border-muted/30 flex flex-wrap items-center justify-between gap-4">
               <div className="relative w-[320px]">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                  placeholder="Buscar proyecto o cliente..."
-                  className="pl-9 h-10 text-[13.5px] bg-muted/20 border-0 shadow-none focus-visible:ring-1 focus-visible:ring-primary/30 rounded-xl"
-                />
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button variant="outline" className="w-full justify-start text-left font-normal bg-muted/20 border-0 shadow-none h-10 px-3 hover:bg-muted/30">
+                      <Search className="mr-2 h-4 w-4 text-muted-foreground shrink-0" />
+                      {q.length > 0 ? (
+                        <div className="flex gap-1 overflow-hidden">
+                          {q.map(term => <Badge variant="secondary" key={term} className="truncate max-w-[80px] text-[10px] py-0 font-medium">{term}</Badge>)}
+                        </div>
+                      ) : (
+                        <span className="text-muted-foreground text-[13.5px]">Buscar proyecto o cliente...</span>
+                      )}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-[320px] p-0" align="start">
+                    <Command>
+                      <CommandInput placeholder="Escribe para buscar..." className="h-9 text-[13px]" />
+                      <CommandList>
+                        <CommandEmpty className="py-4 text-center text-sm text-muted-foreground">No hay resultados.</CommandEmpty>
+                        <CommandGroup>
+                          {searchOptions.map(opt => {
+                            const isSelected = q.includes(opt);
+                            return (
+                              <CommandItem
+                                key={opt}
+                                onSelect={() => {
+                                  if (isSelected) setQ(q.filter(v => v !== opt));
+                                  else setQ([...q, opt]);
+                                }}
+                                className="text-[13px]"
+                              >
+                                <div
+                                  className={cn(
+                                    "mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary",
+                                    isSelected
+                                      ? "bg-primary text-primary-foreground"
+                                      : "opacity-50 [&_svg]:invisible"
+                                  )}
+                                >
+                                  <Check className="h-4 w-4" />
+                                </div>
+                                {opt}
+                              </CommandItem>
+                            );
+                          })}
+                        </CommandGroup>
+                        {q.length > 0 && (
+                          <>
+                            <div className="h-px bg-border" />
+                            <CommandGroup>
+                              <CommandItem onSelect={() => setQ([])} className="justify-center text-center text-[12px] text-muted-foreground cursor-pointer">
+                                Limpiar selección
+                              </CommandItem>
+                            </CommandGroup>
+                          </>
+                        )}
+                      </CommandList>
+                    </Command>
+                  </PopoverContent>
+                </Popover>
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-[12.5px] font-medium text-muted-foreground mr-2">Filtro Rápido:</span>
