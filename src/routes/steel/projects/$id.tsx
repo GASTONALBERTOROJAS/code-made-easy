@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   ArrowLeft, CheckCircle, Calculator, Building, Truck, AlertTriangle,
-  CalendarDays, GitMerge, Settings2, FileText, Anchor, Info, AlertCircle
+  CalendarDays, GitMerge, Settings2, FileText, Anchor, Info, AlertCircle, Factory
 } from "lucide-react";
 import {
   MOCK_PROJECTS,
