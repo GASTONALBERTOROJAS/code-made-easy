@@ -318,12 +318,12 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
         <div className="space-y-6">
           <div className="grid grid-cols-2 gap-4">
             <div className="grid gap-2">
-              <Label className="text-[12px] font-semibold">{t("steel.contracts.new.supplier")}</Label>
+              <Label className="text-[12px] font-semibold">{t("steel.contracts.new.supplier")} <span className="text-danger">*</span></Label>
               <Input maxLength={70} value={supplier} onChange={e => setSupplier(e.target.value)} placeholder={t("steel.contracts.new.supplierPlaceholder")} className="h-9 text-[13px]" />
             </div>
 
             <div className="grid gap-2">
-              <Label className="text-[12px] font-semibold">{t("steel.contracts.new.country")}</Label>
+              <Label className="text-[12px] font-semibold">{t("steel.contracts.new.country")} <span className="text-danger">*</span></Label>
               <Popover open={countryOpen} onOpenChange={setCountryOpen}>
                 <PopoverTrigger asChild>
                   <Button
@@ -372,7 +372,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
           
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="grid gap-2">
-              <Label className="text-[12px] font-semibold">{t("steel.contracts.new.volume")}</Label>
+              <Label className="text-[12px] font-semibold">{t("steel.contracts.new.volume")} <span className="text-danger">*</span></Label>
               <Input type="number" min="0" max="9999999" value={volume} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 7) setVolume(e.target.value); }} className="h-9 text-[13px]" />
             </div>
             <div className="grid gap-2">
@@ -380,7 +380,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
               <Input type="number" min="0" max="9999999" value={moq} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 7) setMoq(e.target.value); }} className="h-9 text-[13px]" placeholder="Ej: 5000" />
             </div>
             <div className="grid gap-2">
-              <Label className="text-[12px] font-semibold">Payment Terms</Label>
+              <Label className="text-[12px] font-semibold">Payment Terms <span className="text-danger">*</span></Label>
               <select value={paymentTerms} onChange={e => setPaymentTerms(e.target.value)} className="w-full h-9 rounded-md border border-border bg-background px-3 text-[13px] font-normal">
                 <option value="">Seleccionar...</option>
                 {PAYMENT_TERMS.map(pt => <option key={pt} value={pt}>{pt}</option>)}
@@ -388,11 +388,11 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
             </div>
             
             <div className="grid gap-2">
-              <Label className="text-[12px] font-semibold">Production Time (weeks)</Label>
+              <Label className="text-[12px] font-semibold">Production Time (weeks) <span className="text-danger">*</span></Label>
               <Input type="number" min="0" value={productionTime} onKeyDown={preventInvalidNumberKeys} onChange={e => setProductionTime(e.target.value)} className="h-9 text-[13px]" />
             </div>
             <div className="grid gap-2">
-              <Label className="text-[12px] font-semibold">Transit Time (weeks)</Label>
+              <Label className="text-[12px] font-semibold">Transit Time (weeks) <span className="text-danger">*</span></Label>
               <Input type="number" min="0" value={transitTime} onKeyDown={preventInvalidNumberKeys} onChange={e => setTransitTime(e.target.value)} className="h-9 text-[13px]" />
             </div>
             <div className="grid gap-2">
@@ -401,11 +401,11 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
             </div>
             
             <div className="grid gap-2">
-              <Label className="text-[12px] font-semibold">{t("steel.contracts.new.validFrom")}</Label>
+              <Label className="text-[12px] font-semibold">{t("steel.contracts.new.validFrom")} <span className="text-danger">*</span></Label>
               <Input type="date" value={validFrom} onChange={e => setValidFrom(e.target.value)} className="h-9 text-[13px]" />
             </div>
             <div className="grid gap-2">
-              <Label className="text-[12px] font-semibold">{t("steel.contracts.new.validUntil")}</Label>
+              <Label className="text-[12px] font-semibold">{t("steel.contracts.new.validUntil")} <span className="text-danger">*</span></Label>
               <Input type="date" value={validUntil} onChange={e => setValidUntil(e.target.value)} className="h-9 text-[13px]" />
             </div>
             <div className="grid gap-2" />
