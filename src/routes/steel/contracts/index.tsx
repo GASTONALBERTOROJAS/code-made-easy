@@ -413,7 +413,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
 
           <div className="border-t border-border pt-4">
             <div className="flex items-center justify-between mb-3">
-              <Label className="text-[12px] font-semibold">{t("steel.contracts.new.pricing")}</Label>
+              <Label className="text-[12px] font-semibold">{t("steel.contracts.new.pricing")} <span className="text-danger">*</span></Label>
               <Button type="button" variant="outline" onClick={addCurrency} className="h-7 text-[11px] px-3">
                 <Plus className="w-3 h-3 mr-1" /> {t("steel.contracts.new.addCondition")}
               </Button>
@@ -465,7 +465,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
                     )}
                   </div>
                   <div>
-                    <Input type="number" value={curr.basePrice} onChange={e => updateCurrency(idx, "basePrice", e.target.value)} placeholder="Price" className="h-9 text-[13px]" />
+                    <Input type="number" value={curr.basePrice} onChange={e => updateCurrency(idx, "basePrice", e.target.value)} placeholder="Price *" className="h-9 text-[13px]" />
                   </div>
                   <div>
                     {curr.type === "Quality Grade" ? (
