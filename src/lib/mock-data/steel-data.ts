@@ -108,7 +108,7 @@ export type Contract = {
   validFrom: string;
   validUntil: string;
   productionTimeWeeks: number;
-  vesselTimeWeeks: number;
+  transitTimeWeeks: number;
   moqT?: number;
   paymentTerms?: string;
   incoterm?: string;
@@ -223,7 +223,7 @@ export const MOCK_CONTRACTS: Contract[] = [
     primaryCurrency: "EUR",
     validFrom: "2025-01-01",
     validUntil: "2026-12-31",
-    productionTimeWeeks: 4, vesselTimeWeeks: 0,
+    productionTimeWeeks: 4, transitTimeWeeks: 0,
     incoterm: "FCA",
     surcharges: [
       { id: "S8", type: "metal", isIndexed: true, formula: "index * 0.80", indexSource: "MEPS", description: "Alloy Surcharge" },
@@ -254,7 +254,7 @@ export const MOCK_CONTRACTS: Contract[] = [
     primaryCurrency: "EUR",
     validFrom: "2025-01-01",
     validUntil: "2026-06-30",
-    productionTimeWeeks: 4, vesselTimeWeeks: 0,
+    productionTimeWeeks: 4, transitTimeWeeks: 0,
     incoterm: "DAP",
     surcharges: [
       { id: "S4", type: "metal", isIndexed: true, formula: "index * 0.82", indexSource: "MEPS", description: "Base Metal Surcharge" },
@@ -281,7 +281,7 @@ export const MOCK_CONTRACTS: Contract[] = [
     primaryCurrency: "EUR",
     validFrom: "2026-01-01",
     validUntil: "2026-12-31",
-    productionTimeWeeks: 3, vesselTimeWeeks: 0,
+    productionTimeWeeks: 3, transitTimeWeeks: 0,
     incoterm: "FCA",
     surcharges: [
       { id: "S10", type: "metal", isIndexed: true, formula: "index * 0.83", indexSource: "MEPS", description: "Base Metal Surcharge" },
@@ -308,7 +308,7 @@ export const MOCK_CONTRACTS: Contract[] = [
     primaryCurrency: "BRL",
     validFrom: "2026-03-01",
     validUntil: "2027-02-28",
-    productionTimeWeeks: 6, vesselTimeWeeks: 0,
+    productionTimeWeeks: 6, transitTimeWeeks: 0,
     incoterm: "EXW",
     surcharges: [],
     allowedRegions: [
@@ -333,7 +333,7 @@ export const MOCK_CONTRACTS: Contract[] = [
     primaryCurrency: "USD",
     validFrom: "2026-01-01",
     validUntil: "2026-12-31",
-    productionTimeWeeks: 9, vesselTimeWeeks: 0,
+    productionTimeWeeks: 9, transitTimeWeeks: 0,
     incoterm: "FOB",
     surcharges: [
       { id: "S11", type: "domestic", isIndexed: false, amount: 30, description: "US Domestic Premium" },
@@ -360,7 +360,7 @@ export const MOCK_CONTRACTS: Contract[] = [
     primaryCurrency: "EUR",
     validFrom: "2026-07-01",
     validUntil: "2027-06-30",
-    productionTimeWeeks: 3, vesselTimeWeeks: 0,
+    productionTimeWeeks: 3, transitTimeWeeks: 0,
     incoterm: "EXW",
     surcharges: [],
     allowedRegions: [

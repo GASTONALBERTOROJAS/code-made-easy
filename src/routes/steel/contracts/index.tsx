@@ -116,7 +116,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
   const [moq, setMoq] = useState("");
   const [paymentTerms, setPaymentTerms] = useState("");
   const [productionTime, setProductionTime] = useState("4");
-  const [vesselTime, setVesselTime] = useState("0");
+  const [transitTime, setTransitTime] = useState("0");
   const [validFrom, setValidFrom] = useState("");
   const [validUntil, setValidUntil] = useState("");
   const [allowedRegionsMap, setAllowedRegionsMap] = useState<Record<string, { code: string, incoterm: string, freightCost: string }[]>>({});
@@ -238,7 +238,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
       validFrom: validFrom || "2026-07-01",
       validUntil: validUntil || "2027-06-30",
       productionTimeWeeks: parseInt(productionTime) || 4,
-      vesselTimeWeeks: parseInt(vesselTime) || 0,
+      transitTimeWeeks: parseInt(transitTime) || 0,
       moqT: parseInt(moq) || undefined,
       paymentTerms: paymentTerms || undefined,
       ...(isGlobalIncoterm ? { incoterm: incoterm || "FCA" } : {}),
@@ -275,7 +275,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
     setSupplier(""); setCountry(""); setVolume(""); setIncoterm("FCA"); setIsGlobalIncoterm(true);
     setCurrencies([{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }]);
     setHasQuotas(false); setMonthlyQuotas([]);
-    setAllowedRegionsMap({}); setAdditionalConditions(""); setProductionTime("4"); setVesselTime("0"); setMoq(""); setPaymentTerms("");
+    setAllowedRegionsMap({}); setAdditionalConditions(""); setProductionTime("4"); setTransitTime("0"); setMoq(""); setPaymentTerms("");
     setMinThick("8"); setMaxThick("80"); setMaxWidth("4000"); setMaxLength("16000"); setMaxWeight("32"); setSteelGrades([]); setNewGradeInput("");
   };
 
@@ -380,12 +380,12 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
               <Input type="number" min="0" value={productionTime} onKeyDown={preventInvalidNumberKeys} onChange={e => setProductionTime(e.target.value)} className="h-9 text-[13px]" />
             </div>
             <div className="grid gap-2">
-              <Label className="text-[12px] font-semibold">Vessel Time (weeks)</Label>
-              <Input type="number" min="0" value={vesselTime} onKeyDown={preventInvalidNumberKeys} onChange={e => setVesselTime(e.target.value)} className="h-9 text-[13px]" />
+              <Label className="text-[12px] font-semibold">Transit Time (weeks)</Label>
+              <Input type="number" min="0" value={transitTime} onKeyDown={preventInvalidNumberKeys} onChange={e => setTransitTime(e.target.value)} className="h-9 text-[13px]" />
             </div>
             <div className="grid gap-2 flex flex-col justify-end pb-0.5">
               <span className="text-[12px] text-muted-foreground bg-muted/20 border border-dashed border-border rounded-md px-3 py-1.5 inline-flex w-fit items-center h-9">
-                Total Lead Time: <strong className="text-foreground ml-1">{parseInt(productionTime || "0") + parseInt(vesselTime || "0")}</strong>&nbsp;weeks
+                Total Lead Time: <strong className="text-foreground ml-1">{parseInt(productionTime || "0") + parseInt(transitTime || "0")}</strong>&nbsp;weeks
               </span>
             </div>
             
