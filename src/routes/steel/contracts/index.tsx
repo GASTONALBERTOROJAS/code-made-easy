@@ -101,6 +101,7 @@ const PREDEFINED_CONDITIONS = [
 
 const AVAILABLE_STEEL_GRADES = ["S355M", "S355ML", "S420M", "S460M", "S500M", "S355J2+N", "S355NL"];
 const INCOTERMS = ["EXW", "FCA", "CPT", "CIP", "DAP", "DPU", "DDP", "FAS", "FOB", "CFR", "CIF"];
+const PAYMENT_TERMS = ["Net 30 days", "Net 45 days", "Net 60 days", "EOM + 30 days", "EOM + 45 days", "EOM + 60 days", "Advance Payment", "LC at sight"];
 
 // ============================================================
 // New Contract Dialog
@@ -112,7 +113,10 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
   const [country, setCountry] = useState("");
   const [countryOpen, setCountryOpen] = useState(false);
   const [volume, setVolume] = useState("50000");
-  const [leadTime, setLeadTime] = useState("25");
+  const [moq, setMoq] = useState("");
+  const [paymentTerms, setPaymentTerms] = useState("");
+  const [productionTime, setProductionTime] = useState("4");
+  const [vesselTime, setVesselTime] = useState("0");
   const [validFrom, setValidFrom] = useState("");
   const [validUntil, setValidUntil] = useState("");
   const [allowedRegionsMap, setAllowedRegionsMap] = useState<Record<string, { code: string, incoterm: string, freightCost: string }[]>>({});
@@ -233,7 +237,10 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
       primaryCurrency: currencies.find(c => c.type === "Base Price")?.currency || currencies[0]?.currency || "EUR",
       validFrom: validFrom || "2026-07-01",
       validUntil: validUntil || "2027-06-30",
-      leadTimeDays: parseInt(leadTime) || 25,
+      productionTimeWeeks: parseInt(productionTime) || 4,
+      vesselTimeWeeks: parseInt(vesselTime) || 0,
+      moqT: parseInt(moq) || undefined,
+      paymentTerms: paymentTerms || undefined,
       ...(isGlobalIncoterm ? { incoterm: incoterm || "FCA" } : {}),
       surcharges: [],
       notes: additionalConditions || undefined,
@@ -268,7 +275,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
     setSupplier(""); setCountry(""); setVolume(""); setIncoterm("FCA"); setIsGlobalIncoterm(true);
     setCurrencies([{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }]);
     setHasQuotas(false); setMonthlyQuotas([]);
-    setAllowedRegionsMap({}); setAdditionalConditions(""); setLeadTime("25");
+    setAllowedRegionsMap({}); setAdditionalConditions(""); setProductionTime("4"); setVesselTime("0"); setMoq(""); setPaymentTerms("");
     setMinThick("8"); setMaxThick("80"); setMaxWidth("4000"); setMaxLength("16000"); setMaxWeight("32"); setSteelGrades([]); setNewGradeInput("");
   };
 
@@ -350,15 +357,38 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
               </Popover>
             </div>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="grid gap-2">
               <Label className="text-[12px] font-semibold">{t("steel.contracts.new.volume")}</Label>
               <Input type="number" min="0" max="9999999" value={volume} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 7) setVolume(e.target.value); }} className="h-9 text-[13px]" />
             </div>
             <div className="grid gap-2">
-              <Label className="text-[12px] font-semibold">{t("steel.contracts.new.leadTime")}</Label>
-              <Input type="number" min="0" value={leadTime} onKeyDown={preventInvalidNumberKeys} onChange={e => setLeadTime(e.target.value)} className="h-9 text-[13px]" />
+              <Label className="text-[12px] font-semibold">MOQ (t)</Label>
+              <Input type="number" min="0" max="9999999" value={moq} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 7) setMoq(e.target.value); }} className="h-9 text-[13px]" placeholder="Ej: 5000" />
             </div>
+            <div className="grid gap-2">
+              <Label className="text-[12px] font-semibold">Payment Terms</Label>
+              <select value={paymentTerms} onChange={e => setPaymentTerms(e.target.value)} className="w-full h-9 rounded-md border border-border bg-background px-3 text-[13px] font-normal">
+                <option value="">Seleccionar...</option>
+                {PAYMENT_TERMS.map(pt => <option key={pt} value={pt}>{pt}</option>)}
+              </select>
+            </div>
+            
+            <div className="grid gap-2">
+              <Label className="text-[12px] font-semibold">Production Time (weeks)</Label>
+              <Input type="number" min="0" value={productionTime} onKeyDown={preventInvalidNumberKeys} onChange={e => setProductionTime(e.target.value)} className="h-9 text-[13px]" />
+            </div>
+            <div className="grid gap-2">
+              <Label className="text-[12px] font-semibold">Vessel Time (weeks)</Label>
+              <Input type="number" min="0" value={vesselTime} onKeyDown={preventInvalidNumberKeys} onChange={e => setVesselTime(e.target.value)} className="h-9 text-[13px]" />
+            </div>
+            <div className="grid gap-2 flex flex-col justify-end pb-0.5">
+              <span className="text-[12px] text-muted-foreground bg-muted/20 border border-dashed border-border rounded-md px-3 py-1.5 inline-flex w-fit items-center h-9">
+                Total Lead Time: <strong className="text-foreground ml-1">{parseInt(productionTime || "0") + parseInt(vesselTime || "0")}</strong>&nbsp;weeks
+              </span>
+            </div>
+            
             <div className="grid gap-2">
               <Label className="text-[12px] font-semibold">{t("steel.contracts.new.validFrom")}</Label>
               <Input type="date" value={validFrom} onChange={e => setValidFrom(e.target.value)} className="h-9 text-[13px]" />
@@ -367,6 +397,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
               <Label className="text-[12px] font-semibold">{t("steel.contracts.new.validUntil")}</Label>
               <Input type="date" value={validUntil} onChange={e => setValidUntil(e.target.value)} className="h-9 text-[13px]" />
             </div>
+            <div className="grid gap-2" />
           </div>
 
           <div className="border-t border-border pt-4">
