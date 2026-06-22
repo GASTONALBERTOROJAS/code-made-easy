@@ -364,7 +364,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
               <Input type="number" min="0" max="9999999" value={volume} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 7) setVolume(e.target.value); }} className="h-9 text-[13px]" />
             </div>
             <div className="grid gap-2">
-              <Label className="text-[12px] font-semibold">MOQ (t)</Label>
+              <Label className="text-[12px] font-semibold">Minimum Order Quantity (t)</Label>
               <Input type="number" min="0" max="9999999" value={moq} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 7) setMoq(e.target.value); }} className="h-9 text-[13px]" placeholder="Ej: 5000" />
             </div>
             <div className="grid gap-2">
