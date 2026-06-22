@@ -383,7 +383,8 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
               <Label className="text-[12px] font-semibold">Transit Time (weeks)</Label>
               <Input type="number" min="0" value={transitTime} onKeyDown={preventInvalidNumberKeys} onChange={e => setTransitTime(e.target.value)} className="h-9 text-[13px]" />
             </div>
-            <div className="grid gap-2 flex flex-col justify-end pb-0.5">
+            <div className="grid gap-2">
+              <Label className="text-[12px] font-semibold opacity-0 select-none">Total</Label>
               <span className="text-[12px] text-muted-foreground bg-muted/20 border border-dashed border-border rounded-md px-3 py-1.5 inline-flex w-fit items-center h-9">
                 Total Lead Time: <strong className="text-foreground ml-1">{parseInt(productionTime || "0") + parseInt(transitTime || "0")}</strong>&nbsp;weeks
               </span>
