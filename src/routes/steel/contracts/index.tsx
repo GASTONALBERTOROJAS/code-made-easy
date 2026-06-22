@@ -218,8 +218,20 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
     }
   };
 
+  const isValid = Boolean(
+    supplier.trim() && 
+    country && 
+    volume && 
+    paymentTerms && 
+    productionTime && 
+    transitTime && 
+    validFrom && 
+    validUntil &&
+    currencies.every(c => c.basePrice)
+  );
+
   const handleSave = () => {
-    if (!supplier) return;
+    if (!isValid) return;
     const newContract: Contract = {
       id: `CTR-2026-${Math.floor(Math.random() * 900) + 100}`,
       supplierName: supplier,
@@ -687,7 +699,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)} className="h-9 text-[13px]">{t("common.cancel")}</Button>
-          <Button onClick={handleSave} className="h-9 text-[13px] bg-primary">{t("steel.contracts.new.save")}</Button>
+          <Button onClick={handleSave} disabled={!isValid} className="h-9 text-[13px] bg-primary">{t("steel.contracts.new.save")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
