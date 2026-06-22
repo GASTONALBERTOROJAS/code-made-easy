@@ -113,25 +113,24 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
   const [country, setCountry] = useState("");
   const [countryOpen, setCountryOpen] = useState(false);
   const [volume, setVolume] = useState("50000");
-  const [moq, setMoq] = useState("");
+  const [orderCutOff, setOrderCutOff] = useState("");
   const [paymentTerms, setPaymentTerms] = useState("");
   const [productionTime, setProductionTime] = useState("4");
-  const [transitTime, setTransitTime] = useState("0");
   const [validFrom, setValidFrom] = useState("");
   const [validUntil, setValidUntil] = useState("");
-  const [allowedRegionsMap, setAllowedRegionsMap] = useState<Record<string, { code: string, incoterm: string, freightCost: string }[]>>({});
-  const [countryDrafts, setCountryDrafts] = useState<Record<string, { code: string, incoterm: string, freightCost: string }>>({});
+  const [allowedRegionsMap, setAllowedRegionsMap] = useState<Record<string, { code: string, incoterm: string, freightCost: string, moq: string, transitTime: string }[]>>({});
+  const [countryDrafts, setCountryDrafts] = useState<Record<string, { code: string, incoterm: string, freightCost: string, moq: string, transitTime: string }>>({});
   
   const addRegion = (r: string) => {
     if (!r || allowedRegionsMap[r]) return;
     setAllowedRegionsMap(prev => ({ ...prev, [r]: [] }));
-    setCountryDrafts(prev => ({ ...prev, [r]: { code: "", incoterm: "", freightCost: "" } }));
+    setCountryDrafts(prev => ({ ...prev, [r]: { code: "", incoterm: "", freightCost: "", moq: "", transitTime: "" } }));
   };
   
-  const updateCountryDraft = (r: string, field: "code" | "incoterm" | "freightCost", val: string) => {
+  const updateCountryDraft = (r: string, field: "code" | "incoterm" | "freightCost" | "moq" | "transitTime", val: string) => {
     setCountryDrafts(prev => ({ 
       ...prev, 
-      [r]: { ...(prev[r] || { code: "", incoterm: "", freightCost: "" }), [field]: val } 
+      [r]: { ...(prev[r] || { code: "", incoterm: "", freightCost: "", moq: "", transitTime: "" }), [field]: val } 
     }));
   };
 
@@ -140,7 +139,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
     if (!draft || !draft.code) return;
     if (allowedRegionsMap[r]?.some(c => c.code === draft.code)) return;
     setAllowedRegionsMap(prev => ({ ...prev, [r]: [...prev[r], { ...draft }] }));
-    setCountryDrafts(prev => ({ ...prev, [r]: { code: "", incoterm: "", freightCost: "" } }));
+    setCountryDrafts(prev => ({ ...prev, [r]: { code: "", incoterm: "", freightCost: "", moq: "", transitTime: "" } }));
   };
   
   const removeCountry = (r: string, code: string) => {
@@ -224,7 +223,6 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
     volume && 
     paymentTerms && 
     productionTime && 
-    transitTime && 
     validFrom && 
     validUntil &&
     currencies.every(c => c.basePrice)
@@ -250,8 +248,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
       validFrom: validFrom || "2026-07-01",
       validUntil: validUntil || "2027-06-30",
       productionTimeWeeks: parseInt(productionTime) || 4,
-      transitTimeWeeks: parseInt(transitTime) || 0,
-      moqT: parseInt(moq) || undefined,
+      orderCutOffDay: orderCutOff ? parseInt(orderCutOff) : undefined,
       paymentTerms: paymentTerms || undefined,
       ...(isGlobalIncoterm ? { incoterm: incoterm || "FCA" } : {}),
       surcharges: [],
@@ -260,6 +257,8 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
         region, 
         countries: countries.map(c => ({
           code: c.code,
+          moqT: c.moq ? parseInt(c.moq) : undefined,
+          transitTimeWeeks: c.transitTime ? parseInt(c.transitTime) : undefined,
           ...(isGlobalIncoterm ? {} : { incoterm: c.incoterm || "FCA", freightCost: c.freightCost ? parseFloat(c.freightCost) : undefined })
         }))
       })),
@@ -376,8 +375,8 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
               <Input type="number" min="0" max="9999999" value={volume} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 7) setVolume(e.target.value); }} className="h-9 text-[13px]" />
             </div>
             <div className="grid gap-2">
-              <Label className="text-[12px] font-semibold">Minimum Order Quantity (t)</Label>
-              <Input type="number" min="0" max="9999999" value={moq} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 7) setMoq(e.target.value); }} className="h-9 text-[13px]" placeholder="Ej: 5000" />
+              <Label className="text-[12px] font-semibold">Order Cut-off (Day)</Label>
+              <Input type="number" min="1" max="31" value={orderCutOff} onKeyDown={preventInvalidNumberKeys} onChange={e => { const val = parseInt(e.target.value); if (!e.target.value || (val >= 1 && val <= 31)) setOrderCutOff(e.target.value); }} className="h-9 text-[13px]" placeholder="1-31 (Optional)" />
             </div>
             <div className="grid gap-2">
               <Label className="text-[12px] font-semibold">Payment Terms <span className="text-danger">*</span></Label>
@@ -391,15 +390,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
               <Label className="text-[12px] font-semibold">Production Time (weeks) <span className="text-danger">*</span></Label>
               <Input type="number" min="0" value={productionTime} onKeyDown={preventInvalidNumberKeys} onChange={e => setProductionTime(e.target.value)} className="h-9 text-[13px]" />
             </div>
-            <div className="grid gap-2">
-              <Label className="text-[12px] font-semibold">Transit Time (weeks) <span className="text-danger">*</span></Label>
-              <Input type="number" min="0" value={transitTime} onKeyDown={preventInvalidNumberKeys} onChange={e => setTransitTime(e.target.value)} className="h-9 text-[13px]" />
-            </div>
-            <div className="grid gap-2">
-              <Label className="text-[12px] font-semibold">Total Lead Time (weeks)</Label>
-              <Input type="number" value={parseInt(productionTime || "0") + parseInt(transitTime || "0")} disabled className="h-9 text-[13px] bg-muted/30 font-medium text-muted-foreground" />
-            </div>
-            
+
             <div className="grid gap-2">
               <Label className="text-[12px] font-semibold">{t("steel.contracts.new.validFrom")} <span className="text-danger">*</span></Label>
               <Input type="date" value={validFrom} onChange={e => setValidFrom(e.target.value)} className="h-9 text-[13px]" />
@@ -589,7 +580,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
                 {Object.keys(REGIONS).filter(r => !allowedRegionsMap[r]).map(r => <option key={r} value={r}>{r}</option>)}
               </select>
               {Object.entries(allowedRegionsMap).map(([r, countries]) => {
-                const draft = countryDrafts[r] || { code: "", incoterm: "", freightCost: "" };
+                const draft = countryDrafts[r] || { code: "", incoterm: "", freightCost: "", moq: "", transitTime: "" };
                 return (
                 <div key={r} className="p-3 bg-muted/10 rounded-lg border">
                   <div className="flex justify-between mb-2">
@@ -597,18 +588,20 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
                     <button onClick={() => removeRegion(r)} className="text-[11px] text-danger">{t("common.delete")}</button>
                   </div>
                   <div className="flex flex-col gap-2">
-                    <div className="flex items-center gap-2">
-                      <select value={draft.code} onChange={e => updateCountryDraft(r, "code", e.target.value)} className="h-8 rounded-md border border-border bg-background px-2 text-[12px] w-[180px]">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <select value={draft.code} onChange={e => updateCountryDraft(r, "code", e.target.value)} className="h-8 rounded-md border border-border bg-background px-2 text-[12px] w-[150px]">
                         <option value="">{t("steel.contracts.new.addCountry")}</option>
                         {REGIONS[r].filter(c => !countries.some(x => x.code === c)).map(c => <option key={c} value={c}>{COUNTRY_NAMES[c] || c}</option>)}
                       </select>
+                      <Input type="number" min="0" value={draft.moq} onChange={e => updateCountryDraft(r, "moq", e.target.value)} placeholder="MOQ (t)" className="h-8 text-[12px] w-[100px]" />
+                      <Input type="number" min="0" value={draft.transitTime} onChange={e => updateCountryDraft(r, "transitTime", e.target.value)} placeholder="Transit (wks)" className="h-8 text-[12px] w-[100px]" />
                       {!isGlobalIncoterm && (
                         <>
-                          <select value={draft.incoterm} onChange={e => updateCountryDraft(r, "incoterm", e.target.value)} onKeyDown={e => e.key === 'Enter' && addCountry(r)} className="h-8 rounded-md border border-border bg-background px-2 text-[12px] w-[100px]">
+                          <select value={draft.incoterm} onChange={e => updateCountryDraft(r, "incoterm", e.target.value)} onKeyDown={e => e.key === 'Enter' && addCountry(r)} className="h-8 rounded-md border border-border bg-background px-2 text-[12px] w-[90px]">
                             <option value="">Incoterm</option>
                             {INCOTERMS.map(i => <option key={i} value={i}>{i}</option>)}
                           </select>
-                          <Input type="number" min="0" value={draft.freightCost} onChange={e => updateCountryDraft(r, "freightCost", e.target.value)} onKeyDown={e => e.key === 'Enter' && addCountry(r)} placeholder="Coste €/t" className="h-8 text-[12px] w-[110px]" />
+                          <Input type="number" min="0" value={draft.freightCost} onChange={e => updateCountryDraft(r, "freightCost", e.target.value)} onKeyDown={e => e.key === 'Enter' && addCountry(r)} placeholder="Coste €/t" className="h-8 text-[12px] w-[100px]" />
                         </>
                       )}
                       <Button variant="secondary" type="button" onClick={() => addCountry(r)} disabled={!draft.code} className="h-8 px-3 text-[12px]">{t("common.add", "Add")}</Button>
@@ -622,6 +615,12 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
                               <div className="flex items-center gap-1.5 border-l border-border pl-2 ml-1">
                                 {c.incoterm && <Badge variant="secondary" className="font-normal text-[10px] h-5 px-1.5">{c.incoterm}</Badge>}
                                 {c.freightCost && <span className="text-muted-foreground whitespace-nowrap">{c.freightCost} €/t</span>}
+                              </div>
+                            )}
+                            {(c.moq || c.transitTime) && (
+                              <div className="flex items-center gap-1.5 border-l border-border pl-2 ml-1">
+                                {c.moq && <span className="text-muted-foreground whitespace-nowrap">MOQ: {c.moq}t</span>}
+                                {c.transitTime && <span className="text-muted-foreground whitespace-nowrap">Transit: {c.transitTime}w</span>}
                               </div>
                             )}
                             <button onClick={() => removeCountry(r, c.code)} className="text-danger ml-1 text-[14px] leading-none hover:text-danger/70">×</button>
