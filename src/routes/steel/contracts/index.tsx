@@ -593,8 +593,8 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
                         <option value="">{t("steel.contracts.new.addCountry")}</option>
                         {REGIONS[r].filter(c => !countries.some(x => x.code === c)).map(c => <option key={c} value={c}>{COUNTRY_NAMES[c] || c}</option>)}
                       </select>
-                      <Input type="number" min="0" value={draft.moq} onChange={e => updateCountryDraft(r, "moq", e.target.value)} placeholder="Minimum Order Quantity (t)" className="h-8 text-[12px] w-[190px]" />
-                      <Input type="number" min="0" value={draft.transitTime} onChange={e => updateCountryDraft(r, "transitTime", e.target.value)} placeholder="Transit Time (weeks)" className="h-8 text-[12px] w-[150px]" />
+                      <Input type="number" min="0" value={draft.moq} onChange={e => updateCountryDraft(r, "moq", e.target.value)} placeholder="Minimum Order Quantity (t)" className="h-8 text-[12px] w-[210px]" />
+                      <Input type="number" min="0" value={draft.transitTime} onChange={e => updateCountryDraft(r, "transitTime", e.target.value)} placeholder="Transit Time (weeks)" className="h-8 text-[12px] w-[160px]" />
                       {!isGlobalIncoterm && (
                         <>
                           <select value={draft.incoterm} onChange={e => updateCountryDraft(r, "incoterm", e.target.value)} onKeyDown={e => e.key === 'Enter' && addCountry(r)} className="h-8 rounded-md border border-border bg-background px-2 text-[12px] w-[90px]">
