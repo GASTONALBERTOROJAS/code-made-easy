@@ -248,7 +248,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
       validFrom: validFrom || "2026-07-01",
       validUntil: validUntil || "2027-06-30",
       productionTimeWeeks: parseInt(productionTime) || 4,
-      orderCutOffDay: orderCutOff ? parseInt(orderCutOff) : undefined,
+      orderCutOffDate: orderCutOff || undefined,
       paymentTerms: paymentTerms || undefined,
       ...(isGlobalIncoterm ? { incoterm: incoterm || "FCA" } : {}),
       surcharges: [],
@@ -375,8 +375,8 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
               <Input type="number" min="0" max="9999999" value={volume} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 7) setVolume(e.target.value); }} className="h-9 text-[13px]" />
             </div>
             <div className="grid gap-2">
-              <Label className="text-[12px] font-semibold">Order Cut-off (Day)</Label>
-              <Input type="number" min="1" max="31" value={orderCutOff} onKeyDown={preventInvalidNumberKeys} onChange={e => { const val = parseInt(e.target.value); if (!e.target.value || (val >= 1 && val <= 31)) setOrderCutOff(e.target.value); }} className="h-9 text-[13px]" placeholder="1-31 (Optional)" />
+              <Label className="text-[12px] font-semibold">Order Cut-off Date</Label>
+              <Input type="date" value={orderCutOff} onChange={e => setOrderCutOff(e.target.value)} className="h-9 text-[13px] text-muted-foreground" />
             </div>
             <div className="grid gap-2">
               <Label className="text-[12px] font-semibold">Payment Terms <span className="text-danger">*</span></Label>

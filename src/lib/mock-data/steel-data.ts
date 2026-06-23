@@ -108,7 +108,7 @@ export type Contract = {
   validFrom: string;
   validUntil: string;
   productionTimeWeeks: number;
-  orderCutOffDay?: number;
+  orderCutOffDate?: string;
   paymentTerms?: string;
   incoterm?: string;
   surcharges: Surcharge[];
