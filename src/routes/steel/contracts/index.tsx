@@ -308,7 +308,7 @@ function NewContractDialog({ onAdd, contracts }: { onAdd: (c: Contract) => void,
           <Plus className="w-4 h-4" /> {t("steel.contracts.new.btn")}
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[700px] max-h-[85vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-[850px] max-h-[85vh] overflow-y-auto">
         <DialogHeader className="mb-4">
           <DialogTitle className="text-xl">{t("steel.contracts.new.title")}</DialogTitle>
           <DialogDescription className="text-muted-foreground">{t("steel.contracts.new.subtitle")}</DialogDescription>
