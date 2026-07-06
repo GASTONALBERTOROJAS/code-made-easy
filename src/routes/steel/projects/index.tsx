@@ -293,21 +293,25 @@ function ProjectsList() {
                             </td>
                             {masterSchedule.months.map(m => {
                               const val = monthsData[m] || { total: 0, uncovered: 0 };
+                              const covered = val.total - val.uncovered;
+                              const coveredPct = val.total > 0 ? (covered / val.total) * 100 : 0;
+                              const uncoveredPct = val.total > 0 ? (val.uncovered / val.total) * 100 : 0;
+
                               return (
-                                <td key={m} className="px-4 py-3.5 text-right font-mono text-[13px]">
+                                <td key={m} className="px-4 py-3 text-right font-mono text-[13px] min-w-[100px] align-middle">
                                   {val.total > 0 ? (
-                                    <div className="inline-flex flex-col items-end">
-                                      <span className="font-semibold text-foreground">{fmt(Math.round(val.total))}</span>
-                                      {val.uncovered > 0 && (
-                                        <span className="text-[10.5px] text-danger font-semibold -mt-0.5 tracking-tight" title="Demanda descubierta">
-                                          -{fmt(Math.round(val.uncovered))}
-                                        </span>
-                                      )}
-                                      {!val.uncovered && val.total > 15000 && <div className="h-0.5 w-full bg-warning/50 rounded-full mt-0.5" title="Alta demanda"></div>}
-                                      {!val.uncovered && val.total <= 15000 && <div className="h-0.5 w-full bg-primary/30 rounded-full mt-0.5"></div>}
+                                    <div className="flex flex-col gap-1.5 w-full mt-1">
+                                      <div className="flex w-full h-1.5 rounded-full overflow-hidden bg-muted/50">
+                                        {coveredPct > 0 && <div className="h-full bg-emerald-500" style={{ width: `${coveredPct}%` }} title={`Cubierto: ${fmt(Math.round(covered))}t`} />}
+                                        {uncoveredPct > 0 && <div className="h-full bg-danger" style={{ width: `${uncoveredPct}%` }} title={`Descubierto: ${fmt(Math.round(val.uncovered))}t`} />}
+                                      </div>
+                                      <div className="flex justify-between w-full text-[11px] font-semibold tracking-tight">
+                                        {covered > 0 ? <span className="text-emerald-600 text-left" title="Toneladas Cubiertas">{fmt(Math.round(covered))}</span> : <span />}
+                                        {val.uncovered > 0 ? <span className="text-danger text-right" title="Toneladas Descubiertas">{fmt(Math.round(val.uncovered))}</span> : <span />}
+                                      </div>
                                     </div>
                                   ) : (
-                                    <span className="text-muted-foreground/30">-</span>
+                                    <div className="text-center"><span className="text-muted-foreground/30">-</span></div>
                                   )}
                                 </td>
                               );
