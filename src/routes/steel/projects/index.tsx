@@ -4,7 +4,7 @@ import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Search, FolderKanban, AlertTriangle, CalendarDays, MapPin, Check } from "lucide-react";
+import { Search, FolderKanban, AlertTriangle, CalendarDays, MapPin, Check, Factory } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem } from "@/components/ui/command";
@@ -14,8 +14,8 @@ import {
   MOCK_PROJECTS,
   PROJECT_STATUS_LABELS,
   PROJECT_STATUS_COLORS,
-  COUNTRY_NAMES,
   REGIONS,
+  MOCK_MANUFACTURERS,
   type ProjectStatus,
 } from "@/lib/mock-data/steel-data";
 import { useI18n } from "@/lib/i18n";
@@ -53,29 +53,22 @@ function ProjectsList() {
     });
   }, [q, filterStatus]);
 
-  // Aggregation for Master Schedule (Region x Country x Month)
+  // Aggregation for Master Schedule (Region x Manufacturer x Month)
   const masterSchedule = useMemo(() => {
     const data: Record<string, Record<string, Record<string, number>>> = {};
     const allMonths = new Set<string>();
     
     filtered.forEach(p => {
-      const countryCode = p.destination;
-      const countryName = COUNTRY_NAMES[countryCode] || countryCode;
-      
-      let region = "Other";
-      for (const [r, countries] of Object.entries(REGIONS)) {
-        if (countries.includes(countryCode)) {
-          region = r;
-          break;
-        }
-      }
+      const tm = MOCK_MANUFACTURERS.find(m => m.id === p.towerManufacturerId);
+      const mName = tm ? tm.name : p.towerManufacturerId;
+      const region = tm ? tm.region : "Other";
 
       if (!data[region]) data[region] = {};
-      if (!data[region][countryName]) data[region][countryName] = {};
+      if (!data[region][mName]) data[region][mName] = {};
       
       p.exworksSchedule.forEach(exw => {
         allMonths.add(exw.month);
-        data[region][countryName][exw.month] = (data[region][countryName][exw.month] || 0) + exw.tonnage;
+        data[region][mName][exw.month] = (data[region][mName][exw.month] || 0) + exw.tonnage;
       });
     });
 
@@ -271,7 +264,7 @@ function ProjectsList() {
                 <table className="w-full text-[13px]">
                   <thead className="bg-muted/10 border-b border-muted/30">
                     <tr className="text-left text-[11.5px] uppercase tracking-wider text-muted-foreground">
-                      <th className="px-6 py-4 font-semibold border-r border-muted/30">{t("projects.table.destination" as never)}</th>
+                      <th className="px-6 py-4 font-semibold border-r border-muted/30">Tower Manufacturer</th>
                       {masterSchedule.months.map(m => (
                         <th key={m} className="px-4 py-4 font-semibold text-right">{formatMonth(m)}</th>
                       ))}
@@ -285,10 +278,10 @@ function ProjectsList() {
                             {region}
                           </td>
                         </tr>
-                        {Object.entries(countriesData).map(([country, monthsData]) => (
-                          <tr key={country} className="hover:bg-muted/5 transition-colors">
+                        {Object.entries(countriesData).map(([mName, monthsData]) => (
+                          <tr key={mName} className="hover:bg-muted/5 transition-colors">
                             <td className="px-6 py-3.5 pl-10 font-semibold text-[13.5px] border-r border-muted/30 flex items-center gap-2 bg-muted/5">
-                              <MapPin className="h-4 w-4 text-primary/70" /> {country}
+                              <Factory className="h-4 w-4 text-primary/70" /> {mName}
                             </td>
                             {masterSchedule.months.map(m => {
                               const val = monthsData[m] || 0;
