@@ -56,7 +56,7 @@ function ProjectsList() {
 
   // Aggregation for Master Schedule (Region x Manufacturer x Month)
   const masterSchedule = useMemo(() => {
-    const data: Record<string, Record<string, Record<string, number>>> = {};
+    const data: Record<string, Record<string, Record<string, { total: number, uncovered: number }>>> = {};
     const allMonths = new Set<string>();
     
     filtered.forEach(p => {
@@ -67,9 +67,16 @@ function ProjectsList() {
       if (!data[region]) data[region] = {};
       if (!data[region][mName]) data[region][mName] = {};
       
+      const totalAssigned = p.contractAssignments.reduce((sum, a) => sum + a.tonnageAssigned, 0);
+      const uncoveredRatio = p.steelRequiredT > 0 ? Math.max(0, (p.steelRequiredT - totalAssigned) / p.steelRequiredT) : 0;
+
       p.exworksSchedule.forEach(exw => {
         allMonths.add(exw.month);
-        data[region][mName][exw.month] = (data[region][mName][exw.month] || 0) + exw.tonnage;
+        if (!data[region][mName][exw.month]) {
+          data[region][mName][exw.month] = { total: 0, uncovered: 0 };
+        }
+        data[region][mName][exw.month].total += exw.tonnage;
+        data[region][mName][exw.month].uncovered += exw.tonnage * uncoveredRatio;
       });
     });
 
@@ -285,14 +292,19 @@ function ProjectsList() {
                               <Factory className="h-4 w-4 text-primary/70" /> {mName}
                             </td>
                             {masterSchedule.months.map(m => {
-                              const val = monthsData[m] || 0;
+                              const val = monthsData[m] || { total: 0, uncovered: 0 };
                               return (
                                 <td key={m} className="px-4 py-3.5 text-right font-mono text-[13px]">
-                                  {val > 0 ? (
+                                  {val.total > 0 ? (
                                     <div className="inline-flex flex-col items-end">
-                                      <span className="font-semibold text-foreground">{fmt(val)}</span>
-                                      {val > 15000 && <div className="h-0.5 w-full bg-danger/50 rounded-full mt-0.5" title="Alta demanda"></div>}
-                                      {val > 0 && val <= 15000 && <div className="h-0.5 w-full bg-primary/30 rounded-full mt-0.5"></div>}
+                                      <span className="font-semibold text-foreground">{fmt(Math.round(val.total))}</span>
+                                      {val.uncovered > 0 && (
+                                        <span className="text-[10.5px] text-danger font-semibold -mt-0.5 tracking-tight" title="Demanda descubierta">
+                                          -{fmt(Math.round(val.uncovered))}
+                                        </span>
+                                      )}
+                                      {!val.uncovered && val.total > 15000 && <div className="h-0.5 w-full bg-warning/50 rounded-full mt-0.5" title="Alta demanda"></div>}
+                                      {!val.uncovered && val.total <= 15000 && <div className="h-0.5 w-full bg-primary/30 rounded-full mt-0.5"></div>}
                                     </div>
                                   ) : (
                                     <span className="text-muted-foreground/30">-</span>
