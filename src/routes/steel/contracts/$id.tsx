@@ -45,10 +45,7 @@ import {
 
 export const Route = createFileRoute("/steel/contracts/$id")({
   loader: async () => {
-    const [contracts, projects] = await Promise.all([
-      getSteelContracts(),
-      getSteelDemandProjects()
-    ]);
+    const { projects, contracts } = await getSteelDemandProjects();
     return { contracts, projects };
   },
   component: ContractDetail,
@@ -935,15 +932,23 @@ function ContractDetail() {
                     contract.allowedManufacturers.reduce((acc: any, am: any) => {
                       const region = am.region || "Global";
                       if (!acc[region]) acc[region] = [];
-                      acc[region].push({ id: am.manufacturerId, name: am.manufacturerId });
+                      acc[region].push(am);
                       return acc;
                     }, {})
                   ).map(([region, mfrs]: [string, any]) => (
-                    <div key={region} className="mb-2">
-                      <p className="text-[12px] font-semibold text-primary-dark">{region}</p>
-                      <div className="flex flex-wrap gap-1.5 mt-1">
+                    <div key={region} className="mb-4">
+                      <p className="text-[12px] font-bold text-primary-dark mb-2">{region}</p>
+                      <div className="flex flex-col gap-2">
                         {mfrs.map(m => (
-                          <span key={m.id} className="px-2 py-0.5 rounded border border-primary/20 bg-white/60 text-[11px] text-primary-dark font-medium">{m.name}</span>
+                          <div key={m.manufacturerId} className="p-2.5 rounded-lg border border-primary/20 bg-white shadow-sm">
+                            <span className="font-semibold text-[12px] text-primary-dark">{m.manufacturerId}</span>
+                            <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 mt-2 text-[10.5px]">
+                              {m.incoterm && <div className="text-muted-foreground flex justify-between"><span>Incoterm:</span> <strong className="text-foreground">{m.incoterm}</strong></div>}
+                              {m.freightCost && <div className="text-muted-foreground flex justify-between"><span>Cost:</span> <strong className="text-foreground">{m.freightCost}€/t</strong></div>}
+                              {m.moq && <div className="text-muted-foreground flex justify-between"><span>Min Qty:</span> <strong className="text-foreground">{m.moq}t</strong></div>}
+                              {m.transitTime && <div className="text-muted-foreground flex justify-between"><span>Transit:</span> <strong className="text-foreground">{m.transitTime} wk</strong></div>}
+                            </div>
+                          </div>
                         ))}
                       </div>
                     </div>

@@ -230,7 +230,7 @@ export const getSteelDemandProjects = createServerFn({ method: "GET" }).handler(
     project.spotRequired = remainingTonnage > 0 && project.steelRequiredT > 0;
   }
 
-  return projects;
+  return { projects, contracts };
 });
 
 // Update Contract Endpoints

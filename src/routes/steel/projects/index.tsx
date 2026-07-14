@@ -29,7 +29,8 @@ import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/steel/projects/")({
   loader: async () => {
-    return await getSteelDemandProjects();
+    const { projects } = await getSteelDemandProjects();
+    return projects;
   },
   component: ProjectsList,
 });

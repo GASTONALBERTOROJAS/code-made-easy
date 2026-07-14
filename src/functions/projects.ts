@@ -33,7 +33,10 @@ export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handl
 
     // Only count rows that belong to the latest snapshot (Version_ID / msIndex)
     if (group.latestMsIndex === row.msIndex) {
-      const validMfr = row.towerManufacturer || "Sin Asignar";
+      let validMfr = "Sin Asignar";
+      if (row.towerManufacturer && row.towerManufacturer !== "Sin Asignar") {
+        validMfr = `${row.towerManufacturer}-${row.towerManufacturerCountry || "XX"}`;
+      }
       group.factories.set(validMfr, (group.factories.get(validMfr) || 0) + 1);
     }
   }
@@ -60,7 +63,7 @@ export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handl
       destination: row.country || "Unknown",
       towerType: row.fullTower || "Generic",
       numTowers: calculatedWTG > 0 ? calculatedWTG : (Number(row.wtgTotal) || 0),
-      status: (row.projectStatus?.toLowerCase() as any) || "cao",
+      status: ((row.projectStatus?.toLowerCase() === "sig") ? "approved" : (row.projectStatus?.toLowerCase() as any)) || "cao",
       deliveryDate: "2026-12-01",
       contractAssignments: [],
       supplier1Name: supplier1[0] as string,
@@ -69,7 +72,10 @@ export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handl
       supplier2Count: supplier2[1] as number,
       steelRequiredT: (calculatedWTG > 0 ? calculatedWTG : (Number(row.wtgTotal) || 0)) * 250,
       plateSpecs: { thickness: 40, weight: 12000, length: 15 },
-      exworksSchedule: [],
+      exworksSchedule: [{
+        month: String(row.orderIntakeDate || row.acInstallationStart || "2026-06-01").slice(0, 7),
+        tonnage: (calculatedWTG > 0 ? calculatedWTG : (Number(row.wtgTotal) || 0)) * 250
+      }],
       spotRequired: false,
     };
   });

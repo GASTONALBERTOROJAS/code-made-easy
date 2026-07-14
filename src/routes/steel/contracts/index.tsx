@@ -58,9 +58,8 @@ import { getSteelSuppliers } from "@/functions/suppliers";
 
 export const Route = createFileRoute("/steel/contracts/")({
   loader: async () => {
-    const [projects, contracts, manufacturersList, suppliersList] = await Promise.all([
-      getMasterScheduleProjects(),
-      getSteelContracts(),
+    const { projects, contracts } = await import("@/functions/steel-contracts").then(m => m.getSteelDemandProjects());
+    const [manufacturersList, suppliersList] = await Promise.all([
       getTowerManufacturers(),
       getSteelSuppliers()
     ]);
