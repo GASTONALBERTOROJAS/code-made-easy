@@ -21,9 +21,12 @@ import { Route as ConversionRouteImport } from './routes/conversion'
 import { Route as AwardingRouteImport } from './routes/awarding'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SteelIndexRouteImport } from './routes/steel/index'
+import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
 import { Route as SteelSuppliersRouteImport } from './routes/steel/suppliers'
+import { Route as SteelRulesRouteImport } from './routes/steel/rules'
 import { Route as SteelComparisonRouteImport } from './routes/steel/comparison'
 import { Route as SteelAnalysisRouteImport } from './routes/steel/analysis'
+import { Route as ProjectsIdRouteImport } from './routes/projects/$id'
 import { Route as SteelProjectsIndexRouteImport } from './routes/steel/projects/index'
 import { Route as SteelContractsIndexRouteImport } from './routes/steel/contracts/index'
 import { Route as SteelProjectsIdRouteImport } from './routes/steel/projects/$id'
@@ -89,9 +92,19 @@ const SteelIndexRoute = SteelIndexRouteImport.update({
   path: '/',
   getParentRoute: () => SteelRoute,
 } as any)
+const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => ProjectsRoute,
+} as any)
 const SteelSuppliersRoute = SteelSuppliersRouteImport.update({
   id: '/suppliers',
   path: '/suppliers',
+  getParentRoute: () => SteelRoute,
+} as any)
+const SteelRulesRoute = SteelRulesRouteImport.update({
+  id: '/rules',
+  path: '/rules',
   getParentRoute: () => SteelRoute,
 } as any)
 const SteelComparisonRoute = SteelComparisonRouteImport.update({
@@ -103,6 +116,11 @@ const SteelAnalysisRoute = SteelAnalysisRouteImport.update({
   id: '/analysis',
   path: '/analysis',
   getParentRoute: () => SteelRoute,
+} as any)
+const ProjectsIdRoute = ProjectsIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => ProjectsRoute,
 } as any)
 const SteelProjectsIndexRoute = SteelProjectsIndexRouteImport.update({
   id: '/projects/',
@@ -133,13 +151,16 @@ export interface FileRoutesByFullPath {
   '/financial': typeof FinancialRoute
   '/internals': typeof InternalsRoute
   '/logistics': typeof LogisticsRoute
-  '/projects': typeof ProjectsRoute
+  '/projects': typeof ProjectsRouteWithChildren
   '/settings': typeof SettingsRoute
   '/steel': typeof SteelRouteWithChildren
   '/users': typeof UsersRoute
+  '/projects/$id': typeof ProjectsIdRoute
   '/steel/analysis': typeof SteelAnalysisRoute
   '/steel/comparison': typeof SteelComparisonRoute
+  '/steel/rules': typeof SteelRulesRoute
   '/steel/suppliers': typeof SteelSuppliersRoute
+  '/projects/': typeof ProjectsIndexRoute
   '/steel/': typeof SteelIndexRoute
   '/steel/contracts/$id': typeof SteelContractsIdRoute
   '/steel/projects/$id': typeof SteelProjectsIdRoute
@@ -154,12 +175,14 @@ export interface FileRoutesByTo {
   '/financial': typeof FinancialRoute
   '/internals': typeof InternalsRoute
   '/logistics': typeof LogisticsRoute
-  '/projects': typeof ProjectsRoute
   '/settings': typeof SettingsRoute
   '/users': typeof UsersRoute
+  '/projects/$id': typeof ProjectsIdRoute
   '/steel/analysis': typeof SteelAnalysisRoute
   '/steel/comparison': typeof SteelComparisonRoute
+  '/steel/rules': typeof SteelRulesRoute
   '/steel/suppliers': typeof SteelSuppliersRoute
+  '/projects': typeof ProjectsIndexRoute
   '/steel': typeof SteelIndexRoute
   '/steel/contracts/$id': typeof SteelContractsIdRoute
   '/steel/projects/$id': typeof SteelProjectsIdRoute
@@ -175,13 +198,16 @@ export interface FileRoutesById {
   '/financial': typeof FinancialRoute
   '/internals': typeof InternalsRoute
   '/logistics': typeof LogisticsRoute
-  '/projects': typeof ProjectsRoute
+  '/projects': typeof ProjectsRouteWithChildren
   '/settings': typeof SettingsRoute
   '/steel': typeof SteelRouteWithChildren
   '/users': typeof UsersRoute
+  '/projects/$id': typeof ProjectsIdRoute
   '/steel/analysis': typeof SteelAnalysisRoute
   '/steel/comparison': typeof SteelComparisonRoute
+  '/steel/rules': typeof SteelRulesRoute
   '/steel/suppliers': typeof SteelSuppliersRoute
+  '/projects/': typeof ProjectsIndexRoute
   '/steel/': typeof SteelIndexRoute
   '/steel/contracts/$id': typeof SteelContractsIdRoute
   '/steel/projects/$id': typeof SteelProjectsIdRoute
@@ -202,9 +228,12 @@ export interface FileRouteTypes {
     | '/settings'
     | '/steel'
     | '/users'
+    | '/projects/$id'
     | '/steel/analysis'
     | '/steel/comparison'
+    | '/steel/rules'
     | '/steel/suppliers'
+    | '/projects/'
     | '/steel/'
     | '/steel/contracts/$id'
     | '/steel/projects/$id'
@@ -219,12 +248,14 @@ export interface FileRouteTypes {
     | '/financial'
     | '/internals'
     | '/logistics'
-    | '/projects'
     | '/settings'
     | '/users'
+    | '/projects/$id'
     | '/steel/analysis'
     | '/steel/comparison'
+    | '/steel/rules'
     | '/steel/suppliers'
+    | '/projects'
     | '/steel'
     | '/steel/contracts/$id'
     | '/steel/projects/$id'
@@ -243,9 +274,12 @@ export interface FileRouteTypes {
     | '/settings'
     | '/steel'
     | '/users'
+    | '/projects/$id'
     | '/steel/analysis'
     | '/steel/comparison'
+    | '/steel/rules'
     | '/steel/suppliers'
+    | '/projects/'
     | '/steel/'
     | '/steel/contracts/$id'
     | '/steel/projects/$id'
@@ -261,7 +295,7 @@ export interface RootRouteChildren {
   FinancialRoute: typeof FinancialRoute
   InternalsRoute: typeof InternalsRoute
   LogisticsRoute: typeof LogisticsRoute
-  ProjectsRoute: typeof ProjectsRoute
+  ProjectsRoute: typeof ProjectsRouteWithChildren
   SettingsRoute: typeof SettingsRoute
   SteelRoute: typeof SteelRouteWithChildren
   UsersRoute: typeof UsersRoute
@@ -353,11 +387,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SteelIndexRouteImport
       parentRoute: typeof SteelRoute
     }
+    '/projects/': {
+      id: '/projects/'
+      path: '/'
+      fullPath: '/projects/'
+      preLoaderRoute: typeof ProjectsIndexRouteImport
+      parentRoute: typeof ProjectsRoute
+    }
     '/steel/suppliers': {
       id: '/steel/suppliers'
       path: '/suppliers'
       fullPath: '/steel/suppliers'
       preLoaderRoute: typeof SteelSuppliersRouteImport
+      parentRoute: typeof SteelRoute
+    }
+    '/steel/rules': {
+      id: '/steel/rules'
+      path: '/rules'
+      fullPath: '/steel/rules'
+      preLoaderRoute: typeof SteelRulesRouteImport
       parentRoute: typeof SteelRoute
     }
     '/steel/comparison': {
@@ -373,6 +421,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/steel/analysis'
       preLoaderRoute: typeof SteelAnalysisRouteImport
       parentRoute: typeof SteelRoute
+    }
+    '/projects/$id': {
+      id: '/projects/$id'
+      path: '/$id'
+      fullPath: '/projects/$id'
+      preLoaderRoute: typeof ProjectsIdRouteImport
+      parentRoute: typeof ProjectsRoute
     }
     '/steel/projects/': {
       id: '/steel/projects/'
@@ -405,9 +460,24 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface ProjectsRouteChildren {
+  ProjectsIdRoute: typeof ProjectsIdRoute
+  ProjectsIndexRoute: typeof ProjectsIndexRoute
+}
+
+const ProjectsRouteChildren: ProjectsRouteChildren = {
+  ProjectsIdRoute: ProjectsIdRoute,
+  ProjectsIndexRoute: ProjectsIndexRoute,
+}
+
+const ProjectsRouteWithChildren = ProjectsRoute._addFileChildren(
+  ProjectsRouteChildren,
+)
+
 interface SteelRouteChildren {
   SteelAnalysisRoute: typeof SteelAnalysisRoute
   SteelComparisonRoute: typeof SteelComparisonRoute
+  SteelRulesRoute: typeof SteelRulesRoute
   SteelSuppliersRoute: typeof SteelSuppliersRoute
   SteelIndexRoute: typeof SteelIndexRoute
   SteelContractsIdRoute: typeof SteelContractsIdRoute
@@ -419,6 +489,7 @@ interface SteelRouteChildren {
 const SteelRouteChildren: SteelRouteChildren = {
   SteelAnalysisRoute: SteelAnalysisRoute,
   SteelComparisonRoute: SteelComparisonRoute,
+  SteelRulesRoute: SteelRulesRoute,
   SteelSuppliersRoute: SteelSuppliersRoute,
   SteelIndexRoute: SteelIndexRoute,
   SteelContractsIdRoute: SteelContractsIdRoute,
@@ -437,7 +508,7 @@ const rootRouteChildren: RootRouteChildren = {
   FinancialRoute: FinancialRoute,
   InternalsRoute: InternalsRoute,
   LogisticsRoute: LogisticsRoute,
-  ProjectsRoute: ProjectsRoute,
+  ProjectsRoute: ProjectsRouteWithChildren,
   SettingsRoute: SettingsRoute,
   SteelRoute: SteelRouteWithChildren,
   UsersRoute: UsersRoute,

@@ -57,6 +57,7 @@ export function AppSidebar() {
             { url: "/steel", search: {}, label: t("nav.steel.dashboard" as never) },
             { url: "/steel/contracts", search: {}, label: t("nav.steel.contracts" as never) },
             { url: "/steel/projects", search: {}, label: t("nav.steel.projects" as never) },
+            { url: "/steel/rules", search: {}, label: t("nav.steel.rules" as never) },
             { url: "/steel/suppliers", search: {}, label: t("nav.steel.suppliers" as never) },
             { url: "/steel/analysis", search: {}, label: t("nav.steel.analysis" as never) }
           ]

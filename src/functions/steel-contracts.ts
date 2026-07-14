@@ -1,0 +1,281 @@
+import { createServerFn } from "@tanstack/react-start";
+import { getMasterScheduleProjects } from "./projects";
+import { db } from "@/db";
+import { 
+  dbSteelContracts, 
+  dbSteelContractPrices,
+  dbSteelContractManufacturers,
+  dbSteelContractGrades,
+  dbSteelContractQuotas,
+  dbSteelContractSurcharges,
+  dbSteelContractHistory
+} from "@/db/migrations/schema";
+import { eq } from "drizzle-orm";
+
+export const getSteelContracts = createServerFn({ method: "GET" }).handler(async () => {
+  // Fetch all contracts
+  const contracts = await db.select().from(dbSteelContracts);
+  
+  // Fetch related data
+  const prices = await db.select().from(dbSteelContractPrices);
+  const manufacturers = await db.select().from(dbSteelContractManufacturers);
+  const grades = await db.select().from(dbSteelContractGrades);
+  const quotas = await db.select().from(dbSteelContractQuotas);
+  const allSurcharges = await db.select().from(dbSteelContractSurcharges);
+  const allHistory = await db.select().from(dbSteelContractHistory);
+  
+  // Reconstruct nested structure
+  return contracts.map(c => ({
+    id: c.id,
+    contractName: c.contractName || c.id,
+    supplierName: c.supplierName || "",
+    supplierCountry: c.supplierCountry || "",
+    status: c.status || "active",
+    year: Number(c.year) || new Date().getFullYear(),
+    targetVolumeT: Number(c.targetVolumeT) || 0,
+    consumedVolumeT: Number(c.consumedVolumeT) || 0,
+    orderCutOffDate: c.orderCutOffDate,
+    paymentTerms: c.paymentTerms,
+    productionTimeWeeks: Number(c.productionTimeWeeks) || 0,
+    validFrom: c.validFrom || "",
+    validUntil: c.validUntil || "",
+    incoterm: c.globalIncoterm || "",
+    additionalConditions: c.additionalConditions,
+    plateConditions: {
+      minThickness: Number(c.plateMinThickness) || 0,
+      maxThickness: Number(c.plateMaxThickness) || 0,
+      maxWidth: Number(c.plateMaxWidth) || 0,
+      maxLength: Number(c.plateMaxLength) || 0,
+      maxWeight: Number(c.plateMaxWeight) || 0,
+      steelGrades: grades.filter(g => g.contractId === c.id).map(g => g.steelGrade || "")
+    },
+    currencies: prices.filter(p => p.contractId === c.id).map(p => ({
+      currency: p.currency || "EUR",
+      basePrice: p.amount?.toString() || "0",
+      type: p.type || "Base Price",
+      conditions: p.conditions || "",
+      incoterm: p.incoterm || ""
+    })),
+    allowedManufacturers: manufacturers.filter(m => m.contractId === c.id).map(m => ({
+      manufacturerId: m.manufacturerName || "",
+      region: m.region || "",
+      incoterm: m.incoterm || "",
+      freightCost: m.freightCost?.toString() || "",
+      moq: m.moq?.toString() || "",
+      transitTime: m.transitTimeWeeks?.toString() || ""
+    })),
+    monthlyQuotas: quotas.filter(q => q.contractId === c.id).map(q => ({
+      month: q.month || "",
+      maxTonnage: Number(q.maxTonnage) || 0,
+      consumed: Number(q.consumed) || 0,
+      regionScope: q.regionScope || "Global"
+    })),
+    surcharges: allSurcharges.filter(s => s.contractId === c.id).map(s => ({
+      type: s.type || "",
+      description: s.description || "",
+      isIndexed: s.isIndexed,
+      currency: s.currency || "",
+      amount: Number(s.amount) || 0,
+      indexSource: s.indexSource || "",
+      formula: s.formula || ""
+    })),
+    negotiationHistory: allHistory.filter(h => h.contractId === c.id).map(h => ({
+      date: h.date || "",
+      year: Number(h.year) || new Date().getFullYear(),
+      description: h.description || "",
+      outcome: h.outcome || "pending"
+    }))
+  }));
+});
+
+export const createSteelContract = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+  const id = data.id || `CTR-${data.year || new Date().getFullYear()}-${Math.floor(Math.random() * 1000).toString().padStart(3, '0')}`;
+  
+  // 1. Insert main contract
+  await db.insert(dbSteelContracts).values({
+    id,
+    contractName: data.contractName,
+    supplierName: data.supplierName,
+    supplierCountry: data.supplierCountry,
+    status: data.status || "active",
+    year: data.year,
+    targetVolumeT: data.targetVolumeT,
+    consumedVolumeT: 0,
+    orderCutOffDate: data.orderCutOffDate,
+    paymentTerms: data.paymentTerms,
+    productionTimeWeeks: data.productionTimeWeeks,
+    validFrom: data.validFrom,
+    validUntil: data.validUntil,
+    globalIncoterm: data.globalIncoterm,
+    additionalConditions: data.additionalConditions,
+    plateMinThickness: data.plateConditions?.minThickness || 0,
+    plateMaxThickness: data.plateConditions?.maxThickness || 0,
+    plateMaxWidth: data.plateConditions?.maxWidth || 0,
+    plateMaxLength: data.plateConditions?.maxLength || 0,
+    plateMaxWeight: data.plateConditions?.maxWeight || 0,
+  });
+
+  // 2. Insert prices/currencies
+  if (data.currencies && data.currencies.length > 0) {
+    const pricesToInsert = data.currencies.map((p: any, i: number) => ({
+      id: `${id}-P${i}`,
+      contractId: id,
+      type: p.type,
+      currency: p.currency,
+      amount: Number(p.basePrice) || 0,
+      conditions: p.conditions,
+      incoterm: p.incoterm
+    }));
+    await db.insert(dbSteelContractPrices).values(pricesToInsert);
+  }
+
+  // 3. Insert manufacturers
+  if (data.allowedManufacturers && data.allowedManufacturers.length > 0) {
+    const mToInsert = data.allowedManufacturers.map((m: any, i: number) => ({
+      id: `${id}-M${i}`,
+      contractId: id,
+      region: m.region,
+      manufacturerName: m.manufacturerId,
+      incoterm: m.incoterm,
+      freightCost: Number(m.freightCost) || 0,
+      moq: Number(m.moq) || 0,
+      transitTimeWeeks: Number(m.transitTime) || 0
+    }));
+    await db.insert(dbSteelContractManufacturers).values(mToInsert);
+  }
+
+  // 4. Insert steel grades
+  if (data.plateConditions?.steelGrades && data.plateConditions.steelGrades.length > 0) {
+    const gToInsert = data.plateConditions.steelGrades.map((g: string, i: number) => ({
+      id: `${id}-G${i}`,
+      contractId: id,
+      steelGrade: g
+    }));
+    await db.insert(dbSteelContractGrades).values(gToInsert);
+  }
+
+  // 5. Insert quotas
+  if (data.monthlyQuotas && data.monthlyQuotas.length > 0) {
+    const qToInsert = data.monthlyQuotas.map((q: any, i: number) => ({
+      id: `${id}-Q${i}`,
+      contractId: id,
+      month: q.month,
+      maxTonnage: Number(q.maxTonnage) || 0,
+      consumed: 0,
+      regionScope: q.regionScope
+    }));
+    await db.insert(dbSteelContractQuotas).values(qToInsert);
+  }
+
+  return { success: true, id };
+});
+
+
+
+export const getSteelDemandProjects = createServerFn({ method: "GET" }).handler(async () => {
+  const projects = await getMasterScheduleProjects();
+  const contracts = await getSteelContracts();
+
+  // Assignment logic
+  for (const project of projects) {
+    let remainingTonnage = project.steelRequiredT;
+    const assignments: { contractId: string, contractName?: string, tonnageAssigned: number }[] = [];
+
+    // Assignment logic month by month
+    for (const exw of project.exworksSchedule) {
+      let monthRemaining = exw.tonnage;
+      
+      const manufacturers = [project.supplier1Name, project.supplier2Name].filter(m => m && m !== "-");
+
+      for (const mName of manufacturers) {
+        if (monthRemaining <= 0) break;
+
+        const matchingContracts = contracts.filter(c => 
+          c.status === "active" && 
+          c.allowedManufacturers.some(m => m.manufacturerId.toLowerCase() === mName.toLowerCase())
+        );
+
+        for (const contract of matchingContracts) {
+          if (monthRemaining <= 0) break;
+          
+          const contractAvailable = contract.targetVolumeT - contract.consumedVolumeT;
+          if (contractAvailable <= 0) continue;
+
+          let quotaAvailable = contractAvailable;
+          const quota = contract.monthlyQuotas.find(q => q.month === exw.month);
+          if (quota) {
+            quotaAvailable = Math.min(quotaAvailable, quota.maxTonnage - quota.consumed);
+          }
+          
+          if (quotaAvailable <= 0) continue;
+
+          const assigned = Math.min(monthRemaining, quotaAvailable);
+          
+          const existingAssignment = assignments.find(a => a.contractId === contract.id);
+          if (existingAssignment) {
+            existingAssignment.tonnageAssigned += assigned;
+          } else {
+            assignments.push({ contractId: contract.id, contractName: contract.contractName, tonnageAssigned: assigned });
+          }
+          
+          monthRemaining -= assigned;
+          remainingTonnage -= assigned;
+          contract.consumedVolumeT += assigned;
+          if (quota) quota.consumed += assigned;
+        }
+      }
+    }
+
+    project.contractAssignments = assignments;
+    project.spotRequired = remainingTonnage > 0 && project.steelRequiredT > 0;
+  }
+
+  return projects;
+});
+
+// Update Contract Endpoints
+export const updateContractBaseInfo = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+  await db.update(dbSteelContracts).set({
+    status: data.status,
+    year: data.year,
+    validFrom: data.validFrom,
+    validUntil: data.validUntil,
+    globalIncoterm: data.globalIncoterm,
+    additionalConditions: data.additionalConditions,
+  }).where(eq(dbSteelContracts.id, data.id));
+  return { success: true };
+});
+
+export const addContractSurcharge = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+  const newId = `${data.contractId}-S${Math.floor(Math.random() * 10000)}`;
+  await db.insert(dbSteelContractSurcharges).values({
+    id: newId,
+    contractId: data.contractId,
+    type: data.type,
+    description: data.description,
+    isIndexed: data.isIndexed,
+    currency: data.currency,
+    amount: data.amount,
+    indexSource: data.indexSource,
+    formula: data.formula
+  });
+  return { success: true };
+});
+
+export const removeContractSurcharge = createServerFn({ method: "POST" }).handler(async ({ data }: { data: { contractId: string, id: string } }) => {
+  await db.delete(dbSteelContractSurcharges).where(eq(dbSteelContractSurcharges.id, data.id));
+  return { success: true };
+});
+
+export const addContractNegotiation = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+  const newId = `${data.contractId}-H${Math.floor(Math.random() * 10000)}`;
+  await db.insert(dbSteelContractHistory).values({
+    id: newId,
+    contractId: data.contractId,
+    date: data.date,
+    year: data.year,
+    description: data.description,
+    outcome: data.outcome
+  });
+  return { success: true };
+});

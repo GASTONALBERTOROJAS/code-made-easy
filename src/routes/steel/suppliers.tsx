@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Search, Plus, Building2, MapPin, Phone, Mail, FileText, Check, ChevronsUpDown, Trash2, Filter } from "lucide-react";
+import { Search, Plus, Building2, MapPin, Phone, Mail, FileText, Check, ChevronsUpDown, Trash2, Filter, Briefcase } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -31,8 +31,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { useI18n } from "@/lib/i18n";
-import { MOCK_SUPPLIERS, type Supplier, type SupplierContact } from "@/lib/mock-data/suppliers-data";
+import { type Supplier, type SupplierContact } from "@/lib/mock-data/suppliers-data";
 import { COUNTRY_NAMES } from "@/lib/mock-data/steel-data";
+import { getSteelSuppliers, addSteelSupplier, updateSteelSupplier, deleteSteelSupplier } from "@/functions/suppliers";
 
 interface TableFacetedFilterProps {
   title: string;
@@ -104,18 +105,23 @@ function TableFacetedFilter({ title, options, selectedValues, onSelectedChange }
 }
 
 export const Route = createFileRoute("/steel/suppliers")({
+  loader: async () => {
+    return await getSteelSuppliers();
+  },
   component: SuppliersPage,
 });
 
 function SuppliersPage() {
+  const loadedSuppliers = Route.useLoaderData();
   const { t } = useI18n();
   const [searchTerm, setSearchTerm] = useState("");
-  const [suppliers, setSuppliers] = useState<Supplier[]>(MOCK_SUPPLIERS);
+  const [suppliers, setSuppliers] = useState<Supplier[]>(loadedSuppliers);
 
   const [filterName, setFilterName] = useState<string[]>([]);
   const [filterCountry, setFilterCountry] = useState<string[]>([]);
   const [filterPhone, setFilterPhone] = useState<string[]>([]);
   const [filterEmail, setFilterEmail] = useState<string[]>([]);
+  const [filterRole, setFilterRole] = useState<string[]>([]);
   const [filterNotes, setFilterNotes] = useState<string[]>([]);
 
   // Calculate unique options
@@ -123,6 +129,7 @@ function SuppliersPage() {
   const uniqueCountries = useMemo(() => Array.from(new Set(suppliers.flatMap(s => s.contacts.map(c => COUNTRY_NAMES[c.country] || c.country)))).sort(), [suppliers]);
   const uniquePhones = useMemo(() => Array.from(new Set(suppliers.flatMap(s => s.contacts.map(c => c.phone)))).sort(), [suppliers]);
   const uniqueEmails = useMemo(() => Array.from(new Set(suppliers.flatMap(s => s.contacts.map(c => c.email)))).sort(), [suppliers]);
+  const uniqueRoles = useMemo(() => Array.from(new Set(suppliers.flatMap(s => s.contacts.map(c => c.role || "")))).filter(Boolean).sort(), [suppliers]);
   const uniqueNotes = useMemo(() => Array.from(new Set(suppliers.map(s => s.notes).filter(Boolean))).sort(), [suppliers]);
 
   // Filtered suppliers
@@ -140,7 +147,8 @@ function SuppliersPage() {
         return (
           cName.toLowerCase().includes(q) ||
           c.phone.toLowerCase().includes(q) ||
-          c.email.toLowerCase().includes(q)
+          c.email.toLowerCase().includes(q) ||
+          (c.role || "").toLowerCase().includes(q)
         );
       });
       const matchesGlobal = !q || (
@@ -155,10 +163,11 @@ function SuppliersPage() {
       const matchesCountry = checkTerms(filterCountry, s.contacts.map(c => COUNTRY_NAMES[c.country] || c.country));
       const matchesPhone = checkTerms(filterPhone, s.contacts.map(c => c.phone));
       const matchesEmail = checkTerms(filterEmail, s.contacts.map(c => c.email));
+      const matchesRole = checkTerms(filterRole, s.contacts.map(c => c.role || ""));
 
-      return matchesGlobal && matchesName && matchesNotes && matchesCountry && matchesPhone && matchesEmail;
+      return matchesGlobal && matchesName && matchesNotes && matchesCountry && matchesPhone && matchesEmail && matchesRole;
     });
-  }, [suppliers, searchTerm, filterName, filterCountry, filterPhone, filterEmail, filterNotes]);
+  }, [suppliers, searchTerm, filterName, filterCountry, filterPhone, filterEmail, filterRole, filterNotes]);
 
   // Dialog state
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -184,33 +193,45 @@ function SuppliersPage() {
     setDialogOpen(true);
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (supplierToDelete) {
       setSuppliers(prev => prev.filter(s => s.id !== supplierToDelete.id));
+      await deleteSteelSupplier({ data: { id: supplierToDelete.id } });
       setSupplierToDelete(null);
     }
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!newName || newContacts.length === 0) return;
     
     if (editingSupplierId) {
+      const updated = { id: editingSupplierId, name: newName, contacts: newContacts, notes: newNotes };
       setSuppliers(prev => prev.map(s => 
-        s.id === editingSupplierId 
-          ? { ...s, name: newName, contacts: newContacts, notes: newNotes } 
-          : s
+        s.id === editingSupplierId ? updated : s
       ));
+      await updateSteelSupplier({ data: updated });
     } else {
       const newSupplier: Supplier = {
-        id: `S-${Date.now()}`,
+        id: `S-${Date.now()}`, // Temporary local ID
         name: newName,
         contacts: newContacts,
         notes: newNotes,
       };
       setSuppliers([...suppliers, newSupplier]);
+      const res = await addSteelSupplier({ data: newSupplier });
+      // Update with real ID from server
+      setSuppliers(prev => prev.map(s => s.id === newSupplier.id ? { ...s, id: res.id } : s));
     }
     setDialogOpen(false);
   };
+
+  const isFormValid = newName.trim().length >= 3 && 
+    newContacts.length > 0 && 
+    newContacts.every(c => 
+      c.phone.trim() !== "" && 
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email.trim()) && 
+      (c.role || "").trim() !== ""
+    );
 
   return (
     <PageShell title={t("suppliers.title")} subtitle={t("suppliers.subtitle")}>
@@ -280,7 +301,7 @@ function SuppliersPage() {
                                     if (isSelected) {
                                       setNewContacts(prev => prev.filter(c => c.country !== code));
                                     } else {
-                                      setNewContacts(prev => [...prev, { country: code, phone: "", email: "" }]);
+                                      setNewContacts(prev => [...prev, { country: code, phone: "", email: "", role: "" }]);
                                     }
                                   }}
                                 >
@@ -301,7 +322,7 @@ function SuppliersPage() {
                 <div className="grid gap-3 p-4 bg-muted/30 rounded-md border border-border">
                   <Label className="text-[12px] font-semibold mb-1">Contacto por País</Label>
                   {newContacts.map((contact, idx) => (
-                    <div key={contact.country} className="grid grid-cols-[100px_1fr_1fr] gap-3 items-center">
+                    <div key={contact.country} className="grid grid-cols-[100px_1fr_1fr_1fr] gap-3 items-center">
                       <div className="text-[13px] font-medium truncate" title={COUNTRY_NAMES[contact.country] || contact.country}>
                         {COUNTRY_NAMES[contact.country] || contact.country}
                       </div>
@@ -325,6 +346,16 @@ function SuppliersPage() {
                         }} 
                         className="h-8 text-[12px]"
                       />
+                      <Input 
+                        placeholder="Cargo" 
+                        value={contact.role || ""} 
+                        onChange={e => {
+                          const updated = [...newContacts];
+                          updated[idx].role = e.target.value;
+                          setNewContacts(updated);
+                        }} 
+                        className="h-8 text-[12px]"
+                      />
                     </div>
                   ))}
                 </div>
@@ -343,7 +374,7 @@ function SuppliersPage() {
 
             <DialogFooter className="mt-6 border-t pt-4">
               <Button variant="outline" onClick={() => setDialogOpen(false)}>{t("suppliers.dialog.cancel")}</Button>
-              <Button onClick={handleSave} disabled={!newName || newContacts.length === 0}>{t("suppliers.dialog.save")}</Button>
+              <Button onClick={handleSave} disabled={!isFormValid}>{t("suppliers.dialog.save")}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -377,6 +408,12 @@ function SuppliersPage() {
                   <div className="flex items-center gap-1.5">
                     {t("suppliers.table.email")}
                     <TableFacetedFilter title="Filtrar por email" options={uniqueEmails} selectedValues={filterEmail} onSelectedChange={setFilterEmail} />
+                  </div>
+                </th>
+                <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
+                  <div className="flex items-center gap-1.5">
+                    Cargo
+                    <TableFacetedFilter title="Filtrar por cargo" options={uniqueRoles} selectedValues={filterRole} onSelectedChange={setFilterRole} />
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground">
@@ -434,6 +471,16 @@ function SuppliersPage() {
                         ))}
                       </div>
                     </td>
+                    <td className="px-6 py-4">
+                      <div className="flex flex-col gap-2 text-muted-foreground">
+                        {supplier.contacts.map(c => (
+                          <div key={c.country} className="flex items-center gap-2 h-5">
+                            <Briefcase className="w-3.5 h-3.5 shrink-0 opacity-70" />
+                            <span className="truncate">{c.role || "—"}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </td>
                     <td className="px-6 py-4 text-muted-foreground max-w-[300px] truncate" title={supplier.notes}>
                       <div className="flex items-center gap-2">
                         <FileText className="w-4 h-4 shrink-0" />
@@ -457,7 +504,7 @@ function SuppliersPage() {
                 ))
               ) : (
                 <tr>
-                  <td colSpan={6} className="px-6 py-12 text-center text-muted-foreground">
+                  <td colSpan={7} className="px-6 py-12 text-center text-muted-foreground">
                     <Building2 className="w-12 h-12 mx-auto mb-3 opacity-20" />
                     <p>{t("suppliers.empty")}</p>
                   </td>

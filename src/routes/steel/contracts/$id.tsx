@@ -27,14 +27,30 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine,
 } from "recharts";
 import {
-  MOCK_CONTRACTS, MOCK_PROJECTS, COUNTRY_NAMES, REGIONS, SUPPLIER_DB,
+  MOCK_CONTRACTS, MOCK_PROJECTS, COUNTRY_NAMES, REGIONS, SUPPLIER_DB, MOCK_MANUFACTURERS,
   getProjectsForContract,
   PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS,
   type Contract, type Project, type CurrencyOption, type MonthlyQuota,
 } from "@/lib/mock-data/steel-data";
 import { useI18n } from "@/lib/i18n";
 
+import { 
+  getSteelContracts, 
+  getSteelDemandProjects,
+  updateContractBaseInfo,
+  addContractSurcharge,
+  removeContractSurcharge,
+  addContractNegotiation
+} from "@/functions/steel-contracts";
+
 export const Route = createFileRoute("/steel/contracts/$id")({
+  loader: async () => {
+    const [contracts, projects] = await Promise.all([
+      getSteelContracts(),
+      getSteelDemandProjects()
+    ]);
+    return { contracts, projects };
+  },
   component: ContractDetail,
 });
 
@@ -63,8 +79,26 @@ function EditContractDialog({ contract, onSave, currentTab }: { contract: Contra
   const [country, setCountry] = useState(COUNTRY_NAMES[contract.supplierCountry] || contract.supplierCountry);
   const [volume, setVolume] = useState(String(contract.targetVolumeT));
   const [leadTime, setLeadTime] = useState(String(contract.leadTimeDays));
-  const [validFrom, setValidFrom] = useState(contract.validFrom);
-  const [validUntil, setValidUntil] = useState(contract.validUntil);
+  const formatForDisplay = (d: string) => {
+    if (!d) return "";
+    if (d.includes("-")) {
+      const parts = d.split("-");
+      if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+    return d;
+  };
+
+  const formatForSave = (d: string) => {
+    if (!d) return "";
+    if (d.includes("/")) {
+      const parts = d.split("/");
+      if (parts.length === 3) return `${parts[2]}-${parts[1]}-${parts[0]}`;
+    }
+    return d;
+  };
+
+  const [validFrom, setValidFrom] = useState(formatForDisplay(contract.validFrom));
+  const [validUntil, setValidUntil] = useState(formatForDisplay(contract.validUntil));
   const [notes, setNotes] = useState(contract.notes || "");
   
   const [minThick, setMinThick] = useState(String(contract.plateConditions?.minThickness || 0));
@@ -125,27 +159,31 @@ function EditContractDialog({ contract, onSave, currentTab }: { contract: Contra
     }
   };
 
-  const initialRegionsMap: Record<string, string[]> = {};
-  contract.allowedRegions.forEach(ar => {
-    initialRegionsMap[ar.region] = [...ar.countries];
+  const initialManufacturersMap: Record<string, string[]> = {};
+  contract.allowedManufacturers.forEach(am => {
+    const tm = MOCK_MANUFACTURERS.find(m => m.id === am.manufacturerId);
+    if (tm) {
+      if (!initialManufacturersMap[tm.region]) initialManufacturersMap[tm.region] = [];
+      initialManufacturersMap[tm.region].push(tm.id);
+    }
   });
-  const [allowedRegionsMap, setAllowedRegionsMap] = useState<Record<string, string[]>>(initialRegionsMap);
+  const [allowedManufacturersMap, setAllowedManufacturersMap] = useState<Record<string, string[]>>(initialManufacturersMap);
 
   const addRegion = (r: string) => {
-    if (!r || allowedRegionsMap[r]) return;
-    setAllowedRegionsMap(prev => ({ ...prev, [r]: [] }));
+    if (!r || allowedManufacturersMap[r]) return;
+    setAllowedManufacturersMap(prev => ({ ...prev, [r]: [] }));
   };
   const removeRegion = (r: string) => {
-    const next = { ...allowedRegionsMap };
+    const next = { ...allowedManufacturersMap };
     delete next[r];
-    setAllowedRegionsMap(next);
+    setAllowedManufacturersMap(next);
   };
-  const addCountry = (r: string, c: string) => {
-    if (!c || allowedRegionsMap[r]?.includes(c)) return;
-    setAllowedRegionsMap(prev => ({ ...prev, [r]: [...prev[r], c] }));
+  const addManufacturer = (r: string, mId: string) => {
+    if (!mId || allowedManufacturersMap[r]?.includes(mId)) return;
+    setAllowedManufacturersMap(prev => ({ ...prev, [r]: [...prev[r], mId] }));
   };
-  const removeCountry = (r: string, c: string) => {
-    setAllowedRegionsMap(prev => ({ ...prev, [r]: prev[r].filter(x => x !== c) }));
+  const removeManufacturer = (r: string, mId: string) => {
+    setAllowedManufacturersMap(prev => ({ ...prev, [r]: prev[r].filter(x => x !== mId) }));
   };
 
   const toggleSteelGrade = (grade: string) => {
@@ -171,9 +209,12 @@ function EditContractDialog({ contract, onSave, currentTab }: { contract: Contra
       supplierCountry: country || "XX",
       targetVolumeT: parseInt(volume) || 50000,
       leadTimeDays: Number(leadTime) || 25,
-      validFrom: validFrom || contract.validFrom,
-      validUntil: validUntil || contract.validUntil,
-      allowedRegions: Object.entries(allowedRegionsMap).map(([region, countries]) => ({ region, countries })),
+      validFrom: formatForSave(validFrom) || contract.validFrom,
+      validUntil: formatForSave(validUntil) || contract.validUntil,
+      allowedManufacturers: Object.values(allowedManufacturersMap).flat().map(id => {
+        const existing = contract.allowedManufacturers.find(am => am.manufacturerId === id);
+        return existing || { manufacturerId: id };
+      }),
       plateConditions: {
         minThickness: parseInt(minThick) || 0,
         maxThickness: parseInt(maxThick) || 0,
@@ -246,24 +287,28 @@ function EditContractDialog({ contract, onSave, currentTab }: { contract: Contra
               </div>
 
               <div className="border-t border-border pt-4">
-                <Label className="text-[12px] font-semibold block mb-3">{t("steel.contracts.new.regions")}</Label>
+                <Label className="text-[12px] font-semibold block mb-3">Allowed Tower Manufacturers</Label>
                 <div className="space-y-3">
                   <select onChange={e => { addRegion(e.target.value); e.target.value = ""; }} className="w-full h-9 rounded-md border border-border bg-muted/10 px-3 text-[13px] text-muted-foreground">
                     <option value="">{t("steel.contracts.new.addRegion")}</option>
-                    {Object.keys(REGIONS).filter(r => !allowedRegionsMap[r]).map(r => <option key={r} value={r}>{r}</option>)}
+                    {Object.keys(REGIONS).filter(r => !allowedManufacturersMap[r]).map(r => <option key={r} value={r}>{r}</option>)}
                   </select>
-                  {Object.entries(allowedRegionsMap).map(([r, countries]) => (
+                  {Object.entries(allowedManufacturersMap).map(([r, manufacturers]) => (
                     <div key={r} className="p-3 bg-muted/10 rounded-lg border">
                       <div className="flex justify-between mb-2">
                         <span className="text-[13px] font-semibold">{r}</span>
                         <button onClick={() => removeRegion(r)} className="text-[11px] text-danger">{t("common.delete")}</button>
                       </div>
-                      <select onChange={e => { addCountry(r, e.target.value); e.target.value = ""; }} className="h-8 rounded-md border border-border bg-background px-2 text-[12px] w-[180px]">
-                        <option value="">{t("steel.contracts.new.addCountry")}</option>
-                        {REGIONS[r].filter(c => !countries.includes(c)).map(c => <option key={c} value={c}>{COUNTRY_NAMES[c] || c}</option>)}
+                      <select onChange={e => { addManufacturer(r, e.target.value); e.target.value = ""; }} className="h-8 rounded-md border border-border bg-background px-2 text-[12px] w-[200px]">
+                        <option value="">Add Tower Manufacturer</option>
+                        {MOCK_MANUFACTURERS.filter(m => m.region === r && !manufacturers.includes(m.id)).map(m => <option key={m.id} value={m.id}>{m.name} ({m.country})</option>)}
                       </select>
                       <div className="flex flex-wrap gap-1.5 mt-2">
-                        {countries.map(c => <Badge key={c}>{COUNTRY_NAMES[c] || c}<button onClick={() => removeCountry(r, c)} className="ml-1">×</button></Badge>)}
+                        {manufacturers.map(mId => {
+                          const tm = MOCK_MANUFACTURERS.find(x => x.id === mId);
+                          return (
+                          <Badge key={mId} className="flex items-center gap-1.5">{tm ? tm.name : mId}<button onClick={() => removeManufacturer(r, mId)} className="ml-1 leading-none">×</button></Badge>
+                        )})}
                       </div>
                     </div>
                   ))}
@@ -281,11 +326,11 @@ function EditContractDialog({ contract, onSave, currentTab }: { contract: Contra
                 </div>
                 <div className="grid gap-2">
                   <Label className="text-[12px] font-semibold">{t("steel.contracts.new.validFrom")}</Label>
-                  <Input type="date" value={validFrom} onChange={e => setValidFrom(e.target.value)} className="h-9 text-[13px]" />
+                  <Input type="text" placeholder="DD/MM/YYYY" value={validFrom} onChange={e => setValidFrom(e.target.value)} className="h-9 text-[13px]" />
                 </div>
                 <div className="grid gap-2">
                   <Label className="text-[12px] font-semibold">{t("steel.contracts.new.validUntil")}</Label>
-                  <Input type="date" value={validUntil} onChange={e => setValidUntil(e.target.value)} className="h-9 text-[13px]" />
+                  <Input type="text" placeholder="DD/MM/YYYY" value={validUntil} onChange={e => setValidUntil(e.target.value)} className="h-9 text-[13px]" />
                 </div>
               </div>
 
@@ -398,8 +443,8 @@ function EditContractDialog({ contract, onSave, currentTab }: { contract: Contra
                           className="h-9 rounded-md border border-border bg-background px-2 text-[12px]"
                         >
                           <option value="Global">Global</option>
-                          {contract.allowedRegions.map(ar => (
-                            <option key={ar.region} value={ar.region}>{ar.region}</option>
+                          {Object.keys(allowedManufacturersMap).map(r => (
+                            <option key={r} value={r}>{r}</option>
                           ))}
                         </select>
                         <div className="relative">
@@ -574,7 +619,8 @@ function AddSurchargeDialog({ onAdd, availableCurrencies }: { onAdd: (s: any) =>
 function ContractDetail() {
   const { t } = useI18n();
   const { id } = Route.useParams();
-  const baseContract = MOCK_CONTRACTS.find(c => c.id === id);
+  const { contracts, projects } = Route.useLoaderData();
+  const baseContract = contracts.find((c: any) => c.id === id);
   const [contract, setContract] = useState(baseContract);
   const [currentTab, setCurrentTab] = useState("projects");
   
@@ -589,20 +635,31 @@ function ContractDetail() {
 
   const PROJECT_COLORS = ['var(--color-primary)', 'var(--color-success)', 'var(--color-warning)', 'var(--color-info)', '#8C52FF', '#F25C05'];
 
-  const assignedProjects = getProjectsForContract(contract.id);
-  const percentageUsed = Math.min((contract.consumedVolumeT / contract.targetVolumeT) * 100, 100);
-  const remaining = contract.targetVolumeT - contract.consumedVolumeT;
+  const assignedProjects = getProjectsForContract(contract.id, projects as unknown as Project[]);
+  
+  const predictedFutureVolume = assignedProjects.reduce((acc, p) => {
+    const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
+    return acc + (assignment?.tonnageAssigned || 0);
+  }, 0);
+
+  const totalExpectedVolume = contract.consumedVolumeT + predictedFutureVolume;
+
+  const percentageUsed = Math.min((totalExpectedVolume / contract.targetVolumeT) * 100, 100);
+  const remaining = contract.targetVolumeT - totalExpectedVolume;
 
   const contractEnd = new Date(contract.validUntil);
 
-  // Regions in use (from assigned projects)
-  const regionsInUse = useMemo(() => {
+  // Manufacturers in use (from assigned projects)
+  const manufacturersInUse = useMemo(() => {
     const map = new Map<string, Set<string>>();
     assignedProjects.forEach(p => {
-      if (!map.has(p.region)) map.set(p.region, new Set());
-      map.get(p.region)!.add(p.country);
+      const tm = [p.supplier1Name, p.supplier2Name].filter(x => x !== "-");
+      tm.forEach(m => {
+        if (!map.has("Global")) map.set("Global", new Set());
+        map.get("Global")!.add(m);
+      });
     });
-    return Array.from(map.entries()).map(([region, countries]) => ({ region, countries: Array.from(countries) }));
+    return Array.from(map.entries()).map(([region, manufacturers]) => ({ region, manufacturers: Array.from(manufacturers) }));
   }, [assignedProjects]);
 
   // Chart data for consumption (Cumulative & Predictive)
@@ -695,8 +752,14 @@ function ContractDetail() {
   const depletionDate = estimatedDepletionPoint ? estimatedDepletionPoint.fullMonth : t("steel.contracts.details.forecast.no_depletion");
   const depletionBeforeEnd = estimatedDepletionPoint ? true : false;
 
-  const addSurcharge = (s: any) => setContract({ ...contract, surcharges: [...contract.surcharges, s] });
-  const removeSurcharge = (sid: string) => setContract({ ...contract, surcharges: contract.surcharges.filter(s => s.id !== sid) });
+  const addSurcharge = async (s: any) => {
+    setContract({ ...contract, surcharges: [...(contract.surcharges || []), s] });
+    await addContractSurcharge({ data: { contractId: contract.id, ...s } });
+  };
+  const removeSurcharge = async (id: string) => {
+    setContract({ ...contract, surcharges: (contract.surcharges || []).filter(s => s.id !== id) });
+    await removeContractSurcharge({ data: { contractId: contract.id, id } });
+  };
 
   const fmt = (v: number) => new Intl.NumberFormat("en-US").format(Math.round(v));
 
@@ -708,7 +771,10 @@ function ContractDetail() {
         <div className="flex gap-2">
           <Link to="/steel/contracts"><Button variant="outline" className="h-9 gap-1.5 text-[13px]"><ArrowLeft className="h-4 w-4" /> {t("steel.contracts.details.back")}</Button></Link>
           {["projects", "details"].includes(currentTab) && (
-            <EditContractDialog contract={contract} onSave={setContract} currentTab={currentTab} />
+            <EditContractDialog contract={contract} onSave={async (c) => { 
+              setContract(c);
+              await updateContractBaseInfo({ data: c });
+            }} currentTab={currentTab} />
           )}
         </div>
       }
@@ -829,6 +895,7 @@ function ContractDetail() {
                 <h3 className="text-[15px] font-semibold mb-5 flex items-center gap-2"><Activity className="h-4.5 w-4.5 text-primary" /> {t("steel.contracts.details.balance.title")}</h3>
                 <div className="space-y-4">
                   <div className="flex justify-between text-[13px]"><span className="text-muted-foreground font-medium">{t("steel.contracts.details.balance.consumed")}</span><span className="font-semibold">{fmt(contract.consumedVolumeT)}t</span></div>
+                  <div className="flex justify-between text-[13px]"><span className="text-muted-foreground font-medium">Forecast (Master Schedule)</span><span className="font-semibold text-primary">{fmt(predictedFutureVolume)}t</span></div>
                   <div className="flex justify-between text-[13px]"><span className="text-muted-foreground font-medium">{t("steel.contracts.details.balance.target")}</span><span className="font-semibold">{fmt(contract.targetVolumeT)}t</span></div>
                   <div className="h-2.5 w-full bg-muted/40 overflow-hidden rounded-full shadow-inner">
                     <div className={`h-full rounded-full transition-all ${percentageUsed > 90 ? "bg-gradient-to-r from-danger to-danger/80" : percentageUsed > 75 ? "bg-gradient-to-r from-warning to-warning/80" : "bg-gradient-to-r from-primary to-primary-light"}`} style={{ width: `${percentageUsed}%` }} />
@@ -841,17 +908,20 @@ function ContractDetail() {
                 </div>
               </Card>
 
-              {/* Regions in use */}
+              {/* Manufacturers in use */}
               <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white flex flex-col">
-                <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><MapPin className="h-4.5 w-4.5 text-primary" /> {t("steel.contracts.details.regions.title")}</h3>
+                <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><Factory className="h-4.5 w-4.5 text-primary" /> Fabricantes Destino</h3>
                 
                 <div className="flex-1">
                   <h4 className="text-[11px] font-semibold text-muted-foreground mb-3 uppercase tracking-wider">{t("steel.contracts.details.regions.in_use")}</h4>
-                  {regionsInUse.length > 0 ? regionsInUse.map(r => (
+                  {manufacturersInUse.length > 0 ? manufacturersInUse.map(r => (
                     <div key={r.region} className="mb-4 bg-muted/10 p-3 rounded-xl border border-muted/20">
                       <p className="text-[13px] font-semibold text-foreground flex items-center gap-1.5"><Globe2 className="h-3.5 w-3.5 text-primary/70" /> {r.region}</p>
                       <div className="flex flex-wrap gap-1.5 mt-2">
-                        {r.countries.map(c => <span key={c} className="px-2 py-1 rounded-md bg-white border border-border text-[11.5px] font-medium shadow-sm">{COUNTRY_NAMES[c] || c}</span>)}
+                        {r.manufacturers.map(mId => {
+                          const tm = MOCK_MANUFACTURERS.find(x => x.id === mId);
+                          return <span key={mId} className="px-2 py-1 rounded-md bg-white border border-border text-[11.5px] font-medium shadow-sm">{tm ? tm.name : mId}</span>;
+                        })}
                       </div>
                     </div>
                   )) : <p className="text-[13px] text-muted-foreground italic">{t("steel.contracts.details.projects.empty")}</p>}
@@ -861,11 +931,20 @@ function ContractDetail() {
                   <h4 className="text-[11px] font-semibold text-primary mb-3 uppercase tracking-wider flex items-center gap-1.5">
                     <CheckCircle className="h-3.5 w-3.5" /> {t("steel.contracts.details.regions.allowed")}
                   </h4>
-                  {contract.allowedRegions.map(r => (
-                    <div key={r.region} className="mb-2">
-                      <p className="text-[12px] font-semibold text-primary-dark">{r.region}</p>
+                  {Object.entries(
+                    contract.allowedManufacturers.reduce((acc: any, am: any) => {
+                      const region = am.region || "Global";
+                      if (!acc[region]) acc[region] = [];
+                      acc[region].push({ id: am.manufacturerId, name: am.manufacturerId });
+                      return acc;
+                    }, {})
+                  ).map(([region, mfrs]: [string, any]) => (
+                    <div key={region} className="mb-2">
+                      <p className="text-[12px] font-semibold text-primary-dark">{region}</p>
                       <div className="flex flex-wrap gap-1.5 mt-1">
-                        {r.countries.map(c => <span key={c} className="px-2 py-0.5 rounded border border-primary/20 bg-white/60 text-[11px] text-primary-dark font-medium">{COUNTRY_NAMES[c] || c}</span>)}
+                        {mfrs.map(m => (
+                          <span key={m.id} className="px-2 py-0.5 rounded border border-primary/20 bg-white/60 text-[11px] text-primary-dark font-medium">{m.name}</span>
+                        ))}
                       </div>
                     </div>
                   ))}
@@ -883,12 +962,12 @@ function ContractDetail() {
               <div className="grid grid-cols-2 md:grid-cols-5 gap-y-4 gap-x-6">
                 <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.general.status")}</p><Badge variant={contract.status === "active" ? "default" : "outline"} className="mt-1 uppercase text-[10px]">{t(`steel.contracts.status.${contract.status}`)}</Badge></div>
                 <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.general.year")}</p><p className="mt-1 font-medium">{contract.year}</p></div>
-                <div><p className="text-[12px] text-muted-foreground flex items-center gap-1"><Calendar className="h-3 w-3" /> {t("steel.contracts.details.general.validity")}</p><p className="mt-1 font-medium text-[13px]">{contract.validFrom} → {contract.validUntil}</p></div>
+                <div><p className="text-[12px] text-muted-foreground flex items-center gap-1"><Calendar className="h-3 w-3" /> {t("steel.contracts.details.general.validity")}</p><p className="mt-1 font-medium text-[13px]">{contract.validFrom.includes("-") ? `${contract.validFrom.split("-")[2]}/${contract.validFrom.split("-")[1]}/${contract.validFrom.split("-")[0]}` : contract.validFrom} → {contract.validUntil.includes("-") ? `${contract.validUntil.split("-")[2]}/${contract.validUntil.split("-")[1]}/${contract.validUntil.split("-")[0]}` : contract.validUntil}</p></div>
                 <div><p className="text-[12px] text-muted-foreground flex items-center gap-1"><Clock className="h-3 w-3" /> {t("steel.contracts.details.general.lead_time")}</p><p className="mt-1 font-medium text-[13px]">{contract.leadTimeDays} {t("steel.contracts.details.general.days")}</p></div>
                 <div>
                   <p className="text-[12px] text-muted-foreground flex items-center gap-1"><Coins className="h-3 w-3" /> {t("steel.contracts.details.currencies.title")}</p>
                   <div className="flex flex-wrap gap-1 mt-1">
-                    {[...new Set(contract.currencies.map(c => c.currency))].map((cur, i) => (
+                    {[...new Set((contract.currencies || []).map(c => c.currency))].map((cur, i) => (
                       <Badge key={i} variant="secondary" className="px-2 py-0.5 text-[11px] font-medium bg-primary/10 text-primary border border-primary/20">{cur}</Badge>
                     ))}
                   </div>
@@ -939,7 +1018,7 @@ function ContractDetail() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {contract.currencies.map((cur, i) => {
+                    {(contract.currencies || []).map((cur: any, i: number) => {
                       const typeLabel = cur.type === "Base Price" ? t("steel.contracts.new.cond.base") :
                                         cur.type === "Thickness" ? t("steel.contracts.new.cond.thickness") :
                                         cur.type === "Weight" ? t("steel.contracts.new.cond.weight") :
@@ -954,7 +1033,7 @@ function ContractDetail() {
                         </tr>
                       );
                     })}
-                    {contract.currencies.length === 0 && (
+                    {(contract.currencies || []).length === 0 && (
                       <tr><td colSpan={3} className="p-4 text-center text-muted-foreground">{t("steel.contracts.details.basePrices.empty")}</td></tr>
                     )}
                   </tbody>
@@ -965,7 +1044,7 @@ function ContractDetail() {
               <Card className="p-6 border-border shadow-[var(--shadow-sm)] h-full">
                 <div className="flex items-center justify-between mb-4">
                   <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.surcharges.title")}</h3>
-                  <AddSurchargeDialog onAdd={addSurcharge} availableCurrencies={contract.currencies.map(c => c.currency)} />
+                  <AddSurchargeDialog onAdd={addSurcharge} availableCurrencies={(contract.currencies || []).map(c => c.currency)} />
                 </div>
                 <table className="w-full text-[13px]">
                   <thead className="bg-muted/40"><tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
@@ -973,7 +1052,7 @@ function ContractDetail() {
                     <th className="px-4 py-2 font-semibold">{t("steel.contracts.details.surcharges.value")}</th><th className="px-4 py-2 font-semibold">{t("steel.contracts.details.surcharges.index")}</th><th className="px-4 py-2"></th>
                   </tr></thead>
                   <tbody className="divide-y divide-border">
-                    {contract.surcharges.map(s => (
+                    {(contract.surcharges || []).map((s: any) => (
                       <tr key={s.id}>
                         <td className="px-4 py-3"><Badge variant="outline" className={`text-[10px] uppercase font-bold ${s.isIndexed ? "text-primary border-primary/30 bg-primary/5" : "text-foreground"}`}>{s.isIndexed ? "Indexed" : "Fixed"}</Badge></td>
                         <td className="px-4 py-3 font-medium">{s.description}</td>
@@ -982,15 +1061,15 @@ function ContractDetail() {
                         <td className="px-4 py-3 text-right"><button onClick={() => removeSurcharge(s.id)} className="text-muted-foreground hover:text-danger p-1"><Trash2 className="h-4 w-4" /></button></td>
                       </tr>
                     ))}
-                    {contract.surcharges.length === 0 && <tr><td colSpan={5} className="p-4 text-center text-muted-foreground">{t("steel.contracts.details.surcharges.empty")}</td></tr>}
+                    {(contract.surcharges || []).length === 0 && <tr><td colSpan={5} className="p-4 text-center text-muted-foreground">{t("steel.contracts.details.surcharges.empty")}</td></tr>}
                   </tbody>
                 </table>
               </Card>
             </div>
 
             {/* Monthly quotas */}
-            {contract.monthlyQuotas.length > 0 && (() => {
-              const quotasByYear = [...contract.monthlyQuotas]
+            {(contract.monthlyQuotas || []).length > 0 && (() => {
+              const quotasByYear = [...(contract.monthlyQuotas || [])]
                 .sort((a, b) => a.month.localeCompare(b.month))
                 .reduce((acc, q) => {
                   const year = q.month.match(/\d{4}/)?.[0] || "2026";
@@ -1163,7 +1242,7 @@ function ContractDetail() {
                     <Button 
                       className="h-8 text-[12px]"
                       disabled={!newNoteDesc.trim()}
-                      onClick={() => {
+                      onClick={async () => {
                         const today = new Date();
                         const newNote = {
                           id: `N-NEW-${Date.now()}`,
@@ -1174,11 +1253,12 @@ function ContractDetail() {
                         };
                         setContract({
                           ...contract,
-                          negotiations: [newNote, ...contract.negotiations]
+                          negotiationHistory: [newNote, ...(contract.negotiationHistory || [])]
                         });
                         setNewNoteDesc("");
                         setNewNoteOutcome("pending");
                         setIsAddNoteOpen(false);
+                        await addContractNegotiation({ data: { contractId: contract.id, ...newNote } });
                       }}
                     >
                       Guardar Evento
@@ -1188,11 +1268,11 @@ function ContractDetail() {
               </Dialog>
             </div>
             <div className="space-y-4">
-              {contract.negotiations.map((n, i) => (
+              {(contract.negotiationHistory || []).map((n: any, i: number) => (
                 <div key={n.id} className="flex gap-4">
                   <div className="flex flex-col items-center">
                     <div className={`h-3 w-3 rounded-full ${n.outcome === "approved" ? "bg-success" : n.outcome === "rejected" ? "bg-danger" : "bg-warning"}`} />
-                    {i < contract.negotiations.length - 1 && <div className="w-px flex-1 bg-border mt-1" />}
+                    {i < (contract.negotiationHistory || []).length - 1 && <div className="w-px flex-1 bg-border mt-1" />}
                   </div>
                   <div className="pb-4">
                     <div className="flex items-center gap-2">
@@ -1203,7 +1283,7 @@ function ContractDetail() {
                   </div>
                 </div>
               ))}
-              {contract.negotiations.length === 0 && <p className="text-center text-muted-foreground">{t("steel.contracts.details.history.empty")}</p>}
+              {(contract.negotiationHistory || []).length === 0 && <p className="text-center text-muted-foreground">{t("steel.contracts.details.history.empty")}</p>}
             </div>
           </Card>
         </TabsContent>

@@ -8,40 +8,50 @@ import { Search, FolderKanban, AlertTriangle, CalendarDays, MapPin, Check, Facto
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem } from "@/components/ui/command";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { toast } from "sonner";
 import {
-  MOCK_PROJECTS,
   PROJECT_STATUS_LABELS,
   PROJECT_STATUS_COLORS,
   COUNTRY_NAMES,
   REGIONS,
-  MOCK_MANUFACTURERS,
+  autoAssignProject,
+  type Project,
   type ProjectStatus,
 } from "@/lib/mock-data/steel-data";
+import { getMasterScheduleProjects } from "@/functions/projects";
+import { getSteelDemandProjects } from "@/functions/steel-contracts";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/steel/projects/")({
+  loader: async () => {
+    return await getSteelDemandProjects();
+  },
   component: ProjectsList,
 });
 
 function ProjectsList() {
   const { t, lang } = useI18n();
+  const projects = Route.useLoaderData() as unknown as Project[];
   const [q, setQ] = useState<string[]>([]);
   const [filterStatus, setFilterStatus] = useState<string>("all");
 
   const searchOptions = useMemo(() => {
     const options = new Set<string>();
-    MOCK_PROJECTS.forEach(p => {
+    projects.forEach(p => {
       options.add(p.name);
       options.add(p.customer);
       options.add(p.id);
     });
     return Array.from(options).sort();
-  }, []);
+  }, [projects]);
 
   const filtered = useMemo(() => {
-    return MOCK_PROJECTS.filter(p => {
+    const res = projects.filter(p => {
       let matchesSearch = true;
       if (q.length > 0) {
         matchesSearch = q.some(term => 
@@ -52,6 +62,12 @@ function ProjectsList() {
       if (filterStatus !== "all" && p.status !== filterStatus) return false;
       return true;
     });
+
+    return res.sort((a, b) => {
+      if (a.spotRequired && !b.spotRequired) return -1;
+      if (!a.spotRequired && b.spotRequired) return 1;
+      return 0;
+    });
   }, [q, filterStatus]);
 
   // Aggregation for Master Schedule (Region x Manufacturer x Month)
@@ -60,9 +76,8 @@ function ProjectsList() {
     const allMonths = new Set<string>();
     
     filtered.forEach(p => {
-      const tm = MOCK_MANUFACTURERS.find(m => m.id === p.towerManufacturerId);
-      const mName = tm ? tm.name : p.towerManufacturerId;
-      const region = tm ? tm.region : "Other";
+      const mName = p.supplier1Name && p.supplier1Name !== "-" ? p.supplier1Name : "Unassigned";
+      const region = "Global"; // Simplify to Global since we don't have regions attached to suppliers in DB yet
 
       if (!data[region]) data[region] = {};
       if (!data[region][mName]) data[region][mName] = {};
@@ -97,6 +112,7 @@ function ProjectsList() {
     <PageShell 
       title={t("projects.title" as never)} 
       subtitle={t("projects.subtitle" as never)}
+      actions={<NewProjectDialog projects={projects} />}
     >
       <Tabs defaultValue="list" className="w-full">
         <TabsList className="mb-6 bg-muted/20 p-1.5 rounded-xl">
@@ -188,6 +204,10 @@ function ProjectsList() {
                     <th className="px-6 py-4 font-semibold">{t("projects.table.project" as never)}</th>
                     <th className="px-4 py-4 font-semibold">{t("projects.table.destination" as never)}</th>
                     <th className="px-4 py-4 font-semibold">{t("projects.table.towers" as never)}</th>
+                    <th className="px-4 py-4 font-semibold">Prov. 1</th>
+                    <th className="px-4 py-4 font-semibold">Cant. 1</th>
+                    <th className="px-4 py-4 font-semibold">Prov. 2</th>
+                    <th className="px-4 py-4 font-semibold">Cant. 2</th>
                     <th className="px-4 py-4 font-semibold text-right">{t("projects.table.steel" as never)}</th>
                     <th className="px-4 py-4 font-semibold">{t("projects.table.status" as never)}</th>
                     <th className="px-4 py-4 font-semibold">{t("projects.table.contracts" as never)}</th>
@@ -220,6 +240,28 @@ function ProjectsList() {
                         <div className="font-medium">{p.numTowers}x</div>
                         <div className="text-[11px] text-muted-foreground">{p.towerType}</div>
                       </td>
+                      <td className="px-4 py-4">
+                        <div className="text-[12.5px] text-foreground font-semibold">{p.supplier1Name === '-' ? 'Sin Asignar' : p.supplier1Name}</div>
+                      </td>
+                      <td className="px-4 py-4">
+                        {p.supplier1Count > 0 ? (
+                          <div className="text-[11px] font-mono text-muted-foreground bg-muted/20 px-2 py-1 rounded inline-block">
+                            {p.supplier1Count}x
+                          </div>
+                        ) : <span className="text-foreground font-bold">-</span>}
+                      </td>
+                      <td className="px-4 py-4">
+                        <div className="text-[12.5px] text-foreground font-semibold">
+                          {p.supplier2Name === '-' ? <span className="text-foreground font-bold">-</span> : p.supplier2Name}
+                        </div>
+                      </td>
+                      <td className="px-4 py-4">
+                        {p.supplier2Count > 0 ? (
+                          <div className="text-[11px] font-mono text-muted-foreground bg-muted/20 px-2 py-1 rounded inline-block">
+                            {p.supplier2Count}x
+                          </div>
+                        ) : <span className="text-foreground font-bold">-</span>}
+                      </td>
                       <td className="px-4 py-4 text-right font-mono font-medium">
                         {fmt(p.steelRequiredT)}t
                       </td>
@@ -233,7 +275,7 @@ function ProjectsList() {
                           <div className="flex flex-wrap gap-1.5">
                             {p.contractAssignments.map(a => (
                               <span key={a.contractId} className="px-2 py-1 rounded-md bg-muted/50 text-[11px] text-muted-foreground font-medium border border-border/50">
-                                {a.contractId}
+                                {a.contractName || a.contractId}
                               </span>
                             ))}
                           </div>
@@ -334,5 +376,160 @@ function ProjectsList() {
 
       </Tabs>
     </PageShell>
+  );
+}
+
+function NewProjectDialog({ projects }: { projects: Project[] }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+
+  // Form state
+  const [name, setName] = useState("");
+  const [customer, setCustomer] = useState("");
+  const [projectRegion, setProjectRegion] = useState("");
+  const [projectCountry, setProjectCountry] = useState("");
+
+  // Manufacturer Selection
+  const [manufRegion, setManufRegion] = useState("");
+  const [manufCountry, setManufCountry] = useState("");
+  const [manufacturerId, setManufacturerId] = useState("");
+
+  const handleSave = () => {
+    toast.error("Para guardar un proyecto, necesitamos crear la API POST a la base de datos.");
+    
+    setOpen(false);
+
+    setOpen(false);
+    // Reset form
+    setName("");
+    setCustomer("");
+    setProjectRegion("");
+    setProjectCountry("");
+    setManufRegion("");
+    setManufCountry("");
+    setManufacturerId("");
+  };
+
+  const manufCountriesInRegion = useMemo(() => {
+    return Array.from(new Set(projects.map(p => p.country))).filter(Boolean);
+  }, [projects]);
+
+  const manufacturersInCountry = useMemo(() => {
+    return Array.from(new Set(projects.map(p => p.supplier1Name))).filter(s => s && s !== "-").map(s => ({ id: s, name: s, country: "Global" }));
+  }, [projects]);
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button className="bg-primary text-primary-foreground gap-2 h-10 px-4 shadow-sm font-medium">
+          <Factory className="h-4 w-4" /> {t("topbar.new" as never) || "New Project"}
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-[700px]">
+        <DialogHeader className="mb-4">
+          <DialogTitle className="text-xl">Crear Nuevo Proyecto</DialogTitle>
+          <DialogDescription className="text-muted-foreground mt-1.5">
+            Ingresa los datos del proyecto y selecciona el Fabricante de Torre que suministrará el acero.
+          </DialogDescription>
+        </DialogHeader>
+        
+        <div className="grid gap-6 py-2">
+          {/* PROJECT DETAILS */}
+          <div className="space-y-4">
+            <h4 className="text-[13.5px] font-semibold flex items-center gap-2 text-foreground border-b pb-2">
+              <FolderKanban className="h-4 w-4 text-primary" /> Datos del Proyecto (Destino)
+            </h4>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Nombre del Proyecto</Label>
+                <Input value={name} onChange={e => setName(e.target.value)} placeholder="Ej. Aragón Wind" />
+              </div>
+              <div className="space-y-2">
+                <Label>Cliente</Label>
+                <Input value={customer} onChange={e => setCustomer(e.target.value)} placeholder="Ej. Iberdrola" />
+              </div>
+              <div className="space-y-2">
+                <Label>Región de Instalación</Label>
+                <Select value={projectRegion} onValueChange={setProjectRegion}>
+                  <SelectTrigger><SelectValue placeholder="Seleccionar Región" /></SelectTrigger>
+                  <SelectContent>
+                    {Object.keys(REGIONS).map(r => <SelectItem key={r} value={r}>{r}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>País de Instalación</Label>
+                <Select value={projectCountry} onValueChange={setProjectCountry}>
+                  <SelectTrigger><SelectValue placeholder="Seleccionar País" /></SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(COUNTRY_NAMES).map(([code, cName]) => (
+                      <SelectItem key={code} value={code}>{cName}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </div>
+
+          {/* TOWER MANUFACTURER SELECTION */}
+          <div className="space-y-4 mt-2">
+            <h4 className="text-[13.5px] font-semibold flex items-center gap-2 text-foreground border-b pb-2">
+              <Factory className="h-4 w-4 text-primary" /> Suministro de Torre (Origen)
+            </h4>
+            <div className="bg-muted/10 p-4 rounded-xl border border-muted/20 space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Región del Torrero</Label>
+                      <Select value={manufRegion} onValueChange={setManufRegion}>
+                        <SelectTrigger><SelectValue placeholder="Región..." /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Global">Global</SelectItem>
+                        </SelectContent>
+                      </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>País del Torrero</Label>
+                  <Select value={manufCountry} onValueChange={(v) => { setManufCountry(v); setManufacturerId(""); }} disabled={!manufRegion}>
+                    <SelectTrigger className="bg-white"><SelectValue placeholder="Ej. ES" /></SelectTrigger>
+                    <SelectContent>
+                      {manufCountriesInRegion.map(c => (
+                        <SelectItem key={c} value={c}>{COUNTRY_NAMES[c] || c}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label>Fabricante Específico (Torrero)</Label>
+                <Select value={manufacturerId} onValueChange={setManufacturerId} disabled={!manufCountry}>
+                  <SelectTrigger className="bg-white border-primary/20 focus:ring-primary/30 h-11"><SelectValue placeholder="Seleccionar Fabricante" /></SelectTrigger>
+                  <SelectContent>
+                    {manufacturersInCountry.map(m => (
+                      <SelectItem key={m.id} value={m.id}>
+                        <div className="flex items-center justify-between w-full min-w-[200px]">
+                          <span className="font-semibold">{m.name}</span>
+                          <span className="text-[11px] text-muted-foreground ml-4 bg-muted/30 px-1.5 py-0.5 rounded">Lead time: {m.fabricationTimeDays}d</span>
+                        </div>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {manufacturerId && (
+                  <p className="text-[12px] text-muted-foreground mt-2 flex items-center gap-1.5">
+                    <Check className="h-3.5 w-3.5 text-success" /> Este fabricante determinará a qué contratos se podrá asignar el acero del proyecto.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <DialogFooter className="mt-6 border-t pt-4">
+          <Button variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
+          <Button onClick={handleSave} disabled={!name || !customer || !manufacturerId}>Crear Proyecto</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

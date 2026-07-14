@@ -1,0 +1,102 @@
+import { createServerFn } from "@tanstack/react-start";
+import { db } from "../db";
+import { dbMasterSchedule03Entrega as dbMasterSchedule } from "../db/migrations/schema";
+import { isNotNull, desc, and, eq } from "drizzle-orm";
+
+export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handler(async () => {
+  const data = await db
+    .select()
+    .from(dbMasterSchedule)
+    .where(
+      and(
+        isNotNull(dbMasterSchedule.projectName),
+        eq(dbMasterSchedule.itemCode, "04_3_0") // STRICTLY ONLY EXWORKS
+      )
+    )
+    .orderBy(desc(dbMasterSchedule.msIndex)); // Sort by msIndex descending to get latest first
+
+  // Deduplicate by projectName and aggregate factories
+  const uniqueProjectsMap = new Map();
+  for (const row of data) {
+    if (!row.projectName) continue;
+
+    if (!uniqueProjectsMap.has(row.projectName)) {
+      uniqueProjectsMap.set(row.projectName, {
+        latestMsIndex: row.msIndex,
+        baseRow: row,
+        factories: new Map(), // Manufacturer -> count
+        lockedItemCode: null
+      });
+    }
+
+    const group = uniqueProjectsMap.get(row.projectName);
+
+    // Only count rows that belong to the latest snapshot (Version_ID / msIndex)
+    if (group.latestMsIndex === row.msIndex) {
+      const validMfr = row.towerManufacturer || "Sin Asignar";
+      group.factories.set(validMfr, (group.factories.get(validMfr) || 0) + 1);
+    }
+  }
+
+  const uniqueData = Array.from(uniqueProjectsMap.values());
+
+  // Map to the frontend Project type format
+  return uniqueData.map((group) => {
+    const row = group.baseRow;
+    
+    // Map the factories to the new supplier structure
+    const factoryEntries = Array.from(group.factories.entries());
+    const supplier1 = factoryEntries[0] || ["-", 0];
+    const supplier2 = factoryEntries[1] || ["-", 0];
+
+    const calculatedWTG = Array.from(group.factories.values()).reduce((sum, count) => sum + count, 0);
+
+    return {
+      id: row.projectKey || "UNK",
+      name: row.projectName || "Unknown Project",
+      customer: "Nordex",
+      country: row.country || "Unknown",
+      region: "Europe",
+      destination: row.country || "Unknown",
+      towerType: row.fullTower || "Generic",
+      numTowers: calculatedWTG > 0 ? calculatedWTG : (Number(row.wtgTotal) || 0),
+      status: (row.projectStatus?.toLowerCase() as any) || "cao",
+      deliveryDate: "2026-12-01",
+      contractAssignments: [],
+      supplier1Name: supplier1[0] as string,
+      supplier1Count: supplier1[1] as number,
+      supplier2Name: supplier2[0] as string,
+      supplier2Count: supplier2[1] as number,
+      steelRequiredT: (calculatedWTG > 0 ? calculatedWTG : (Number(row.wtgTotal) || 0)) * 250,
+      plateSpecs: { thickness: 40, weight: 12000, length: 15 },
+      exworksSchedule: [],
+      spotRequired: false,
+    };
+  });
+});
+
+export const getTowerManufacturers = createServerFn({ method: "GET" }).handler(async () => {
+  const data = await db
+    .select({
+      name: dbMasterSchedule.towerManufacturer,
+      country: dbMasterSchedule.towerManufacturerCountry,
+    })
+    .from(dbMasterSchedule)
+    .where(isNotNull(dbMasterSchedule.towerManufacturer));
+
+  const unique = new Map<string, { id: string, name: string, country: string }>();
+  
+  for (const row of data) {
+    if (!row.name || row.name === "Sin Asignar") continue;
+    const key = `${row.name}-${row.country || "XX"}`;
+    if (!unique.has(key)) {
+      unique.set(key, {
+        id: key,
+        name: row.name,
+        country: row.country || "XX"
+      });
+    }
+  }
+
+  return Array.from(unique.values());
+});

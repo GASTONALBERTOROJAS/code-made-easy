@@ -4,39 +4,71 @@ import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   ArrowLeft, CheckCircle, Calculator, Building, Truck, AlertTriangle,
-  CalendarDays, GitMerge, Settings2, FileText, Anchor, Info, AlertCircle, Factory
+  CalendarDays, GitMerge, Settings2, FileText, Anchor, Info, AlertCircle, Factory,
+  Save, X
 } from "lucide-react";
 import {
-  MOCK_PROJECTS,
-  MOCK_CONTRACTS,
-  MOCK_MANUFACTURERS,
   COUNTRY_NAMES,
   getCompatibleContracts,
   PROJECT_STATUS_LABELS,
   PROJECT_STATUS_COLORS,
   type ProjectContractAssignment,
 } from "@/lib/mock-data/steel-data";
+import { getMasterScheduleProjects } from "@/functions/projects";
+import { type Project } from "@/lib/mock-data/steel-data";
+import { getSteelContracts } from "@/functions/steel-contracts";
+import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/steel/projects/$id")({
+  loader: async () => {
+    const [projects, contracts] = await Promise.all([
+      getMasterScheduleProjects(),
+      getSteelContracts()
+    ]);
+    return { projects, contracts };
+  },
   component: ProjectDetail,
 });
 
 function ProjectDetail() {
   const { id } = Route.useParams();
-  const baseProject = MOCK_PROJECTS.find(p => p.id === id);
+  const { projects: loadedProjects, contracts } = Route.useLoaderData();
+  const projects = loadedProjects as unknown as Project[];
+  const { t } = useI18n();
+  const baseProject = projects.find((p: any) => p.id === id);
   const [project, setProject] = useState(baseProject);
+  const [spotNegotiationState, setSpotNegotiationState] = useState<"pending" | "yes" | "no">("pending");
+  const [spotForm, setSpotForm] = useState({
+    proveedor: "",
+    incoterm: "",
+    logistica: "",
+    paymentTerms: "",
+    productionTime: "",
+    leadTime: "",
+    totalPrice: "",
+    tonnage: ""
+  });
 
   if (!project) return <div className="p-8 text-center">Proyecto no encontrado</div>;
 
-  const compatibleContracts = getCompatibleContracts(project);
-  const manufacturer = MOCK_MANUFACTURERS.find(m => m.id === project.towerManufacturerId);
+  const compatibleContracts = getCompatibleContracts(project, contracts);
+  const uniqueSuppliers = Array.from(new Set(contracts.map((c: any) => c.supplierName))).sort();
 
   // Exworks total vs Assigned Total
   const totalRequired = project.steelRequiredT;
   const totalAssigned = project.contractAssignments.reduce((acc, a) => acc + a.tonnageAssigned, 0);
   const isFullyAssigned = totalAssigned >= totalRequired;
+  const remainingRequired = Math.max(0, totalRequired - totalAssigned);
+
+  const currentTonnage = spotForm.tonnage ? Number(spotForm.tonnage) : remainingRequired;
+  const isTonnageExceeding = currentTonnage > remainingRequired;
+
+  const totalPriceNum = Number(spotForm.totalPrice) || 0;
+  const logisticsCostNum = Number(spotForm.logistica) || 0;
+  const isPriceInvalid = spotForm.totalPrice !== "" && totalPriceNum <= logisticsCostNum;
 
   // Handle assigning a contract
   const assignContract = (contractId: string, tonnage: number) => {
@@ -62,6 +94,43 @@ function ProjectDetail() {
 
   const approveConsumption = () => {
     setProject({ ...project, status: "approved" });
+  };
+
+  const handleSaveSpot = () => {
+    // Basic validation
+    if (!spotForm.proveedor || !spotForm.totalPrice || isTonnageExceeding || isPriceInvalid) return;
+    
+    const assignedTonnage = currentTonnage;
+    const newTotalAssigned = totalAssigned + assignedTonnage;
+    const isNowFullyAssigned = newTotalAssigned >= totalRequired;
+
+    const newAssignment = {
+      contractId: `SPOT-${spotForm.proveedor.replace(/\s+/g, '-').toUpperCase()}-${Date.now().toString().slice(-4)}`,
+      tonnageAssigned: assignedTonnage
+    };
+
+    setProject({ 
+      ...project, 
+      status: isNowFullyAssigned ? "pre_approved" : project.status, 
+      spotRequired: true, 
+      contractAssignments: [...project.contractAssignments, newAssignment] 
+    });
+
+    if (isNowFullyAssigned) {
+      setSpotNegotiationState("no");
+    } else {
+      // Clear form for next entry
+      setSpotForm({
+        proveedor: "",
+        incoterm: "",
+        logistica: "",
+        paymentTerms: "",
+        productionTime: "",
+        leadTime: "",
+        totalPrice: "",
+        tonnage: ""
+      });
+    }
   };
 
   const fmt = (v: number) => new Intl.NumberFormat("en-US").format(v);
@@ -90,13 +159,42 @@ function ProjectDetail() {
       }
     >
       {/* ALERTS */}
-      {project.spotRequired && (
+      {project.spotRequired && spotNegotiationState === "pending" && project.status !== "pre_approved" && project.status !== "approved" && (
+        <div className="mb-6 bg-gradient-to-r from-danger/10 to-danger/5 border border-danger/20 rounded-2xl p-5 flex flex-col gap-4 shadow-[var(--shadow-sm)] backdrop-blur-sm">
+          <div className="flex items-start gap-3">
+            <div className="h-10 w-10 rounded-full bg-danger/20 flex items-center justify-center shrink-0">
+              <AlertTriangle className="h-5 w-5 text-danger" />
+            </div>
+            <div>
+              <h4 className="font-semibold text-[15px] text-danger-dark">Proyecto marcado como SPOT</h4>
+              <p className="text-[13px] text-danger/80 mt-1.5 leading-relaxed">
+                Este proyecto requiere negociación SPOT. ¿Has negociado este volumen previamente (como comprador) y deseas ingresar los datos correspondientes?
+              </p>
+            </div>
+          </div>
+          <div className="flex gap-2 ml-13 pl-13">
+            <Button onClick={() => setSpotNegotiationState("yes")} className="h-8 bg-danger hover:bg-danger-dark text-white text-[12.5px] px-4 rounded-lg">
+              Sí, ingresar datos
+            </Button>
+            <Button onClick={() => setSpotNegotiationState("no")} variant="outline" className="h-8 border-danger/30 text-danger-dark hover:bg-danger/10 bg-white/50 text-[12.5px] px-4 rounded-lg">
+              No, enviar a Conversión
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {project.spotRequired && spotNegotiationState === "no" && project.status !== "pre_approved" && project.status !== "approved" && (
         <div className="mb-6 bg-gradient-to-r from-danger/10 to-danger/5 border border-danger/20 rounded-2xl p-5 flex items-start gap-3 shadow-[var(--shadow-sm)] backdrop-blur-sm">
           <div className="h-10 w-10 rounded-full bg-danger/20 flex items-center justify-center shrink-0">
             <AlertTriangle className="h-5 w-5 text-danger" />
           </div>
-          <div>
-            <h4 className="font-semibold text-[15px] text-danger-dark">Proyecto marcado como SPOT</h4>
+          <div className="flex-1">
+            <div className="flex justify-between items-start">
+              <h4 className="font-semibold text-[15px] text-danger-dark">Proyecto marcado como SPOT</h4>
+              <Button onClick={() => setSpotNegotiationState("pending")} variant="ghost" size="icon" className="h-6 w-6 text-danger hover:bg-danger/10 rounded-full -mt-1 -mr-1">
+                <X className="h-3.5 w-3.5" />
+              </Button>
+            </div>
             <p className="text-[13px] text-danger/80 mt-1.5 leading-relaxed">
               Las condiciones de chapa de este proyecto no son compatibles con ningún contrato actual. El área de Conversión deberá negociar este volumen (SPOT) directamente con el torrero.
             </p>
@@ -104,7 +202,120 @@ function ProjectDetail() {
         </div>
       )}
 
-      {compatibleContracts.length === 0 && !project.spotRequired && (
+      {project.spotRequired && spotNegotiationState === "yes" && project.status !== "pre_approved" && project.status !== "approved" && (
+        <div className="mb-6 bg-gradient-to-r from-primary/5 to-transparent border border-primary/20 rounded-2xl p-5 shadow-[var(--shadow-sm)] backdrop-blur-sm">
+          <div className="flex justify-between items-start mb-4">
+            <div className="flex items-center gap-2">
+              <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                <FileText className="h-4 w-4 text-primary" />
+              </div>
+              <h4 className="font-semibold text-[15px] text-foreground">{t("steel.projects.spot.title")}</h4>
+            </div>
+            <Button onClick={() => setSpotNegotiationState("pending")} variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:bg-muted rounded-full">
+              <X className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+          
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-5">
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-medium text-muted-foreground ml-1">{t("steel.projects.spot.supplier")}</label>
+              <select value={spotForm.proveedor} onChange={e => setSpotForm({...spotForm, proveedor: e.target.value})} className="h-9 w-full text-[13px] bg-white border border-input rounded-md px-3">
+                <option value="">{t("steel.projects.spot.supplier.placeholder")}</option>
+                {uniqueSuppliers.map(s => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-medium text-muted-foreground ml-1">{t("steel.projects.spot.tonnage")}</label>
+              <div className="relative">
+                <Input 
+                  type="number" 
+                  value={spotForm.tonnage} 
+                  onChange={e => setSpotForm({...spotForm, tonnage: e.target.value})} 
+                  placeholder={fmt(remainingRequired)} 
+                  className={`h-9 pr-7 text-[13px] bg-white ${isTonnageExceeding ? "border-danger focus-visible:ring-danger" : ""}`} 
+                />
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-[12px]">t</span>
+              </div>
+              {isTonnageExceeding && (
+                <p className="text-[11px] text-danger mt-1">{t("steel.projects.spot.tonnage.error")} ({fmt(remainingRequired)}t)</p>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-medium text-muted-foreground ml-1">{t("steel.projects.spot.incoterm")}</label>
+              <select 
+                value={spotForm.incoterm} 
+                onChange={e => {
+                  const newIncoterm = e.target.value;
+                  const isNoLogisticsCost = ["CPT", "CIP", "CFR", "CIF", "DAP", "DPU", "DDP"].includes(newIncoterm);
+                  setSpotForm({
+                    ...spotForm, 
+                    incoterm: newIncoterm, 
+                    logistica: isNoLogisticsCost ? "0" : spotForm.logistica
+                  });
+                }} 
+                className="h-9 w-full text-[13px] bg-white border border-input rounded-md px-3"
+              >
+                <option value="">{t("steel.projects.spot.incoterm.placeholder")}</option>
+                {["EXW", "FCA", "CPT", "CIP", "DAP", "DPU", "DDP", "FAS", "FOB", "CFR", "CIF"].map(i => <option key={i} value={i}>{i}</option>)}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-medium text-muted-foreground ml-1">{t("steel.projects.spot.logistics")}</label>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-[13px]">€</span>
+                <Input 
+                  type="number" 
+                  value={spotForm.logistica} 
+                  onChange={e => setSpotForm({...spotForm, logistica: e.target.value})} 
+                  placeholder={t("steel.projects.spot.logistics.placeholder")} 
+                  className={`h-9 pl-7 text-[13px] bg-white ${["CPT", "CIP", "CFR", "CIF", "DAP", "DPU", "DDP"].includes(spotForm.incoterm) ? "opacity-60 cursor-not-allowed bg-muted/20" : ""}`}
+                  disabled={["CPT", "CIP", "CFR", "CIF", "DAP", "DPU", "DDP"].includes(spotForm.incoterm)}
+                />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-medium text-muted-foreground ml-1">{t("steel.projects.spot.paymentTerms")}</label>
+              <select value={spotForm.paymentTerms} onChange={e => setSpotForm({...spotForm, paymentTerms: e.target.value})} className="h-9 w-full text-[13px] bg-white border border-input rounded-md px-3">
+                <option value="">{t("steel.projects.spot.paymentTerms.placeholder")}</option>
+                <option value="Net 30 days">Net 30 days</option>
+                <option value="Net 45 days">Net 45 days</option>
+                <option value="Net 60 days">Net 60 days</option>
+                <option value="EOM + 30 days">EOM + 30 days</option>
+                <option value="EOM + 45 days">EOM + 45 days</option>
+                <option value="EOM + 60 days">EOM + 60 days</option>
+                <option value="Advance payment">Advance payment</option>
+                <option value="LC at sight">LC at sight</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-medium text-muted-foreground ml-1">{t("steel.projects.spot.productionTime")}</label>
+              <Input type="number" value={spotForm.productionTime} onChange={e => setSpotForm({...spotForm, productionTime: e.target.value})} placeholder={t("steel.projects.spot.productionTime.placeholder")} className="h-9 text-[13px] bg-white" />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-medium text-muted-foreground ml-1">{t("steel.projects.spot.leadTime")}</label>
+              <Input type="number" value={spotForm.leadTime} onChange={e => setSpotForm({...spotForm, leadTime: e.target.value})} placeholder={t("steel.projects.spot.leadTime.placeholder")} className="h-9 text-[13px] bg-white" />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-medium text-muted-foreground ml-1">{t("steel.projects.spot.totalPrice")}</label>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-[13px]">€</span>
+                <Input type="number" value={spotForm.totalPrice} onChange={e => setSpotForm({...spotForm, totalPrice: e.target.value})} placeholder={t("steel.projects.spot.totalPrice.placeholder")} className={`h-9 pl-7 text-[13px] bg-white ${isPriceInvalid ? "border-danger focus-visible:ring-danger" : ""}`} />
+              </div>
+              {isPriceInvalid && (
+                <p className="text-[11px] text-danger mt-1">{t("steel.projects.spot.totalPrice.error")}</p>
+              )}
+            </div>
+          </div>
+          
+          <div className="flex justify-end pt-2 border-t border-border/50 mt-2">
+            <Button onClick={handleSaveSpot} disabled={!spotForm.proveedor || !spotForm.totalPrice || isTonnageExceeding || isPriceInvalid} className="h-9 gap-1.5 bg-primary hover:bg-primary/90 text-[13px]">
+              <Save className="h-4 w-4" /> {t("steel.projects.spot.save")}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {compatibleContracts.length === 0 && !project.spotRequired && !isFullyAssigned && (
         <div className="mb-6 bg-gradient-to-r from-warning/10 to-warning/5 border border-warning/20 rounded-2xl p-5 flex items-center justify-between gap-4 shadow-[var(--shadow-sm)] backdrop-blur-sm">
           <div className="flex items-start gap-3">
             <div className="h-10 w-10 rounded-full bg-warning/20 flex items-center justify-center shrink-0">
@@ -128,40 +339,42 @@ function ProjectDetail() {
         <div className="space-y-6">
           <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white">
             <h3 className="text-[14.5px] font-semibold mb-5 text-muted-foreground uppercase tracking-wider flex items-center gap-2">
-              <Info className="h-4 w-4" /> Resumen Técnico
+              <Info className="h-4 w-4" /> {t("steel.projects.tech.title")}
             </h3>
             <div className="space-y-5">
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <p className="text-[12px] text-muted-foreground font-medium">Estado</p>
+                  <p className="text-[12px] text-muted-foreground font-medium">{t("steel.projects.tech.status")}</p>
                   <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold tracking-wide border mt-1 uppercase ${PROJECT_STATUS_COLORS[project.status]}`}>
                     {PROJECT_STATUS_LABELS[project.status]}
                   </span>
                 </div>
                 <div>
-                  <p className="text-[12px] text-muted-foreground font-medium">Destino / Región</p>
+                  <p className="text-[12px] text-muted-foreground font-medium">{t("steel.projects.tech.destination")}</p>
                   <p className="font-semibold text-[13.5px] mt-1.5 text-foreground">{COUNTRY_NAMES[project.destination] || project.destination} <span className="text-muted-foreground font-normal">({project.region})</span></p>
                 </div>
               </div>
 
               <div className="pt-5 border-t border-muted/30">
-                <p className="text-[12.5px] text-foreground font-medium mb-3 flex items-center gap-2"><Anchor className="h-4 w-4 text-primary" /> Especificaciones de Chapa</p>
+                <p className="text-[12.5px] text-foreground font-medium mb-3 flex items-center gap-2"><Anchor className="h-4 w-4 text-primary" /> {t("steel.projects.tech.specs")}</p>
                 <div className="grid grid-cols-3 gap-2 bg-muted/10 p-4 rounded-xl border border-muted/20">
-                  <div><p className="text-[11px] text-muted-foreground">Espesor</p><p className="font-mono text-[14px] font-medium mt-0.5">{project.plateSpecs.thickness}mm</p></div>
-                  <div><p className="text-[11px] text-muted-foreground">Peso Max</p><p className="font-mono text-[14px] font-medium mt-0.5">{fmt(project.plateSpecs.weight)}kg</p></div>
-                  <div><p className="text-[11px] text-muted-foreground">Longitud</p><p className="font-mono text-[14px] font-medium mt-0.5">{fmt(project.plateSpecs.length)}mm</p></div>
+                  <div><p className="text-[11px] text-muted-foreground">{t("steel.projects.tech.thickness")}</p><p className="font-mono text-[14px] font-medium mt-0.5">{project.plateSpecs.thickness}mm</p></div>
+                  <div><p className="text-[11px] text-muted-foreground">{t("steel.projects.tech.maxWeight")}</p><p className="font-mono text-[14px] font-medium mt-0.5">{fmt(project.plateSpecs.weight / 1000)}t</p></div>
+                  <div><p className="text-[11px] text-muted-foreground">{t("steel.projects.tech.length")}</p><p className="font-mono text-[14px] font-medium mt-0.5">{fmt(project.plateSpecs.length)}mm</p></div>
                 </div>
               </div>
 
               <div className="pt-5 border-t border-muted/30">
-                <p className="text-[12.5px] text-foreground font-medium mb-3 flex items-center gap-2"><Factory className="h-4 w-4 text-primary" /> Torrero Asignado</p>
-                {manufacturer ? (
+                <p className="text-[12.5px] text-foreground font-medium mb-3 flex items-center gap-2"><Factory className="h-4 w-4 text-primary" /> {t("steel.projects.tech.manufacturer")}</p>
+                {project.supplier1Name !== "-" ? (
                   <div className="bg-gradient-to-r from-primary/5 to-primary/10 border border-primary/10 p-4 rounded-xl">
-                    <p className="font-semibold text-[14px] text-primary">{manufacturer.name}</p>
-                    <p className="text-[12px] text-primary/70 mt-1">{COUNTRY_NAMES[manufacturer.country] || manufacturer.country} · Lead Time: {manufacturer.fabricationTimeDays}d</p>
+                    <p className="font-semibold text-[14px] text-primary">{project.supplier1Name}</p>
+                    {project.supplier2Name !== "-" && (
+                      <p className="text-[12px] text-primary/70 mt-1">Secundario: {project.supplier2Name}</p>
+                    )}
                   </div>
                 ) : (
-                  <p className="text-[13px] text-muted-foreground italic">Sin asignar</p>
+                  <p className="text-[13px] text-muted-foreground italic">{t("steel.projects.tech.manufacturer.unassigned")}</p>
                 )}
               </div>
             </div>
@@ -169,10 +382,10 @@ function ProjectDetail() {
 
           <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white">
             <h3 className="text-[14.5px] font-semibold mb-5 text-muted-foreground uppercase tracking-wider flex items-center gap-2">
-              <CalendarDays className="h-4 w-4" /> Exworks Schedule
+              <CalendarDays className="h-4 w-4" /> {t("steel.projects.schedule.title")}
             </h3>
             <div className="flex justify-between items-end mb-4 bg-muted/10 p-3 rounded-xl">
-              <span className="text-[12.5px] font-medium text-muted-foreground">Total Requerido:</span>
+              <span className="text-[12.5px] font-medium text-muted-foreground">{t("steel.projects.schedule.totalRequired")}</span>
               <span className="text-[20px] font-mono font-bold text-primary">{fmt(totalRequired)} <span className="text-sm font-normal">t</span></span>
             </div>
             <div className="space-y-1.5">
@@ -193,14 +406,14 @@ function ProjectDetail() {
             <div className="flex justify-between items-start mb-6">
               <div>
                 <h3 className="text-[16px] font-semibold flex items-center gap-2 text-foreground">
-                  <FileText className="h-5 w-5 text-primary" /> Asignación de Contratos
+                  <FileText className="h-5 w-5 text-primary" /> {t("steel.projects.assignments.title")}
                 </h3>
                 <p className="text-[13px] text-muted-foreground mt-1.5">
-                  Un proyecto puede dividirse en múltiples contratos para cubrir su demanda total.
+                  {t("steel.projects.assignments.desc")}
                 </p>
               </div>
               <div className="text-right bg-muted/10 p-3 rounded-xl border border-muted/20">
-                <p className="text-[11px] text-muted-foreground uppercase tracking-wider font-semibold mb-1">Balance</p>
+                <p className="text-[11px] text-muted-foreground uppercase tracking-wider font-semibold mb-1">{t("steel.projects.assignments.balance")}</p>
                 <p className={`text-2xl font-mono font-bold ${isFullyAssigned ? "text-success" : "text-warning"}`}>
                   {fmt(totalAssigned)} <span className="text-[14px] font-normal text-muted-foreground">/ {fmt(totalRequired)}t</span>
                 </p>
@@ -210,16 +423,25 @@ function ProjectDetail() {
             {/* Current Assignments */}
             <div className="space-y-3 mb-6">
               {project.contractAssignments.length > 0 ? project.contractAssignments.map(a => {
+                const isSpot = a.contractId.startsWith("SPOT-");
                 const c = MOCK_CONTRACTS.find(x => x.id === a.contractId);
+                
                 return (
                   <div key={a.contractId} className="flex items-center justify-between p-4 rounded-xl border border-muted/30 bg-muted/5 transition-all hover:shadow-[var(--shadow-sm)]">
                     <div className="flex items-center gap-3.5">
-                      <div className="h-10 w-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary font-bold text-[11px]">
-                        {c?.primaryCurrency || "EUR"}
+                      <div className={`h-10 w-10 rounded-xl flex items-center justify-center font-bold text-[11px] ${isSpot ? "bg-danger/10 text-danger" : "bg-primary/10 text-primary"}`}>
+                        {isSpot ? "SPOT" : (c?.primaryCurrency || "EUR")}
                       </div>
                       <div>
-                        <p className="font-semibold text-[14px] text-foreground">{c?.supplierName || a.contractId}</p>
-                        <p className="text-[12px] text-muted-foreground mt-0.5"><span className="font-mono bg-muted/30 px-1.5 py-0.5 rounded text-[10px] mr-1">{a.contractId}</span> Precio Base: {c?.currencies[0]?.basePrice}</p>
+                        <p className="font-semibold text-[14px] text-foreground">
+                          {isSpot ? a.contractId.replace("SPOT-", "").replace(/-/g, " ") : (c?.supplierName || a.contractId)}
+                        </p>
+                        <p className="text-[12px] text-muted-foreground mt-0.5">
+                          <span className={`font-mono px-1.5 py-0.5 rounded text-[10px] mr-1 ${isSpot ? "bg-danger/10 text-danger" : "bg-muted/30"}`}>
+                            {a.contractId}
+                          </span> 
+                          {isSpot ? t("steel.projects.assignments.spotCondition") : `${t("steel.projects.assignments.basePrice")} ${c?.currencies[0]?.basePrice}`}
+                        </p>
                       </div>
                     </div>
                     <div className="flex items-center gap-5">
@@ -232,7 +454,7 @@ function ProjectDetail() {
                 );
               }) : (
                 <div className="p-8 border-2 border-dashed border-muted/50 rounded-xl text-center text-muted-foreground text-[13.5px]">
-                  No hay contratos asignados aún.
+                  {t("steel.projects.assignments.empty")}
                 </div>
               )}
             </div>

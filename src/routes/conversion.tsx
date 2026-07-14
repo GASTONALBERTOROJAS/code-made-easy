@@ -75,160 +75,17 @@ interface Project {
 }
 
 // Initial Data Mock
-const initialManufacturers: Manufacturer[] = [
-  { id: "1", name: "Torres del Norte SA", country: "España", region: "Europa", email: "contacto@torresnorte.com", active: true },
-  { id: "2", name: "SteelStructures LLC", country: "USA", region: "América", email: "info@steelstructures.com", active: true },
-  { id: "3", name: "SinoTower Corp", country: "China", region: "Asia", email: "sales@sinotower.cn", active: false },
-  { id: "4", name: "Eurometal Towers", country: "Alemania", region: "Europa", email: "support@eurometal.de", active: true },
-];
+const initialManufacturers: Manufacturer[] = [];
 
-const initialCapabilities: Capability[] = [
-  { manufacturerId: "1", totalSections: 150, assignedSections: 90, supportedModels: ["SG-145 120m", "V150 110m"] },
-  { manufacturerId: "2", totalSections: 100, assignedSections: 40, supportedModels: ["V150 110m", "GE-137 90m"] },
-  { manufacturerId: "3", totalSections: 200, assignedSections: 0, supportedModels: ["SG-145 120m"] },
-  { manufacturerId: "4", totalSections: 120, assignedSections: 96, supportedModels: ["V150 110m"] },
-];
+const initialCapabilities: Capability[] = [];
 
-const initialRfqs: Rfq[] = [
-  { 
-    id: "RFQ-2024-001", 
-    project: "Parque Eólico Vientos del Sur", 
-    manufacturer: "Torres del Norte SA", 
-    status: "Cotizado", 
-    capable: true, 
-    date: "2026-05-10",
-    model: "SG-145 120m",
-    qty: 15,
-    steel: 1200,
-    flanges: 45,
-    steelProvider: "ArcelorMittal",
-    steelContract: "CTR-2024-899-AM",
-    logisticsCostLadder: 2500,
-    logisticsCostPlatform: 3400,
-    logisticsCostLift: 5200
-  },
-  { 
-    id: "RFQ-2024-002", 
-    project: "Ampliación Norte", 
-    manufacturer: "SteelStructures LLC", 
-    status: "Pendiente", 
-    capable: null, 
-    date: "2026-05-15",
-    model: "V150 110m",
-    qty: 8,
-    steel: 750,
-    flanges: 24,
-    steelProvider: "",
-    steelContract: "",
-    logisticsCostLadder: 0,
-    logisticsCostPlatform: 0,
-    logisticsCostLift: 0
-  },
-  { 
-    id: "RFQ-2024-003", 
-    project: "Parque Eólico Vientos del Sur", 
-    manufacturer: "Eurometal Towers", 
-    status: "Rechazado", 
-    capable: false, 
-    date: "2026-05-12",
-    rejectionReason: "capacity",
-    model: "SG-145 120m",
-    qty: 15,
-    steel: 1200,
-    flanges: 45,
-    steelProvider: "ArcelorMittal",
-    steelContract: "CTR-2024-899-AM",
-    logisticsCostLadder: 2500,
-    logisticsCostPlatform: 3400,
-    logisticsCostLift: 5200
-  },
-  { 
-    id: "RFQ-2024-004", 
-    project: "Renovación Costa Este", 
-    manufacturer: "Torres del Norte SA", 
-    status: "En Re-negociación", 
-    capable: true, 
-    date: "2026-05-14",
-    model: "GE-137 90m",
-    qty: 12,
-    steel: 900,
-    flanges: 36,
-    steelProvider: "ThyssenKrupp",
-    steelContract: "CTR-2024-502-TK",
-    logisticsCostLadder: 2100,
-    logisticsCostPlatform: 2800,
-    logisticsCostLift: 4600
-  },
-  { 
-    id: "RFQ-2024-005", 
-    project: "Renovación Costa Este", 
-    manufacturer: "SteelStructures LLC", 
-    status: "Rechazado", 
-    capable: false, 
-    date: "2026-05-08",
-    rejectionReason: "costs",
-    model: "GE-137 90m",
-    qty: 12,
-    steel: 900,
-    flanges: 36,
-    steelProvider: "Baosteel",
-    steelContract: "CTR-2024-108-BS",
-    logisticsCostLadder: 2200,
-    logisticsCostPlatform: 3000,
-    logisticsCostLift: 4800
-  },
-];
+const initialRfqs: Rfq[] = [];
 
-const projectsDB: Project[] = [
-  {
-    name: "Parque Eólico Vientos del Sur",
-    model: "SG-145 120m",
-    qty: 15,
-    steel: 1200,
-    flanges: 45,
-    steelProvider: "ArcelorMittal",
-    steelContract: "CTR-2024-899-AM",
-    logisticsCostLadder: 2500,
-    logisticsCostPlatform: 3400,
-    logisticsCostLift: 5200,
-    complete: true
-  },
-  {
-    name: "Ampliación Norte",
-    model: "V150 110m",
-    qty: 8,
-    steel: 750,
-    flanges: 24,
-    steelProvider: "",
-    steelContract: "",
-    logisticsCostLadder: 0,
-    logisticsCostPlatform: 0,
-    logisticsCostLift: 0,
-    complete: false
-  },
-  {
-    name: "Renovación Costa Este",
-    model: "GE-137 90m",
-    qty: 12,
-    steel: 900,
-    flanges: 36,
-    steelProvider: "ThyssenKrupp",
-    steelContract: "CTR-2024-502-TK",
-    logisticsCostLadder: 2100,
-    logisticsCostPlatform: 2800,
-    logisticsCostLift: 4600,
-    complete: true
-  }
-];
+const projectsDB: Project[] = [];
 
-const steelProvidersDB = ["ArcelorMittal", "NLMK", "ThyssenKrupp", "Baosteel"];
+const steelProvidersDB: string[] = [];
 
-const steelContractsDB = [
-  { id: "CTR-2024-899-AM", provider: "ArcelorMittal", active: true },
-  { id: "CTR-2023-112-NK", provider: "NLMK", active: false }, // inactive
-  { id: "CTR-2024-502-TK", provider: "ThyssenKrupp", active: true },
-  { id: "CTR-2024-108-BS", provider: "Baosteel", active: true },
-];
+const steelContractsDB: any[] = [];
 
 export const Route = createFileRoute("/conversion")({
   validateSearch: (search: Record<string, unknown>) => {
@@ -497,7 +354,8 @@ function ConversionPage() {
     if (filterId && !rfq.id.toLowerCase().includes(filterId.toLowerCase())) return false;
     if (filterProject && !rfq.project.toLowerCase().includes(filterProject.toLowerCase())) return false;
     if (filterManufacturer && !rfq.manufacturer.toLowerCase().includes(filterManufacturer.toLowerCase())) return false;
-    if (filterDate && !rfq.date.includes(filterDate)) return false;
+    const displayDate = rfq.date.includes("-") ? rfq.date.split('-').reverse().join('/') : rfq.date;
+    if (filterDate && !displayDate.includes(filterDate)) return false;
 
     if (filterCapable !== "all") {
       if (filterCapable === "yes" && rfq.capable !== true) return false;
@@ -1118,7 +976,8 @@ function ConversionPage() {
                           </PopoverTrigger>
                           <PopoverContent className="w-56 p-2 bg-zinc-900 border-white/10" align="start">
                             <Input 
-                              type="date"
+                              type="text"
+                              placeholder="DD/MM/YYYY"
                               value={filterDate}
                               onChange={(e) => setFilterDate(e.target.value)}
                               className="h-8 text-xs border-white/10 text-white focus-visible:ring-primary"
@@ -1203,7 +1062,7 @@ function ConversionPage() {
                         <TableCell className="text-foreground">{rfq.manufacturer}</TableCell>
                         <TableCell>
                           <div className="flex flex-col">
-                            <span className="text-[13px] text-white/80">{rfq.date}</span>
+                            <span className="text-[13px] text-white/80">{rfq.date.includes("-") ? rfq.date.split('-').reverse().join('/') : rfq.date}</span>
                             <span className={`text-[10px] font-medium mt-0.5 ${rfq.status === "Pendiente" ? "text-yellow-500" : "text-muted-foreground"}`}>
                               {rfq.status === "Pendiente" 
                                 ? `${t("conversion.days.waiting")} ${days} ${t("conversion.days")}`
