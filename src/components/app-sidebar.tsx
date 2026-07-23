@@ -63,6 +63,19 @@ export function AppSidebar() {
           ]
         },
         { 
+          url: "/flanges", 
+          icon: Factory, 
+          label: t("nav.flanges" as never),
+          subItems: [
+            { url: "/flanges", search: {}, label: t("nav.flanges.dashboard" as never) },
+            { url: "/flanges/contracts", search: {}, label: t("nav.flanges.contracts" as never) },
+            { url: "/flanges/projects", search: {}, label: t("nav.flanges.projects" as never) },
+            { url: "/flanges/rules", search: {}, label: t("nav.flanges.rules" as never) },
+            { url: "/flanges/suppliers", search: {}, label: t("nav.flanges.suppliers" as never) },
+            { url: "/flanges/analysis", search: {}, label: t("nav.flanges.analysis" as never) }
+          ]
+        },
+        { 
           url: "/internals", 
           icon: Wrench, 
           label: t("nav.internals"),

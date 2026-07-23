@@ -71,13 +71,22 @@ export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handl
       supplier2Name: supplier2[0] as string,
       supplier2Count: supplier2[1] as number,
       steelRequiredT: (calculatedWTG > 0 ? calculatedWTG : (Number(row.wtgTotal) || 0)) * 250,
+      flangesRequiredT: (calculatedWTG > 0 ? calculatedWTG : (Number(row.wtgTotal) || 0)) * 25,
+      flangesRequiredSets: (calculatedWTG > 0 ? calculatedWTG : (Number(row.wtgTotal) || 0)),
       plateSpecs: { thickness: 40, weight: 12000, length: 15 },
       exworksSchedule: [{
         month: String(row.orderIntakeDate || row.acInstallationStart || "2026-06-01").slice(0, 7),
         tonnage: (calculatedWTG > 0 ? calculatedWTG : (Number(row.wtgTotal) || 0)) * 250
       }],
       spotRequired: false,
+      volumeShortfall: false,
+      shortfallTonnage: 0,
     };
+  }).sort((a, b) => {
+    // Sort chronologically by Order Intake Date (which is mapped to exworksSchedule[0].month)
+    const dateA = a.exworksSchedule[0]?.month || "9999-99";
+    const dateB = b.exworksSchedule[0]?.month || "9999-99";
+    return dateA.localeCompare(dateB);
   });
 });
 
@@ -86,11 +95,12 @@ export const getTowerManufacturers = createServerFn({ method: "GET" }).handler(a
     .select({
       name: dbMasterSchedule.towerManufacturer,
       country: dbMasterSchedule.towerManufacturerCountry,
+      region: dbMasterSchedule.towerManufacturerRegion,
     })
     .from(dbMasterSchedule)
     .where(isNotNull(dbMasterSchedule.towerManufacturer));
 
-  const unique = new Map<string, { id: string, name: string, country: string }>();
+  const unique = new Map<string, { id: string, name: string, country: string, region: string }>();
   
   for (const row of data) {
     if (!row.name || row.name === "Sin Asignar") continue;
@@ -99,7 +109,8 @@ export const getTowerManufacturers = createServerFn({ method: "GET" }).handler(a
       unique.set(key, {
         id: key,
         name: row.name,
-        country: row.country || "XX"
+        country: row.country || "XX",
+        region: row.region || "Global"
       });
     }
   }

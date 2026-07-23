@@ -8,7 +8,8 @@ import {
   dbSteelContractGrades,
   dbSteelContractQuotas,
   dbSteelContractSurcharges,
-  dbSteelContractHistory
+  dbSteelContractHistory,
+  dbSteelAllocationRules
 } from "@/db/migrations/schema";
 import { eq } from "drizzle-orm";
 
@@ -32,8 +33,8 @@ export const getSteelContracts = createServerFn({ method: "GET" }).handler(async
     supplierCountry: c.supplierCountry || "",
     status: c.status || "active",
     year: Number(c.year) || new Date().getFullYear(),
-    targetVolumeT: Number(c.targetVolumeT) || 0,
-    consumedVolumeT: Number(c.consumedVolumeT) || 0,
+    targetVolumeKg: Number(c.targetVolumeKg) || 0,
+    consumedVolumeKg: Number(c.consumedVolumeKg) || 0,
     orderCutOffDate: c.orderCutOffDate,
     paymentTerms: c.paymentTerms,
     productionTimeWeeks: Number(c.productionTimeWeeks) || 0,
@@ -47,7 +48,7 @@ export const getSteelContracts = createServerFn({ method: "GET" }).handler(async
       maxWidth: Number(c.plateMaxWidth) || 0,
       maxLength: Number(c.plateMaxLength) || 0,
       maxWeight: Number(c.plateMaxWeight) || 0,
-      steelGrades: grades.filter(g => g.contractId === c.id).map(g => g.steelGrade || "")
+      flangeTypes: grades.filter(g => g.contractId === c.id).map(g => g.flangeType || "")
     },
     currencies: prices.filter(p => p.contractId === c.id).map(p => ({
       currency: p.currency || "EUR",
@@ -99,8 +100,8 @@ export const createSteelContract = createServerFn({ method: "POST" }).handler(as
     supplierCountry: data.supplierCountry,
     status: data.status || "active",
     year: data.year,
-    targetVolumeT: data.targetVolumeT,
-    consumedVolumeT: 0,
+    targetVolumeKg: data.targetVolumeKg,
+    consumedVolumeKg: 0,
     orderCutOffDate: data.orderCutOffDate,
     paymentTerms: data.paymentTerms,
     productionTimeWeeks: data.productionTimeWeeks,
@@ -145,11 +146,11 @@ export const createSteelContract = createServerFn({ method: "POST" }).handler(as
   }
 
   // 4. Insert steel grades
-  if (data.plateConditions?.steelGrades && data.plateConditions.steelGrades.length > 0) {
-    const gToInsert = data.plateConditions.steelGrades.map((g: string, i: number) => ({
+  if (data.plateConditions?.flangeTypes && data.plateConditions.flangeTypes.length > 0) {
+    const gToInsert = data.plateConditions.flangeTypes.map((g: string, i: number) => ({
       id: `${id}-G${i}`,
       contractId: id,
-      steelGrade: g
+      flangeType: g
     }));
     await db.insert(dbSteelContractGrades).values(gToInsert);
   }
@@ -172,9 +173,36 @@ export const createSteelContract = createServerFn({ method: "POST" }).handler(as
 
 
 
+
+export const getAllocationRules = createServerFn({ method: "GET" }).handler(async () => {
+  const rules = await db.select().from(dbSteelAllocationRules);
+  return rules;
+});
+
+export const saveAllocationRules = createServerFn({ method: "POST" })
+  .handler(async ({ data }: { data: any }) => {
+    // Delete all existing rules
+    await db.delete(dbSteelAllocationRules);
+    
+    // Insert new rules
+    if (data && data.length > 0) {
+      const toInsert = data.map((r: any) => ({
+        id: r.id || crypto.randomUUID(),
+        towerManufacturerId: r.towerManufacturerId,
+        contractId: r.contractId,
+        priority: Number(r.priority)
+      }));
+      await db.insert(dbSteelAllocationRules).values(toInsert);
+    }
+    
+    return { success: true };
+});
+
+
 export const getSteelDemandProjects = createServerFn({ method: "GET" }).handler(async () => {
   const projects = await getMasterScheduleProjects();
   const contracts = await getSteelContracts();
+  const rules = await db.select().from(dbSteelAllocationRules);
 
   // Assignment logic
   for (const project of projects) {
@@ -195,16 +223,30 @@ export const getSteelDemandProjects = createServerFn({ method: "GET" }).handler(
           c.allowedManufacturers.some(m => m.manufacturerId.toLowerCase() === mName.toLowerCase())
         );
 
+        const mRules = rules.filter(r => r.towerManufacturerId.toLowerCase() === mName.toLowerCase());
+        
+        matchingContracts.sort((a, b) => {
+          const ruleA = mRules.find(r => r.contractId === a.id);
+          const ruleB = mRules.find(r => r.contractId === b.id);
+          const priorityA = ruleA ? ruleA.priority : 999;
+          const priorityB = ruleB ? ruleB.priority : 999;
+          return priorityA - priorityB;
+        });
+
         for (const contract of matchingContracts) {
           if (monthRemaining <= 0) break;
           
-          const contractAvailable = contract.targetVolumeT - contract.consumedVolumeT;
+          // @ts-ignore - dynamic tracking property
+          const currentAllocated = contract.allocatedVolumeT || 0;
+          const contractAvailable = contract.targetVolumeKg - contract.consumedVolumeKg - currentAllocated;
           if (contractAvailable <= 0) continue;
 
           let quotaAvailable = contractAvailable;
           const quota = contract.monthlyQuotas.find(q => q.month === exw.month);
           if (quota) {
-            quotaAvailable = Math.min(quotaAvailable, quota.maxTonnage - quota.consumed);
+            // @ts-ignore
+            const quotaAllocated = quota.allocated || 0;
+            quotaAvailable = Math.min(quotaAvailable, quota.maxTonnage - quota.consumed - quotaAllocated);
           }
           
           if (quotaAvailable <= 0) continue;
@@ -220,14 +262,24 @@ export const getSteelDemandProjects = createServerFn({ method: "GET" }).handler(
           
           monthRemaining -= assigned;
           remainingTonnage -= assigned;
-          contract.consumedVolumeT += assigned;
-          if (quota) quota.consumed += assigned;
+          // @ts-ignore
+          contract.allocatedVolumeT = currentAllocated + assigned;
+          if (quota) {
+            // @ts-ignore
+            quota.allocated = (quota.allocated || 0) + assigned;
+          }
         }
       }
     }
 
     project.contractAssignments = assignments;
-    project.spotRequired = remainingTonnage > 0 && project.steelRequiredT > 0;
+    
+    // Distinguish between pure SPOT (no contracts matched at all) vs SHORTFALL (contract matched but ran out of volume)
+    const hasUnmetDemand = remainingTonnage > 0 && project.steelRequiredT > 0;
+    
+    project.spotRequired = hasUnmetDemand && assignments.length === 0;
+    project.volumeShortfall = hasUnmetDemand && assignments.length > 0;
+    project.shortfallTonnage = hasUnmetDemand ? remainingTonnage : 0;
   }
 
   return { projects, contracts };

@@ -1,0 +1,334 @@
+import { createServerFn } from "@tanstack/react-start";
+import { getMasterScheduleProjects } from "./projects";
+import { db } from "@/db";
+import { 
+  dbFlangesContracts, 
+  dbFlangesContractPrices,
+  dbFlangesContractManufacturers,
+  dbFlangesContractGrades,
+  dbFlangesContractQuotas,
+  dbFlangesContractSurcharges,
+  dbFlangesContractHistory,
+  dbFlangesAllocationRules
+} from "@/db/migrations/schema";
+import { eq } from "drizzle-orm";
+
+export const getFlangesContracts = createServerFn({ method: "GET" }).handler(async () => {
+  // Fetch all contracts
+  const contracts = await db.select().from(dbFlangesContracts);
+  
+  // Fetch related data
+  const prices = await db.select().from(dbFlangesContractPrices);
+  const manufacturers = await db.select().from(dbFlangesContractManufacturers);
+  const grades = await db.select().from(dbFlangesContractGrades);
+  const quotas = await db.select().from(dbFlangesContractQuotas);
+  const allSurcharges = await db.select().from(dbFlangesContractSurcharges);
+  const allHistory = await db.select().from(dbFlangesContractHistory);
+  
+  // Reconstruct nested structure
+  return contracts.map(c => ({
+    id: c.id,
+    contractName: c.contractName || c.id,
+    supplierName: c.supplierName || "",
+    supplierCountry: c.supplierCountry || "",
+    status: c.status || "active",
+    year: Number(c.year) || new Date().getFullYear(),
+    targetVolumeKg: Number(c.targetVolumeKg) || 0,
+    consumedVolumeKg: Number(c.consumedVolumeKg) || 0,
+    targetVolumeSets: Number(c.targetVolumeSets) || 0,
+    consumedVolumeSets: Number(c.consumedVolumeSets) || 0,
+    orderCutOffDate: c.orderCutOffDate,
+    paymentTerms: c.paymentTerms,
+    productionTimeWeeks: Number(c.productionTimeWeeks) || 0,
+    validFrom: c.validFrom || "",
+    validUntil: c.validUntil || "",
+    incoterm: c.globalIncoterm || "",
+    additionalConditions: c.additionalConditions,
+    diameterClass: "Medium",
+      flangeTypes: [], // Populated below
+    currencies: prices.filter(p => p.contractId === c.id).map(p => ({
+      currency: p.currency || "EUR",
+      basePrice: p.amount?.toString() || "0",
+      type: p.type || "Base Price",
+      conditions: p.conditions || "",
+      incoterm: p.incoterm || ""
+    })),
+    allowedManufacturers: manufacturers.filter(m => m.contractId === c.id).map(m => ({
+      manufacturerId: m.manufacturerName || "",
+      region: m.region || "",
+      incoterm: m.incoterm || "",
+      freightCost: m.freightCost?.toString() || "",
+      moq: m.moq?.toString() || "",
+      transitTime: m.transitTimeWeeks?.toString() || ""
+    })),
+    monthlyQuotas: quotas.filter(q => q.contractId === c.id).map(q => ({
+      month: q.month || "",
+      maxTonnage: Number(q.maxTonnage) || 0,
+      consumed: Number(q.consumed) || 0,
+      regionScope: q.regionScope || "Global"
+    })),
+    surcharges: allSurcharges.filter(s => s.contractId === c.id).map(s => ({
+      type: s.type || "",
+      description: s.description || "",
+      isIndexed: s.isIndexed,
+      currency: s.currency || "",
+      amount: Number(s.amount) || 0,
+      indexSource: s.indexSource || "",
+      formula: s.formula || ""
+    })),
+    negotiationHistory: allHistory.filter(h => h.contractId === c.id).map(h => ({
+      date: h.date || "",
+      year: Number(h.year) || new Date().getFullYear(),
+      description: h.description || "",
+      outcome: h.outcome || "pending"
+    }))
+  }));
+});
+
+export const createFlangesContract = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+  const id = data.id || `CTR-${data.year || new Date().getFullYear()}-${Math.floor(Math.random() * 1000).toString().padStart(3, '0')}`;
+  
+  // 1. Insert main contract
+  await db.insert(dbFlangesContracts).values({
+    id,
+    contractName: data.contractName,
+    supplierName: data.supplierName,
+    supplierCountry: data.supplierCountry,
+    status: data.status || "active",
+    year: data.year,
+    targetVolumeKg: data.targetVolumeKg,
+    consumedVolumeKg: 0,
+    targetVolumeSets: data.targetVolumeSets || 0,
+    consumedVolumeSets: 0,
+    orderCutOffDate: data.orderCutOffDate,
+    paymentTerms: data.paymentTerms,
+    productionTimeWeeks: data.productionTimeWeeks,
+    validFrom: data.validFrom,
+    validUntil: data.validUntil,
+    globalIncoterm: data.globalIncoterm,
+    additionalConditions: data.additionalConditions,
+  });
+
+  // 2. Insert prices/currencies
+  if (data.currencies && data.currencies.length > 0) {
+    const pricesToInsert = data.currencies.map((p: any, i: number) => ({
+      id: `${id}-P${i}`,
+      contractId: id,
+      type: p.type,
+      minDiameter: Number(p.minDiameter) || 0,
+      maxDiameter: Number(p.maxDiameter) || 0,
+      currency: p.currency,
+      amount: Number(p.basePrice) || 0,
+      conditions: p.conditions,
+      incoterm: p.incoterm
+    }));
+    await db.insert(dbFlangesContractPrices).values(pricesToInsert);
+  }
+
+  // 3. Insert manufacturers
+  if (data.allowedManufacturers && data.allowedManufacturers.length > 0) {
+    const mToInsert = data.allowedManufacturers.map((m: any, i: number) => ({
+      id: `${id}-M${i}`,
+      contractId: id,
+      region: m.region,
+      manufacturerName: m.manufacturerId,
+      incoterm: m.incoterm,
+      freightCost: Number(m.freightCost) || 0,
+      moq: Number(m.moq) || 0,
+      transitTimeWeeks: Number(m.transitTime) || 0
+    }));
+    await db.insert(dbFlangesContractManufacturers).values(mToInsert);
+  }
+
+  // 4. Insert steel grades
+  if (data.flangeTypes && data.flangeTypes.length > 0) {
+    const gToInsert = data.flangeTypes.map((g: string, i: number) => ({
+      id: `${id}-G${i}`,
+      contractId: id,
+      flangeType: g
+    }));
+    await db.insert(dbFlangesContractGrades).values(gToInsert);
+  }
+
+  // 5. Insert quotas
+  if (data.monthlyQuotas && data.monthlyQuotas.length > 0) {
+    const qToInsert = data.monthlyQuotas.map((q: any, i: number) => ({
+      id: `${id}-Q${i}`,
+      contractId: id,
+      month: q.month,
+      maxTonnage: Number(q.maxTonnage) || 0,
+      consumed: 0,
+      regionScope: q.regionScope
+    }));
+    await db.insert(dbFlangesContractQuotas).values(qToInsert);
+  }
+
+  return { success: true, id };
+});
+
+
+
+
+export const getFlangesAllocationRules = createServerFn({ method: "GET" }).handler(async () => {
+  const rules = await db.select().from(dbFlangesAllocationRules);
+  return rules;
+});
+
+export const saveFlangesAllocationRules = createServerFn({ method: "POST" })
+  .handler(async ({ data }: { data: any }) => {
+    // Delete all existing rules
+    await db.delete(dbFlangesAllocationRules);
+    
+    // Insert new rules
+    if (data && data.length > 0) {
+      const toInsert = data.map((r: any) => ({
+        id: r.id || crypto.randomUUID(),
+        towerManufacturerId: r.towerManufacturerId,
+        contractId: r.contractId,
+        priority: Number(r.priority)
+      }));
+      await db.insert(dbFlangesAllocationRules).values(toInsert);
+    }
+    
+    return { success: true };
+});
+
+
+export const getFlangesDemandProjects = createServerFn({ method: "GET" }).handler(async () => {
+  const projects = await getMasterScheduleProjects();
+  const contracts = await getFlangesContracts();
+  const rules = await db.select().from(dbFlangesAllocationRules);
+
+  // Assignment logic
+  for (const project of projects) {
+    let remainingTonnage = project.flangesRequiredT;
+    let remainingSets = project.flangesRequiredSets || 0;
+    const assignments: { contractId: string, contractName?: string, tonnageAssigned: number, setsAssigned: number }[] = [];
+
+    // Assignment logic month by month
+    for (const exw of project.exworksSchedule) {
+      let monthRemaining = exw.tonnage;
+      
+      const manufacturers = [project.supplier1Name, project.supplier2Name].filter(m => m && m !== "-");
+
+      for (const mName of manufacturers) {
+        if (monthRemaining <= 0) break;
+
+        const matchingContracts = contracts.filter(c => 
+          c.status === "active" && 
+          c.allowedManufacturers.some(m => m.manufacturerId.toLowerCase() === mName.toLowerCase())
+        );
+
+        const mRules = rules.filter(r => r.towerManufacturerId.toLowerCase() === mName.toLowerCase());
+        
+        matchingContracts.sort((a, b) => {
+          const ruleA = mRules.find(r => r.contractId === a.id);
+          const ruleB = mRules.find(r => r.contractId === b.id);
+          const priorityA = ruleA ? ruleA.priority : 999;
+          const priorityB = ruleB ? ruleB.priority : 999;
+          return priorityA - priorityB;
+        });
+
+        for (const contract of matchingContracts) {
+          if (monthRemaining <= 0) break;
+          
+          // @ts-ignore - dynamic tracking property
+          const currentAllocated = contract.allocatedVolumeT || 0;
+          const contractAvailable = contract.targetVolumeKg - contract.consumedVolumeKg - currentAllocated;
+          if (contractAvailable <= 0) continue;
+
+          let quotaAvailable = contractAvailable;
+          const quota = contract.monthlyQuotas.find(q => q.month === exw.month);
+          if (quota) {
+            // @ts-ignore
+            const quotaAllocated = quota.allocated || 0;
+            quotaAvailable = Math.min(quotaAvailable, quota.maxTonnage - quota.consumed - quotaAllocated);
+          }
+          
+          if (quotaAvailable <= 0) continue;
+
+          const assigned = Math.min(monthRemaining, quotaAvailable);
+          
+          // Calculate sets proportionally
+          const setsAssigned = Math.round((assigned / project.flangesRequiredT) * (project.flangesRequiredSets || 0));
+          
+          const existingAssignment = assignments.find(a => a.contractId === contract.id);
+          if (existingAssignment) {
+            existingAssignment.tonnageAssigned += assigned;
+            existingAssignment.setsAssigned += setsAssigned;
+          } else {
+            assignments.push({ contractId: contract.id, contractName: contract.contractName, tonnageAssigned: assigned, setsAssigned });
+          }
+          
+          monthRemaining -= assigned;
+          remainingTonnage -= assigned;
+          remainingSets -= setsAssigned;
+          // @ts-ignore
+          contract.allocatedVolumeT = currentAllocated + assigned;
+          if (quota) {
+            // @ts-ignore
+            quota.allocated = (quota.allocated || 0) + assigned;
+          }
+        }
+      }
+    }
+
+    project.contractAssignments = assignments;
+    
+    // Distinguish between pure SPOT (no contracts matched at all) vs SHORTFALL (contract matched but ran out of volume)
+    const hasUnmetDemand = remainingTonnage > 0 && project.flangesRequiredT > 0;
+    
+    project.spotRequired = hasUnmetDemand && assignments.length === 0;
+    project.volumeShortfall = hasUnmetDemand && assignments.length > 0;
+    project.shortfallTonnage = hasUnmetDemand ? remainingTonnage : 0;
+  }
+
+  return { projects, contracts };
+});
+
+// Update Contract Endpoints
+export const updateContractBaseInfo = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+  await db.update(dbFlangesContracts).set({
+    status: data.status,
+    year: data.year,
+    validFrom: data.validFrom,
+    validUntil: data.validUntil,
+    globalIncoterm: data.globalIncoterm,
+    additionalConditions: data.additionalConditions,
+  }).where(eq(dbFlangesContracts.id, data.id));
+  return { success: true };
+});
+
+export const addContractSurcharge = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+  const newId = `${data.contractId}-S${Math.floor(Math.random() * 10000)}`;
+  await db.insert(dbFlangesContractSurcharges).values({
+    id: newId,
+    contractId: data.contractId,
+    type: data.type,
+    description: data.description,
+    isIndexed: data.isIndexed,
+    currency: data.currency,
+    amount: data.amount,
+    indexSource: data.indexSource,
+    formula: data.formula
+  });
+  return { success: true };
+});
+
+export const removeContractSurcharge = createServerFn({ method: "POST" }).handler(async ({ data }: { data: { contractId: string, id: string } }) => {
+  await db.delete(dbFlangesContractSurcharges).where(eq(dbFlangesContractSurcharges.id, data.id));
+  return { success: true };
+});
+
+export const addContractNegotiation = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+  const newId = `${data.contractId}-H${Math.floor(Math.random() * 10000)}`;
+  await db.insert(dbFlangesContractHistory).values({
+    id: newId,
+    contractId: data.contractId,
+    date: data.date,
+    year: data.year,
+    description: data.description,
+    outcome: data.outcome
+  });
+  return { success: true };
+});

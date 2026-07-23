@@ -33,6 +33,7 @@ import {
   type Contract, type Project, type CurrencyOption, type MonthlyQuota,
 } from "@/lib/mock-data/steel-data";
 import { useI18n } from "@/lib/i18n";
+import { getTowerManufacturers } from "@/functions/projects";
 
 import { 
   getSteelContracts, 
@@ -46,7 +47,8 @@ import {
 export const Route = createFileRoute("/steel/contracts/$id")({
   loader: async () => {
     const { projects, contracts } = await getSteelDemandProjects();
-    return { contracts, projects };
+    const manufacturers = await getTowerManufacturers();
+    return { contracts, projects, manufacturers };
   },
   component: ContractDetail,
 });
@@ -66,465 +68,6 @@ const PREDEFINED_CONDITIONS = [
   "Custom..."
 ];
 
-// ============================================================
-// Edit Dialog
-// ============================================================
-function EditContractDialog({ contract, onSave, currentTab }: { contract: Contract; onSave: (c: Contract) => void; currentTab: string }) {
-  const { t } = useI18n();
-  const [open, setOpen] = useState(false);
-  const [supplier, setSupplier] = useState(contract.supplierName);
-  const [country, setCountry] = useState(COUNTRY_NAMES[contract.supplierCountry] || contract.supplierCountry);
-  const [volume, setVolume] = useState(String(contract.targetVolumeT));
-  const [leadTime, setLeadTime] = useState(String(contract.leadTimeDays));
-  const formatForDisplay = (d: string) => {
-    if (!d) return "";
-    if (d.includes("-")) {
-      const parts = d.split("-");
-      if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
-    }
-    return d;
-  };
-
-  const formatForSave = (d: string) => {
-    if (!d) return "";
-    if (d.includes("/")) {
-      const parts = d.split("/");
-      if (parts.length === 3) return `${parts[2]}-${parts[1]}-${parts[0]}`;
-    }
-    return d;
-  };
-
-  const [validFrom, setValidFrom] = useState(formatForDisplay(contract.validFrom));
-  const [validUntil, setValidUntil] = useState(formatForDisplay(contract.validUntil));
-  const [notes, setNotes] = useState(contract.notes || "");
-  
-  const [minThick, setMinThick] = useState(String(contract.plateConditions?.minThickness || 0));
-  const [maxThick, setMaxThick] = useState(String(contract.plateConditions?.maxThickness || 0));
-  const [maxWidth, setMaxWidth] = useState(String(contract.plateConditions?.maxWidth || 0));
-  const [maxLength, setMaxLength] = useState(String(contract.plateConditions?.maxLength || 0));
-  const [maxWeight, setMaxWeight] = useState(String(contract.plateConditions?.maxWeight || 0));
-  const [steelGrades, setSteelGrades] = useState<string[]>(contract.plateConditions?.steelGrades || []);
-  const [newGradeInput, setNewGradeInput] = useState("");
-  
-  // Currencies state
-  const [currencies, setCurrencies] = useState(
-    contract.currencies?.length > 0 
-      ? contract.currencies.map(c => ({ 
-          currency: c.currency, 
-          basePrice: String(c.basePrice), 
-          type: PREDEFINED_CONDITIONS.includes(c.conditions) ? c.conditions : "Custom...", 
-          conditions: c.conditions 
-        }))
-      : [{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price" }]
-  );
-
-  const addCurrency = () => setCurrencies([...currencies, { currency: "USD", basePrice: "", type: "Base Price", conditions: "Base Price" }]);
-  const updateCurrency = (index: number, field: string, value: string) => {
-    const newCurrencies = [...currencies];
-    newCurrencies[index] = { ...newCurrencies[index], [field]: value };
-    if (field === "type") {
-      newCurrencies[index].conditions = value !== "Custom..." ? value : "";
-    }
-    setCurrencies(newCurrencies);
-  };
-  const removeCurrency = (index: number) => {
-    if (currencies.length > 1) setCurrencies(currencies.filter((_, i) => i !== index));
-  };
-
-  // Quotas state
-  const [hasQuotas, setHasQuotas] = useState((contract.monthlyQuotas || []).length > 0);
-  const [monthlyQuotas, setMonthlyQuotas] = useState<MonthlyQuota[]>(contract.monthlyQuotas || []);
-
-  const addQuota = () => {
-    const nextMonth = monthlyQuotas.length > 0 
-      ? new Date(new Date(monthlyQuotas[monthlyQuotas.length - 1].month + "-01").setMonth(new Date(monthlyQuotas[monthlyQuotas.length - 1].month + "-01").getMonth() + 1)).toISOString().slice(0, 7)
-      : "2026-01";
-    setMonthlyQuotas([...monthlyQuotas, { month: nextMonth, maxTonnage: 1000, consumed: 0, regionScope: "Global" }]);
-  };
-  const updateQuota = (index: number, field: keyof MonthlyQuota, value: string | number) => {
-    const newQuotas = [...monthlyQuotas];
-    newQuotas[index] = { ...newQuotas[index], [field]: value };
-    setMonthlyQuotas(newQuotas);
-  };
-  const removeQuota = (index: number) => {
-    setMonthlyQuotas(monthlyQuotas.filter((_, i) => i !== index));
-  };
-
-  const preventInvalidNumberKeys = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (['e', 'E', '+', '-'].includes(e.key)) {
-      e.preventDefault();
-    }
-  };
-
-  const initialManufacturersMap: Record<string, string[]> = {};
-  contract.allowedManufacturers.forEach(am => {
-    const tm = MOCK_MANUFACTURERS.find(m => m.id === am.manufacturerId);
-    if (tm) {
-      if (!initialManufacturersMap[tm.region]) initialManufacturersMap[tm.region] = [];
-      initialManufacturersMap[tm.region].push(tm.id);
-    }
-  });
-  const [allowedManufacturersMap, setAllowedManufacturersMap] = useState<Record<string, string[]>>(initialManufacturersMap);
-
-  const addRegion = (r: string) => {
-    if (!r || allowedManufacturersMap[r]) return;
-    setAllowedManufacturersMap(prev => ({ ...prev, [r]: [] }));
-  };
-  const removeRegion = (r: string) => {
-    const next = { ...allowedManufacturersMap };
-    delete next[r];
-    setAllowedManufacturersMap(next);
-  };
-  const addManufacturer = (r: string, mId: string) => {
-    if (!mId || allowedManufacturersMap[r]?.includes(mId)) return;
-    setAllowedManufacturersMap(prev => ({ ...prev, [r]: [...prev[r], mId] }));
-  };
-  const removeManufacturer = (r: string, mId: string) => {
-    setAllowedManufacturersMap(prev => ({ ...prev, [r]: prev[r].filter(x => x !== mId) }));
-  };
-
-  const toggleSteelGrade = (grade: string) => {
-    setSteelGrades(prev => prev.includes(grade) ? prev.filter(g => g !== grade) : [...prev, grade]);
-  };
-
-  const handleAddGrade = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' && newGradeInput.trim()) {
-      e.preventDefault();
-      const grade = newGradeInput.trim().toUpperCase();
-      if (!steelGrades.includes(grade)) {
-        setSteelGrades([...steelGrades, grade]);
-      }
-      setNewGradeInput("");
-    }
-  };
-
-  const handleSave = () => {
-    if (!supplier) return;
-    onSave({ 
-      ...contract, 
-      supplierName: supplier, 
-      supplierCountry: country || "XX",
-      targetVolumeT: parseInt(volume) || 50000,
-      leadTimeDays: Number(leadTime) || 25,
-      validFrom: formatForSave(validFrom) || contract.validFrom,
-      validUntil: formatForSave(validUntil) || contract.validUntil,
-      allowedManufacturers: Object.values(allowedManufacturersMap).flat().map(id => {
-        const existing = contract.allowedManufacturers.find(am => am.manufacturerId === id);
-        return existing || { manufacturerId: id };
-      }),
-      plateConditions: {
-        minThickness: parseInt(minThick) || 0,
-        maxThickness: parseInt(maxThick) || 0,
-        maxWidth: parseInt(maxWidth) || 0,
-        maxLength: parseInt(maxLength) || 0,
-        maxWeight: parseInt(maxWeight) || 0,
-        steelGrades,
-      },
-      currencies: currencies.map(c => ({
-        currency: c.currency,
-        basePrice: parseFloat(c.basePrice) || 0,
-        conditions: c.conditions || "Precio base"
-      })),
-      primaryCurrency: currencies[0]?.currency || "EUR",
-      monthlyQuotas: hasQuotas ? monthlyQuotas.map(q => ({
-        month: q.month,
-        maxTonnage: Number(q.maxTonnage) || 0,
-        consumed: Number(q.consumed) || 0,
-        regionScope: q.regionScope || "Global",
-      })) : [],
-      notes: notes || undefined,
-    }); 
-    setOpen(false); 
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button className="h-9 gap-1.5 bg-primary text-[13px]"><Edit className="h-4 w-4" /> {t("steel.contracts.details.dialog.edit.trigger")}</Button>
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-[700px] max-h-[85vh] overflow-y-auto">
-        <DialogHeader className="mb-4">
-          <DialogTitle>{t("steel.contracts.details.dialog.edit.title")} {contract.id}</DialogTitle>
-          <DialogDescription>{t("steel.contracts.details.dialog.edit.desc")}</DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-6">
-          {currentTab === "projects" && (
-            <>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="grid gap-2">
-                  <Label className="text-[12px] font-semibold">{t("steel.contracts.new.supplier")}</Label>
-                  <select 
-                    value={supplier} 
-                    onChange={e => {
-                      const sel = SUPPLIER_DB.find(s => s.name === e.target.value);
-                      if (sel) {
-                        setSupplier(sel.name);
-                        setCountry(COUNTRY_NAMES[sel.country] || sel.country);
-                      }
-                    }} 
-                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-[13px]"
-                  >
-                    <option value={contract.supplierName}>{contract.supplierName}</option>
-                    {SUPPLIER_DB.filter(s => s.name !== contract.supplierName).map(s => (
-                      <option key={s.id} value={s.name}>{s.name}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="grid gap-2">
-                  <Label className="text-[12px] font-semibold">{t("steel.contracts.new.country")}</Label>
-                  <Input value={country} disabled className="h-9 text-[13px] bg-muted/50 cursor-not-allowed" />
-                </div>
-              </div>
-              <div className="grid grid-cols-1 gap-4">
-                <div className="grid gap-2">
-                  <Label className="text-[12px] font-semibold">{t("steel.contracts.new.volume")}</Label>
-                  <Input type="number" min="0" max="9999999" value={volume} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 7) setVolume(e.target.value); }} className="h-9 text-[13px]" />
-                </div>
-              </div>
-
-              <div className="border-t border-border pt-4">
-                <Label className="text-[12px] font-semibold block mb-3">Allowed Tower Manufacturers</Label>
-                <div className="space-y-3">
-                  <select onChange={e => { addRegion(e.target.value); e.target.value = ""; }} className="w-full h-9 rounded-md border border-border bg-muted/10 px-3 text-[13px] text-muted-foreground">
-                    <option value="">{t("steel.contracts.new.addRegion")}</option>
-                    {Object.keys(REGIONS).filter(r => !allowedManufacturersMap[r]).map(r => <option key={r} value={r}>{r}</option>)}
-                  </select>
-                  {Object.entries(allowedManufacturersMap).map(([r, manufacturers]) => (
-                    <div key={r} className="p-3 bg-muted/10 rounded-lg border">
-                      <div className="flex justify-between mb-2">
-                        <span className="text-[13px] font-semibold">{r}</span>
-                        <button onClick={() => removeRegion(r)} className="text-[11px] text-danger">{t("common.delete")}</button>
-                      </div>
-                      <select onChange={e => { addManufacturer(r, e.target.value); e.target.value = ""; }} className="h-8 rounded-md border border-border bg-background px-2 text-[12px] w-[200px]">
-                        <option value="">Add Tower Manufacturer</option>
-                        {MOCK_MANUFACTURERS.filter(m => m.region === r && !manufacturers.includes(m.id)).map(m => <option key={m.id} value={m.id}>{m.name} ({m.country})</option>)}
-                      </select>
-                      <div className="flex flex-wrap gap-1.5 mt-2">
-                        {manufacturers.map(mId => {
-                          const tm = MOCK_MANUFACTURERS.find(x => x.id === mId);
-                          return (
-                          <Badge key={mId} className="flex items-center gap-1.5">{tm ? tm.name : mId}<button onClick={() => removeManufacturer(r, mId)} className="ml-1 leading-none">×</button></Badge>
-                        )})}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </>
-          )}
-
-          {currentTab === "details" && (
-            <>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="grid gap-2">
-                  <Label className="text-[12px] font-semibold">{t("steel.contracts.new.leadTime")}</Label>
-                  <Input type="number" min="0" value={leadTime} onKeyDown={preventInvalidNumberKeys} onChange={e => setLeadTime(e.target.value)} className="h-9 text-[13px]" />
-                </div>
-                <div className="grid gap-2">
-                  <Label className="text-[12px] font-semibold">{t("steel.contracts.new.validFrom")}</Label>
-                  <Input type="text" placeholder="DD/MM/YYYY" value={validFrom} onChange={e => setValidFrom(e.target.value)} className="h-9 text-[13px]" />
-                </div>
-                <div className="grid gap-2">
-                  <Label className="text-[12px] font-semibold">{t("steel.contracts.new.validUntil")}</Label>
-                  <Input type="text" placeholder="DD/MM/YYYY" value={validUntil} onChange={e => setValidUntil(e.target.value)} className="h-9 text-[13px]" />
-                </div>
-              </div>
-
-              {/* CURRENCIES */}
-              <div className="border-t border-border pt-4">
-                <div className="flex items-center justify-between mb-3">
-                  <Label className="text-[12px] font-semibold">{t("steel.contracts.new.pricing")}</Label>
-                  <Button type="button" variant="outline" onClick={addCurrency} className="h-7 text-[11px] px-3">
-                    <Plus className="w-3 h-3 mr-1" /> {t("steel.contracts.new.addCondition")}
-                  </Button>
-                </div>
-                {currencies.map((curr, idx) => {
-                  const getConditionLabel = (cond: string) => {
-                    switch (cond) {
-                      case "Base Price": return t("steel.contracts.new.cond.base");
-                      case "Quality Grade": return t("steel.contracts.new.cond.quality");
-                      case "Thickness": return t("steel.contracts.new.cond.thickness");
-                      case "Weight": return t("steel.contracts.new.cond.weight");
-                      case "Length": return t("steel.contracts.new.cond.length");
-                      case "Z-Testing": return t("steel.contracts.new.cond.ztest");
-                      case "Base Metal Surcharge": return t("steel.contracts.new.cond.baseMetal");
-                      case "Alloy Surcharge": return t("steel.contracts.new.cond.alloy");
-                      case "Custom...": return t("steel.contracts.new.cond.custom");
-                      default: return cond;
-                    }
-                  };
-                  const getPlaceholder = (cond: string) => {
-                    switch (cond) {
-                      case "Thickness": return t("steel.contracts.new.cond.placeholder.thickness");
-                      case "Weight": return t("steel.contracts.new.cond.placeholder.weight");
-                      case "Length": return t("steel.contracts.new.cond.placeholder.length");
-                      default: return t("steel.contracts.new.cond.placeholder.other");
-                    }
-                  };
-
-                  return (
-                    <div key={idx} className="grid grid-cols-[150px_80px_100px_1fr_auto] gap-2 items-start mb-2">
-                      <div>
-                        <select value={curr.type} onChange={e => updateCurrency(idx, "type", e.target.value)} className="h-9 w-full rounded-md border border-border bg-background px-3 text-[13px]">
-                          {PREDEFINED_CONDITIONS.map(cond => <option key={cond} value={cond}>{getConditionLabel(cond)}</option>)}
-                        </select>
-                      </div>
-                      <div>
-                        {["EUR", "USD", "CNY"].includes(curr.currency) ? (
-                          <select value={curr.currency} onChange={e => updateCurrency(idx, "currency", e.target.value)} className="h-9 w-full rounded-md border border-border bg-background px-3 text-[13px]">
-                            <option value="EUR">EUR</option>
-                            <option value="USD">USD</option>
-                            <option value="CNY">CNY</option>
-                            <option value="Other">{t("steel.contracts.new.cond.custom")}</option>
-                          </select>
-                        ) : (
-                          <div className="relative">
-                            <Input maxLength={3} value={curr.currency === "Other" ? "" : curr.currency} onChange={e => updateCurrency(idx, "currency", e.target.value.replace(/[^A-Za-z]/g, '').toUpperCase())} placeholder="XXX" className="h-9 pr-6 text-[13px] uppercase font-medium tracking-widest" autoFocus />
-                            <button type="button" className="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground text-[12px] font-bold" onClick={() => updateCurrency(idx, "currency", "EUR")}>✕</button>
-                          </div>
-                        )}
-                      </div>
-                      <div>
-                        <Input type="number" value={curr.basePrice} onChange={e => updateCurrency(idx, "basePrice", e.target.value)} placeholder="Price" className="h-9 text-[13px]" />
-                      </div>
-                      <div>
-                        {curr.type === "Quality Grade" ? (
-                          <Input
-                            list="available-grades"
-                            value={curr.conditions.replace("Grade: ", "") === "Quality Grade" ? "" : curr.conditions.replace("Grade: ", "")}
-                            onChange={e => updateCurrency(idx, "conditions", `Grade: ${e.target.value.toUpperCase()}`)}
-                            placeholder={t("steel.contracts.new.gradeExample")}
-                            className="h-9 w-full rounded-md border border-border bg-background px-3 text-[13px]"
-                          />
-                        ) : curr.type !== "Base Price" ? (
-                          <Input 
-                            value={curr.conditions === curr.type ? "" : curr.conditions} 
-                            onChange={e => updateCurrency(idx, "conditions", e.target.value)} 
-                            placeholder={getPlaceholder(curr.type)}
-                            className="h-9 text-[13px]" 
-                          />
-                        ) : null}
-                      </div>
-                      {currencies.length > 1 ? (
-                        <Button variant="ghost" onClick={() => removeCurrency(idx)} className="h-9 w-9 p-0 shrink-0 text-danger hover:text-danger hover:bg-danger/10">×</Button>
-                      ) : <div className="w-9" />}
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* MONTHLY QUOTAS */}
-              <div className="border-t border-border pt-4">
-                <div className="flex items-center space-x-2 mb-4">
-                  <Checkbox id="hasQuotasEdit" checked={hasQuotas} onCheckedChange={(checked) => setHasQuotas(checked as boolean)} />
-                  <label htmlFor="hasQuotasEdit" className="text-[13px] font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer">
-                    Has Monthly Quotas?
-                  </label>
-                </div>
-
-                {hasQuotas && (
-                  <div className="bg-muted/5 p-4 rounded-lg border border-border">
-                    <div className="flex items-center justify-between mb-3">
-                      <Label className="text-[12px] font-semibold">Monthly Quotas</Label>
-                      <Button type="button" variant="outline" onClick={addQuota} className="h-7 text-[11px] px-3 bg-background">
-                        <Plus className="w-3 h-3 mr-1" /> Add Month
-                      </Button>
-                    </div>
-                    {monthlyQuotas.map((quota, idx) => (
-                      <div key={idx} className="grid grid-cols-[130px_110px_1fr_auto] gap-2 items-center mb-2">
-                        <Input type="month" value={quota.month} onChange={e => updateQuota(idx, "month", e.target.value)} className="h-9 text-[13px] bg-background" />
-                        <select
-                          value={quota.regionScope || "Global"}
-                          onChange={e => updateQuota(idx, "regionScope", e.target.value)}
-                          className="h-9 rounded-md border border-border bg-background px-2 text-[12px]"
-                        >
-                          <option value="Global">Global</option>
-                          {Object.keys(allowedManufacturersMap).map(r => (
-                            <option key={r} value={r}>{r}</option>
-                          ))}
-                        </select>
-                        <div className="relative">
-                          <Label className="absolute -top-2 left-2 bg-background px-1 text-[9px] text-muted-foreground uppercase">Max Tonnage</Label>
-                          <Input type="number" min="0" value={quota.maxTonnage} onChange={e => updateQuota(idx, "maxTonnage", e.target.value)} className="h-9 text-[13px] bg-background" />
-                        </div>
-                        <Button variant="ghost" onClick={() => removeQuota(idx)} className="h-9 w-9 p-0 shrink-0 text-danger hover:text-danger hover:bg-danger/10">×</Button>
-                      </div>
-                    ))}
-                    {monthlyQuotas.length === 0 && (
-                      <p className="text-[12px] text-muted-foreground italic">Click "Add Month" to define quotas.</p>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              <div className="border-t border-border pt-4">
-                <Label className="text-[12px] font-semibold">{t("steel.contracts.new.plateConds")}</Label>
-                <div className="grid grid-cols-2 gap-4 mt-2 mb-3">
-                  <div className="grid gap-1">
-                    <Label className="text-[11px] text-muted-foreground">{t("steel.contracts.new.minThick")}</Label>
-                    <Input type="number" min="0" max="500" value={minThick} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 6) setMinThick(e.target.value); }} className="h-8 text-[12px]" />
-                  </div>
-                  <div className="grid gap-1">
-                    <Label className="text-[11px] text-muted-foreground">{t("steel.contracts.new.maxThick")}</Label>
-                    <Input type="number" min="0" max="500" value={maxThick} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 6) setMaxThick(e.target.value); }} className="h-8 text-[12px]" />
-                  </div>
-                  <div className="grid gap-1">
-                    <Label className="text-[11px] text-muted-foreground">{t("steel.contracts.new.maxWidth")}</Label>
-                    <Input type="number" min="0" max="5000" value={maxWidth} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 6) setMaxWidth(e.target.value); }} className="h-8 text-[12px]" />
-                  </div>
-                  <div className="grid gap-1">
-                    <Label className="text-[11px] text-muted-foreground">{t("steel.contracts.new.maxLength")}</Label>
-                    <Input type="number" min="0" max="30000" value={maxLength} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 6) setMaxLength(e.target.value); }} className="h-8 text-[12px]" />
-                  </div>
-                  <div className="grid gap-1 col-span-2">
-                    <Label className="text-[11px] text-muted-foreground">{t("steel.contracts.new.maxWeight")}</Label>
-                    <Input type="number" min="0" max="100" value={maxWeight} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 6) setMaxWeight(e.target.value); }} className="h-8 text-[12px]" />
-                  </div>
-                </div>
-
-                <div className="grid gap-1">
-                  <Label className="text-[11px] text-muted-foreground mb-1">{t("steel.contracts.new.steelGrades")}</Label>
-                  <div className="flex flex-wrap gap-2 items-center">
-                    {steelGrades.map(g => (
-                      <Badge key={g} variant="default" className="font-normal text-[11px] flex items-center gap-1.5 pl-2.5 pr-1.5 py-1">
-                        {g}
-                        <button onClick={() => toggleSteelGrade(g)} className="h-4 w-4 rounded-full hover:bg-black/20 flex items-center justify-center transition-colors">
-                          <span className="sr-only">Eliminar</span>×
-                        </button>
-                      </Badge>
-                    ))}
-                    <Input 
-                      value={newGradeInput}
-                      onChange={e => setNewGradeInput(e.target.value)}
-                      onKeyDown={handleAddGrade}
-                      placeholder={t("steel.contracts.new.addGrade")}
-                      className="h-7 w-[140px] text-[11px] px-2 py-0 border-dashed bg-transparent"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* NOTES */}
-              <div className="border-t border-border pt-4">
-                <Label className="text-[12px] font-semibold block mb-2">{t("steel.contracts.new.notesPlaceholder")}</Label>
-                <textarea maxLength={1000} value={notes} onChange={e => setNotes(e.target.value)} placeholder={t("steel.contracts.new.notesPlaceholder")} className="w-full h-20 p-3 rounded-md border border-border bg-background resize-none text-[13px]" />
-              </div>
-            </>
-          )}
-        </div>
-        <DialogFooter className="mt-4 pt-4 border-t">
-          <Button variant="outline" onClick={() => setOpen(false)} className="h-9 text-[13px]">{t("steel.contracts.details.dialog.cancel")}</Button>
-          <Button onClick={handleSave} className="h-9 text-[13px] bg-primary">{t("steel.contracts.details.dialog.save")}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// ============================================================
-// Add Surcharge Dialog
-// ============================================================
 function AddSurchargeDialog({ onAdd, availableCurrencies }: { onAdd: (s: any) => void, availableCurrencies: string[] }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -610,13 +153,14 @@ function AddSurchargeDialog({ onAdd, availableCurrencies }: { onAdd: (s: any) =>
   );
 }
 
+
 // ============================================================
 // Main Component
 // ============================================================
 function ContractDetail() {
   const { t } = useI18n();
   const { id } = Route.useParams();
-  const { contracts, projects } = Route.useLoaderData();
+  const { contracts, projects, manufacturers: loaderManufacturers } = Route.useLoaderData();
   const baseContract = contracts.find((c: any) => c.id === id);
   const [contract, setContract] = useState(baseContract);
   const [currentTab, setCurrentTab] = useState("projects");
@@ -628,18 +172,135 @@ function ContractDetail() {
 
   const [forecastView, setForecastView] = useState<"weekly" | "monthly" | "yearly">("weekly");
 
+  // --- Inline Edit States ---
+  const [isEditingProjects, setIsEditingProjects] = useState(false);
+  const [isEditingDetails, setIsEditingDetails] = useState(false);
+
+  // Projects Draft
+  const [draftSupplier, setDraftSupplier] = useState(contract?.supplierName || "");
+  const [draftCountry, setDraftCountry] = useState(COUNTRY_NAMES[contract?.supplierCountry] || contract?.supplierCountry || "");
+  const [draftVolume, setDraftVolume] = useState(String(contract?.targetVolumeT || ""));
+  const [draftAllowedMfrs, setDraftAllowedMfrs] = useState<Record<string, any[]>>({});
+
+  // Details Draft
+  const [draftValidFrom, setDraftValidFrom] = useState(contract?.validFrom || "");
+  const [draftValidUntil, setDraftValidUntil] = useState(contract?.validUntil || "");
+  const [draftLeadTime, setDraftLeadTime] = useState(String(contract?.leadTimeDays || ""));
+  const [draftMinThick, setDraftMinThick] = useState(String(contract?.plateConditions?.minThickness || 0));
+  const [draftMaxThick, setDraftMaxThick] = useState(String(contract?.plateConditions?.maxThickness || 0));
+  const [draftMaxWidth, setDraftMaxWidth] = useState(String(contract?.plateConditions?.maxWidth || 0));
+  const [draftMaxLength, setDraftMaxLength] = useState(String(contract?.plateConditions?.maxLength || 0));
+  const [draftMaxWeight, setDraftMaxWeight] = useState(String(contract?.plateConditions?.maxWeight || 0));
+  const [draftSteelGrades, setDraftSteelGrades] = useState<string[]>(contract?.plateConditions?.steelGrades || []);
+  const [draftCurrencies, setDraftCurrencies] = useState<any[]>(contract?.currencies || []);
+  const [newGradeInput, setNewGradeInput] = useState("");
+
+  const formatForSave = (d: string) => {
+    if (!d) return "";
+    if (d.includes("/")) {
+      const parts = d.split("/");
+      if (parts.length === 3) return `${parts[2]}-${parts[1]}-${parts[0]}`;
+    }
+    return d;
+  };
+
+  const startEditingProjects = () => {
+    setDraftSupplier(contract.supplierName);
+    setDraftCountry(COUNTRY_NAMES[contract.supplierCountry] || contract.supplierCountry);
+    setDraftVolume(String(contract.targetVolumeT));
+    const mmap: Record<string, any[]> = {};
+    contract.allowedManufacturers.forEach((am: any) => {
+      const region = am.region || "Global";
+      if (!mmap[region]) mmap[region] = [];
+      mmap[region].push({ ...am, incoterm: am.incoterm || contract.incoterm || "" });
+    });
+    setDraftAllowedMfrs(mmap);
+    setIsEditingProjects(true);
+  };
+
+  const saveProjects = async () => {
+    const updatedContract = {
+      ...contract,
+      supplierName: draftSupplier,
+      supplierCountry: draftCountry || "XX",
+      targetVolumeT: parseInt(draftVolume) || 50000,
+      allowedManufacturers: Object.entries(draftAllowedMfrs).flatMap(([region, mfrs]) => 
+        mfrs.map((am: any) => {
+          return { ...am, region };
+        })
+      )
+    };
+    setContract(updatedContract);
+    await updateContractBaseInfo({ data: updatedContract });
+    setIsEditingProjects(false);
+  };
+
+  const startEditingDetails = () => {
+    setDraftValidFrom(contract.validFrom.includes("-") ? `${contract.validFrom.split("-")[2]}/${contract.validFrom.split("-")[1]}/${contract.validFrom.split("-")[0]}` : contract.validFrom);
+    setDraftValidUntil(contract.validUntil.includes("-") ? `${contract.validUntil.split("-")[2]}/${contract.validUntil.split("-")[1]}/${contract.validUntil.split("-")[0]}` : contract.validUntil);
+    setDraftLeadTime(String(contract.leadTimeDays));
+    setDraftMinThick(String(contract.plateConditions.minThickness || 0));
+    setDraftMaxThick(String(contract.plateConditions.maxThickness || 0));
+    setDraftMaxWidth(String(contract.plateConditions.maxWidth || 0));
+    setDraftMaxLength(String(contract.plateConditions.maxLength || 0));
+    setDraftMaxWeight(String(contract.plateConditions.maxWeight || 0));
+    setDraftSteelGrades(contract.plateConditions.steelGrades || []);
+    setDraftCurrencies(contract.currencies || []);
+    setIsEditingDetails(true);
+  };
+
+  const saveDetails = async () => {
+    const updatedContract = {
+      ...contract,
+      leadTimeDays: Number(draftLeadTime) || 25,
+      validFrom: formatForSave(draftValidFrom) || contract.validFrom,
+      validUntil: formatForSave(draftValidUntil) || contract.validUntil,
+      plateConditions: {
+        ...contract.plateConditions,
+        minThickness: parseInt(draftMinThick) || 0,
+        maxThickness: parseInt(draftMaxThick) || 0,
+        maxWidth: parseInt(draftMaxWidth) || 0,
+        maxLength: parseInt(draftMaxLength) || 0,
+        maxWeight: parseInt(draftMaxWeight) || 0,
+        steelGrades: draftSteelGrades,
+      },
+      currencies: draftCurrencies.map(c => ({
+        currency: c.currency,
+        basePrice: parseFloat(c.basePrice) || 0,
+        conditions: c.conditions || "Precio base",
+        type: c.type || "Base Price"
+      }))
+    };
+    setContract(updatedContract);
+    await updateContractBaseInfo({ data: updatedContract });
+    setIsEditingDetails(false);
+  };
+
   if (!contract) return <div className="p-8 text-center text-muted-foreground">{t("steel.contracts.details.not_found")}</div>;
 
   const PROJECT_COLORS = ['var(--color-primary)', 'var(--color-success)', 'var(--color-warning)', 'var(--color-info)', '#8C52FF', '#F25C05'];
-
   const assignedProjects = getProjectsForContract(contract.id, projects as unknown as Project[]);
-  
-  const predictedFutureVolume = assignedProjects.reduce((acc, p) => {
-    const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
-    return acc + (assignment?.tonnageAssigned || 0);
-  }, 0);
 
-  const totalExpectedVolume = contract.consumedVolumeT + predictedFutureVolume;
+  const currentMonth = new Date().toISOString().slice(0, 7);
+  
+  let dynamicConsumed = 0;
+  let predictedFutureVolume = 0;
+
+  assignedProjects.forEach(p => {
+    const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
+    if (!assignment) return;
+    
+    const projectMonth = p.exworksSchedule[0]?.month || "9999-99";
+    
+    if (projectMonth <= currentMonth) {
+      dynamicConsumed += assignment.tonnageAssigned;
+    } else {
+      predictedFutureVolume += assignment.tonnageAssigned;
+    }
+  });
+
+  const totalConsumed = contract.consumedVolumeT + dynamicConsumed;
+  const totalExpectedVolume = totalConsumed + predictedFutureVolume;
 
   const percentageUsed = Math.min((totalExpectedVolume / contract.targetVolumeT) * 100, 100);
   const remaining = contract.targetVolumeT - totalExpectedVolume;
@@ -661,10 +322,10 @@ function ContractDetail() {
 
   // Chart data for consumption (Cumulative & Predictive)
   const chartData = useMemo(() => {
-    // 1. Calculate future monthly demand from assigned projects
-    const futureDemandByMonth = new Map<string, number>();
+    // 1. Calculate future monthly demand from assigned projects based on exworksSchedule (Order Intake)
+    const demandByMonth = new Map<string, number>();
+    
     assignedProjects.forEach(p => {
-      // Only consider projects that aren't fully delivered/consumed in the past
       if (p.status === "delivered" || p.status === "sourcing_rejected") return;
       
       const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
@@ -674,72 +335,42 @@ function ContractDetail() {
       
       p.exworksSchedule.forEach(ex => {
         // ex.month is "YYYY-MM"
-        const monthMap: Record<string, string> = {
-          "01": "Ene", "02": "Feb", "03": "Mar", "04": "Abr",
-          "05": "May", "06": "Jun", "07": "Jul", "08": "Ago",
-          "09": "Sep", "10": "Oct", "11": "Nov", "12": "Dic"
-        };
-        const [y, m] = ex.month.split("-");
-        const formattedMonth = `${monthMap[m]} ${y}`;
-        
-        futureDemandByMonth.set(formattedMonth, (futureDemandByMonth.get(formattedMonth) || 0) + (ex.tonnage * contractShare));
+        demandByMonth.set(ex.month, (demandByMonth.get(ex.month) || 0) + (ex.tonnage * contractShare));
       });
     });
 
-    // 2. Build cumulative timeline
-    let runningTotal = 0;
-    let isFuture = false;
-    let hasFoundFuture = false;
-    let data = [];
+    // 2. Sort months chronologically
+    const sortedMonths = Array.from(demandByMonth.keys()).sort();
     
-    // We assume contract.monthlyQuotas contains all months chronologically
-    for (const q of contract.monthlyQuotas) {
-      const monthLabel = q.month; // "Ene 2026"
-      const shortName = monthLabel.replace(" 2026", ""); // keep short for display if needed
-      
-      // Determine if we are in the "future" (where historical consumed is 0 consistently, or based on current date)
-      // For this mock, we assume months with 0 consumption at the end of the array are "future"
-      if (q.consumed === 0 && !hasFoundFuture) {
-        // Let's verify if all subsequent months are also 0. If so, it's future.
-        hasFoundFuture = true;
-        isFuture = true;
-      } else if (q.consumed > 0) {
-        isFuture = false;
-        hasFoundFuture = false;
-      }
-      
-      if (!isFuture) {
-        runningTotal += q.consumed;
-        data.push({
-          name: shortName,
-          fullMonth: monthLabel,
-          cumulativeConsumed: runningTotal,
-          predictedCumulative: null, // Don't show prediction line in the past
-          isPrediction: false
-        });
-      } else {
-        const plannedForMonth = futureDemandByMonth.get(monthLabel) || 0;
-        // In the transition month, we want the predicted line to start exactly at the end of cumulativeConsumed
-        const previousTotal = runningTotal;
-        runningTotal += plannedForMonth;
-        
-        // If it's the very first future month, we add a data point to connect the solid line to the dashed line seamlessly
-        if (data.length > 0 && data[data.length - 1].predictedCumulative === null) {
-          data[data.length - 1].predictedCumulative = data[data.length - 1].cumulativeConsumed;
-        }
+    // 3. Build cumulative timeline
+    let runningTotal = 0;
+    const data = [];
+    
+    const monthMap: Record<string, string> = {
+      "01": "Ene", "02": "Feb", "03": "Mar", "04": "Abr",
+      "05": "May", "06": "Jun", "07": "Jul", "08": "Ago",
+      "09": "Sep", "10": "Oct", "11": "Nov", "12": "Dic"
+    };
 
-        data.push({
-          name: shortName,
-          fullMonth: monthLabel,
-          cumulativeConsumed: null, // Don't show solid line in the future
-          predictedCumulative: runningTotal,
-          isPrediction: true
-        });
-      }
-    }
+    sortedMonths.forEach(monthKey => {
+      const demand = demandByMonth.get(monthKey) || 0;
+      runningTotal += demand;
+      
+      const [y, m] = monthKey.split("-");
+      const shortName = `${monthMap[m]} ${y.slice(2)}`; // e.g. "Ene 26"
+      const fullMonth = `${monthMap[m]} ${y}`; // e.g. "Ene 2026"
+      
+      data.push({
+        name: shortName,
+        fullMonth: fullMonth,
+        cumulativeConsumed: null, // We only plot predicted for this requirement
+        predictedCumulative: runningTotal,
+        isPrediction: true
+      });
+    });
     
     return data;
-  }, [contract.monthlyQuotas, assignedProjects, contract.id]);
+  }, [assignedProjects, contract.id]);
 
   // Derived metrics from the new cumulative chartData
   const lastDataPoint = chartData[chartData.length - 1];
@@ -767,11 +398,25 @@ function ContractDetail() {
       actions={
         <div className="flex gap-2">
           <Link to="/steel/contracts"><Button variant="outline" className="h-9 gap-1.5 text-[13px]"><ArrowLeft className="h-4 w-4" /> {t("steel.contracts.details.back")}</Button></Link>
-          {["projects", "details"].includes(currentTab) && (
-            <EditContractDialog contract={contract} onSave={async (c) => { 
-              setContract(c);
-              await updateContractBaseInfo({ data: c });
-            }} currentTab={currentTab} />
+          {currentTab === "projects" && (
+            isEditingProjects ? (
+              <>
+                <Button variant="outline" className="h-9 px-4" onClick={() => setIsEditingProjects(false)}>{t("steel.contracts.details.dialog.cancel") || "Cancel"}</Button>
+                <Button className="h-9 px-4 bg-success" onClick={saveProjects}>{t("steel.contracts.details.dialog.save") || "Save"}</Button>
+              </>
+            ) : (
+              <Button className="h-9 gap-1.5 bg-primary" onClick={startEditingProjects}><Edit className="w-4 h-4" /> Edit</Button>
+            )
+          )}
+          {currentTab === "details" && (
+            isEditingDetails ? (
+              <>
+                <Button variant="outline" className="h-9 px-4" onClick={() => setIsEditingDetails(false)}>{t("steel.contracts.details.dialog.cancel") || "Cancel"}</Button>
+                <Button className="h-9 px-4 bg-success" onClick={saveDetails}>{t("steel.contracts.details.dialog.save") || "Save"}</Button>
+              </>
+            ) : (
+              <Button className="h-9 gap-1.5 bg-primary" onClick={startEditingDetails}><Edit className="w-4 h-4" /> Edit</Button>
+            )
           )}
         </div>
       }
@@ -891,9 +536,19 @@ function ContractDetail() {
               <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-gradient-to-br from-muted/20 to-white">
                 <h3 className="text-[15px] font-semibold mb-5 flex items-center gap-2"><Activity className="h-4.5 w-4.5 text-primary" /> {t("steel.contracts.details.balance.title")}</h3>
                 <div className="space-y-4">
-                  <div className="flex justify-between text-[13px]"><span className="text-muted-foreground font-medium">{t("steel.contracts.details.balance.consumed")}</span><span className="font-semibold">{fmt(contract.consumedVolumeT)}t</span></div>
+                  <div className="flex justify-between text-[13px]"><span className="text-muted-foreground font-medium">{t("steel.contracts.details.balance.consumed")}</span><span className="font-semibold">{fmt(totalConsumed)}t</span></div>
                   <div className="flex justify-between text-[13px]"><span className="text-muted-foreground font-medium">Forecast (Master Schedule)</span><span className="font-semibold text-primary">{fmt(predictedFutureVolume)}t</span></div>
-                  <div className="flex justify-between text-[13px]"><span className="text-muted-foreground font-medium">{t("steel.contracts.details.balance.target")}</span><span className="font-semibold">{fmt(contract.targetVolumeT)}t</span></div>
+                  <div className="flex justify-between text-[13px] items-center">
+                    <span className="text-muted-foreground font-medium">{t("steel.contracts.details.balance.target")}</span>
+                    {isEditingProjects ? (
+                      <div className="flex items-center gap-1">
+                        <Input type="number" min="0" value={draftVolume} onChange={e => setDraftVolume(e.target.value)} className="h-7 text-[12px] w-20 text-right px-2" />
+                        <span className="text-muted-foreground font-medium">t</span>
+                      </div>
+                    ) : (
+                      <span className="font-semibold">{fmt(contract.targetVolumeT)}t</span>
+                    )}
+                  </div>
                   <div className="h-2.5 w-full bg-muted/40 overflow-hidden rounded-full shadow-inner">
                     <div className={`h-full rounded-full transition-all ${percentageUsed > 90 ? "bg-gradient-to-r from-danger to-danger/80" : percentageUsed > 75 ? "bg-gradient-to-r from-warning to-warning/80" : "bg-gradient-to-r from-primary to-primary-light"}`} style={{ width: `${percentageUsed}%` }} />
                   </div>
@@ -916,7 +571,7 @@ function ContractDetail() {
                       <p className="text-[13px] font-semibold text-foreground flex items-center gap-1.5"><Globe2 className="h-3.5 w-3.5 text-primary/70" /> {r.region}</p>
                       <div className="flex flex-wrap gap-1.5 mt-2">
                         {r.manufacturers.map(mId => {
-                          const tm = MOCK_MANUFACTURERS.find(x => x.id === mId);
+                          const tm = loaderManufacturers.find((x: any) => x.id === mId);
                           return <span key={mId} className="px-2 py-1 rounded-md bg-white border border-border text-[11.5px] font-medium shadow-sm">{tm ? tm.name : mId}</span>;
                         })}
                       </div>
@@ -928,77 +583,271 @@ function ContractDetail() {
                   <h4 className="text-[11px] font-semibold text-primary mb-3 uppercase tracking-wider flex items-center gap-1.5">
                     <CheckCircle className="h-3.5 w-3.5" /> {t("steel.contracts.details.regions.allowed")}
                   </h4>
-                  {Object.entries(
-                    contract.allowedManufacturers.reduce((acc: any, am: any) => {
-                      const region = am.region || "Global";
-                      if (!acc[region]) acc[region] = [];
-                      acc[region].push(am);
-                      return acc;
-                    }, {})
-                  ).map(([region, mfrs]: [string, any]) => (
-                    <div key={region} className="mb-4">
-                      <p className="text-[12px] font-bold text-primary-dark mb-2">{region}</p>
-                      <div className="flex flex-col gap-2">
-                        {mfrs.map(m => (
-                          <div key={m.manufacturerId} className="p-2.5 rounded-lg border border-primary/20 bg-white shadow-sm">
-                            <span className="font-semibold text-[12px] text-primary-dark">{m.manufacturerId}</span>
-                            <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 mt-2 text-[10.5px]">
-                              {m.incoterm && <div className="text-muted-foreground flex justify-between"><span>Incoterm:</span> <strong className="text-foreground">{m.incoterm}</strong></div>}
-                              {m.freightCost && <div className="text-muted-foreground flex justify-between"><span>Cost:</span> <strong className="text-foreground">{m.freightCost}€/t</strong></div>}
-                              {m.moq && <div className="text-muted-foreground flex justify-between"><span>Min Qty:</span> <strong className="text-foreground">{m.moq}t</strong></div>}
-                              {m.transitTime && <div className="text-muted-foreground flex justify-between"><span>Transit:</span> <strong className="text-foreground">{m.transitTime} wk</strong></div>}
+                  
+                  {isEditingProjects ? (
+                    <div className="space-y-4">
+                      <select onChange={e => { 
+                        const val = e.target.value;
+                        if (!val || draftAllowedMfrs[val]) return;
+                        setDraftAllowedMfrs(prev => ({ ...prev, [val]: [] }));
+                        e.target.value = ""; 
+                      }} className="w-full h-9 rounded-md border border-border bg-white px-3 text-[12px] text-muted-foreground shadow-sm">
+                        <option value="">{t("steel.contracts.new.addRegion")}</option>
+                        {Array.from(new Set(loaderManufacturers.map((m: any) => m.region || "Global"))).filter((r: any) => !draftAllowedMfrs[r]).map((r: any) => <option key={r} value={r}>{r}</option>)}
+                      </select>
+                      
+                      <div className="space-y-3">
+                        {Object.entries(draftAllowedMfrs).map(([r, manufacturers]) => (
+                          <div key={r} className="p-3 bg-white rounded-xl border border-primary/20 shadow-sm">
+                            <div className="flex justify-between items-center mb-2">
+                              <span className="text-[12px] font-bold text-primary-dark">{r}</span>
+                              <button onClick={() => {
+                                const next = { ...draftAllowedMfrs };
+                                delete next[r];
+                                setDraftAllowedMfrs(next);
+                              }} className="text-[11px] text-danger hover:underline">{t("common.delete") || "Remove"}</button>
+                            </div>
+                            <select onChange={e => { 
+                              const val = e.target.value;
+                              if (!val || manufacturers.some((m: any) => m.manufacturerId === val)) return;
+                              setDraftAllowedMfrs(prev => ({ ...prev, [r]: [...prev[r], { manufacturerId: val, incoterm: contract.incoterm || "" }] }));
+                              e.target.value = ""; 
+                            }} className="h-8 rounded-md border border-border bg-muted/10 px-2 text-[11px] w-full mb-2">
+                              <option value="">Add Tower Manufacturer</option>
+                              {loaderManufacturers.filter((m: any) => {
+                                const notAdded = !manufacturers.some((x: any) => x.manufacturerId === m.id);
+                                const mRegion = m.region || "Global";
+                                return notAdded && (mRegion === r || r === "Global");
+                              }).map((m: any) => <option key={m.id} value={m.id}>{m.name} ({m.country})</option>)}
+                            </select>
+                            <div className="flex flex-col gap-2 mt-2">
+                              {manufacturers.map((am: any, amIndex: number) => {
+                                const tm = loaderManufacturers.find((x: any) => x.id === am.manufacturerId);
+                                return (
+                                  <div key={am.manufacturerId} className="flex flex-col p-2.5 rounded-lg bg-muted/10 border border-border">
+                                    <div className="flex items-center justify-between mb-2">
+                                      <span className="text-[12px] font-semibold text-foreground">{tm ? tm.name : am.manufacturerId}</span>
+                                      <button onClick={() => {
+                                        setDraftAllowedMfrs(prev => ({ ...prev, [r]: prev[r].filter(x => x.manufacturerId !== am.manufacturerId) }));
+                                      }} className="text-[10px] text-danger hover:underline">Eliminar</button>
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-[11px]">
+                                      <div className="flex items-center justify-between">
+                                        <span className="text-muted-foreground">Cost:</span>
+                                        <div className="relative w-16">
+                                          <input type="number" value={am.freightCost || ""} onChange={e => {
+                                            const v = e.target.value ? Number(e.target.value) : undefined;
+                                            setDraftAllowedMfrs(prev => {
+                                              const newMfrs = [...prev[r]];
+                                              newMfrs[amIndex] = { ...newMfrs[amIndex], freightCost: v };
+                                              return { ...prev, [r]: newMfrs };
+                                            });
+                                          }} className="h-6 w-full text-right pr-4 rounded border border-border text-[11px] bg-background" />
+                                          <span className="absolute right-1 top-1.5 text-[9px] text-muted-foreground">€</span>
+                                        </div>
+                                      </div>
+                                      <div className="flex items-center justify-between">
+                                        <span className="text-muted-foreground">Min Qty:</span>
+                                        <div className="relative w-16">
+                                          <input type="number" value={am.moq || ""} onChange={e => {
+                                            const v = e.target.value ? Number(e.target.value) : undefined;
+                                            setDraftAllowedMfrs(prev => {
+                                              const newMfrs = [...prev[r]];
+                                              newMfrs[amIndex] = { ...newMfrs[amIndex], moq: v };
+                                              return { ...prev, [r]: newMfrs };
+                                            });
+                                          }} className="h-6 w-full text-right pr-3 rounded border border-border text-[11px] bg-background" />
+                                          <span className="absolute right-1 top-1.5 text-[9px] text-muted-foreground">t</span>
+                                        </div>
+                                      </div>
+                                      <div className="flex items-center justify-between">
+                                        <span className="text-muted-foreground">Transit:</span>
+                                        <div className="relative w-16">
+                                          <input type="number" value={am.transitTime || ""} onChange={e => {
+                                            const v = e.target.value ? Number(e.target.value) : undefined;
+                                            setDraftAllowedMfrs(prev => {
+                                              const newMfrs = [...prev[r]];
+                                              newMfrs[amIndex] = { ...newMfrs[amIndex], transitTime: v };
+                                              return { ...prev, [r]: newMfrs };
+                                            });
+                                          }} className="h-6 w-full text-right pr-4 rounded border border-border text-[11px] bg-background" />
+                                          <span className="absolute right-1 top-1.5 text-[9px] text-muted-foreground">wk</span>
+                                        </div>
+                                      </div>
+                                      <div className="flex items-center justify-between">
+                                        <span className="text-muted-foreground">Incoterm:</span>
+                                        <input type="text" value={am.incoterm || ""} onChange={e => {
+                                          const v = e.target.value;
+                                          setDraftAllowedMfrs(prev => {
+                                            const newMfrs = [...prev[r]];
+                                            newMfrs[amIndex] = { ...newMfrs[amIndex], incoterm: v };
+                                            return { ...prev, [r]: newMfrs };
+                                          });
+                                        }} className="h-6 w-16 rounded border border-border text-[11px] px-1 bg-background" />
+                                      </div>
+                                    </div>
+                                  </div>
+                                );
+                              })}
                             </div>
                           </div>
                         ))}
                       </div>
                     </div>
-                  ))}
+                  ) : (
+                    <>
+                      {Object.entries(
+                        contract.allowedManufacturers.reduce((acc: any, am: any) => {
+                          const region = am.region || "Global";
+                          if (!acc[region]) acc[region] = [];
+                          acc[region].push(am);
+                          return acc;
+                        }, {})
+                      ).map(([region, mfrs]: [string, any]) => (
+                        <div key={region} className="mb-4">
+                          <p className="text-[12px] font-bold text-primary-dark mb-2">{region}</p>
+                          <div className="flex flex-col gap-2">
+                            {mfrs.map(m => (
+                              <div key={m.manufacturerId} className="p-2.5 rounded-lg border border-primary/20 bg-white shadow-sm">
+                                <span className="font-semibold text-[12px] text-primary-dark">{m.manufacturerId}</span>
+                                <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 mt-2 text-[10.5px]">
+                                  {m.incoterm && <div className="text-muted-foreground flex justify-between"><span>Incoterm:</span> <strong className="text-foreground">{m.incoterm}</strong></div>}
+                                  {m.freightCost && <div className="text-muted-foreground flex justify-between"><span>Cost:</span> <strong className="text-foreground">{m.freightCost}€/t</strong></div>}
+                                  {m.moq && <div className="text-muted-foreground flex justify-between"><span>Min Qty:</span> <strong className="text-foreground">{m.moq}t</strong></div>}
+                                  {m.transitTime && <div className="text-muted-foreground flex justify-between"><span>Transit:</span> <strong className="text-foreground">{m.transitTime} wk</strong></div>}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </>
+                  )}
                 </div>
               </Card>
             </div>
           </div>
         </TabsContent>
 
+        
         <TabsContent value="details" className="mt-0">
-          <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-6 transition-all">
+
             {/* General */}
             <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
               <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><Factory className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.general.title")}</h3>
               <div className="grid grid-cols-2 md:grid-cols-5 gap-y-4 gap-x-6">
                 <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.general.status")}</p><Badge variant={contract.status === "active" ? "default" : "outline"} className="mt-1 uppercase text-[10px]">{t(`steel.contracts.status.${contract.status}`)}</Badge></div>
                 <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.general.year")}</p><p className="mt-1 font-medium">{contract.year}</p></div>
-                <div><p className="text-[12px] text-muted-foreground flex items-center gap-1"><Calendar className="h-3 w-3" /> {t("steel.contracts.details.general.validity")}</p><p className="mt-1 font-medium text-[13px]">{contract.validFrom.includes("-") ? `${contract.validFrom.split("-")[2]}/${contract.validFrom.split("-")[1]}/${contract.validFrom.split("-")[0]}` : contract.validFrom} → {contract.validUntil.includes("-") ? `${contract.validUntil.split("-")[2]}/${contract.validUntil.split("-")[1]}/${contract.validUntil.split("-")[0]}` : contract.validUntil}</p></div>
-                <div><p className="text-[12px] text-muted-foreground flex items-center gap-1"><Clock className="h-3 w-3" /> {t("steel.contracts.details.general.lead_time")}</p><p className="mt-1 font-medium text-[13px]">{contract.leadTimeDays} {t("steel.contracts.details.general.days")}</p></div>
+                
+                <div>
+                  <p className="text-[12px] text-muted-foreground flex items-center gap-1"><Calendar className="h-3 w-3" /> {t("steel.contracts.details.general.validity")}</p>
+                  {isEditingDetails ? (
+                    <div className="flex items-center gap-1 mt-1">
+                      <Input type="text" placeholder="DD/MM/YYYY" value={draftValidFrom} onChange={e => setDraftValidFrom(e.target.value)} className="h-7 w-24 text-[11px] px-2" />
+                      <span className="text-muted-foreground">→</span>
+                      <Input type="text" placeholder="DD/MM/YYYY" value={draftValidUntil} onChange={e => setDraftValidUntil(e.target.value)} className="h-7 w-24 text-[11px] px-2" />
+                    </div>
+                  ) : (
+                    <p className="mt-1 font-medium text-[13px]">{contract.validFrom.includes("-") ? `${contract.validFrom.split("-")[2]}/${contract.validFrom.split("-")[1]}/${contract.validFrom.split("-")[0]}` : contract.validFrom} → {contract.validUntil.includes("-") ? `${contract.validUntil.split("-")[2]}/${contract.validUntil.split("-")[1]}/${contract.validUntil.split("-")[0]}` : contract.validUntil}</p>
+                  )}
+                </div>
+                
+                <div>
+                  <p className="text-[12px] text-muted-foreground flex items-center gap-1"><Clock className="h-3 w-3" /> {t("steel.contracts.details.general.lead_time")}</p>
+                  {isEditingDetails ? (
+                    <div className="flex items-center gap-1 mt-1">
+                      <Input type="number" min="0" value={draftLeadTime} onChange={e => setDraftLeadTime(e.target.value)} className="h-7 w-16 text-[11px] px-2 text-right" />
+                      <span className="text-[11px] text-muted-foreground">{t("steel.contracts.details.general.days")}</span>
+                    </div>
+                  ) : (
+                    <p className="mt-1 font-medium text-[13px]">{contract.leadTimeDays} {t("steel.contracts.details.general.days")}</p>
+                  )}
+                </div>
+
                 <div>
                   <p className="text-[12px] text-muted-foreground flex items-center gap-1"><Coins className="h-3 w-3" /> {t("steel.contracts.details.currencies.title")}</p>
                   <div className="flex flex-wrap gap-1 mt-1">
-                    {[...new Set((contract.currencies || []).map(c => c.currency))].map((cur, i) => (
+                    {[...new Set(((isEditingDetails ? draftCurrencies : contract.currencies) || []).map((c: any) => c.currency))].map((cur, i) => (
                       <Badge key={i} variant="secondary" className="px-2 py-0.5 text-[11px] font-medium bg-primary/10 text-primary border border-primary/20">{cur}</Badge>
                     ))}
                   </div>
                 </div>
+
                 <div className="col-span-2 md:col-span-5 pt-4 border-t border-muted/20">
                   <p className="text-[12px] text-muted-foreground font-semibold mb-3 uppercase tracking-wider">{t("steel.contracts.details.general.plate_conditions")}</p>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     <div className="bg-muted/10 p-3 rounded-lg border border-border">
                       <p className="text-[11px] text-muted-foreground mb-1">{t("steel.contracts.details.general.thickness")}</p>
-                      <p className="text-[14px] font-semibold">{contract.plateConditions.minThickness} - {contract.plateConditions.maxThickness}<span className="text-[11px] font-normal text-muted-foreground ml-0.5">mm</span></p>
+                      {isEditingDetails ? (
+                        <div className="flex items-center gap-1 mt-1">
+                          <Input type="number" value={draftMinThick} onChange={e => setDraftMinThick(e.target.value)} className="h-7 w-14 text-[11px] px-2" />
+                          <span className="text-[12px]">-</span>
+                          <Input type="number" value={draftMaxThick} onChange={e => setDraftMaxThick(e.target.value)} className="h-7 w-14 text-[11px] px-2" />
+                          <span className="text-[10px] text-muted-foreground">mm</span>
+                        </div>
+                      ) : (
+                        <p className="text-[14px] font-semibold">{contract.plateConditions.minThickness} - {contract.plateConditions.maxThickness}<span className="text-[11px] font-normal text-muted-foreground ml-0.5">mm</span></p>
+                      )}
                     </div>
+                    
                     <div className="bg-muted/10 p-3 rounded-lg border border-border">
                       <p className="text-[11px] text-muted-foreground mb-1">{t("steel.contracts.details.general.dims")}</p>
-                      <p className="text-[14px] font-semibold">{fmt(contract.plateConditions.maxWidth)}<span className="text-[11px] font-normal text-muted-foreground mx-0.5">x</span>{fmt(contract.plateConditions.maxLength)}<span className="text-[11px] font-normal text-muted-foreground ml-0.5">mm</span></p>
+                      {isEditingDetails ? (
+                        <div className="flex items-center gap-1 mt-1">
+                          <Input type="number" value={draftMaxWidth} onChange={e => setDraftMaxWidth(e.target.value)} className="h-7 w-16 text-[11px] px-2" />
+                          <span className="text-[12px]">x</span>
+                          <Input type="number" value={draftMaxLength} onChange={e => setDraftMaxLength(e.target.value)} className="h-7 w-16 text-[11px] px-2" />
+                          <span className="text-[10px] text-muted-foreground">mm</span>
+                        </div>
+                      ) : (
+                        <p className="text-[14px] font-semibold">{fmt(contract.plateConditions.maxWidth)}<span className="text-[11px] font-normal text-muted-foreground mx-0.5">x</span>{fmt(contract.plateConditions.maxLength)}<span className="text-[11px] font-normal text-muted-foreground ml-0.5">mm</span></p>
+                      )}
                     </div>
+
                     <div className="bg-muted/10 p-3 rounded-lg border border-border">
                       <p className="text-[11px] text-muted-foreground mb-1">{t("steel.contracts.details.general.weight")}</p>
-                      <p className="text-[14px] font-semibold">{fmt(contract.plateConditions.maxWeight)}<span className="text-[11px] font-normal text-muted-foreground ml-0.5">t</span></p>
+                      {isEditingDetails ? (
+                        <div className="flex items-center gap-1 mt-1">
+                          <Input type="number" value={draftMaxWeight} onChange={e => setDraftMaxWeight(e.target.value)} className="h-7 w-16 text-[11px] px-2" />
+                          <span className="text-[10px] text-muted-foreground">t</span>
+                        </div>
+                      ) : (
+                        <p className="text-[14px] font-semibold">{fmt(contract.plateConditions.maxWeight)}<span className="text-[11px] font-normal text-muted-foreground ml-0.5">t</span></p>
+                      )}
                     </div>
+
                     <div className="bg-muted/10 p-3 rounded-lg border border-border">
                       <p className="text-[11px] text-muted-foreground mb-1.5">{t("steel.contracts.details.general.grades")}</p>
-                      <div className="flex flex-wrap gap-1">
-                        {contract.plateConditions.steelGrades?.map((g: string) => (
-                          <span key={g} className="px-1.5 py-0.5 bg-primary/10 text-primary-dark rounded text-[10px] font-medium">{g}</span>
-                        )) || <span className="text-[11px] italic text-muted-foreground">N/A</span>}
-                      </div>
+                      {isEditingDetails ? (
+                        <div className="flex flex-col gap-2">
+                          <Input 
+                            placeholder="Press enter to add..." 
+                            value={newGradeInput} 
+                            onChange={e => setNewGradeInput(e.target.value)}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter' && newGradeInput.trim()) {
+                                e.preventDefault();
+                                const g = newGradeInput.trim().toUpperCase();
+                                if (!draftSteelGrades.includes(g)) setDraftSteelGrades([...draftSteelGrades, g]);
+                                setNewGradeInput("");
+                              }
+                            }}
+                            className="h-7 text-[11px] px-2 bg-white" 
+                          />
+                          <div className="flex flex-wrap gap-1">
+                            {draftSteelGrades.map((g: string) => (
+                              <Badge key={g} variant="secondary" className="text-[10px] py-0.5">{g}<button onClick={() => setDraftSteelGrades(draftSteelGrades.filter((x: string) => x !== g))} className="ml-1 leading-none hover:text-danger">×</button></Badge>
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap gap-1">
+                          {contract.plateConditions.steelGrades?.map((g: string) => (
+                            <span key={g} className="px-1.5 py-0.5 bg-primary/10 text-primary-dark rounded text-[10px] font-medium">{g}</span>
+                          )) || <span className="text-[11px] italic text-muted-foreground">N/A</span>}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1013,6 +862,11 @@ function ContractDetail() {
               <Card className="p-6 border-border shadow-[var(--shadow-sm)] h-full">
                 <div className="flex items-center justify-between mb-4">
                   <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.basePrices.title")}</h3>
+                  {isEditingDetails && (
+                    <Button type="button" variant="outline" onClick={() => setDraftCurrencies([...draftCurrencies, { currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price" }])} className="h-7 text-[11px] px-3">
+                      <Plus className="w-3 h-3 mr-1" /> Add Condition
+                    </Button>
+                  )}
                 </div>
                 <table className="w-full text-[13px]">
                   <thead className="bg-muted/40">
@@ -1020,26 +874,70 @@ function ContractDetail() {
                       <th className="px-4 py-2 font-semibold">{t("steel.contracts.details.basePrices.type")}</th>
                       <th className="px-4 py-2 font-semibold">{t("steel.contracts.details.basePrices.condition")}</th>
                       <th className="px-4 py-2 font-semibold">{t("steel.contracts.details.basePrices.basePrice")}</th>
+                      {isEditingDetails && <th className="px-2 py-2"></th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {(contract.currencies || []).map((cur: any, i: number) => {
-                      const typeLabel = cur.type === "Base Price" ? t("steel.contracts.new.cond.base") :
-                                        cur.type === "Thickness" ? t("steel.contracts.new.cond.thickness") :
-                                        cur.type === "Weight" ? t("steel.contracts.new.cond.weight") :
-                                        cur.type === "Quality Grade" ? t("steel.contracts.new.cond.quality") :
-                                        cur.type === "Custom..." ? t("steel.contracts.new.cond.custom") :
-                                        cur.type || t("steel.contracts.new.cond.base");
-                      return (
-                        <tr key={i}>
-                          <td className="px-4 py-3"><Badge variant="outline" className="text-[10px] uppercase font-bold text-foreground">{typeLabel}</Badge></td>
-                          <td className="px-4 py-3 font-medium uppercase text-[11px] tracking-wider text-muted-foreground">{cur.conditions}</td>
-                          <td className="px-4 py-3 font-mono text-[13px] font-semibold">{cur.basePrice} {cur.currency}/t</td>
+                    {isEditingDetails ? (
+                      draftCurrencies.map((c: any, i: number) => (
+                        <tr key={i} className="hover:bg-muted/5">
+                          <td className="px-2 py-2">
+                            <select value={c.type} onChange={e => {
+                              const newCur = [...draftCurrencies];
+                              newCur[i].type = e.target.value;
+                              newCur[i].conditions = e.target.value !== "Custom..." ? e.target.value : "";
+                              setDraftCurrencies(newCur);
+                            }} className="h-7 w-full max-w-[120px] rounded-md border border-input bg-muted/10 px-1 text-[11px]">
+                              {["Base Price", "Thickness", "Weight", "Length", "Z-Testing", "Base Metal Surcharge", "Alloy Surcharge", "Quality Grade", "Custom..."].map(cond => <option key={cond} value={cond}>{cond}</option>)}
+                            </select>
+                          </td>
+                          <td className="px-2 py-2">
+                            <Input placeholder="Conditions" value={c.conditions} onChange={e => {
+                              const newCur = [...draftCurrencies];
+                              newCur[i].conditions = e.target.value;
+                              setDraftCurrencies(newCur);
+                            }} className="h-7 w-full text-[11px] px-2" />
+                          </td>
+                          <td className="px-2 py-2">
+                            <div className="flex items-center gap-1">
+                              <Input type="number" placeholder="Cost" value={c.basePrice} onChange={e => {
+                                const newCur = [...draftCurrencies];
+                                newCur[i].basePrice = e.target.value;
+                                setDraftCurrencies(newCur);
+                              }} className="h-7 w-20 text-[11px] px-2 text-right" />
+                              <select value={c.currency} onChange={e => {
+                                const newCur = [...draftCurrencies];
+                                newCur[i].currency = e.target.value;
+                                setDraftCurrencies(newCur);
+                              }} className="h-7 w-16 rounded-md border border-input bg-white px-1 text-[11px]">
+                                <option value="EUR">EUR</option><option value="USD">USD</option><option value="CNY">CNY</option>
+                              </select>
+                            </div>
+                          </td>
+                          <td className="px-1 py-2 text-right">
+                            <button onClick={() => setDraftCurrencies(draftCurrencies.filter((_: any, idx: number) => idx !== i))} className="text-muted-foreground hover:text-danger p-1"><Trash2 className="h-3.5 w-3.5" /></button>
+                          </td>
                         </tr>
-                      );
-                    })}
-                    {(contract.currencies || []).length === 0 && (
-                      <tr><td colSpan={3} className="p-4 text-center text-muted-foreground">{t("steel.contracts.details.basePrices.empty")}</td></tr>
+                      ))
+                    ) : (
+                      (contract.currencies || []).map((cur: any, i: number) => {
+                        const typeLabel = cur.type === "Base Price" ? t("steel.contracts.new.cond.base") :
+                                          cur.type === "Thickness" ? t("steel.contracts.new.cond.thickness") :
+                                          cur.type === "Weight" ? t("steel.contracts.new.cond.weight") :
+                                          cur.type === "Quality Grade" ? t("steel.contracts.new.cond.quality") :
+                                          cur.type === "Custom..." ? t("steel.contracts.new.cond.custom") :
+                                          cur.type || t("steel.contracts.new.cond.base");
+                        return (
+                          <tr key={i}>
+                            <td className="px-4 py-3"><Badge variant="outline" className="text-[10px] uppercase font-bold text-foreground">{typeLabel}</Badge></td>
+                            <td className="px-4 py-3 font-medium uppercase text-[11px] tracking-wider text-muted-foreground">{cur.conditions}</td>
+                            <td className="px-4 py-3 font-mono text-[13px] font-semibold">{cur.basePrice} {cur.currency}/t</td>
+                          </tr>
+                        );
+                      })
+                    )}
+                    {((isEditingDetails ? draftCurrencies : contract.currencies) || []).length === 0 && (
+                      <tr><td colSpan={isEditingDetails ? 4 : 3} className="p-4 text-center text-muted-foreground text-[12px]">{t("steel.contracts.details.basePrices.empty")}</td></tr>
                     )}
                   </tbody>
                 </table>
@@ -1049,12 +947,13 @@ function ContractDetail() {
               <Card className="p-6 border-border shadow-[var(--shadow-sm)] h-full">
                 <div className="flex items-center justify-between mb-4">
                   <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.surcharges.title")}</h3>
-                  <AddSurchargeDialog onAdd={addSurcharge} availableCurrencies={(contract.currencies || []).map(c => c.currency)} />
+                  <AddSurchargeDialog onAdd={addSurcharge} availableCurrencies={(contract.currencies || []).map((c: any) => c.currency)} />
                 </div>
                 <table className="w-full text-[13px]">
                   <thead className="bg-muted/40"><tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
                     <th className="px-4 py-2 font-semibold">{t("steel.contracts.details.surcharges.type")}</th><th className="px-4 py-2 font-semibold">{t("steel.contracts.details.surcharges.description")}</th>
-                    <th className="px-4 py-2 font-semibold">{t("steel.contracts.details.surcharges.value")}</th><th className="px-4 py-2 font-semibold">{t("steel.contracts.details.surcharges.index")}</th><th className="px-4 py-2"></th>
+                    <th className="px-4 py-2 font-semibold">{t("steel.contracts.details.surcharges.value")}</th><th className="px-4 py-2 font-semibold">{t("steel.contracts.details.surcharges.index")}</th>
+                    <th className="px-4 py-2"></th>
                   </tr></thead>
                   <tbody className="divide-y divide-border">
                     {(contract.surcharges || []).map((s: any) => (
@@ -1063,14 +962,17 @@ function ContractDetail() {
                         <td className="px-4 py-3 font-medium">{s.description}</td>
                         <td className="px-4 py-3 font-mono text-[12px]">{s.isIndexed ? s.formula : `+${s.amount} ${s.currency || "EUR"}`}</td>
                         <td className="px-4 py-3 text-muted-foreground">{s.isIndexed ? s.indexSource : "-"}</td>
-                        <td className="px-4 py-3 text-right"><button onClick={() => removeSurcharge(s.id)} className="text-muted-foreground hover:text-danger p-1"><Trash2 className="h-4 w-4" /></button></td>
+                        <td className="px-4 py-3 text-right">
+                          <button onClick={() => removeSurcharge(s.id)} className="text-muted-foreground hover:text-danger p-1"><Trash2 className="h-4 w-4" /></button>
+                        </td>
                       </tr>
                     ))}
-                    {(contract.surcharges || []).length === 0 && <tr><td colSpan={5} className="p-4 text-center text-muted-foreground">{t("steel.contracts.details.surcharges.empty")}</td></tr>}
+                    {(contract.surcharges || []).length === 0 && <tr><td colSpan={5} className="p-4 text-center text-muted-foreground text-[12px]">{t("steel.contracts.details.surcharges.empty")}</td></tr>}
                   </tbody>
                 </table>
               </Card>
             </div>
+            
 
             {/* Monthly quotas */}
             {(contract.monthlyQuotas || []).length > 0 && (() => {

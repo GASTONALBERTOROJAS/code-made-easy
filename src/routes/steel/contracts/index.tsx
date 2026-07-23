@@ -919,7 +919,7 @@ function ContractsList() {
 
   const activeCount = contracts.filter(c => c.status === "active").length;
   const totalVolume = contracts.filter(c => c.status === "active").reduce((acc, c) => acc + c.targetVolumeT, 0);
-  const totalConsumed = contracts.filter(c => c.status === "active").reduce((acc, c) => acc + c.consumedVolumeT, 0);
+  const totalConsumed = contracts.filter(c => c.status === "active").reduce((acc, c) => acc + c.consumedVolumeT + (c.allocatedVolumeT || 0), 0);
 
   const statusColor: Record<string, string> = {
     active: "bg-success/10 text-success border-success/30",

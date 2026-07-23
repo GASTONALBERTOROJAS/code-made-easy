@@ -158,7 +158,21 @@ function ProjectDetail() {
         </div>
       }
     >
-      {/* ALERTS */}
+      {project.volumeShortfall && (
+        <div className="mb-6 bg-gradient-to-r from-orange-500/20 to-orange-500/10 border-2 border-orange-500/50 rounded-2xl p-5 flex items-start gap-4 shadow-lg shadow-orange-500/10 backdrop-blur-sm relative overflow-hidden">
+          <div className="absolute top-0 left-0 w-1.5 h-full bg-orange-500 animate-pulse"></div>
+          <div className="h-12 w-12 rounded-full bg-orange-600 flex items-center justify-center shrink-0 shadow-md">
+            <AlertTriangle className="h-6 w-6 text-white" />
+          </div>
+          <div className="flex-1">
+            <h4 className="font-bold text-[16px] text-orange-700 uppercase tracking-wide">¡Acción Requerida: Volumen de Contrato Insuficiente!</h4>
+            <p className="text-[13px] text-orange-950/90 mt-1.5 leading-relaxed">
+              El proyecto ha sido asignado parcialmente, pero los contratos compatibles se han vaciado. Faltan abastecer <strong className="text-orange-700 text-[14px] bg-orange-500/20 px-1.5 py-0.5 rounded">{project.shortfallTonnage}t</strong>. <br/>Para solucionar esta alerta crítica, debes incrementar el <em>Target Volume</em> del contrato o crear una nueva adenda.
+            </p>
+          </div>
+        </div>
+      )}
+
       {project.spotRequired && spotNegotiationState === "pending" && project.status !== "pre_approved" && project.status !== "approved" && (
         <div className="mb-6 bg-gradient-to-r from-danger/10 to-danger/5 border border-danger/20 rounded-2xl p-5 flex flex-col gap-4 shadow-[var(--shadow-sm)] backdrop-blur-sm">
           <div className="flex items-start gap-3">

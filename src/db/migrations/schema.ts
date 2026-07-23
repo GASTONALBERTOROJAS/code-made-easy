@@ -1,4 +1,4 @@
-import { pgTable, pgSchema, text, bigint, date, boolean } from "drizzle-orm/pg-core"
+import { pgTable, pgSchema, text, bigint, date, boolean, real } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
 
 export const schema03Entrega = pgSchema("03_entrega");
@@ -17,6 +17,7 @@ export const dbMasterSchedule03Entrega = schema03Entrega.table("db_master_schedu
 	fullTower: text("Full Tower"),
 	towerManufacturer: text("Tower_Manufacturer"),
 	towerManufacturerCountry: text("Tower_Manufacturer_Country"),
+	towerManufacturerRegion: text("Tower_Manufacturer_Region"),
 	orderIntakeDate: date("Order_Intake_Date"),
 	acInstallationStart: date("AC_Installation_Start"),
 	instHybridTower: date("Inst_Hybrid_Tower"),
@@ -120,4 +121,115 @@ export const dbSteelSupplierContacts = schema03Entrega.table("db_steel_supplier_
 	phone: text("phone"),
 	email: text("email"),
 	role: text("role"),
+});
+
+export const dbSteelAllocationRules = schema03Entrega.table("db_steel_allocation_rules", {
+	id: text("id").primaryKey(), // UUID
+	towerManufacturerId: text("tower_manufacturer_id"),
+	contractId: text("contract_id").references(() => dbSteelContracts.id, { onDelete: "cascade" }),
+	priority: bigint("priority", { mode: "number" }),
+});
+
+// --- FLANGES TABLES ---
+export const dbFlangesContracts = schema03Entrega.table("db_flanges_contracts", {
+	id: text("id").primaryKey(), // Using UUIDs or unique strings like "CTR-2026-..."
+	contractName: text("contract_name"),
+	supplierName: text("supplier_name"),
+	supplierCountry: text("supplier_country"),
+	status: text("status"),
+	year: bigint("year", { mode: "number" }),
+	targetVolumeKg: bigint("target_volume_kg", { mode: "number" }),
+	consumedVolumeKg: bigint("consumed_volume_kg", { mode: "number" }),
+	targetVolumeSets: bigint("target_volume_sets", { mode: "number" }),
+	consumedVolumeSets: bigint("consumed_volume_sets", { mode: "number" }),
+	orderCutOffDate: bigint("order_cut_off_date", { mode: "number" }),
+	paymentTerms: text("payment_terms"),
+	productionTimeWeeks: bigint("production_time_weeks", { mode: "number" }),
+	validFrom: date("valid_from"),
+	validUntil: date("valid_until"),
+	globalIncoterm: text("global_incoterm"),
+	additionalConditions: text("additional_conditions"),
+	createdAt: date("created_at").defaultNow(),
+});
+
+export const dbFlangesContractPrices = schema03Entrega.table("db_flanges_contract_prices", {
+	id: text("id").primaryKey(), // UUID
+	contractId: text("contract_id").references(() => dbFlangesContracts.id, { onDelete: "cascade" }),
+	type: text("type"), // e.g. "Base Price", "Alloy Surcharge"
+	minDiameter: real("min_diameter"),
+	maxDiameter: real("max_diameter"),
+	currency: text("currency"),
+	amount: bigint("amount", { mode: "number" }),
+	conditions: text("conditions"),
+	incoterm: text("incoterm"), // if specific
+});
+
+export const dbFlangesContractManufacturers = schema03Entrega.table("db_flanges_contract_manufacturers", {
+	id: text("id").primaryKey(), // UUID
+	contractId: text("contract_id").references(() => dbFlangesContracts.id, { onDelete: "cascade" }),
+	region: text("region"),
+	manufacturerName: text("manufacturer_name"),
+	incoterm: text("incoterm"),
+	freightCost: bigint("freight_cost", { mode: "number" }),
+	moq: bigint("moq", { mode: "number" }),
+	routeType: text("route_type"),
+	transitTimeWeeks: bigint("transit_time_weeks", { mode: "number" }),
+});
+
+export const dbFlangesContractGrades = schema03Entrega.table("db_flanges_contract_grades", {
+	id: text("id").primaryKey(), // UUID
+	contractId: text("contract_id").references(() => dbFlangesContracts.id, { onDelete: "cascade" }),
+	flangeType: text("flange_type"),
+});
+
+export const dbFlangesContractQuotas = schema03Entrega.table("db_flanges_contract_quotas", {
+	id: text("id").primaryKey(), // UUID
+	contractId: text("contract_id").references(() => dbFlangesContracts.id, { onDelete: "cascade" }),
+	month: text("month"), // e.g. "2026-01"
+	maxTonnage: bigint("max_tonnage", { mode: "number" }),
+	consumed: bigint("consumed", { mode: "number" }).default(0),
+	regionScope: text("region_scope"),
+});
+
+export const dbFlangesContractSurcharges = schema03Entrega.table("db_flanges_contract_surcharges", {
+	id: text("id").primaryKey(), // UUID
+	contractId: text("contract_id").references(() => dbFlangesContracts.id, { onDelete: "cascade" }),
+	type: text("type"),
+	description: text("description"),
+	isIndexed: boolean("is_indexed").default(false),
+	currency: text("currency"),
+	amount: bigint("amount", { mode: "number" }),
+	indexSource: text("index_source"),
+	formula: text("formula"),
+});
+
+export const dbFlangesContractHistory = schema03Entrega.table("db_flanges_contract_history", {
+	id: text("id").primaryKey(), // UUID
+	contractId: text("contract_id").references(() => dbFlangesContracts.id, { onDelete: "cascade" }),
+	date: text("date"), // Storing as YYYY-MM-DD or formatted string
+	year: bigint("year", { mode: "number" }),
+	description: text("description"),
+	outcome: text("outcome"), // "approved", "rejected", "pending"
+});
+
+export const dbFlangesSuppliers = schema03Entrega.table("db_flanges_suppliers", {
+	id: text("id").primaryKey(), // UUID
+	name: text("name"),
+	notes: text("notes"),
+});
+
+export const dbFlangesSupplierContacts = schema03Entrega.table("db_flanges_supplier_contacts", {
+	id: text("id").primaryKey(), // UUID
+	supplierId: text("supplier_id").references(() => dbFlangesSuppliers.id, { onDelete: "cascade" }),
+	country: text("country"),
+	phone: text("phone"),
+	email: text("email"),
+	role: text("role"),
+});
+
+export const dbFlangesAllocationRules = schema03Entrega.table("db_flanges_allocation_rules", {
+	id: text("id").primaryKey(), // UUID
+	towerManufacturerId: text("tower_manufacturer_id"),
+	contractId: text("contract_id").references(() => dbFlangesContracts.id, { onDelete: "cascade" }),
+	priority: bigint("priority", { mode: "number" }),
 });

@@ -63,7 +63,7 @@ export type PlateConditions = {
   maxWidth: number;     // mm
   maxLength: number;    // mm
   maxWeight: number;    // t per plate
-  steelGrades: string[];
+  flangeTypes: string[];
 };
 
 export type Surcharge = {
@@ -92,8 +92,8 @@ export type Contract = {
   supplierCountry: string;
   status: "active" | "expired" | "negotiating" | "draft";
   year: number; // contract year for filtering
-  targetVolumeT: number;
-  consumedVolumeT: number;
+  targetVolumeKg: number;
+  consumedVolumeKg: number;
   // Multi-currency
   currencies: CurrencyOption[];
   primaryCurrency: string;
@@ -176,8 +176,11 @@ export type Project = {
   plateSpecs: PlateSpecs;
   // Exworks schedule
   exworksSchedule: ExworksEntry[];
-  // SPOT flag
+  // SPOT flag (no matching contracts)
   spotRequired: boolean;
+  // Shortfall flag (matching contract found, but insufficient volume)
+  volumeShortfall: boolean;
+  shortfallTonnage: number;
   // Price returned by tower manufacturer (for FOREX validation)
   conversionPrice?: number;
   conversionCurrency?: string;
@@ -263,7 +266,7 @@ export function checkPlateCompatibility(project: Project, contract: Contract): b
 // HELPER: Get effective status of a contract
 // ============================================================
 export function getEffectiveStatus(c: Contract): string {
-  if (c.consumedVolumeT >= c.targetVolumeT) return "consumed";
+  if (c.consumedVolumeKg >= c.targetVolumeKg) return "consumed";
   const today = new Date().toISOString().split('T')[0];
   if (c.validUntil < today) return "expired";
   return c.status;

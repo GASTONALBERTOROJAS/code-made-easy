@@ -65,8 +65,14 @@ function ProjectsList() {
     });
 
     return res.sort((a, b) => {
+      // Priority 1: Volume Shortfall
+      if (a.volumeShortfall && !b.volumeShortfall) return -1;
+      if (!a.volumeShortfall && b.volumeShortfall) return 1;
+      
+      // Priority 2: Spot Required
       if (a.spotRequired && !b.spotRequired) return -1;
       if (!a.spotRequired && b.spotRequired) return 1;
+      
       return 0;
     });
   }, [q, filterStatus]);
@@ -113,7 +119,6 @@ function ProjectsList() {
     <PageShell 
       title={t("projects.title" as never)} 
       subtitle={t("projects.subtitle" as never)}
-      actions={<NewProjectDialog projects={projects} />}
     >
       <Tabs defaultValue="list" className="w-full">
         <TabsList className="mb-6 bg-muted/20 p-1.5 rounded-xl">
@@ -224,6 +229,11 @@ function ProjectsList() {
                           {p.spotRequired && (
                             <span className="flex items-center gap-1 text-[10px] uppercase font-bold bg-danger/10 text-danger px-1.5 py-0.5 rounded shadow-sm" title="Condiciones de chapa no compatibles con ningún contrato. Requiere negociación SPOT.">
                               <AlertTriangle className="h-3.5 w-3.5" /> SPOT
+                            </span>
+                          )}
+                          {p.volumeShortfall && (
+                            <span className="flex items-center gap-1 text-[10px] uppercase font-black bg-orange-600 text-white px-2 py-0.5 rounded ring-2 ring-orange-600/40 animate-pulse shadow-md" title={`Volumen de contrato insuficiente. Faltan ${p.shortfallTonnage}t.`}>
+                              <AlertTriangle className="h-3.5 w-3.5" /> {t("steel.projects.vol_insufficient")}
                             </span>
                           )}
                         </div>

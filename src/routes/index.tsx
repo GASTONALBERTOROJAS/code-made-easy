@@ -25,6 +25,7 @@ const ICONS: Record<RoleId, typeof Factory> = {
   suppliers: Users,
   admin: UserCog,
   financial: Coins,
+  flanges: Factory,
 };
 
 function RolePicker() {
