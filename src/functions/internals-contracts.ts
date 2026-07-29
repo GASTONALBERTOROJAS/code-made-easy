@@ -1,0 +1,324 @@
+import { createServerFn } from "@tanstack/react-start";
+import { getMasterScheduleProjects } from "./projects";
+import { db } from "@/db";
+import { 
+  dbInternalsContracts, 
+  dbInternalsContractPrices,
+  dbInternalsContractManufacturers,
+  dbInternalsContractGrades,
+  dbInternalsContractQuotas,
+  dbInternalsContractSurcharges,
+  dbInternalsContractHistory,
+  dbInternalsAllocationRules
+} from "@/db/migrations/schema";
+import { eq } from "drizzle-orm";
+import { towersCatalog } from "@/lib/mock-data/internals-data";
+export const getInternalsContracts = createServerFn({ method: "GET" }).handler(async () => {
+  // Fetch all contracts
+  const contracts = await db.select().from(dbInternalsContracts);
+  
+  // Fetch related data
+  const prices = await db.select().from(dbInternalsContractPrices);
+  const manufacturers = await db.select().from(dbInternalsContractManufacturers);
+  const grades = await db.select().from(dbInternalsContractGrades);
+  const quotas = await db.select().from(dbInternalsContractQuotas);
+  const allSurcharges = await db.select().from(dbInternalsContractSurcharges);
+  const allHistory = await db.select().from(dbInternalsContractHistory);
+  
+  // Reconstruct nested structure
+  return contracts.map(c => ({
+    id: c.id,
+    contractName: c.contractName || c.id,
+    supplierName: c.supplierName || "",
+    supplierCountry: c.supplierCountry || "",
+    status: c.status || "active",
+    year: Number(c.year) || new Date().getFullYear(),
+    targetVolumeKg: Number(c.targetVolumeKg) || 0,
+    consumedVolumeKg: Number(c.consumedVolumeKg) || 0,
+    targetVolumeSets: Number(c.targetVolumeSets) || 0,
+    consumedVolumeSets: Number(c.consumedVolumeSets) || 0,
+    orderCutOffDate: c.orderCutOffDate,
+    paymentTerms: c.paymentTerms,
+    productionTimeWeeks: Number(c.productionTimeWeeks) || 0,
+    validFrom: c.validFrom || "",
+    validUntil: c.validUntil || "",
+    incoterm: c.globalIncoterm || "",
+    additionalConditions: c.additionalConditions,
+    diameterClass: "Medium",
+      flangeTypes: [], // Populated below
+    currencies: prices.filter(p => p.contractId === c.id).map(p => ({
+      currency: p.currency || "EUR",
+      basePrice: p.amount?.toString() || "0",
+      type: p.type || "Base Price",
+      conditions: p.conditions || "",
+      incoterm: p.incoterm || ""
+    })),
+    allowedManufacturers: manufacturers.filter(m => m.contractId === c.id).map(m => ({
+      manufacturerId: m.manufacturerName || "",
+      region: m.region || "",
+      incoterm: m.incoterm || "",
+      freightCost: m.freightCost?.toString() || "",
+      moq: m.moq?.toString() || "",
+      transitTime: m.transitTimeWeeks?.toString() || ""
+    })),
+    monthlyQuotas: quotas.filter(q => q.contractId === c.id).map(q => ({
+      month: q.month || "",
+      maxTonnage: Number(q.maxTonnage) || 0,
+      consumed: Number(q.consumed) || 0,
+      regionScope: q.regionScope || "Global"
+    })),
+    surcharges: allSurcharges.filter(s => s.contractId === c.id).map(s => ({
+      type: s.type || "",
+      description: s.description || "",
+      isIndexed: s.isIndexed,
+      currency: s.currency || "",
+      amount: Number(s.amount) || 0,
+      indexSource: s.indexSource || "",
+      formula: s.formula || ""
+    })),
+    negotiationHistory: allHistory.filter(h => h.contractId === c.id).map(h => ({
+      date: h.date || "",
+      year: Number(h.year) || new Date().getFullYear(),
+      description: h.description || "",
+      outcome: h.outcome || "pending"
+    }))
+  }));
+});
+
+export const createInternalsContract = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+  const id = data.id || `CTR-${data.year || new Date().getFullYear()}-${Math.floor(Math.random() * 1000).toString().padStart(3, '0')}`;
+  
+  // 1. Insert main contract
+  await db.insert(dbInternalsContracts).values({
+    id,
+    contractName: data.contractName,
+    supplierName: data.supplierName,
+    supplierCountry: data.supplierCountry,
+    status: data.status || "active",
+    year: data.year,
+    targetVolumeKg: data.targetVolumeKg,
+    consumedVolumeKg: 0,
+    targetVolumeSets: data.targetVolumeSets || 0,
+    consumedVolumeSets: 0,
+    orderCutOffDate: data.orderCutOffDate,
+    paymentTerms: data.paymentTerms,
+    productionTimeWeeks: data.productionTimeWeeks,
+    validFrom: data.validFrom,
+    validUntil: data.validUntil,
+    globalIncoterm: data.globalIncoterm,
+    additionalConditions: data.additionalConditions,
+  });
+
+  // 2. Insert prices/currencies
+  if (data.currencies && data.currencies.length > 0) {
+    const pricesToInsert = data.currencies.map((p: any, i: number) => ({
+      id: `${id}-P${i}`,
+      contractId: id,
+      type: p.type,
+      minDiameter: Number(p.minDiameter) || 0,
+      maxDiameter: Number(p.maxDiameter) || 0,
+      currency: p.currency,
+      amount: Number(p.basePrice) || 0,
+      conditions: p.conditions,
+      incoterm: p.incoterm
+    }));
+    await db.insert(dbInternalsContractPrices).values(pricesToInsert);
+  }
+
+  // 3. Insert manufacturers
+  if (data.allowedManufacturers && data.allowedManufacturers.length > 0) {
+    const mToInsert = data.allowedManufacturers.map((m: any, i: number) => ({
+      id: `${id}-M${i}`,
+      contractId: id,
+      region: m.region,
+      manufacturerName: m.manufacturerId,
+      incoterm: m.incoterm,
+      freightCost: Number(m.freightCost) || 0,
+      moq: Number(m.moq) || 0,
+      transitTimeWeeks: Number(m.transitTime) || 0
+    }));
+    await db.insert(dbInternalsContractManufacturers).values(mToInsert);
+  }
+
+  // 4. Insert steel grades
+  if (data.flangeTypes && data.flangeTypes.length > 0) {
+    const gToInsert = data.flangeTypes.map((g: string, i: number) => ({
+      id: `${id}-G${i}`,
+      contractId: id,
+      flangeType: g
+    }));
+    await db.insert(dbInternalsContractGrades).values(gToInsert);
+  }
+
+  // 5. Insert quotas
+  if (data.monthlyQuotas && data.monthlyQuotas.length > 0) {
+    const qToInsert = data.monthlyQuotas.map((q: any, i: number) => ({
+      id: `${id}-Q${i}`,
+      contractId: id,
+      month: q.month,
+      maxTonnage: Number(q.maxTonnage) || 0,
+      consumed: 0,
+      regionScope: q.regionScope
+    }));
+    await db.insert(dbInternalsContractQuotas).values(qToInsert);
+  }
+
+  return { success: true, id };
+});
+
+
+
+
+export const getInternalsAllocationRules = createServerFn({ method: "GET" }).handler(async () => {
+  const rules = await db.select().from(dbInternalsAllocationRules);
+  return rules;
+});
+
+export const saveInternalsAllocationRules = createServerFn({ method: "POST" })
+  .handler(async ({ data }: { data: any }) => {
+    // Delete all existing rules
+    await db.delete(dbInternalsAllocationRules);
+    
+    // Insert new rules
+    if (data && data.length > 0) {
+      const toInsert = data.map((r: any) => ({
+        id: r.id || crypto.randomUUID(),
+        towerManufacturerId: r.towerManufacturerId,
+        contractId: r.contractId,
+        priority: Number(r.priority)
+      }));
+      await db.insert(dbInternalsAllocationRules).values(toInsert);
+    }
+    
+    return { success: true };
+});
+
+
+export const getInternalsDemandProjects = createServerFn({ method: "GET" }).handler(async () => {
+  const projects = await getMasterScheduleProjects();
+  const contracts = await getInternalsContracts();
+  const rules = await db.select().from(dbInternalsAllocationRules);
+
+  const augmentedProjects = projects.map(p => {
+    // Assume each tower requires 1 set of internals by default, 
+    // unless we need specific mapping logic later.
+    // For now, if there are towers, we just use numTowers.
+    let internalsRequiredSets = p.numTowers;
+    if (p.towers && p.towers.length > 0) {
+      internalsRequiredSets = p.towers.reduce((sum: number, t: any) => sum + (t.count || 0), 0);
+    }
+    
+    return {
+      ...p,
+      internalsRequiredSets,
+      contractAssignments: [] as { contractId: string, contractName?: string, setsAssigned: number }[]
+    };
+  });
+
+  // Assignment logic
+  for (const project of augmentedProjects) {
+    let remainingSets = project.internalsRequiredSets;
+
+    // We allocate sets instead of tonnage
+    for (const exw of project.exworksSchedule) {
+      let monthRemainingSets = Math.ceil(project.internalsRequiredSets * (exw.tonnage / Math.max(1, project.steelRequiredT || 1)));
+      if (monthRemainingSets > remainingSets) monthRemainingSets = remainingSets;
+
+      const manufacturers = [project.supplier1Name, project.supplier2Name].filter(m => m && m !== "-");
+
+      for (const mName of manufacturers) {
+        if (monthRemainingSets <= 0) break;
+
+        const matchingContracts = contracts.filter(c => 
+          c.status === "active" && 
+          c.allowedManufacturers.some(m => m.manufacturerId.toLowerCase() === mName.toLowerCase())
+        );
+
+        const mRules = rules.filter(r => r.towerManufacturerId.toLowerCase() === mName.toLowerCase());
+        
+        matchingContracts.sort((a, b) => {
+          const ruleA = mRules.find(r => r.contractId === a.id);
+          const ruleB = mRules.find(r => r.contractId === b.id);
+          const priorityA = ruleA ? ruleA.priority : 999;
+          const priorityB = ruleB ? ruleB.priority : 999;
+          return priorityA - priorityB;
+        });
+
+        for (const contract of matchingContracts) {
+          if (monthRemainingSets <= 0) break;
+          
+          const targetSets = contract.targetVolumeSets || 9999;
+          const consumedSets = contract.consumedVolumeSets || 0;
+          // @ts-ignore
+          const currentAllocated = contract.allocatedVolumeSets || 0;
+          const contractAvailable = targetSets - consumedSets - currentAllocated;
+          if (contractAvailable <= 0) continue;
+
+          const assigned = Math.min(monthRemainingSets, contractAvailable);
+          
+          if (assigned > 0) {
+            project.contractAssignments.push({
+              contractId: contract.id,
+              contractName: contract.contractName,
+              setsAssigned: assigned
+            });
+            
+            // @ts-ignore
+            contract.allocatedVolumeSets = currentAllocated + assigned;
+            monthRemainingSets -= assigned;
+            remainingSets -= assigned;
+          }
+        }
+      }
+    }
+  }
+
+  return augmentedProjects;
+});
+
+// Update Contract Endpoints
+export const updateContractBaseInfo = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+  await db.update(dbInternalsContracts).set({
+    status: data.status,
+    year: data.year,
+    validFrom: data.validFrom,
+    validUntil: data.validUntil,
+    globalIncoterm: data.globalIncoterm,
+    additionalConditions: data.additionalConditions,
+  }).where(eq(dbInternalsContracts.id, data.id));
+  return { success: true };
+});
+
+export const addContractSurcharge = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+  const newId = `${data.contractId}-S${Math.floor(Math.random() * 10000)}`;
+  await db.insert(dbInternalsContractSurcharges).values({
+    id: newId,
+    contractId: data.contractId,
+    type: data.type,
+    description: data.description,
+    isIndexed: data.isIndexed,
+    currency: data.currency,
+    amount: data.amount,
+    indexSource: data.indexSource,
+    formula: data.formula
+  });
+  return { success: true };
+});
+
+export const removeContractSurcharge = createServerFn({ method: "POST" }).handler(async ({ data }: { data: { contractId: string, id: string } }) => {
+  await db.delete(dbInternalsContractSurcharges).where(eq(dbInternalsContractSurcharges.id, data.id));
+  return { success: true };
+});
+
+export const addContractNegotiation = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+  const newId = `${data.contractId}-H${Math.floor(Math.random() * 10000)}`;
+  await db.insert(dbInternalsContractHistory).values({
+    id: newId,
+    contractId: data.contractId,
+    date: data.date,
+    year: data.year,
+    description: data.description,
+    outcome: data.outcome
+  });
+  return { success: true };
+});

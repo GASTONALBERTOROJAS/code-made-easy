@@ -81,9 +81,11 @@ export function AppSidebar() {
           label: t("nav.internals"),
           subItems: [
             { url: "/internals", search: { tab: "overview" }, label: t("nav.internals.dashboard" as never) },
-            { url: "/internals", search: { tab: "suppliers" }, label: t("nav.internals.suppliers" as never) },
             { url: "/internals", search: { tab: "towers" }, label: t("nav.internals.towers" as never) },
-            { url: "/internals", search: { tab: "projects" }, label: t("nav.internals.projects" as never) }
+            { url: "/internals/projects", label: t("nav.internals.projects" as never) },
+            { url: "/internals/contracts", label: t("nav.internals.contracts" as never) },
+            { url: "/internals/rules", label: t("nav.internals.rules" as never) },
+            { url: "/internals/suppliers", label: t("nav.internals.suppliers" as never) }
           ]
         },
         { 
@@ -98,15 +100,15 @@ export function AppSidebar() {
           ]
         },
         { url: "/awarding", icon: Trophy, label: t("nav.awarding") },
-        { url: "/financial", icon: Coins, label: t("nav.financial") },
-        { url: "/logistics", icon: Truck, label: t("nav.logistics") },
+        { url: "/logistics", icon: Truck, label: t("nav.logistics") }
       ],
     },
     {
       label: t("nav.admin"),
       items: [
-        { url: "/users", icon: UserCog, label: t("nav.users") },
+        { url: "/users", icon: Users, label: t("nav.users") },
         { url: "/settings", icon: Settings, label: t("nav.settings") },
+        { url: "/role-switch", icon: UserCog, label: "Switch Role" }
       ],
     },
   ];

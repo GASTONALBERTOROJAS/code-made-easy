@@ -22,22 +22,29 @@ import { Route as AwardingRouteImport } from './routes/awarding'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SteelIndexRouteImport } from './routes/steel/index'
 import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
+import { Route as InternalsIndexRouteImport } from './routes/internals/index'
 import { Route as FlangesIndexRouteImport } from './routes/flanges/index'
 import { Route as SteelSuppliersRouteImport } from './routes/steel/suppliers'
 import { Route as SteelRulesRouteImport } from './routes/steel/rules'
 import { Route as SteelComparisonRouteImport } from './routes/steel/comparison'
 import { Route as SteelAnalysisRouteImport } from './routes/steel/analysis'
 import { Route as ProjectsIdRouteImport } from './routes/projects/$id'
+import { Route as InternalsSuppliersRouteImport } from './routes/internals/suppliers'
+import { Route as InternalsRulesRouteImport } from './routes/internals/rules'
 import { Route as FlangesSuppliersRouteImport } from './routes/flanges/suppliers'
 import { Route as FlangesRulesRouteImport } from './routes/flanges/rules'
 import { Route as FlangesComparisonRouteImport } from './routes/flanges/comparison'
 import { Route as FlangesAnalysisRouteImport } from './routes/flanges/analysis'
 import { Route as SteelProjectsIndexRouteImport } from './routes/steel/projects/index'
 import { Route as SteelContractsIndexRouteImport } from './routes/steel/contracts/index'
+import { Route as InternalsProjectsIndexRouteImport } from './routes/internals/projects/index'
+import { Route as InternalsContractsIndexRouteImport } from './routes/internals/contracts/index'
 import { Route as FlangesProjectsIndexRouteImport } from './routes/flanges/projects/index'
 import { Route as FlangesContractsIndexRouteImport } from './routes/flanges/contracts/index'
 import { Route as SteelProjectsIdRouteImport } from './routes/steel/projects/$id'
 import { Route as SteelContractsIdRouteImport } from './routes/steel/contracts/$id'
+import { Route as InternalsProjectsIdRouteImport } from './routes/internals/projects/$id'
+import { Route as InternalsContractsIdRouteImport } from './routes/internals/contracts/$id'
 import { Route as FlangesProjectsIdRouteImport } from './routes/flanges/projects/$id'
 import { Route as FlangesContractsIdRouteImport } from './routes/flanges/contracts/$id'
 
@@ -106,6 +113,11 @@ const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
   path: '/',
   getParentRoute: () => ProjectsRoute,
 } as any)
+const InternalsIndexRoute = InternalsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => InternalsRoute,
+} as any)
 const FlangesIndexRoute = FlangesIndexRouteImport.update({
   id: '/flanges/',
   path: '/flanges/',
@@ -135,6 +147,16 @@ const ProjectsIdRoute = ProjectsIdRouteImport.update({
   id: '/$id',
   path: '/$id',
   getParentRoute: () => ProjectsRoute,
+} as any)
+const InternalsSuppliersRoute = InternalsSuppliersRouteImport.update({
+  id: '/suppliers',
+  path: '/suppliers',
+  getParentRoute: () => InternalsRoute,
+} as any)
+const InternalsRulesRoute = InternalsRulesRouteImport.update({
+  id: '/rules',
+  path: '/rules',
+  getParentRoute: () => InternalsRoute,
 } as any)
 const FlangesSuppliersRoute = FlangesSuppliersRouteImport.update({
   id: '/flanges/suppliers',
@@ -166,6 +188,16 @@ const SteelContractsIndexRoute = SteelContractsIndexRouteImport.update({
   path: '/contracts/',
   getParentRoute: () => SteelRoute,
 } as any)
+const InternalsProjectsIndexRoute = InternalsProjectsIndexRouteImport.update({
+  id: '/projects/',
+  path: '/projects/',
+  getParentRoute: () => InternalsRoute,
+} as any)
+const InternalsContractsIndexRoute = InternalsContractsIndexRouteImport.update({
+  id: '/contracts/',
+  path: '/contracts/',
+  getParentRoute: () => InternalsRoute,
+} as any)
 const FlangesProjectsIndexRoute = FlangesProjectsIndexRouteImport.update({
   id: '/flanges/projects/',
   path: '/flanges/projects/',
@@ -186,6 +218,16 @@ const SteelContractsIdRoute = SteelContractsIdRouteImport.update({
   path: '/contracts/$id',
   getParentRoute: () => SteelRoute,
 } as any)
+const InternalsProjectsIdRoute = InternalsProjectsIdRouteImport.update({
+  id: '/projects/$id',
+  path: '/projects/$id',
+  getParentRoute: () => InternalsRoute,
+} as any)
+const InternalsContractsIdRoute = InternalsContractsIdRouteImport.update({
+  id: '/contracts/$id',
+  path: '/contracts/$id',
+  getParentRoute: () => InternalsRoute,
+} as any)
 const FlangesProjectsIdRoute = FlangesProjectsIdRouteImport.update({
   id: '/flanges/projects/$id',
   path: '/flanges/projects/$id',
@@ -203,7 +245,7 @@ export interface FileRoutesByFullPath {
   '/conversion': typeof ConversionRoute
   '/dashboard': typeof DashboardRoute
   '/financial': typeof FinancialRoute
-  '/internals': typeof InternalsRoute
+  '/internals': typeof InternalsRouteWithChildren
   '/logistics': typeof LogisticsRoute
   '/projects': typeof ProjectsRouteWithChildren
   '/settings': typeof SettingsRoute
@@ -213,20 +255,27 @@ export interface FileRoutesByFullPath {
   '/flanges/comparison': typeof FlangesComparisonRoute
   '/flanges/rules': typeof FlangesRulesRoute
   '/flanges/suppliers': typeof FlangesSuppliersRoute
+  '/internals/rules': typeof InternalsRulesRoute
+  '/internals/suppliers': typeof InternalsSuppliersRoute
   '/projects/$id': typeof ProjectsIdRoute
   '/steel/analysis': typeof SteelAnalysisRoute
   '/steel/comparison': typeof SteelComparisonRoute
   '/steel/rules': typeof SteelRulesRoute
   '/steel/suppliers': typeof SteelSuppliersRoute
   '/flanges/': typeof FlangesIndexRoute
+  '/internals/': typeof InternalsIndexRoute
   '/projects/': typeof ProjectsIndexRoute
   '/steel/': typeof SteelIndexRoute
   '/flanges/contracts/$id': typeof FlangesContractsIdRoute
   '/flanges/projects/$id': typeof FlangesProjectsIdRoute
+  '/internals/contracts/$id': typeof InternalsContractsIdRoute
+  '/internals/projects/$id': typeof InternalsProjectsIdRoute
   '/steel/contracts/$id': typeof SteelContractsIdRoute
   '/steel/projects/$id': typeof SteelProjectsIdRoute
   '/flanges/contracts/': typeof FlangesContractsIndexRoute
   '/flanges/projects/': typeof FlangesProjectsIndexRoute
+  '/internals/contracts/': typeof InternalsContractsIndexRoute
+  '/internals/projects/': typeof InternalsProjectsIndexRoute
   '/steel/contracts/': typeof SteelContractsIndexRoute
   '/steel/projects/': typeof SteelProjectsIndexRoute
 }
@@ -236,7 +285,6 @@ export interface FileRoutesByTo {
   '/conversion': typeof ConversionRoute
   '/dashboard': typeof DashboardRoute
   '/financial': typeof FinancialRoute
-  '/internals': typeof InternalsRoute
   '/logistics': typeof LogisticsRoute
   '/settings': typeof SettingsRoute
   '/users': typeof UsersRoute
@@ -244,20 +292,27 @@ export interface FileRoutesByTo {
   '/flanges/comparison': typeof FlangesComparisonRoute
   '/flanges/rules': typeof FlangesRulesRoute
   '/flanges/suppliers': typeof FlangesSuppliersRoute
+  '/internals/rules': typeof InternalsRulesRoute
+  '/internals/suppliers': typeof InternalsSuppliersRoute
   '/projects/$id': typeof ProjectsIdRoute
   '/steel/analysis': typeof SteelAnalysisRoute
   '/steel/comparison': typeof SteelComparisonRoute
   '/steel/rules': typeof SteelRulesRoute
   '/steel/suppliers': typeof SteelSuppliersRoute
   '/flanges': typeof FlangesIndexRoute
+  '/internals': typeof InternalsIndexRoute
   '/projects': typeof ProjectsIndexRoute
   '/steel': typeof SteelIndexRoute
   '/flanges/contracts/$id': typeof FlangesContractsIdRoute
   '/flanges/projects/$id': typeof FlangesProjectsIdRoute
+  '/internals/contracts/$id': typeof InternalsContractsIdRoute
+  '/internals/projects/$id': typeof InternalsProjectsIdRoute
   '/steel/contracts/$id': typeof SteelContractsIdRoute
   '/steel/projects/$id': typeof SteelProjectsIdRoute
   '/flanges/contracts': typeof FlangesContractsIndexRoute
   '/flanges/projects': typeof FlangesProjectsIndexRoute
+  '/internals/contracts': typeof InternalsContractsIndexRoute
+  '/internals/projects': typeof InternalsProjectsIndexRoute
   '/steel/contracts': typeof SteelContractsIndexRoute
   '/steel/projects': typeof SteelProjectsIndexRoute
 }
@@ -268,7 +323,7 @@ export interface FileRoutesById {
   '/conversion': typeof ConversionRoute
   '/dashboard': typeof DashboardRoute
   '/financial': typeof FinancialRoute
-  '/internals': typeof InternalsRoute
+  '/internals': typeof InternalsRouteWithChildren
   '/logistics': typeof LogisticsRoute
   '/projects': typeof ProjectsRouteWithChildren
   '/settings': typeof SettingsRoute
@@ -278,20 +333,27 @@ export interface FileRoutesById {
   '/flanges/comparison': typeof FlangesComparisonRoute
   '/flanges/rules': typeof FlangesRulesRoute
   '/flanges/suppliers': typeof FlangesSuppliersRoute
+  '/internals/rules': typeof InternalsRulesRoute
+  '/internals/suppliers': typeof InternalsSuppliersRoute
   '/projects/$id': typeof ProjectsIdRoute
   '/steel/analysis': typeof SteelAnalysisRoute
   '/steel/comparison': typeof SteelComparisonRoute
   '/steel/rules': typeof SteelRulesRoute
   '/steel/suppliers': typeof SteelSuppliersRoute
   '/flanges/': typeof FlangesIndexRoute
+  '/internals/': typeof InternalsIndexRoute
   '/projects/': typeof ProjectsIndexRoute
   '/steel/': typeof SteelIndexRoute
   '/flanges/contracts/$id': typeof FlangesContractsIdRoute
   '/flanges/projects/$id': typeof FlangesProjectsIdRoute
+  '/internals/contracts/$id': typeof InternalsContractsIdRoute
+  '/internals/projects/$id': typeof InternalsProjectsIdRoute
   '/steel/contracts/$id': typeof SteelContractsIdRoute
   '/steel/projects/$id': typeof SteelProjectsIdRoute
   '/flanges/contracts/': typeof FlangesContractsIndexRoute
   '/flanges/projects/': typeof FlangesProjectsIndexRoute
+  '/internals/contracts/': typeof InternalsContractsIndexRoute
+  '/internals/projects/': typeof InternalsProjectsIndexRoute
   '/steel/contracts/': typeof SteelContractsIndexRoute
   '/steel/projects/': typeof SteelProjectsIndexRoute
 }
@@ -313,20 +375,27 @@ export interface FileRouteTypes {
     | '/flanges/comparison'
     | '/flanges/rules'
     | '/flanges/suppliers'
+    | '/internals/rules'
+    | '/internals/suppliers'
     | '/projects/$id'
     | '/steel/analysis'
     | '/steel/comparison'
     | '/steel/rules'
     | '/steel/suppliers'
     | '/flanges/'
+    | '/internals/'
     | '/projects/'
     | '/steel/'
     | '/flanges/contracts/$id'
     | '/flanges/projects/$id'
+    | '/internals/contracts/$id'
+    | '/internals/projects/$id'
     | '/steel/contracts/$id'
     | '/steel/projects/$id'
     | '/flanges/contracts/'
     | '/flanges/projects/'
+    | '/internals/contracts/'
+    | '/internals/projects/'
     | '/steel/contracts/'
     | '/steel/projects/'
   fileRoutesByTo: FileRoutesByTo
@@ -336,7 +405,6 @@ export interface FileRouteTypes {
     | '/conversion'
     | '/dashboard'
     | '/financial'
-    | '/internals'
     | '/logistics'
     | '/settings'
     | '/users'
@@ -344,20 +412,27 @@ export interface FileRouteTypes {
     | '/flanges/comparison'
     | '/flanges/rules'
     | '/flanges/suppliers'
+    | '/internals/rules'
+    | '/internals/suppliers'
     | '/projects/$id'
     | '/steel/analysis'
     | '/steel/comparison'
     | '/steel/rules'
     | '/steel/suppliers'
     | '/flanges'
+    | '/internals'
     | '/projects'
     | '/steel'
     | '/flanges/contracts/$id'
     | '/flanges/projects/$id'
+    | '/internals/contracts/$id'
+    | '/internals/projects/$id'
     | '/steel/contracts/$id'
     | '/steel/projects/$id'
     | '/flanges/contracts'
     | '/flanges/projects'
+    | '/internals/contracts'
+    | '/internals/projects'
     | '/steel/contracts'
     | '/steel/projects'
   id:
@@ -377,20 +452,27 @@ export interface FileRouteTypes {
     | '/flanges/comparison'
     | '/flanges/rules'
     | '/flanges/suppliers'
+    | '/internals/rules'
+    | '/internals/suppliers'
     | '/projects/$id'
     | '/steel/analysis'
     | '/steel/comparison'
     | '/steel/rules'
     | '/steel/suppliers'
     | '/flanges/'
+    | '/internals/'
     | '/projects/'
     | '/steel/'
     | '/flanges/contracts/$id'
     | '/flanges/projects/$id'
+    | '/internals/contracts/$id'
+    | '/internals/projects/$id'
     | '/steel/contracts/$id'
     | '/steel/projects/$id'
     | '/flanges/contracts/'
     | '/flanges/projects/'
+    | '/internals/contracts/'
+    | '/internals/projects/'
     | '/steel/contracts/'
     | '/steel/projects/'
   fileRoutesById: FileRoutesById
@@ -401,7 +483,7 @@ export interface RootRouteChildren {
   ConversionRoute: typeof ConversionRoute
   DashboardRoute: typeof DashboardRoute
   FinancialRoute: typeof FinancialRoute
-  InternalsRoute: typeof InternalsRoute
+  InternalsRoute: typeof InternalsRouteWithChildren
   LogisticsRoute: typeof LogisticsRoute
   ProjectsRoute: typeof ProjectsRouteWithChildren
   SettingsRoute: typeof SettingsRoute
@@ -511,6 +593,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsIndexRouteImport
       parentRoute: typeof ProjectsRoute
     }
+    '/internals/': {
+      id: '/internals/'
+      path: '/'
+      fullPath: '/internals/'
+      preLoaderRoute: typeof InternalsIndexRouteImport
+      parentRoute: typeof InternalsRoute
+    }
     '/flanges/': {
       id: '/flanges/'
       path: '/flanges'
@@ -552,6 +641,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/projects/$id'
       preLoaderRoute: typeof ProjectsIdRouteImport
       parentRoute: typeof ProjectsRoute
+    }
+    '/internals/suppliers': {
+      id: '/internals/suppliers'
+      path: '/suppliers'
+      fullPath: '/internals/suppliers'
+      preLoaderRoute: typeof InternalsSuppliersRouteImport
+      parentRoute: typeof InternalsRoute
+    }
+    '/internals/rules': {
+      id: '/internals/rules'
+      path: '/rules'
+      fullPath: '/internals/rules'
+      preLoaderRoute: typeof InternalsRulesRouteImport
+      parentRoute: typeof InternalsRoute
     }
     '/flanges/suppliers': {
       id: '/flanges/suppliers'
@@ -595,6 +698,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SteelContractsIndexRouteImport
       parentRoute: typeof SteelRoute
     }
+    '/internals/projects/': {
+      id: '/internals/projects/'
+      path: '/projects'
+      fullPath: '/internals/projects/'
+      preLoaderRoute: typeof InternalsProjectsIndexRouteImport
+      parentRoute: typeof InternalsRoute
+    }
+    '/internals/contracts/': {
+      id: '/internals/contracts/'
+      path: '/contracts'
+      fullPath: '/internals/contracts/'
+      preLoaderRoute: typeof InternalsContractsIndexRouteImport
+      parentRoute: typeof InternalsRoute
+    }
     '/flanges/projects/': {
       id: '/flanges/projects/'
       path: '/flanges/projects'
@@ -623,6 +740,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SteelContractsIdRouteImport
       parentRoute: typeof SteelRoute
     }
+    '/internals/projects/$id': {
+      id: '/internals/projects/$id'
+      path: '/projects/$id'
+      fullPath: '/internals/projects/$id'
+      preLoaderRoute: typeof InternalsProjectsIdRouteImport
+      parentRoute: typeof InternalsRoute
+    }
+    '/internals/contracts/$id': {
+      id: '/internals/contracts/$id'
+      path: '/contracts/$id'
+      fullPath: '/internals/contracts/$id'
+      preLoaderRoute: typeof InternalsContractsIdRouteImport
+      parentRoute: typeof InternalsRoute
+    }
     '/flanges/projects/$id': {
       id: '/flanges/projects/$id'
       path: '/flanges/projects/$id'
@@ -639,6 +770,30 @@ declare module '@tanstack/react-router' {
     }
   }
 }
+
+interface InternalsRouteChildren {
+  InternalsRulesRoute: typeof InternalsRulesRoute
+  InternalsSuppliersRoute: typeof InternalsSuppliersRoute
+  InternalsIndexRoute: typeof InternalsIndexRoute
+  InternalsContractsIdRoute: typeof InternalsContractsIdRoute
+  InternalsProjectsIdRoute: typeof InternalsProjectsIdRoute
+  InternalsContractsIndexRoute: typeof InternalsContractsIndexRoute
+  InternalsProjectsIndexRoute: typeof InternalsProjectsIndexRoute
+}
+
+const InternalsRouteChildren: InternalsRouteChildren = {
+  InternalsRulesRoute: InternalsRulesRoute,
+  InternalsSuppliersRoute: InternalsSuppliersRoute,
+  InternalsIndexRoute: InternalsIndexRoute,
+  InternalsContractsIdRoute: InternalsContractsIdRoute,
+  InternalsProjectsIdRoute: InternalsProjectsIdRoute,
+  InternalsContractsIndexRoute: InternalsContractsIndexRoute,
+  InternalsProjectsIndexRoute: InternalsProjectsIndexRoute,
+}
+
+const InternalsRouteWithChildren = InternalsRoute._addFileChildren(
+  InternalsRouteChildren,
+)
 
 interface ProjectsRouteChildren {
   ProjectsIdRoute: typeof ProjectsIdRoute
@@ -686,7 +841,7 @@ const rootRouteChildren: RootRouteChildren = {
   ConversionRoute: ConversionRoute,
   DashboardRoute: DashboardRoute,
   FinancialRoute: FinancialRoute,
-  InternalsRoute: InternalsRoute,
+  InternalsRoute: InternalsRouteWithChildren,
   LogisticsRoute: LogisticsRoute,
   ProjectsRoute: ProjectsRouteWithChildren,
   SettingsRoute: SettingsRoute,

@@ -25,6 +25,7 @@ export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handl
         latestMsIndex: row.msIndex,
         baseRow: row,
         factories: new Map(), // Manufacturer -> count
+        towers: new Map(), // Tower model -> count
         lockedItemCode: null
       });
     }
@@ -38,6 +39,9 @@ export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handl
         validMfr = `${row.towerManufacturer}-${row.towerManufacturerCountry || "XX"}`;
       }
       group.factories.set(validMfr, (group.factories.get(validMfr) || 0) + 1);
+      
+      const towerModel = row.fullTower || "Generic";
+      group.towers.set(towerModel, (group.towers.get(towerModel) || 0) + 1);
     }
   }
 
@@ -53,6 +57,7 @@ export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handl
     const supplier2 = factoryEntries[1] || ["-", 0];
 
     const calculatedWTG = Array.from(group.factories.values()).reduce((sum, count) => sum + count, 0);
+    const aggregatedTowers = Array.from(group.towers.entries()).map(([model, count]) => ({ model, count }));
 
     return {
       id: row.projectKey || "UNK",
@@ -61,7 +66,8 @@ export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handl
       country: row.country || "Unknown",
       region: "Europe",
       destination: row.country || "Unknown",
-      towerType: row.fullTower || "Generic",
+      towerType: row.fullTower || "Generic", // Keeping for backwards compatibility
+      towers: aggregatedTowers,
       numTowers: calculatedWTG > 0 ? calculatedWTG : (Number(row.wtgTotal) || 0),
       status: ((row.projectStatus?.toLowerCase() === "sig") ? "approved" : (row.projectStatus?.toLowerCase() as any)) || "cao",
       deliveryDate: "2026-12-01",
