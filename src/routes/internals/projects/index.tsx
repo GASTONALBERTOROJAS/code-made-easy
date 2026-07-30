@@ -11,7 +11,8 @@ import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/internals/projects/")({
   loader: async () => {
-    return getInternalsDemandProjects();
+    const res = await getInternalsDemandProjects();
+    return res.projects;
   },
   component: InternalsProjectsDashboard,
 });
@@ -27,21 +28,17 @@ function InternalsProjectsDashboard() {
       p.name?.toLowerCase().includes(lowerQ) ||
       p.projectName?.toLowerCase().includes(lowerQ) ||
       p.id?.toLowerCase().includes(lowerQ) ||
-      p.projectId?.toLowerCase().includes(lowerQ) ||
-      p.projectKey?.toLowerCase().includes(lowerQ) ||
+      p.name?.toLowerCase().includes(lowerQ) ||
       p.country?.toLowerCase().includes(lowerQ)
     );
   }, [projects, q]);
 
   return (
-    <PageShell breadcrumbs={[{ label: "Internals", href: "/internals" }, { label: "Projects" }]}>
+    <PageShell 
+      title="Projects Demand" 
+      subtitle="View project delivery schedules and calculate BOM for internal components."
+    >
       <div className="flex flex-col gap-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Projects Demand</h1>
-            <p className="text-muted-foreground text-sm mt-1">View project delivery schedules and calculate BOM for internal components.</p>
-          </div>
-        </div>
 
         {/* Search */}
         <div className="flex items-center justify-between bg-card p-3 rounded-lg border shadow-sm">
@@ -152,7 +149,7 @@ function InternalsProjectsDashboard() {
                       )}
                     </td>
                     <td className="px-6 py-4 text-right">
-                      <Link to={`/internals/projects/${p.id || p.projectId}`}>
+                      <Link to={`/internals/projects/${p.id}` as any}>
                         <Button variant="ghost" size="sm" className="h-8 px-3 text-[12px] font-medium rounded-lg transition-colors bg-primary/5 text-primary hover:bg-primary/10">
                           Manage
                         </Button>

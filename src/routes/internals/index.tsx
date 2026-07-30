@@ -287,7 +287,7 @@ function InternalsDashboard() {
   const [newCatUnit, setNewCatUnit] = useState("Set");
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
   const [editingCatData, setEditingCatData] = useState({ name: "", category: "", defaultUnit: "" });
-  const categories = ["Access & Safety", "Electrical", "Lighting", "Lifting", "HVAC", "Bolting", "Cooling/Heating", "General"];
+  const categories = ["Access & Safety", "Electrical", "Lighting", "Lifting", "HVAC", "Bolting", "General"];
   const standardUnits = ["Set", "Unit", "Piece", "Kg", "Meter", "Liter", "Kit"];
 
   const handleAddCatalog = async () => {
@@ -376,9 +376,9 @@ function InternalsDashboard() {
         const currentComps = new Map<string, any>();
         const currentTowers = new Map<string, string>(); // model lower -> id
         towers.forEach(t => {
-           currentTowers.set(t.model.toLowerCase(), t.id);
+           if (t.id) currentTowers.set(t.model.toLowerCase(), t.id);
            t.components.forEach(c => {
-              currentComps.set(c.id, c);
+              if (c.id) currentComps.set(c.id, c);
            });
         });
 
@@ -425,7 +425,7 @@ function InternalsDashboard() {
         towers.forEach(t => {
            if (fileTowers.has(t.model.toLowerCase())) {
               t.components.forEach(c => {
-                 if (!fileIds.has(c.id)) {
+                 if (c.id && !fileIds.has(c.id)) {
                     deletes.push(c.id);
                     historyLog.push({ action: "DELETE", towerName: t.model, componentName: c.name, details: "" });
                  }
@@ -716,7 +716,7 @@ function InternalsDashboard() {
         </TabsContent>
 
         <TabsContent value="towers" className="mt-0">
-          <TowersPanel />
+          <TowersPanel catalog={catalogList} />
         </TabsContent>
 
         <TabsContent value="projects" className="mt-0">
@@ -1137,7 +1137,7 @@ function TowerFormDialog({
   const [platform, setPlatform] = useState(tower?.platform || "");
   const [height, setHeight] = useState(tower?.height || "");
   const [components, setComponents] = useState<{ name: string; category: string; qty: number; unit: string }[]>(
-    tower?.components || []
+    (tower?.components as any) || []
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -1175,7 +1175,7 @@ function TowerFormDialog({
     setIsSubmitting(false);
   };
 
-  const categories = ["Access & Safety", "Electrical", "Lighting", "Lifting", "HVAC", "Bolting", "Cooling/Heating", "General"];
+  const categories = ["Access & Safety", "Electrical", "Lighting", "Lifting", "HVAC", "Bolting", "General"];
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -1331,7 +1331,7 @@ function TowersPanel({ catalog }: { catalog: any[] }) {
             return (
               <li key={tw.id}>
                 <button
-                  onClick={() => setSelectedId(tw.id)}
+                  onClick={() => { if (tw.id) setSelectedId(tw.id) }}
                   className={`w-full text-left px-4 py-3 border-b border-border transition-colors ${
                     active ? "bg-primary-tint" : "hover:bg-muted/40"
                   }`}
@@ -1415,7 +1415,7 @@ function TowersPanel({ catalog }: { catalog: any[] }) {
       </Card>
 
       {editDialogOpen && selected && (
-        <TowerFormDialog open={editDialogOpen} setOpen={setEditDialogOpen} onSave={handleEditSave} tower={selected} catalog={catalog} />
+        <TowerFormDialog open={editDialogOpen} setOpen={setEditDialogOpen} onSave={handleEditSave} tower={selected as any} catalog={catalog} />
       )}
     </div>
   );

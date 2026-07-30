@@ -209,7 +209,7 @@ export type ProjectContractAssignment = {
 export type AllocationRule = {
   id: string;
   towerManufacturerId: string;
-  prioritizedContractIds: string[]; // e.g. ["CTR-2026-001", "CTR-2026-002"]
+  allocations: { contractId: string; percentage: number }[];
 };
 
 export type ProjectStatus = "draft" | "pre_release" | "pre_approved" | "approved" | "delivered" | "cao" | "sourcing_rejected";

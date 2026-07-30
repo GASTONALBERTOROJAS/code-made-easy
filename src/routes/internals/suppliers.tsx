@@ -439,7 +439,14 @@ function SuppliersPage() {
                         <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
                           <Building2 className="w-4 h-4" />
                         </div>
-                        <span className="font-semibold text-[14px] text-foreground">{supplier.name}</span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-[14px] text-foreground">{supplier.name}</span>
+                          {supplier.activeContracts !== undefined && supplier.activeContracts > 0 && (
+                            <Badge variant="default" className="text-[10px] px-1.5 py-0 h-5 bg-blue-500/15 text-blue-700 hover:bg-blue-500/25 border-0">
+                              {supplier.activeContracts} {supplier.activeContracts === 1 ? 'Contrato activo' : 'Contratos activos'}
+                            </Badge>
+                          )}
+                        </div>
                       </div>
                     </td>
                     <td className="px-6 py-4">

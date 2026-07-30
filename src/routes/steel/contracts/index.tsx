@@ -327,7 +327,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
         maxWidth: parseInt(maxWidth) || 4000,
         maxLength: parseInt(maxLength) || 16000,
         maxWeight: parseInt(maxWeight) || 32,
-        steelGrades: steelGrades.length > 0 ? steelGrades : ["S355M"],
+        flangeTypes: [],
+
       },
       monthlyQuotas: hasQuotas ? monthlyQuotas.map(q => ({
         month: q.month,
@@ -372,7 +373,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   };
 
   const selectedSupplierData = suppliersDb.find(x => x.name === supplier);
-  const allowedCountries = selectedSupplierData?.contacts ? Array.from(new Set(selectedSupplierData.contacts.map((c: any) => c.country))) : [];
+  const allowedCountries = (selectedSupplierData?.contacts ? Array.from(new Set(selectedSupplierData.contacts.map((c: any) => c.country as string))) : []) as string[];
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -690,7 +691,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                             className="h-10 text-[13px] w-[110px]" 
                             disabled={isGlobalIncoterm ? ["DAP", "DDP", "CPT", "CIP", "CIF", "CFR"].includes(incoterm) : ["DAP", "DDP", "CPT", "CIP", "CIF", "CFR"].includes(draft.incoterm)}
                           />
-                          <Button variant="secondary" type="button" onClick={() => addManufacturer(r)} disabled={!draft.id} className="h-10 px-5 text-[13px] font-bold bg-primary text-primary-foreground hover:bg-primary/90 ml-auto shadow-sm">{t("common.add", "Add")}</Button>
+                          <Button variant="secondary" type="button" onClick={() => addManufacturer(r)} disabled={!draft.id} className="h-10 px-5 text-[13px] font-bold bg-primary text-primary-foreground hover:bg-primary/90 ml-auto shadow-sm">{t("common.add" as any) || "Add"}</Button>
                         </div>
                         {manufacturers.length > 0 && (
                           <div className="mt-4 flex flex-col gap-2">
@@ -896,7 +897,7 @@ function ContractsList() {
 
   const years = useMemo(() => [...new Set(contracts.map(c => c.year))].sort((a, b) => b - a), [contracts]);
 
-  const updateStatus = (id: string, newStatus: string) => {
+  const updateStatus = (id: string, newStatus: Contract["status"]) => {
     setContracts(contracts.map(c => c.id === id ? { ...c, status: newStatus } : c));
   };
 
@@ -1034,7 +1035,7 @@ function ContractsList() {
                     <DropdownMenu>
                       <DropdownMenuTrigger className="outline-none">
                         <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold tracking-wide cursor-pointer hover:opacity-80 transition-opacity ${statusColor[getEffectiveStatus(c)] || ""}`}>
-                          {t(`steel.contracts.status.${getEffectiveStatus(c)}`)}
+                          {t(`steel.contracts.status.${getEffectiveStatus(c)}` as any)}
                         </span>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="start">
@@ -1047,14 +1048,8 @@ function ContractsList() {
                         <DropdownMenuItem onClick={() => updateStatus(c.id, "active")}>
                           <span className="text-success font-medium">{t("steel.contracts.status.active")}</span>
                         </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => updateStatus(c.id, "consumed")}>
-                          <span className="text-destructive font-medium">{t("steel.contracts.status.consumed")}</span>
-                        </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => updateStatus(c.id, "expired")}>
                           <span className="text-muted-foreground font-medium">{t("steel.contracts.status.expired")}</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => updateStatus(c.id, "inactive")}>
-                          <span className="text-secondary-foreground font-medium">{t("steel.contracts.status.inactive")}</span>
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>

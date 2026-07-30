@@ -31,12 +31,12 @@ export const getSteelContracts = createServerFn({ method: "GET" }).handler(async
     contractName: c.contractName || c.id,
     supplierName: c.supplierName || "",
     supplierCountry: c.supplierCountry || "",
-    status: c.status || "active",
+    status: (c.status as "active" | "expired" | "negotiating" | "draft") || "active",
     year: Number(c.year) || new Date().getFullYear(),
-    targetVolumeKg: Number(c.targetVolumeKg) || 0,
-    consumedVolumeKg: Number(c.consumedVolumeKg) || 0,
-    orderCutOffDate: c.orderCutOffDate,
-    paymentTerms: c.paymentTerms,
+    targetVolumeT: Number(c.targetVolumeT) || 0,
+    consumedVolumeT: Number(c.consumedVolumeT) || 0,
+    orderCutOffDate: c.orderCutOffDate?.toString() || "",
+    paymentTerms: c.paymentTerms || undefined,
     productionTimeWeeks: Number(c.productionTimeWeeks) || 0,
     validFrom: c.validFrom || "",
     validUntil: c.validUntil || "",
@@ -52,18 +52,19 @@ export const getSteelContracts = createServerFn({ method: "GET" }).handler(async
     },
     currencies: prices.filter(p => p.contractId === c.id).map(p => ({
       currency: p.currency || "EUR",
-      basePrice: p.amount?.toString() || "0",
+      basePrice: Number(p.amount) || 0,
       type: p.type || "Base Price",
       conditions: p.conditions || "",
       incoterm: p.incoterm || ""
     })),
+    primaryCurrency: prices.find(p => p.contractId === c.id)?.currency || "EUR",
     allowedManufacturers: manufacturers.filter(m => m.contractId === c.id).map(m => ({
       manufacturerId: m.manufacturerName || "",
       region: m.region || "",
       incoterm: m.incoterm || "",
-      freightCost: m.freightCost?.toString() || "",
-      moq: m.moq?.toString() || "",
-      transitTime: m.transitTimeWeeks?.toString() || ""
+      freightCost: m.freightCost ? Number(m.freightCost) : undefined,
+      moqT: m.moq ? Number(m.moq) : undefined,
+      transitTimeWeeks: m.transitTimeWeeks ? Number(m.transitTimeWeeks) : undefined
     })),
     monthlyQuotas: quotas.filter(q => q.contractId === c.id).map(q => ({
       month: q.month || "",
@@ -72,24 +73,27 @@ export const getSteelContracts = createServerFn({ method: "GET" }).handler(async
       regionScope: q.regionScope || "Global"
     })),
     surcharges: allSurcharges.filter(s => s.contractId === c.id).map(s => ({
+      id: s.id,
       type: s.type || "",
       description: s.description || "",
-      isIndexed: s.isIndexed,
+      isIndexed: s.isIndexed || false,
       currency: s.currency || "",
       amount: Number(s.amount) || 0,
       indexSource: s.indexSource || "",
       formula: s.formula || ""
     })),
-    negotiationHistory: allHistory.filter(h => h.contractId === c.id).map(h => ({
+    consumptionHistory: [],
+    negotiations: allHistory.filter(h => h.contractId === c.id).map(h => ({
+      id: h.id,
       date: h.date || "",
       year: Number(h.year) || new Date().getFullYear(),
       description: h.description || "",
-      outcome: h.outcome || "pending"
+      outcome: (h.outcome as "approved" | "rejected" | "pending") || "pending"
     }))
   }));
 });
 
-export const createSteelContract = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+export const createSteelContract = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: any }) => {
   const id = data.id || `CTR-${data.year || new Date().getFullYear()}-${Math.floor(Math.random() * 1000).toString().padStart(3, '0')}`;
   
   // 1. Insert main contract
@@ -100,8 +104,8 @@ export const createSteelContract = createServerFn({ method: "POST" }).handler(as
     supplierCountry: data.supplierCountry,
     status: data.status || "active",
     year: data.year,
-    targetVolumeKg: data.targetVolumeKg,
-    consumedVolumeKg: 0,
+    targetVolumeT: data.targetVolumeT,
+    consumedVolumeT: 0,
     orderCutOffDate: data.orderCutOffDate,
     paymentTerms: data.paymentTerms,
     productionTimeWeeks: data.productionTimeWeeks,
@@ -286,7 +290,7 @@ export const getSteelDemandProjects = createServerFn({ method: "GET" }).handler(
 });
 
 // Update Contract Endpoints
-export const updateContractBaseInfo = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+export const updateContractBaseInfo = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: any }) => {
   await db.update(dbSteelContracts).set({
     status: data.status,
     year: data.year,
@@ -298,7 +302,7 @@ export const updateContractBaseInfo = createServerFn({ method: "POST" }).handler
   return { success: true };
 });
 
-export const addContractSurcharge = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+export const addContractSurcharge = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: any }) => {
   const newId = `${data.contractId}-S${Math.floor(Math.random() * 10000)}`;
   await db.insert(dbSteelContractSurcharges).values({
     id: newId,
@@ -314,12 +318,12 @@ export const addContractSurcharge = createServerFn({ method: "POST" }).handler(a
   return { success: true };
 });
 
-export const removeContractSurcharge = createServerFn({ method: "POST" }).handler(async ({ data }: { data: { contractId: string, id: string } }) => {
+export const removeContractSurcharge = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: { contractId: string, id: string } }) => {
   await db.delete(dbSteelContractSurcharges).where(eq(dbSteelContractSurcharges.id, data.id));
   return { success: true };
 });
 
-export const addContractNegotiation = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+export const addContractNegotiation = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: any }) => {
   const newId = `${data.contractId}-H${Math.floor(Math.random() * 10000)}`;
   await db.insert(dbSteelContractHistory).values({
     id: newId,

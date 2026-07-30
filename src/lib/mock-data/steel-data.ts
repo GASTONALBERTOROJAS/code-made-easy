@@ -92,8 +92,9 @@ export type Contract = {
   supplierCountry: string;
   status: "active" | "expired" | "negotiating" | "draft";
   year: number; // contract year for filtering
-  targetVolumeKg: number;
-  consumedVolumeKg: number;
+  targetVolumeT: number;
+  consumedVolumeT: number;
+  allocatedVolumeT?: number;
   // Multi-currency
   currencies: CurrencyOption[];
   primaryCurrency: string;

@@ -24,7 +24,7 @@ export const getSteelSuppliers = createServerFn({ method: "GET" }).handler(async
   });
 });
 
-export const addSteelSupplier = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+export const addSteelSupplier = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: any }) => {
   const newId = `S-${Date.now()}`;
   
   await db.insert(dbSteelSuppliers).values({
@@ -48,7 +48,7 @@ export const addSteelSupplier = createServerFn({ method: "POST" }).handler(async
   return { success: true, id: newId };
 });
 
-export const updateSteelSupplier = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+export const updateSteelSupplier = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: any }) => {
   // Update main info
   await db.update(dbSteelSuppliers).set({
     name: data.name,
@@ -73,7 +73,7 @@ export const updateSteelSupplier = createServerFn({ method: "POST" }).handler(as
   return { success: true };
 });
 
-export const deleteSteelSupplier = createServerFn({ method: "POST" }).handler(async ({ data }: { data: { id: string } }) => {
+export const deleteSteelSupplier = createServerFn({ method: "POST" }).inputValidator((d: { id: string }) => d as { id: string }).handler(async ({ data }: { data: { id: string } }) => {
   await db.delete(dbSteelSuppliers).where(eq(dbSteelSuppliers.id, data.id));
   return { success: true };
 });

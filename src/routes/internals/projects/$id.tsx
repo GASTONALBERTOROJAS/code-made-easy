@@ -11,7 +11,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 export const Route = createFileRoute("/internals/projects/$id")({
   loader: async ({ params }) => {
-    const projects = await getInternalsDemandProjects();
+    const { projects } = await getInternalsDemandProjects();
     const project = projects.find((p: any) => p.id === params.id || p.projectId === params.id || p.projectKey === params.id);
     if (!project) throw new Error("Project not found");
     const towersCatalog = await getTowersCatalog();
@@ -26,7 +26,7 @@ function InternalsProjectDetail() {
   const bom = useMemo(() => {
     const towersToProcess = project.towers && project.towers.length > 0 
       ? project.towers 
-      : [{ model: project.towerType || project.wtgType || "Generic", count: project.numTowers || project.wtgTotal || 1 }];
+      : [{ model: project.towerType || "Generic", count: Number(project.numTowers) || 1 }];
 
     const aggregatedComponents = new Map<string, any>();
     const matchedModels: string[] = [];
@@ -62,14 +62,10 @@ function InternalsProjectDetail() {
       unmatchedModels: Array.from(new Set(unmatchedModels)),
       components: Array.from(aggregatedComponents.values())
     };
-  }, [project.towers, project.towerType, project.wtgType, project.numTowers, project.wtgTotal]);
+  }, [project.towers, project.towerType, project.numTowers]);
 
   return (
-    <PageShell breadcrumbs={[
-      { label: "Internals", href: "/internals" },
-      { label: "Projects", href: "/internals/projects" },
-      { label: project.name || project.projectName || project.id || project.projectId }
-    ]}>
+    <PageShell title="Project Details">
       <div className="flex flex-col gap-6">
         {/* Header */}
         <div className="flex flex-col gap-4">
@@ -80,10 +76,10 @@ function InternalsProjectDetail() {
           <div className="flex items-start justify-between">
             <div>
               <h1 className="text-3xl font-bold tracking-tight text-foreground flex items-center gap-3">
-                {project.name || project.projectName || project.id || project.projectId}
+                {project.name || project.id}
               </h1>
               <p className="text-muted-foreground mt-1 flex items-center gap-2">
-                <Badge variant="outline">{project.id || project.projectKey || project.projectId}</Badge>
+                <Badge variant="outline">{project.id}</Badge>
               </p>
             </div>
           </div>
@@ -104,12 +100,12 @@ function InternalsProjectDetail() {
             <p className="font-semibold text-sm">
               {project.towers && project.towers.length > 0 
                 ? project.towers.map((t: any) => `${t.model} (${t.count}x)`).join(", ")
-                : (project.towerType || project.wtgType || "Unknown")}
+                : (project.towerType || "Unknown")}
             </p>
           </Card>
           <Card className="p-4 flex flex-col gap-1">
             <p className="text-xs text-muted-foreground uppercase tracking-wider flex items-center gap-1"><Package className="h-3 w-3"/> Total Qty</p>
-            <p className="font-semibold">{project.numTowers || project.wtgTotal} Towers</p>
+            <p className="font-semibold">{Number(project.numTowers)} Towers</p>
           </Card>
           <Card className="p-4 flex flex-col gap-1">
             <p className="text-xs text-muted-foreground uppercase tracking-wider flex items-center gap-1"><Factory className="h-3 w-3"/> Torrero 1</p>
@@ -152,7 +148,7 @@ function InternalsProjectDetail() {
                   <p className="text-sm text-muted-foreground">
                     Based on matched catalog models: <strong className="text-foreground">{bom.matchedModels || "None"}</strong> 
                     <span className="mx-2">•</span> 
-                    Total Towers: <strong className="text-foreground">{project.numTowers || project.wtgTotal}x</strong>
+                    Total Towers: <strong className="text-foreground">{Number(project.numTowers)}x</strong>
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Assigned Internals:</span>

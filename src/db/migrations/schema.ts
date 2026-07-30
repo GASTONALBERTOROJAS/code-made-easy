@@ -296,9 +296,9 @@ export const dbInternalsContracts = schema03Entrega.table("db_internals_contract
 export const dbInternalsContractPrices = schema03Entrega.table("db_internals_contract_prices", {
 	id: text("id").primaryKey(), // UUID
 	contractId: text("contract_id").references(() => dbInternalsContracts.id, { onDelete: "cascade" }),
-	type: text("type"), // e.g. "Base Price", "Alloy Surcharge"
-	minDiameter: real("min_diameter"),
-	maxDiameter: real("max_diameter"),
+	type: text("type"), // e.g. "Base Price", "Oil Surcharge"
+	componentCategory: text("component_category"),
+	componentName: text("component_name"),
 	currency: text("currency"),
 	amount: bigint("amount", { mode: "number" }),
 	conditions: text("conditions"),
@@ -310,17 +310,17 @@ export const dbInternalsContractManufacturers = schema03Entrega.table("db_intern
 	contractId: text("contract_id").references(() => dbInternalsContracts.id, { onDelete: "cascade" }),
 	region: text("region"),
 	manufacturerName: text("manufacturer_name"),
-	incoterm: text("incoterm"),
-	freightCost: bigint("freight_cost", { mode: "number" }),
+	incoterms: text("incoterms"), // JSON string mapping component_id -> incoterm
+	freightCosts: text("freight_costs"), // JSON string mapping component_id -> cost
 	moq: bigint("moq", { mode: "number" }),
 	routeType: text("route_type"),
 	transitTimeWeeks: bigint("transit_time_weeks", { mode: "number" }),
 });
 
-export const dbInternalsContractGrades = schema03Entrega.table("db_internals_contract_grades", {
+export const dbInternalsContractModels = schema03Entrega.table("db_internals_contract_models", {
 	id: text("id").primaryKey(), // UUID
 	contractId: text("contract_id").references(() => dbInternalsContracts.id, { onDelete: "cascade" }),
-	flangeType: text("flange_type"),
+	modelName: text("model_name"),
 });
 
 export const dbInternalsContractQuotas = schema03Entrega.table("db_internals_contract_quotas", {
@@ -372,5 +372,5 @@ export const dbInternalsAllocationRules = schema03Entrega.table("db_internals_al
 	id: text("id").primaryKey(), // UUID
 	towerManufacturerId: text("tower_manufacturer_id"),
 	contractId: text("contract_id").references(() => dbInternalsContracts.id, { onDelete: "cascade" }),
-	priority: bigint("priority", { mode: "number" }),
+	percentage: bigint("percentage", { mode: "number" }),
 });

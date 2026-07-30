@@ -27,7 +27,7 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine,
 } from "recharts";
 import {
-  MOCK_CONTRACTS, MOCK_PROJECTS, COUNTRY_NAMES, REGIONS, SUPPLIER_DB, MOCK_MANUFACTURERS,
+  COUNTRY_NAMES, REGIONS,
   getProjectsForContract,
   PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS,
   type Contract, type Project, type CurrencyOption, type MonthlyQuota,
@@ -178,20 +178,20 @@ function ContractDetail() {
 
   // Projects Draft
   const [draftSupplier, setDraftSupplier] = useState(contract?.supplierName || "");
-  const [draftCountry, setDraftCountry] = useState(COUNTRY_NAMES[contract?.supplierCountry] || contract?.supplierCountry || "");
+  const [draftCountry, setDraftCountry] = useState(contract?.supplierCountry ? COUNTRY_NAMES[contract.supplierCountry] || contract.supplierCountry : "");
   const [draftVolume, setDraftVolume] = useState(String(contract?.targetVolumeT || ""));
   const [draftAllowedMfrs, setDraftAllowedMfrs] = useState<Record<string, any[]>>({});
 
   // Details Draft
   const [draftValidFrom, setDraftValidFrom] = useState(contract?.validFrom || "");
   const [draftValidUntil, setDraftValidUntil] = useState(contract?.validUntil || "");
-  const [draftLeadTime, setDraftLeadTime] = useState(String(contract?.leadTimeDays || ""));
+  const [draftLeadTime, setDraftLeadTime] = useState(String(contract?.productionTimeWeeks || 25));
   const [draftMinThick, setDraftMinThick] = useState(String(contract?.plateConditions?.minThickness || 0));
   const [draftMaxThick, setDraftMaxThick] = useState(String(contract?.plateConditions?.maxThickness || 0));
   const [draftMaxWidth, setDraftMaxWidth] = useState(String(contract?.plateConditions?.maxWidth || 0));
   const [draftMaxLength, setDraftMaxLength] = useState(String(contract?.plateConditions?.maxLength || 0));
   const [draftMaxWeight, setDraftMaxWeight] = useState(String(contract?.plateConditions?.maxWeight || 0));
-  const [draftSteelGrades, setDraftSteelGrades] = useState<string[]>(contract?.plateConditions?.steelGrades || []);
+  const [draftSteelGrades, setDraftSteelGrades] = useState<string[]>([]);
   const [draftCurrencies, setDraftCurrencies] = useState<any[]>(contract?.currencies || []);
   const [newGradeInput, setNewGradeInput] = useState("");
 
@@ -205,6 +205,7 @@ function ContractDetail() {
   };
 
   const startEditingProjects = () => {
+    if (!contract) return;
     setDraftSupplier(contract.supplierName);
     setDraftCountry(COUNTRY_NAMES[contract.supplierCountry] || contract.supplierCountry);
     setDraftVolume(String(contract.targetVolumeT));
@@ -219,6 +220,7 @@ function ContractDetail() {
   };
 
   const saveProjects = async () => {
+    if (!contract) return;
     const updatedContract = {
       ...contract,
       supplierName: draftSupplier,
@@ -236,23 +238,25 @@ function ContractDetail() {
   };
 
   const startEditingDetails = () => {
+    if (!contract) return;
     setDraftValidFrom(contract.validFrom.includes("-") ? `${contract.validFrom.split("-")[2]}/${contract.validFrom.split("-")[1]}/${contract.validFrom.split("-")[0]}` : contract.validFrom);
     setDraftValidUntil(contract.validUntil.includes("-") ? `${contract.validUntil.split("-")[2]}/${contract.validUntil.split("-")[1]}/${contract.validUntil.split("-")[0]}` : contract.validUntil);
-    setDraftLeadTime(String(contract.leadTimeDays));
+    setDraftLeadTime(String(contract.productionTimeWeeks));
     setDraftMinThick(String(contract.plateConditions.minThickness || 0));
     setDraftMaxThick(String(contract.plateConditions.maxThickness || 0));
     setDraftMaxWidth(String(contract.plateConditions.maxWidth || 0));
     setDraftMaxLength(String(contract.plateConditions.maxLength || 0));
     setDraftMaxWeight(String(contract.plateConditions.maxWeight || 0));
-    setDraftSteelGrades(contract.plateConditions.steelGrades || []);
+    setDraftSteelGrades([]);
     setDraftCurrencies(contract.currencies || []);
     setIsEditingDetails(true);
   };
 
   const saveDetails = async () => {
+    if (!contract) return;
     const updatedContract = {
       ...contract,
-      leadTimeDays: Number(draftLeadTime) || 25,
+      productionTimeWeeks: Number(draftLeadTime) || 25,
       validFrom: formatForSave(draftValidFrom) || contract.validFrom,
       validUntil: formatForSave(draftValidUntil) || contract.validUntil,
       plateConditions: {
@@ -262,13 +266,13 @@ function ContractDetail() {
         maxWidth: parseInt(draftMaxWidth) || 0,
         maxLength: parseInt(draftMaxLength) || 0,
         maxWeight: parseInt(draftMaxWeight) || 0,
-        steelGrades: draftSteelGrades,
       },
       currencies: draftCurrencies.map(c => ({
         currency: c.currency,
         basePrice: parseFloat(c.basePrice) || 0,
         conditions: c.conditions || "Precio base",
-        type: c.type || "Base Price"
+        type: c.type || "Base Price",
+        incoterm: c.incoterm || ""
       }))
     };
     setContract(updatedContract);
@@ -311,10 +315,10 @@ function ContractDetail() {
   const manufacturersInUse = useMemo(() => {
     const map = new Map<string, Set<string>>();
     assignedProjects.forEach(p => {
-      const tm = [p.supplier1Name, p.supplier2Name].filter(x => x !== "-");
+      const tm = [p.supplier1Name, p.supplier2Name].filter(x => x && x !== "-");
       tm.forEach(m => {
         if (!map.has("Global")) map.set("Global", new Set());
-        map.get("Global")!.add(m);
+        if (m) map.get("Global")!.add(m);
       });
     });
     return Array.from(map.entries()).map(([region, manufacturers]) => ({ region, manufacturers: Array.from(manufacturers) }));
@@ -344,7 +348,7 @@ function ContractDetail() {
     
     // 3. Build cumulative timeline
     let runningTotal = 0;
-    const data = [];
+    const data: any[] = [];
     
     const monthMap: Record<string, string> = {
       "01": "Ene", "02": "Feb", "03": "Mar", "04": "Abr",
@@ -707,7 +711,7 @@ function ContractDetail() {
                         <div key={region} className="mb-4">
                           <p className="text-[12px] font-bold text-primary-dark mb-2">{region}</p>
                           <div className="flex flex-col gap-2">
-                            {mfrs.map(m => (
+                            {mfrs.map((m: any) => (
                               <div key={m.manufacturerId} className="p-2.5 rounded-lg border border-primary/20 bg-white shadow-sm">
                                 <span className="font-semibold text-[12px] text-primary-dark">{m.manufacturerId}</span>
                                 <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 mt-2 text-[10.5px]">
@@ -761,7 +765,7 @@ function ContractDetail() {
                       <span className="text-[11px] text-muted-foreground">{t("steel.contracts.details.general.days")}</span>
                     </div>
                   ) : (
-                    <p className="mt-1 font-medium text-[13px]">{contract.leadTimeDays} {t("steel.contracts.details.general.days")}</p>
+                    <p className="mt-1 font-medium text-[13px]">{contract.productionTimeWeeks} weeks</p>
                   )}
                 </div>
 
@@ -843,9 +847,7 @@ function ContractDetail() {
                         </div>
                       ) : (
                         <div className="flex flex-wrap gap-1">
-                          {contract.plateConditions.steelGrades?.map((g: string) => (
-                            <span key={g} className="px-1.5 py-0.5 bg-primary/10 text-primary-dark rounded text-[10px] font-medium">{g}</span>
-                          )) || <span className="text-[11px] italic text-muted-foreground">N/A</span>}
+                          <span className="text-[11px] italic text-muted-foreground">All standard grades</span>
                         </div>
                       )}
                     </div>
@@ -1151,21 +1153,18 @@ function ContractDetail() {
                       disabled={!newNoteDesc.trim()}
                       onClick={async () => {
                         const today = new Date();
-                        const newNote = {
+                        const newRecord = {
                           id: `N-NEW-${Date.now()}`,
                           date: today.toISOString().split('T')[0],
                           description: newNoteDesc,
                           year: today.getFullYear(),
                           outcome: newNoteOutcome
                         };
-                        setContract({
-                          ...contract,
-                          negotiationHistory: [newNote, ...(contract.negotiationHistory || [])]
-                        });
+                        setContract(prev => prev ? { ...prev, negotiations: [...(prev.negotiations || []), newRecord] } : prev);
                         setNewNoteDesc("");
                         setNewNoteOutcome("pending");
                         setIsAddNoteOpen(false);
-                        await addContractNegotiation({ data: { contractId: contract.id, ...newNote } });
+                        await addContractNegotiation({ data: { contractId: contract.id, ...newRecord } });
                       }}
                     >
                       Guardar Evento
@@ -1175,11 +1174,11 @@ function ContractDetail() {
               </Dialog>
             </div>
             <div className="space-y-4">
-              {(contract.negotiationHistory || []).map((n: any, i: number) => (
+              {(contract.negotiations || []).map((n: any, i: number) => (
                 <div key={n.id} className="flex gap-4">
                   <div className="flex flex-col items-center">
                     <div className={`h-3 w-3 rounded-full ${n.outcome === "approved" ? "bg-success" : n.outcome === "rejected" ? "bg-danger" : "bg-warning"}`} />
-                    {i < (contract.negotiationHistory || []).length - 1 && <div className="w-px flex-1 bg-border mt-1" />}
+                    {i < (contract.negotiations || []).length - 1 && <div className="w-px flex-1 bg-border mt-1" />}
                   </div>
                   <div className="pb-4">
                     <div className="flex items-center gap-2">
@@ -1190,7 +1189,7 @@ function ContractDetail() {
                   </div>
                 </div>
               ))}
-              {(contract.negotiationHistory || []).length === 0 && <p className="text-center text-muted-foreground">{t("steel.contracts.details.history.empty")}</p>}
+              {(contract.negotiations || []).length === 0 && <p className="text-center text-muted-foreground">{t("steel.contracts.details.history.empty")}</p>}
             </div>
           </Card>
         </TabsContent>

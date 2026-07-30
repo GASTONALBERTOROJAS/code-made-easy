@@ -72,6 +72,7 @@ export const getGlobalProjects = createServerFn({ method: "GET" }).handler(async
 });
 
 export const getGlobalProjectDetails = createServerFn({ method: "GET" })
+  .inputValidator((d: string) => d)
   .handler(async ({ data: id }: { data: string }) => {
     // Fetch Exworks rows for this project
     const data = await db

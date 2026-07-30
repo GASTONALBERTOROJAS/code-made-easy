@@ -31,14 +31,9 @@ function RulesPage() {
 
   const [rules, setRules] = useState<AllocationRule[]>(() => {
     return manufacturers.map(m => {
-      // Find rules for this manufacturer in DB and sort by priority
-      const mRules = dbRules
-        .filter(r => r.towerManufacturerId === m.id)
-        .sort((a, b) => a.priority - b.priority);
-      
-      const prioritizedContractIds = mRules.map(r => r.contractId);
-      
-      return { id: `AR-${m.id}`, towerManufacturerId: m.id, prioritizedContractIds };
+      const mRules = dbRules.filter(r => r.towerManufacturerId === m.id);
+      const allocations = mRules.map(r => ({ contractId: r.contractId, percentage: r.percentage || 0 }));
+      return { id: `AR-${m.id}`, towerManufacturerId: m.id, allocations };
     });
   });
   
@@ -46,13 +41,19 @@ function RulesPage() {
   const [hasChanges, setHasChanges] = useState(false);
 
   const handleSave = async () => {
+    const invalidRules = rules.filter(r => r.allocations.length > 0 && r.allocations.reduce((acc, a) => acc + a.percentage, 0) !== 100);
+    if (invalidRules.length > 0) {
+      toast.error("All active quotas must sum to exactly 100%");
+      return;
+    }
+    
     try {
       setIsSaving(true);
       const rulesToSave = rules.flatMap(r => 
-        r.prioritizedContractIds.map((cId, i) => ({
+        r.allocations.map(a => ({
           towerManufacturerId: r.towerManufacturerId,
-          contractId: cId,
-          priority: i + 1
+          contractId: a.contractId,
+          percentage: a.percentage
         }))
       );
       
@@ -67,33 +68,47 @@ function RulesPage() {
   };
 
   const handleAddContract = (ruleId: string, contractId: string) => {
-    setRules(prev => prev.map(r => 
-      r.id === ruleId 
-        ? { ...r, prioritizedContractIds: [...r.prioritizedContractIds, contractId] } 
-        : r
-    ));
+    setRules(prev => prev.map(r => {
+      if (r.id !== ruleId) return r;
+      const currentCount = r.allocations.length;
+      const newCount = currentCount + 1;
+      const defaultPct = Math.floor(100 / newCount);
+      const remainder = 100 - (defaultPct * newCount);
+      
+      const newAllocations = r.allocations.map((a, i) => ({
+        ...a,
+        percentage: i === 0 ? defaultPct + remainder : defaultPct
+      }));
+      newAllocations.push({ contractId, percentage: defaultPct });
+      
+      return { ...r, allocations: newAllocations };
+    }));
     setHasChanges(true);
   };
 
   const handleRemoveContract = (ruleId: string, contractId: string) => {
-    setRules(prev => prev.map(r => 
-      r.id === ruleId 
-        ? { ...r, prioritizedContractIds: r.prioritizedContractIds.filter(id => id !== contractId) } 
-        : r
-    ));
+    setRules(prev => prev.map(r => {
+      if (r.id !== ruleId) return r;
+      const newAllocations = r.allocations.filter(a => a.contractId !== contractId);
+      if (newAllocations.length > 0) {
+        const defaultPct = Math.floor(100 / newAllocations.length);
+        const remainder = 100 - (defaultPct * newAllocations.length);
+        newAllocations.forEach((a, i) => {
+          a.percentage = i === 0 ? defaultPct + remainder : defaultPct;
+        });
+      }
+      return { ...r, allocations: newAllocations };
+    }));
     setHasChanges(true);
   };
 
-  const handleMoveContract = (ruleId: string, index: number, direction: 'left' | 'right') => {
+  const handleUpdatePercentage = (ruleId: string, contractId: string, val: number) => {
     setRules(prev => prev.map(r => {
       if (r.id !== ruleId) return r;
-      const newIds = [...r.prioritizedContractIds];
-      if (direction === 'left' && index > 0) {
-        [newIds[index - 1], newIds[index]] = [newIds[index], newIds[index - 1]];
-      } else if (direction === 'right' && index < newIds.length - 1) {
-        [newIds[index], newIds[index + 1]] = [newIds[index + 1], newIds[index]];
-      }
-      return { ...r, prioritizedContractIds: newIds };
+      const newAllocations = r.allocations.map(a => 
+        a.contractId === contractId ? { ...a, percentage: val } : a
+      );
+      return { ...r, allocations: newAllocations };
     }));
     setHasChanges(true);
   };
@@ -161,7 +176,9 @@ function RulesPage() {
                       <div className="grid grid-cols-1 gap-6">
                         {mList.map(manufacturer => {
                           const rule = rules.find(r => r.towerManufacturerId === manufacturer.id)!;
-                          const availableContracts = contracts.filter(c => !rule.prioritizedContractIds.includes(c.id));
+                          const availableContracts = contracts.filter(c => !rule.allocations.some(a => a.contractId === c.id));
+                          const totalPct = rule.allocations.reduce((acc, a) => acc + a.percentage, 0);
+                          const isInvalid = rule.allocations.length > 0 && totalPct !== 100;
                           
                           return (
                             <div key={rule.id} className="border border-muted/30 rounded-xl overflow-hidden bg-muted/5 shadow-sm">
@@ -200,51 +217,84 @@ function RulesPage() {
                                   </DropdownMenuContent>
                                 </DropdownMenu>
                               </div>
+                              {isInvalid && (
+                                <div className="px-5 py-2 bg-destructive/10 border-b border-destructive/20 text-destructive text-[12px] font-medium flex items-center justify-between">
+                                  <span>⚠️ Total quota must equal 100%. Current sum: {totalPct}%</span>
+                                  <button onClick={() => {
+                                    setRules(prev => prev.map(r => {
+                                      if (r.id !== rule.id) return r;
+                                      const count = r.allocations.length;
+                                      const defaultPct = Math.floor(100 / count);
+                                      const remainder = 100 - (defaultPct * count);
+                                      const newAllocations = r.allocations.map((a, i) => ({
+                                        ...a,
+                                        percentage: i === 0 ? defaultPct + remainder : defaultPct
+                                      }));
+                                      return { ...r, allocations: newAllocations };
+                                    }));
+                                    setHasChanges(true);
+                                  }} className="bg-white/50 hover:bg-white px-2 py-0.5 rounded border border-destructive/30 text-[10px] uppercase font-bold tracking-wider transition-colors">Auto-Balance</button>
+                                </div>
+                              )}
                               
                               <div className="p-5">
-                                {rule.prioritizedContractIds.length > 0 ? (
-                                  <div className="flex gap-2 w-full overflow-x-auto pt-3 pr-3 pb-2 -mt-3 -mr-3">
-                                    {rule.prioritizedContractIds.map((contractId, index) => {
+                                {rule.allocations.length > 0 ? (
+                                  <div className="flex flex-wrap gap-4 w-full">
+                                    {rule.allocations.map((alloc) => {
+                                      const contractId = alloc.contractId;
                                       const contract = contracts.find(c => c.id === contractId);
                                       return (
-                                        <div key={contractId} className="flex-shrink-0 flex items-center gap-2 group mt-3 mr-3">
-                                          <div className="relative flex flex-col gap-1.5 w-[300px] bg-white border border-border/50 rounded-lg p-3 shadow-sm hover:border-primary/30 transition-all">
-                                            
-                                            {/* Controls Overlay */}
-                                            <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-0.5 bg-white shadow-sm border border-muted/30 rounded-full p-0.5 z-10">
-                                              <button onClick={() => handleMoveContract(rule.id, index, 'left')} disabled={index === 0} className="h-5 w-5 rounded-full hover:bg-muted flex items-center justify-center text-muted-foreground hover:text-primary disabled:opacity-50 disabled:hover:text-muted-foreground disabled:hover:bg-transparent transition-colors">
-                                                <ChevronLeft className="h-3.5 w-3.5" />
-                                              </button>
-                                              <button onClick={() => handleMoveContract(rule.id, index, 'right')} disabled={index === rule.prioritizedContractIds.length - 1} className="h-5 w-5 rounded-full hover:bg-muted flex items-center justify-center text-muted-foreground hover:text-primary disabled:opacity-50 disabled:hover:text-muted-foreground disabled:hover:bg-transparent transition-colors">
-                                                <ChevronRight className="h-3.5 w-3.5" />
-                                              </button>
-                                              <button onClick={() => handleRemoveContract(rule.id, contractId)} className="h-5 w-5 rounded-full hover:bg-destructive/10 flex items-center justify-center text-destructive transition-colors ml-0.5">
-                                                <X className="h-3.5 w-3.5" />
-                                              </button>
-                                            </div>
+                                        <div key={contractId} className={`relative flex flex-col gap-2 w-[280px] bg-white border ${isInvalid ? 'border-destructive/30 shadow-[0_0_10px_rgba(239,68,68,0.1)]' : 'border-border/50 shadow-sm'} rounded-lg p-3 hover:border-primary/30 transition-all group`}>
+                                          
+                                          {/* Controls Overlay */}
+                                          <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-0.5 bg-white shadow-sm border border-muted/30 rounded-md p-0.5 z-10">
+                                            <button onClick={() => handleRemoveContract(rule.id, contractId)} className="h-6 w-6 rounded hover:bg-destructive/10 flex items-center justify-center text-destructive transition-colors">
+                                              <X className="h-4 w-4" />
+                                            </button>
+                                          </div>
 
-                                            <div className="flex items-center justify-between gap-2">
-                                              <Badge variant="secondary" className="bg-primary/10 text-primary text-[10px] px-1.5 py-0 border-0 shrink-0">
-                                                {t("internals.rules.priority" as never)} {index + 1}
-                                              </Badge>
-                                              <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">{contract?.supplierCountry || "-"}</span>
-                                            </div>
-                                            <p className="font-semibold text-[13px] text-foreground mt-1 truncate pr-4">{contract?.supplierName || t("internals.rules.unknown" as never)}</p>
-                                            <div className="flex justify-between items-center text-[11px] text-muted-foreground mt-1 border-t border-muted/20 pt-2">
-                                              <span>{t("internals.rules.incoterm" as never)} {contract?.incoterm || "N/A"}</span>
-                                              <span className="font-mono">{contract?.targetVolumeKg ? new Intl.NumberFormat("en-US").format(contract.targetVolumeKg) + "t" : "-"}</span>
+                                          <div className="flex items-center justify-between gap-2">
+                                            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">{contract?.supplierCountry || "-"}</span>
+                                          </div>
+                                          <p className="font-semibold text-[13px] text-foreground mt-0.5 truncate pr-6" title={contract?.supplierName}>{contract?.supplierName || t("internals.rules.unknown" as never)}</p>
+                                          
+                                          {/* Percentage Input */}
+                                          <div className={`mt-2 flex items-center gap-3 ${isInvalid ? 'bg-destructive/5' : 'bg-muted/20'} p-2 rounded-md border ${isInvalid ? 'border-destructive/20' : 'border-muted/50'}`}>
+                                            <span className={`text-[11px] font-bold ${isInvalid ? 'text-destructive' : 'text-muted-foreground'}`}>QUOTA</span>
+                                            <div className="flex items-center gap-2 flex-1">
+                                              <input 
+                                                type="range" 
+                                                min="0" 
+                                                max="100" 
+                                                value={alloc.percentage}
+                                                onChange={(e) => handleUpdatePercentage(rule.id, contractId, parseInt(e.target.value) || 0)}
+                                                className="flex-1 h-1.5 bg-muted rounded-lg appearance-none cursor-pointer"
+                                              />
+                                              <div className="relative w-12 shrink-0">
+                                                <input 
+                                                  type="number" 
+                                                  min="0" 
+                                                  max="100" 
+                                                  value={alloc.percentage}
+                                                  onChange={(e) => handleUpdatePercentage(rule.id, contractId, parseInt(e.target.value) || 0)}
+                                                  className={`w-full text-right pr-4 py-1 text-[13px] font-bold border-b ${isInvalid ? 'border-destructive/50 text-destructive' : 'border-border/50 text-foreground'} bg-transparent focus:outline-none focus:border-primary transition-colors appearance-none`}
+                                                />
+                                                <span className={`absolute right-0 top-1/2 -translate-y-1/2 text-[11px] font-bold ${isInvalid ? 'text-destructive/70' : 'text-muted-foreground'}`}>%</span>
+                                              </div>
                                             </div>
                                           </div>
-                                          {index < rule.prioritizedContractIds.length - 1 && (
-                                            <div className="text-muted-foreground/30 h-px w-6 border-b border-dashed border-muted-foreground/30"></div>
-                                          )}
+
+                                          <div className="flex justify-between items-center text-[11px] text-muted-foreground mt-1 border-t border-muted/20 pt-2">
+                                            <span>{t("internals.rules.incoterm" as never)} {contract?.incoterm || "N/A"}</span>
+                                            <span className="font-mono">{contract?.targetVolumeKg ? new Intl.NumberFormat("en-US").format(contract.targetVolumeKg) + "t" : "-"}</span>
+                                          </div>
                                         </div>
                                       );
                                     })}
                                   </div>
                                 ) : (
                                   <p className="text-[13px] text-muted-foreground italic bg-white p-4 rounded-lg border border-dashed border-muted/30 text-center">
-                                    {t("internals.rules.emptyPriority" as never)}
+                                    No contracts assigned. Projects for this manufacturer will not automatically map to Internals.
                                   </p>
                                 )}
                               </div>

@@ -255,7 +255,7 @@ function ProjectsList() {
                         <div className="text-[12.5px] text-foreground font-semibold">{p.supplier1Name === '-' ? 'Sin Asignar' : p.supplier1Name}</div>
                       </td>
                       <td className="px-4 py-4">
-                        {p.supplier1Count > 0 ? (
+                        {(p.supplier1Count ?? 0) > 0 ? (
                           <div className="text-[11px] font-mono text-muted-foreground bg-muted/20 px-2 py-1 rounded inline-block">
                             {p.supplier1Count}x
                           </div>
@@ -267,7 +267,7 @@ function ProjectsList() {
                         </div>
                       </td>
                       <td className="px-4 py-4">
-                        {p.supplier2Count > 0 ? (
+                        {(p.supplier2Count ?? 0) > 0 ? (
                           <div className="text-[11px] font-mono text-muted-foreground bg-muted/20 px-2 py-1 rounded inline-block">
                             {p.supplier2Count}x
                           </div>
@@ -426,7 +426,7 @@ function NewProjectDialog({ projects }: { projects: Project[] }) {
   }, [projects]);
 
   const manufacturersInCountry = useMemo(() => {
-    return Array.from(new Set(projects.map(p => p.supplier1Name))).filter(s => s && s !== "-").map(s => ({ id: s, name: s, country: "Global" }));
+    return Array.from(new Set(projects.map(p => p.supplier1Name))).filter(s => s && s !== "-").map(s => ({ id: s as string, name: s as string, country: "Global", fabricationTimeDays: 0 }));
   }, [projects]);
 
   return (

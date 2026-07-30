@@ -18,8 +18,7 @@ function GlobalProjectDetailsPage() {
     return (
       <PageShell
         title={t("global.projects.notfound.title" as any)}
-        description={t("global.projects.notfound.desc" as any)}
-        icon={FileText}
+        subtitle={t("global.projects.notfound.desc" as any)}
       >
         <div className="flex flex-col items-center justify-center h-full gap-4 text-muted-foreground">
           <p>{t("global.projects.notfound.body" as any)}</p>
@@ -34,8 +33,7 @@ function GlobalProjectDetailsPage() {
   return (
     <PageShell
       title={project.name}
-      description="Dashboard Ejecutivo de Proyecto"
-      icon={Box}
+      subtitle="Dashboard Ejecutivo de Proyecto"
     >
       <div className="flex flex-col gap-6 max-w-7xl mx-auto w-full h-full pb-10">
         

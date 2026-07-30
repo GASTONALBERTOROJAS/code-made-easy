@@ -22,10 +22,11 @@ export interface TowerData {
 import { createServerFn } from "@tanstack/react-start";
 
 export async function getTowersCatalogImpl(): Promise<TowerData[]> {
-  const towers = await db.select().from(dbInternalsTowers);
-  const components = await db.select().from(dbInternalsTowerComponents);
+  try {
+    const towers = await db.select().from(dbInternalsTowers);
+    const components = await db.select().from(dbInternalsTowerComponents);
 
-  const catalog: TowerData[] = towers.map((tower) => ({
+    const catalog: TowerData[] = towers.map((tower) => ({
     id: tower.id,
     model: tower.model,
     platform: tower.platform || "",
@@ -41,13 +42,16 @@ export async function getTowersCatalogImpl(): Promise<TowerData[]> {
       })),
   }));
 
-  return catalog;
+    return catalog;
+  } catch (error) {
+    console.error("Database query failed for towers catalog, returning empty array:", error);
+    return [];
+  }
 }
 
 export const getTowersCatalog = createServerFn({ method: "GET" }).handler(getTowersCatalogImpl);
 
-export const addTowerToCatalog = createServerFn({ method: "POST" })
-  .handler(async ({ data }: { data: TowerData }) => {
+export const addTowerToCatalog = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: TowerData }) => {
   try {
     const towerId = crypto.randomUUID();
     await db.insert(dbInternalsTowers).values({
@@ -75,8 +79,7 @@ export const addTowerToCatalog = createServerFn({ method: "POST" })
   }
 });
 
-export const updateTowerInCatalog = createServerFn({ method: "POST" })
-  .handler(async ({ data }: { data: { id: string; data: TowerData } }) => {
+export const updateTowerInCatalog = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: { id: string; data: TowerData } }) => {
   const { id, data: towerData } = data;
   try {
     await db
@@ -109,8 +112,7 @@ export const updateTowerInCatalog = createServerFn({ method: "POST" })
   }
 });
 
-export const deleteTowerFromCatalog = createServerFn({ method: "POST" })
-  .handler(async ({ data: id }: { data: string }) => {
+export const deleteTowerFromCatalog = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data: id }: { data: string }) => {
   try {
     // The foreign key is set to CASCADE, but just in case, we can delete components first or rely on CASCADE.
     // Drizzle schema sets { onDelete: "cascade" }
@@ -122,8 +124,7 @@ export const deleteTowerFromCatalog = createServerFn({ method: "POST" })
   }
 });
 
-export const importBOM = createServerFn({ method: "POST" })
-  .handler(async ({ data }: { data: { inserts: any[]; updates: any[]; deletes: string[]; historyLog?: any[] } }) => {
+export const importBOM = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: { inserts: any[]; updates: any[]; deletes: string[]; historyLog?: any[] } }) => {
   try {
     if (data.inserts.length > 0) {
       const componentsToInsert = data.inserts.map(c => ({
@@ -191,8 +192,7 @@ export const getComponentCatalog = createServerFn({ method: "GET" })
     }
   });
 
-export const addComponentToCatalog = createServerFn({ method: "POST" })
-  .handler(async ({ data }: { data: { name: string; category: string; defaultUnit: string } }) => {
+export const addComponentToCatalog = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: { name: string; category: string; defaultUnit: string } }) => {
     try {
       await db.insert(dbInternalsComponentCatalog).values({
         id: crypto.randomUUID(),
@@ -206,8 +206,7 @@ export const addComponentToCatalog = createServerFn({ method: "POST" })
     }
   });
 
-export const updateComponentInCatalog = createServerFn({ method: "POST" })
-  .handler(async ({ data }: { data: { id: string; name: string; category: string; defaultUnit: string } }) => {
+export const updateComponentInCatalog = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: { id: string; name: string; category: string; defaultUnit: string } }) => {
     try {
       const oldComp = await db.select().from(dbInternalsComponentCatalog).where(eq(dbInternalsComponentCatalog.id, data.id)).limit(1);
       if (!oldComp.length) throw new Error("Component not found in catalog");
@@ -243,8 +242,7 @@ export const updateComponentInCatalog = createServerFn({ method: "POST" })
     }
   });
 
-export const deleteComponentFromCatalog = createServerFn({ method: "POST" })
-  .handler(async ({ data }: { data: { id: string } }) => {
+export const deleteComponentFromCatalog = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: { id: string } }) => {
     try {
       await db.delete(dbInternalsComponentCatalog).where(eq(dbInternalsComponentCatalog.id, data.id));
       return { success: true };

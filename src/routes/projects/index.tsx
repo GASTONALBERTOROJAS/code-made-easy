@@ -89,8 +89,7 @@ function GlobalProjectsPage() {
   return (
     <PageShell
       title={t("global.index.title" as any)}
-      description={t("global.index.desc" as any)}
-      icon={FolderGit2}
+      subtitle={t("global.index.desc" as any)}
     >
       <div className="flex flex-col h-full gap-6">
         {/* Toolbar */}

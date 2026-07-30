@@ -438,7 +438,7 @@ function ProjectDetail() {
             <div className="space-y-3 mb-6">
               {project.contractAssignments.length > 0 ? project.contractAssignments.map(a => {
                 const isSpot = a.contractId.startsWith("SPOT-");
-                const c = MOCK_CONTRACTS.find(x => x.id === a.contractId);
+                const c = contracts.find(x => x.id === a.contractId);
                 
                 return (
                   <div key={a.contractId} className="flex items-center justify-between p-4 rounded-xl border border-muted/30 bg-muted/5 transition-all hover:shadow-[var(--shadow-sm)]">

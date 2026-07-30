@@ -1,258 +1,1656 @@
 {
-  "id": "00000000-0000-0000-0000-000000000000",
-  "prevId": "",
+  "id": "ea19bad5-b376-480a-a14d-c07c3907a0d1",
+  "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
-    "02_procesado.edmf_decision_matrix_proc": {
-      "name": "edmf_decision_matrix_proc",
-      "schema": "02_procesado",
+    "03_entrega.db_flanges_allocation_rules": {
+      "name": "db_flanges_allocation_rules",
+      "schema": "03_entrega",
       "columns": {
-        "FILE_SOURCE": {
-          "name": "FILE_SOURCE",
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "tower_manufacturer_id": {
+          "name": "tower_manufacturer_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "PROJECT_FOLDER_NAME": {
-          "name": "PROJECT_FOLDER_NAME",
+        "contract_id": {
+          "name": "contract_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "PROJECT_NAME": {
-          "name": "PROJECT_NAME",
+        "priority": {
+          "name": "priority",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "db_flanges_allocation_rules_contract_id_db_flanges_contracts_id_fk": {
+          "name": "db_flanges_allocation_rules_contract_id_db_flanges_contracts_id_fk",
+          "tableFrom": "db_flanges_allocation_rules",
+          "tableTo": "db_flanges_contracts",
+          "schemaTo": "03_entrega",
+          "columnsFrom": [
+            "contract_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_flanges_contract_grades": {
+      "name": "db_flanges_contract_grades",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "contract_id": {
+          "name": "contract_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "PSP_ELEMENT": {
-          "name": "PSP_ELEMENT",
+        "flange_type": {
+          "name": "flange_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "db_flanges_contract_grades_contract_id_db_flanges_contracts_id_fk": {
+          "name": "db_flanges_contract_grades_contract_id_db_flanges_contracts_id_fk",
+          "tableFrom": "db_flanges_contract_grades",
+          "tableTo": "db_flanges_contracts",
+          "schemaTo": "03_entrega",
+          "columnsFrom": [
+            "contract_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_flanges_contract_history": {
+      "name": "db_flanges_contract_history",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "contract_id": {
+          "name": "contract_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "COUNTRY": {
-          "name": "COUNTRY",
+        "date": {
+          "name": "date",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "TOWER_TYPE": {
-          "name": "TOWER_TYPE",
+        "year": {
+          "name": "year",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "description": {
+          "name": "description",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "QUANTITY": {
-          "name": "QUANTITY",
-          "type": "integer",
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "db_flanges_contract_history_contract_id_db_flanges_contracts_id_fk": {
+          "name": "db_flanges_contract_history_contract_id_db_flanges_contracts_id_fk",
+          "tableFrom": "db_flanges_contract_history",
+          "tableTo": "db_flanges_contracts",
+          "schemaTo": "03_entrega",
+          "columnsFrom": [
+            "contract_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_flanges_contract_manufacturers": {
+      "name": "db_flanges_contract_manufacturers",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
         },
-        "DOCUMENT_CREATE_DATE": {
-          "name": "DOCUMENT_CREATE_DATE",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "AWARD_PROPOSAL_SUPPLIER": {
-          "name": "AWARD_PROPOSAL_SUPPLIER",
+        "contract_id": {
+          "name": "contract_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "AWARD_PROPOSAL_STEEL_PLATE_CRA": {
-          "name": "AWARD_PROPOSAL_STEEL_PLATE_CRA",
+        "region": {
+          "name": "region",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "AWARD_PROPOSAL_STEEL_PLATE_TONNAGE": {
-          "name": "AWARD_PROPOSAL_STEEL_PLATE_TONNAGE",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "AWARD_PROPOSAL_STEEL_PLATE_UNIT": {
-          "name": "AWARD_PROPOSAL_STEEL_PLATE_UNIT",
+        "manufacturer_name": {
+          "name": "manufacturer_name",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "AWARD_PROPOSAL_FLANGE_CRA": {
-          "name": "AWARD_PROPOSAL_FLANGE_CRA",
+        "incoterm": {
+          "name": "incoterm",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "MAILFORMAT_SUPPLIER_ORDER_COLUMN_NUMBER": {
-          "name": "MAILFORMAT_SUPPLIER_ORDER_COLUMN_NUMBER",
-          "type": "integer",
+        "freight_cost": {
+          "name": "freight_cost",
+          "type": "bigint",
           "primaryKey": false,
           "notNull": false
         },
-        "MAILFORMAT_SUPPLIER_COLUMN_ORDER": {
-          "name": "MAILFORMAT_SUPPLIER_COLUMN_ORDER",
+        "moq": {
+          "name": "moq",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "route_type": {
+          "name": "route_type",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "SUPPLIER_NAME": {
-          "name": "SUPPLIER_NAME",
+        "transit_time_weeks": {
+          "name": "transit_time_weeks",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "db_flanges_contract_manufacturers_contract_id_db_flanges_contracts_id_fk": {
+          "name": "db_flanges_contract_manufacturers_contract_id_db_flanges_contracts_id_fk",
+          "tableFrom": "db_flanges_contract_manufacturers",
+          "tableTo": "db_flanges_contracts",
+          "schemaTo": "03_entrega",
+          "columnsFrom": [
+            "contract_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_flanges_contract_prices": {
+      "name": "db_flanges_contract_prices",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "contract_id": {
+          "name": "contract_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "WINNER_REASON": {
-          "name": "WINNER_REASON",
+        "type": {
+          "name": "type",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "QUOTE_VALIDITY": {
-          "name": "QUOTE_VALIDITY",
-          "type": "date",
+        "min_diameter": {
+          "name": "min_diameter",
+          "type": "real",
           "primaryKey": false,
           "notNull": false
         },
-        "STEEL_PRICE_BASIS_EURTON": {
-          "name": "STEEL_PRICE_BASIS_EURTON",
-          "type": "numeric(10, 1)",
+        "max_diameter": {
+          "name": "max_diameter",
+          "type": "real",
           "primaryKey": false,
           "notNull": false
         },
-        "STEEL_MILL": {
-          "name": "STEEL_MILL",
+        "currency": {
+          "name": "currency",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "WHITE_TOWER": {
-          "name": "WHITE_TOWER",
-          "type": "numeric(10, 1)",
+        "amount": {
+          "name": "amount",
+          "type": "bigint",
           "primaryKey": false,
           "notNull": false
         },
-        "STEEL_PLATE": {
-          "name": "STEEL_PLATE",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "FLANGE": {
-          "name": "FLANGE",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "FLANGE_RATE_EURKG": {
-          "name": "FLANGE_RATE_EURKG",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "PRODUCTION_COST": {
-          "name": "PRODUCTION_COST",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "INTERNALS": {
-          "name": "INTERNALS",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "TOTAL_TOWER_PRICE": {
-          "name": "TOTAL_TOWER_PRICE",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "LANDED_COST": {
-          "name": "LANDED_COST",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ANALYSIS_COLUMN_ORDER": {
-          "name": "ANALYSIS_COLUMN_ORDER",
+        "conditions": {
+          "name": "conditions",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "ANALYSIS_HEADER_NAME": {
-          "name": "ANALYSIS_HEADER_NAME",
+        "incoterm": {
+          "name": "incoterm",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "db_flanges_contract_prices_contract_id_db_flanges_contracts_id_fk": {
+          "name": "db_flanges_contract_prices_contract_id_db_flanges_contracts_id_fk",
+          "tableFrom": "db_flanges_contract_prices",
+          "tableTo": "db_flanges_contracts",
+          "schemaTo": "03_entrega",
+          "columnsFrom": [
+            "contract_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_flanges_contract_quotas": {
+      "name": "db_flanges_contract_quotas",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "contract_id": {
+          "name": "contract_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "ANALYSIS_SUPPLIER_NAME": {
-          "name": "ANALYSIS_SUPPLIER_NAME",
+        "month": {
+          "name": "month",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "INTERIOR_PRICE_MISMATCH": {
-          "name": "INTERIOR_PRICE_MISMATCH",
-          "type": "text",
+        "max_tonnage": {
+          "name": "max_tonnage",
+          "type": "bigint",
           "primaryKey": false,
           "notNull": false
         },
-        "TOWER_INTERNAL_COMPONENT_GROUP": {
-          "name": "TOWER_INTERNAL_COMPONENT_GROUP",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "TOWER_INTERNAL_COMPONENT_NAME": {
-          "name": "TOWER_INTERNAL_COMPONENT_NAME",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "TOWER_INTERNAL_COMPONENT_COST": {
-          "name": "TOWER_INTERNAL_COMPONENT_COST",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "PROJECT_YEAR": {
-          "name": "PROJECT_YEAR",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "fecha_registro": {
-          "name": "fecha_registro",
-          "type": "timestamp",
+        "consumed": {
+          "name": "consumed",
+          "type": "bigint",
           "primaryKey": false,
           "notNull": false,
-          "default": "CURRENT_TIMESTAMP"
+          "default": 0
+        },
+        "region_scope": {
+          "name": "region_scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "db_flanges_contract_quotas_contract_id_db_flanges_contracts_id_fk": {
+          "name": "db_flanges_contract_quotas_contract_id_db_flanges_contracts_id_fk",
+          "tableFrom": "db_flanges_contract_quotas",
+          "tableTo": "db_flanges_contracts",
+          "schemaTo": "03_entrega",
+          "columnsFrom": [
+            "contract_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_flanges_contract_surcharges": {
+      "name": "db_flanges_contract_surcharges",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "contract_id": {
+          "name": "contract_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "is_indexed": {
+          "name": "is_indexed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "index_source": {
+          "name": "index_source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "formula": {
+          "name": "formula",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "db_flanges_contract_surcharges_contract_id_db_flanges_contracts_id_fk": {
+          "name": "db_flanges_contract_surcharges_contract_id_db_flanges_contracts_id_fk",
+          "tableFrom": "db_flanges_contract_surcharges",
+          "tableTo": "db_flanges_contracts",
+          "schemaTo": "03_entrega",
+          "columnsFrom": [
+            "contract_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_flanges_contracts": {
+      "name": "db_flanges_contracts",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "contract_name": {
+          "name": "contract_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "supplier_name": {
+          "name": "supplier_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "supplier_country": {
+          "name": "supplier_country",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "year": {
+          "name": "year",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "target_volume_kg": {
+          "name": "target_volume_kg",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "consumed_volume_kg": {
+          "name": "consumed_volume_kg",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "target_volume_sets": {
+          "name": "target_volume_sets",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "consumed_volume_sets": {
+          "name": "consumed_volume_sets",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "order_cut_off_date": {
+          "name": "order_cut_off_date",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payment_terms": {
+          "name": "payment_terms",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "production_time_weeks": {
+          "name": "production_time_weeks",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "valid_from": {
+          "name": "valid_from",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "valid_until": {
+          "name": "valid_until",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "global_incoterm": {
+          "name": "global_incoterm",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "additional_conditions": {
+          "name": "additional_conditions",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false,
+          "default": "now()"
         }
       },
       "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {},
       "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "02_procesado.commercialsales_projects_costs_cleaned": {
-      "name": "commercialsales_projects_costs_cleaned",
-      "schema": "02_procesado",
+    "03_entrega.db_flanges_supplier_contacts": {
+      "name": "db_flanges_supplier_contacts",
+      "schema": "03_entrega",
       "columns": {
-        "Calculation_ID": {
-          "name": "Calculation_ID",
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "supplier_id": {
+          "name": "supplier_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "country": {
+          "name": "country",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "db_flanges_supplier_contacts_supplier_id_db_flanges_suppliers_id_fk": {
+          "name": "db_flanges_supplier_contacts_supplier_id_db_flanges_suppliers_id_fk",
+          "tableFrom": "db_flanges_supplier_contacts",
+          "tableTo": "db_flanges_suppliers",
+          "schemaTo": "03_entrega",
+          "columnsFrom": [
+            "supplier_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_flanges_suppliers": {
+      "name": "db_flanges_suppliers",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_internals_allocation_rules": {
+      "name": "db_internals_allocation_rules",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "tower_manufacturer_id": {
+          "name": "tower_manufacturer_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "contract_id": {
+          "name": "contract_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "priority": {
+          "name": "priority",
           "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "db_internals_allocation_rules_contract_id_db_internals_contracts_id_fk": {
+          "name": "db_internals_allocation_rules_contract_id_db_internals_contracts_id_fk",
+          "tableFrom": "db_internals_allocation_rules",
+          "tableTo": "db_internals_contracts",
+          "schemaTo": "03_entrega",
+          "columnsFrom": [
+            "contract_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_internals_bom_history": {
+      "name": "db_internals_bom_history",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "action": {
+          "name": "action",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tower_name": {
+          "name": "tower_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "component_name": {
+          "name": "component_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "details": {
+          "name": "details",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_internals_component_catalog": {
+      "name": "db_internals_component_catalog",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "category": {
+          "name": "category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "default_unit": {
+          "name": "default_unit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "db_internals_component_catalog_name_unique": {
+          "name": "db_internals_component_catalog_name_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "name"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_internals_contract_history": {
+      "name": "db_internals_contract_history",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "contract_id": {
+          "name": "contract_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "date": {
+          "name": "date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "year": {
+          "name": "year",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "db_internals_contract_history_contract_id_db_internals_contracts_id_fk": {
+          "name": "db_internals_contract_history_contract_id_db_internals_contracts_id_fk",
+          "tableFrom": "db_internals_contract_history",
+          "tableTo": "db_internals_contracts",
+          "schemaTo": "03_entrega",
+          "columnsFrom": [
+            "contract_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_internals_contract_manufacturers": {
+      "name": "db_internals_contract_manufacturers",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "contract_id": {
+          "name": "contract_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "region": {
+          "name": "region",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "manufacturer_name": {
+          "name": "manufacturer_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "incoterm": {
+          "name": "incoterm",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "freight_cost": {
+          "name": "freight_cost",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "moq": {
+          "name": "moq",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "route_type": {
+          "name": "route_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "transit_time_weeks": {
+          "name": "transit_time_weeks",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "db_internals_contract_manufacturers_contract_id_db_internals_contracts_id_fk": {
+          "name": "db_internals_contract_manufacturers_contract_id_db_internals_contracts_id_fk",
+          "tableFrom": "db_internals_contract_manufacturers",
+          "tableTo": "db_internals_contracts",
+          "schemaTo": "03_entrega",
+          "columnsFrom": [
+            "contract_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_internals_contract_models": {
+      "name": "db_internals_contract_models",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "contract_id": {
+          "name": "contract_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "model_name": {
+          "name": "model_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "db_internals_contract_models_contract_id_db_internals_contracts_id_fk": {
+          "name": "db_internals_contract_models_contract_id_db_internals_contracts_id_fk",
+          "tableFrom": "db_internals_contract_models",
+          "tableTo": "db_internals_contracts",
+          "schemaTo": "03_entrega",
+          "columnsFrom": [
+            "contract_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_internals_contract_prices": {
+      "name": "db_internals_contract_prices",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "contract_id": {
+          "name": "contract_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "component_category": {
+          "name": "component_category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "component_name": {
+          "name": "component_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "conditions": {
+          "name": "conditions",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "incoterm": {
+          "name": "incoterm",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "db_internals_contract_prices_contract_id_db_internals_contracts_id_fk": {
+          "name": "db_internals_contract_prices_contract_id_db_internals_contracts_id_fk",
+          "tableFrom": "db_internals_contract_prices",
+          "tableTo": "db_internals_contracts",
+          "schemaTo": "03_entrega",
+          "columnsFrom": [
+            "contract_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_internals_contract_quotas": {
+      "name": "db_internals_contract_quotas",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "contract_id": {
+          "name": "contract_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "month": {
+          "name": "month",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "max_tonnage": {
+          "name": "max_tonnage",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "consumed": {
+          "name": "consumed",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false,
+          "default": 0
+        },
+        "region_scope": {
+          "name": "region_scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "db_internals_contract_quotas_contract_id_db_internals_contracts_id_fk": {
+          "name": "db_internals_contract_quotas_contract_id_db_internals_contracts_id_fk",
+          "tableFrom": "db_internals_contract_quotas",
+          "tableTo": "db_internals_contracts",
+          "schemaTo": "03_entrega",
+          "columnsFrom": [
+            "contract_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_internals_contract_surcharges": {
+      "name": "db_internals_contract_surcharges",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "contract_id": {
+          "name": "contract_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "is_indexed": {
+          "name": "is_indexed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "index_source": {
+          "name": "index_source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "formula": {
+          "name": "formula",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "db_internals_contract_surcharges_contract_id_db_internals_contracts_id_fk": {
+          "name": "db_internals_contract_surcharges_contract_id_db_internals_contracts_id_fk",
+          "tableFrom": "db_internals_contract_surcharges",
+          "tableTo": "db_internals_contracts",
+          "schemaTo": "03_entrega",
+          "columnsFrom": [
+            "contract_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_internals_contracts": {
+      "name": "db_internals_contracts",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "contract_name": {
+          "name": "contract_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "supplier_name": {
+          "name": "supplier_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "supplier_country": {
+          "name": "supplier_country",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "year": {
+          "name": "year",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "target_volume_kg": {
+          "name": "target_volume_kg",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "consumed_volume_kg": {
+          "name": "consumed_volume_kg",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "target_volume_sets": {
+          "name": "target_volume_sets",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "consumed_volume_sets": {
+          "name": "consumed_volume_sets",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "order_cut_off_date": {
+          "name": "order_cut_off_date",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payment_terms": {
+          "name": "payment_terms",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "production_time_weeks": {
+          "name": "production_time_weeks",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "valid_from": {
+          "name": "valid_from",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "valid_until": {
+          "name": "valid_until",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "global_incoterm": {
+          "name": "global_incoterm",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "additional_conditions": {
+          "name": "additional_conditions",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_internals_supplier_contacts": {
+      "name": "db_internals_supplier_contacts",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "supplier_id": {
+          "name": "supplier_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "country": {
+          "name": "country",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "db_internals_supplier_contacts_supplier_id_db_internals_suppliers_id_fk": {
+          "name": "db_internals_supplier_contacts_supplier_id_db_internals_suppliers_id_fk",
+          "tableFrom": "db_internals_supplier_contacts",
+          "tableTo": "db_internals_suppliers",
+          "schemaTo": "03_entrega",
+          "columnsFrom": [
+            "supplier_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_internals_suppliers": {
+      "name": "db_internals_suppliers",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_internals_tower_components": {
+      "name": "db_internals_tower_components",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "tower_id": {
+          "name": "tower_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "category": {
+          "name": "category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "qty": {
+          "name": "qty",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "unit": {
+          "name": "unit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "db_internals_tower_components_tower_id_db_internals_towers_id_fk": {
+          "name": "db_internals_tower_components_tower_id_db_internals_towers_id_fk",
+          "tableFrom": "db_internals_tower_components",
+          "tableTo": "db_internals_towers",
+          "schemaTo": "03_entrega",
+          "columnsFrom": [
+            "tower_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "db_internals_tower_components_tower_id_name_unique": {
+          "name": "db_internals_tower_components_tower_id_name_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tower_id",
+            "name"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_internals_towers": {
+      "name": "db_internals_towers",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "platform": {
+          "name": "platform",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "height": {
+          "name": "height",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "db_internals_towers_model_unique": {
+          "name": "db_internals_towers_model_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "model"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_master_schedule": {
+      "name": "db_master_schedule",
+      "schema": "03_entrega",
+      "columns": {
+        "MS_Index": {
+          "name": "MS_Index",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Offer_ID": {
+          "name": "Offer_ID",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Project_Key": {
+          "name": "Project_Key",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
         "Project_ID": {
           "name": "Project_ID",
-          "type": "bigint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Country": {
+          "name": "Country",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -262,15 +1660,69 @@
           "primaryKey": false,
           "notNull": false
         },
-        "Gate_Type": {
-          "name": "Gate_Type",
+        "WTG_Total": {
+          "name": "WTG_Total",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Project_Status": {
+          "name": "Project_Status",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "Configuration_ID": {
-          "name": "Configuration_ID",
-          "type": "double precision",
+        "Full Tower": {
+          "name": "Full Tower",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Tower_Manufacturer": {
+          "name": "Tower_Manufacturer",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Tower_Manufacturer_Country": {
+          "name": "Tower_Manufacturer_Country",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Tower_Manufacturer_Region": {
+          "name": "Tower_Manufacturer_Region",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Order_Intake_Date": {
+          "name": "Order_Intake_Date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "AC_Installation_Start": {
+          "name": "AC_Installation_Start",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Inst_Hybrid_Tower": {
+          "name": "Inst_Hybrid_Tower",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Installation_Start_Date": {
+          "name": "Installation_Start_Date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Subst_Compl_Date": {
+          "name": "Subst_Compl_Date",
+          "type": "date",
           "primaryKey": false,
           "notNull": false
         },
@@ -280,1620 +1732,700 @@
           "primaryKey": false,
           "notNull": false
         },
-        "Component": {
-          "name": "Component",
+        "Milestone": {
+          "name": "Milestone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_steel_allocation_rules": {
+      "name": "db_steel_allocation_rules",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "tower_manufacturer_id": {
+          "name": "tower_manufacturer_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "Specs": {
-          "name": "Specs",
+        "contract_id": {
+          "name": "contract_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "Specs_Normalized": {
-          "name": "Specs_Normalized",
+        "priority": {
+          "name": "priority",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "db_steel_allocation_rules_contract_id_db_steel_contracts_id_fk": {
+          "name": "db_steel_allocation_rules_contract_id_db_steel_contracts_id_fk",
+          "tableFrom": "db_steel_allocation_rules",
+          "tableTo": "db_steel_contracts",
+          "schemaTo": "03_entrega",
+          "columnsFrom": [
+            "contract_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_steel_contract_grades": {
+      "name": "db_steel_contract_grades",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "contract_id": {
+          "name": "contract_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "Modification_Author": {
-          "name": "Modification_Author",
+        "steel_grade": {
+          "name": "steel_grade",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "db_steel_contract_grades_contract_id_db_steel_contracts_id_fk": {
+          "name": "db_steel_contract_grades_contract_id_db_steel_contracts_id_fk",
+          "tableFrom": "db_steel_contract_grades",
+          "tableTo": "db_steel_contracts",
+          "schemaTo": "03_entrega",
+          "columnsFrom": [
+            "contract_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_steel_contract_history": {
+      "name": "db_steel_contract_history",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "contract_id": {
+          "name": "contract_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "Modification_Date": {
-          "name": "Modification_Date",
+        "date": {
+          "name": "date",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "Project_Type": {
-          "name": "Project_Type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Unit": {
-          "name": "Unit",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Total_Cost_EUR": {
-          "name": "Total_Cost_EUR",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Unitary_Cost_Eur": {
-          "name": "Unitary_Cost_Eur",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Tower_Type": {
-          "name": "Tower_Type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Tower_Supplier_I": {
-          "name": "Tower_Supplier_I",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Tower_Supplier_I_Year": {
-          "name": "Tower_Supplier_I_Year",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Tower_Supplier_I_Qty": {
-          "name": "Tower_Supplier_I_Qty",
+        "year": {
+          "name": "year",
           "type": "bigint",
           "primaryKey": false,
           "notNull": false
         },
-        "fecha_registro": {
-          "name": "fecha_registro",
-          "type": "date",
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         }
       },
       "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {},
-      "policies": {},
-      "isRLSEnabled": false
-    },
-    "02_procesado.ms_forecast_unified_2027": {
-      "name": "ms_forecast_unified_2027",
-      "schema": "02_procesado",
-      "columns": {
-        "MS Month": {
-          "name": "MS Month",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Created_At": {
-          "name": "Created_At",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Updated_At": {
-          "name": "Updated_At",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Previous_Update": {
-          "name": "Previous_Update",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Fecha Registro": {
-          "name": "Fecha Registro",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Archivo Fuente": {
-          "name": "Archivo Fuente",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Index": {
-          "name": "Index",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Copy_Help": {
-          "name": "Copy_Help",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Project_Key": {
-          "name": "Project_Key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Project_ID": {
-          "name": "Project_ID",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Sales_Region": {
-          "name": "Sales_Region",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Country": {
-          "name": "Country",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Project_Name": {
-          "name": "Project_Name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "WTG_total": {
-          "name": "WTG_total",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Status": {
-          "name": "Status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "OP_Nacelle_ID": {
-          "name": "OP_Nacelle_ID",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "OP_Tower_ID": {
-          "name": "OP_Tower_ID",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Platform": {
-          "name": "Platform",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Order_Intake_Date": {
-          "name": "Order_Intake_Date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "WTGs_Planned": {
-          "name": "WTGs_Planned",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Item": {
-          "name": "Item",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Milestone": {
-          "name": "Milestone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Factory": {
-          "name": "Factory",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Q1_2026": {
-          "name": "Q1_2026",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Q2_2026": {
-          "name": "Q2_2026",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Q3_2026": {
-          "name": "Q3_2026",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Q4_2026": {
-          "name": "Q4_2026",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Exworks_2025": {
-          "name": "Exworks_2025",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Exworks_2026": {
-          "name": "Exworks_2026",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Exworks_2027": {
-          "name": "Exworks_2027",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Exworks_2028": {
-          "name": "Exworks_2028",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Exworks_2029": {
-          "name": "Exworks_2029",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Installation_2025": {
-          "name": "Installation_2025",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Installation_2026": {
-          "name": "Installation_2026",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Installation_2027": {
-          "name": "Installation_2027",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Installation_2028": {
-          "name": "Installation_2028",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Installation_2029": {
-          "name": "Installation_2029",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Total_2025": {
-          "name": "Total_2025",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Total_2026": {
-          "name": "Total_2026",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Total_2027": {
-          "name": "Total_2027",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Total_2028": {
-          "name": "Total_2028",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Total_2029": {
-          "name": "Total_2029",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Consider": {
-          "name": "Consider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Concrete_Factory": {
-          "name": "Concrete_Factory",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "EBITDA_relevance_2026": {
-          "name": "EBITDA_relevance_2026",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Nacelle": {
-          "name": "Nacelle",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Hz": {
-          "name": "Hz",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Wind_class": {
-          "name": "Wind_class",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Climate": {
-          "name": "Climate",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Type_Height": {
-          "name": "Type_Height",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Trafo": {
-          "name": "Trafo",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Factory Region": {
-          "name": "Factory Region",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Full Tower info": {
-          "name": "Full Tower info",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Plates_Weight_net": {
-          "name": "Plates_Weight_net",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Plates_Weight_gross": {
-          "name": "Plates_Weight_gross",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "weight_flanges": {
-          "name": "weight_flanges",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Sections": {
-          "name": "Sections",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Internals_Key": {
-          "name": "Internals_Key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Year": {
-          "name": "Year",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "CBAM_Value": {
-          "name": "CBAM_Value",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
+      "foreignKeys": {
+        "db_steel_contract_history_contract_id_db_steel_contracts_id_fk": {
+          "name": "db_steel_contract_history_contract_id_db_steel_contracts_id_fk",
+          "tableFrom": "db_steel_contract_history",
+          "tableTo": "db_steel_contracts",
+          "schemaTo": "03_entrega",
+          "columnsFrom": [
+            "contract_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
-      "indexes": {},
-      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {},
       "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "02_procesado.edmf_forecast_unified": {
-      "name": "edmf_forecast_unified",
-      "schema": "02_procesado",
+    "03_entrega.db_steel_contract_manufacturers": {
+      "name": "db_steel_contract_manufacturers",
+      "schema": "03_entrega",
       "columns": {
-        "MS Month": {
-          "name": "MS Month",
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "contract_id": {
+          "name": "contract_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "Created_At": {
-          "name": "Created_At",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Updated_At": {
-          "name": "Updated_At",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Previous_Update": {
-          "name": "Previous_Update",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Fecha Registro": {
-          "name": "Fecha Registro",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Archivo Fuente": {
-          "name": "Archivo Fuente",
+        "region": {
+          "name": "region",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "Index": {
-          "name": "Index",
+        "manufacturer_name": {
+          "name": "manufacturer_name",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "Copy_Help": {
-          "name": "Copy_Help",
+        "incoterm": {
+          "name": "incoterm",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "Project_Key": {
-          "name": "Project_Key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Project_ID": {
-          "name": "Project_ID",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Sales_Region": {
-          "name": "Sales_Region",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Country": {
-          "name": "Country",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Project_Name": {
-          "name": "Project_Name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "WTG_total": {
-          "name": "WTG_total",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Status": {
-          "name": "Status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "OP_Nacelle_ID": {
-          "name": "OP_Nacelle_ID",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "OP_Tower_ID": {
-          "name": "OP_Tower_ID",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Platform": {
-          "name": "Platform",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Order_Intake_Date": {
-          "name": "Order_Intake_Date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "WTGs_Planned": {
-          "name": "WTGs_Planned",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Item": {
-          "name": "Item",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Milestone": {
-          "name": "Milestone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Factory": {
-          "name": "Factory",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Q1_2026": {
-          "name": "Q1_2026",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Q2_2026": {
-          "name": "Q2_2026",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Q3_2026": {
-          "name": "Q3_2026",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Q4_2026": {
-          "name": "Q4_2026",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Exworks_2025": {
-          "name": "Exworks_2025",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Installation_2025": {
-          "name": "Installation_2025",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Exworks_2026": {
-          "name": "Exworks_2026",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Installation_2026": {
-          "name": "Installation_2026",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Exworks_2027": {
-          "name": "Exworks_2027",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Installation_2027": {
-          "name": "Installation_2027",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Exworks_2028": {
-          "name": "Exworks_2028",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Installation_2028": {
-          "name": "Installation_2028",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Exworks_2029": {
-          "name": "Exworks_2029",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Installation_2029": {
-          "name": "Installation_2029",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Total_2025": {
-          "name": "Total_2025",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Total_2026": {
-          "name": "Total_2026",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Total_2027": {
-          "name": "Total_2027",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Total_2028": {
-          "name": "Total_2028",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Total_2029": {
-          "name": "Total_2029",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Consider": {
-          "name": "Consider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Concrete_Factory": {
-          "name": "Concrete_Factory",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "EBITDA_relevance_2026": {
-          "name": "EBITDA_relevance_2026",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Nacelle": {
-          "name": "Nacelle",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Hz": {
-          "name": "Hz",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Wind_class": {
-          "name": "Wind_class",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Climate": {
-          "name": "Climate",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Type_Height": {
-          "name": "Type_Height",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Trafo": {
-          "name": "Trafo",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Factory Region": {
-          "name": "Factory Region",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Full Tower info": {
-          "name": "Full Tower info",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Plates_Weight_net": {
-          "name": "Plates_Weight_net",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Plates_Weight_gross": {
-          "name": "Plates_Weight_gross",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "weight_flanges": {
-          "name": "weight_flanges",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Sections": {
-          "name": "Sections",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Internals_Key": {
-          "name": "Internals_Key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Year": {
-          "name": "Year",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "CBAM_Value": {
-          "name": "CBAM_Value",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "dm_file_source": {
-          "name": "dm_file_source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "dm_project_folder_name": {
-          "name": "dm_project_folder_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailformat_project_name": {
-          "name": "mailformat_project_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailformat_psp_element": {
-          "name": "mailformat_psp_element",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailformat_country": {
-          "name": "mailformat_country",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailformat_tower_type": {
-          "name": "mailformat_tower_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailformat_quantity": {
-          "name": "mailformat_quantity",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailformat_document_create_date": {
-          "name": "mailformat_document_create_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailformat_award_proposal_supplier": {
-          "name": "mailformat_award_proposal_supplier",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailformat_award_proposal_steel_plate_cra": {
-          "name": "mailformat_award_proposal_steel_plate_cra",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailformat_award_proposal_steel_plate_tonnage": {
-          "name": "mailformat_award_proposal_steel_plate_tonnage",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailformat_award_proposal_steel_plate_unit": {
-          "name": "mailformat_award_proposal_steel_plate_unit",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailformat_award_proposal_flange_cra": {
-          "name": "mailformat_award_proposal_flange_cra",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailformat_supplier_order_column_number": {
-          "name": "mailformat_supplier_order_column_number",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailformat_supplier_column_order": {
-          "name": "mailformat_supplier_column_order",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailformat_supplier_name": {
-          "name": "mailformat_supplier_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailformat_winner_reason": {
-          "name": "mailformat_winner_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailformat_quote_validity": {
-          "name": "mailformat_quote_validity",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailformat_steel_price_basis_eurton": {
-          "name": "mailformat_steel_price_basis_eurton",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailformat_steel_mill": {
-          "name": "mailformat_steel_mill",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailformat_white_tower": {
-          "name": "mailformat_white_tower",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailformat_steel_plate": {
-          "name": "mailformat_steel_plate",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailformat_flange": {
-          "name": "mailformat_flange",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailformat_flange_rate_eurkg": {
-          "name": "mailformat_flange_rate_eurkg",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Flange_Weight": {
-          "name": "Flange_Weight",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "TowerUnitWeight": {
-          "name": "TowerUnitWeight",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailformat_production_cost": {
-          "name": "mailformat_production_cost",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailformat_internals": {
-          "name": "mailformat_internals",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailformat_total_tower_price": {
-          "name": "mailformat_total_tower_price",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailformat_landed_cost": {
-          "name": "mailformat_landed_cost",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_column_order": {
-          "name": "analysis_column_order",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_header_name": {
-          "name": "analysis_header_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_supplier_name": {
-          "name": "analysis_supplier_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "dm_project_year": {
-          "name": "dm_project_year",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "dm_fecha_registro": {
-          "name": "dm_fecha_registro",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_tower_interior_price": {
-          "name": "analysis_cost_tower_interior_price",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_interior_price_mismatch": {
-          "name": "analysis_interior_price_mismatch",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_interior_mechanical_internals": {
-          "name": "analysis_cost_interior_mechanical_internals",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_logistics_for_interior_mechanical_internals": {
-          "name": "analysis_cost_logistics_for_interior_mechanical_internals",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_small_and_other_parts": {
-          "name": "analysis_cost_small_and_other_parts",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_logistics_for_small_and_other_parts": {
-          "name": "analysis_cost_logistics_for_small_and_other_parts",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_power_cable": {
-          "name": "analysis_cost_power_cable",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_logistics_for_power_cable": {
-          "name": "analysis_cost_logistics_for_power_cable",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_supply_cable": {
-          "name": "analysis_cost_supply_cable",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_logistics_for_supply_cable": {
-          "name": "analysis_cost_logistics_for_supply_cable",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_network_cable": {
-          "name": "analysis_cost_network_cable",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_logistics_for_network_cable": {
-          "name": "analysis_cost_logistics_for_network_cable",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_other_electrical_accessories": {
-          "name": "analysis_cost_other_electrical_accessories",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_logistics_for_oea": {
-          "name": "analysis_cost_logistics_for_oea",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_tower_lighting": {
-          "name": "analysis_cost_tower_lighting",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_logistics_for_tower_lighting": {
-          "name": "analysis_cost_logistics_for_tower_lighting",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_powercable_clamps_hydac": {
-          "name": "analysis_cost_powercable_clamps_hydac",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_powercable_clamps_id_technik": {
-          "name": "analysis_cost_powercable_clamps_id_technik",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_service_lift": {
-          "name": "analysis_cost_service_lift",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_logistics_for_service_lift": {
-          "name": "analysis_cost_logistics_for_service_lift",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_ladder_incl_fall_arrest": {
-          "name": "analysis_cost_ladder_incl_fall_arrest",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_logistics_for_ladder_incl_fall_arrest": {
-          "name": "analysis_cost_logistics_for_ladder_incl_fall_arrest",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_ventilation_system": {
-          "name": "analysis_cost_ventilation_system",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_logistics_for_ventilation_system": {
-          "name": "analysis_cost_logistics_for_ventilation_system",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_cable_clevis": {
-          "name": "analysis_cost_cable_clevis",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_logistics_for_cable_clevis": {
-          "name": "analysis_cost_logistics_for_cable_clevis",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_converter_cooler": {
-          "name": "analysis_cost_converter_cooler",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_logistics_for_converter_cooler": {
-          "name": "analysis_cost_logistics_for_converter_cooler",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_tower_door": {
-          "name": "analysis_cost_tower_door",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_logistics_for_tower_door": {
-          "name": "analysis_cost_logistics_for_tower_door",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_tower_aviation_light_tavl": {
-          "name": "analysis_cost_tower_aviation_light_tavl",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_tarpaulins": {
-          "name": "analysis_cost_tarpaulins",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_logistics_for_tarpaulins": {
-          "name": "analysis_cost_logistics_for_tarpaulins",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analysis_cost_outside_staircase": {
-          "name": "analysis_cost_outside_staircase",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {},
-      "policies": {},
-      "isRLSEnabled": false
-    },
-    "02_procesado.ms_forecast_unified": {
-      "name": "ms_forecast_unified",
-      "schema": "02_procesado",
-      "columns": {
-        "MS Month": {
-          "name": "MS Month",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Created_At": {
-          "name": "Created_At",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Updated_At": {
-          "name": "Updated_At",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Previous_Update": {
-          "name": "Previous_Update",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Fecha Registro": {
-          "name": "Fecha Registro",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Archivo Fuente": {
-          "name": "Archivo Fuente",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Index": {
-          "name": "Index",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Copy_Help": {
-          "name": "Copy_Help",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Project_Key": {
-          "name": "Project_Key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Project_ID": {
-          "name": "Project_ID",
+        "freight_cost": {
+          "name": "freight_cost",
           "type": "bigint",
           "primaryKey": false,
           "notNull": false
         },
-        "Sales_Region": {
-          "name": "Sales_Region",
+        "moq": {
+          "name": "moq",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "transit_time_weeks": {
+          "name": "transit_time_weeks",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "db_steel_contract_manufacturers_contract_id_db_steel_contracts_id_fk": {
+          "name": "db_steel_contract_manufacturers_contract_id_db_steel_contracts_id_fk",
+          "tableFrom": "db_steel_contract_manufacturers",
+          "tableTo": "db_steel_contracts",
+          "schemaTo": "03_entrega",
+          "columnsFrom": [
+            "contract_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_steel_contract_prices": {
+      "name": "db_steel_contract_prices",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "contract_id": {
+          "name": "contract_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "Country": {
-          "name": "Country",
+        "type": {
+          "name": "type",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "Project_Name": {
-          "name": "Project_Name",
+        "currency": {
+          "name": "currency",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "WTG_total": {
-          "name": "WTG_total",
-          "type": "integer",
+        "amount": {
+          "name": "amount",
+          "type": "bigint",
           "primaryKey": false,
           "notNull": false
         },
-        "Status": {
-          "name": "Status",
+        "conditions": {
+          "name": "conditions",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "OP_Nacelle_ID": {
-          "name": "OP_Nacelle_ID",
+        "incoterm": {
+          "name": "incoterm",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "db_steel_contract_prices_contract_id_db_steel_contracts_id_fk": {
+          "name": "db_steel_contract_prices_contract_id_db_steel_contracts_id_fk",
+          "tableFrom": "db_steel_contract_prices",
+          "tableTo": "db_steel_contracts",
+          "schemaTo": "03_entrega",
+          "columnsFrom": [
+            "contract_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_steel_contract_quotas": {
+      "name": "db_steel_contract_quotas",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "contract_id": {
+          "name": "contract_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "OP_Tower_ID": {
-          "name": "OP_Tower_ID",
+        "month": {
+          "name": "month",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "Platform": {
-          "name": "Platform",
+        "max_tonnage": {
+          "name": "max_tonnage",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "consumed": {
+          "name": "consumed",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false,
+          "default": 0
+        },
+        "region_scope": {
+          "name": "region_scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "db_steel_contract_quotas_contract_id_db_steel_contracts_id_fk": {
+          "name": "db_steel_contract_quotas_contract_id_db_steel_contracts_id_fk",
+          "tableFrom": "db_steel_contract_quotas",
+          "tableTo": "db_steel_contracts",
+          "schemaTo": "03_entrega",
+          "columnsFrom": [
+            "contract_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_steel_contract_surcharges": {
+      "name": "db_steel_contract_surcharges",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "contract_id": {
+          "name": "contract_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "Order_Intake_Date": {
-          "name": "Order_Intake_Date",
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "is_indexed": {
+          "name": "is_indexed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "index_source": {
+          "name": "index_source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "formula": {
+          "name": "formula",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "db_steel_contract_surcharges_contract_id_db_steel_contracts_id_fk": {
+          "name": "db_steel_contract_surcharges_contract_id_db_steel_contracts_id_fk",
+          "tableFrom": "db_steel_contract_surcharges",
+          "tableTo": "db_steel_contracts",
+          "schemaTo": "03_entrega",
+          "columnsFrom": [
+            "contract_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_steel_contracts": {
+      "name": "db_steel_contracts",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "contract_name": {
+          "name": "contract_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "supplier_name": {
+          "name": "supplier_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "supplier_country": {
+          "name": "supplier_country",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "year": {
+          "name": "year",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "target_volume_t": {
+          "name": "target_volume_t",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "consumed_volume_t": {
+          "name": "consumed_volume_t",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "order_cut_off_date": {
+          "name": "order_cut_off_date",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payment_terms": {
+          "name": "payment_terms",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "production_time_weeks": {
+          "name": "production_time_weeks",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "valid_from": {
+          "name": "valid_from",
           "type": "date",
           "primaryKey": false,
           "notNull": false
         },
-        "WTGs_Planned": {
-          "name": "WTGs_Planned",
-          "type": "numeric(10, 1)",
+        "valid_until": {
+          "name": "valid_until",
+          "type": "date",
           "primaryKey": false,
           "notNull": false
         },
-        "Item": {
-          "name": "Item",
+        "global_incoterm": {
+          "name": "global_incoterm",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "Milestone": {
-          "name": "Milestone",
+        "additional_conditions": {
+          "name": "additional_conditions",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "Factory": {
-          "name": "Factory",
+        "plate_min_thickness": {
+          "name": "plate_min_thickness",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "plate_max_thickness": {
+          "name": "plate_max_thickness",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "plate_max_width": {
+          "name": "plate_max_width",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "plate_max_length": {
+          "name": "plate_max_length",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "plate_max_weight": {
+          "name": "plate_max_weight",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_steel_supplier_contacts": {
+      "name": "db_steel_supplier_contacts",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "supplier_id": {
+          "name": "supplier_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "Q1_2027": {
-          "name": "Q1_2027",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Q2_2027": {
-          "name": "Q2_2027",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Q3_2027": {
-          "name": "Q3_2027",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Q4_2027": {
-          "name": "Q4_2027",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Exworks_2025": {
-          "name": "Exworks_2025",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Exworks_2026": {
-          "name": "Exworks_2026",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Exworks_2027": {
-          "name": "Exworks_2027",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Exworks_2028": {
-          "name": "Exworks_2028",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Exworks_2029": {
-          "name": "Exworks_2029",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Installation_2025": {
-          "name": "Installation_2025",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Installation_2026": {
-          "name": "Installation_2026",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Installation_2027": {
-          "name": "Installation_2027",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Installation_2028": {
-          "name": "Installation_2028",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Installation_2029": {
-          "name": "Installation_2029",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Total_2025": {
-          "name": "Total_2025",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Total_2026": {
-          "name": "Total_2026",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Total_2027": {
-          "name": "Total_2027",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Total_2028": {
-          "name": "Total_2028",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Total_2029": {
-          "name": "Total_2029",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Consider": {
-          "name": "Consider",
+        "country": {
+          "name": "country",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "Concrete_Factory": {
-          "name": "Concrete_Factory",
+        "phone": {
+          "name": "phone",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "EBITDA_relevance_2027": {
-          "name": "EBITDA_relevance_2027",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Nacelle": {
-          "name": "Nacelle",
+        "email": {
+          "name": "email",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "Hz": {
-          "name": "Hz",
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "db_steel_supplier_contacts_supplier_id_db_steel_suppliers_id_fk": {
+          "name": "db_steel_supplier_contacts_supplier_id_db_steel_suppliers_id_fk",
+          "tableFrom": "db_steel_supplier_contacts",
+          "tableTo": "db_steel_suppliers",
+          "schemaTo": "03_entrega",
+          "columnsFrom": [
+            "supplier_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "03_entrega.db_steel_suppliers": {
+      "name": "db_steel_suppliers",
+      "schema": "03_entrega",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "Wind_class": {
-          "name": "Wind_class",
+        "notes": {
+          "name": "notes",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Climate": {
-          "name": "Climate",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Type_Height": {
-          "name": "Type_Height",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Trafo": {
-          "name": "Trafo",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Factory Region": {
-          "name": "Factory Region",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Full Tower info": {
-          "name": "Full Tower info",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Plates_Weight_net": {
-          "name": "Plates_Weight_net",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Plates_Weight_gross": {
-          "name": "Plates_Weight_gross",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "weight_flanges": {
-          "name": "weight_flanges",
-          "type": "numeric(10, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Sections": {
-          "name": "Sections",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Internals_Key": {
-          "name": "Internals_Key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "Year": {
-          "name": "Year",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "CBAM_Value": {
-          "name": "CBAM_Value",
-          "type": "numeric(10, 1)",
           "primaryKey": false,
           "notNull": false
         }
@@ -1902,25 +2434,22 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {},
       "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     }
   },
   "enums": {},
   "schemas": {
-    "02_procesado": "02_procesado"
+    "03_entrega": "03_entrega"
   },
   "sequences": {},
   "roles": {},
   "policies": {},
   "views": {},
   "_meta": {
+    "columns": {},
     "schemas": {},
-    "tables": {},
-    "columns": {}
-  },
-  "internal": {
     "tables": {}
   }
 }

@@ -27,7 +27,7 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine,
 } from "recharts";
 import {
-  MOCK_CONTRACTS, MOCK_PROJECTS, COUNTRY_NAMES, REGIONS, SUPPLIER_DB, MOCK_MANUFACTURERS,
+  COUNTRY_NAMES, REGIONS,
   getProjectsForContract,
   PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS,
   type Contract, type Project, type CurrencyOption, type MonthlyQuota,
@@ -95,10 +95,10 @@ function AddSurchargeDialog({ onAdd, availableCurrencies }: { onAdd: (s: any) =>
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="h-7 text-[11px] gap-1.5"><Plus className="h-3 w-3" /> {t("internals.contracts.details.dialog.surcharge.trigger")}</Button>
+        <Button variant="outline" size="sm" className="h-7 text-[11px] gap-1.5"><Plus className="h-3 w-3" /> {t("internals.contracts.details.dialog.surcharge.trigger" as any)}</Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-[425px]">
-        <DialogHeader><DialogTitle>{t("internals.contracts.details.dialog.surcharge.title")}</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{t("internals.contracts.details.dialog.surcharge.title" as any)}</DialogTitle></DialogHeader>
         <div className="grid gap-4 py-4">
           <div className="grid grid-cols-2 gap-4">
             <div className="grid gap-2">
@@ -112,22 +112,22 @@ function AddSurchargeDialog({ onAdd, availableCurrencies }: { onAdd: (s: any) =>
               </select>
             </div>
             <div className="grid gap-2">
-              <Label className="text-[12px]">{surchargeType === "custom" ? t("internals.contracts.details.dialog.surcharge.desc") : "Condición"}</Label>
+              <Label className="text-[12px]">{surchargeType === "custom" ? t("internals.contracts.details.dialog.surcharge.desc" as any) : "Condición"}</Label>
               <Input value={condition} onChange={e => setCondition(e.target.value)} placeholder={surchargeType === "custom" ? "Ej. Z-Testing" : "Ej. > 40mm"} className="h-9 text-[13px]" />
             </div>
           </div>
           <div className="flex items-center gap-2">
             <input type="checkbox" id="s-idx" checked={isIndexed} onChange={e => setIsIndexed(e.target.checked)} className="rounded" />
-            <Label htmlFor="s-idx" className="text-[12px]">{t("internals.contracts.details.dialog.surcharge.indexed")}</Label>
+            <Label htmlFor="s-idx" className="text-[12px]">{t("internals.contracts.details.dialog.surcharge.indexed" as any)}</Label>
           </div>
           {!isIndexed ? (
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
-                <Label className="text-[12px]">{t("internals.contracts.details.dialog.surcharge.fixed_value")}</Label>
+                <Label className="text-[12px]">{t("internals.contracts.details.dialog.surcharge.fixed_value" as any)}</Label>
                 <Input type="number" value={amount} onChange={e => setAmount(e.target.value)} className="h-9 text-[13px]" />
               </div>
               <div className="grid gap-2">
-                <Label className="text-[12px]">{t("internals.contracts.details.dialog.surcharge.currency")}</Label>
+                <Label className="text-[12px]">{t("internals.contracts.details.dialog.surcharge.currency" as any)}</Label>
                 <select value={currency} onChange={e => setCurrency(e.target.value)} className="h-9 text-[13px] rounded-md border border-input bg-transparent px-3 py-1 shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
                   {availableCurrencies.length > 0 ? (
                     availableCurrencies.map(c => <option key={c} value={c}>{c}</option>)
@@ -139,14 +139,14 @@ function AddSurchargeDialog({ onAdd, availableCurrencies }: { onAdd: (s: any) =>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-2"><Label className="text-[12px]">{t("internals.contracts.details.dialog.surcharge.index")}</Label><Input value={indexSource} onChange={e => setIndexSource(e.target.value)} className="h-9 text-[13px]" /></div>
-              <div className="grid gap-2"><Label className="text-[12px]">{t("internals.contracts.details.dialog.surcharge.formula")}</Label><Input value={formula} onChange={e => setFormula(e.target.value)} className="h-9 text-[13px]" /></div>
+              <div className="grid gap-2"><Label className="text-[12px]">{t("internals.contracts.details.dialog.surcharge.index" as any)}</Label><Input value={indexSource} onChange={e => setIndexSource(e.target.value)} className="h-9 text-[13px]" /></div>
+              <div className="grid gap-2"><Label className="text-[12px]">{t("internals.contracts.details.dialog.surcharge.formula" as any)}</Label><Input value={formula} onChange={e => setFormula(e.target.value)} className="h-9 text-[13px]" /></div>
             </div>
           )}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)} className="h-9 text-[13px]">{t("internals.contracts.details.dialog.cancel")}</Button>
-          <Button onClick={handleSave} className="h-9 text-[13px] bg-primary">{t("internals.contracts.details.dialog.save")}</Button>
+          <Button variant="outline" onClick={() => setOpen(false)} className="h-9 text-[13px]">{t("internals.contracts.details.dialog.cancel" as any)}</Button>
+          <Button onClick={handleSave} className="h-9 text-[13px] bg-primary">{t("internals.contracts.details.dialog.save" as any)}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -178,16 +178,16 @@ function ContractDetail() {
 
   // Projects Draft
   const [draftSupplier, setDraftSupplier] = useState(contract?.supplierName || "");
-  const [draftCountry, setDraftCountry] = useState(COUNTRY_NAMES[contract?.supplierCountry] || contract?.supplierCountry || "");
+  const [draftCountry, setDraftCountry] = useState(contract ? (COUNTRY_NAMES[contract.supplierCountry as keyof typeof COUNTRY_NAMES] || contract.supplierCountry) : "");
   const [draftVolume, setDraftVolume] = useState(String(contract?.targetVolumeKg || ""));
   const [draftAllowedMfrs, setDraftAllowedMfrs] = useState<Record<string, any[]>>({});
 
   // Details Draft
   const [draftValidFrom, setDraftValidFrom] = useState(contract?.validFrom || "");
   const [draftValidUntil, setDraftValidUntil] = useState(contract?.validUntil || "");
-  const [draftLeadTime, setDraftLeadTime] = useState(String(contract?.leadTimeDays || ""));
+  const [draftLeadTime, setDraftLeadTime] = useState(String(contract?.productionTimeWeeks || ""));
   
-  const [draftSteelGrades, setDraftSteelGrades] = useState<string[]>(contract?.flangeTypes || []);
+  const [draftSteelGrades, setDraftSteelGrades] = useState<string[]>(contract?.towerModels || []);
   const [draftCurrencies, setDraftCurrencies] = useState<any[]>(contract?.currencies || []);
   const [newGradeInput, setNewGradeInput] = useState("");
 
@@ -201,6 +201,7 @@ function ContractDetail() {
   };
 
   const startEditingProjects = () => {
+    if (!contract) return;
     setDraftSupplier(contract.supplierName);
     setDraftCountry(COUNTRY_NAMES[contract.supplierCountry] || contract.supplierCountry);
     setDraftVolume(String(contract.targetVolumeKg));
@@ -215,6 +216,7 @@ function ContractDetail() {
   };
 
   const saveProjects = async () => {
+    if (!contract) return;
     const updatedContract = {
       ...contract,
       supplierName: draftSupplier,
@@ -226,36 +228,30 @@ function ContractDetail() {
         })
       )
     };
-    setContract(updatedContract);
-    await updateContractBaseInfo({ data: updatedContract });
+    setContract(updatedContract as any);
+    await updateContractBaseInfo({ data: updatedContract as any });
     setIsEditingProjects(false);
   };
 
   const startEditingDetails = () => {
+    if (!contract) return;
     setDraftValidFrom(contract.validFrom.includes("-") ? `${contract.validFrom.split("-")[2]}/${contract.validFrom.split("-")[1]}/${contract.validFrom.split("-")[0]}` : contract.validFrom);
     setDraftValidUntil(contract.validUntil.includes("-") ? `${contract.validUntil.split("-")[2]}/${contract.validUntil.split("-")[1]}/${contract.validUntil.split("-")[0]}` : contract.validUntil);
-    setDraftLeadTime(String(contract.leadTimeDays));
+    setDraftLeadTime(String(contract.productionTimeWeeks));
     
-    setDraftSteelGrades(contract.flangeTypes || []);
+    setDraftSteelGrades(contract.towerModels || []);
     setDraftCurrencies(contract.currencies || []);
     setIsEditingDetails(true);
   };
 
   const saveDetails = async () => {
+    if (!contract) return;
     const updatedContract = {
       ...contract,
-      leadTimeDays: Number(draftLeadTime) || 25,
+      productionTimeWeeks: Number(draftLeadTime) || 25,
       validFrom: formatForSave(draftValidFrom) || contract.validFrom,
       validUntil: formatForSave(draftValidUntil) || contract.validUntil,
-      plateConditions: {
-        ...contract.plateConditions,
-        minThickness: parseInt(draftMinThick) || 0,
-        maxThickness: parseInt(draftMaxThick) || 0,
-        maxWidth: parseInt(draftMaxWidth) || 0,
-        maxLength: parseInt(draftMaxLength) || 0,
-        maxWeight: parseInt(draftMaxWeight) || 0,
-        flangeTypes: draftSteelGrades,
-      },
+      towerModels: draftSteelGrades,
       currencies: draftCurrencies.map(c => ({
         currency: c.currency,
         basePrice: parseFloat(c.basePrice) || 0,
@@ -263,12 +259,12 @@ function ContractDetail() {
         type: c.type || "Base Price"
       }))
     };
-    setContract(updatedContract);
-    await updateContractBaseInfo({ data: updatedContract });
+    setContract(updatedContract as any);
+    await updateContractBaseInfo({ data: updatedContract as any });
     setIsEditingDetails(false);
   };
 
-  if (!contract) return <div className="p-8 text-center text-muted-foreground">{t("internals.contracts.details.not_found")}</div>;
+  if (!contract) return <div className="p-8 text-center text-muted-foreground">{t("internals.contracts.details.not_found" as any)}</div>;
 
   const PROJECT_COLORS = ['var(--color-primary)', 'var(--color-success)', 'var(--color-warning)', 'var(--color-info)', '#8C52FF', '#F25C05'];
   const assignedProjects = getProjectsForContract(contract.id, projects as unknown as Project[]);
@@ -313,7 +309,7 @@ function ContractDetail() {
   const manufacturersInUse = useMemo(() => {
     const map = new Map<string, Set<string>>();
     assignedProjects.forEach(p => {
-      const tm = [p.supplier1Name, p.supplier2Name].filter(x => x !== "-");
+      const tm = [p.supplier1Name, p.supplier2Name].filter((x): x is string => !!x && x !== "-");
       tm.forEach(m => {
         if (!map.has("Global")) map.set("Global", new Set());
         map.get("Global")!.add(m);
@@ -346,7 +342,7 @@ function ContractDetail() {
     
     // 3. Build cumulative timeline
     let runningTotal = 0;
-    const data = [];
+    const data: any[] = [];
     
     const monthMap: Record<string, string> = {
       "01": "Ene", "02": "Feb", "03": "Mar", "04": "Abr",
@@ -379,7 +375,7 @@ function ContractDetail() {
   const finalPredictedVolume = lastDataPoint ? (lastDataPoint.predictedCumulative || lastDataPoint.cumulativeConsumed || 0) : 0;
   
   const estimatedDepletionPoint = chartData.find(d => (d.predictedCumulative || d.cumulativeConsumed || 0) >= contract.targetVolumeKg);
-  const depletionDate = estimatedDepletionPoint ? estimatedDepletionPoint.fullMonth : t("internals.contracts.details.forecast.no_depletion");
+  const depletionDate = estimatedDepletionPoint ? estimatedDepletionPoint.fullMonth : t("internals.contracts.details.forecast.no_depletion" as any);
   const depletionBeforeEnd = estimatedDepletionPoint ? true : false;
 
   const addSurcharge = async (s: any) => {
@@ -387,7 +383,7 @@ function ContractDetail() {
     await addContractSurcharge({ data: { contractId: contract.id, ...s } });
   };
   const removeSurcharge = async (id: string) => {
-    setContract({ ...contract, surcharges: (contract.surcharges || []).filter(s => s.id !== id) });
+    setContract({ ...contract, surcharges: (contract.surcharges || []).filter((s: any) => s.id !== id) });
     await removeContractSurcharge({ data: { contractId: contract.id, id } });
   };
 
@@ -399,12 +395,12 @@ function ContractDetail() {
       subtitle={`${contract.id} · ${COUNTRY_NAMES[contract.supplierCountry] || contract.supplierCountry}`}
       actions={
         <div className="flex gap-2">
-          <Link to="/internals/contracts"><Button variant="outline" className="h-9 gap-1.5 text-[13px]"><ArrowLeft className="h-4 w-4" /> {t("internals.contracts.details.back")}</Button></Link>
+          <Link to="/internals/contracts"><Button variant="outline" className="h-9 gap-1.5 text-[13px]"><ArrowLeft className="h-4 w-4" /> {t("internals.contracts.details.back" as any)}</Button></Link>
           {currentTab === "projects" && (
             isEditingProjects ? (
               <>
-                <Button variant="outline" className="h-9 px-4" onClick={() => setIsEditingProjects(false)}>{t("internals.contracts.details.dialog.cancel") || "Cancel"}</Button>
-                <Button className="h-9 px-4 bg-success" onClick={saveProjects}>{t("internals.contracts.details.dialog.save") || "Save"}</Button>
+                <Button variant="outline" className="h-9 px-4" onClick={() => setIsEditingProjects(false)}>{t("internals.contracts.details.dialog.cancel" as any) || "Cancel"}</Button>
+                <Button className="h-9 px-4 bg-success" onClick={saveProjects}>{t("internals.contracts.details.dialog.save" as any) || "Save"}</Button>
               </>
             ) : (
               <Button className="h-9 gap-1.5 bg-primary" onClick={startEditingProjects}><Edit className="w-4 h-4" /> Edit</Button>
@@ -413,8 +409,8 @@ function ContractDetail() {
           {currentTab === "details" && (
             isEditingDetails ? (
               <>
-                <Button variant="outline" className="h-9 px-4" onClick={() => setIsEditingDetails(false)}>{t("internals.contracts.details.dialog.cancel") || "Cancel"}</Button>
-                <Button className="h-9 px-4 bg-success" onClick={saveDetails}>{t("internals.contracts.details.dialog.save") || "Save"}</Button>
+                <Button variant="outline" className="h-9 px-4" onClick={() => setIsEditingDetails(false)}>{t("internals.contracts.details.dialog.cancel" as any) || "Cancel"}</Button>
+                <Button className="h-9 px-4 bg-success" onClick={saveDetails}>{t("internals.contracts.details.dialog.save" as any) || "Save"}</Button>
               </>
             ) : (
               <Button className="h-9 gap-1.5 bg-primary" onClick={startEditingDetails}><Edit className="w-4 h-4" /> Edit</Button>
@@ -425,10 +421,10 @@ function ContractDetail() {
     >
       <Tabs value={currentTab} onValueChange={setCurrentTab} className="w-full">
         <TabsList className="mb-6 bg-muted/20 p-1.5 rounded-xl">
-          <TabsTrigger value="projects" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><FolderKanban className="h-3.5 w-3.5" /> {t("internals.contracts.details.tab.projects")}</TabsTrigger>
-          <TabsTrigger value="details" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><Factory className="h-3.5 w-3.5" /> {t("internals.contracts.details.tab.details")}</TabsTrigger>
-          <TabsTrigger value="forecast" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><BarChart3 className="h-3.5 w-3.5" /> {t("internals.contracts.details.tab.forecast")}</TabsTrigger>
-          <TabsTrigger value="history" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><History className="h-3.5 w-3.5" /> {t("internals.contracts.details.tab.history")}</TabsTrigger>
+          <TabsTrigger value="projects" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><FolderKanban className="h-3.5 w-3.5" /> {t("internals.contracts.details.tab.projects" as any)}</TabsTrigger>
+          <TabsTrigger value="details" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><Factory className="h-3.5 w-3.5" /> {t("internals.contracts.details.tab.details" as any)}</TabsTrigger>
+          <TabsTrigger value="forecast" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><BarChart3 className="h-3.5 w-3.5" /> {t("internals.contracts.details.tab.forecast" as any)}</TabsTrigger>
+          <TabsTrigger value="history" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><History className="h-3.5 w-3.5" /> {t("internals.contracts.details.tab.history" as any)}</TabsTrigger>
         </TabsList>
 
         {/* ===== TAB: Assigned Projects ===== */}
@@ -438,14 +434,14 @@ function ContractDetail() {
               <Card className="p-0 border-0 rounded-2xl shadow-[var(--shadow-card)] bg-white overflow-hidden">
                 <div className="px-6 py-5 border-b border-muted/30">
                   <h3 className="text-[16px] font-semibold flex items-center gap-2">
-                    <FolderKanban className="h-4.5 w-4.5 text-primary" /> {t("internals.contracts.details.projects.title")}
+                    <FolderKanban className="h-4.5 w-4.5 text-primary" /> {t("internals.contracts.details.projects.title" as any)}
                   </h3>
-                  <p className="text-[13px] text-muted-foreground mt-1">{t("internals.contracts.details.projects.subtitle")}</p>
+                  <p className="text-[13px] text-muted-foreground mt-1">{t("internals.contracts.details.projects.subtitle" as any)}</p>
                 </div>
                 
                 {/* Visualización: Desglose de Proyectos Asignados */}
                 <div className="px-6 py-6 border-b border-muted/20 bg-muted/5">
-                  <p className="text-[12px] font-semibold text-muted-foreground mb-3 uppercase tracking-wider">{t("internals.contracts.details.projects.breakdown")}</p>
+                  <p className="text-[12px] font-semibold text-muted-foreground mb-3 uppercase tracking-wider">{t("internals.contracts.details.projects.breakdown" as any)}</p>
                   <div className="h-8 w-full bg-muted/30 rounded-full flex overflow-hidden shadow-inner relative">
                     {assignedProjects.map((p, idx) => {
                       const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
@@ -486,12 +482,12 @@ function ContractDetail() {
                   <table className="w-full text-[13.5px]">
                     <thead className="bg-muted/10 border-b border-muted/30">
                       <tr className="text-left text-[11.5px] uppercase tracking-wider text-muted-foreground">
-                        <th className="px-6 py-4 font-semibold">{t("internals.contracts.details.projects.table.project")}</th>
-                        <th className="px-4 py-4 font-semibold">{t("internals.contracts.details.projects.table.status")}</th>
-                        <th className="px-4 py-4 font-semibold">{t("internals.contracts.details.projects.table.country")}</th>
-                        <th className="px-4 py-4 font-semibold text-right">{t("internals.contracts.details.projects.table.tons")}</th>
-                        <th className="px-4 py-4 font-semibold text-right">{t("internals.contracts.details.projects.table.pct")}</th>
-                        <th className="px-6 py-4 font-semibold">{t("internals.contracts.details.projects.table.consumption")}</th>
+                        <th className="px-6 py-4 font-semibold">{t("internals.contracts.details.projects.table.project" as any)}</th>
+                        <th className="px-4 py-4 font-semibold">{t("internals.contracts.details.projects.table.status" as any)}</th>
+                        <th className="px-4 py-4 font-semibold">{t("internals.contracts.details.projects.table.country" as any)}</th>
+                        <th className="px-4 py-4 font-semibold text-right">{t("internals.contracts.details.projects.table.tons" as any)}</th>
+                        <th className="px-4 py-4 font-semibold text-right">{t("internals.contracts.details.projects.table.pct" as any)}</th>
+                        <th className="px-6 py-4 font-semibold">{t("internals.contracts.details.projects.table.consumption" as any)}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-muted/20">
@@ -524,7 +520,7 @@ function ContractDetail() {
                         );
                       })}
                       {assignedProjects.length === 0 && (
-                        <tr><td colSpan={6} className="p-8 text-center text-muted-foreground">{t("internals.contracts.details.projects.table_empty")}</td></tr>
+                        <tr><td colSpan={6} className="p-8 text-center text-muted-foreground">{t("internals.contracts.details.projects.table_empty" as any)}</td></tr>
                       )}
                     </tbody>
                   </table>
@@ -536,12 +532,12 @@ function ContractDetail() {
             <div className="space-y-6">
               {/* Balance */}
               <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-gradient-to-br from-muted/20 to-white">
-                <h3 className="text-[15px] font-semibold mb-5 flex items-center gap-2"><Activity className="h-4.5 w-4.5 text-primary" /> {t("internals.contracts.details.balance.title")}</h3>
+                <h3 className="text-[15px] font-semibold mb-5 flex items-center gap-2"><Activity className="h-4.5 w-4.5 text-primary" /> {t("internals.contracts.details.balance.title" as any)}</h3>
                 <div className="space-y-4">
-                  <div className="flex justify-between text-[13px]"><span className="text-muted-foreground font-medium">{t("internals.contracts.details.balance.consumed")}</span><span className="font-semibold">{fmt(totalConsumed)}t <span className="text-muted-foreground font-normal ml-1">({fmt(totalConsumedSets)} sets)</span></span></div>
+                  <div className="flex justify-between text-[13px]"><span className="text-muted-foreground font-medium">{t("internals.contracts.details.balance.consumed" as any)}</span><span className="font-semibold">{fmt(totalConsumed)}t <span className="text-muted-foreground font-normal ml-1">({fmt(totalConsumedSets)} sets)</span></span></div>
                   <div className="flex justify-between text-[13px]"><span className="text-muted-foreground font-medium">Forecast (Master Schedule)</span><span className="font-semibold text-primary">{fmt(predictedFutureVolume)}t <span className="text-primary/70 font-normal ml-1">({fmt(predictedFutureVolumeSets)} sets)</span></span></div>
                   <div className="flex justify-between text-[13px] items-center">
-                    <span className="text-muted-foreground font-medium">{t("internals.contracts.details.balance.target")}</span>
+                    <span className="text-muted-foreground font-medium">{t("internals.contracts.details.balance.target" as any)}</span>
                     {isEditingProjects ? (
                       <div className="flex items-center gap-1">
                         <Input type="number" min="0" value={draftVolume} onChange={e => setDraftVolume(e.target.value)} className="h-7 text-[12px] w-20 text-right px-2" />
@@ -554,9 +550,9 @@ function ContractDetail() {
                   <div className="h-2.5 w-full bg-muted/40 overflow-hidden rounded-full shadow-inner">
                     <div className={`h-full rounded-full transition-all ${percentageUsed > 90 ? "bg-gradient-to-r from-danger to-danger/80" : percentageUsed > 75 ? "bg-gradient-to-r from-warning to-warning/80" : "bg-gradient-to-r from-primary to-primary-light"}`} style={{ width: `${percentageUsed}%` }} />
                   </div>
-                  <p className="text-[12px] text-right text-muted-foreground font-medium">{percentageUsed.toFixed(1)}{t("internals.contracts.details.balance.pct_used")}</p>
+                  <p className="text-[12px] text-right text-muted-foreground font-medium">{percentageUsed.toFixed(1)}{t("internals.contracts.details.balance.pct_used" as any)}</p>
                   <div className="pt-4 border-t border-muted/30">
-                    <p className="text-[13px] text-muted-foreground font-medium">{t("internals.contracts.details.balance.available")}</p>
+                    <p className="text-[13px] text-muted-foreground font-medium">{t("internals.contracts.details.balance.available" as any)}</p>
                     <div className="flex items-baseline gap-3 mt-1">
                       <p className={`text-3xl font-light ${percentageUsed > 90 ? "text-danger" : "text-success"}`}>{fmt(remaining)}<span className="text-sm font-normal ml-1">t</span></p>
                       {contractTargetSets > 0 && <p className="text-lg text-muted-foreground font-medium">{fmt(remainingSets)} sets</p>}
@@ -570,7 +566,7 @@ function ContractDetail() {
                 <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><Factory className="h-4.5 w-4.5 text-primary" /> Fabricantes Destino</h3>
                 
                 <div className="flex-1">
-                  <h4 className="text-[11px] font-semibold text-muted-foreground mb-3 uppercase tracking-wider">{t("internals.contracts.details.regions.in_use")}</h4>
+                  <h4 className="text-[11px] font-semibold text-muted-foreground mb-3 uppercase tracking-wider">{t("internals.contracts.details.regions.in_use" as any)}</h4>
                   {manufacturersInUse.length > 0 ? manufacturersInUse.map(r => (
                     <div key={r.region} className="mb-4 bg-muted/10 p-3 rounded-xl border border-muted/20">
                       <p className="text-[13px] font-semibold text-foreground flex items-center gap-1.5"><Globe2 className="h-3.5 w-3.5 text-primary/70" /> {r.region}</p>
@@ -581,12 +577,12 @@ function ContractDetail() {
                         })}
                       </div>
                     </div>
-                  )) : <p className="text-[13px] text-muted-foreground italic">{t("internals.contracts.details.projects.empty")}</p>}
+                  )) : <p className="text-[13px] text-muted-foreground italic">{t("internals.contracts.details.projects.empty" as any)}</p>}
                 </div>
 
                 <div className="mt-4 pt-4 border-t border-muted/30 bg-primary/5 -mx-6 -mb-6 p-6 rounded-b-2xl">
                   <h4 className="text-[11px] font-semibold text-primary mb-3 uppercase tracking-wider flex items-center gap-1.5">
-                    <CheckCircle className="h-3.5 w-3.5" /> {t("internals.contracts.details.regions.allowed")}
+                    <CheckCircle className="h-3.5 w-3.5" /> {t("internals.contracts.details.regions.allowed" as any)}
                   </h4>
                   
                   {isEditingProjects ? (
@@ -597,7 +593,7 @@ function ContractDetail() {
                         setDraftAllowedMfrs(prev => ({ ...prev, [val]: [] }));
                         e.target.value = ""; 
                       }} className="w-full h-9 rounded-md border border-border bg-white px-3 text-[12px] text-muted-foreground shadow-sm">
-                        <option value="">{t("internals.contracts.new.addRegion")}</option>
+                        <option value="">{t("internals.contracts.new.addRegion" as any)}</option>
                         {Array.from(new Set(loaderManufacturers.map((m: any) => m.region || "Global"))).filter((r: any) => !draftAllowedMfrs[r]).map((r: any) => <option key={r} value={r}>{r}</option>)}
                       </select>
                       
@@ -712,7 +708,7 @@ function ContractDetail() {
                         <div key={region} className="mb-4">
                           <p className="text-[12px] font-bold text-primary-dark mb-2">{region}</p>
                           <div className="flex flex-col gap-2">
-                            {mfrs.map(m => (
+                            {mfrs.map((m: any) => (
                               <div key={m.manufacturerId} className="p-2.5 rounded-lg border border-primary/20 bg-white shadow-sm">
                                 <span className="font-semibold text-[12px] text-primary-dark">{m.manufacturerId}</span>
                                 <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 mt-2 text-[10.5px]">
@@ -740,13 +736,13 @@ function ContractDetail() {
 
             {/* General */}
             <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
-              <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><Factory className="h-4 w-4 text-muted-foreground" /> {t("internals.contracts.details.general.title")}</h3>
+              <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><Factory className="h-4 w-4 text-muted-foreground" /> {t("internals.contracts.details.general.title" as any)}</h3>
               <div className="grid grid-cols-2 md:grid-cols-5 gap-y-4 gap-x-6">
-                <div><p className="text-[12px] text-muted-foreground">{t("internals.contracts.details.general.status")}</p><Badge variant={contract.status === "active" ? "default" : "outline"} className="mt-1 uppercase text-[10px]">{t(`internals.contracts.status.${contract.status}`)}</Badge></div>
-                <div><p className="text-[12px] text-muted-foreground">{t("internals.contracts.details.general.year")}</p><p className="mt-1 font-medium">{contract.year}</p></div>
+                <div><p className="text-[12px] text-muted-foreground">{t("internals.contracts.details.general.status" as any)}</p><Badge variant={contract.status === "active" ? "default" : "outline"} className="mt-1 uppercase text-[10px]">{t(`internals.contracts.status.${contract.status}` as any)}</Badge></div>
+                <div><p className="text-[12px] text-muted-foreground">{t("internals.contracts.details.general.year" as any)}</p><p className="mt-1 font-medium">{contract.year}</p></div>
                 
                 <div>
-                  <p className="text-[12px] text-muted-foreground flex items-center gap-1"><Calendar className="h-3 w-3" /> {t("internals.contracts.details.general.validity")}</p>
+                  <p className="text-[12px] text-muted-foreground flex items-center gap-1"><Calendar className="h-3 w-3" /> {t("internals.contracts.details.general.validity" as any)}</p>
                   {isEditingDetails ? (
                     <div className="flex items-center gap-1 mt-1">
                       <Input type="text" placeholder="DD/MM/YYYY" value={draftValidFrom} onChange={e => setDraftValidFrom(e.target.value)} className="h-7 w-24 text-[11px] px-2" />
@@ -759,19 +755,19 @@ function ContractDetail() {
                 </div>
                 
                 <div>
-                  <p className="text-[12px] text-muted-foreground flex items-center gap-1"><Clock className="h-3 w-3" /> {t("internals.contracts.details.general.lead_time")}</p>
+                  <p className="text-[12px] text-muted-foreground flex items-center gap-1"><Clock className="h-3 w-3" /> {t("internals.contracts.details.general.lead_time" as any)}</p>
                   {isEditingDetails ? (
                     <div className="flex items-center gap-1 mt-1">
                       <Input type="number" min="0" value={draftLeadTime} onChange={e => setDraftLeadTime(e.target.value)} className="h-7 w-16 text-[11px] px-2 text-right" />
-                      <span className="text-[11px] text-muted-foreground">{t("internals.contracts.details.general.days")}</span>
+                      <span className="text-[11px] text-muted-foreground">{t("internals.contracts.details.general.days" as any)}</span>
                     </div>
                   ) : (
-                    <p className="mt-1 font-medium text-[13px]">{contract.leadTimeDays} {t("internals.contracts.details.general.days")}</p>
+                    <p className="mt-1 font-medium text-[13px]">{contract.productionTimeWeeks} {t("internals.contracts.details.general.weeks" as any) || "weeks"}</p>
                   )}
                 </div>
 
                 <div>
-                  <p className="text-[12px] text-muted-foreground flex items-center gap-1"><Coins className="h-3 w-3" /> {t("internals.contracts.details.currencies.title")}</p>
+                  <p className="text-[12px] text-muted-foreground flex items-center gap-1"><Coins className="h-3 w-3" /> {t("internals.contracts.details.currencies.title" as any)}</p>
                   <div className="flex flex-wrap gap-1 mt-1">
                     {[...new Set(((isEditingDetails ? draftCurrencies : contract.currencies) || []).map((c: any) => c.currency))].map((cur, i) => (
                       <Badge key={i} variant="secondary" className="px-2 py-0.5 text-[11px] font-medium bg-primary/10 text-primary border border-primary/20">{cur}</Badge>
@@ -781,7 +777,7 @@ function ContractDetail() {
 
                 <div className="col-span-2 md:col-span-5 pt-4 border-t border-muted/20">
                   <div className="bg-muted/10 p-3 rounded-lg border border-border">
-                    <p className="text-[11px] text-muted-foreground mb-1.5">{t("internals.contracts.details.general.grades")}</p>
+                    <p className="text-[11px] text-muted-foreground mb-1.5">{t("internals.contracts.details.general.grades" as any)}</p>
                     {isEditingDetails ? (
                       <div className="flex flex-col gap-2">
                         <Input 
@@ -806,7 +802,7 @@ function ContractDetail() {
                       </div>
                     ) : (
                       <div className="flex flex-wrap gap-1">
-                        {contract.flangeTypes?.map((g: string) => (
+                        {contract.towerModels?.map((g: string) => (
                           <span key={g} className="px-1.5 py-0.5 bg-primary/10 text-primary-dark rounded text-[10px] font-medium">{g}</span>
                         )) || <span className="text-[11px] italic text-muted-foreground">N/A</span>}
                       </div>
@@ -823,7 +819,7 @@ function ContractDetail() {
               {/* Base Prices */}
               <Card className="p-6 border-border shadow-[var(--shadow-sm)] h-full">
                 <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> {t("internals.contracts.details.basePrices.title")}</h3>
+                  <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> {t("internals.contracts.details.basePrices.title" as any)}</h3>
                   {isEditingDetails && (
                     <Button type="button" variant="outline" onClick={() => setDraftCurrencies([...draftCurrencies, { currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price" }])} className="h-7 text-[11px] px-3">
                       <Plus className="w-3 h-3 mr-1" /> Add Condition
@@ -833,9 +829,9 @@ function ContractDetail() {
                 <table className="w-full text-[13px]">
                   <thead className="bg-muted/40">
                     <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
-                      <th className="px-4 py-2 font-semibold">{t("internals.contracts.details.basePrices.type")}</th>
-                      <th className="px-4 py-2 font-semibold">{t("internals.contracts.details.basePrices.condition")}</th>
-                      <th className="px-4 py-2 font-semibold">{t("internals.contracts.details.basePrices.basePrice")}</th>
+                      <th className="px-4 py-2 font-semibold">{t("internals.contracts.details.basePrices.type" as any)}</th>
+                      <th className="px-4 py-2 font-semibold">{t("internals.contracts.details.basePrices.condition" as any)}</th>
+                      <th className="px-4 py-2 font-semibold">{t("internals.contracts.details.basePrices.basePrice" as any)}</th>
                       {isEditingDetails && <th className="px-2 py-2"></th>}
                     </tr>
                   </thead>
@@ -883,12 +879,12 @@ function ContractDetail() {
                       ))
                     ) : (
                       (contract.currencies || []).map((cur: any, i: number) => {
-                        const typeLabel = cur.type === "Base Price" ? t("internals.contracts.new.cond.base") :
-                                          cur.type === "Thickness" ? t("internals.contracts.new.cond.thickness") :
-                                          cur.type === "Weight" ? t("internals.contracts.new.cond.weight") :
-                                          cur.type === "Quality Grade" ? t("internals.contracts.new.cond.quality") :
-                                          cur.type === "Custom..." ? t("internals.contracts.new.cond.custom") :
-                                          cur.type || t("internals.contracts.new.cond.base");
+                        const typeLabel = cur.type === "Base Price" ? t("internals.contracts.new.cond.base" as any) :
+                                          cur.type === "Thickness" ? t("internals.contracts.new.cond.thickness" as any) :
+                                          cur.type === "Weight" ? t("internals.contracts.new.cond.weight" as any) :
+                                          cur.type === "Quality Grade" ? t("internals.contracts.new.cond.quality" as any) :
+                                          cur.type === "Custom..." ? t("internals.contracts.new.cond.custom" as any) :
+                                          cur.type || t("internals.contracts.new.cond.base" as any);
                         return (
                           <tr key={i}>
                             <td className="px-4 py-3"><Badge variant="outline" className="text-[10px] uppercase font-bold text-foreground">{typeLabel}</Badge></td>
@@ -899,7 +895,7 @@ function ContractDetail() {
                       })
                     )}
                     {((isEditingDetails ? draftCurrencies : contract.currencies) || []).length === 0 && (
-                      <tr><td colSpan={isEditingDetails ? 4 : 3} className="p-4 text-center text-muted-foreground text-[12px]">{t("internals.contracts.details.basePrices.empty")}</td></tr>
+                      <tr><td colSpan={isEditingDetails ? 4 : 3} className="p-4 text-center text-muted-foreground text-[12px]">{t("internals.contracts.details.basePrices.empty" as any)}</td></tr>
                     )}
                   </tbody>
                 </table>
@@ -908,13 +904,13 @@ function ContractDetail() {
               {/* Surcharges */}
               <Card className="p-6 border-border shadow-[var(--shadow-sm)] h-full">
                 <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> {t("internals.contracts.details.surcharges.title")}</h3>
+                  <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> {t("internals.contracts.details.surcharges.title" as any)}</h3>
                   <AddSurchargeDialog onAdd={addSurcharge} availableCurrencies={(contract.currencies || []).map((c: any) => c.currency)} />
                 </div>
                 <table className="w-full text-[13px]">
                   <thead className="bg-muted/40"><tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
-                    <th className="px-4 py-2 font-semibold">{t("internals.contracts.details.surcharges.type")}</th><th className="px-4 py-2 font-semibold">{t("internals.contracts.details.surcharges.description")}</th>
-                    <th className="px-4 py-2 font-semibold">{t("internals.contracts.details.surcharges.value")}</th><th className="px-4 py-2 font-semibold">{t("internals.contracts.details.surcharges.index")}</th>
+                    <th className="px-4 py-2 font-semibold">{t("internals.contracts.details.surcharges.type" as any)}</th><th className="px-4 py-2 font-semibold">{t("internals.contracts.details.surcharges.description" as any)}</th>
+                    <th className="px-4 py-2 font-semibold">{t("internals.contracts.details.surcharges.value" as any)}</th><th className="px-4 py-2 font-semibold">{t("internals.contracts.details.surcharges.index" as any)}</th>
                     <th className="px-4 py-2"></th>
                   </tr></thead>
                   <tbody className="divide-y divide-border">
@@ -929,7 +925,7 @@ function ContractDetail() {
                         </td>
                       </tr>
                     ))}
-                    {(contract.surcharges || []).length === 0 && <tr><td colSpan={5} className="p-4 text-center text-muted-foreground text-[12px]">{t("internals.contracts.details.surcharges.empty")}</td></tr>}
+                    {(contract.surcharges || []).length === 0 && <tr><td colSpan={5} className="p-4 text-center text-muted-foreground text-[12px]">{t("internals.contracts.details.surcharges.empty" as any)}</td></tr>}
                   </tbody>
                 </table>
               </Card>
@@ -949,7 +945,7 @@ function ContractDetail() {
 
               return (
                 <Card className="p-6 border-border shadow-[var(--shadow-sm)] lg:col-span-2">
-                  <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><BarChart3 className="h-4 w-4 text-muted-foreground" /> {t("internals.contracts.details.quotas.title")}</h3>
+                  <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><BarChart3 className="h-4 w-4 text-muted-foreground" /> {t("internals.contracts.details.quotas.title" as any)}</h3>
                   
                   <Accordion type="multiple" defaultValue={Object.keys(quotasByYear)} className="w-full space-y-3">
                     {Object.entries(quotasByYear).sort(([a], [b]) => a.localeCompare(b)).map(([year, quotas]) => {
@@ -1009,7 +1005,7 @@ function ContractDetail() {
             <div className="lg:col-span-2">
               <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white">
                 <div className="flex items-center justify-between mb-6">
-                  <h3 className="text-[16px] font-semibold flex items-center gap-2"><TrendingUp className="h-5 w-5 text-primary" /> {t("internals.contracts.details.forecast.title")} {t("internals.contracts.details.forecast.cumulative")}</h3>
+                  <h3 className="text-[16px] font-semibold flex items-center gap-2"><TrendingUp className="h-5 w-5 text-primary" /> {t("internals.contracts.details.forecast.title" as any)} {t("internals.contracts.details.forecast.cumulative" as any)}</h3>
                 </div>
                 {chartData.length > 0 ? (
                   <div className="h-[320px] w-full">
@@ -1028,26 +1024,26 @@ function ContractDetail() {
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-border)" opacity={0.5} />
                         <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "var(--color-muted-foreground)" }} dy={10} />
                         <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "var(--color-muted-foreground)" }} tickFormatter={(val) => `${val/1000}k`} domain={[0, contract.targetVolumeKg * 1.1]} />
-                        <Tooltip contentStyle={{ borderRadius: "12px", border: "none", boxShadow: "var(--shadow-lg)", backgroundColor: "var(--color-card)", fontSize: "13px" }} itemStyle={{ fontWeight: 500 }} formatter={(value: number) => [`${fmt(value)}t`, t("internals.contracts.details.forecast.tons")]} />
-                        <ReferenceLine y={contract.targetVolumeKg} stroke="var(--color-danger)" strokeDasharray="4 4" label={{ value: `${t("internals.contracts.details.forecast.limit")}: ${fmt(contract.targetVolumeKg)}t`, position: "insideTopLeft", fontSize: 12, fill: "var(--color-danger)", fontWeight: 600 }} />
-                        <Area type="monotone" dataKey="cumulativeConsumed" stroke="var(--color-primary)" strokeWidth={3} fillOpacity={1} fill="url(#colorCons)" name={t("internals.contracts.details.forecast.real_consumption")} />
-                        <Area type="monotone" dataKey="predictedCumulative" stroke="var(--color-warning)" strokeWidth={3} strokeDasharray="6 4" fillOpacity={1} fill="url(#colorPred)" name={t("internals.contracts.details.forecast.projected_demand")} />
+                        <Tooltip contentStyle={{ borderRadius: "12px", border: "none", boxShadow: "var(--shadow-lg)", backgroundColor: "var(--color-card)", fontSize: "13px" }} itemStyle={{ fontWeight: 500 }} formatter={(value: number) => [`${fmt(value)}t`, t("internals.contracts.details.forecast.tons" as any)]} />
+                        <ReferenceLine y={contract.targetVolumeKg} stroke="var(--color-danger)" strokeDasharray="4 4" label={{ value: `${t("internals.contracts.details.forecast.limit" as any)}: ${fmt(contract.targetVolumeKg)}t`, position: "insideTopLeft", fontSize: 12, fill: "var(--color-danger)", fontWeight: 600 }} />
+                        <Area type="monotone" dataKey="cumulativeConsumed" stroke="var(--color-primary)" strokeWidth={3} fillOpacity={1} fill="url(#colorCons)" name={t("internals.contracts.details.forecast.real_consumption" as any)} />
+                        <Area type="monotone" dataKey="predictedCumulative" stroke="var(--color-warning)" strokeWidth={3} strokeDasharray="6 4" fillOpacity={1} fill="url(#colorPred)" name={t("internals.contracts.details.forecast.projected_demand" as any)} />
                       </AreaChart>
                     </ResponsiveContainer>
                   </div>
-                ) : <p className="text-center text-muted-foreground py-12">{t("internals.contracts.details.forecast.no_data")}</p>}
+                ) : <p className="text-center text-muted-foreground py-12">{t("internals.contracts.details.forecast.no_data" as any)}</p>}
               </Card>
             </div>
 
             <div className="space-y-6">
               <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
-                <h3 className="text-[14px] font-semibold mb-4">{t("internals.contracts.details.forecast.projection")}</h3>
+                <h3 className="text-[14px] font-semibold mb-4">{t("internals.contracts.details.forecast.projection" as any)}</h3>
                 <div className="space-y-4">
-                  <div><p className="text-[12px] text-muted-foreground">{t("internals.contracts.details.forecast.final_demand")}</p><p className={`text-xl font-bold ${finalPredictedVolume > contract.targetVolumeKg ? "text-danger" : ""}`}>{fmt(finalPredictedVolume)}<span className="text-sm font-normal text-muted-foreground"> / {fmt(contract.targetVolumeKg)} t</span></p></div>
-                  <div><p className="text-[12px] text-muted-foreground">{t("internals.contracts.details.forecast.projected_balance")}</p><p className="text-xl font-bold">{fmt(contract.targetVolumeKg - finalPredictedVolume)}<span className="text-sm font-normal text-muted-foreground"> t</span></p></div>
-                  <div><p className="text-[12px] text-muted-foreground">{t("internals.contracts.details.forecast.depletion")}</p><p className="text-xl font-bold">{depletionDate}</p></div>
+                  <div><p className="text-[12px] text-muted-foreground">{t("internals.contracts.details.forecast.final_demand" as any)}</p><p className={`text-xl font-bold ${finalPredictedVolume > contract.targetVolumeKg ? "text-danger" : ""}`}>{fmt(finalPredictedVolume)}<span className="text-sm font-normal text-muted-foreground"> / {fmt(contract.targetVolumeKg)} t</span></p></div>
+                  <div><p className="text-[12px] text-muted-foreground">{t("internals.contracts.details.forecast.projected_balance" as any)}</p><p className="text-xl font-bold">{fmt(contract.targetVolumeKg - finalPredictedVolume)}<span className="text-sm font-normal text-muted-foreground"> t</span></p></div>
+                  <div><p className="text-[12px] text-muted-foreground">{t("internals.contracts.details.forecast.depletion" as any)}</p><p className="text-xl font-bold">{depletionDate}</p></div>
                   <div className="pt-3 border-t border-border">
-                    <p className="text-[12px] text-muted-foreground mb-1">{t("internals.contracts.details.forecast.end_date")}</p>
+                    <p className="text-[12px] text-muted-foreground mb-1">{t("internals.contracts.details.forecast.end_date" as any)}</p>
                     <p className="font-medium text-[13px]">{contract.validUntil}</p>
                   </div>
                 </div>
@@ -1057,17 +1053,17 @@ function ContractDetail() {
                 {depletionBeforeEnd ? (
                   <div className="flex items-start gap-3">
                     <AlertTriangle className="h-5 w-5 text-danger mt-0.5" />
-                    <div><p className="font-semibold text-[13px] text-danger">{t("internals.contracts.details.forecast.alert.danger.title")}</p><p className="text-[12px] text-muted-foreground mt-1">{t("internals.contracts.details.forecast.alert.danger.desc").replace("{date}", depletionDate)}</p></div>
+                    <div><p className="font-semibold text-[13px] text-danger">{t("internals.contracts.details.forecast.alert.danger.title" as any)}</p><p className="text-[12px] text-muted-foreground mt-1">{String(t("internals.contracts.details.forecast.alert.danger.desc" as any)).replace("{date}", depletionDate)}</p></div>
                   </div>
                 ) : (contract.targetVolumeKg - finalPredictedVolume) < 5000 ? (
                   <div className="flex items-start gap-3">
                     <AlertTriangle className="h-5 w-5 text-warning mt-0.5" />
-                    <div><p className="font-semibold text-[13px] text-warning">{t("internals.contracts.details.forecast.alert.warning.title")}</p><p className="text-[12px] text-muted-foreground mt-1">{t("internals.contracts.details.forecast.alert.warning.desc").replace("{tons}", fmt(contract.targetVolumeKg - finalPredictedVolume))}</p></div>
+                    <div><p className="font-semibold text-[13px] text-warning">{t("internals.contracts.details.forecast.alert.warning.title" as any)}</p><p className="text-[12px] text-muted-foreground mt-1">{String(t("internals.contracts.details.forecast.alert.warning.desc" as any)).replace("{tons}", fmt(contract.targetVolumeKg - finalPredictedVolume))}</p></div>
                   </div>
                 ) : (
                   <div className="flex items-start gap-3">
                     <TrendingDown className="h-5 w-5 text-success mt-0.5" />
-                    <div><p className="font-semibold text-[13px] text-success">{t("internals.contracts.details.forecast.alert.success.title")}</p><p className="text-[12px] text-muted-foreground mt-1">{t("internals.contracts.details.forecast.alert.success.desc")}</p></div>
+                    <div><p className="font-semibold text-[13px] text-success">{t("internals.contracts.details.forecast.alert.success.title" as any)}</p><p className="text-[12px] text-muted-foreground mt-1">{t("internals.contracts.details.forecast.alert.success.desc" as any)}</p></div>
                   </div>
                 )}
               </Card>
@@ -1079,7 +1075,7 @@ function ContractDetail() {
         <TabsContent value="history" className="mt-0">
           <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
             <div className="flex items-center justify-between mb-6">
-              <h3 className="text-[15px] font-semibold flex items-center gap-2"><History className="h-4 w-4 text-muted-foreground" /> {t("internals.contracts.details.history.title")}</h3>
+              <h3 className="text-[15px] font-semibold flex items-center gap-2"><History className="h-4 w-4 text-muted-foreground" /> {t("internals.contracts.details.history.title" as any)}</h3>
               
               <Dialog open={isAddNoteOpen} onOpenChange={setIsAddNoteOpen}>
                 <DialogTrigger asChild>
@@ -1146,13 +1142,13 @@ function ContractDetail() {
                   <div className="pb-4">
                     <div className="flex items-center gap-2">
                       <p className="text-[13px] font-medium">{n.description}</p>
-                      <span className={`px-1.5 py-0.5 rounded text-[9px] font-medium uppercase ${n.outcome === "approved" ? "bg-success/10 text-success" : n.outcome === "rejected" ? "bg-danger/10 text-danger" : "bg-warning/10 text-warning"}`}>{n.outcome === "approved" ? t("internals.contracts.details.history.approved") : n.outcome === "rejected" ? t("internals.contracts.details.history.rejected") : t("internals.contracts.details.history.pending")}</span>
+                      <span className={`px-1.5 py-0.5 rounded text-[9px] font-medium uppercase ${n.outcome === "approved" ? "bg-success/10 text-success" : n.outcome === "rejected" ? "bg-danger/10 text-danger" : "bg-warning/10 text-warning"}`}>{n.outcome === "approved" ? t("internals.contracts.details.history.approved" as any) : n.outcome === "rejected" ? t("internals.contracts.details.history.rejected" as any) : t("internals.contracts.details.history.pending" as any)}</span>
                     </div>
-                    <p className="text-[11px] text-muted-foreground mt-1">{n.date} · {t("internals.contracts.details.general.year")} {n.year}</p>
+                    <p className="text-[11px] text-muted-foreground mt-1">{n.date} · {t("internals.contracts.details.general.year" as any)} {n.year}</p>
                   </div>
                 </div>
               ))}
-              {(contract.negotiationHistory || []).length === 0 && <p className="text-center text-muted-foreground">{t("internals.contracts.details.history.empty")}</p>}
+              {(contract.negotiationHistory || []).length === 0 && <p className="text-center text-muted-foreground">{t("internals.contracts.details.history.empty" as any)}</p>}
             </div>
           </Card>
         </TabsContent>

@@ -1,30 +1,39 @@
 import { createServerFn } from "@tanstack/react-start";
 import { db } from "@/db";
-import { dbInternalsSuppliers, dbInternalsSupplierContacts } from "@/db/migrations/schema";
+import { dbInternalsSuppliers, dbInternalsSupplierContacts, dbInternalsContracts } from "@/db/migrations/schema";
 import { eq } from "drizzle-orm";
 
 export const getInternalsSuppliers = createServerFn({ method: "GET" }).handler(async () => {
-  const suppliers = await db.select().from(dbInternalsSuppliers);
-  const allContacts = await db.select().from(dbInternalsSupplierContacts);
+  try {
+    const suppliers = await db.select().from(dbInternalsSuppliers);
+    const allContacts = await db.select().from(dbInternalsSupplierContacts);
+    const allContracts = await db.select({ supplierName: dbInternalsContracts.supplierName, status: dbInternalsContracts.status }).from(dbInternalsContracts);
 
-  return suppliers.map(s => {
-    const contacts = allContacts.filter(c => c.supplierId === s.id);
-    return {
-      id: s.id,
-      name: s.name || "",
-      notes: s.notes || "",
-      contacts: contacts.map(c => ({
-        id: c.id,
-        country: c.country || "XX",
-        phone: c.phone || "",
-        email: c.email || "",
-        role: c.role || ""
-      }))
-    };
-  });
+    return suppliers.map(s => {
+      const contacts = allContacts.filter(c => c.supplierId === s.id);
+      const activeContracts = allContracts.filter(c => c.supplierName === s.name && c.status === "Active").length;
+      return {
+        id: s.id,
+        name: s.name || "",
+        notes: s.notes || "",
+        contacts: contacts.map(c => ({
+          id: c.id,
+          country: c.country || "XX",
+          phone: c.phone || "",
+          email: c.email || "",
+          role: c.role || "",
+          name: c.name || ""
+        })),
+        activeContracts
+      };
+    });
+  } catch (error) {
+    console.error("Database query failed, returning empty suppliers list:", error);
+    return [];
+  }
 });
 
-export const addInternalsSupplier = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+export const addInternalsSupplier = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: any }) => {
   const newId = `S-${Date.now()}`;
   
   await db.insert(dbInternalsSuppliers).values({
@@ -48,7 +57,7 @@ export const addInternalsSupplier = createServerFn({ method: "POST" }).handler(a
   return { success: true, id: newId };
 });
 
-export const updateInternalsSupplier = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+export const updateInternalsSupplier = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: any }) => {
   // Update main info
   await db.update(dbInternalsSuppliers).set({
     name: data.name,
@@ -73,7 +82,7 @@ export const updateInternalsSupplier = createServerFn({ method: "POST" }).handle
   return { success: true };
 });
 
-export const deleteInternalsSupplier = createServerFn({ method: "POST" }).handler(async ({ data }: { data: { id: string } }) => {
+export const deleteInternalsSupplier = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: { id: string } }) => {
   await db.delete(dbInternalsSuppliers).where(eq(dbInternalsSuppliers.id, data.id));
   return { success: true };
 });
