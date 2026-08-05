@@ -2,7 +2,6 @@ import { createServerFn } from "@tanstack/react-start";
 import { db } from "../db";
 import { dbMasterSchedule03Entrega as dbMasterSchedule } from "../db/migrations/schema";
 import { isNotNull, desc, and, eq } from "drizzle-orm";
-import { REGIONS, COUNTRY_NAMES } from "../lib/mock-data/internals-data";
 
 export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handler(async () => {
   const data = await db
@@ -116,22 +115,7 @@ export const getTowerManufacturers = createServerFn({ method: "GET" }).handler(a
     const isInvalid = (val: string | null) => !val || val.trim() === "" || val.trim() === "-" || val.toLowerCase() === "xx" || val.toLowerCase() === "null";
     
     const country = isInvalid(row.country) ? "XX" : row.country!.trim();
-    
-    // Reverse lookup ISO code from country name, e.g., "Germany" -> "DE"
-    // Also try checking if the string itself is an ISO code already.
-    const isoCode = Object.entries(COUNTRY_NAMES).find(
-      ([code, name]) => name.toLowerCase() === country.toLowerCase() || code.toLowerCase() === country.toLowerCase()
-    )?.[0];
-
-    let inferredRegion = "Global";
-    if (isoCode) {
-      const foundRegion = Object.entries(REGIONS).find(([reg, countries]) => countries.includes(isoCode));
-      if (foundRegion) {
-        inferredRegion = foundRegion[0];
-      }
-    }
-
-    const region = isInvalid(row.region) ? inferredRegion : row.region!.trim();
+    const region = isInvalid(row.region) ? "Global" : row.region!.trim();
 
     const key = `${row.name}-${country}`;
     if (!unique.has(key)) {
