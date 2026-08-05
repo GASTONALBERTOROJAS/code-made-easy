@@ -192,13 +192,14 @@ export const getComponentCatalog = createServerFn({ method: "GET" })
     }
   });
 
-export const addComponentToCatalog = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: { name: string; category: string; defaultUnit: string } }) => {
+export const addComponentToCatalog = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: { name: string; category: string; defaultUnit: string; destination?: string } }) => {
     try {
       await db.insert(dbInternalsComponentCatalog).values({
         id: crypto.randomUUID(),
         name: data.name,
         category: data.category,
         defaultUnit: data.defaultUnit,
+        destination: data.destination || "Fábrica",
       });
       return { success: true };
     } catch (err: any) {
@@ -206,7 +207,7 @@ export const addComponentToCatalog = createServerFn({ method: "POST" }).inputVal
     }
   });
 
-export const updateComponentInCatalog = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: { id: string; name: string; category: string; defaultUnit: string } }) => {
+export const updateComponentInCatalog = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: { id: string; name: string; category: string; defaultUnit: string; destination?: string } }) => {
     try {
       const oldComp = await db.select().from(dbInternalsComponentCatalog).where(eq(dbInternalsComponentCatalog.id, data.id)).limit(1);
       if (!oldComp.length) throw new Error("Component not found in catalog");
@@ -216,7 +217,8 @@ export const updateComponentInCatalog = createServerFn({ method: "POST" }).input
         .set({
           name: data.name,
           category: data.category,
-          defaultUnit: data.defaultUnit
+          defaultUnit: data.defaultUnit,
+          destination: data.destination || "Fábrica"
         })
         .where(eq(dbInternalsComponentCatalog.id, data.id));
 

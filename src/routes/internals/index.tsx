@@ -286,14 +286,15 @@ function InternalsDashboard() {
   const [newCatName, setNewCatName] = useState("");
   const [newCatCategory, setNewCatCategory] = useState("General");
   const [newCatUnit, setNewCatUnit] = useState("Set");
+  const [newCatDestination, setNewCatDestination] = useState("Fábrica");
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
-  const [editingCatData, setEditingCatData] = useState({ name: "", category: "", defaultUnit: "" });
+  const [editingCatData, setEditingCatData] = useState({ name: "", category: "", defaultUnit: "", destination: "Fábrica" });
   const categories = ["Access & Safety", "Electrical", "Lighting", "Lifting", "HVAC", "Bolting", "General"];
   const standardUnits = ["Set", "Unit", "Piece", "Kg", "Meter", "Liter", "Kit"];
 
   const handleAddCatalog = async () => {
     if (!newCatName.trim()) return;
-    const res = await addComponentToCatalog({ data: { name: newCatName.trim(), category: newCatCategory, defaultUnit: newCatUnit } });
+    const res = await addComponentToCatalog({ data: { name: newCatName.trim(), category: newCatCategory, defaultUnit: newCatUnit, destination: newCatDestination } });
     if (res.success) {
       const refreshed = await getComponentCatalog();
       setCatalogList(refreshed.catalog || []);
@@ -315,7 +316,7 @@ function InternalsDashboard() {
 
   const handleUpdateCatalog = async () => {
     if (!editingCatId || !editingCatData.name.trim()) return;
-    const res = await updateComponentInCatalog({ data: { id: editingCatId, name: editingCatData.name.trim(), category: editingCatData.category, defaultUnit: editingCatData.defaultUnit } });
+    const res = await updateComponentInCatalog({ data: { id: editingCatId, name: editingCatData.name.trim(), category: editingCatData.category, defaultUnit: editingCatData.defaultUnit, destination: editingCatData.destination } });
     if (res.success) {
       const refreshed = await getComponentCatalog();
       setCatalogList(refreshed.catalog || []);
@@ -518,6 +519,10 @@ function InternalsDashboard() {
              <select value={newCatUnit} onChange={e => setNewCatUnit(e.target.value)} className="h-8 rounded-md border border-input bg-background px-2 text-[12px] w-24">
                 {standardUnits.map(u => <option key={u} value={u}>{u}</option>)}
              </select>
+             <select value={newCatDestination} onChange={e => setNewCatDestination(e.target.value)} className="h-8 rounded-md border border-input bg-background px-2 text-[12px] w-[110px]">
+                <option value="Fábrica">Fábrica</option>
+                <option value="Parque">Parque</option>
+             </select>
              <Button size="sm" className="h-8 text-[12px]" onClick={handleAddCatalog}>Añadir</Button>
           </div>
           <div className="mt-4 border rounded-lg overflow-x-auto">
@@ -527,6 +532,7 @@ function InternalsDashboard() {
                   <th className="px-4 py-2 font-semibold">Nombre</th>
                   <th className="px-4 py-2 font-semibold">Categoría</th>
                   <th className="px-4 py-2 font-semibold text-center">Und. Defecto</th>
+                  <th className="px-4 py-2 font-semibold text-center">Destino</th>
                   <th className="px-4 py-2 font-semibold w-10"></th>
                 </tr>
               </thead>
@@ -548,6 +554,12 @@ function InternalsDashboard() {
                             {standardUnits.map(u => <option key={u} value={u}>{u}</option>)}
                           </select>
                         </td>
+                        <td className="px-4 py-2">
+                          <select value={editingCatData.destination} onChange={e => setEditingCatData(prev => ({ ...prev, destination: e.target.value }))} className="h-8 rounded-md border border-input bg-background px-2 text-[12px] w-full">
+                            <option value="Fábrica">Fábrica</option>
+                            <option value="Parque">Parque</option>
+                          </select>
+                        </td>
                         <td className="px-4 py-2 text-right">
                           <div className="flex justify-end gap-1">
                             <Button variant="ghost" size="icon" className="h-7 w-7 text-success hover:bg-success/10 hover:text-success" onClick={handleUpdateCatalog}>
@@ -564,9 +576,14 @@ function InternalsDashboard() {
                         <td className="px-4 py-2 font-medium text-foreground">{c.name}</td>
                         <td className="px-4 py-2 text-muted-foreground">{c.category}</td>
                         <td className="px-4 py-2 text-center text-muted-foreground font-mono">{c.defaultUnit}</td>
+                        <td className="px-4 py-2 text-center">
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium ${c.destination === 'Parque' ? 'bg-primary-tint text-primary' : 'bg-muted text-muted-foreground'}`}>
+                            {c.destination || "Fábrica"}
+                          </span>
+                        </td>
                         <td className="px-4 py-2 text-right">
                           <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity" style={{ opacity: 1 }}>
-                            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-primary" onClick={() => { setEditingCatId(c.id); setEditingCatData({ name: c.name, category: c.category, defaultUnit: c.defaultUnit }); }}>
+                            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-primary" onClick={() => { setEditingCatId(c.id); setEditingCatData({ name: c.name, category: c.category, defaultUnit: c.defaultUnit, destination: c.destination || "Fábrica" }); }}>
                               <Edit2 className="h-3.5 w-3.5" />
                             </Button>
                             <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-danger" onClick={() => handleDeleteCatalog(c.id)}>
@@ -580,7 +597,7 @@ function InternalsDashboard() {
                 ))}
                 {catalogList.length === 0 && (
                   <tr>
-                    <td colSpan={4} className="px-4 py-8 text-center text-muted-foreground">Catálogo vacío. Añade componentes arriba.</td>
+                    <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">Catálogo vacío. Añade componentes arriba.</td>
                   </tr>
                 )}
               </tbody>

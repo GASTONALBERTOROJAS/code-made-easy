@@ -269,6 +269,7 @@ export const dbInternalsComponentCatalog = schema03Entrega.table("db_internals_c
 	name: text("name").notNull().unique(),
 	category: text("category").notNull(),
 	defaultUnit: text("default_unit").notNull(),
+	destination: text("destination").default("Fábrica").notNull(),
 	createdAt: date("created_at").defaultNow(),
 });
 
