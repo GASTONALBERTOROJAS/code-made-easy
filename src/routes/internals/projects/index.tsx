@@ -20,18 +20,30 @@ export const Route = createFileRoute("/internals/projects/")({
 function InternalsProjectsDashboard() {
   const projects = Route.useLoaderData();
   const [q, setQ] = useState("");
+  const [assignmentFilter, setAssignmentFilter] = useState<"all" | "assigned" | "unassigned">("all");
 
   const filtered = useMemo(() => {
-    if (!q) return projects;
-    const lowerQ = q.toLowerCase();
-    return projects.filter((p: any) => 
-      p.name?.toLowerCase().includes(lowerQ) ||
-      p.projectName?.toLowerCase().includes(lowerQ) ||
-      p.id?.toLowerCase().includes(lowerQ) ||
-      p.name?.toLowerCase().includes(lowerQ) ||
-      p.country?.toLowerCase().includes(lowerQ)
-    );
-  }, [projects, q]);
+    let result = projects;
+    
+    if (assignmentFilter === "assigned") {
+      result = result.filter((p: any) => p.contractAssignments && p.contractAssignments.length > 0);
+    } else if (assignmentFilter === "unassigned") {
+      result = result.filter((p: any) => !p.contractAssignments || p.contractAssignments.length === 0);
+    }
+
+    if (q) {
+      const lowerQ = q.toLowerCase();
+      result = result.filter((p: any) => 
+        p.name?.toLowerCase().includes(lowerQ) ||
+        p.projectName?.toLowerCase().includes(lowerQ) ||
+        p.id?.toLowerCase().includes(lowerQ) ||
+        p.name?.toLowerCase().includes(lowerQ) ||
+        p.country?.toLowerCase().includes(lowerQ)
+      );
+    }
+    
+    return result;
+  }, [projects, q, assignmentFilter]);
 
   return (
     <PageShell 
@@ -42,14 +54,25 @@ function InternalsProjectsDashboard() {
 
         {/* Search */}
         <div className="flex items-center justify-between bg-card p-3 rounded-lg border shadow-sm">
-          <div className="relative w-[300px]">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input 
-              placeholder="Search projects..." 
-              value={q} 
-              onChange={e => setQ(e.target.value)} 
-              className="pl-9 h-9" 
-            />
+          <div className="flex items-center gap-3">
+            <div className="relative w-[300px]">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Input 
+                placeholder="Search projects..." 
+                value={q} 
+                onChange={e => setQ(e.target.value)} 
+                className="pl-9 h-9" 
+              />
+            </div>
+            <select 
+              value={assignmentFilter} 
+              onChange={e => setAssignmentFilter(e.target.value as any)} 
+              className="h-9 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              <option value="all">Todos los proyectos</option>
+              <option value="assigned">Con contrato asignado</option>
+              <option value="unassigned">Sin contrato</option>
+            </select>
           </div>
           <div className="text-sm text-muted-foreground">
             {filtered.length} project{filtered.length === 1 ? "" : "s"} found
