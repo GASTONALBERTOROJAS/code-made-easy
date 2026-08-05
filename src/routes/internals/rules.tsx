@@ -4,7 +4,7 @@ import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Earth, Factory, X, ChevronLeft, ChevronRight, Globe2, MapPin, Save, Loader2 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { COUNTRY_NAMES, type AllocationRule } from "@/lib/mock-data/internals-data";
@@ -156,23 +156,26 @@ function RulesPage() {
           </p>
 
           <div className="space-y-10">
-            <Tabs defaultValue={defaultRegion} className="w-full">
-              <TabsList className="mb-8 bg-muted/30 p-1.5 rounded-xl h-auto flex flex-wrap gap-1.5 justify-start">
-                {regions.map(region => (
-                  <TabsTrigger 
-                    key={region} 
-                    value={region}
-                    className="data-[state=active]:bg-white data-[state=active]:text-primary data-[state=active]:shadow-sm rounded-lg px-6 py-2.5 text-[14px] font-medium transition-all text-muted-foreground hover:text-foreground"
-                  >
-                    <Globe2 className="h-4 w-4 mr-2 opacity-50" />
-                    {region}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-
-              {regions.map(region => (
-                <TabsContent key={region} value={region} className="space-y-10 mt-0 focus-visible:outline-none focus-visible:ring-0">
-                  {Object.entries(manufacturersByRegion[region]).sort(([a], [b]) => a.localeCompare(b)).map(([countryCode, mList]) => (
+            <Accordion type="multiple" defaultValue={defaultRegion ? [defaultRegion] : []} className="w-full space-y-4">
+              {regions.map(region => {
+                const totalFactories = Object.values(manufacturersByRegion[region]).flat().length;
+                return (
+                  <AccordionItem key={region} value={region} className="bg-card border shadow-sm rounded-xl px-4 py-1">
+                    <AccordionTrigger className="hover:no-underline py-3">
+                      <div className="flex items-center gap-3">
+                        <div className="bg-primary/10 p-2 rounded-lg text-primary">
+                          <Globe2 className="h-5 w-5" />
+                        </div>
+                        <div className="flex flex-col items-start text-left">
+                          <span className="font-semibold text-[15px]">{region}</span>
+                          <span className="text-[12px] text-muted-foreground font-normal mt-0.5">
+                            {totalFactories} {totalFactories === 1 ? "factory" : "factories"}
+                          </span>
+                        </div>
+                      </div>
+                    </AccordionTrigger>
+                    <AccordionContent className="pt-4 pb-6 px-1 space-y-10 focus-visible:outline-none focus-visible:ring-0">
+                      {Object.entries(manufacturersByRegion[region]).sort(([a], [b]) => a.localeCompare(b)).map(([countryCode, mList]) => (
                     <div key={countryCode} className="space-y-4">
                       <div className="flex items-center gap-2 border-b border-muted/50 pb-2">
                         <MapPin className="h-4 w-4 text-muted-foreground" />
@@ -309,9 +312,11 @@ function RulesPage() {
                       </div>
                     </div>
                   ))}
-                </TabsContent>
-              ))}
-            </Tabs>
+                    </AccordionContent>
+                  </AccordionItem>
+                );
+              })}
+            </Accordion>
           </div>
         </Card>
       </div>
