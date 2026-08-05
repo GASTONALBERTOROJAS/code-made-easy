@@ -110,13 +110,20 @@ export const getTowerManufacturers = createServerFn({ method: "GET" }).handler(a
   
   for (const row of data) {
     if (!row.name || row.name === "Sin Asignar") continue;
-    const key = `${row.name}-${row.country || "XX"}`;
+    
+    // Sanitize country and region to avoid "-" or "xx" values showing up in the UI
+    const isInvalid = (val: string | null) => !val || val.trim() === "" || val.trim() === "-" || val.toLowerCase() === "xx" || val.toLowerCase() === "null";
+    
+    const country = isInvalid(row.country) ? "XX" : row.country!.trim();
+    const region = isInvalid(row.region) ? "Global" : row.region!.trim();
+
+    const key = `${row.name}-${country}`;
     if (!unique.has(key)) {
       unique.set(key, {
         id: key,
         name: row.name,
-        country: row.country || "XX",
-        region: row.region || "Global"
+        country: country,
+        region: region
       });
     }
   }
