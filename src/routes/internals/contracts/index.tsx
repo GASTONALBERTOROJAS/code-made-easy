@@ -43,7 +43,7 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import {
-  MOCK_CONTRACTS, REGIONS, COUNTRY_NAMES, MOCK_MANUFACTURERS,
+  REGIONS, COUNTRY_NAMES,
   getEffectiveStatus,
   type Contract, type MonthlyQuota,
 } from "@/lib/mock-data/internals-data";
