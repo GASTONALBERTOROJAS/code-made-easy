@@ -89,7 +89,7 @@ function ProjectsList() {
       if (!data[region]) data[region] = {};
       if (!data[region][mName]) data[region][mName] = {};
       
-      const totalAssigned = p.contractAssignments.reduce((sum, a) => sum + a.tonnageAssigned, 0);
+      const totalAssigned = (p.contractAssignments || []).reduce((sum, a) => sum + a.tonnageAssigned, 0);
       const uncoveredRatio = p.steelRequiredT > 0 ? Math.max(0, (p.steelRequiredT - totalAssigned) / p.steelRequiredT) : 0;
 
       p.exworksSchedule.forEach(exw => {
@@ -252,7 +252,7 @@ function ProjectsList() {
                         <div className="text-[11px] text-muted-foreground">{p.towerType}</div>
                       </td>
                       <td className="px-4 py-4">
-                        <div className="text-[12.5px] text-foreground font-semibold">{p.supplier1Name === '-' ? 'Sin Asignar' : p.supplier1Name}</div>
+                        <div className="text-[12.5px] text-foreground font-semibold">{(p.supplier1Name || '-') === '-' ? 'Sin Asignar' : p.supplier1Name}</div>
                       </td>
                       <td className="px-4 py-4">
                         {(p.supplier1Count ?? 0) > 0 ? (
@@ -263,7 +263,7 @@ function ProjectsList() {
                       </td>
                       <td className="px-4 py-4">
                         <div className="text-[12.5px] text-foreground font-semibold">
-                          {p.supplier2Name === '-' ? <span className="text-foreground font-bold">-</span> : p.supplier2Name}
+                          {(p.supplier2Name || '-') === '-' ? <span className="text-foreground font-bold">-</span> : p.supplier2Name}
                         </div>
                       </td>
                       <td className="px-4 py-4">
@@ -282,9 +282,9 @@ function ProjectsList() {
                         </span>
                       </td>
                       <td className="px-4 py-4">
-                        {p.contractAssignments.length > 0 ? (
+                        {(p.contractAssignments || []).length > 0 ? (
                           <div className="flex flex-wrap gap-1.5">
-                            {p.contractAssignments.map(a => (
+                            {(p.contractAssignments || []).map(a => (
                               <span key={a.contractId} className="px-2 py-1 rounded-md bg-muted/50 text-[11px] text-muted-foreground font-medium border border-border/50">
                                 {a.contractName || a.contractId}
                               </span>
@@ -426,7 +426,7 @@ function NewProjectDialog({ projects }: { projects: Project[] }) {
   }, [projects]);
 
   const manufacturersInCountry = useMemo(() => {
-    return Array.from(new Set(projects.map(p => p.supplier1Name))).filter(s => s && s !== "-").map(s => ({ id: s as string, name: s as string, country: "Global", fabricationTimeDays: 0 }));
+    return Array.from(new Set(projects.map(p => p.supplier1Name).filter(Boolean))).filter(s => s && s !== "-").map(s => ({ id: s as string, name: s as string, country: "Global", fabricationTimeDays: 0 }));
   }, [projects]);
 
   return (

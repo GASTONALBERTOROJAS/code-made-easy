@@ -54,7 +54,7 @@ function ProjectDetail() {
 
   if (!project) return <div className="p-8 text-center">Proyecto no encontrado</div>;
 
-  const compatibleContracts = getCompatibleContracts(project, contracts);
+  const compatibleContracts = project ? getCompatibleContracts(project, contracts as any) : [];
   const uniqueSuppliers = Array.from(new Set(contracts.map((c: any) => c.supplierName))).sort();
 
   // Exworks total vs Assigned Total
@@ -438,13 +438,13 @@ function ProjectDetail() {
             <div className="space-y-3 mb-6">
               {project.contractAssignments.length > 0 ? project.contractAssignments.map(a => {
                 const isSpot = a.contractId.startsWith("SPOT-");
-                const c = MOCK_CONTRACTS.find(x => x.id === a.contractId);
+                const c = contracts.find((x: any) => x.id === a.contractId);
                 
                 return (
                   <div key={a.contractId} className="flex items-center justify-between p-4 rounded-xl border border-muted/30 bg-muted/5 transition-all hover:shadow-[var(--shadow-sm)]">
                     <div className="flex items-center gap-3.5">
                       <div className={`h-10 w-10 rounded-xl flex items-center justify-center font-bold text-[11px] ${isSpot ? "bg-danger/10 text-danger" : "bg-primary/10 text-primary"}`}>
-                        {isSpot ? "SPOT" : (c?.primaryCurrency || "EUR")}
+                        {isSpot ? "SPOT" : ((c as any)?.primaryCurrency || "EUR")}
                       </div>
                       <div>
                         <p className="font-semibold text-[14px] text-foreground">

@@ -236,24 +236,23 @@ function ContractDetail() {
     setDraftValidUntil(contract.validUntil.includes("-") ? `${contract.validUntil.split("-")[2]}/${contract.validUntil.split("-")[1]}/${contract.validUntil.split("-")[0]}` : contract.validUntil);
     setDraftLeadTime(String(contract.leadTimeDays));
     
-    setDraftSteelGrades(contract.flangeTypes || []);
-    setDraftCurrencies(contract.currencies || []);
+    setDraftValidFrom(contract?.validFrom?.includes("-") ? `${contract?.validFrom.split("-")[2]}/${contract?.validFrom.split("-")[1]}/${contract?.validFrom.split("-")[0]}` : (contract?.validFrom || ""));
+    setDraftValidUntil(contract?.validUntil?.includes("-") ? `${contract?.validUntil.split("-")[2]}/${contract?.validUntil.split("-")[1]}/${contract?.validUntil.split("-")[0]}` : (contract?.validUntil || ""));
+    setDraftLeadTime(String((contract as any)?.leadTimeDays || ""));
+    
+    setDraftSteelGrades(contract?.flangeTypes || []);
+    setDraftCurrencies(contract?.currencies || []);
     setIsEditingDetails(true);
   };
 
   const saveDetails = async () => {
     const updatedContract = {
-      ...contract,
-      leadTimeDays: Number(draftLeadTime) || 25,
-      validFrom: formatForSave(draftValidFrom) || contract.validFrom,
-      validUntil: formatForSave(draftValidUntil) || contract.validUntil,
+      ...contract!,
+      leadTimeDays: parseInt(draftLeadTime) || 0,
+      validFrom: draftValidFrom || "",
+      validUntil: draftValidUntil || "",
       plateConditions: {
-        ...contract.plateConditions,
-        minThickness: parseInt(draftMinThick) || 0,
-        maxThickness: parseInt(draftMaxThick) || 0,
-        maxWidth: parseInt(draftMaxWidth) || 0,
-        maxLength: parseInt(draftMaxLength) || 0,
-        maxWeight: parseInt(draftMaxWeight) || 0,
+        ...(contract as any)?.plateConditions,
         flangeTypes: draftSteelGrades,
       },
       currencies: draftCurrencies.map(c => ({
@@ -263,15 +262,15 @@ function ContractDetail() {
         type: c.type || "Base Price"
       }))
     };
-    setContract(updatedContract);
-    await updateContractBaseInfo({ data: updatedContract });
+    setContract(updatedContract as any);
+    await updateContractBaseInfo({ data: updatedContract as any });
     setIsEditingDetails(false);
   };
 
   if (!contract) return <div className="p-8 text-center text-muted-foreground">{t("flanges.contracts.details.not_found")}</div>;
 
   const PROJECT_COLORS = ['var(--color-primary)', 'var(--color-success)', 'var(--color-warning)', 'var(--color-info)', '#8C52FF', '#F25C05'];
-  const assignedProjects = getProjectsForContract(contract.id, projects as unknown as Project[]);
+  const assignedProjects = getProjectsForContract(contract?.id, projects as unknown as Project[]);
 
   const currentMonth = new Date().toISOString().slice(0, 7);
   
@@ -281,7 +280,7 @@ function ContractDetail() {
   let predictedFutureVolumeSets = 0;
 
   assignedProjects.forEach(p => {
-    const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
+    const assignment = p.contractAssignments.find(a => a.contractId === contract?.id);
     if (!assignment) return;
     
     const projectMonth = p.exworksSchedule[0]?.month || "9999-99";
@@ -295,25 +294,25 @@ function ContractDetail() {
     }
   });
 
-  const totalConsumed = contract.consumedVolumeKg + dynamicConsumed;
+  const totalConsumed = (contract?.consumedVolumeKg || 0) + dynamicConsumed;
   const totalExpectedVolume = totalConsumed + predictedFutureVolume;
   
-  const totalConsumedSets = (contract.consumedVolumeSets || 0) + dynamicConsumedSets;
+  const totalConsumedSets = (contract?.consumedVolumeSets || 0) + dynamicConsumedSets;
   const totalExpectedVolumeSets = totalConsumedSets + predictedFutureVolumeSets;
 
-  const percentageUsed = Math.min((totalExpectedVolume / contract.targetVolumeKg) * 100, 100);
-  const remaining = contract.targetVolumeKg - totalExpectedVolume;
+  const percentageUsed = Math.min((totalExpectedVolume / (contract?.targetVolumeKg || 1)) * 100, 100);
+  const remaining = (contract?.targetVolumeKg || 0) - totalExpectedVolume;
   
-  const contractTargetSets = contract.targetVolumeSets || 0;
+  const contractTargetSets = contract?.targetVolumeSets || 0;
   const remainingSets = Math.max(contractTargetSets - totalExpectedVolumeSets, 0);
 
-  const contractEnd = new Date(contract.validUntil);
+  const contractEnd = new Date(contract?.validUntil);
 
   // Manufacturers in use (from assigned projects)
   const manufacturersInUse = useMemo(() => {
     const map = new Map<string, Set<string>>();
     assignedProjects.forEach(p => {
-      const tm = [p.supplier1Name, p.supplier2Name].filter(x => x !== "-");
+      const tm = [p.supplier1Name, p.supplier2Name].filter(x => x && x !== "-") as string[];
       tm.forEach(m => {
         if (!map.has("Global")) map.set("Global", new Set());
         map.get("Global")!.add(m);
@@ -330,7 +329,7 @@ function ContractDetail() {
     assignedProjects.forEach(p => {
       if (p.status === "delivered" || p.status === "sourcing_rejected") return;
       
-      const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
+      const assignment = p.contractAssignments.find(a => a.contractId === contract?.id);
       if (!assignment || !p.exworksSchedule || p.flangesRequiredT === 0) return;
       
       const contractShare = assignment.tonnageAssigned / p.flangesRequiredT;
@@ -346,7 +345,7 @@ function ContractDetail() {
     
     // 3. Build cumulative timeline
     let runningTotal = 0;
-    const data = [];
+    const data: any[] = [];
     
     const monthMap: Record<string, string> = {
       "01": "Ene", "02": "Feb", "03": "Mar", "04": "Abr",
@@ -372,31 +371,31 @@ function ContractDetail() {
     });
     
     return data;
-  }, [assignedProjects, contract.id]);
+  }, [assignedProjects, contract?.id]);
 
   // Derived metrics from the new cumulative chartData
   const lastDataPoint = chartData[chartData.length - 1];
   const finalPredictedVolume = lastDataPoint ? (lastDataPoint.predictedCumulative || lastDataPoint.cumulativeConsumed || 0) : 0;
   
-  const estimatedDepletionPoint = chartData.find(d => (d.predictedCumulative || d.cumulativeConsumed || 0) >= contract.targetVolumeKg);
+  const estimatedDepletionPoint = chartData.find(d => (d.predictedCumulative || d.cumulativeConsumed || 0) >= (contract?.targetVolumeKg || 0));
   const depletionDate = estimatedDepletionPoint ? estimatedDepletionPoint.fullMonth : t("flanges.contracts.details.forecast.no_depletion");
   const depletionBeforeEnd = estimatedDepletionPoint ? true : false;
 
   const addSurcharge = async (s: any) => {
-    setContract({ ...contract, surcharges: [...(contract.surcharges || []), s] });
-    await addContractSurcharge({ data: { contractId: contract.id, ...s } });
+    setContract({ ...contract!, surcharges: [...(contract?.surcharges || []), s] });
+    await addContractSurcharge({ data: { contractId: contract!.id, ...s } as any });
   };
   const removeSurcharge = async (id: string) => {
-    setContract({ ...contract, surcharges: (contract.surcharges || []).filter(s => s.id !== id) });
-    await removeContractSurcharge({ data: { contractId: contract.id, id } });
+    setContract({ ...contract!, surcharges: (contract?.surcharges || []).filter(s => s.id !== id) });
+    await removeContractSurcharge({ data: { contractId: contract!.id, id } as any });
   };
 
   const fmt = (v: number) => new Intl.NumberFormat("en-US").format(Math.round(v));
 
   return (
     <PageShell
-      title={contract.supplierName}
-      subtitle={`${contract.id} · ${COUNTRY_NAMES[contract.supplierCountry] || contract.supplierCountry}`}
+      title={contract?.supplierName}
+      subtitle={`${contract?.id} · ${COUNTRY_NAMES[contract?.supplierCountry] || contract?.supplierCountry}`}
       actions={
         <div className="flex gap-2">
           <Link to="/flanges/contracts"><Button variant="outline" className="h-9 gap-1.5 text-[13px]"><ArrowLeft className="h-4 w-4" /> {t("flanges.contracts.details.back")}</Button></Link>
@@ -448,9 +447,9 @@ function ContractDetail() {
                   <p className="text-[12px] font-semibold text-muted-foreground mb-3 uppercase tracking-wider">{t("flanges.contracts.details.projects.breakdown")}</p>
                   <div className="h-8 w-full bg-muted/30 rounded-full flex overflow-hidden shadow-inner relative">
                     {assignedProjects.map((p, idx) => {
-                      const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
+                      const assignment = p.contractAssignments.find(a => a.contractId === contract?.id);
                       const tonnage = assignment?.tonnageAssigned || 0;
-                      const pct = (tonnage / contract.targetVolumeKg) * 100;
+                      const pct = (tonnage / (contract?.targetVolumeKg || 1)) * 100;
                       if (pct === 0) return null;
                       return (
                         <div 
@@ -466,10 +465,10 @@ function ContractDetail() {
                   </div>
                   <div className="flex flex-wrap gap-4 mt-4">
                     {assignedProjects.filter(p => {
-                       const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
+                       const assignment = p.contractAssignments.find(a => a.contractId === contract?.id);
                        return (assignment?.tonnageAssigned || 0) > 0;
                     }).map((p, idx) => {
-                      const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
+                      const assignment = p.contractAssignments.find(a => a.contractId === contract?.id);
                       const tonnage = assignment?.tonnageAssigned || 0;
                       return (
                         <div key={p.id} className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
@@ -496,9 +495,9 @@ function ContractDetail() {
                     </thead>
                     <tbody className="divide-y divide-muted/20">
                       {assignedProjects.map(p => {
-                        const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
+                        const assignment = p.contractAssignments.find(a => a.contractId === contract?.id);
                         const tonnage = assignment?.tonnageAssigned || 0;
-                        const pct = (tonnage / contract.targetVolumeKg) * 100;
+                        const pct = (tonnage / (contract?.targetVolumeKg || 1)) * 100;
                         return (
                           <tr key={p.id} className="hover:bg-muted/5 transition-colors">
                             <td className="px-6 py-4">
@@ -506,8 +505,8 @@ function ContractDetail() {
                               <div className="text-[12px] text-muted-foreground mt-0.5">{p.id} · {p.customer}</div>
                             </td>
                             <td className="px-4 py-4">
-                              <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold tracking-wide border ${PROJECT_STATUS_COLORS[p.status]}`}>
-                                {PROJECT_STATUS_LABELS[p.status]}
+                              <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold tracking-wide border ${(PROJECT_STATUS_COLORS as any)[p.status]}`}>
+                                {PROJECT_STATUS_LABELS[p.status as keyof typeof PROJECT_STATUS_LABELS] || p.status}
                               </span>
                             </td>
                             <td className="px-4 py-4 text-muted-foreground font-medium">{COUNTRY_NAMES[p.country] || p.country}</td>
@@ -548,7 +547,7 @@ function ContractDetail() {
                         <span className="text-muted-foreground font-medium">t</span>
                       </div>
                     ) : (
-                      <span className="font-semibold">{fmt(contract.targetVolumeKg)}t</span>
+                      <span className="font-semibold">{fmt(contract?.targetVolumeKg || 0)}t</span>
                     )}
                   </div>
                   <div className="h-2.5 w-full bg-muted/40 overflow-hidden rounded-full shadow-inner">
@@ -615,7 +614,7 @@ function ContractDetail() {
                             <select onChange={e => { 
                               const val = e.target.value;
                               if (!val || manufacturers.some((m: any) => m.manufacturerId === val)) return;
-                              setDraftAllowedMfrs(prev => ({ ...prev, [r]: [...prev[r], { manufacturerId: val, incoterm: contract.incoterm || "" }] }));
+                              setDraftAllowedMfrs(prev => ({ ...prev, [r]: [...prev[r], { manufacturerId: val, incoterm: contract?.incoterm || "" }] }));
                               e.target.value = ""; 
                             }} className="h-8 rounded-md border border-border bg-muted/10 px-2 text-[11px] w-full mb-2">
                               <option value="">Add Tower Manufacturer</option>
@@ -702,7 +701,7 @@ function ContractDetail() {
                   ) : (
                     <>
                       {Object.entries(
-                        contract.allowedManufacturers.reduce((acc: any, am: any) => {
+                        ((contract as any)?.allowedManufacturers || []).reduce((acc: any, am: any) => {
                           const region = am.region || "Global";
                           if (!acc[region]) acc[region] = [];
                           acc[region].push(am);
@@ -742,8 +741,8 @@ function ContractDetail() {
             <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
               <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><Factory className="h-4 w-4 text-muted-foreground" /> {t("flanges.contracts.details.general.title")}</h3>
               <div className="grid grid-cols-2 md:grid-cols-5 gap-y-4 gap-x-6">
-                <div><p className="text-[12px] text-muted-foreground">{t("flanges.contracts.details.general.status")}</p><Badge variant={contract.status === "active" ? "default" : "outline"} className="mt-1 uppercase text-[10px]">{t(`flanges.contracts.status.${contract.status}`)}</Badge></div>
-                <div><p className="text-[12px] text-muted-foreground">{t("flanges.contracts.details.general.year")}</p><p className="mt-1 font-medium">{contract.year}</p></div>
+                <div><p className="text-[12px] text-muted-foreground">{t("flanges.contracts.details.general.status")}</p><Badge variant={contract?.status === "active" ? "default" : "outline"} className="mt-1 uppercase text-[10px]">{t(`flanges.contracts.status.${contract?.status}` as any)}</Badge></div>
+                <div><p className="text-[12px] text-muted-foreground">{t("flanges.contracts.details.general.lead_time")}</p><p className="mt-1 font-medium">{((contract as any)?.leadTimeDays) || "-"} {t("flanges.contracts.details.general.days")}</p></div>
                 
                 <div>
                   <p className="text-[12px] text-muted-foreground flex items-center gap-1"><Calendar className="h-3 w-3" /> {t("flanges.contracts.details.general.validity")}</p>
@@ -1127,7 +1126,7 @@ function ContractDetail() {
                         setNewNoteDesc("");
                         setNewNoteOutcome("pending");
                         setIsAddNoteOpen(false);
-                        await addContractNegotiation({ data: { contractId: contract.id, ...newNote } });
+                        await addContractNegotiation({ data: { contractId: contract.id, ...newNote } as any });
                       }}
                     >
                       Guardar Evento

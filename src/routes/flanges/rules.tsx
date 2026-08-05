@@ -34,9 +34,9 @@ function RulesPage() {
       // Find rules for this manufacturer in DB and sort by priority
       const mRules = dbRules
         .filter(r => r.towerManufacturerId === m.id)
-        .sort((a, b) => a.priority - b.priority);
+        .sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0));
       
-      const prioritizedContractIds = mRules.map(r => r.contractId);
+      const prioritizedContractIds = mRules.map(r => r.contractId).filter(Boolean) as string[];
       
       return { id: `AR-${m.id}`, towerManufacturerId: m.id, prioritizedContractIds };
     });
@@ -56,7 +56,7 @@ function RulesPage() {
         }))
       );
       
-      await saveFlangesAllocationRules({ data: rulesToSave });
+      await saveFlangesAllocationRules({ data: rulesToSave as any });
       setHasChanges(false);
       toast.success(t("common.saved" as never) || "Saved successfully");
     } catch (e) {

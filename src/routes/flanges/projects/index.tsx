@@ -307,7 +307,7 @@ function ProjectsList() {
                           )}
                           {p.volumeShortfall && (
                             <span className="flex items-center gap-1 text-[10px] uppercase font-black bg-orange-600 text-white px-2 py-0.5 rounded ring-2 ring-orange-600/40 animate-pulse shadow-md" title={`Volumen de contrato insuficiente. Faltan ${p.shortfallTonnage}t.`}>
-                              <AlertTriangle className="h-3.5 w-3.5" /> {t("flanges.projects.vol_insufficient")}
+                              <AlertTriangle className="h-3.5 w-3.5" /> {t("flanges.projects.vol_insufficient" as any)}
                             </span>
                           )}
                         </div>
@@ -329,7 +329,7 @@ function ProjectsList() {
                         <div className="text-[12.5px] text-foreground font-semibold">{p.supplier1Name === '-' ? 'Sin Asignar' : p.supplier1Name}</div>
                       </td>
                       <td className="px-4 py-4">
-                        {p.supplier1Count > 0 ? (
+                        {(p.supplier1Count ?? 0) > 0 ? (
                           <div className="text-[11px] font-mono text-muted-foreground bg-muted/20 px-2 py-1 rounded inline-block">
                             {p.supplier1Count}x
                           </div>
@@ -341,7 +341,7 @@ function ProjectsList() {
                         </div>
                       </td>
                       <td className="px-4 py-4">
-                        {p.supplier2Count > 0 ? (
+                        {(p.supplier2Count ?? 0) > 0 ? (
                           <div className="text-[11px] font-mono text-muted-foreground bg-muted/20 px-2 py-1 rounded inline-block">
                             {p.supplier2Count}x
                           </div>
@@ -501,7 +501,7 @@ function NewProjectDialog({ projects }: { projects: Project[] }) {
   }, [projects]);
 
   const manufacturersInCountry = useMemo(() => {
-    return Array.from(new Set(projects.map(p => p.supplier1Name))).filter(s => s && s !== "-").map(s => ({ id: s, name: s, country: "Global" }));
+    return Array.from(new Set(projects.map(p => p.supplier1Name).filter(Boolean))).filter(s => s && s !== "-").map(s => ({ id: s as string, name: s as string, country: "Global", fabricationTimeDays: 0 }));
   }, [projects]);
 
   return (
@@ -591,7 +591,7 @@ function NewProjectDialog({ projects }: { projects: Project[] }) {
                   <SelectTrigger className="bg-white border-primary/20 focus:ring-primary/30 h-11"><SelectValue placeholder="Seleccionar Fabricante" /></SelectTrigger>
                   <SelectContent>
                     {manufacturersInCountry.map(m => (
-                      <SelectItem key={m.id} value={m.id}>
+                      <SelectItem key={m.id!} value={m.id!}>
                         <div className="flex items-center justify-between w-full min-w-[200px]">
                           <span className="font-semibold">{m.name}</span>
                           <span className="text-[11px] text-muted-foreground ml-4 bg-muted/30 px-1.5 py-0.5 rounded">Lead time: {m.fabricationTimeDays}d</span>

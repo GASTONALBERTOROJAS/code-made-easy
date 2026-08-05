@@ -29,7 +29,12 @@ function RulesPage() {
   const { t } = useI18n();
   const { manufacturers, contracts, dbRules } = Route.useLoaderData();
 
-  const [rules, setRules] = useState<AllocationRule[]>(() => {
+  type RuleState = {
+    id: string;
+    towerManufacturerId: string;
+    allocations: { contractId: string; percentage: number; }[];
+  };
+  const [rules, setRules] = useState<RuleState[]>(() => {
     return manufacturers.map(m => {
       const mRules = dbRules.filter(r => r.towerManufacturerId === m.id);
       const allocations = mRules.map(r => ({ contractId: r.contractId, percentage: r.percentage || 0 }));

@@ -158,7 +158,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       const updated = { ...draft, [field]: val };
       if (field === "countryFilter") updated.id = "";
       if (field === "selectedIncoterm" && ["DAP", "DDP", "CPT", "CIP", "CIF", "CFR"].includes(val)) {
-        updated.selectedFreightCost = "";
+        updated.selectedFreightCosts = {};
       }
       return { ...prev, [r]: updated };
     });
@@ -343,7 +343,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       return d;
     };
 
-    const newContract: Contract = {
+    const newContract: any = {
       id: crypto.randomUUID(),
       contractName: `${cleanSupplier}-${yearStr}-${sequenceNum}`,
       supplierName: supplier,
@@ -358,9 +358,11 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
           currency: item.currency,
           basePrice: parseFloat(item.basePrice) || 0,
           conditions: item.conditions || "Precio base",
-          incoterm: item.incoterm || undefined,
+          incoterm: item.incoterm,
           componentCategory: g.componentCategory,
-          componentName: g.componentName
+          componentName: g.componentName,
+          minDiameter: 0,
+          maxDiameter: 9999
         }))
       ),
       primaryCurrency: componentGroups[0]?.items.find(item => item.type === "Base Price")?.currency || "EUR",
@@ -592,7 +594,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                 )}
                               </div>
                               <div>
-                                <Input type="number" min="0" value={(item as any).minVolume ?? 0} onChange={e => updateGroupItem(group.id, item.id, "minVolume", parseInt(e.target.value) || 0)} className="h-10 text-[13px] text-center" />
+                              <Input type="number" min="0" value={(item as any).minVolume ?? 0} onChange={e => updateGroupItem(group.id, item.id, "minVolume" as any, parseInt(e.target.value) || 0 as any)} className="h-10 text-[13px] text-center" />
                               </div>
                               <div>
                                 {["EUR", "USD", "CNY"].includes(item.currency) ? (

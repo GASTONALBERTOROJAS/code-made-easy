@@ -214,8 +214,8 @@ export const MOCK_CONTRACTS: Contract[] = [
 // ============================================================
 // MOCK: PROJECTS
 // ============================================================
-// export const MOCK_PROJECTS: Project[] = [
-// ];
+export const MOCK_PROJECTS: Project[] = [
+];
 
 // ============================================================
 // MOCK: NOTIFICATIONS

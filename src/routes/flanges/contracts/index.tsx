@@ -365,7 +365,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
 
     try {
       setIsSaving(true);
-      const res = await createFlangesContract({ data: newContract });
+      const res = await createFlangesContract({ data: newContract as any });
       newContract.id = res.id;
       onAdd(newContract);
       setOpen(false);
@@ -451,7 +451,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                     disabled={!supplier || allowedCountries.length <= 1}
                   >
                     {!supplier && <option value="">{t("flanges.contracts.new.countryPlaceholder")}</option>}
-                    {allowedCountries.map(code => (
+                    {allowedCountries.map((code: any) => (
                       <option key={code} value={code}>{COUNTRY_NAMES[code] || code}</option>
                     ))}
                   </select>
@@ -795,7 +795,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                           </div>
 
                           <div className={isGlobalIncoterm ? "" : "col-start-2"}>
-                            <Button variant="secondary" type="button" onClick={() => addManufacturer(r)} disabled={!draft.id} className="h-10 w-full text-[13px] font-bold bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm">{t("common.add", "Add")}</Button>
+                            <Button variant="secondary" type="button" onClick={() => addManufacturer(r)} disabled={!draft.id} className="h-10 w-full text-[13px] font-bold bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm">{t("common.add" as any)}</Button>
                           </div>
                         </div>
                         {manufacturers.length > 0 && (
@@ -976,7 +976,7 @@ function ContractsList() {
   const years = useMemo(() => [...new Set(contracts.map(c => c.year))].sort((a, b) => b - a), [contracts]);
 
   const updateStatus = (id: string, newStatus: string) => {
-    setContracts(contracts.map(c => c.id === id ? { ...c, status: newStatus } : c));
+    setContracts(contracts.map(c => c.id === id ? { ...c, status: newStatus } as any : c));
   };
 
   const filtered = useMemo(() => {
@@ -998,7 +998,7 @@ function ContractsList() {
 
   const activeCount = contracts.filter(c => c.status === "active").length;
   const totalVolume = contracts.filter(c => c.status === "active").reduce((acc, c) => acc + c.targetVolumeKg, 0);
-  const totalConsumed = contracts.filter(c => c.status === "active").reduce((acc, c) => acc + c.consumedVolumeKg + (c.allocatedVolumeT || 0), 0);
+  const totalConsumed = contracts.filter(c => c.status === "active").reduce((acc, c) => acc + c.consumedVolumeKg + ((c as any).allocatedVolumeT || 0), 0);
 
   const statusColor: Record<string, string> = {
     active: "bg-success/10 text-success border-success/30",
@@ -1113,7 +1113,7 @@ function ContractsList() {
                     <DropdownMenu>
                       <DropdownMenuTrigger className="outline-none">
                         <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold tracking-wide cursor-pointer hover:opacity-80 transition-opacity ${statusColor[getEffectiveStatus(c)] || ""}`}>
-                          {t(`flanges.contracts.status.${getEffectiveStatus(c)}`)}
+                          {t(`flanges.contracts.status.${getEffectiveStatus(c)}` as any)}
                         </span>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="start">

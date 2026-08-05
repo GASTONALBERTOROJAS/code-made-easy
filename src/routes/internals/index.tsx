@@ -77,7 +77,8 @@ export const Route = createFileRoute("/internals/")({
   loader: async () => {
     const towers = await getTowersCatalog();
     const catalog = await getComponentCatalog();
-    return { towers, catalog: catalog.catalog || [] };
+    const { projects: demandProjects, contracts } = await import("@/functions/internals-contracts").then(m => m.getInternalsDemandProjects());
+    return { towers, catalog: catalog.catalog || [], demandProjects, contracts };
   },
   component: InternalsDashboard,
   head: () => ({
@@ -260,7 +261,7 @@ const PROJECT_COORDS: Record<string, { lat: number; lng: number; steel: string; 
 function InternalsDashboard() {
   const router = useRouter();
   const { tab } = Route.useSearch();
-  const { towers, catalog: catalogRes } = Route.useLoaderData();
+  const { towers, catalog: catalogRes, demandProjects, contracts } = Route.useLoaderData();
   const navigate = Route.useNavigate();
   const { t, lang } = useI18n();
   const fmtCur = (v: number, c = "EUR") =>
@@ -633,82 +634,128 @@ function InternalsDashboard() {
       </Dialog>
       <Tabs value={tab} className="w-full">
         <TabsContent value="overview" className="mt-0">
-          {/* KPIs */}
-          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-6">
-            <Kpi
-              label="Proyectos Activos"
-              value={projects.length}
-              hint="En proceso de ejecución"
-              icon={Building2}
-              accent="var(--color-primary)"
-              onClick={() => setDrilldownType("total")}
-            />
-            <Kpi
-              label="Plazo Crítico (<32 sem)"
-              value={projects.filter((p) => p.leadWeeks < 32).length}
-              hint="Requieren seguimiento"
-              icon={Calendar}
-              accent="var(--color-danger)"
-              onClick={() => setDrilldownType("critical")}
-            />
-            <Kpi
-              label="Suministro Asignado"
-              value={projects.filter((p) => p.status === "onTrack").length}
-              hint="BOM con precio y proveedor"
-              icon={PackageCheck}
-              accent="var(--color-success)"
-              onClick={() => setDrilldownType("assigned")}
-            />
-            <Kpi
-              label="Suministro Pendiente"
-              value={projects.filter((p) => p.status !== "onTrack").length}
-              hint="En riesgo o demorados"
-              icon={Clock}
-              accent="var(--color-warning)"
-              onClick={() => setDrilldownType("pending")}
-            />
-            <Kpi
-              label="Proveedores Activos"
-              value={suppliers.length}
-              hint="Homologados en sistema"
-              icon={Factory}
-              accent="var(--color-info)"
-              onClick={() => setDrilldownType("suppliers")}
-            />
-            <Kpi
-              label="Variación de Coste"
-              value="-4.2% (-184K €)"
-              hint="Ahorro vs baseline"
-              icon={TrendingDown}
-              accent="var(--color-success)"
-            />
-          </div>
-      
-      {/* Map visualization */}
-      <Card className="p-0 border-border rounded-xl shadow-[var(--shadow-sm)] overflow-hidden mb-6">
-        <div className="px-5 py-4 border-b border-border flex items-center justify-between">
-          <div>
-            <h3 className="text-[15px] font-medium text-foreground flex items-center gap-2">
-              <Globe2 className="h-4 w-4 text-muted-foreground" strokeWidth={1.75} />
-              Geolocalización de Proyectos
-            </h3>
-            <p className="text-[12px] text-muted-foreground mt-0.5">Ubicación y estado de suministro de internos en los parques eólicos activos</p>
-          </div>
-        </div>
-        <div className="h-[400px] w-full bg-muted/20 relative">
-          <Suspense fallback={<div className="h-full w-full flex items-center justify-center text-muted-foreground">Cargando mapa interactivo...</div>}>
-            <ProjectMap projects={mapProjects} height="400px" />
-          </Suspense>
-        </div>
-      </Card>
+          {(() => {
+            // Strategic KPIs calculation
+            const totalSets = contracts.filter((c: any) => c.status === "active").reduce((acc: number, c: any) => acc + (c.targetVolumeSets || 0), 0);
+            const consumedSets = contracts.filter((c: any) => c.status === "active").reduce((acc: number, c: any) => acc + (c.consumedVolumeSets || 0), 0);
+            const pctUsedSets = totalSets > 0 ? (consumedSets / totalSets) * 100 : 0;
+            
+            const activeProjectsCount = demandProjects.length;
+            const assignedProjects = demandProjects.filter((p: any) => p.status === "onTrack").length;
+            
+            // Suppliers allocation chart data
+            const allocationData = contracts
+              .filter((c: any) => c.status === "active")
+              .map((c: any) => ({
+                name: c.supplierName || c.contractName,
+                volume: c.targetVolumeSets || 0
+              }));
+              
+            // Forecast chart data
+            const currentMonth = new Date().toISOString().slice(0, 7);
+            const nextMonths = Array.from({ length: 12 }).map((_, i) => {
+              const d = new Date(currentMonth + "-01");
+              d.setMonth(d.getMonth() + i);
+              return d.toISOString().slice(0, 7);
+            });
+            const forecastData = nextMonths.map((month, idx) => {
+              // Simulated consumption projection based on project delivery dates
+              const projection = consumedSets + (idx * (totalSets / 24)); // Example projection 24 months
+              return {
+                month,
+                predicted: Math.min(projection, totalSets),
+                contracted: totalSets
+              };
+            });
 
+            return (
+              <>
+                {/* 1. KPIs Estratégicos */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                  <Kpi
+                    label="Volumen Asignado vs Consumido"
+                    value={`${consumedSets.toLocaleString()} / ${totalSets.toLocaleString()} Sets`}
+                    hint={`${pctUsedSets.toFixed(1)}% de utilización global`}
+                    icon={PackageCheck}
+                    accent="var(--color-primary)"
+                  />
+                  <Kpi
+                    label="Alertas de Capacidad"
+                    value={contracts.filter((c: any) => c.status === "active" && (c.consumedVolumeSets / (c.targetVolumeSets || 1)) > 0.9).length}
+                    hint="Contratos >90% consumidos o por expirar"
+                    icon={AlertTriangle}
+                    accent="var(--color-warning)"
+                  />
+                  <Kpi
+                    label="Estado de Proyectos Activos"
+                    value={activeProjectsCount}
+                    hint={`${assignedProjects} proyectos con suministro asegurado`}
+                    icon={Building2}
+                    accent="var(--color-success)"
+                  />
+                </div>
 
-
-
-      {/* Regional breakdown panel included directly in Dashboard */}
-      <div className="mt-8 pt-8 border-t border-border">
-        <RegionsPanel />
-      </div>
+                {/* 2. Gráficos Estratégicos */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
+                  <Card className="p-5 border-border rounded-xl shadow-[var(--shadow-sm)]">
+                    <div className="mb-4">
+                      <h3 className="text-[15px] font-medium text-foreground flex items-center gap-2">
+                        <TrendingDown className="h-4 w-4 text-muted-foreground" />
+                        Forecast de Consumo Acumulado (Sets)
+                      </h3>
+                      <p className="text-[12px] text-muted-foreground mt-0.5">Punto estimado de agotamiento del volumen global contratado.</p>
+                    </div>
+                    <div className="h-[300px]">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={forecastData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
+                          <XAxis dataKey="month" stroke="var(--color-muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
+                          <YAxis stroke="var(--color-muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
+                          <Tooltip cursor={{ fill: "var(--color-muted)" }} contentStyle={{ background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: 8, fontSize: 12 }} />
+                          <Legend wrapperStyle={{ fontSize: 11 }} iconSize={8} />
+                          <Bar dataKey="contracted" name="Total Contratado" fill="var(--color-muted)" radius={[4, 4, 0, 0]} />
+                          <Bar dataKey="predicted" name="Consumo Proyectado" fill="var(--color-primary)" radius={[4, 4, 0, 0]} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </Card>
+                  
+                  <Card className="p-5 border-border rounded-xl shadow-[var(--shadow-sm)]">
+                    <div className="mb-4">
+                      <h3 className="text-[15px] font-medium text-foreground flex items-center gap-2">
+                        <Factory className="h-4 w-4 text-muted-foreground" />
+                        Distribución de Asignaciones (Allocation Breakdown)
+                      </h3>
+                      <p className="text-[12px] text-muted-foreground mt-0.5">Volumen contratado (Sets) por fabricante para mitigar riesgo.</p>
+                    </div>
+                    <div className="h-[300px]">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart margin={{ top: 10, right: 10, left: 10, bottom: 10 }}>
+                          <Tooltip contentStyle={{ background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: 8, fontSize: 12 }} />
+                          <Legend wrapperStyle={{ fontSize: 11 }} iconSize={8} verticalAlign="bottom" height={36}/>
+                          <Pie
+                            data={allocationData}
+                            dataKey="volume"
+                            nameKey="name"
+                            cx="50%"
+                            cy="50%"
+                            outerRadius={100}
+                            innerRadius={60}
+                            stroke="var(--color-card)"
+                            strokeWidth={2}
+                          >
+                            {allocationData.map((entry: any, index: number) => (
+                              <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                            ))}
+                          </Pie>
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </Card>
+                </div>
+              </>
+            );
+          })()}
         </TabsContent>
 
         <TabsContent value="suppliers" className="mt-0">

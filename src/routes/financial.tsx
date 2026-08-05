@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState, useMemo } from "react";
+import React, { useState, useMemo, Fragment } from "react";
 import { PageShell } from "@/components/page-shell";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -868,7 +868,7 @@ function FinancialPage() {
                     const committedPct = Math.round((p.committed / p.budget) * 100);
 
                     return (
-                      <useMemo key={p.name} className="contents">
+                      <Fragment key={p.name}>
                         {/* Main Project Row */}
                         <TableRow className="border-t border-border hover:bg-muted/30 transition-colors">
                           <td className="px-2 py-3.5 text-center cursor-pointer" onClick={() => toggleProjectExpansion(p.name)}>
@@ -1011,7 +1011,7 @@ function FinancialPage() {
                             </td>
                           </TableRow>
                         )}
-                      </useMemo>
+                      </Fragment>
                     );
                   })}
                 </TableBody>
