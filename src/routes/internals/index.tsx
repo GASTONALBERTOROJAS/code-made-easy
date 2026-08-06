@@ -633,6 +633,10 @@ function InternalsDashboard() {
             // 5. Rules Data
             const totalRules = rules.length;
 
+            // 6. Components Destination Breakdown
+            const componentsToFactory = catalogRes.filter((c: any) => c.destination === 'Fábrica').length;
+            const componentsToSite = catalogRes.filter((c: any) => c.destination === 'Parque').length;
+
             // Chart Data: Demand by Month (Order Intake)
             const demandByMonthMap = new Map<string, { month: string, secured: number, atRisk: number }>();
             
@@ -680,7 +684,7 @@ function InternalsDashboard() {
             return (
               <>
                 {/* 1. KPIs Estratégicos */}
-                <div className="grid grid-cols-1 md:grid-cols-5 gap-3 mb-6">
+                <div className="grid grid-cols-2 lg:grid-cols-6 gap-3 mb-6">
                   <Kpi
                     label="Proveedores"
                     value={totalSuppliers}
@@ -715,6 +719,13 @@ function InternalsDashboard() {
                     hint="Operando en el motor"
                     icon={Wrench}
                     accent="var(--color-chart-5)"
+                  />
+                  <Kpi
+                    label="Componentes Internos"
+                    value={totalComponents}
+                    hint={`${componentsToFactory} a Fábrica | ${componentsToSite} a Parque`}
+                    icon={Boxes}
+                    accent="var(--color-primary)"
                   />
                 </div>
 
