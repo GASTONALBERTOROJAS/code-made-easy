@@ -627,7 +627,7 @@ function InternalsDashboard() {
 
             // 3. Contracts Data
             const activeContractsCount = contracts.filter((c: any) => c.status === "active").length;
-            const totalSetsSecured = contracts.filter((c: any) => c.status === "active").reduce((acc: number, c: any) => acc + (c.targetVolumeSets || 0), 0);
+            const activeContractSuppliersCount = new Set(contracts.filter((c: any) => c.status === "active").map((c: any) => c.supplierId)).size;
             
             // 4. Demand & Allocation Data
             const totalDemandProjects = demandProjects.length;
@@ -785,7 +785,7 @@ function InternalsDashboard() {
                   <Kpi
                     label="Contratos Activos"
                     value={activeContractsCount}
-                    hint={`${totalSetsSecured.toLocaleString()} Sets asegurados`}
+                    hint={`Con ${activeContractSuppliersCount} proveedores distintos`}
                     icon={FileText}
                     accent="var(--color-info)"
                   />
