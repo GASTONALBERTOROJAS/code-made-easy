@@ -736,15 +736,30 @@ function InternalsDashboard() {
                     </div>
                     <div className="h-[300px]">
                       <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={demandByMonthData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
-                          <XAxis dataKey="month" stroke="var(--color-muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
-                          <YAxis stroke="var(--color-muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
-                          <Tooltip cursor={{ fill: "var(--color-muted)" }} contentStyle={{ background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: 8, fontSize: 12 }} />
+                        {(() => {
+                          const formatMonth = (tickItem: string) => {
+                            if (chartYear === "All") return tickItem;
+                            const monthNum = tickItem.split('-')[1];
+                            const months: Record<string, string> = {
+                              '01': 'Ene', '02': 'Feb', '03': 'Mar', '04': 'Abr',
+                              '05': 'May', '06': 'Jun', '07': 'Jul', '08': 'Ago',
+                              '09': 'Sep', '10': 'Oct', '11': 'Nov', '12': 'Dic'
+                            };
+                            return months[monthNum] || tickItem;
+                          };
+                          
+                          return (
+                            <BarChart data={demandByMonthData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                              <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
+                              <XAxis dataKey="month" stroke="var(--color-muted-foreground)" fontSize={11} tickLine={false} axisLine={false} tickFormatter={formatMonth} />
+                              <YAxis stroke="var(--color-muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
+                              <Tooltip cursor={{ fill: "var(--color-muted)" }} contentStyle={{ background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: 8, fontSize: 12 }} labelFormatter={formatMonth} />
                           <Legend wrapperStyle={{ fontSize: 11 }} iconSize={8} />
                           <Bar dataKey="secured" name="Cubiertos (Con Proveedor)" stackId="a" fill="var(--color-success)" radius={[0, 0, 0, 0]} />
                           <Bar dataKey="atRisk" name="En Riesgo (Sin Proveedor)" stackId="a" fill="var(--color-danger)" radius={[4, 4, 0, 0]} />
-                        </BarChart>
+                            </BarChart>
+                          );
+                        })()}
                       </ResponsiveContainer>
                     </div>
                   </Card>
