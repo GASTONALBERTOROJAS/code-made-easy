@@ -729,6 +729,26 @@ function InternalsDashboard() {
                 {/* 1. KPIs Estratégicos */}
                 <div className="grid grid-cols-2 lg:grid-cols-6 gap-3 mb-6">
                   <Kpi
+                    label="Proyectos (Demanda)"
+                    value={totalDemandProjects}
+                    hint={
+                      <div className="flex flex-col gap-1.5 w-full mt-1.5">
+                        <div className="flex justify-between text-[10.5px] font-medium px-0.5">
+                          <span className="text-success">{projectsSecured} Cubiertos</span>
+                          <span className="text-danger">{projectsWithoutSupplier} Sin Asignar</span>
+                        </div>
+                        <div className="h-1.5 w-full bg-danger/20 rounded-full overflow-hidden flex">
+                          <div 
+                            className="h-full bg-success transition-all duration-1000 ease-out" 
+                            style={{ width: `${(projectsSecured / (totalDemandProjects || 1)) * 100}%` }}
+                          />
+                        </div>
+                      </div>
+                    }
+                    icon={Building2}
+                    accent={projectsWithoutSupplier > 0 ? "var(--color-danger)" : "var(--color-success)"}
+                  />
+                  <Kpi
                     label="Proveedores"
                     value={totalSuppliers}
                     hint={`En ${uniqueSupplierCountries} países`}
@@ -748,26 +768,6 @@ function InternalsDashboard() {
                     hint={`${totalSetsSecured.toLocaleString()} Sets asegurados`}
                     icon={FileText}
                     accent="var(--color-info)"
-                  />
-                  <Kpi
-                    label="Proyectos (Demanda)"
-                    value={totalDemandProjects}
-                    hint={
-                      <div className="flex flex-col gap-1.5 w-full mt-1.5">
-                        <div className="flex justify-between text-[10.5px] font-medium px-0.5">
-                          <span className="text-success">{projectsSecured} Cubiertos</span>
-                          <span className="text-danger">{projectsWithoutSupplier} Sin Asignar</span>
-                        </div>
-                        <div className="h-1.5 w-full bg-danger/20 rounded-full overflow-hidden flex">
-                          <div 
-                            className="h-full bg-success transition-all duration-1000 ease-out" 
-                            style={{ width: `${(projectsSecured / (totalDemandProjects || 1)) * 100}%` }}
-                          />
-                        </div>
-                      </div>
-                    }
-                    icon={Building2}
-                    accent={projectsWithoutSupplier > 0 ? "var(--color-danger)" : "var(--color-success)"}
                   />
                   <Kpi
                     label="Reglas de Asignación"
