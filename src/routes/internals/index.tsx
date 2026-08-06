@@ -693,11 +693,24 @@ function InternalsDashboard() {
             const spendByContractData = contracts
               .filter((c: any) => c.status === "active")
               .map((c: any) => {
-                const basePrice = c.currencies && c.currencies.length > 0 ? Number(c.currencies[0].amount) || 0 : 0;
-                const spend = (c.targetVolumeSets || 0) * basePrice;
+                const basePrice = c.currencies && c.currencies.length > 0 ? Number(c.currencies[0].basePrice) || 0 : 0;
+                
+                let avgFreight = 0;
+                if (c.allowedManufacturers && c.allowedManufacturers.length > 0) {
+                  const freights = c.allowedManufacturers.map((m: any) => Number(m.freightCost) || 0).filter((f: number) => f > 0);
+                  if (freights.length > 0) {
+                    avgFreight = freights.reduce((a: number, b: number) => a + b, 0) / freights.length;
+                  }
+                }
+
+                const materialSpend = (c.targetVolumeSets || 0) * basePrice;
+                const freightSpend = (c.targetVolumeSets || 0) * avgFreight;
+
                 return {
-                  name: c.name || c.id.slice(0, 8),
-                  spend: spend,
+                  name: c.contractName || c.id.slice(0, 8),
+                  material: materialSpend,
+                  freight: freightSpend,
+                  spend: materialSpend + freightSpend,
                   currency: c.currencies?.[0]?.currency || 'EUR'
                 };
               })
@@ -855,8 +868,10 @@ function InternalsDashboard() {
                             <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" horizontal={true} vertical={false} />
                             <XAxis type="number" stroke="var(--color-muted-foreground)" fontSize={11} tickLine={false} axisLine={false} tickFormatter={(val) => `€${(val / 1000000).toFixed(1)}M`} />
                             <YAxis dataKey="name" type="category" stroke="var(--color-muted-foreground)" fontSize={11} tickLine={false} axisLine={false} width={100} />
-                            <Tooltip cursor={{ fill: "var(--color-muted)" }} contentStyle={{ background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: 8, fontSize: 12 }} formatter={(value: number, name: string, props: any) => [`${new Intl.NumberFormat('es-ES', { style: 'currency', currency: props.payload.currency, maximumFractionDigits: 0 }).format(value)}`, 'Compromiso CAPEX']} />
-                            <Bar dataKey="spend" name="Gasto Total" fill="var(--color-primary)" radius={[0, 4, 4, 0]} barSize={24} />
+                            <Tooltip cursor={{ fill: "var(--color-muted)" }} contentStyle={{ background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: 8, fontSize: 12 }} formatter={(value: number, name: string, props: any) => [`${new Intl.NumberFormat('es-ES', { style: 'currency', currency: props.payload.currency, maximumFractionDigits: 0 }).format(value)}`, name]} />
+                            <Legend wrapperStyle={{ fontSize: 11 }} iconSize={8} />
+                            <Bar dataKey="material" name="Costo Material" stackId="a" fill="var(--color-primary)" barSize={24} />
+                            <Bar dataKey="freight" name="Flete y Logística" stackId="a" fill="var(--color-warning)" radius={[0, 4, 4, 0]} barSize={24} />
                           </BarChart>
                         </ResponsiveContainer>
                       ) : (
