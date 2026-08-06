@@ -779,7 +779,20 @@ function InternalsDashboard() {
                   <Kpi
                     label="Componentes Internos"
                     value={totalComponents}
-                    hint={`${componentsToFactory} a Fábrica | ${componentsToSite} a Parque`}
+                    hint={
+                      <div className="flex flex-col gap-1.5 w-full mt-1.5">
+                        <div className="flex justify-between text-[10.5px] font-medium px-0.5">
+                          <span className="text-primary">{componentsToFactory} a Fábrica</span>
+                          <span className="text-info">{componentsToSite} a Parque</span>
+                        </div>
+                        <div className="h-1.5 w-full bg-info/20 rounded-full overflow-hidden flex">
+                          <div 
+                            className="h-full bg-primary transition-all duration-1000 ease-out" 
+                            style={{ width: `${(componentsToFactory / (totalComponents || 1)) * 100}%` }}
+                          />
+                        </div>
+                      </div>
+                    }
                     icon={Boxes}
                     accent="var(--color-primary)"
                   />
