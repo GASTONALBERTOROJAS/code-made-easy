@@ -693,7 +693,8 @@ function InternalsDashboard() {
             const spendByContractData = contracts
               .filter((c: any) => c.status === "active")
               .map((c: any) => {
-                const basePrice = c.currencies && c.currencies.length > 0 ? Number(c.currencies[0].basePrice) || 0 : 0;
+                // Sum the base prices of ALL components included in this contract
+                const bundleBasePrice = c.currencies ? c.currencies.reduce((sum: number, curr: any) => sum + (Number(curr.basePrice) || 0), 0) : 0;
                 
                 let avgFreight = 0;
                 if (c.allowedManufacturers && c.allowedManufacturers.length > 0) {
@@ -703,7 +704,8 @@ function InternalsDashboard() {
                   }
                 }
 
-                const materialSpend = (c.targetVolumeSets || 0) * basePrice;
+                // Material spend is the total bundled components price * sets
+                const materialSpend = (c.targetVolumeSets || 0) * bundleBasePrice;
                 const freightSpend = (c.targetVolumeSets || 0) * avgFreight;
 
                 return {
