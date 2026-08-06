@@ -643,10 +643,16 @@ function InternalsDashboard() {
             let noSource = 0;
 
             demandProjects.forEach((p: any) => {
-              const count = p.contractAssignments?.length || 0;
-              if (count === 0) noSource++;
-              else if (count === 1) singleSourced++;
-              else multiSourced++;
+              const hasSup1 = p.supplier1Name && p.supplier1Name !== "-" && !p.supplier1Name.startsWith("Sin Asignar");
+              const hasSup2 = p.supplier2Name && p.supplier2Name !== "-" && !p.supplier2Name.startsWith("Sin Asignar");
+              
+              if (hasSup1 && hasSup2) {
+                multiSourced++;
+              } else if (hasSup1 || hasSup2) {
+                singleSourced++;
+              } else {
+                noSource++;
+              }
             });
 
             const sourcingRiskData = [
