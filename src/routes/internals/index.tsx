@@ -749,18 +749,18 @@ function InternalsDashboard() {
                     accent={projectsWithoutSupplier > 0 ? "var(--color-danger)" : "var(--color-success)"}
                   />
                   <Kpi
-                    label="Proveedores"
-                    value={totalSuppliers}
-                    hint={`En ${uniqueSupplierCountries} países`}
-                    icon={Globe2}
-                    accent="var(--color-primary)"
-                  />
-                  <Kpi
                     label="Towers & BOM"
                     value={totalTowers}
                     hint={towersWithoutBom > 0 ? `${towersWithoutBom} sin configurar` : "Todas configuradas"}
                     icon={Layers3}
                     accent={towersWithoutBom > 0 ? "var(--color-warning)" : "var(--color-success)"}
+                  />
+                  <Kpi
+                    label="Proveedores"
+                    value={totalSuppliers}
+                    hint={`En ${uniqueSupplierCountries} países`}
+                    icon={Globe2}
+                    accent="var(--color-primary)"
                   />
                   <Kpi
                     label="Contratos Activos"
