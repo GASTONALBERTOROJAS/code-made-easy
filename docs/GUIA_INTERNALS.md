@@ -21,15 +21,31 @@ Cómo registrar y administrar la red de empresas suministradoras.
 ## 2. Gestión de Contratos
 Cómo cargar los acuerdos y volúmenes pactados con tus proveedores.
 
-### Crear un Nuevo Contrato
+### Crear o Editar un Contrato
 1. Ve a la pestaña **Proveedores**.
 2. Haz clic sobre el nombre de un proveedor existente para expandir su ficha de detalles.
-3. Dentro de su información, localiza la sección de contratos y haz clic en **"Nuevo Contrato"**.
-4. Rellena el formulario del acuerdo:
-   - **Información Básica:** Fechas de validez, Año, Incoterm global y condiciones de pago.
-   - **Volumen Objetivo:** La cantidad total pactada a consumir.
-5. Una vez creado el encabezado, podrás añadir los componentes específicos que cubre el contrato y su precio base.
-6. Haz clic en **Guardar**.
+3. Dentro de su información, localiza la sección de contratos y haz clic en **"Añadir Contrato"** (o edita uno existente).
+4. El formulario de contratos se divide en tres secciones clave:
+
+#### A. Información Básica
+Define el marco general del acuerdo comercial. Aquí deberás completar:
+- **Proveedor y País de Origen**: A quién le compras y de dónde viene el material.
+- **Válido Desde / Hasta**: Vigencia del acuerdo.
+- **Términos de Pago**: Condición de pago acordada (ej. a 60 días, contra entrega).
+- **Notas y Condiciones Adicionales**: Cualquier cláusula especial que deba tenerse en cuenta.
+
+#### B. Condiciones y Precios
+Define exactamente qué estás comprando y a qué costo.
+- **Agregar Componentes**: Selecciona las piezas exactas del catálogo que este proveedor va a suministrar bajo este contrato.
+- **Precios**: Asigna el **precio base** para cada componente.
+- **Adicionales**: Posibilidad de añadir recargos extras, indexación de precios u otras variables de costo asociadas a los componentes.
+
+#### C. Logística y Asignación (Mapeo de Fabricantes)
+Crucial para el motor de sourcing, ya que define quién puede consumir este contrato y cómo se envía.
+- **Incoterm General o Individual**: Puedes definir un Incoterm general para todo el contrato o especificar uno distinto por cada línea de asignación.
+- **Fabricantes de Torres Permitidos**: Debes especificar expresamente qué fabricantes de torres (Manufacturers) están autorizados a usar este proveedor.
+- Para cada fabricante autorizado, debes detallar: **País**, el **Manufacturer** específico, el **Tiempo de Tránsito** (semanas/días) y el **Tipo de Incoterm** aplicado a esa ruta.
+5. Haz clic en **Guardar** para activar el contrato en el motor de asignación.
 
 ---
 
