@@ -637,6 +637,24 @@ function InternalsDashboard() {
             const componentsToFactory = catalogRes.filter((c: any) => c.destination === 'Fábrica').length;
             const componentsToSite = catalogRes.filter((c: any) => c.destination === 'Parque').length;
 
+            // Chart Data: Sourcing Risk
+            let singleSourced = 0;
+            let multiSourced = 0;
+            let noSource = 0;
+
+            demandProjects.forEach((p: any) => {
+              const count = p.contractAssignments?.length || 0;
+              if (count === 0) noSource++;
+              else if (count === 1) singleSourced++;
+              else multiSourced++;
+            });
+
+            const sourcingRiskData = [
+              { name: 'Múltiples Proveedores', value: multiSourced, color: 'var(--color-success)' },
+              { name: 'Single Sourced (1 Prov.)', value: singleSourced, color: 'var(--color-warning)' },
+              { name: 'Sin Proveedor', value: noSource, color: 'var(--color-danger)' }
+            ];
+
             // Chart Data: Demand by Month (Order Intake)
             const demandByMonthMap = new Map<string, { month: string, secured: number, atRisk: number }>();
             
@@ -730,7 +748,7 @@ function InternalsDashboard() {
                 </div>
 
                 {/* 2. Gráficos Estratégicos */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
                   <Card className="p-5 border-border rounded-xl shadow-[var(--shadow-sm)]">
                     <div className="mb-4 flex justify-between items-start">
                       <div>
@@ -781,6 +799,39 @@ function InternalsDashboard() {
                     </div>
                   </Card>
                   
+                  <Card className="p-5 border-border rounded-xl shadow-[var(--shadow-sm)]">
+                    <div className="mb-4">
+                      <h3 className="text-[15px] font-medium text-foreground flex items-center gap-2">
+                        <AlertTriangle className="h-4 w-4 text-muted-foreground" />
+                        Riesgo de Suministro (Sourcing)
+                      </h3>
+                      <p className="text-[12px] text-muted-foreground mt-0.5">Distribución de proyectos según cantidad de proveedores asignados.</p>
+                    </div>
+                    <div className="h-[300px]">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart margin={{ top: 10, right: 10, left: 10, bottom: 10 }}>
+                          <Tooltip contentStyle={{ background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: 8, fontSize: 12 }} />
+                          <Legend wrapperStyle={{ fontSize: 11 }} iconSize={8} verticalAlign="bottom" height={36}/>
+                          <Pie
+                            data={sourcingRiskData}
+                            dataKey="value"
+                            nameKey="name"
+                            cx="50%"
+                            cy="50%"
+                            outerRadius={100}
+                            innerRadius={60}
+                            stroke="var(--color-card)"
+                            strokeWidth={2}
+                          >
+                            {sourcingRiskData.map((entry, index) => (
+                              <Cell key={`cell-${index}`} fill={entry.color} />
+                            ))}
+                          </Pie>
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </Card>
+
                   <Card className="p-5 border-border rounded-xl shadow-[var(--shadow-sm)]">
                     <div className="mb-4 flex justify-between items-start">
                       <div>
