@@ -1,48 +1,78 @@
-# Documentación: Módulo "Internals"
+# Manual Operativo: Módulo "Internals"
 
-## Objetivo del Módulo
-Gestión de la cadena de suministro de los componentes internos de las torres (cables, elevadores, plataformas, tornillería). Dado que estos componentes tienen unidades de medida variadas (kg, metros, unidades), el módulo administra el volumen a nivel individual en lugar de "sets" completos.
+Esta guía explica paso a paso cómo utilizar la interfaz del ERP para ejecutar las operaciones diarias del módulo de Componentes Internos.
 
-El módulo centraliza:
-- **Ingeniería**: Lista de materiales (BOM) por modelo de torre.
-- **Demanda**: Requerimientos operativos por proyecto.
-- **Suministro**: Directorio de proveedores y contratos vigentes.
-- **Sourcing**: Asignación automatizada de demanda contra capacidad contratada.
+## 1. Gestión de Proveedores
+Cómo registrar y administrar la red de empresas suministradoras.
+
+### Crear un Nuevo Proveedor
+1. Navega a la pestaña **Proveedores** (haciendo clic en la navegación superior).
+2. Haz clic en el botón **"Nuevo Proveedor"** o **"Añadir Proveedor"** en la parte superior derecha.
+3. Completa los datos generales de la empresa (Nombre, Notas, País).
+4. En la sección inferior de contactos, haz clic en **"Añadir Contacto"** para registrar a los representantes clave (Email, Teléfono).
+5. Haz clic en **Guardar** para dar de alta al proveedor.
+
+### Editar o Eliminar Proveedores
+- **Modificar:** En la lista de proveedores, localiza a la empresa y haz clic en el ícono del **Lápiz (Editar)**. Podrás actualizar sus datos o cambiar su estado a inactivo.
+- **Eliminar:** Haz clic en el ícono de **Papelera (Eliminar)** en la misma fila.
 
 ---
 
-## Estructura y Navegación
+## 2. Gestión de Contratos
+Cómo cargar los acuerdos y volúmenes pactados con tus proveedores.
 
-### 1. Overview (Dashboard Principal)
-Resumen de la situación global mediante indicadores clave:
-- **Proyectos (Demanda)**: Cantidad total de proyectos y su nivel de cobertura (cubiertos vs sin asignar).
-- **Towers & BOM**: Estado de configuración de la lista de materiales por torre.
-- **Componentes Internos**: Distribución logística de piezas (envíos a Fábrica vs a Parque).
-- **Proveedores y Contratos**: Empresas operativas y acuerdos activos.
-- **Gráficas de Análisis**:
-  - Evolución de la demanda en el tiempo (Order Intake).
-  - Distribución del riesgo de suministro (Single vs Multi-sourced).
-  - CAPEX (costo de material y flete) comprometido en los contratos de mayor valor.
+### Crear un Nuevo Contrato
+1. Ve a la pestaña **Proveedores**.
+2. Haz clic sobre el nombre de un proveedor existente para expandir su ficha de detalles.
+3. Dentro de su información, localiza la sección de contratos y haz clic en **"Nuevo Contrato"**.
+4. Rellena el formulario del acuerdo:
+   - **Información Básica:** Fechas de validez, Año, Incoterm global y condiciones de pago.
+   - **Volumen Objetivo:** La cantidad total pactada a consumir.
+5. Una vez creado el encabezado, podrás añadir los componentes específicos que cubre el contrato y su precio base.
+6. Haz clic en **Guardar**.
 
-### 2. Towers & BOM
-Área de ingeniería y definición de componentes:
-- Creación y edición del catálogo maestro de piezas.
-- Configuración de la receta (BOM) para cada modelo de torre.
-- Herramienta para importación masiva de estructuras (archivos Excel/CSV).
-- Registro de auditoría (Historial) de modificaciones.
+---
 
-### 3. Proyectos
-Visibilidad de la demanda real:
-- Listado de parques eólicos en pipeline.
-- Fechas de entrega y volúmenes requeridos.
-- Estado de cobertura: indica claramente qué proyectos tienen el suministro asegurado y cuáles están en riesgo por falta de contrato disponible.
+## 3. Catálogo de Componentes Internos
+Cómo ver, dar de alta o ajustar las piezas disponibles en el ERP.
 
-### 4. Proveedores
-Administración comercial:
-- Ficha técnica de empresas homologadas y contactos.
-- Repositorio de contratos: precios base, cuotas de volumen, Incoterms y condiciones comerciales.
+### Visualizar el Catálogo
+1. Ve a la pestaña **Towers & BOM** (o desde la vista Overview).
+2. Haz clic en el botón superior **"Catálogo de Componentes"** (ícono de libro).
+3. Se abrirá una ventana modal mostrando todo el inventario de piezas homologadas.
 
-### 5. Reglas y Motor de Asignación
-Cruce de datos automatizado:
-- El motor evalúa de forma continua los requerimientos de los proyectos frente a los contratos activos.
-- Asigna automáticamente capacidad de contrato a los proyectos que lo requieren, generando las alertas de cobertura visibles en el dashboard.
+### Añadir o Modificar un Componente
+- **Crear Nuevo:** En la parte superior de la ventana del catálogo, llena los campos: Nombre del componente, Categoría (ej. Elevación, Eléctrico), Unidad de medida, y su Destino Logístico (Fábrica o Parque). Haz clic en el ícono de **+ (Añadir)**.
+- **Editar:** Haz clic en el ícono de **Lápiz** junto al componente que deseas cambiar para actualizar su categoría o destino.
+- **Eliminar:** Haz clic en el ícono de **Papelera**.
+
+---
+
+## 4. Torres y Lista de Materiales (BOM)
+Cómo definir los componentes que lleva cada estructura.
+
+### Importar BOM Masivamente (Recomendado)
+1. En la pestaña **Towers & BOM**, haz clic en el botón **"Importar Excel/CSV"**.
+2. Selecciona tu archivo desde la computadora.
+3. El sistema procesará el archivo y te mostrará una **vista previa** indicando cuántas inserciones, actualizaciones o eliminaciones se detectaron.
+4. Confirma la importación. Todos los modelos de torres se actualizarán automáticamente.
+
+### Ver Configuración y Auditar Cambios
+- **Inspeccionar Torre:** En la tabla de **Towers & BOM**, despliega cualquier modelo de torre para ver exactamente qué componentes y cantidades tiene asignados.
+- **Ver Historial:** Haz clic en el botón **"Historial"** (ícono de reloj) en la parte superior para ver un registro detallado de quién añadió o eliminó componentes en cada fecha (Auditoría).
+
+---
+
+## 5. Proyectos y Reglas de Asignación
+Cómo utilizar el ERP para saber qué proyectos tienen riesgo de suministro.
+
+### Visualizar el Master Schedule
+1. Ve a la pestaña **Proyectos (Demanda)**.
+2. Verás la lista de todos los parques eólicos en construcción, con sus fechas de entrega y el cálculo automático de requerimientos.
+3. **Semáforo de Cobertura:** Revisa la columna de asignaciones. Si el ERP encontró un contrato activo compatible, el proyecto estará en verde ("On Track"). Si no hay contrato para cubrir esa torre, aparecerá en rojo ("At Risk").
+
+### Sobre las Reglas de Asignación
+El usuario **no necesita enlazar los contratos manualmente a cada proyecto**. 
+1. El motor del ERP (Reglas de Asignación) opera automáticamente en segundo plano.
+2. Lee las fechas de los proyectos y busca qué **Contratos Activos** existen en el sistema.
+3. El ERP descuenta el requerimiento del proyecto del **Volumen Objetivo** del contrato hasta agotarlo. Si se agota, el siguiente proyecto quedará "Sin Proveedor" alertándote en el Dashboard principal.
