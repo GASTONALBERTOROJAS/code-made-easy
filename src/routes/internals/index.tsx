@@ -890,7 +890,7 @@ function InternalsDashboard() {
                           <Tag className="h-4 w-4 text-muted-foreground" />
                           Top 5 Contratos por Volumen Económico (CAPEX)
                         </h3>
-                        <p className="text-[12px] text-muted-foreground mt-0.5">Presupuesto comprometido basado en el volumen objetivo de sets.</p>
+                        <p className="text-[12px] text-muted-foreground mt-0.5">Presupuesto comprometido basado en el volumen de suministro objetivo.</p>
                       </div>
                     </div>
                     <div className="h-[300px]">
