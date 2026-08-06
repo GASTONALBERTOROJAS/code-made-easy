@@ -175,7 +175,7 @@ function Kpi({
 }: {
   label: string;
   value: string | number;
-  hint?: string;
+  hint?: React.ReactNode;
   icon: typeof Boxes;
   accent: string;
   onClick?: () => void;
@@ -191,7 +191,11 @@ function Kpi({
         <div>
           <p className="text-[12px] font-medium text-muted-foreground uppercase tracking-wider">{label}</p>
           <p className="mt-2 text-[26px] font-semibold tracking-tight text-foreground leading-none">{value}</p>
-          {hint && <p className="mt-2 text-[11.5px] text-muted-foreground">{hint}</p>}
+          {hint && (
+            <div className="mt-2">
+              {typeof hint === 'string' ? <p className="text-[11.5px] text-muted-foreground">{hint}</p> : hint}
+            </div>
+          )}
         </div>
         <div
           className="flex h-10 w-10 items-center justify-center rounded-lg"
@@ -748,7 +752,20 @@ function InternalsDashboard() {
                   <Kpi
                     label="Proyectos (Demanda)"
                     value={totalDemandProjects}
-                    hint={`${projectsSecured} Cubiertos | ${projectsWithoutSupplier} En riesgo`}
+                    hint={
+                      <div className="flex flex-col gap-1.5 w-full mt-1.5">
+                        <div className="flex justify-between text-[10.5px] font-medium px-0.5">
+                          <span className="text-success">{projectsSecured} Cubiertos</span>
+                          <span className="text-danger">{projectsWithoutSupplier} Sin Asignar</span>
+                        </div>
+                        <div className="h-1.5 w-full bg-danger/20 rounded-full overflow-hidden flex">
+                          <div 
+                            className="h-full bg-success transition-all duration-1000 ease-out" 
+                            style={{ width: `${(projectsSecured / (totalDemandProjects || 1)) * 100}%` }}
+                          />
+                        </div>
+                      </div>
+                    }
                     icon={Building2}
                     accent={projectsWithoutSupplier > 0 ? "var(--color-danger)" : "var(--color-success)"}
                   />
