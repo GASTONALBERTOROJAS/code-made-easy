@@ -2,6 +2,17 @@
 
 Esta guía explica paso a paso cómo utilizar la interfaz del ERP para ejecutar las operaciones diarias del módulo de Componentes Internos.
 
+## Flujo de Trabajo (Orden de Operación)
+Para que el motor automático funcione, los módulos dependen unos de otros. Este es el **orden correcto** en el que se debe alimentar el sistema:
+
+1. **Proveedores**: Es el primer paso. Debes dar de alta a las empresas suministradoras. No puedes crear contratos si no existen los proveedores.
+2. **Towers & BOM (Ingeniería)**: Define el catálogo de componentes y la receta de cada torre. Esto le dirá al sistema *qué* material requiere cada proyecto.
+3. **Contratos**: Con los proveedores y componentes creados, ahora puedes registrar los acuerdos comerciales (precios, volúmenes e incoterms).
+4. **Reglas de Asignación**: Actúa como el "cerebro" logístico. Tomas los contratos activos y decides en qué regiones o países pueden operar.
+5. **Proyectos (Demanda)**: Es el resultado final. El sistema junta la información de los 4 pasos anteriores y automáticamente cruza la demanda (Proyectos + BOM) contra el suministro (Contratos + Reglas).
+
+---
+
 ## 1. Gestión de Proveedores
 Cómo registrar y administrar la red de empresas suministradoras.
 
@@ -52,15 +63,18 @@ Crucial para el motor de sourcing, ya que define quién puede consumir este cont
 ## 3. Catálogo de Componentes Internos
 Cómo ver, dar de alta o ajustar las piezas disponibles en el ERP.
 
-### Visualizar el Catálogo
+### Visualizar y Gestionar el Catálogo
 1. Ve a la pestaña **Towers & BOM** (o desde la vista Overview).
 2. Haz clic en el botón superior **"Catálogo de Componentes"** (ícono de libro).
 3. Se abrirá una ventana modal mostrando todo el inventario de piezas homologadas.
 
-### Añadir o Modificar un Componente
-- **Crear Nuevo:** En la parte superior de la ventana del catálogo, llena los campos: Nombre del componente, Categoría (ej. Elevación, Eléctrico), Unidad de medida, y su Destino Logístico (Fábrica o Parque). Haz clic en el ícono de **+ (Añadir)**.
-- **Editar:** Haz clic en el ícono de **Lápiz** junto al componente que deseas cambiar para actualizar su categoría o destino.
-- **Eliminar:** Haz clic en el ícono de **Papelera**.
+### Operaciones Disponibles en el Catálogo
+Dentro de la ventana del catálogo, dispones de las siguientes herramientas:
+- **Destino del Componente:** Fundamental para la logística. Al crear o editar, debes definir si el componente va a **Parque** (se envía directo a la obra) o a **Fábrica** (para ensamblaje previo).
+- **Importar / Exportar:** Utiliza los botones de **Importar** para subir un Excel con nuevos componentes de forma masiva, o **Exportar** para descargar tu catálogo actual y trabajarlo fuera del sistema.
+- **Añadir Nuevos Componentes:** En la fila superior, llena los campos: Nombre, Categoría y Destino, y presiona el ícono **+ (Añadir)**.
+- **Modificar Datos Existentes:** Haz clic en el ícono de **Lápiz** junto a cualquier componente para corregir su nombre, categoría o cambiar su destino logístico.
+- **Eliminar Componentes:** Haz clic en el ícono de **Papelera** para remover piezas obsoletas (siempre y cuando no estén en uso activo en una BOM).
 
 ---
 
@@ -87,8 +101,15 @@ Cómo utilizar el ERP para saber qué proyectos tienen riesgo de suministro.
 2. Verás la lista de todos los parques eólicos en construcción, con sus fechas de entrega y el cálculo automático de requerimientos.
 3. **Semáforo de Cobertura:** Revisa la columna de asignaciones. Si el ERP encontró un contrato activo compatible, el proyecto estará en verde ("On Track"). Si no hay contrato para cubrir esa torre, aparecerá en rojo ("At Risk").
 
-### Sobre las Reglas de Asignación
-El usuario **no necesita enlazar los contratos manualmente a cada proyecto**. 
-1. El motor del ERP (Reglas de Asignación) opera automáticamente en segundo plano.
-2. Lee las fechas de los proyectos y busca qué **Contratos Activos** existen en el sistema.
-3. El ERP descuenta el requerimiento del proyecto del **Volumen Objetivo** del contrato hasta agotarlo. Si se agota, el siguiente proyecto quedará "Sin Proveedor" alertándote en el Dashboard principal.
+### Configurar Reglas de Asignación
+Para que el motor automático funcione correctamente, el comprador (usuario) debe definir las reglas operativas:
+1. Navega a la pestaña de **Reglas de Asignación**.
+2. Verás que la pantalla está dividida y estructurada lógicamente **por Regiones y por Países**, permitiéndote tener estrategias distintas según la geografía del proyecto.
+3. **Agregar Reglas:** Para cada país o región, debes seleccionar los **Contratos** específicos que deseas habilitar en esa área.
+4. **Definir la Cuota (Split):** Al agregar los contratos, debes establecer cómo se divide la demanda (las reglas se definen por **cantidad de proyectos** o porcentaje de volumen que cada contrato absorberá en esa región).
+
+### Cómo Opera el Motor Automático
+El usuario no necesita enlazar los contratos manualmente a cada proyecto; el motor lee las reglas configuradas:
+1. Evalúa el país del proyecto y busca las **Reglas de Asignación** que creaste para esa región.
+2. Identifica los contratos permitidos según tu configuración de cantidades/cuotas.
+3. Descuenta el requerimiento de ese parque eólico del **Volumen Objetivo** del contrato. Si el contrato se agota, el sistema marca el proyecto como "Sin Proveedor" alertándote en el Dashboard principal.
