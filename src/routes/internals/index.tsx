@@ -661,15 +661,21 @@ function InternalsDashboard() {
             });
             const demandByMonthData = Array.from(demandByMonthMap.values()).sort((a, b) => a.month.localeCompare(b.month));
 
-            // Chart Data: Suppliers by Country
-            const suppliersByCountryMap = new Map<string, number>();
-            suppliers.forEach((s: any) => {
-               s.contacts.forEach((c: any) => {
-                 const country = c.country || 'Unknown';
-                 suppliersByCountryMap.set(country, (suppliersByCountryMap.get(country) || 0) + 1);
-               });
-            });
-            const suppliersByCountryData = Array.from(suppliersByCountryMap.entries()).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
+            // Chart Data: Spend by Contract (Top 5)
+            const spendByContractData = contracts
+              .filter((c: any) => c.status === "active")
+              .map((c: any) => {
+                const basePrice = c.currencies && c.currencies.length > 0 ? Number(c.currencies[0].amount) || 0 : 0;
+                const spend = (c.targetVolumeSets || 0) * basePrice;
+                return {
+                  name: c.name || c.id.slice(0, 8),
+                  spend: spend,
+                  currency: c.currencies?.[0]?.currency || 'EUR'
+                };
+              })
+              .filter((c: any) => c.spend > 0)
+              .sort((a: any, b: any) => b.spend - a.spend)
+              .slice(0, 5);
 
             return (
               <>
@@ -765,35 +771,32 @@ function InternalsDashboard() {
                   </Card>
                   
                   <Card className="p-5 border-border rounded-xl shadow-[var(--shadow-sm)]">
-                    <div className="mb-4">
-                      <h3 className="text-[15px] font-medium text-foreground flex items-center gap-2">
-                        <Globe2 className="h-4 w-4 text-muted-foreground" />
-                        Huella Geográfica de Proveedores
-                      </h3>
-                      <p className="text-[12px] text-muted-foreground mt-0.5">Distribución de fabricantes de internos por país.</p>
+                    <div className="mb-4 flex justify-between items-start">
+                      <div>
+                        <h3 className="text-[15px] font-medium text-foreground flex items-center gap-2">
+                          <Tag className="h-4 w-4 text-muted-foreground" />
+                          Top 5 Contratos por Volumen Económico (CAPEX)
+                        </h3>
+                        <p className="text-[12px] text-muted-foreground mt-0.5">Presupuesto comprometido basado en el volumen objetivo de sets.</p>
+                      </div>
                     </div>
                     <div className="h-[300px]">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <PieChart margin={{ top: 10, right: 10, left: 10, bottom: 10 }}>
-                          <Tooltip contentStyle={{ background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: 8, fontSize: 12 }} />
-                          <Legend wrapperStyle={{ fontSize: 11 }} iconSize={8} verticalAlign="bottom" height={36}/>
-                          <Pie
-                            data={suppliersByCountryData}
-                            dataKey="value"
-                            nameKey="name"
-                            cx="50%"
-                            cy="50%"
-                            outerRadius={100}
-                            innerRadius={60}
-                            stroke="var(--color-card)"
-                            strokeWidth={2}
-                          >
-                            {suppliersByCountryData.map((entry: any, index: number) => (
-                              <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
-                            ))}
-                          </Pie>
-                        </PieChart>
-                      </ResponsiveContainer>
+                      {spendByContractData.length > 0 ? (
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={spendByContractData} layout="vertical" margin={{ top: 10, right: 30, left: 20, bottom: 0 }}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" horizontal={true} vertical={false} />
+                            <XAxis type="number" stroke="var(--color-muted-foreground)" fontSize={11} tickLine={false} axisLine={false} tickFormatter={(val) => `€${(val / 1000000).toFixed(1)}M`} />
+                            <YAxis dataKey="name" type="category" stroke="var(--color-muted-foreground)" fontSize={11} tickLine={false} axisLine={false} width={100} />
+                            <Tooltip cursor={{ fill: "var(--color-muted)" }} contentStyle={{ background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: 8, fontSize: 12 }} formatter={(value: number, name: string, props: any) => [`${new Intl.NumberFormat('es-ES', { style: 'currency', currency: props.payload.currency, maximumFractionDigits: 0 }).format(value)}`, 'Compromiso CAPEX']} />
+                            <Bar dataKey="spend" name="Gasto Total" fill="var(--color-primary)" radius={[0, 4, 4, 0]} barSize={24} />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center text-muted-foreground">
+                          <FileText className="h-12 w-12 mb-3 opacity-20" />
+                          <p className="text-[13px]">No hay contratos activos con precio asignado.</p>
+                        </div>
+                      )}
                     </div>
                   </Card>
                 </div>
