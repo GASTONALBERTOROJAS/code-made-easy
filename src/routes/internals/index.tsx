@@ -25,7 +25,8 @@ import {
   Clock,
   TrendingDown,
   History,
-  BookOpen
+  BookOpen,
+  FileText
 } from "lucide-react";
 import {
   Bar,
@@ -78,7 +79,9 @@ export const Route = createFileRoute("/internals/")({
     const towers = await getTowersCatalog();
     const catalog = await getComponentCatalog();
     const { projects: demandProjects, contracts } = await import("@/functions/internals-contracts").then(m => m.getInternalsDemandProjects());
-    return { towers, catalog: catalog.catalog || [], demandProjects, contracts };
+    const rules = await import("@/functions/internals-contracts").then(m => m.getInternalsAllocationRules());
+    const suppliers = await import("@/functions/internals-suppliers").then(m => m.getInternalsSuppliers());
+    return { towers, catalog: catalog.catalog || [], demandProjects, contracts, rules, suppliers };
   },
   component: InternalsDashboard,
   head: () => ({
@@ -98,51 +101,7 @@ const CHART_COLORS = [
   "var(--color-danger)",
 ];
 
-const categorySpend = [
-  { category: "Access & Safety", value: 3.84 },
-  { category: "Electrical", value: 6.12 },
-  { category: "Lighting", value: 1.46 },
-  { category: "Lifting", value: 2.71 },
-  { category: "HVAC", value: 1.92 },
-  { category: "Bolting", value: 0.88 },
-];
 
-const logisticsByRegion = [
-  { region: "Europe North", sea: 420, road: 180 },
-  { region: "Europe South", sea: 360, road: 220 },
-  { region: "LATAM", sea: 980, road: 140 },
-  { region: "MEA", sea: 760, road: 90 },
-  { region: "APAC", sea: 1120, road: 60 },
-  { region: "North America", sea: 690, road: 200 },
-];
-
-const suppliersByCountry = [
-  { country: "🇩🇪 DE", count: 14 },
-  { country: "🇩🇰 DK", count: 6 },
-  { country: "🇪🇸 ES", count: 9 },
-  { country: "🇮🇹 IT", count: 5 },
-  { country: "🇵🇱 PL", count: 7 },
-  { country: "🇹🇷 TR", count: 4 },
-  { country: "🇨🇳 CN", count: 8 },
-  { country: "🇮🇳 IN", count: 3 },
-];
-
-const bomCoverage = [
-  { tower: "Delta3000 / T001 · 105m", required: 142, priced: 138 },
-  { tower: "Delta3000 / T014 · 120m", required: 148, priced: 142 },
-  { tower: "Delta4000 / T021 · 138m", required: 156, priced: 121 },
-  { tower: "Delta4000 / T032 · 145m", required: 161, priced: 158 },
-  { tower: "Delta5X / T044 · 165m", required: 174, priced: 132 },
-];
-
-const recentPrices = [
-  { tower: "T032", commodity: "Service lift 1000kg", supplier: "Avanti Wind", region: "Europe North", incoterm: "DAP", currency: "EUR", price: 38420, date: "2026-05-08" },
-  { tower: "T021", commodity: "Internal ladder kit", supplier: "Hailo Wind", region: "Europe South", incoterm: "EXW", currency: "EUR", price: 6240, date: "2026-05-07" },
-  { tower: "T014", commodity: "Cable tray section", supplier: "Niedax", region: "LATAM", incoterm: "DDP", currency: "USD", price: 184, date: "2026-05-06" },
-  { tower: "T044", commodity: "Switchgear cabinet 36kV", supplier: "Schneider", region: "APAC", incoterm: "DAP", currency: "EUR", price: 24780, date: "2026-05-06" },
-  { tower: "T001", commodity: "LED lighting set", supplier: "R. Stahl", region: "MEA", incoterm: "DDP", currency: "EUR", price: 1820, date: "2026-05-05" },
-  { tower: "T032", commodity: "Bolting M48 set", supplier: "Nord-Lock", region: "Europe North", incoterm: "EXW", currency: "EUR", price: 412, date: "2026-05-04" },
-];
 
 // ============ Mock data: Suppliers ============
 type Supplier = {
@@ -261,7 +220,7 @@ const PROJECT_COORDS: Record<string, { lat: number; lng: number; steel: string; 
 function InternalsDashboard() {
   const router = useRouter();
   const { tab } = Route.useSearch();
-  const { towers, catalog: catalogRes, demandProjects, contracts } = Route.useLoaderData();
+  const { towers, catalog: catalogRes, demandProjects, contracts, rules = [], suppliers = [] } = Route.useLoaderData();
   const navigate = Route.useNavigate();
   const { t, lang } = useI18n();
   const fmtCur = (v: number, c = "EUR") =>
@@ -652,63 +611,92 @@ function InternalsDashboard() {
       <Tabs value={tab} className="w-full">
         <TabsContent value="overview" className="mt-0">
           {(() => {
-            // Strategic KPIs calculation
-            const totalSets = contracts.filter((c: any) => c.status === "active").reduce((acc: number, c: any) => acc + (c.targetVolumeSets || 0), 0);
-            const consumedSets = contracts.filter((c: any) => c.status === "active").reduce((acc: number, c: any) => acc + (c.consumedVolumeSets || 0), 0);
-            const pctUsedSets = totalSets > 0 ? (consumedSets / totalSets) * 100 : 0;
+            // 1. Suppliers Data
+            const totalSuppliers = suppliers.length;
+            const uniqueSupplierCountries = new Set(suppliers.flatMap((s: any) => s.contacts.map((c: any) => c.country))).size;
+
+            // 2. Towers & BOM Data
+            const totalTowers = towers.length;
+            const totalComponents = catalogRes.length;
+            const towersWithoutBom = towers.filter((t: any) => !t.components || t.components.length === 0).length;
+
+            // 3. Contracts Data
+            const activeContractsCount = contracts.filter((c: any) => c.status === "active").length;
+            const totalSetsSecured = contracts.filter((c: any) => c.status === "active").reduce((acc: number, c: any) => acc + (c.targetVolumeSets || 0), 0);
             
-            const activeProjectsCount = demandProjects.length;
-            const assignedProjects = demandProjects.filter((p: any) => p.status === "onTrack").length;
+            // 4. Demand & Allocation Data
+            const totalDemandProjects = demandProjects.length;
+            const projectsWithoutSupplier = demandProjects.filter((p: any) => !p.contractAssignments || p.contractAssignments.length === 0).length;
+            const projectsSecured = totalDemandProjects - projectsWithoutSupplier;
             
-            // Suppliers allocation chart data
-            const allocationData = contracts
-              .filter((c: any) => c.status === "active")
-              .map((c: any) => ({
-                name: c.supplierName || c.contractName,
-                volume: c.targetVolumeSets || 0
-              }));
-              
-            // Forecast chart data
-            const currentMonth = new Date().toISOString().slice(0, 7);
-            const nextMonths = Array.from({ length: 12 }).map((_, i) => {
-              const d = new Date(currentMonth + "-01");
-              d.setMonth(d.getMonth() + i);
-              return d.toISOString().slice(0, 7);
+            // 5. Rules Data
+            const totalRules = rules.length;
+
+            // Chart Data: Demand by Month (Order Intake)
+            const demandByMonthMap = new Map<string, { month: string, secured: number, atRisk: number }>();
+            demandProjects.forEach((p: any) => {
+              const monthRaw = p.exworksSchedule?.[0]?.month || '2026-06';
+              if (monthRaw) {
+                const month = monthRaw.slice(0, 7); // YYYY-MM
+                if (!demandByMonthMap.has(month)) {
+                  demandByMonthMap.set(month, { month, secured: 0, atRisk: 0 });
+                }
+                const isSecured = p.contractAssignments && p.contractAssignments.length > 0;
+                const entry = demandByMonthMap.get(month)!;
+                if (isSecured) entry.secured++;
+                else entry.atRisk++;
+              }
             });
-            const forecastData = nextMonths.map((month, idx) => {
-              // Simulated consumption projection based on project delivery dates
-              const projection = consumedSets + (idx * (totalSets / 24)); // Example projection 24 months
-              return {
-                month,
-                predicted: Math.min(projection, totalSets),
-                contracted: totalSets
-              };
+            const demandByMonthData = Array.from(demandByMonthMap.values()).sort((a, b) => a.month.localeCompare(b.month));
+
+            // Chart Data: Suppliers by Country
+            const suppliersByCountryMap = new Map<string, number>();
+            suppliers.forEach((s: any) => {
+               s.contacts.forEach((c: any) => {
+                 const country = c.country || 'Unknown';
+                 suppliersByCountryMap.set(country, (suppliersByCountryMap.get(country) || 0) + 1);
+               });
             });
+            const suppliersByCountryData = Array.from(suppliersByCountryMap.entries()).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
 
             return (
               <>
                 {/* 1. KPIs Estratégicos */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                <div className="grid grid-cols-1 md:grid-cols-5 gap-3 mb-6">
                   <Kpi
-                    label="Volumen Asignado vs Consumido"
-                    value={`${consumedSets.toLocaleString()} / ${totalSets.toLocaleString()} Sets`}
-                    hint={`${pctUsedSets.toFixed(1)}% de utilización global`}
-                    icon={PackageCheck}
+                    label="Proveedores"
+                    value={totalSuppliers}
+                    hint={`En ${uniqueSupplierCountries} países`}
+                    icon={Globe2}
                     accent="var(--color-primary)"
                   />
                   <Kpi
-                    label="Alertas de Capacidad"
-                    value={contracts.filter((c: any) => c.status === "active" && (c.consumedVolumeSets / (c.targetVolumeSets || 1)) > 0.9).length}
-                    hint="Contratos >90% consumidos o por expirar"
-                    icon={AlertTriangle}
-                    accent="var(--color-warning)"
+                    label="Towers & BOM"
+                    value={totalTowers}
+                    hint={towersWithoutBom > 0 ? `${towersWithoutBom} sin configurar` : "Todas configuradas"}
+                    icon={Layers3}
+                    accent={towersWithoutBom > 0 ? "var(--color-warning)" : "var(--color-success)"}
                   />
                   <Kpi
-                    label="Estado de Proyectos Activos"
-                    value={activeProjectsCount}
-                    hint={`${assignedProjects} proyectos con suministro asegurado`}
-                    icon={Building2}
-                    accent="var(--color-success)"
+                    label="Contratos Activos"
+                    value={activeContractsCount}
+                    hint={`${totalSetsSecured.toLocaleString()} Sets asegurados`}
+                    icon={FileText}
+                    accent="var(--color-info)"
+                  />
+                  <Kpi
+                    label="Cobertura Demanda"
+                    value={`${((projectsSecured/totalDemandProjects)*100).toFixed(0)}%`}
+                    hint={`${projectsWithoutSupplier} Proy. en riesgo`}
+                    icon={AlertTriangle}
+                    accent={projectsWithoutSupplier > 0 ? "var(--color-danger)" : "var(--color-success)"}
+                  />
+                  <Kpi
+                    label="Reglas de Asignación"
+                    value={totalRules}
+                    hint="Operando en el motor"
+                    icon={Wrench}
+                    accent="var(--color-chart-5)"
                   />
                 </div>
 
@@ -718,20 +706,20 @@ function InternalsDashboard() {
                     <div className="mb-4">
                       <h3 className="text-[15px] font-medium text-foreground flex items-center gap-2">
                         <TrendingDown className="h-4 w-4 text-muted-foreground" />
-                        Forecast de Consumo Acumulado (Sets)
+                        Demanda en el Tiempo (Order Intake)
                       </h3>
-                      <p className="text-[12px] text-muted-foreground mt-0.5">Punto estimado de agotamiento del volumen global contratado.</p>
+                      <p className="text-[12px] text-muted-foreground mt-0.5">Volumen de proyectos dividido por cobertura de suministro.</p>
                     </div>
                     <div className="h-[300px]">
                       <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={forecastData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                        <BarChart data={demandByMonthData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                           <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
                           <XAxis dataKey="month" stroke="var(--color-muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
                           <YAxis stroke="var(--color-muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
                           <Tooltip cursor={{ fill: "var(--color-muted)" }} contentStyle={{ background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: 8, fontSize: 12 }} />
                           <Legend wrapperStyle={{ fontSize: 11 }} iconSize={8} />
-                          <Bar dataKey="contracted" name="Total Contratado" fill="var(--color-muted)" radius={[4, 4, 0, 0]} />
-                          <Bar dataKey="predicted" name="Consumo Proyectado" fill="var(--color-primary)" radius={[4, 4, 0, 0]} />
+                          <Bar dataKey="secured" name="Cubiertos (Con Proveedor)" stackId="a" fill="var(--color-success)" radius={[0, 0, 0, 0]} />
+                          <Bar dataKey="atRisk" name="En Riesgo (Sin Proveedor)" stackId="a" fill="var(--color-danger)" radius={[4, 4, 0, 0]} />
                         </BarChart>
                       </ResponsiveContainer>
                     </div>
@@ -740,10 +728,10 @@ function InternalsDashboard() {
                   <Card className="p-5 border-border rounded-xl shadow-[var(--shadow-sm)]">
                     <div className="mb-4">
                       <h3 className="text-[15px] font-medium text-foreground flex items-center gap-2">
-                        <Factory className="h-4 w-4 text-muted-foreground" />
-                        Distribución de Asignaciones (Allocation Breakdown)
+                        <Globe2 className="h-4 w-4 text-muted-foreground" />
+                        Huella Geográfica de Proveedores
                       </h3>
-                      <p className="text-[12px] text-muted-foreground mt-0.5">Volumen contratado (Sets) por fabricante para mitigar riesgo.</p>
+                      <p className="text-[12px] text-muted-foreground mt-0.5">Distribución de fabricantes de internos por país.</p>
                     </div>
                     <div className="h-[300px]">
                       <ResponsiveContainer width="100%" height="100%">
@@ -751,8 +739,8 @@ function InternalsDashboard() {
                           <Tooltip contentStyle={{ background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: 8, fontSize: 12 }} />
                           <Legend wrapperStyle={{ fontSize: 11 }} iconSize={8} verticalAlign="bottom" height={36}/>
                           <Pie
-                            data={allocationData}
-                            dataKey="volume"
+                            data={suppliersByCountryData}
+                            dataKey="value"
                             nameKey="name"
                             cx="50%"
                             cy="50%"
@@ -761,7 +749,7 @@ function InternalsDashboard() {
                             stroke="var(--color-card)"
                             strokeWidth={2}
                           >
-                            {allocationData.map((entry: any, index: number) => (
+                            {suppliersByCountryData.map((entry: any, index: number) => (
                               <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
                             ))}
                           </Pie>
