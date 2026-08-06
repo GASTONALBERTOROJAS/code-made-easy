@@ -227,6 +227,7 @@ function InternalsDashboard() {
     new Intl.NumberFormat(lang === "es" ? "es-ES" : "en-US", { style: "currency", currency: c, maximumFractionDigits: 0 }).format(v);
 
   const [drilldownType, setDrilldownType] = useState<"total" | "critical" | "assigned" | "pending" | "suppliers" | null>(null);
+  const [chartYear, setChartYear] = useState<string>("All");
 
   const [isImporting, setIsImporting] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -634,7 +635,18 @@ function InternalsDashboard() {
 
             // Chart Data: Demand by Month (Order Intake)
             const demandByMonthMap = new Map<string, { month: string, secured: number, atRisk: number }>();
-            demandProjects.forEach((p: any) => {
+            
+            // Extract available years for filter
+            const availableYears = Array.from(new Set(demandProjects
+              .map((p: any) => p.exworksSchedule?.[0]?.month?.slice(0, 4))
+              .filter(Boolean)
+            )).sort();
+
+            const filteredDemandProjects = chartYear === "All" 
+              ? demandProjects 
+              : demandProjects.filter((p: any) => p.exworksSchedule?.[0]?.month?.startsWith(chartYear));
+
+            filteredDemandProjects.forEach((p: any) => {
               const monthRaw = p.exworksSchedule?.[0]?.month || '2026-06';
               if (monthRaw) {
                 const month = monthRaw.slice(0, 7); // YYYY-MM
@@ -703,12 +715,24 @@ function InternalsDashboard() {
                 {/* 2. Gráficos Estratégicos */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
                   <Card className="p-5 border-border rounded-xl shadow-[var(--shadow-sm)]">
-                    <div className="mb-4">
-                      <h3 className="text-[15px] font-medium text-foreground flex items-center gap-2">
-                        <TrendingDown className="h-4 w-4 text-muted-foreground" />
-                        Demanda en el Tiempo (Order Intake)
-                      </h3>
-                      <p className="text-[12px] text-muted-foreground mt-0.5">Volumen de proyectos dividido por cobertura de suministro.</p>
+                    <div className="mb-4 flex justify-between items-start">
+                      <div>
+                        <h3 className="text-[15px] font-medium text-foreground flex items-center gap-2">
+                          <TrendingDown className="h-4 w-4 text-muted-foreground" />
+                          Demanda en el Tiempo (Order Intake)
+                        </h3>
+                        <p className="text-[12px] text-muted-foreground mt-0.5">Volumen de proyectos dividido por cobertura de suministro.</p>
+                      </div>
+                      <select 
+                        value={chartYear} 
+                        onChange={(e) => setChartYear(e.target.value)}
+                        className="text-[12px] border border-border bg-background rounded-md px-2 py-1 outline-none focus:ring-1 focus:ring-ring text-foreground"
+                      >
+                        <option value="All">Todos los Años</option>
+                        {availableYears.map(y => (
+                          <option key={y as string} value={y as string}>{y}</option>
+                        ))}
+                      </select>
                     </div>
                     <div className="h-[300px]">
                       <ResponsiveContainer width="100%" height="100%">
