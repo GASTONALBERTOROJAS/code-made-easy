@@ -746,10 +746,10 @@ function InternalsDashboard() {
                     accent="var(--color-info)"
                   />
                   <Kpi
-                    label="Cobertura Demanda"
-                    value={`${((projectsSecured/totalDemandProjects)*100).toFixed(0)}%`}
-                    hint={`${projectsWithoutSupplier} Proy. en riesgo`}
-                    icon={AlertTriangle}
+                    label="Proyectos (Demanda)"
+                    value={totalDemandProjects}
+                    hint={`${projectsSecured} Cubiertos | ${projectsWithoutSupplier} En riesgo`}
+                    icon={Building2}
                     accent={projectsWithoutSupplier > 0 ? "var(--color-danger)" : "var(--color-success)"}
                   />
                   <Kpi
