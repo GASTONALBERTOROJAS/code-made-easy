@@ -34,6 +34,15 @@ export const Route = createFileRoute("/conversion/projects/")({
   }
 });
 
+const formatDate = (dateString?: string) => {
+  if (!dateString) return '-';
+  const parts = dateString.split('-');
+  if (parts.length === 3) {
+    return `${parts[2]}/${parts[1]}/${parts[0]}`;
+  }
+  return dateString;
+};
+
 function ConversionProjectsPage() {
   const { t } = useI18n();
   const projects = Route.useLoaderData();
@@ -162,38 +171,64 @@ function ConversionProjectsPage() {
                         <Building2 className="w-4 h-4" />
                         Datos del Master Schedule
                       </h4>
-                      <div className="flex flex-col space-y-3 text-sm">
-                        <div className="flex justify-between items-center border-b pb-2 border-muted/50">
-                          <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Project ID</span>
-                          <span className="font-medium text-foreground">{selectedProject.masterScheduleData.projectId || '-'}</span>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-x-8 gap-y-8 text-sm">
+                        {/* Group 1: General */}
+                        <div className="flex flex-col">
+                          <h5 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2 border-b pb-2">Datos Generales</h5>
+                          <div className="grid grid-cols-[110px_1fr] gap-2 items-center border-b border-muted/20 py-2.5">
+                            <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Project ID</span>
+                            <span className="font-semibold text-foreground text-sm">{selectedProject.masterScheduleData.projectId || '-'}</span>
+                          </div>
+                          <div className="grid grid-cols-[110px_1fr] gap-2 items-center border-b border-muted/20 py-2.5">
+                            <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Estatus</span>
+                            <span className="font-semibold text-foreground text-sm">{selectedProject.masterScheduleData.projectStatus || '-'}</span>
+                          </div>
                         </div>
-                        <div className="flex justify-between items-center border-b pb-2 border-muted/50">
-                          <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Estatus</span>
-                          <span className="font-medium text-foreground">{selectedProject.masterScheduleData.projectStatus || '-'}</span>
+
+                        {/* Group 2: Fechas */}
+                        <div className="flex flex-col">
+                          <h5 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2 border-b pb-2">Cronograma</h5>
+                          <div className="grid grid-cols-[110px_1fr] gap-2 items-center border-b border-muted/20 py-2.5">
+                            <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Order Intake</span>
+                            <span className="font-semibold text-foreground text-sm">{formatDate(selectedProject.masterScheduleData.orderIntakeDate)}</span>
+                          </div>
+                          <div className="grid grid-cols-[110px_1fr] gap-2 items-center border-b border-muted/20 py-2.5">
+                            <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">AC Install Start</span>
+                            <span className="font-semibold text-foreground text-sm">{formatDate(selectedProject.masterScheduleData.acInstallationStart)}</span>
+                          </div>
+                          <div className="grid grid-cols-[110px_1fr] gap-2 items-center border-b border-muted/20 py-2.5">
+                            <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Install Start</span>
+                            <span className="font-semibold text-foreground text-sm">{formatDate(selectedProject.masterScheduleData.installationStartDate)}</span>
+                          </div>
+                          <div className="grid grid-cols-[110px_1fr] gap-2 items-center border-b border-muted/20 py-2.5">
+                            <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Inst Hybrid Twr</span>
+                            <span className="font-semibold text-foreground text-sm">{formatDate(selectedProject.masterScheduleData.instHybridTower)}</span>
+                          </div>
+                          <div className="grid grid-cols-[110px_1fr] gap-2 items-center border-b border-muted/20 py-2.5">
+                            <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Milestone</span>
+                            <span className="font-semibold text-foreground text-sm">{selectedProject.masterScheduleData.milestone || '-'}</span>
+                          </div>
                         </div>
-                        <div className="flex justify-between items-center border-b pb-2 border-muted/50">
-                          <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Order Intake Date</span>
-                          <span className="font-medium text-foreground">{selectedProject.masterScheduleData.orderIntakeDate || '-'}</span>
-                        </div>
-                        <div className="flex justify-between items-center border-b pb-2 border-muted/50">
-                          <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Installation Start</span>
-                          <span className="font-medium text-foreground">{selectedProject.masterScheduleData.installationStartDate || '-'}</span>
-                        </div>
-                        <div className="flex justify-between items-center border-b pb-2 border-muted/50">
-                          <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Tower Manufacturer</span>
-                          <span className="font-medium text-foreground">{selectedProject.masterScheduleData.towerManufacturer || '-'}</span>
-                        </div>
-                        <div className="flex justify-between items-center border-b pb-2 border-muted/50">
-                          <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Item Code</span>
-                          <span className="font-medium text-foreground">{selectedProject.masterScheduleData.itemCode || '-'}</span>
-                        </div>
-                        <div className="flex justify-between items-center border-b pb-2 border-muted/50">
-                          <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Offer ID</span>
-                          <span className="font-medium text-foreground">{selectedProject.masterScheduleData.offerId || '-'}</span>
-                        </div>
-                        <div className="flex justify-between items-center">
-                          <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Milestone</span>
-                          <span className="font-medium text-foreground">{selectedProject.masterScheduleData.milestone || '-'}</span>
+
+                        {/* Group 3: Fabricación */}
+                        <div className="flex flex-col">
+                          <h5 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2 border-b pb-2">Fabricación de Torre</h5>
+                          <div className="grid grid-cols-[110px_1fr] gap-2 items-center border-b border-muted/20 py-2.5">
+                            <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Manufacturer</span>
+                            <span className="font-semibold text-foreground text-sm">{selectedProject.masterScheduleData.towerManufacturer || '-'}</span>
+                          </div>
+                          <div className="grid grid-cols-[110px_1fr] gap-2 items-center border-b border-muted/20 py-2.5">
+                            <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Country</span>
+                            <span className="font-semibold text-foreground text-sm">{selectedProject.masterScheduleData.towerManufacturerCountry || '-'}</span>
+                          </div>
+                          <div className="grid grid-cols-[110px_1fr] gap-2 items-center border-b border-muted/20 py-2.5">
+                            <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Region</span>
+                            <span className="font-semibold text-foreground text-sm">{selectedProject.masterScheduleData.towerManufacturerRegion || '-'}</span>
+                          </div>
+                          <div className="grid grid-cols-[110px_1fr] gap-2 items-center border-b border-muted/20 py-2.5">
+                            <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Full Tower</span>
+                            <span className="font-semibold text-foreground text-sm break-words">{selectedProject.masterScheduleData.fullTower || '-'}</span>
+                          </div>
                         </div>
                       </div>
                     </div>
