@@ -27,7 +27,7 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine,
 } from "recharts";
 import {
-  MOCK_CONTRACTS, MOCK_PROJECTS, COUNTRY_NAMES, REGIONS, SUPPLIER_DB, MOCK_MANUFACTURERS,
+  COUNTRY_NAMES, REGIONS,
   getProjectsForContract,
   PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS,
   type Contract, type Project, type CurrencyOption, type MonthlyQuota,

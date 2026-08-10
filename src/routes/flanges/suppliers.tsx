@@ -33,7 +33,7 @@ import { Badge } from "@/components/ui/badge";
 import { useI18n } from "@/lib/i18n";
 import { type Supplier, type SupplierContact } from "@/lib/mock-data/suppliers-data";
 import { COUNTRY_NAMES } from "@/lib/mock-data/flanges-data";
-import { getSteelSuppliers, addSteelSupplier, updateSteelSupplier, deleteSteelSupplier } from "@/functions/suppliers";
+import { getFlangesSuppliers, addFlangesSupplier, updateFlangesSupplier, deleteFlangesSupplier } from "@/functions/flanges-suppliers";
 
 interface TableFacetedFilterProps {
   title: string;
@@ -106,7 +106,7 @@ function TableFacetedFilter({ title, options, selectedValues, onSelectedChange }
 
 export const Route = createFileRoute("/flanges/suppliers")({
   loader: async () => {
-    const data = await getSteelSuppliers();
+    const data = await getFlangesSuppliers();
     return data;
   },
   component: SuppliersPage,
@@ -197,7 +197,7 @@ function SuppliersPage() {
   const handleDelete = async () => {
     if (supplierToDelete) {
       setSuppliers(prev => prev.filter(s => s.id !== supplierToDelete.id));
-      await deleteSteelSupplier({ data: { id: supplierToDelete.id } });
+      await deleteFlangesSupplier({ data: { id: supplierToDelete.id } });
       setSupplierToDelete(null);
     }
   };
@@ -210,7 +210,7 @@ function SuppliersPage() {
       setSuppliers(prev => prev.map(s => 
         s.id === editingSupplierId ? updated : s
       ));
-      await updateSteelSupplier({ data: updated });
+      await updateFlangesSupplier({ data: updated });
     } else {
       const newSupplier: Supplier = {
         id: `S-${Date.now()}`, // Temporary local ID
@@ -219,7 +219,7 @@ function SuppliersPage() {
         notes: newNotes,
       };
       setSuppliers([...suppliers, newSupplier]);
-      const res = await addSteelSupplier({ data: newSupplier });
+      const res = await addFlangesSupplier({ data: newSupplier });
       // Update with real ID from server
       setSuppliers(prev => prev.map(s => s.id === newSupplier.id ? { ...s, id: res.id } : s));
     }

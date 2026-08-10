@@ -94,6 +94,7 @@ export function AppSidebar() {
           label: t("nav.conversion"),
           subItems: [
             { url: "/conversion", search: { tab: "dashboard" }, label: t("nav.conversion.dashboard" as never) },
+            { url: "/conversion/projects", label: "Projects" },
             { url: "/conversion", search: { tab: "rfqs" }, label: t("nav.conversion.rfqs" as never) },
             { url: "/conversion", search: { tab: "manufacturers" }, label: t("nav.conversion.manufacturers" as never) },
             { url: "/conversion", search: { tab: "capabilities" }, label: t("nav.conversion.capabilities" as never) }

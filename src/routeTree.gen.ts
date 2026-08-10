@@ -41,6 +41,7 @@ import { Route as InternalsProjectsIndexRouteImport } from './routes/internals/p
 import { Route as InternalsContractsIndexRouteImport } from './routes/internals/contracts/index'
 import { Route as FlangesProjectsIndexRouteImport } from './routes/flanges/projects/index'
 import { Route as FlangesContractsIndexRouteImport } from './routes/flanges/contracts/index'
+import { Route as ConversionProjectsIndexRouteImport } from './routes/conversion/projects/index'
 import { Route as SteelProjectsIdRouteImport } from './routes/steel/projects/$id'
 import { Route as SteelContractsIdRouteImport } from './routes/steel/contracts/$id'
 import { Route as InternalsProjectsIdRouteImport } from './routes/internals/projects/$id'
@@ -208,6 +209,11 @@ const FlangesContractsIndexRoute = FlangesContractsIndexRouteImport.update({
   path: '/flanges/contracts/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ConversionProjectsIndexRoute = ConversionProjectsIndexRouteImport.update({
+  id: '/projects/',
+  path: '/projects/',
+  getParentRoute: () => ConversionRoute,
+} as any)
 const SteelProjectsIdRoute = SteelProjectsIdRouteImport.update({
   id: '/projects/$id',
   path: '/projects/$id',
@@ -242,7 +248,7 @@ const FlangesContractsIdRoute = FlangesContractsIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/awarding': typeof AwardingRoute
-  '/conversion': typeof ConversionRoute
+  '/conversion': typeof ConversionRouteWithChildren
   '/dashboard': typeof DashboardRoute
   '/financial': typeof FinancialRoute
   '/internals': typeof InternalsRouteWithChildren
@@ -272,6 +278,7 @@ export interface FileRoutesByFullPath {
   '/internals/projects/$id': typeof InternalsProjectsIdRoute
   '/steel/contracts/$id': typeof SteelContractsIdRoute
   '/steel/projects/$id': typeof SteelProjectsIdRoute
+  '/conversion/projects/': typeof ConversionProjectsIndexRoute
   '/flanges/contracts/': typeof FlangesContractsIndexRoute
   '/flanges/projects/': typeof FlangesProjectsIndexRoute
   '/internals/contracts/': typeof InternalsContractsIndexRoute
@@ -282,7 +289,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/awarding': typeof AwardingRoute
-  '/conversion': typeof ConversionRoute
+  '/conversion': typeof ConversionRouteWithChildren
   '/dashboard': typeof DashboardRoute
   '/financial': typeof FinancialRoute
   '/logistics': typeof LogisticsRoute
@@ -309,6 +316,7 @@ export interface FileRoutesByTo {
   '/internals/projects/$id': typeof InternalsProjectsIdRoute
   '/steel/contracts/$id': typeof SteelContractsIdRoute
   '/steel/projects/$id': typeof SteelProjectsIdRoute
+  '/conversion/projects': typeof ConversionProjectsIndexRoute
   '/flanges/contracts': typeof FlangesContractsIndexRoute
   '/flanges/projects': typeof FlangesProjectsIndexRoute
   '/internals/contracts': typeof InternalsContractsIndexRoute
@@ -320,7 +328,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/awarding': typeof AwardingRoute
-  '/conversion': typeof ConversionRoute
+  '/conversion': typeof ConversionRouteWithChildren
   '/dashboard': typeof DashboardRoute
   '/financial': typeof FinancialRoute
   '/internals': typeof InternalsRouteWithChildren
@@ -350,6 +358,7 @@ export interface FileRoutesById {
   '/internals/projects/$id': typeof InternalsProjectsIdRoute
   '/steel/contracts/$id': typeof SteelContractsIdRoute
   '/steel/projects/$id': typeof SteelProjectsIdRoute
+  '/conversion/projects/': typeof ConversionProjectsIndexRoute
   '/flanges/contracts/': typeof FlangesContractsIndexRoute
   '/flanges/projects/': typeof FlangesProjectsIndexRoute
   '/internals/contracts/': typeof InternalsContractsIndexRoute
@@ -392,6 +401,7 @@ export interface FileRouteTypes {
     | '/internals/projects/$id'
     | '/steel/contracts/$id'
     | '/steel/projects/$id'
+    | '/conversion/projects/'
     | '/flanges/contracts/'
     | '/flanges/projects/'
     | '/internals/contracts/'
@@ -429,6 +439,7 @@ export interface FileRouteTypes {
     | '/internals/projects/$id'
     | '/steel/contracts/$id'
     | '/steel/projects/$id'
+    | '/conversion/projects'
     | '/flanges/contracts'
     | '/flanges/projects'
     | '/internals/contracts'
@@ -469,6 +480,7 @@ export interface FileRouteTypes {
     | '/internals/projects/$id'
     | '/steel/contracts/$id'
     | '/steel/projects/$id'
+    | '/conversion/projects/'
     | '/flanges/contracts/'
     | '/flanges/projects/'
     | '/internals/contracts/'
@@ -480,7 +492,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AwardingRoute: typeof AwardingRoute
-  ConversionRoute: typeof ConversionRoute
+  ConversionRoute: typeof ConversionRouteWithChildren
   DashboardRoute: typeof DashboardRoute
   FinancialRoute: typeof FinancialRoute
   InternalsRoute: typeof InternalsRouteWithChildren
@@ -726,6 +738,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FlangesContractsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/conversion/projects/': {
+      id: '/conversion/projects/'
+      path: '/projects'
+      fullPath: '/conversion/projects/'
+      preLoaderRoute: typeof ConversionProjectsIndexRouteImport
+      parentRoute: typeof ConversionRoute
+    }
     '/steel/projects/$id': {
       id: '/steel/projects/$id'
       path: '/projects/$id'
@@ -770,6 +789,18 @@ declare module '@tanstack/react-router' {
     }
   }
 }
+
+interface ConversionRouteChildren {
+  ConversionProjectsIndexRoute: typeof ConversionProjectsIndexRoute
+}
+
+const ConversionRouteChildren: ConversionRouteChildren = {
+  ConversionProjectsIndexRoute: ConversionProjectsIndexRoute,
+}
+
+const ConversionRouteWithChildren = ConversionRoute._addFileChildren(
+  ConversionRouteChildren,
+)
 
 interface InternalsRouteChildren {
   InternalsRulesRoute: typeof InternalsRulesRoute
@@ -838,7 +869,7 @@ const SteelRouteWithChildren = SteelRoute._addFileChildren(SteelRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AwardingRoute: AwardingRoute,
-  ConversionRoute: ConversionRoute,
+  ConversionRoute: ConversionRouteWithChildren,
   DashboardRoute: DashboardRoute,
   FinancialRoute: FinancialRoute,
   InternalsRoute: InternalsRouteWithChildren,

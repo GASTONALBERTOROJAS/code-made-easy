@@ -3,7 +3,13 @@ import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area } from "recharts";
 import { TrendingUp, TrendingDown, Activity } from "lucide-react";
-import { MOCK_MARKET_DATA } from "@/lib/mock-data/flanges-data";
+const MOCK_MARKET_DATA = {
+  indices: [
+    { name: "MEPS (EUR)", value: 860, trend: "up", changePct: 1.2, date: "2026-06-01" },
+    { name: "Mysteel (USD)", value: 620, trend: "down", changePct: -0.5, date: "2026-06-01" },
+    { name: "LME (USD)", value: 1200, trend: "up", changePct: 0.8, date: "2026-06-01" }
+  ]
+};
 
 export const Route = createFileRoute("/flanges/analysis")({
   component: PriceAnalysis,

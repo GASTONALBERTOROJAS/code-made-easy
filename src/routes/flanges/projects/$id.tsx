@@ -17,17 +17,12 @@ import {
   PROJECT_STATUS_COLORS,
   type ProjectContractAssignment,
 } from "@/lib/mock-data/flanges-data";
-import { getMasterScheduleProjects } from "@/functions/projects";
-import { type Project } from "@/lib/mock-data/flanges-data";
-import { getFlangesContracts } from "@/functions/flanges-contracts";
+import { getFlangesDemandProjects } from "@/functions/flanges-contracts";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/flanges/projects/$id")({
   loader: async () => {
-    const [projects, contracts] = await Promise.all([
-      getMasterScheduleProjects(),
-      getFlangesContracts()
-    ]);
+    const { projects, contracts } = await getFlangesDemandProjects();
     return { projects, contracts };
   },
   component: ProjectDetail,

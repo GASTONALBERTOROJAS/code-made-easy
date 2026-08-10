@@ -1,4 +1,4 @@
-import { pgTable, pgSchema, text, bigint, date, boolean, real, unique } from "drizzle-orm/pg-core"
+import { pgTable, pgSchema, text, bigint, date, boolean, real, unique, timestamp } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
 
 export const schema03Entrega = pgSchema("03_entrega");
@@ -375,3 +375,58 @@ export const dbInternalsAllocationRules = schema03Entrega.table("db_internals_al
 	contractId: text("contract_id").references(() => dbInternalsContracts.id, { onDelete: "cascade" }),
 	percentage: bigint("percentage", { mode: "number" }),
 });
+
+// --- CONVERSION TABLES ---
+export const dbConversionManufacturers = schema03Entrega.table("db_conversion_manufacturers", {
+	id: text("id").primaryKey(), // UUID
+	name: text("name"),
+	region: text("region"),
+	country: text("country"),
+	email: text("email"),
+	active: boolean("active").default(true),
+	createdAt: date("created_at").defaultNow(),
+});
+
+export const dbConversionRfqs = schema03Entrega.table("db_conversion_rfqs", {
+	id: text("id").primaryKey(), // UUID
+	project: text("project"),
+	manufacturerId: text("manufacturer_id").references(() => dbConversionManufacturers.id, { onDelete: "set null" }),
+	status: text("status").default("Pendiente"), // 'Cotizado', 'Pendiente', 'Rechazado', 'En Re-negociación'
+	capable: boolean("capable"),
+	date: date("date").defaultNow(),
+	rejectionReason: text("rejection_reason"),
+	model: text("model"),
+	qty: bigint("qty", { mode: "number" }),
+	steelTonnage: bigint("steel_tonnage", { mode: "number" }),
+	flangesTonnage: bigint("flanges_tonnage", { mode: "number" }),
+	steelProvider: text("steel_provider"),
+	steelContract: text("steel_contract"),
+	logisticsCostLadder: bigint("logistics_cost_ladder", { mode: "number" }),
+	logisticsCostPlatform: bigint("logistics_cost_platform", { mode: "number" }),
+	logisticsCostLift: bigint("logistics_cost_lift", { mode: "number" }),
+	createdAt: date("created_at").defaultNow(),
+});
+
+export const dbConversionProjects = schema03Entrega.table("db_conversion_projects", {
+	id: text("id").primaryKey(), // UUID
+	projectName: text("project_name"),
+	towerModel: text("tower_model"),
+	location: text("location"),
+	qtyTowers: bigint("qty_towers", { mode: "number" }),
+	steelRequiredT: bigint("steel_required_t", { mode: "number" }),
+	flangesRequiredSets: bigint("flanges_required_sets", { mode: "number" }),
+	internalsRequiredSets: bigint("internals_required_sets", { mode: "number" }),
+	steelStatus: text("steel_status"),
+	flangesStatus: text("flanges_status"),
+	internalsStatus: text("internals_status"),
+	lastSyncAt: timestamp("last_sync_at", { withTimezone: true, mode: 'string' }).defaultNow(),
+});
+
+export const dbConversionProjectAssignments = schema03Entrega.table("db_conversion_project_assignments", {
+	id: text("id").primaryKey(), // UUID
+	conversionProjectId: text("conversion_project_id").references(() => dbConversionProjects.id, { onDelete: "cascade" }),
+	moduleType: text("module_type"), // 'steel', 'flanges', 'internals'
+	supplierName: text("supplier_name"),
+	contractId: text("contract_id"),
+	assignedQty: bigint("assigned_qty", { mode: "number" }), // tons or sets
+});

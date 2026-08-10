@@ -10,16 +10,14 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer,
   PieChart as RechartsPieChart, Pie, Cell, Legend
 } from "recharts";
-import { 
-  MOCK_CONTRACTS, 
-  MOCK_NOTIFICATIONS
-} from "@/lib/mock-data/flanges-data";
-import { getMasterScheduleProjects } from "@/functions/projects";
-import { type Project } from "@/lib/mock-data/flanges-data";
+import { getFlangesDemandProjects, getFlangesContracts } from "@/functions/flanges-contracts";
+import { type Project, type Contract } from "@/lib/mock-data/flanges-data";
 
 export const Route = createFileRoute("/flanges/")({
   loader: async () => {
-    return await getMasterScheduleProjects();
+    const { projects } = await getFlangesDemandProjects();
+    const contracts = await getFlangesContracts();
+    return { projects, contracts };
   },
   component: SteelDashboard,
 });
@@ -35,9 +33,12 @@ const chartData = [
 ];
 
 function SteelDashboard() {
-  const projects = Route.useLoaderData() as unknown as Project[];
+  const { projects: loadedProjects, contracts: loadedContracts } = Route.useLoaderData();
+  const projects = loadedProjects as unknown as Project[];
+  const contracts = loadedContracts as unknown as Contract[];
+  
   // KPIs Contratos
-  const activeContracts = MOCK_CONTRACTS.filter(c => c.status === "active");
+  const activeContracts = contracts; // Assuming all returned are active or we filter if needed
   const totalVolume = activeContracts.reduce((acc, c) => acc + c.targetVolumeKg, 0);
   const totalConsumed = activeContracts.reduce((acc, c) => acc + c.consumedVolumeKg, 0);
   const totalAvailable = totalVolume - totalConsumed;
@@ -49,7 +50,7 @@ function SteelDashboard() {
   const spotProjects = activeProjects.filter(p => p.spotRequired);
   const spotVolume = spotProjects.reduce((acc, p) => acc + p.flangesRequiredT, 0);
 
-  const unreadAlerts = MOCK_NOTIFICATIONS.filter(n => !n.isRead);
+  const unreadAlerts: any[] = [];
   const criticalAlerts = unreadAlerts.filter(n => n.severity === "CRITICAL");
 
   // Regional Distribution

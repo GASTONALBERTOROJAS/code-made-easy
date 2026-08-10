@@ -43,7 +43,7 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import {
-  MOCK_CONTRACTS, REGIONS, COUNTRY_NAMES, MOCK_MANUFACTURERS,
+  REGIONS, COUNTRY_NAMES,
   getEffectiveStatus,
   type Contract, type MonthlyQuota,
 } from "@/lib/mock-data/flanges-data";
@@ -54,14 +54,14 @@ import { useI18n } from "@/lib/i18n";
 
 import { getFlangesContracts, createFlangesContract } from "@/functions/flanges-contracts";
 import { getTowerManufacturers } from "@/functions/projects";
-import { getSteelSuppliers } from "@/functions/suppliers";
+import { getFlangesSuppliers } from "@/functions/flanges-suppliers";
 
 export const Route = createFileRoute("/flanges/contracts/")({
   loader: async () => {
     const { projects, contracts } = await import("@/functions/flanges-contracts").then(m => m.getFlangesDemandProjects());
     const [manufacturersList, suppliersList] = await Promise.all([
       getTowerManufacturers(),
-      getSteelSuppliers()
+      getFlangesSuppliers()
     ]);
     return { projects, contracts, manufacturersList, suppliersList };
   },

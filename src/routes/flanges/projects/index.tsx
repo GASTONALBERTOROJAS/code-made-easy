@@ -19,11 +19,9 @@ import {
   PROJECT_STATUS_COLORS,
   COUNTRY_NAMES,
   REGIONS,
-  autoAssignProject,
   type Project,
   type ProjectStatus,
 } from "@/lib/mock-data/flanges-data";
-import { getMasterScheduleProjects } from "@/functions/projects";
 import { getFlangesDemandProjects } from "@/functions/flanges-contracts";
 import { useI18n } from "@/lib/i18n";
 

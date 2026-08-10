@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
 import { PageShell } from "@/components/page-shell";
 import { useState, useEffect, lazy, Suspense } from "react";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
@@ -97,7 +97,9 @@ export const Route = createFileRoute("/conversion")({
 });
 
 function ConversionPage() {
-  const { tab } = Route.useSearch();
+  const location = useLocation();
+  const search = Route.useSearch({ strict: false }) as any;
+  const tab = search?.tab || "dashboard";
   const navigate = Route.useNavigate();
   const { lang, t } = useI18n();
 
@@ -185,6 +187,10 @@ function ConversionPage() {
       }
     }
   }, [newRfqProjectName, bypassWarning, t]);
+
+  if (location.pathname !== "/conversion") {
+    return <Outlet />;
+  }
 
   // Compute metrics
   const totalRfqsCount = rfqs.length;
