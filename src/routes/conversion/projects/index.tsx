@@ -15,6 +15,7 @@ import { getConversionProjects } from "@/functions/conversion-projects";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/components/ui/accordion";
 import { useI18n } from "@/lib/i18n";
 import { SupplyStatusBadge } from "@/components/conversion/SupplyStatusBadge";
 
@@ -119,7 +120,7 @@ function ConversionProjectsPage() {
                     <TableCell className="text-center border-l bg-emerald-500/5">
                       <div className="flex flex-col items-center gap-2">
                         <SupplyStatusBadge status={project.flangesStatus} />
-                        <span className="text-[10px] text-muted-foreground">{project.flangesRequiredSets?.toLocaleString()} sets</span>
+                        <span className="text-[10px] text-muted-foreground">{project.flangesRequiredSets?.toLocaleString()} torres</span>
                       </div>
                     </TableCell>
 
@@ -127,7 +128,7 @@ function ConversionProjectsPage() {
                     <TableCell className="text-center border-l bg-amber-500/5">
                       <div className="flex flex-col items-center gap-2">
                         <SupplyStatusBadge status={project.internalsStatus} />
-                        <span className="text-[10px] text-muted-foreground">{project.internalsRequiredSets?.toLocaleString()} sets</span>
+                        <span className="text-[10px] text-muted-foreground">{project.internalsRequiredSets?.toLocaleString()} torres</span>
                       </div>
                     </TableCell>
                   </TableRow>
@@ -151,7 +152,6 @@ function ConversionProjectsPage() {
                         </SheetTitle>
                         <SheetDescription className="flex items-center gap-4 mt-2">
                           <span className="flex items-center gap-1"><MapPin className="w-4 h-4" /> {selectedProject.location || 'Localización TBD'}</span>
-                          <span className="flex items-center gap-1"><Wrench className="w-4 h-4" /> Modelo {selectedProject.towerModel}</span>
                           <Badge variant="outline" className="bg-background text-foreground">
                             {selectedProject.qtyTowers} Torres
                           </Badge>
@@ -182,6 +182,14 @@ function ConversionProjectsPage() {
                           <div className="grid grid-cols-[110px_1fr] gap-2 items-center border-b border-muted/20 py-2.5">
                             <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Estatus</span>
                             <span className="font-semibold text-foreground text-sm">{selectedProject.masterScheduleData.projectStatus || '-'}</span>
+                          </div>
+                          <div className="grid grid-cols-[110px_1fr] gap-2 items-center border-b border-muted/20 py-2.5">
+                            <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Full Tower</span>
+                            <span className="font-semibold text-foreground text-sm break-words">{selectedProject.towerModel || '-'}</span>
+                          </div>
+                          <div className="grid grid-cols-[110px_1fr] gap-2 items-center border-b border-muted/20 py-2.5">
+                            <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Cant. Torres</span>
+                            <span className="font-semibold text-foreground text-sm">{selectedProject.qtyTowers} {selectedProject.qtyTowers === 1 ? 'Torre' : 'Torres'}</span>
                           </div>
                         </div>
 
@@ -225,10 +233,6 @@ function ConversionProjectsPage() {
                             <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Region</span>
                             <span className="font-semibold text-foreground text-sm">{selectedProject.masterScheduleData.towerManufacturerRegion || '-'}</span>
                           </div>
-                          <div className="grid grid-cols-[110px_1fr] gap-2 items-center border-b border-muted/20 py-2.5">
-                            <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Full Tower</span>
-                            <span className="font-semibold text-foreground text-sm break-words">{selectedProject.masterScheduleData.fullTower || '-'}</span>
-                          </div>
                         </div>
                       </div>
                     </div>
@@ -248,20 +252,172 @@ function ConversionProjectsPage() {
                     </CardHeader>
                     <CardContent className="pt-4 space-y-3">
                       {selectedProject.steelAssignments?.length > 0 ? (
-                        selectedProject.steelAssignments.map((a: any, i: number) => (
+                        selectedProject.steelAssignments.map((a: any, i: number) => {
+                          const basePrice = Number(a.contractDetails?.currencies?.[0]?.basePrice) || 0;
+                          const surcharges = a.contractDetails?.surcharges?.reduce((acc: number, curr: any) => acc + (Number(curr.amount) || 0), 0) || 0;
+                          const freight = Number(a.contractDetails?.specificLogistics?.freightCost) || 0;
+                          const unitCost = basePrice + surcharges + freight;
+                          const totalCost = unitCost * (a.assignedQty || 0);
+
+                          return (
                           <div key={i} className="flex flex-col gap-1 p-3 rounded-md bg-muted/50 border">
-                            <div className="flex justify-between items-center">
-                              <span className="text-sm font-medium flex items-center gap-1.5">
-                                <Building2 className="w-3.5 h-3.5 text-muted-foreground" />
-                                {a.supplierName}
-                              </span>
-                              <span className="text-xs text-blue-700 bg-blue-100 dark:text-blue-300 dark:bg-blue-900/50 px-2 py-0.5 rounded-full">
+                            <div className="flex justify-between items-start">
+                              <div className="flex flex-col">
+                                <span className="text-sm font-bold flex items-center gap-1.5">
+                                  {a.contractId}
+                                </span>
+                                <span className="text-xs text-muted-foreground flex items-center gap-1.5 mt-0.5">
+                                  <Building2 className="w-3 h-3" />
+                                  {a.contractDetails?.supplierName || a.supplierName}
+                                  {a.contractDetails?.supplierCountry && (
+                                    <span>({a.contractDetails.supplierCountry})</span>
+                                  )}
+                                </span>
+                              </div>
+                              <span className="text-xs text-blue-700 bg-blue-100 dark:text-blue-300 dark:bg-blue-900/50 px-2 py-0.5 rounded-full mt-0.5">
                                 {a.assignedQty?.toLocaleString()} t
                               </span>
                             </div>
-                            <span className="text-[10px] text-muted-foreground font-mono">Contrato: {a.contractId}</span>
-                          </div>
-                        ))
+                            <div className="flex flex-col gap-2 mt-2">
+                              {a.contractDetails && (
+                                <>
+                                  {/* COST BREAKDOWN (MOST PROMINENT) */}
+                                  <div className="mt-1 mb-2 bg-blue-500/10 dark:bg-blue-500/10 border border-blue-500/20 rounded-md p-3 flex flex-col gap-1.5">
+                                    <span className="text-[10px] font-semibold text-blue-700 dark:text-blue-400 uppercase tracking-wider border-b border-blue-500/20 pb-1">Costo Estimado Asignado</span>
+                                    
+                                    <div className="flex flex-col gap-1 mt-1 text-xs text-foreground/80">
+                                      <span className="font-semibold text-[10px] uppercase text-blue-700/80 dark:text-blue-400/80 mb-0.5">Desglose por Tonelada:</span>
+                                      <div className="flex justify-between items-center pl-2">
+                                        <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-blue-500/50"></span>Precio Base:</span>
+                                        <span className="font-mono">{basePrice.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / t</span>
+                                      </div>
+                                      <div className="flex justify-between items-center pl-2">
+                                        <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-blue-500/50"></span>Total Recargos:</span>
+                                        <span className="font-mono">{surcharges.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / t</span>
+                                      </div>
+                                      <div className="flex justify-between items-center pl-2">
+                                        <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-blue-500/50"></span>Flete:</span>
+                                        <span className="font-mono">{freight.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / t</span>
+                                      </div>
+                                    </div>
+                                    <div className="flex justify-between items-center mt-1 pt-1.5 border-t border-blue-500/20">
+                                      <span className="text-xs font-semibold text-foreground/90">= Costo Unitario Total:</span>
+                                      <span className="text-xs font-mono font-bold text-blue-700 dark:text-blue-400">{unitCost.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / t</span>
+                                    </div>
+                                    <div className="flex justify-between items-center mt-1 pt-1.5 border-t border-blue-500/20">
+                                      <span className="text-sm font-bold text-blue-700 dark:text-blue-400">Total del Lote ({a.assignedQty?.toLocaleString()} t)</span>
+                                      <span className="text-sm font-mono font-bold text-blue-700 dark:text-blue-400">{totalCost.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'}</span>
+                                    </div>
+                                  </div>
+
+                                  {/* PROJECT COSTS AND LOGISTICS (TOP LEVEL) */}
+                                  <div className="flex flex-col gap-3 pt-1">
+                                    <div className="text-[10px] flex flex-col gap-1.5">
+                                      <span className="font-semibold text-foreground/80 flex items-center justify-between border-b border-border/30 pb-0.5">
+                                        <span>Precios y Recargos</span>
+                                        <span>{a.contractDetails.primaryCurrency}</span>
+                                      </span>
+                                      <div className="flex flex-col gap-1 text-muted-foreground">
+                                        {a.contractDetails.currencies?.length > 0 ? a.contractDetails.currencies.map((p: any, idx: number) => (
+                                          <div key={idx} className="flex justify-between">
+                                            <span>{p.type || 'Precio Base'}</span>
+                                            <span className="font-mono text-foreground">{p.basePrice || 0} {p.currency} / t</span>
+                                          </div>
+                                        )) : <span>Sin precios registrados</span>}
+                                        {a.contractDetails.surcharges?.length > 0 && a.contractDetails.surcharges.map((s: any, idx: number) => (
+                                          <div key={`s-${idx}`} className="flex justify-between text-[9px]">
+                                            <span>Recargo: {s.type || s.description}</span>
+                                            <span className="font-mono">{s.isIndexed ? `Index: ${s.indexSource}` : `${s.amount} ${s.currency}`}</span>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+                                    
+                                    <div className="text-[10px] flex flex-col gap-1.5">
+                                      <span className="font-semibold text-foreground/80 border-b border-border/30 pb-0.5">Logística para este Proyecto</span>
+                                      <div className="grid grid-cols-2 gap-2 text-muted-foreground">
+                                        <div className="flex flex-col">
+                                          <span>Flete: <span className="text-foreground">{a.contractDetails.specificLogistics?.freightCost ? `€ ${a.contractDetails.specificLogistics.freightCost}` : 'Incluido / N/A'}</span></span>
+                                          <span>Tránsito: <span className="text-foreground">{a.contractDetails.specificLogistics?.transitTimeWeeks || 0} sem</span></span>
+                                        </div>
+                                        <div className="flex flex-col">
+                                          <span>MOQ: <span className="text-foreground">{a.contractDetails.specificLogistics?.moqT || 0} t</span></span>
+                                          <span>Corte: <span className="text-foreground">{a.contractDetails.orderCutOffDate || '-'}</span></span>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </div>
+                                  
+                                  <Accordion type="single" collapsible className="w-full mt-2 pt-1 border-t border-border/30">
+                                    <AccordionItem value="tech-details" className="border-b-0">
+                                      <AccordionTrigger className="text-[10px] py-1.5 hover:no-underline text-foreground/70">Datos del Contrato Marco</AccordionTrigger>
+                                      <AccordionContent className="pb-1">
+                                        <div className="grid grid-cols-2 gap-x-2 gap-y-3 pt-1 text-[10px] text-muted-foreground bg-black/5 dark:bg-white/5 p-2 rounded">
+                                          <div className="flex flex-col">
+                                            <span className="font-semibold text-foreground/80">Vigencia</span>
+                                            <span className="flex flex-col mt-0.5">
+                                              <span>Desde: {a.contractDetails.validFrom ? new Date(a.contractDetails.validFrom).toLocaleDateString('en-GB') : '-'}</span>
+                                              <span>Hasta: {a.contractDetails.validUntil ? new Date(a.contractDetails.validUntil).toLocaleDateString('en-GB') : '-'}</span>
+                                            </span>
+                                          </div>
+                                          <div className="flex flex-col">
+                                            <span className="font-semibold text-foreground/80">Incoterm Global</span>
+                                            <span>{a.contractDetails.globalIncoterm || '-'}</span>
+                                          </div>
+                                          <div className="flex flex-col">
+                                            <span className="font-semibold text-foreground/80">Capacidad Contrato</span>
+                                            <span>{a.contractDetails.targetVolumeT?.toLocaleString() || '-'} t</span>
+                                          </div>
+                                          <div className="flex flex-col">
+                                            <span className="font-semibold text-foreground/80">Pago</span>
+                                            <span className="truncate" title={a.contractDetails.paymentTerms || '-'}>{a.contractDetails.paymentTerms || '-'}</span>
+                                          </div>
+                                          <div className="flex flex-col">
+                                            <span className="font-semibold text-foreground/80">Disponible (Global)</span>
+                                            <span>{((a.contractDetails.targetVolumeT || 0) - (a.contractDetails.consumedVolumeT || 0)).toLocaleString()} t</span>
+                                          </div>
+                                          <div className="flex flex-col">
+                                            <span className="font-semibold text-foreground/80">Moneda Base</span>
+                                            <span>{a.contractDetails.primaryCurrency || '-'}</span>
+                                          </div>
+                                          <div className="flex flex-col">
+                                            <span className="font-semibold text-foreground/80">Tiempo Producción</span>
+                                            <span>{a.contractDetails.productionTimeWeeks || 0} semanas</span>
+                                          </div>
+                                          <div className="flex flex-col">
+                                            <span className="font-semibold text-foreground/80">Steel types</span>
+                                            <span>{a.contractDetails.plateConditions?.steelGrades?.join(', ') || '-'}</span>
+                                          </div>
+                                          
+                                          <div className="col-span-2 pt-1 mt-1 border-t border-border/30">
+                                            <span className="font-semibold text-foreground/80 mb-1 block">Límites de Placa</span>
+                                            <div className="grid grid-cols-2 gap-2">
+                                              <div className="flex flex-col">
+                                                <span>Grosor: {a.contractDetails.plateConditions?.minThickness || 0} - {a.contractDetails.plateConditions?.maxThickness || 0} mm</span>
+                                                <span>Ancho máx: {a.contractDetails.plateConditions?.maxWidth || 0} mm</span>
+                                              </div>
+                                              <div className="flex flex-col">
+                                                <span>Largo máx: {a.contractDetails.plateConditions?.maxLength || 0} mm</span>
+                                                <span>Peso máx: {a.contractDetails.plateConditions?.maxWeight || 0} t</span>
+                                              </div>
+                                            </div>
+                                          </div>
+                                          
+                                          <div className="col-span-2 pt-1 mt-1 border-t border-border/30">
+                                            <span className="font-semibold text-foreground/80 mb-1 block">Condiciones Adicionales</span>
+                                            <p className="whitespace-pre-wrap">{a.contractDetails.additionalConditions || 'Ninguna'}</p>
+                                          </div>
+                                        </div>
+
+                                        </AccordionContent>
+                                      </AccordionItem>
+                                    </Accordion>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })
                       ) : (
                         <div className="flex flex-col items-center justify-center p-6 text-muted-foreground gap-2 bg-muted/20 rounded-md border border-dashed">
                           <CircleOff className="w-6 h-6" />
@@ -278,24 +434,157 @@ function ConversionProjectsPage() {
                         Flanges (Bridas)
                         <SupplyStatusBadge status={selectedProject.flangesStatus} />
                       </CardTitle>
-                      <p className="text-xs text-muted-foreground mt-1">Requerido: {selectedProject.flangesRequiredSets?.toLocaleString()} sets</p>
+                      <p className="text-xs text-muted-foreground mt-1">Requerido: {selectedProject.flangesRequiredSets?.toLocaleString()} torres</p>
                     </CardHeader>
                     <CardContent className="pt-4 space-y-3">
                       {selectedProject.flangesAssignments?.length > 0 ? (
-                        selectedProject.flangesAssignments.map((a: any, i: number) => (
+                        selectedProject.flangesAssignments.map((a: any, i: number) => {
+                          const basePrice = Number(a.contractDetails?.currencies?.[0]?.basePrice) || 0;
+                          const surcharges = a.contractDetails?.surcharges?.reduce((acc: number, curr: any) => acc + (Number(curr.amount) || 0), 0) || 0;
+                          const freight = Number(a.contractDetails?.specificLogistics?.freightCost) || 0;
+                          const unitCost = basePrice + surcharges + freight;
+                          const totalCost = unitCost * (a.assignedQty || 0);
+
+                          return (
                           <div key={i} className="flex flex-col gap-1 p-3 rounded-md bg-muted/50 border">
-                            <div className="flex justify-between items-center">
-                              <span className="text-sm font-medium flex items-center gap-1.5">
-                                <Building2 className="w-3.5 h-3.5 text-muted-foreground" />
-                                {a.supplierName}
-                              </span>
-                              <span className="text-xs text-emerald-700 bg-emerald-100 dark:text-emerald-300 dark:bg-emerald-900/50 px-2 py-0.5 rounded-full">
-                                {a.assignedQty?.toLocaleString()} sets
+                            <div className="flex justify-between items-start">
+                              <div className="flex flex-col">
+                                <span className="text-sm font-bold flex items-center gap-1.5">
+                                  {a.contractId}
+                                </span>
+                                <span className="text-xs text-muted-foreground flex items-center gap-1.5 mt-0.5">
+                                  <Building2 className="w-3 h-3" />
+                                  {a.contractDetails?.supplierName || a.supplierName}
+                                  {a.contractDetails?.supplierCountry && (
+                                    <span>({a.contractDetails.supplierCountry})</span>
+                                  )}
+                                </span>
+                              </div>
+                              <span className="text-xs text-emerald-700 bg-emerald-100 dark:text-emerald-300 dark:bg-emerald-900/50 px-2 py-0.5 rounded-full mt-0.5">
+                                {a.assignedQty?.toLocaleString()} torres
                               </span>
                             </div>
-                            <span className="text-[10px] text-muted-foreground font-mono">Contrato: {a.contractId}</span>
+
+                            <div className="flex flex-col gap-2 mt-2">
+                              {a.contractDetails && (
+                                <>
+                                  {/* COST BREAKDOWN (MOST PROMINENT) */}
+                                  <div className="mt-1 mb-2 bg-emerald-500/10 dark:bg-emerald-500/10 border border-emerald-500/20 rounded-md p-3 flex flex-col gap-1.5">
+                                    <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider border-b border-emerald-500/20 pb-1">Costo Estimado Asignado</span>
+                                    
+                                    <div className="flex flex-col gap-1 mt-1 text-xs text-foreground/80">
+                                      <span className="font-semibold text-[10px] uppercase text-emerald-700/80 dark:text-emerald-400/80 mb-0.5">Desglose por Set:</span>
+                                      <div className="flex justify-between items-center pl-2">
+                                        <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-emerald-500/50"></span>Precio Base:</span>
+                                        <span className="font-mono">{basePrice.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / set</span>
+                                      </div>
+                                      <div className="flex justify-between items-center pl-2">
+                                        <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-emerald-500/50"></span>Total Recargos:</span>
+                                        <span className="font-mono">{surcharges.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / set</span>
+                                      </div>
+                                      <div className="flex justify-between items-center pl-2">
+                                        <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-emerald-500/50"></span>Flete:</span>
+                                        <span className="font-mono">{freight.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / set</span>
+                                      </div>
+                                    </div>
+                                    <div className="flex justify-between items-center mt-1 pt-1.5 border-t border-emerald-500/20">
+                                      <span className="text-xs font-semibold text-foreground/90">= Costo Unitario Total:</span>
+                                      <span className="text-xs font-mono font-bold text-emerald-700 dark:text-emerald-400">{unitCost.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / set</span>
+                                    </div>
+                                    <div className="flex justify-between items-center mt-1 pt-1.5 border-t border-emerald-500/20">
+                                      <span className="text-sm font-bold text-emerald-700 dark:text-emerald-400">Total del Lote ({a.assignedQty?.toLocaleString()} torres)</span>
+                                      <span className="text-sm font-mono font-bold text-emerald-700 dark:text-emerald-400">{totalCost.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'}</span>
+                                    </div>
+                                  </div>
+
+                                  {/* PROJECT COSTS AND LOGISTICS (TOP LEVEL) */}
+                                  <div className="flex flex-col gap-3 pt-1">
+                                    <div className="text-[10px] flex flex-col gap-1.5">
+                                      <span className="font-semibold text-foreground/80 flex items-center justify-between border-b border-border/30 pb-0.5">
+                                        <span>Precios y Recargos</span>
+                                        <span>{a.contractDetails.primaryCurrency}</span>
+                                      </span>
+                                      <div className="flex flex-col gap-1 text-muted-foreground">
+                                        {a.contractDetails.currencies?.length > 0 ? a.contractDetails.currencies.map((p: any, idx: number) => (
+                                          <div key={idx} className="flex justify-between">
+                                            <span>{p.type || 'Precio Base'}</span>
+                                            <span className="font-mono text-foreground">{p.basePrice || 0} {p.currency} / set</span>
+                                          </div>
+                                        )) : <span>Sin precios registrados</span>}
+                                        {a.contractDetails.surcharges?.length > 0 && a.contractDetails.surcharges.map((s: any, idx: number) => (
+                                          <div key={`s-${idx}`} className="flex justify-between text-[9px]">
+                                            <span>Recargo: {s.type || s.description}</span>
+                                            <span className="font-mono">{s.isIndexed ? `Index: ${s.indexSource}` : `${s.amount} ${s.currency}`}</span>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+                                    
+                                    <div className="text-[10px] flex flex-col gap-1.5">
+                                      <span className="font-semibold text-foreground/80 border-b border-border/30 pb-0.5">Logística para este Proyecto</span>
+                                      <div className="grid grid-cols-2 gap-2 text-muted-foreground">
+                                        <div className="flex flex-col">
+                                          <span>Flete: <span className="text-foreground">{a.contractDetails.specificLogistics?.freightCost ? `€ ${a.contractDetails.specificLogistics.freightCost}` : 'Incluido / N/A'}</span></span>
+                                          <span>Tránsito: <span className="text-foreground">{a.contractDetails.specificLogistics?.transitTimeWeeks || 0} sem</span></span>
+                                        </div>
+                                        <div className="flex flex-col">
+                                          <span>MOQ: <span className="text-foreground">{a.contractDetails.specificLogistics?.moqT || 0} torres</span></span>
+                                          <span>Corte: <span className="text-foreground">{a.contractDetails.orderCutOffDate || '-'}</span></span>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </div>
+                                  
+                                  <Accordion type="single" collapsible className="w-full mt-2 pt-1 border-t border-border/30">
+                                    <AccordionItem value="tech-details" className="border-b-0">
+                                      <AccordionTrigger className="text-[10px] py-1.5 hover:no-underline text-foreground/70">Datos del Contrato Marco</AccordionTrigger>
+                                      <AccordionContent className="pb-1">
+                                        <div className="grid grid-cols-2 gap-x-2 gap-y-3 pt-1 text-[10px] text-muted-foreground bg-black/5 dark:bg-white/5 p-2 rounded">
+                                          <div className="flex flex-col">
+                                            <span className="font-semibold text-foreground/80">Vigencia</span>
+                                            <span className="flex flex-col mt-0.5">
+                                              <span>Desde: {a.contractDetails.validFrom ? new Date(a.contractDetails.validFrom).toLocaleDateString('en-GB') : '-'}</span>
+                                              <span>Hasta: {a.contractDetails.validUntil ? new Date(a.contractDetails.validUntil).toLocaleDateString('en-GB') : '-'}</span>
+                                            </span>
+                                          </div>
+                                          <div className="flex flex-col">
+                                            <span className="font-semibold text-foreground/80">Incoterm Global</span>
+                                            <span>{a.contractDetails.globalIncoterm || '-'}</span>
+                                          </div>
+                                          <div className="flex flex-col">
+                                            <span className="font-semibold text-foreground/80">Capacidad Contrato</span>
+                                            <span>{a.contractDetails.targetVolumeT?.toLocaleString() || '-'} torres</span>
+                                          </div>
+                                          <div className="flex flex-col">
+                                            <span className="font-semibold text-foreground/80">Pago</span>
+                                            <span className="truncate" title={a.contractDetails.paymentTerms || '-'}>{a.contractDetails.paymentTerms || '-'}</span>
+                                          </div>
+                                          <div className="flex flex-col">
+                                            <span className="font-semibold text-foreground/80">Disponible (Global)</span>
+                                            <span>{((a.contractDetails.targetVolumeT || 0) - (a.contractDetails.consumedVolumeT || 0)).toLocaleString()} torres</span>
+                                          </div>
+                                          <div className="flex flex-col">
+                                            <span className="font-semibold text-foreground/80">Moneda Base</span>
+                                            <span>{a.contractDetails.primaryCurrency || '-'}</span>
+                                          </div>
+                                          <div className="flex flex-col">
+                                            <span className="font-semibold text-foreground/80">Tiempo Producción</span>
+                                            <span>{a.contractDetails.productionTimeWeeks || 0} semanas</span>
+                                          </div>
+                                          <div className="col-span-2 pt-1 mt-1 border-t border-border/30">
+                                            <span className="font-semibold text-foreground/80 mb-1 block">Condiciones Adicionales</span>
+                                            <p className="whitespace-pre-wrap">{a.contractDetails.additionalConditions || 'Ninguna'}</p>
+                                          </div>
+                                        </div>
+                                      </AccordionContent>
+                                    </AccordionItem>
+                                  </Accordion>
+                                </>
+                              )}
+                            </div>
                           </div>
-                        ))
+                          );
+                        })
                       ) : (
                         <div className="flex flex-col items-center justify-center p-6 text-muted-foreground gap-2 bg-muted/20 rounded-md border border-dashed">
                           <CircleOff className="w-6 h-6" />
@@ -312,24 +601,210 @@ function ConversionProjectsPage() {
                         Internals
                         <SupplyStatusBadge status={selectedProject.internalsStatus} />
                       </CardTitle>
-                      <p className="text-xs text-muted-foreground mt-1">Requerido: {selectedProject.internalsRequiredSets?.toLocaleString()} sets</p>
+                      <p className="text-xs text-muted-foreground mt-1">Requerido: {selectedProject.internalsRequiredSets?.toLocaleString()} torres</p>
                     </CardHeader>
                     <CardContent className="pt-4 space-y-3">
                       {selectedProject.internalsAssignments?.length > 0 ? (
-                        selectedProject.internalsAssignments.map((a: any, i: number) => (
+                        selectedProject.internalsAssignments.map((a: any, i: number) => {
+                          const surcharges = a.contractDetails?.surcharges?.reduce((acc: number, curr: any) => acc + (Number(curr.amount) || 0), 0) || 0;
+                          const freight = Number(a.contractDetails?.specificLogistics?.freightCost) || 0;
+                          
+                          // Calculate base price from BOM components
+                          const towerBOM = selectedProject.towerBOM || [];
+                          let calculatedBasePrice = 0;
+                          const componentBreakdown: { name: string, qty: number, unit: string, unitPrice: number, total: number, currency: string }[] = [];
+
+                          if (towerBOM.length > 0 && a.contractDetails?.currencies) {
+                            towerBOM.forEach((bomItem: any) => {
+                              // Find matching price in contract
+                              const priceMatch = a.contractDetails.currencies.find((c: any) => c.componentName === bomItem.name);
+                              const unitPrice = priceMatch ? Number(priceMatch.basePrice) : 0;
+                              const currency = priceMatch ? priceMatch.currency : (a.contractDetails.primaryCurrency || 'EUR');
+                              const total = unitPrice * bomItem.qty;
+                              calculatedBasePrice += total;
+                              
+                              componentBreakdown.push({
+                                name: bomItem.name,
+                                qty: bomItem.qty,
+                                unit: bomItem.unit || 'ud',
+                                unitPrice,
+                                total,
+                                currency
+                              });
+                            });
+                          } else {
+                            // Fallback to old behavior if no BOM or components
+                            calculatedBasePrice = Number(a.contractDetails?.currencies?.[0]?.basePrice) || 0;
+                          }
+
+                          const unitCost = calculatedBasePrice + surcharges + freight;
+                          const totalCost = unitCost * (a.assignedQty || 0);
+
+                          return (
                           <div key={i} className="flex flex-col gap-1 p-3 rounded-md bg-muted/50 border">
-                            <div className="flex justify-between items-center">
-                              <span className="text-sm font-medium flex items-center gap-1.5">
-                                <Building2 className="w-3.5 h-3.5 text-muted-foreground" />
-                                {a.supplierName}
-                              </span>
-                              <span className="text-xs text-amber-700 bg-amber-100 dark:text-amber-300 dark:bg-amber-900/50 px-2 py-0.5 rounded-full">
-                                {a.assignedQty?.toLocaleString()} sets
+                            <div className="flex justify-between items-start">
+                              <div className="flex flex-col">
+                                <span className="text-sm font-bold flex items-center gap-1.5">
+                                  {a.contractId}
+                                </span>
+                                <span className="text-xs text-muted-foreground flex items-center gap-1.5 mt-0.5">
+                                  <Building2 className="w-3 h-3" />
+                                  {a.contractDetails?.supplierName || a.supplierName}
+                                  {a.contractDetails?.supplierCountry && (
+                                    <span>({a.contractDetails.supplierCountry})</span>
+                                  )}
+                                </span>
+                              </div>
+                              <span className="text-xs text-amber-700 bg-amber-100 dark:text-amber-300 dark:bg-amber-900/50 px-2 py-0.5 rounded-full mt-0.5">
+                                {a.assignedQty?.toLocaleString()} torres
                               </span>
                             </div>
-                            <span className="text-[10px] text-muted-foreground font-mono">Contrato: {a.contractId}</span>
+
+                            <div className="flex flex-col gap-2 mt-2">
+                              {a.contractDetails && (
+                                <>
+                                  {/* COST BREAKDOWN (MOST PROMINENT) */}
+                                  <div className="mt-1 mb-2 bg-amber-500/10 dark:bg-amber-500/10 border border-amber-500/20 rounded-md p-3 flex flex-col gap-1.5">
+                                    <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-400 uppercase tracking-wider border-b border-amber-500/20 pb-1">Costo Estimado Asignado</span>
+                                    
+                                    <div className="flex flex-col gap-1 mt-1 text-xs text-foreground/80">
+                                      <span className="font-semibold text-[10px] uppercase text-amber-700/80 dark:text-amber-400/80 mb-0.5">BOM de la Torre (Componentes):</span>
+                                      
+                                      {componentBreakdown.length > 0 ? (
+                                        <div className="flex flex-col gap-1 mb-2 mt-2">
+                                          <div className="grid grid-cols-[1fr_3fr_1fr_0.5fr] gap-2 items-start px-2 pb-1 border-b border-amber-500/20 text-[9px] font-bold text-amber-700/80 dark:text-amber-400/80 uppercase tracking-wider">
+                                            <span>Qty</span>
+                                            <span>Component</span>
+                                            <span className="text-right">Price</span>
+                                            <span className="text-right">Cur</span>
+                                          </div>
+                                          {componentBreakdown.map((comp, idx) => (
+                                            <div key={idx} className="grid grid-cols-[1fr_3fr_1fr_0.5fr] gap-2 items-start px-2 py-1 text-[10px] hover:bg-amber-500/5 rounded transition-colors">
+                                              <span className="font-mono text-muted-foreground whitespace-nowrap">{comp.qty} {comp.unit}</span>
+                                              <span className="font-medium text-foreground/80 break-words leading-tight">{comp.name}</span>
+                                              <span className="font-mono text-muted-foreground text-right">{comp.total.toLocaleString()}</span>
+                                              <span className="font-mono text-muted-foreground text-right">{comp.currency}</span>
+                                            </div>
+                                          ))}
+                                          <div className="flex justify-between items-center pl-2 pt-2 mt-1 border-t border-amber-500/20">
+                                            <span className="font-semibold text-[10px] text-amber-700/90 dark:text-amber-400/90 uppercase tracking-wider">Subtotal Componentes:</span>
+                                            <span className="font-mono font-medium">{calculatedBasePrice.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / set</span>
+                                          </div>
+                                        </div>
+                                      ) : (
+                                        <div className="flex justify-between items-center pl-2">
+                                          <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-amber-500/50"></span>Precio Base:</span>
+                                          <span className="font-mono">{calculatedBasePrice.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / set</span>
+                                        </div>
+                                      )}
+
+                                      <div className="flex justify-between items-center pl-2">
+                                        <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-amber-500/50"></span>Total Recargos:</span>
+                                        <span className="font-mono">{surcharges.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / set</span>
+                                      </div>
+                                      <div className="flex justify-between items-center pl-2">
+                                        <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-amber-500/50"></span>Flete:</span>
+                                        <span className="font-mono">{freight.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / set</span>
+                                      </div>
+                                    </div>
+                                    <div className="flex justify-between items-center mt-1 pt-1.5 border-t border-amber-500/20">
+                                      <span className="text-xs font-semibold text-foreground/90">= Costo Unitario Total:</span>
+                                      <span className="text-xs font-mono font-bold text-amber-700 dark:text-amber-400">{unitCost.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / set</span>
+                                    </div>
+                                    <div className="flex justify-between items-center mt-1 pt-1.5 border-t border-amber-500/20">
+                                      <span className="text-sm font-bold text-amber-700 dark:text-amber-400">Total del Lote ({a.assignedQty?.toLocaleString()} torres)</span>
+                                      <span className="text-sm font-mono font-bold text-amber-700 dark:text-amber-400">{totalCost.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'}</span>
+                                    </div>
+                                  </div>
+
+                                  {/* PROJECT COSTS AND LOGISTICS (TOP LEVEL) */}
+                                  <div className="flex flex-col gap-3 pt-1">
+                                    <div className="text-[10px] flex flex-col gap-1.5">
+                                      <span className="font-semibold text-foreground/80 flex items-center justify-between border-b border-border/30 pb-0.5">
+                                        <span>Precios y Recargos</span>
+                                        <span>{a.contractDetails.primaryCurrency}</span>
+                                      </span>
+                                      <div className="flex flex-col gap-1 text-muted-foreground">
+                                        {a.contractDetails.currencies?.length > 0 ? a.contractDetails.currencies.map((p: any, idx: number) => (
+                                          <div key={idx} className="flex justify-between">
+                                            <span>{p.type || 'Precio Base'}</span>
+                                            <span className="font-mono text-foreground">{p.basePrice || 0} {p.currency} / set</span>
+                                          </div>
+                                        )) : <span>Sin precios registrados</span>}
+                                        {a.contractDetails.surcharges?.length > 0 && a.contractDetails.surcharges.map((s: any, idx: number) => (
+                                          <div key={`s-${idx}`} className="flex justify-between text-[9px]">
+                                            <span>Recargo: {s.type || s.description}</span>
+                                            <span className="font-mono">{s.isIndexed ? `Index: ${s.indexSource}` : `${s.amount} ${s.currency}`}</span>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+                                    
+                                    <div className="text-[10px] flex flex-col gap-1.5">
+                                      <span className="font-semibold text-foreground/80 border-b border-border/30 pb-0.5">Logística para este Proyecto</span>
+                                      <div className="grid grid-cols-2 gap-2 text-muted-foreground">
+                                        <div className="flex flex-col">
+                                          <span>Flete: <span className="text-foreground">{a.contractDetails.specificLogistics?.freightCost ? `€ ${a.contractDetails.specificLogistics.freightCost}` : 'Incluido / N/A'}</span></span>
+                                          <span>Tránsito: <span className="text-foreground">{a.contractDetails.specificLogistics?.transitTimeWeeks || 0} sem</span></span>
+                                        </div>
+                                        <div className="flex flex-col">
+                                          <span>MOQ: <span className="text-foreground">{a.contractDetails.specificLogistics?.moqT || 0} torres</span></span>
+                                          <span>Corte: <span className="text-foreground">{a.contractDetails.orderCutOffDate || '-'}</span></span>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </div>
+                                  
+                                  <Accordion type="single" collapsible className="w-full mt-2 pt-1 border-t border-border/30">
+                                    <AccordionItem value="tech-details" className="border-b-0">
+                                      <AccordionTrigger className="text-[10px] py-1.5 hover:no-underline text-foreground/70">Datos del Contrato Marco</AccordionTrigger>
+                                      <AccordionContent className="pb-1">
+                                        <div className="grid grid-cols-2 gap-x-2 gap-y-3 pt-1 text-[10px] text-muted-foreground bg-black/5 dark:bg-white/5 p-2 rounded">
+                                          <div className="flex flex-col">
+                                            <span className="font-semibold text-foreground/80">Vigencia</span>
+                                            <span className="flex flex-col mt-0.5">
+                                              <span>Desde: {a.contractDetails.validFrom ? new Date(a.contractDetails.validFrom).toLocaleDateString('en-GB') : '-'}</span>
+                                              <span>Hasta: {a.contractDetails.validUntil ? new Date(a.contractDetails.validUntil).toLocaleDateString('en-GB') : '-'}</span>
+                                            </span>
+                                          </div>
+                                          <div className="flex flex-col">
+                                            <span className="font-semibold text-foreground/80">Incoterm Global</span>
+                                            <span>{a.contractDetails.globalIncoterm || '-'}</span>
+                                          </div>
+                                          <div className="flex flex-col">
+                                            <span className="font-semibold text-foreground/80">Capacidad Contrato</span>
+                                            <span>{a.contractDetails.targetVolumeT?.toLocaleString() || '-'} torres</span>
+                                          </div>
+                                          <div className="flex flex-col">
+                                            <span className="font-semibold text-foreground/80">Pago</span>
+                                            <span className="truncate" title={a.contractDetails.paymentTerms || '-'}>{a.contractDetails.paymentTerms || '-'}</span>
+                                          </div>
+                                          <div className="flex flex-col">
+                                            <span className="font-semibold text-foreground/80">Disponible (Global)</span>
+                                            <span>{((a.contractDetails.targetVolumeT || 0) - (a.contractDetails.consumedVolumeT || 0)).toLocaleString()} torres</span>
+                                          </div>
+                                          <div className="flex flex-col">
+                                            <span className="font-semibold text-foreground/80">Moneda Base</span>
+                                            <span>{a.contractDetails.primaryCurrency || '-'}</span>
+                                          </div>
+                                          <div className="flex flex-col">
+                                            <span className="font-semibold text-foreground/80">Tiempo Producción</span>
+                                            <span>{a.contractDetails.productionTimeWeeks || 0} semanas</span>
+                                          </div>
+                                          <div className="col-span-2 pt-1 mt-1 border-t border-border/30">
+                                            <span className="font-semibold text-foreground/80 mb-1 block">Condiciones Adicionales</span>
+                                            <p className="whitespace-pre-wrap">{a.contractDetails.additionalConditions || 'Ninguna'}</p>
+                                          </div>
+                                        </div>
+                                      </AccordionContent>
+                                    </AccordionItem>
+                                  </Accordion>
+                                </>
+                              )}
+                            </div>
                           </div>
-                        ))
+                          );
+                        })
                       ) : (
                         <div className="flex flex-col items-center justify-center p-6 text-muted-foreground gap-2 bg-muted/20 rounded-md border border-dashed">
                           <CircleOff className="w-6 h-6" />

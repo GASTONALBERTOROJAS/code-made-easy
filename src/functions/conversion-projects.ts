@@ -1,10 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { db } from "@/db";
-import { dbConversionProjects, dbConversionProjectAssignments, dbMasterSchedule03Entrega } from "@/db/migrations/schema";
+import { dbConversionProjects, dbConversionProjectAssignments, dbMasterSchedule03Entrega, dbSteelContracts, dbSteelContractManufacturers, dbSteelContractPrices, dbSteelContractSurcharges } from "@/db/migrations/schema";
 import { getMasterScheduleProjects } from "./projects";
-import { getSteelDemandProjects } from "./steel-contracts";
-import { getFlangesDemandProjects } from "./flanges-contracts";
-import { getInternalsDemandProjects } from "./internals-contracts";
+import { getSteelDemandProjects, getSteelContracts } from "./steel-contracts";
+import { getFlangesDemandProjects, getFlangesContracts } from "./flanges-contracts";
+import { getInternalsDemandProjects, getInternalsContracts } from "./internals-contracts";
+import { towersCatalog } from "@/lib/mock-data/internals-data";
 import { eq } from "drizzle-orm";
 
 // 1. Function to safely run synchronization
@@ -30,7 +31,9 @@ async function syncConversionData() {
     const baseProjects = steelProjects.map(p => ({
       ...p,
       name: p.name || "Unknown",
-      model: p.model || p.towerType || "Generic",
+      model: p.towers && p.towers.length > 0 
+        ? p.towers.map((t: any) => `${t.model} (${t.count})`).join(" | ") 
+        : (p.model || p.towerType || "Generic"),
       qty: p.numTowers || p.qty || 0,
       location: p.country,
       steelRequiredT: p.steelRequiredT,
@@ -150,17 +153,77 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
     const projects = await db.select().from(dbConversionProjects);
     const assignments = await db.select().from(dbConversionProjectAssignments);
     const msProjects = await db.select().from(dbMasterSchedule03Entrega);
+    
+    // Use the fully mapped function to ensure all nested properties (plateConditions, etc) are present
+    const steelContracts = await getSteelContracts();
+    const flangesContracts = await getFlangesContracts();
+    const internalsContracts = await getInternalsContracts();
 
     // Group assignments by project
     const result = projects.map(p => {
       const pAssignments = assignments.filter(a => a.conversionProjectId === p.id);
       const msData = msProjects.find(ms => ms.projectName === p.projectName);
+      const towerBOM = msData?.fullTower ? towersCatalog.find(t => t.model === msData.fullTower || msData.fullTower?.includes(t.model))?.components || [] : [];
+      
       return {
         ...p,
         masterScheduleData: msData || null,
-        steelAssignments: pAssignments.filter(a => a.moduleType === 'steel'),
-        flangesAssignments: pAssignments.filter(a => a.moduleType === 'flanges'),
-        internalsAssignments: pAssignments.filter(a => a.moduleType === 'internals'),
+        towerBOM,
+        steelAssignments: pAssignments.filter(a => a.moduleType === 'steel').map(a => {
+          const cDetails = steelContracts.find(c => c.id === a.contractId) || null;
+          // Find the specific manufacturer logistics
+          let specificLogistics = null;
+          if (cDetails && msData && msData.towerManufacturer) {
+            specificLogistics = cDetails.allowedManufacturers.find(m => m.manufacturerId === msData.towerManufacturer) || null;
+            if (!specificLogistics) {
+               // fallback to first part of name if exact match fails
+               specificLogistics = cDetails.allowedManufacturers.find(m => m.manufacturerId?.includes(msData.towerManufacturer!) || msData.towerManufacturer?.includes(m.manufacturerId!)) || null;
+            }
+          }
+          return {
+            ...a,
+            contractDetails: cDetails ? {
+              ...cDetails,
+              specificLogistics
+            } : null
+          };
+        }),
+        flangesAssignments: pAssignments.filter(a => a.moduleType === 'flanges').map(a => {
+          const cDetails = flangesContracts.find(c => c.id === a.contractId) || null;
+          let specificLogistics = null;
+          if (cDetails && msData && msData.towerManufacturer) {
+            specificLogistics = cDetails.allowedManufacturers.find((m: any) => m.manufacturerId === msData.towerManufacturer) || null;
+            if (!specificLogistics) {
+               specificLogistics = cDetails.allowedManufacturers.find((m: any) => m.manufacturerId?.includes(msData.towerManufacturer!) || msData.towerManufacturer?.includes(m.manufacturerId!)) || null;
+            }
+          }
+          return {
+            ...a,
+            contractDetails: cDetails ? {
+              ...cDetails,
+              specificLogistics,
+              primaryCurrency: cDetails.currencies?.[0]?.currency || "EUR"
+            } : null
+          };
+        }),
+        internalsAssignments: pAssignments.filter(a => a.moduleType === 'internals').map(a => {
+          const cDetails = internalsContracts.find(c => c.id === a.contractId) || null;
+          let specificLogistics = null;
+          if (cDetails && msData && msData.towerManufacturer) {
+            specificLogistics = cDetails.allowedManufacturers.find((m: any) => m.manufacturerId === msData.towerManufacturer) || null;
+            if (!specificLogistics) {
+               specificLogistics = cDetails.allowedManufacturers.find((m: any) => m.manufacturerId?.includes(msData.towerManufacturer!) || msData.towerManufacturer?.includes(m.manufacturerId!)) || null;
+            }
+          }
+          return {
+            ...a,
+            contractDetails: cDetails ? {
+              ...cDetails,
+              specificLogistics,
+              primaryCurrency: cDetails.currencies?.[0]?.currency || "EUR"
+            } : null
+          };
+        }),
       };
     });
 

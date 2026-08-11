@@ -48,7 +48,7 @@ export const getSteelContracts = createServerFn({ method: "GET" }).handler(async
       maxWidth: Number(c.plateMaxWidth) || 0,
       maxLength: Number(c.plateMaxLength) || 0,
       maxWeight: Number(c.plateMaxWeight) || 0,
-      flangeTypes: grades.filter(g => g.contractId === c.id).map(g => g.flangeType || "")
+      steelGrades: grades.filter(g => g.contractId === c.id).map(g => g.steelGrade || "")
     },
     currencies: prices.filter(p => p.contractId === c.id).map(p => ({
       currency: p.currency || "EUR",
@@ -242,7 +242,7 @@ export const getSteelDemandProjects = createServerFn({ method: "GET" }).handler(
           
           // @ts-ignore - dynamic tracking property
           const currentAllocated = contract.allocatedVolumeT || 0;
-          const contractAvailable = contract.targetVolumeKg - contract.consumedVolumeKg - currentAllocated;
+          const contractAvailable = contract.targetVolumeT - contract.consumedVolumeT - currentAllocated;
           if (contractAvailable <= 0) continue;
 
           let quotaAvailable = contractAvailable;

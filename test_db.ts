@@ -1,25 +1,17 @@
-import { drizzle } from "drizzle-orm/node-postgres";
-import pkg from 'pg';
-const { Pool } = pkg;
-import { dbInternalsTowerComponents } from "./src/db/migrations/schema.js";
-import * as dotenv from "dotenv";
+import { db } from "./src/db/index.js";
+import { dbFlangesContracts, dbFlangesContractManufacturers, dbMasterSchedule03Entrega } from "./src/db/migrations/schema.js";
+import { eq } from "drizzle-orm";
 
-dotenv.config();
-
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-});
-
-const db = drizzle(pool);
-
-async function run() {
-  const comps = await db.select().from(dbInternalsTowerComponents);
-  const modifications = comps.filter(c => c.qty === 999 || c.name.toLowerCase().includes('prueba'));
-  console.log(JSON.stringify(modifications, null, 2));
+async function main() {
+  const f = await db.select().from(dbFlangesContracts);
+  const mfrs = await db.select().from(dbFlangesContractManufacturers);
+  console.log("Flanges Contracts:", f.map(x => x.contractName));
+  console.log("Flanges Manufacturers:", mfrs.map(m => m.manufacturerName));
   
-  // also get all recent components to see what changed
-  const all = comps.sort((a,b) => b.name.localeCompare(a.name)).slice(0, 5);
-  console.log("Recent:", all);
+  const yeka = await db.select().from(dbMasterSchedule03Entrega).where(eq(dbMasterSchedule03Entrega.projectName, "YEKA-3_Ronesans_Osmancik"));
+  console.log("YEKA Tower Supplier 1:", yeka[0]?.supplier1Name);
+  console.log("YEKA Tower Supplier 2:", yeka[0]?.supplier2Name);
+  
   process.exit(0);
 }
-run();
+main().catch(console.error);

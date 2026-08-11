@@ -207,7 +207,8 @@ export const getFlangesDemandProjects = createServerFn({ method: "GET" }).handle
 
     // Assignment logic month by month
     for (const exw of project.exworksSchedule) {
-      let monthRemaining = exw.tonnage;
+      let monthRemaining = project.steelRequiredT > 0 ? (exw.tonnage / project.steelRequiredT) * project.flangesRequiredT : 0;
+      monthRemaining = Math.min(monthRemaining, remainingTonnage);
       
       const manufacturers = [project.supplier1Name, project.supplier2Name].filter(m => m && m !== "-");
 

@@ -63,6 +63,17 @@ export const towersCatalog: Tower[] = [
       { name: "Bolting M48 set", category: "Bolting", qty: 410 },
     ],
   },
+  {
+    id: "T-YEKA-3", model: "Tower N163/6.X IECS TS113-00 TiN 50HZ CCV", platform: "Delta4000", height: "113m",
+    components: [
+      { name: "Elevador Principal (Service Lift)", category: "Lifting", qty: 1, unit: "set" },
+      { name: "Kit de Escaleras de Aluminio", category: "Access & Safety", qty: 5, unit: "kit" },
+      { name: "Plataformas de Descanso", category: "Access & Safety", qty: 5, unit: "set" },
+      { name: "Set de Luces LED 40W", category: "Lighting", qty: 12, unit: "pack" },
+      { name: "Bandejas Portacables 2m", category: "Electrical", qty: 30, unit: "pcs" },
+      { name: "Set de Tornilleria Interna", category: "Bolting", qty: 1, unit: "set" },
+    ],
+  },
 ];
 
 
