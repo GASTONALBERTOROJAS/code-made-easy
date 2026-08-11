@@ -150,17 +150,11 @@ function ConversionProjectsPage() {
                         <SheetTitle className="text-2xl flex items-center gap-2">
                           {selectedProject.projectName}
                         </SheetTitle>
-                        <SheetDescription className="flex items-center gap-4 mt-2">
-                          <span className="flex items-center gap-1"><MapPin className="w-4 h-4" /> {selectedProject.location || 'Localización TBD'}</span>
-                          <Badge variant="outline" className="bg-background text-foreground">
-                            {selectedProject.qtyTowers} Torres
-                          </Badge>
+                        <SheetDescription className="sr-only">
+                          Detalles y requerimientos del proyecto de conversión {selectedProject.projectName}
                         </SheetDescription>
                       </div>
-                      <div className="flex flex-col items-end text-xs text-muted-foreground">
-                        <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> Última sinc:</span>
-                        <span>{selectedProject.lastSyncAt ? new Date(selectedProject.lastSyncAt).toLocaleString() : 'N/A'}</span>
-                      </div>
+
                     </div>
                   </SheetHeader>
                   
