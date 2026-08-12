@@ -166,7 +166,7 @@ export function ConversionManufacturersTab({
   // Dialog state
   const [dialogOpen, setDialogOpen] = useState(false);
   const [newName, setNewName] = useState("");
-  const [newCountry, setNewCountry] = useState("");
+  const [selectedCountries, setSelectedCountries] = useState<string[]>([]);
   const [newContacts, setNewContacts] = useState<any[]>([]);
   const [countryOpen, setCountryOpen] = useState(false);
   const [newNotes, setNewNotes] = useState("");
@@ -177,13 +177,17 @@ export function ConversionManufacturersTab({
     if (manufacturer) {
       setEditingId(manufacturer.id);
       setNewName(manufacturer.name);
-      setNewCountry(manufacturer.country || "");
+      const uniqueCountries = Array.from(new Set(manufacturer.contacts?.map((c: any) => c.country).filter(Boolean) || [])) as string[];
+      if (manufacturer.country && !uniqueCountries.includes(manufacturer.country)) {
+          uniqueCountries.unshift(manufacturer.country);
+      }
+      setSelectedCountries(uniqueCountries);
       setNewContacts(manufacturer.contacts?.map((c: any) => ({...c})) || []);
       setNewNotes(manufacturer.notes);
     } else {
       setEditingId(null);
       setNewName("");
-      setNewCountry("");
+      setSelectedCountries([]);
       setNewContacts([]);
       setNewNotes("");
     }
@@ -199,7 +203,7 @@ export function ConversionManufacturersTab({
   };
 
   const handleSave = async () => {
-    if (!newName || !newCountry) return;
+    if (!newName || selectedCountries.length === 0) return;
     
     const payload = {
       name: newName,
@@ -207,7 +211,7 @@ export function ConversionManufacturersTab({
       notes: newNotes,
       active: true,
       region: "",
-      country: newCountry
+      country: selectedCountries[0] || ""
     };
 
     if (editingId) {
@@ -223,7 +227,7 @@ export function ConversionManufacturersTab({
     setDialogOpen(false);
   };
 
-  const isFormValid = newName.trim().length >= 3 && newCountry.trim().length > 0 &&
+  const isFormValid = newName.trim().length >= 3 && selectedCountries.length > 0 &&
     (newContacts.length === 0 || newContacts.every(c => 
       c.country.trim() !== "" &&
       c.phone.trim() !== "" && 
@@ -266,16 +270,20 @@ export function ConversionManufacturersTab({
                   <Input maxLength={100} value={newName} onChange={e => setNewName(e.target.value)} className="h-9" placeholder="CS Wind..." />
                 </div>
                 <div className="grid gap-2">
-                  <Label className="text-[12px] font-semibold">País Base <span className="text-danger">*</span></Label>
+                  <Label className="text-[12px] font-semibold">Países Operativos <span className="text-danger">*</span></Label>
                   <Popover open={countryOpen} onOpenChange={setCountryOpen}>
                     <PopoverTrigger asChild>
                       <Button
                         variant="outline"
                         role="combobox"
                         aria-expanded={countryOpen}
-                        className="w-full justify-between h-9 text-[13px] font-normal"
+                        className="w-full justify-between min-h-9 h-auto py-1.5 text-[13px] font-normal"
                       >
-                        {newCountry ? COUNTRY_NAMES[newCountry] || newCountry : "Seleccionar país..."}
+                        <div className="flex flex-wrap gap-1 text-left">
+                          {selectedCountries.length > 0 
+                            ? selectedCountries.map(c => COUNTRY_NAMES[c] || c).join(", ") 
+                            : "Seleccionar países..."}
+                        </div>
                         <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                       </Button>
                     </PopoverTrigger>
@@ -286,14 +294,19 @@ export function ConversionManufacturersTab({
                           <CommandEmpty>No se encontró.</CommandEmpty>
                           <CommandGroup>
                             {Object.entries(COUNTRY_NAMES).sort((a, b) => a[1].localeCompare(b[1])).map(([code, name]) => {
-                              const isSelected = newCountry === code;
+                              const isSelected = selectedCountries.includes(code);
                               return (
                                 <CommandItem
                                   key={code}
                                   value={name}
                                   onSelect={() => {
-                                    setNewCountry(code);
-                                    setCountryOpen(false);
+                                    if (isSelected) {
+                                      setSelectedCountries(prev => prev.filter(c => c !== code));
+                                      setNewContacts(prev => prev.filter(c => c.country !== code));
+                                    } else {
+                                      setSelectedCountries(prev => [...prev, code]);
+                                      setNewContacts(prev => [...prev, { country: code, phone: "", email: "", role: "", name: "" }]);
+                                    }
                                   }}
                                   className="cursor-pointer"
                                 >
@@ -316,7 +329,10 @@ export function ConversionManufacturersTab({
                   <Button 
                     variant="outline" 
                     size="sm" 
-                    onClick={() => setNewContacts([...newContacts, { country: newCountry || "", phone: "", email: "", role: "", name: "" }])}
+                    onClick={() => {
+                      const initialCountry = selectedCountries.length === 1 ? selectedCountries[0] : "";
+                      setNewContacts([...newContacts, { country: initialCountry, phone: "", email: "", role: "", name: "" }]);
+                    }}
                     className="h-7 text-[11px] px-2"
                   >
                     <Plus className="w-3 h-3 mr-1" />
@@ -354,8 +370,8 @@ export function ConversionManufacturersTab({
                             className="flex h-8 w-full items-center justify-between rounded-md border border-input bg-background px-2 py-1 text-[12px] shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             <option value="">Seleccione...</option>
-                            {Object.entries(COUNTRY_NAMES).sort((a, b) => a[1].localeCompare(b[1])).map(([code, name]) => (
-                              <option key={code} value={code}>{name}</option>
+                            {selectedCountries.map(code => (
+                              <option key={code} value={code}>{COUNTRY_NAMES[code] || code}</option>
                             ))}
                           </select>
                         </div>
