@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFooter } from "@/components/ui/sheet";
 import { getConversionManufacturers } from "@/functions/conversion-manufacturers";
+import { getMasterScheduleProjects } from "@/functions/projects";
 import { ConversionManufacturersTab } from "@/components/conversion/manufacturers-tab";
 import { useI18n } from "@/lib/i18n";
 import { 
@@ -140,7 +141,8 @@ export const Route = createFileRoute("/conversion")({
   },
   loader: async () => {
     const dbManufacturers = await getConversionManufacturers();
-    return { dbManufacturers };
+    const allProjects = await getMasterScheduleProjects();
+    return { dbManufacturers, allProjects };
   },
   component: ConversionPage,
 });
@@ -152,8 +154,22 @@ function ConversionPage() {
   const navigate = Route.useNavigate();
   const { lang, t } = useI18n();
 
-  const { dbManufacturers } = Route.useLoaderData();
+  const { dbManufacturers, allProjects } = Route.useLoaderData();
   
+  const projectsDB: Project[] = (allProjects || []).map((p: any) => ({
+    name: p.name,
+    model: p.towerType || "SG-145 120m",
+    qty: p.numTowers || 0,
+    steel: p.steelRequiredT || 0,
+    flanges: p.flangesRequiredSets || 0,
+    steelProvider: p.supplier1Name !== "-" ? p.supplier1Name : "",
+    steelContract: "",
+    logisticsCostLadder: 2500,
+    logisticsCostPlatform: 3400,
+    logisticsCostLift: 5200,
+    complete: true,
+  }));
+
   // State Management
   const [manufacturers, setManufacturers] = useState<Manufacturer[]>(dbManufacturers as any);
   const [capabilities, setCapabilities] = useState<Capability[]>(initialCapabilities);
@@ -1233,7 +1249,7 @@ function ConversionPage() {
                             variant="ghost" 
                             size="sm"
                             onClick={() => openCapEditSheet(cap.manufacturerId)}
-                            className="h-8 text-primary hover:bg-white/5 font-medium text-xs px-2.5 rounded-lg"
+                            className="h-8 text-primary hover:bg-muted/50 font-medium text-xs px-2.5 rounded-lg"
                           >
                             Modificar
                           </Button>
@@ -1251,20 +1267,20 @@ function ConversionPage() {
       {/* DIALOG SHEET 1: RFQ DETAIL */}
       <Sheet open={!!selectedRfq} onOpenChange={(open) => !open && setSelectedRfq(null)}>
         {selectedRfq && (
-          <SheetContent className="sm:max-w-xl w-[90vw] overflow-y-auto bg-zinc-950 border-white/10 text-white">
-            <SheetHeader className="mb-6 border-b border-white/10 pb-4">
-              <SheetTitle className="text-white text-lg flex items-center gap-2">
+          <SheetContent className="sm:max-w-xl w-[90vw] overflow-y-auto bg-background border-border text-foreground">
+            <SheetHeader className="mb-6 border-b border-border pb-4">
+              <SheetTitle className="text-foreground text-lg flex items-center gap-2">
                 <FileText className="h-5 w-5 text-primary" />
                 {t("conversion.detail.title")}
               </SheetTitle>
-              <SheetDescription className="text-white/60">
+              <SheetDescription className="text-muted-foreground">
                 {t("conversion.detail.sub")} - <strong>{selectedRfq.id}</strong>
               </SheetDescription>
             </SheetHeader>
 
             <div className="space-y-6">
               {/* Executive Info Box */}
-              <div className="grid grid-cols-2 gap-4 p-4 rounded-xl bg-white/5 border border-white/5">
+              <div className="grid grid-cols-2 gap-4 p-4 rounded-xl bg-muted/50 border border-border/50">
                 <div>
                   <span className="text-[11px] text-muted-foreground uppercase tracking-wider">{t("conversion.col.project")}</span>
                   <div className="text-sm font-semibold mt-0.5">{selectedRfq.project}</div>
@@ -1307,25 +1323,25 @@ function ConversionPage() {
 
               {/* Dynamic BOM Table */}
               <div className="space-y-4">
-                <h3 className="text-sm font-semibold border-b border-white/5 pb-2 text-foreground">
+                <h3 className="text-sm font-semibold border-b border-border/50 pb-2 text-foreground">
                   Materiales a Suministrar (BOM)
                 </h3>
-                <div className="border border-white/10 rounded-xl overflow-hidden">
+                <div className="border border-border rounded-xl overflow-hidden">
                   <Table>
-                    <TableHeader className="bg-white/5">
-                      <TableRow className="border-b border-white/10 hover:bg-transparent">
+                    <TableHeader className="bg-muted/50">
+                      <TableRow className="border-b border-border hover:bg-transparent">
                         <TableHead className="text-xs font-semibold text-muted-foreground">Componente</TableHead>
                         <TableHead className="text-xs font-semibold text-muted-foreground">Cantidad / Unidades</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {selectedRfq.consolidatedBOM?.length ? selectedRfq.consolidatedBOM.map(item => (
-                        <TableRow key={item.id} className="hover:bg-transparent border-b border-white/5">
-                          <TableCell className="text-xs font-medium text-white">{item.name}</TableCell>
-                          <TableCell className="text-xs text-white/80">{item.qty}</TableCell>
+                        <TableRow key={item.id} className="hover:bg-transparent border-b border-border/50">
+                          <TableCell className="text-xs font-medium text-foreground">{item.name}</TableCell>
+                          <TableCell className="text-xs text-muted-foreground">{item.qty}</TableCell>
                         </TableRow>
                       )) : (
-                        <TableRow className="hover:bg-transparent border-b border-white/5">
+                        <TableRow className="hover:bg-transparent border-b border-border/50">
                           <TableCell colSpan={2} className="text-xs text-muted-foreground text-center">BOM antiguo (sin detalles dinámicos)</TableCell>
                         </TableRow>
                       )}
@@ -1336,7 +1352,7 @@ function ConversionPage() {
 
               {/* Supply Chain Details */}
               <div className="space-y-4">
-                <h3 className="text-sm font-semibold border-b border-white/5 pb-2 text-foreground">
+                <h3 className="text-sm font-semibold border-b border-border/50 pb-2 text-foreground">
                   {t("conversion.detail.supplyChain")}
                 </h3>
                 <div className="grid grid-cols-2 gap-4">
@@ -1344,7 +1360,7 @@ function ConversionPage() {
                     <span className="text-xs text-muted-foreground">{t("conversion.detail.steelProvider")}</span>
                     <select 
                       defaultValue={selectedRfq.steelProvider || "ArcelorMittal"}
-                      className="w-full h-8 text-xs bg-zinc-900 rounded-md border border-white/10 text-white px-2 focus:ring-primary"
+                      className="w-full h-8 text-xs bg-background rounded-md border border-border text-foreground px-2 focus:ring-primary"
                     >
                       {steelProvidersDB.map(p => (
                         <option key={p} value={p}>{p}</option>
@@ -1355,7 +1371,7 @@ function ConversionPage() {
                     <span className="text-xs text-muted-foreground">{t("conversion.detail.steelContract")}</span>
                     <select 
                       defaultValue={selectedRfq.steelContract || "CTR-2024-899-AM"}
-                      className="w-full h-8 text-xs bg-zinc-900 rounded-md border border-white/10 text-white px-2 focus:ring-primary"
+                      className="w-full h-8 text-xs bg-background rounded-md border border-border text-foreground px-2 focus:ring-primary"
                     >
                       {/* Active contracts filtered by the selected provider */}
                       {steelContractsDB.filter(c => c.active && (selectedRfq.steelProvider ? c.provider === selectedRfq.steelProvider : true)).map(c => (
@@ -1369,32 +1385,32 @@ function ConversionPage() {
 
               {/* Dynamic Conversion Breakdown */}
               <div className="space-y-4">
-                <h3 className="text-sm font-semibold border-b border-white/5 pb-2 text-foreground">
+                <h3 className="text-sm font-semibold border-b border-border/50 pb-2 text-foreground">
                   Desglose de Cotización de Conversión
                 </h3>
-                <div className="border border-white/10 rounded-xl overflow-hidden">
+                <div className="border border-border rounded-xl overflow-hidden">
                   <Table>
-                    <TableHeader className="bg-white/5">
-                      <TableRow className="border-b border-white/10 hover:bg-transparent">
+                    <TableHeader className="bg-muted/50">
+                      <TableRow className="border-b border-border hover:bg-transparent">
                         <TableHead className="text-xs font-semibold text-muted-foreground">Concepto a Cotizar por el Torrero</TableHead>
                         <TableHead className="text-xs font-semibold text-muted-foreground text-right">Cotización</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {selectedRfq.conversionItems?.length ? selectedRfq.conversionItems.map((item, idx) => (
-                        <TableRow key={item.id} className="hover:bg-transparent border-b border-white/5">
-                          <TableCell className="text-xs font-medium text-white">{item.name}</TableCell>
+                        <TableRow key={item.id} className="hover:bg-transparent border-b border-border/50">
+                          <TableCell className="text-xs font-medium text-foreground">{item.name}</TableCell>
                           <TableCell className="text-right">
                             <Input 
                               type="number"
                               disabled={selectedRfq.status === "Cotizado" || selectedRfq.status === "Rechazado"}
                               placeholder={selectedRfq.status === "Pendiente" ? "Esperando proveedor..." : "Costo"}
-                              className="h-7 w-32 text-xs text-right border-white/10 bg-white/5 text-white ml-auto"
+                              className="h-7 w-32 text-xs text-right border-border bg-muted/50 text-foreground ml-auto"
                             />
                           </TableCell>
                         </TableRow>
                       )) : (
-                        <TableRow className="hover:bg-transparent border-b border-white/5">
+                        <TableRow className="hover:bg-transparent border-b border-border/50">
                           <TableCell colSpan={2} className="text-xs text-muted-foreground text-center">Desglose antiguo (sin detalles dinámicos)</TableCell>
                         </TableRow>
                       )}
@@ -1404,11 +1420,11 @@ function ConversionPage() {
               </div>
             </div>
 
-            <SheetFooter className="mt-8 border-t border-white/10 pt-4 flex gap-2">
+            <SheetFooter className="mt-8 border-t border-border pt-4 flex gap-2">
               <Button 
                 variant="outline" 
                 onClick={() => setSelectedRfq(null)}
-                className="border-white/10 hover:bg-white/5 text-white text-xs h-9 px-4 rounded-lg"
+                className="border-border hover:bg-muted/50 text-foreground text-xs h-9 px-4 rounded-lg"
               >
                 {t("conversion.detail.close")}
               </Button>
@@ -1418,7 +1434,7 @@ function ConversionPage() {
                     setRfqs(rfqs.map(r => r.id === selectedRfq.id ? { ...r, status: "Cotizado", capable: true } : r));
                     setSelectedRfq(null);
                   }}
-                  className="bg-primary hover:bg-primary/90 text-white text-xs h-9 px-4 rounded-lg"
+                  className="bg-primary hover:bg-primary/90 text-foreground text-xs h-9 px-4 rounded-lg"
                 >
                   {t("conversion.detail.register")}
                 </Button>
@@ -1430,10 +1446,10 @@ function ConversionPage() {
 
       {/* DIALOG SHEET 3: CREATE NEW RFQ */}
       <Sheet open={isCreatingRfq} onOpenChange={setIsCreatingRfq}>
-        <SheetContent className="sm:max-w-xl w-[90vw] overflow-y-auto bg-zinc-950 border-white/10 text-white">
-          <SheetHeader className="mb-6 border-b border-white/10 pb-4">
-            <SheetTitle className="text-white">{t("conversion.create.title")}</SheetTitle>
-            <SheetDescription className="text-white/60">
+        <SheetContent className="sm:max-w-xl w-[90vw] overflow-y-auto bg-background border-border text-foreground">
+          <SheetHeader className="mb-6 border-b border-border pb-4">
+            <SheetTitle className="text-foreground">{t("conversion.create.title")}</SheetTitle>
+            <SheetDescription className="text-muted-foreground">
               Crea una solicitud de cotización (RFQ) y envíala a múltiples fabricantes activos.
             </SheetDescription>
           </SheetHeader>
@@ -1445,7 +1461,7 @@ function ConversionPage() {
                 required
                 value={newRfqProjectName}
                 onChange={(e) => setNewRfqProjectName(e.target.value)}
-                className="w-full h-9 bg-zinc-900 rounded-md border border-white/10 text-white px-2 focus:ring-primary"
+                className="w-full h-9 bg-background rounded-md border border-border text-foreground px-2 focus:ring-primary"
               >
                 <option value="">-- Seleccionar Proyecto --</option>
                 {projectsDB.map(p => (
@@ -1474,8 +1490,8 @@ function ConversionPage() {
                     disabled={reminderSent}
                     className={`text-xs h-8 px-3 rounded-lg flex items-center gap-1.5 ${
                       reminderSent 
-                        ? "bg-zinc-800 border border-zinc-700 text-zinc-500" 
-                        : "bg-yellow-600 hover:bg-yellow-500 text-white"
+                        ? "bg-muted border border-zinc-700 text-zinc-500" 
+                        : "bg-yellow-600 hover:bg-yellow-500 text-foreground"
                     }`}
                   >
                     <Send className="h-3 w-3" />
@@ -1486,7 +1502,7 @@ function ConversionPage() {
                     size="sm" 
                     variant="ghost"
                     onClick={() => setBypassWarning(true)}
-                    className="text-xs h-8 px-3 hover:bg-white/5 text-yellow-300 font-semibold"
+                    className="text-xs h-8 px-3 hover:bg-muted/50 text-yellow-300 font-semibold"
                   >
                     {t("conversion.create.proceedBtn")}
                   </Button>
@@ -1497,9 +1513,9 @@ function ConversionPage() {
             {/* 2. MULTI-SELECT MANUFACTURERS (TORREROS) */}
             <div className="space-y-1.5">
               <label className="text-xs text-muted-foreground">{t("conversion.col.manufacturer")}s (Solo activos)</label>
-              <div className="p-3 bg-zinc-900/50 border border-white/10 rounded-xl space-y-2 max-h-36 overflow-y-auto">
+              <div className="p-3 bg-muted/50 border border-border rounded-xl space-y-2 max-h-36 overflow-y-auto">
                 {manufacturers.filter(m => m.active).map(m => (
-                  <label key={m.id} className="flex items-center gap-2 text-xs text-white/80 cursor-pointer hover:text-white">
+                  <label key={m.id} className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer hover:text-foreground">
                     <input 
                       type="checkbox"
                       checked={newRfqManufacturers.includes(m.name)}
@@ -1510,7 +1526,7 @@ function ConversionPage() {
                           setNewRfqManufacturers(newRfqManufacturers.filter(name => name !== m.name));
                         }
                       }}
-                      className="rounded border-white/10 bg-zinc-800 text-primary focus:ring-primary"
+                      className="rounded border-border bg-muted text-primary focus:ring-primary"
                     />
                     <span>{m.name} <span className="text-[10px] text-muted-foreground">({m.region})</span></span>
                   </label>
@@ -1528,7 +1544,7 @@ function ConversionPage() {
                   setNewRfqProvider(e.target.value);
                   setNewRfqContract(""); // reset contract
                 }}
-                className="w-full h-9 bg-zinc-900 rounded-md border border-white/10 text-white px-2 focus:ring-primary"
+                className="w-full h-9 bg-background rounded-md border border-border text-foreground px-2 focus:ring-primary"
               >
                 <option value="">-- Seleccionar Proveedor --</option>
                 {steelProvidersDB.map(p => (
@@ -1544,7 +1560,7 @@ function ConversionPage() {
                 required
                 value={newRfqContract}
                 onChange={(e) => setNewRfqContract(e.target.value)}
-                className="w-full h-9 bg-zinc-900 rounded-md border border-white/10 text-white px-2 focus:ring-primary"
+                className="w-full h-9 bg-background rounded-md border border-border text-foreground px-2 focus:ring-primary"
               >
                 <option value="">-- Seleccionar Contrato --</option>
                 {filteredContracts.map(c => (
@@ -1555,7 +1571,7 @@ function ConversionPage() {
             </div>
 
             {/* 5. DYNAMIC PRE-LOADED/EDITABLE DETAILS */}
-            <div className="space-y-6 border-t border-white/10 pt-4">
+            <div className="space-y-6 border-t border-border pt-4">
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Materiales a Suministrar (BOM)</h4>
                 <Button 
@@ -1563,15 +1579,15 @@ function ConversionPage() {
                   size="sm" 
                   variant="outline" 
                   onClick={() => setNewRfqBOM([...newRfqBOM, { id: `extra-${Date.now()}`, name: "", qty: 1, type: "extra" }])}
-                  className="h-7 text-xs border-white/10 hover:bg-white/5 text-primary"
+                  className="h-7 text-xs border-border hover:bg-muted/50 text-primary"
                 >
                   <Plus className="h-3 w-3 mr-1" /> Ítem Adicional
                 </Button>
               </div>
-              <div className="border border-white/10 rounded-lg overflow-hidden">
+              <div className="border border-border rounded-lg overflow-hidden">
                 <Table>
-                  <TableHeader className="bg-white/5">
-                    <TableRow className="border-b border-white/10 hover:bg-transparent">
+                  <TableHeader className="bg-muted/50">
+                    <TableRow className="border-b border-border hover:bg-transparent">
                       <TableHead className="h-8 text-xs font-semibold text-muted-foreground">Componente</TableHead>
                       <TableHead className="h-8 text-xs font-semibold text-muted-foreground">Cantidad / Unidades</TableHead>
                       <TableHead className="h-8 text-xs font-semibold text-muted-foreground w-12"></TableHead>
@@ -1579,12 +1595,12 @@ function ConversionPage() {
                   </TableHeader>
                   <TableBody>
                     {newRfqBOM.length === 0 && (
-                      <TableRow className="border-b border-white/5 hover:bg-transparent">
+                      <TableRow className="border-b border-border/50 hover:bg-transparent">
                         <TableCell colSpan={3} className="text-center text-xs text-muted-foreground h-12">Selecciona un proyecto para precargar el BOM</TableCell>
                       </TableRow>
                     )}
                     {newRfqBOM.map((item, idx) => (
-                      <TableRow key={item.id} className="border-b border-white/5 hover:bg-transparent">
+                      <TableRow key={item.id} className="border-b border-border/50 hover:bg-transparent">
                         <TableCell className="p-2">
                           <Input 
                             value={item.name}
@@ -1594,7 +1610,7 @@ function ConversionPage() {
                               setNewRfqBOM(newBom);
                             }}
                             placeholder="Nombre del componente"
-                            className="h-8 text-xs border-white/10 bg-white/5 text-white"
+                            className="h-8 text-xs border-border bg-muted/50 text-foreground"
                           />
                         </TableCell>
                         <TableCell className="p-2">
@@ -1606,7 +1622,7 @@ function ConversionPage() {
                               newBom[idx].qty = Number(e.target.value);
                               setNewRfqBOM(newBom);
                             }}
-                            className="h-8 text-xs border-white/10 bg-white/5 text-white w-full"
+                            className="h-8 text-xs border-border bg-muted/50 text-foreground w-full"
                           />
                         </TableCell>
                         <TableCell className="p-2 text-center">
@@ -1626,34 +1642,34 @@ function ConversionPage() {
                 </Table>
               </div>
 
-              <div className="flex items-center justify-between pt-4 border-t border-white/5">
+              <div className="flex items-center justify-between pt-4 border-t border-border/50">
                 <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Desglose de Cotización de Conversión</h4>
                 <Button 
                   type="button" 
                   size="sm" 
                   variant="outline" 
                   onClick={() => setNewRfqConversionItems([...newRfqConversionItems, { id: `c-extra-${Date.now()}`, name: "" }])}
-                  className="h-7 text-xs border-white/10 hover:bg-white/5 text-primary"
+                  className="h-7 text-xs border-border hover:bg-muted/50 text-primary"
                 >
                   <Plus className="h-3 w-3 mr-1" /> Ítem Adicional
                 </Button>
               </div>
-              <div className="border border-white/10 rounded-lg overflow-hidden">
+              <div className="border border-border rounded-lg overflow-hidden">
                 <Table>
-                  <TableHeader className="bg-white/5">
-                    <TableRow className="border-b border-white/10 hover:bg-transparent">
+                  <TableHeader className="bg-muted/50">
+                    <TableRow className="border-b border-border hover:bg-transparent">
                       <TableHead className="h-8 text-xs font-semibold text-muted-foreground">Concepto a Cotizar por el Torrero</TableHead>
                       <TableHead className="h-8 text-xs font-semibold text-muted-foreground w-12"></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {newRfqConversionItems.length === 0 && (
-                      <TableRow className="border-b border-white/5 hover:bg-transparent">
+                      <TableRow className="border-b border-border/50 hover:bg-transparent">
                         <TableCell colSpan={2} className="text-center text-xs text-muted-foreground h-12">Selecciona un proyecto para cargar el desglose</TableCell>
                       </TableRow>
                     )}
                     {newRfqConversionItems.map((item, idx) => (
-                      <TableRow key={item.id} className="border-b border-white/5 hover:bg-transparent">
+                      <TableRow key={item.id} className="border-b border-border/50 hover:bg-transparent">
                         <TableCell className="p-2">
                           <Input 
                             value={item.name}
@@ -1663,7 +1679,7 @@ function ConversionPage() {
                               setNewRfqConversionItems(newItems);
                             }}
                             placeholder="Concepto a cotizar"
-                            className="h-8 text-xs border-transparent hover:border-white/10 focus:border-primary bg-transparent focus:bg-white/5 text-white"
+                            className="h-8 text-xs border-transparent hover:border-border focus:border-primary bg-transparent focus:bg-muted/50 text-foreground"
                           />
                         </TableCell>
                         <TableCell className="p-2 text-center">
@@ -1684,18 +1700,18 @@ function ConversionPage() {
               </div>
             </div>
 
-            <SheetFooter className="mt-8 pt-4 border-t border-white/10">
+            <SheetFooter className="mt-8 pt-4 border-t border-border">
               <Button 
                 type="button" 
                 variant="outline" 
                 onClick={() => setIsCreatingRfq(false)}
-                className="border-white/10 hover:bg-white/5 text-white"
+                className="border-border hover:bg-muted/50 text-foreground"
               >
                 Volver
               </Button>
               <Button 
                 type="submit"
-                className="bg-primary hover:bg-primary/90 text-white"
+                className="bg-primary hover:bg-primary/90 text-foreground"
               >
                 {t("conversion.create.submitBtn")}
               </Button>
@@ -1706,10 +1722,10 @@ function ConversionPage() {
 
       {/* DIALOG SHEET 4: REGISTRATION FORM FOR TECHNICAL CAPABILITIES */}
       <Sheet open={isRegisteringCap} onOpenChange={setIsRegisteringCap}>
-        <SheetContent className="sm:max-w-md bg-zinc-950 border-white/10 text-white">
+        <SheetContent className="sm:max-w-md bg-background border-border text-foreground">
           <SheetHeader className="mb-6">
-            <SheetTitle className="text-white">Registrar Limitaciones Técnicas</SheetTitle>
-            <SheetDescription className="text-white/60">
+            <SheetTitle className="text-foreground">Registrar Limitaciones Técnicas</SheetTitle>
+            <SheetDescription className="text-muted-foreground">
               Configura los límites de capacidad en tramos y los modelos homologados para el fabricante.
             </SheetDescription>
           </SheetHeader>
@@ -1728,7 +1744,7 @@ function ConversionPage() {
                     setNewCapModels(cap.supportedModels);
                   }
                 }}
-                className="w-full h-9 bg-zinc-900 rounded-md border border-white/10 text-white px-2 focus:ring-primary"
+                className="w-full h-9 bg-background rounded-md border border-border text-foreground px-2 focus:ring-primary"
               >
                 <option value="">-- Seleccionar Fabricante --</option>
                 {manufacturers.map(m => (
