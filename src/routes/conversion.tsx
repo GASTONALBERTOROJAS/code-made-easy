@@ -44,6 +44,19 @@ interface Capability {
   supportedModels: string[];
 }
 
+export interface RfqItem {
+  id: string;
+  name: string;
+  qty: number | string;
+  type: "steel" | "flanges" | "internals" | "extra";
+  logisticsCost?: number;
+}
+
+export interface RfqConversionItem {
+  id: string;
+  name: string;
+}
+
 interface Rfq {
   id: string;
   project: string;
@@ -61,6 +74,8 @@ interface Rfq {
   logisticsCostLadder?: number;
   logisticsCostPlatform?: number;
   logisticsCostLift?: number;
+  consolidatedBOM?: RfqItem[];
+  conversionItems?: RfqConversionItem[];
 }
 
 interface Project {
@@ -78,6 +93,33 @@ interface Project {
 }
 
 // Initial Data Mock
+export const BASE_CONVERSION_ITEMS = [
+  "Ventilation hole frame complete",
+  "Oil Platform - material",
+  "Bushings / Brackets (welded parts)",
+  "Welding consumable (wire, flux, etc.)",
+  "Cutting & bevelling",
+  "Rolling",
+  "Longitudinal welding",
+  "Can & flange assembly",
+  "Circumferential welding - inside",
+  "Circumferential welding - outside",
+  "Bushings - assembly & welding",
+  "Bushing treatment for NC100 and/or NC112 (TIG dressing)",
+  "Door frame - assembly & welding",
+  "Ventilation frame - assembly & welding",
+  "Oil Platform - assembly & welding",
+  "Segment - measuring & Final inspection",
+  "Painting material cost",
+  "Labour cost for Blasting",
+  "Clean blasting weld and bushing area for NC112",
+  "Labour cost for Painting",
+  "Mounting the tower interiors (cable, platform, lift, etc.)",
+  "Mounting cost of transport-tools (stacking tools)",
+  "Financial cost (bond, guarantee, stamp tax, etc.)",
+  "Mark-up, Profit, Overheads"
+];
+
 const initialManufacturers: Manufacturer[] = [];
 
 const initialCapabilities: Capability[] = [];
@@ -142,6 +184,10 @@ function ConversionPage() {
   const [newRfqSteel, setNewRfqSteel] = useState(0);
   const [newRfqFlanges, setNewRfqFlanges] = useState(0);
   
+  // New RFQ dynamic tables state
+  const [newRfqBOM, setNewRfqBOM] = useState<RfqItem[]>([]);
+  const [newRfqConversionItems, setNewRfqConversionItems] = useState<RfqConversionItem[]>([]);
+  
   // Incomplete alert state
   const [incompleteProjectWarning, setIncompleteProjectWarning] = useState<string | null>(null);
   const [bypassWarning, setBypassWarning] = useState(false);
@@ -187,6 +233,21 @@ function ConversionPage() {
         setNewRfqFlanges(proj.flanges);
         setNewRfqProvider(proj.steelProvider);
         setNewRfqContract(proj.steelContract);
+
+        // Pre-fill BOM table
+        setNewRfqBOM([
+          { id: `b1-${Date.now()}`, name: `Steel Plates (${proj.model})`, qty: proj.steel, type: "steel" },
+          { id: `b2-${Date.now()}`, name: `Flanges sets (${proj.model})`, qty: proj.flanges, type: "flanges" },
+          { id: `b3-${Date.now()}`, name: "Internal Lift", qty: proj.qty, type: "internals" },
+          { id: `b4-${Date.now()}`, name: "Service Platforms", qty: proj.qty * 3, type: "internals" },
+          { id: `b5-${Date.now()}`, name: "Aluminum Ladders", qty: proj.qty * 5, type: "internals" }
+        ]);
+
+        // Pre-fill Conversion items table
+        setNewRfqConversionItems(BASE_CONVERSION_ITEMS.map((name, i) => ({ 
+          id: `c${i}-${Date.now()}`, 
+          name 
+        })));
       }
     }
   }, [newRfqProjectName, bypassWarning, t]);
@@ -290,6 +351,8 @@ function ConversionPage() {
         logisticsCostLadder: isProjectMatched?.logisticsCostLadder || 2000,
         logisticsCostPlatform: isProjectMatched?.logisticsCostPlatform || 3000,
         logisticsCostLift: isProjectMatched?.logisticsCostLift || 5000,
+        consolidatedBOM: [...newRfqBOM],
+        conversionItems: [...newRfqConversionItems],
       };
       return newRfq;
     });
@@ -305,6 +368,8 @@ function ConversionPage() {
     setNewRfqQty(0);
     setNewRfqSteel(0);
     setNewRfqFlanges(0);
+    setNewRfqBOM([]);
+    setNewRfqConversionItems([]);
     setBypassWarning(false);
     setIncompleteProjectWarning(null);
     setReminderSent(false);
@@ -1240,43 +1305,32 @@ function ConversionPage() {
                 </div>
               )}
 
-              {/* Technical Spec Form */}
+              {/* Dynamic BOM Table */}
               <div className="space-y-4">
                 <h3 className="text-sm font-semibold border-b border-white/5 pb-2 text-foreground">
-                  {t("conversion.detail.techData")}
+                  Materiales a Suministrar (BOM)
                 </h3>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <span className="text-xs text-muted-foreground">{t("conversion.detail.towerModel")}</span>
-                    <Input 
-                      defaultValue={selectedRfq.model || "SG-145 120m"}
-                      className="h-8 text-xs border-white/10 bg-white/5 text-white"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <span className="text-xs text-muted-foreground">{t("conversion.detail.reqQty")}</span>
-                    <Input 
-                      type="number"
-                      defaultValue={selectedRfq.qty || 15}
-                      className="h-8 text-xs border-white/10 bg-white/5 text-white"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <span className="text-xs text-muted-foreground">{t("conversion.detail.steelReq")}</span>
-                    <Input 
-                      type="number"
-                      defaultValue={selectedRfq.steel || 1200}
-                      className="h-8 text-xs border-white/10 bg-white/5 text-white"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <span className="text-xs text-muted-foreground">{t("conversion.detail.flangesReq")}</span>
-                    <Input 
-                      type="number"
-                      defaultValue={selectedRfq.flanges || 45}
-                      className="h-8 text-xs border-white/10 bg-white/5 text-white"
-                    />
-                  </div>
+                <div className="border border-white/10 rounded-xl overflow-hidden">
+                  <Table>
+                    <TableHeader className="bg-white/5">
+                      <TableRow className="border-b border-white/10 hover:bg-transparent">
+                        <TableHead className="text-xs font-semibold text-muted-foreground">Componente</TableHead>
+                        <TableHead className="text-xs font-semibold text-muted-foreground">Cantidad / Unidades</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {selectedRfq.consolidatedBOM?.length ? selectedRfq.consolidatedBOM.map(item => (
+                        <TableRow key={item.id} className="hover:bg-transparent border-b border-white/5">
+                          <TableCell className="text-xs font-medium text-white">{item.name}</TableCell>
+                          <TableCell className="text-xs text-white/80">{item.qty}</TableCell>
+                        </TableRow>
+                      )) : (
+                        <TableRow className="hover:bg-transparent border-b border-white/5">
+                          <TableCell colSpan={2} className="text-xs text-muted-foreground text-center">BOM antiguo (sin detalles dinámicos)</TableCell>
+                        </TableRow>
+                      )}
+                    </TableBody>
+                  </Table>
                 </div>
               </div>
 
@@ -1313,54 +1367,37 @@ function ConversionPage() {
                 </div>
               </div>
 
-              {/* Enriched BOM table with editable logistics cost */}
+              {/* Dynamic Conversion Breakdown */}
               <div className="space-y-4">
                 <h3 className="text-sm font-semibold border-b border-white/5 pb-2 text-foreground">
-                  Componentes Internos (BOM) & Costes Logísticos
+                  Desglose de Cotización de Conversión
                 </h3>
                 <div className="border border-white/10 rounded-xl overflow-hidden">
                   <Table>
                     <TableHeader className="bg-white/5">
-                      <TableRow className="hover:bg-transparent border-b border-white/10">
-                        <TableHead className="text-xs font-semibold text-muted-foreground">{t("conversion.detail.internalComp")}</TableHead>
-                        <TableHead className="text-xs font-semibold text-muted-foreground">{t("conversion.detail.units")}</TableHead>
-                        <TableHead className="text-xs font-semibold text-muted-foreground text-right">{t("conversion.detail.logisticsCost")}</TableHead>
+                      <TableRow className="border-b border-white/10 hover:bg-transparent">
+                        <TableHead className="text-xs font-semibold text-muted-foreground">Concepto a Cotizar por el Torrero</TableHead>
+                        <TableHead className="text-xs font-semibold text-muted-foreground text-right">Cotización</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      <TableRow className="hover:bg-transparent border-b border-white/5">
-                        <TableCell className="text-xs">Elevador Interno (Lift)</TableCell>
-                        <TableCell className="text-xs">1 Ud</TableCell>
-                        <TableCell className="text-right">
-                          <Input 
-                            type="number"
-                            defaultValue={selectedRfq.logisticsCostLift || 5200}
-                            className="h-8 w-28 text-xs text-right border-white/10 bg-white/5 text-white ml-auto"
-                          />
-                        </TableCell>
-                      </TableRow>
-                      <TableRow className="hover:bg-transparent border-b border-white/5">
-                        <TableCell className="text-xs">Plataformas de Servicio</TableCell>
-                        <TableCell className="text-xs">3 Ud</TableCell>
-                        <TableCell className="text-right">
-                          <Input 
-                            type="number"
-                            defaultValue={selectedRfq.logisticsCostPlatform || 3400}
-                            className="h-8 w-28 text-xs text-right border-white/10 bg-white/5 text-white ml-auto"
-                          />
-                        </TableCell>
-                      </TableRow>
-                      <TableRow className="hover:bg-transparent">
-                        <TableCell className="text-xs">Escaleras de Aluminio</TableCell>
-                        <TableCell className="text-xs">5 Ud</TableCell>
-                        <TableCell className="text-right">
-                          <Input 
-                            type="number"
-                            defaultValue={selectedRfq.logisticsCostLadder || 2500}
-                            className="h-8 w-28 text-xs text-right border-white/10 bg-white/5 text-white ml-auto"
-                          />
-                        </TableCell>
-                      </TableRow>
+                      {selectedRfq.conversionItems?.length ? selectedRfq.conversionItems.map((item, idx) => (
+                        <TableRow key={item.id} className="hover:bg-transparent border-b border-white/5">
+                          <TableCell className="text-xs font-medium text-white">{item.name}</TableCell>
+                          <TableCell className="text-right">
+                            <Input 
+                              type="number"
+                              disabled={selectedRfq.status === "Cotizado" || selectedRfq.status === "Rechazado"}
+                              placeholder={selectedRfq.status === "Pendiente" ? "Esperando proveedor..." : "Costo"}
+                              className="h-7 w-32 text-xs text-right border-white/10 bg-white/5 text-white ml-auto"
+                            />
+                          </TableCell>
+                        </TableRow>
+                      )) : (
+                        <TableRow className="hover:bg-transparent border-b border-white/5">
+                          <TableCell colSpan={2} className="text-xs text-muted-foreground text-center">Desglose antiguo (sin detalles dinámicos)</TableCell>
+                        </TableRow>
+                      )}
                     </TableBody>
                   </Table>
                 </div>
@@ -1518,48 +1555,132 @@ function ConversionPage() {
             </div>
 
             {/* 5. DYNAMIC PRE-LOADED/EDITABLE DETAILS */}
-            <div className="space-y-4 border-t border-white/10 pt-4">
-              <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Especificaciones técnicas</h4>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <span className="text-xs text-muted-foreground">{t("conversion.detail.towerModel")}</span>
-                  <Input 
-                    required
-                    value={newRfqModel}
-                    onChange={(e) => setNewRfqModel(e.target.value)}
-                    className="h-9 border-white/10 text-white"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <span className="text-xs text-muted-foreground">{t("conversion.detail.reqQty")}</span>
-                  <Input 
-                    type="number"
-                    required
-                    value={newRfqQty}
-                    onChange={(e) => setNewRfqQty(Number(e.target.value))}
-                    className="h-9 border-white/10 text-white"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <span className="text-xs text-muted-foreground">{t("conversion.detail.steelReq")}</span>
-                  <Input 
-                    type="number"
-                    required
-                    value={newRfqSteel}
-                    onChange={(e) => setNewRfqSteel(Number(e.target.value))}
-                    className="h-9 border-white/10 text-white"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <span className="text-xs text-muted-foreground">{t("conversion.detail.flangesReq")}</span>
-                  <Input 
-                    type="number"
-                    required
-                    value={newRfqFlanges}
-                    onChange={(e) => setNewRfqFlanges(Number(e.target.value))}
-                    className="h-9 border-white/10 text-white"
-                  />
-                </div>
+            <div className="space-y-6 border-t border-white/10 pt-4">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Materiales a Suministrar (BOM)</h4>
+                <Button 
+                  type="button" 
+                  size="sm" 
+                  variant="outline" 
+                  onClick={() => setNewRfqBOM([...newRfqBOM, { id: `extra-${Date.now()}`, name: "", qty: 1, type: "extra" }])}
+                  className="h-7 text-xs border-white/10 hover:bg-white/5 text-primary"
+                >
+                  <Plus className="h-3 w-3 mr-1" /> Ítem Adicional
+                </Button>
+              </div>
+              <div className="border border-white/10 rounded-lg overflow-hidden">
+                <Table>
+                  <TableHeader className="bg-white/5">
+                    <TableRow className="border-b border-white/10 hover:bg-transparent">
+                      <TableHead className="h-8 text-xs font-semibold text-muted-foreground">Componente</TableHead>
+                      <TableHead className="h-8 text-xs font-semibold text-muted-foreground">Cantidad / Unidades</TableHead>
+                      <TableHead className="h-8 text-xs font-semibold text-muted-foreground w-12"></TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {newRfqBOM.length === 0 && (
+                      <TableRow className="border-b border-white/5 hover:bg-transparent">
+                        <TableCell colSpan={3} className="text-center text-xs text-muted-foreground h-12">Selecciona un proyecto para precargar el BOM</TableCell>
+                      </TableRow>
+                    )}
+                    {newRfqBOM.map((item, idx) => (
+                      <TableRow key={item.id} className="border-b border-white/5 hover:bg-transparent">
+                        <TableCell className="p-2">
+                          <Input 
+                            value={item.name}
+                            onChange={(e) => {
+                              const newBom = [...newRfqBOM];
+                              newBom[idx].name = e.target.value;
+                              setNewRfqBOM(newBom);
+                            }}
+                            placeholder="Nombre del componente"
+                            className="h-8 text-xs border-white/10 bg-white/5 text-white"
+                          />
+                        </TableCell>
+                        <TableCell className="p-2">
+                          <Input 
+                            type="number"
+                            value={item.qty}
+                            onChange={(e) => {
+                              const newBom = [...newRfqBOM];
+                              newBom[idx].qty = Number(e.target.value);
+                              setNewRfqBOM(newBom);
+                            }}
+                            className="h-8 text-xs border-white/10 bg-white/5 text-white w-full"
+                          />
+                        </TableCell>
+                        <TableCell className="p-2 text-center">
+                          <Button 
+                            type="button" 
+                            size="icon" 
+                            variant="ghost" 
+                            onClick={() => setNewRfqBOM(newRfqBOM.filter(b => b.id !== item.id))}
+                            className="h-6 w-6 text-red-400 hover:bg-red-400/10 rounded"
+                          >
+                            <XCircle className="h-4 w-4" />
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+
+              <div className="flex items-center justify-between pt-4 border-t border-white/5">
+                <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Desglose de Cotización de Conversión</h4>
+                <Button 
+                  type="button" 
+                  size="sm" 
+                  variant="outline" 
+                  onClick={() => setNewRfqConversionItems([...newRfqConversionItems, { id: `c-extra-${Date.now()}`, name: "" }])}
+                  className="h-7 text-xs border-white/10 hover:bg-white/5 text-primary"
+                >
+                  <Plus className="h-3 w-3 mr-1" /> Ítem Adicional
+                </Button>
+              </div>
+              <div className="border border-white/10 rounded-lg overflow-hidden">
+                <Table>
+                  <TableHeader className="bg-white/5">
+                    <TableRow className="border-b border-white/10 hover:bg-transparent">
+                      <TableHead className="h-8 text-xs font-semibold text-muted-foreground">Concepto a Cotizar por el Torrero</TableHead>
+                      <TableHead className="h-8 text-xs font-semibold text-muted-foreground w-12"></TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {newRfqConversionItems.length === 0 && (
+                      <TableRow className="border-b border-white/5 hover:bg-transparent">
+                        <TableCell colSpan={2} className="text-center text-xs text-muted-foreground h-12">Selecciona un proyecto para cargar el desglose</TableCell>
+                      </TableRow>
+                    )}
+                    {newRfqConversionItems.map((item, idx) => (
+                      <TableRow key={item.id} className="border-b border-white/5 hover:bg-transparent">
+                        <TableCell className="p-2">
+                          <Input 
+                            value={item.name}
+                            onChange={(e) => {
+                              const newItems = [...newRfqConversionItems];
+                              newItems[idx].name = e.target.value;
+                              setNewRfqConversionItems(newItems);
+                            }}
+                            placeholder="Concepto a cotizar"
+                            className="h-8 text-xs border-transparent hover:border-white/10 focus:border-primary bg-transparent focus:bg-white/5 text-white"
+                          />
+                        </TableCell>
+                        <TableCell className="p-2 text-center">
+                          <Button 
+                            type="button" 
+                            size="icon" 
+                            variant="ghost" 
+                            onClick={() => setNewRfqConversionItems(newRfqConversionItems.filter(c => c.id !== item.id))}
+                            className="h-6 w-6 text-red-400 hover:bg-red-400/10 rounded"
+                          >
+                            <XCircle className="h-4 w-4" />
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               </div>
             </div>
 
