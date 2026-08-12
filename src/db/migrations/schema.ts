@@ -382,9 +382,19 @@ export const dbConversionManufacturers = schema03Entrega.table("db_conversion_ma
 	name: text("name"),
 	region: text("region"),
 	country: text("country"),
-	email: text("email"),
+	notes: text("notes"),
 	active: boolean("active").default(true),
 	createdAt: date("created_at").defaultNow(),
+});
+
+export const dbConversionManufacturerContacts = schema03Entrega.table("db_conversion_manufacturer_contacts", {
+	id: text("id").primaryKey(), // UUID
+	manufacturerId: text("manufacturer_id").references(() => dbConversionManufacturers.id, { onDelete: "cascade" }),
+	name: text("name"),
+	country: text("country"),
+	phone: text("phone"),
+	email: text("email"),
+	role: text("role"),
 });
 
 export const dbConversionRfqs = schema03Entrega.table("db_conversion_rfqs", {

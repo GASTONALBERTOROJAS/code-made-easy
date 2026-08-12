@@ -1,7 +1,7 @@
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
 import { PageShell } from "@/components/page-shell";
 import { useState, useEffect, lazy, Suspense } from "react";
-import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Switch } from "@/components/ui/switch";
@@ -11,6 +11,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFooter } from "@/components/ui/sheet";
+import { getConversionManufacturers } from "@/functions/conversion-manufacturers";
+import { ConversionManufacturersTab } from "@/components/conversion/manufacturers-tab";
 import { useI18n } from "@/lib/i18n";
 import { 
   CheckCircle2, XCircle, FileText, Factory, Wrench, ClipboardList, Clock, 
@@ -30,8 +32,9 @@ interface Manufacturer {
   name: string;
   country: string;
   region: string;
-  email: string;
+  notes?: string;
   active: boolean;
+  contacts?: any[];
 }
 
 interface Capability {
@@ -93,6 +96,10 @@ export const Route = createFileRoute("/conversion")({
       tab: (search.tab as string) || "dashboard",
     };
   },
+  loader: async () => {
+    const dbManufacturers = await getConversionManufacturers();
+    return { dbManufacturers };
+  },
   component: ConversionPage,
 });
 
@@ -103,8 +110,10 @@ function ConversionPage() {
   const navigate = Route.useNavigate();
   const { lang, t } = useI18n();
 
+  const { dbManufacturers } = Route.useLoaderData();
+  
   // State Management
-  const [manufacturers, setManufacturers] = useState<Manufacturer[]>(initialManufacturers);
+  const [manufacturers, setManufacturers] = useState<Manufacturer[]>(dbManufacturers as any);
   const [capabilities, setCapabilities] = useState<Capability[]>(initialCapabilities);
   const [rfqs, setRfqs] = useState<Rfq[]>(initialRfqs);
   const [selectedRfq, setSelectedRfq] = useState<Rfq | null>(null);
@@ -119,7 +128,6 @@ function ConversionPage() {
   const [filterStatus, setFilterStatus] = useState("all");
 
   // Dialog Sheets State
-  const [isRegisteringSupplier, setIsRegisteringSupplier] = useState(false);
   const [isCreatingRfq, setIsCreatingRfq] = useState(false);
   const [isRegisteringCap, setIsRegisteringCap] = useState(false);
   const [triggeredAccelerations, setTriggeredAccelerations] = useState<string[]>([]);
@@ -139,11 +147,6 @@ function ConversionPage() {
   const [bypassWarning, setBypassWarning] = useState(false);
   const [reminderSent, setReminderSent] = useState(false);
 
-  // Supplier form state
-  const [newSupName, setNewSupName] = useState("");
-  const [newSupRegion, setNewSupRegion] = useState("Europa");
-  const [newSupCountry, setNewSupCountry] = useState("");
-  const [newSupEmail, setNewSupEmail] = useState("");
 
   // Capabilities form state
   const [selectedCapManuId, setSelectedCapManuId] = useState("");
@@ -224,39 +227,6 @@ function ConversionPage() {
     return acc;
   }, {});
 
-  // Handle supplier registration
-  const handleRegisterSupplier = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newSupName || !newSupCountry || !newSupEmail) return;
-
-    const newId = String(manufacturers.length + 1);
-    const newManufacturer: Manufacturer = {
-      id: newId,
-      name: newSupName,
-      region: newSupRegion,
-      country: newSupCountry,
-      email: newSupEmail,
-      active: true
-    };
-
-    setManufacturers([...manufacturers, newManufacturer]);
-    
-    // Auto-add empty technical capabilities for new manufacturers
-    const newCap: Capability = {
-      manufacturerId: newId,
-      totalSections: 100,
-      assignedSections: 0,
-      supportedModels: []
-    };
-    setCapabilities([...capabilities, newCap]);
-
-    // Reset Form & Close
-    setNewSupName("");
-    setNewSupRegion("Europa");
-    setNewSupCountry("");
-    setNewSupEmail("");
-    setIsRegisteringSupplier(false);
-  };
 
   // Handle Capability registration
   const handleRegisterCap = (e: React.FormEvent) => {
@@ -294,10 +264,6 @@ function ConversionPage() {
     setNewCapModels(newCapModels.filter(m => m !== model));
   };
 
-  // Handle active switches
-  const handleToggleActive = (id: string) => {
-    setManufacturers(manufacturers.map(m => m.id === id ? { ...m, active: !m.active } : m));
-  };
 
   // Handle RFQ creation submission
   const handleCreateRfq = (e: React.FormEvent) => {
@@ -727,7 +693,7 @@ function ConversionPage() {
                       </Button>
                       <Button 
                         variant="outline"
-                        onClick={() => setIsRegisteringSupplier(true)}
+                        onClick={() => handleTabChange("manufacturers")}
                         className="w-full flex items-center justify-between h-11 border-white/10 hover:bg-white/5 text-foreground rounded-lg transition duration-200"
                       >
                         <span className="font-medium text-[13.5px]">{t("conversion.dash.actions.registerSupplier")}</span>
@@ -1128,72 +1094,7 @@ function ConversionPage() {
 
         {/* TAB 3: MANUFACTURERS LIST */}
         <TabsContent value="manufacturers" className="space-y-6">
-          <Card className="bg-white/5 border-white/10">
-            <CardHeader className="flex flex-row items-center justify-between">
-              <div>
-                <CardTitle className="text-[16px] text-foreground">{t("conversion.manu.title")}</CardTitle>
-                <CardDescription>{t("conversion.manu.sub")}</CardDescription>
-              </div>
-              <Button 
-                onClick={() => setIsRegisteringSupplier(true)}
-                className="bg-primary hover:bg-primary/95 text-white flex items-center gap-2 h-9 px-4 rounded-lg font-medium text-[13px] transition duration-200"
-              >
-                <Plus className="h-4 w-4" />
-                {t("conversion.manu.registerBtn")}
-              </Button>
-            </CardHeader>
-            <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow className="border-b border-white/10 hover:bg-transparent">
-                    <TableHead className="font-semibold text-muted-foreground">{t("conversion.col.id")}</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground">{t("conversion.manu.col.name")}</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground">{t("conversion.manu.col.region")}</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground">{t("conversion.manu.col.country")}</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground">{t("conversion.manu.col.email")}</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground">{t("conversion.manu.col.status")}</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground text-right">{t("conversion.manu.col.action")}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {manufacturers.map((manu) => (
-                    <TableRow key={manu.id} className="border-b border-white/5 hover:bg-white/5">
-                      <TableCell className="font-medium text-foreground">{manu.id}</TableCell>
-                      <TableCell className="text-foreground">{manu.name}</TableCell>
-                      <TableCell className="text-foreground">{manu.region}</TableCell>
-                      <TableCell className="text-foreground">{manu.country}</TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2 text-foreground">
-                          <Mail className="h-3.5 w-3.5 text-muted-foreground" />
-                          <span>{manu.email}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        {manu.active ? (
-                          <Badge className="bg-emerald-500/10 text-emerald-400 border-emerald-500/20">
-                            {t("conversion.manu.active")}
-                          </Badge>
-                        ) : (
-                          <Badge className="bg-zinc-500/10 text-zinc-400 border-zinc-500/20">
-                            {t("conversion.manu.inactive")}
-                          </Badge>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end items-center h-full">
-                          <Switch 
-                            checked={manu.active}
-                            onCheckedChange={() => handleToggleActive(manu.id)}
-                            className="data-[state=checked]:bg-primary"
-                          />
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
+          <ConversionManufacturersTab manufacturers={manufacturers} setManufacturers={setManufacturers} />
         </TabsContent>
 
         {/* TAB 4: TECHNICAL CAPABILITIES */}
@@ -1488,81 +1389,6 @@ function ConversionPage() {
             </SheetFooter>
           </SheetContent>
         )}
-      </Sheet>
-
-      {/* DIALOG SHEET 2: REGISTRATION FORM FOR SUPPLIERS */}
-      <Sheet open={isRegisteringSupplier} onOpenChange={setIsRegisteringSupplier}>
-        <SheetContent className="sm:max-w-md bg-zinc-950 border-white/10 text-white">
-          <SheetHeader className="mb-6">
-            <SheetTitle className="text-white">{t("conversion.manu.registerTitle")}</SheetTitle>
-            <SheetDescription className="text-white/60">
-              {t("conversion.manu.registerSub")}
-            </SheetDescription>
-          </SheetHeader>
-          <form onSubmit={handleRegisterSupplier} className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-xs text-muted-foreground">{t("conversion.manu.col.name")}</label>
-              <Input 
-                required
-                placeholder="Ej. Torres Mundiales Inc."
-                value={newSupName}
-                onChange={(e) => setNewSupName(e.target.value)}
-                className="h-9 border-white/10 text-white"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs text-muted-foreground">{t("conversion.manu.col.region")}</label>
-              <select 
-                value={newSupRegion}
-                onChange={(e) => setNewSupRegion(e.target.value)}
-                className="w-full h-9 bg-zinc-900 rounded-md border border-white/10 text-white px-2 focus:ring-primary"
-              >
-                <option value="África">África</option>
-                <option value="América">América</option>
-                <option value="Asia">Asia</option>
-                <option value="Europa">Europa</option>
-                <option value="Oceanía">Oceanía</option>
-              </select>
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs text-muted-foreground">{t("conversion.manu.col.country")}</label>
-              <Input 
-                required
-                placeholder="Ej. México"
-                value={newSupCountry}
-                onChange={(e) => setNewSupCountry(e.target.value)}
-                className="h-9 border-white/10 text-white"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs text-muted-foreground">{t("conversion.manu.col.email")}</label>
-              <Input 
-                type="email"
-                required
-                placeholder="Ej. contacto@torresmundiales.com"
-                value={newSupEmail}
-                onChange={(e) => setNewSupEmail(e.target.value)}
-                className="h-9 border-white/10 text-white"
-              />
-            </div>
-            <SheetFooter className="mt-8 pt-4 border-t border-white/10">
-              <Button 
-                type="button" 
-                variant="outline" 
-                onClick={() => setIsRegisteringSupplier(false)}
-                className="border-white/10 hover:bg-white/5 text-white"
-              >
-                Volver
-              </Button>
-              <Button 
-                type="submit"
-                className="bg-primary hover:bg-primary/90 text-white"
-              >
-                Guardar Proveedor
-              </Button>
-            </SheetFooter>
-          </form>
-        </SheetContent>
       </Sheet>
 
       {/* DIALOG SHEET 3: CREATE NEW RFQ */}

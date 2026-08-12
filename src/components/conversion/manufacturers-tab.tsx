@@ -1,6 +1,4 @@
 import { useState, useMemo } from "react";
-import { createFileRoute } from "@tanstack/react-router";
-import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Search, Plus, Building2, MapPin, Phone, Mail, FileText, Check, ChevronsUpDown, Trash2, Filter, Briefcase } from "lucide-react";
@@ -27,33 +25,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { useI18n } from "@/lib/i18n";
 import { COUNTRY_NAMES } from "@/lib/mock-data/internals-data";
-import { getConversionManufacturers, addConversionManufacturer, updateConversionManufacturer, deleteConversionManufacturer } from "@/functions/conversion-manufacturers";
-
-interface ManufacturerContact {
-  id?: string;
-  name?: string;
-  country: string;
-  phone: string;
-  email: string;
-  role: string;
-}
-
-interface Manufacturer {
-  id: string;
-  name: string;
-  region?: string;
-  country?: string;
-  notes: string;
-  active: boolean;
-  createdAt?: string;
-  contacts: ManufacturerContact[];
-  activeContracts?: number;
-}
+import { addConversionManufacturer, updateConversionManufacturer, deleteConversionManufacturer } from "@/functions/conversion-manufacturers";
 
 interface TableFacetedFilterProps {
   title: string;
@@ -110,7 +87,7 @@ function TableFacetedFilter({ title, options, selectedValues, onSelectedChange }
                 <CommandGroup>
                   <CommandItem
                     onSelect={() => onSelectedChange([])}
-                    className="justify-center text-center"
+                    className="justify-center text-center cursor-pointer"
                   >
                     Limpiar filtros
                   </CommandItem>
@@ -124,19 +101,15 @@ function TableFacetedFilter({ title, options, selectedValues, onSelectedChange }
   );
 }
 
-export const Route = createFileRoute("/conversion/manufacturers")({
-  loader: async () => {
-    const data = await getConversionManufacturers();
-    return data;
-  },
-  component: ManufacturersPage,
-});
-
-function ManufacturersPage() {
-  const loadedManufacturers = Route.useLoaderData() as unknown as Manufacturer[];
+export function ConversionManufacturersTab({ 
+  manufacturers,
+  setManufacturers 
+}: { 
+  manufacturers: any[],
+  setManufacturers: React.Dispatch<React.SetStateAction<any[]>>
+}) {
   const { t } = useI18n();
   const [searchTerm, setSearchTerm] = useState("");
-  const [manufacturers, setManufacturers] = useState<Manufacturer[]>(loadedManufacturers);
 
   const [filterName, setFilterName] = useState<string[]>([]);
   const [filterCountry, setFilterCountry] = useState<string[]>([]);
@@ -147,10 +120,10 @@ function ManufacturersPage() {
 
   // Calculate unique options
   const uniqueNames = useMemo(() => Array.from(new Set(manufacturers.map(m => m.name))).sort(), [manufacturers]);
-  const uniqueCountries = useMemo(() => Array.from(new Set(manufacturers.flatMap(m => m.contacts.map(c => COUNTRY_NAMES[c.country] || c.country)))).sort(), [manufacturers]);
-  const uniquePhones = useMemo(() => Array.from(new Set(manufacturers.flatMap(m => m.contacts.map(c => c.phone)))).sort(), [manufacturers]);
-  const uniqueEmails = useMemo(() => Array.from(new Set(manufacturers.flatMap(m => m.contacts.map(c => c.email)))).sort(), [manufacturers]);
-  const uniqueRoles = useMemo(() => Array.from(new Set(manufacturers.flatMap(m => m.contacts.map(c => c.role || "")))).filter(Boolean).sort(), [manufacturers]);
+  const uniqueCountries = useMemo(() => Array.from(new Set(manufacturers.flatMap(m => m.contacts?.map((c: any) => COUNTRY_NAMES[c.country] || c.country) || []))).sort(), [manufacturers]);
+  const uniquePhones = useMemo(() => Array.from(new Set(manufacturers.flatMap(m => m.contacts?.map((c: any) => c.phone) || []))).sort(), [manufacturers]);
+  const uniqueEmails = useMemo(() => Array.from(new Set(manufacturers.flatMap(m => m.contacts?.map((c: any) => c.email) || []))).sort(), [manufacturers]);
+  const uniqueRoles = useMemo(() => Array.from(new Set(manufacturers.flatMap(m => m.contacts?.map((c: any) => c.role || "") || []))).filter(Boolean).sort(), [manufacturers]);
   const uniqueNotes = useMemo(() => Array.from(new Set(manufacturers.map(m => m.notes).filter(Boolean))).sort(), [manufacturers]);
 
   // Filtered manufacturers
@@ -163,28 +136,28 @@ function ManufacturersPage() {
     return manufacturers.filter(m => {
       // Global search
       const q = searchTerm.toLowerCase();
-      const matchContactsGlobal = m.contacts.some(c => {
+      const matchContactsGlobal = m.contacts?.some((c: any) => {
         const cName = COUNTRY_NAMES[c.country] || c.country;
         return (
           cName.toLowerCase().includes(q) ||
-          c.phone.toLowerCase().includes(q) ||
-          c.email.toLowerCase().includes(q) ||
+          c.phone?.toLowerCase().includes(q) ||
+          c.email?.toLowerCase().includes(q) ||
           (c.role || "").toLowerCase().includes(q)
         );
       });
       const matchesGlobal = !q || (
-        m.name.toLowerCase().includes(q) ||
+        m.name?.toLowerCase().includes(q) ||
         matchContactsGlobal ||
-        m.notes.toLowerCase().includes(q)
+        m.notes?.toLowerCase().includes(q)
       );
 
       // Column filters
       const matchesName = checkTerms(filterName, [m.name]);
       const matchesNotes = checkTerms(filterNotes, [m.notes]);
-      const matchesCountry = checkTerms(filterCountry, m.contacts.map(c => COUNTRY_NAMES[c.country] || c.country));
-      const matchesPhone = checkTerms(filterPhone, m.contacts.map(c => c.phone));
-      const matchesEmail = checkTerms(filterEmail, m.contacts.map(c => c.email));
-      const matchesRole = checkTerms(filterRole, m.contacts.map(c => c.role || ""));
+      const matchesCountry = checkTerms(filterCountry, (m.contacts || []).map((c: any) => COUNTRY_NAMES[c.country] || c.country));
+      const matchesPhone = checkTerms(filterPhone, (m.contacts || []).map((c: any) => c.phone));
+      const matchesEmail = checkTerms(filterEmail, (m.contacts || []).map((c: any) => c.email));
+      const matchesRole = checkTerms(filterRole, (m.contacts || []).map((c: any) => c.role || ""));
 
       return matchesGlobal && matchesName && matchesNotes && matchesCountry && matchesPhone && matchesEmail && matchesRole;
     });
@@ -193,20 +166,20 @@ function ManufacturersPage() {
   // Dialog state
   const [dialogOpen, setDialogOpen] = useState(false);
   const [newName, setNewName] = useState("");
-  const [newContacts, setNewContacts] = useState<ManufacturerContact[]>([]);
+  const [newContacts, setNewContacts] = useState<any[]>([]);
   const [countryOpen, setCountryOpen] = useState(false);
   const [newNotes, setNewNotes] = useState("");
-  const [manufacturerToDelete, setManufacturerToDelete] = useState<Manufacturer | null>(null);
-  const [editingManufacturerId, setEditingManufacturerId] = useState<string | null>(null);
+  const [manufacturerToDelete, setManufacturerToDelete] = useState<any | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
-  const handleOpenDialog = (manufacturer?: Manufacturer) => {
+  const handleOpenDialog = (manufacturer?: any) => {
     if (manufacturer) {
-      setEditingManufacturerId(manufacturer.id);
+      setEditingId(manufacturer.id);
       setNewName(manufacturer.name);
-      setNewContacts(manufacturer.contacts.map(c => ({...c})));
+      setNewContacts(manufacturer.contacts?.map((c: any) => ({...c})) || []);
       setNewNotes(manufacturer.notes);
     } else {
-      setEditingManufacturerId(null);
+      setEditingId(null);
       setNewName("");
       setNewContacts([]);
       setNewNotes("");
@@ -225,34 +198,24 @@ function ManufacturersPage() {
   const handleSave = async () => {
     if (!newName || newContacts.length === 0) return;
     
-    if (editingManufacturerId) {
-      const updated: Manufacturer = { 
-        id: editingManufacturerId, 
-        name: newName, 
-        contacts: newContacts, 
-        notes: newNotes, 
-        active: true,
-        region: "",
-        country: newContacts.length > 0 ? newContacts[0].country : ""
-      };
-      setManufacturers(prev => prev.map(m => 
-        m.id === editingManufacturerId ? updated : m
-      ));
-      await updateConversionManufacturer({ data: updated });
+    const payload = {
+      name: newName,
+      contacts: newContacts,
+      notes: newNotes,
+      active: true,
+      region: "",
+      country: newContacts.length > 0 ? newContacts[0].country : ""
+    };
+
+    if (editingId) {
+      // optimistic update
+      setManufacturers(prev => prev.map(m => m.id === editingId ? { ...m, ...payload, id: editingId } : m));
+      await updateConversionManufacturer({ data: { id: editingId, ...payload } });
     } else {
-      const newManufacturer: Manufacturer = {
-        id: `M-${Date.now()}`, // Temporary local ID
-        name: newName,
-        contacts: newContacts,
-        notes: newNotes,
-        active: true,
-        region: "",
-        country: newContacts.length > 0 ? newContacts[0].country : ""
-      };
-      setManufacturers([...manufacturers, newManufacturer]);
-      const res = await addConversionManufacturer({ data: newManufacturer });
-      // Update with real ID from server
-      setManufacturers(prev => prev.map(m => m.id === newManufacturer.id ? { ...m, id: res.id } : m));
+      const tempId = `temp-${Date.now()}`;
+      setManufacturers(prev => [{ ...payload, id: tempId, createdAt: new Date().toISOString() }, ...prev]);
+      const res = await addConversionManufacturer({ data: payload });
+      setManufacturers(prev => prev.map(m => m.id === tempId ? { ...m, id: res.id! } : m));
     }
     setDialogOpen(false);
   };
@@ -266,9 +229,9 @@ function ManufacturersPage() {
     );
 
   return (
-    <PageShell title="Fabricantes (Conversión)" subtitle="Gestión de fabricantes e información de contacto">
+    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
       {/* Top Bar */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div className="relative w-full max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input 
@@ -286,10 +249,10 @@ function ManufacturersPage() {
           <DialogContent className="sm:max-w-[600px]">
             <DialogHeader className="mb-4">
               <DialogTitle className="text-xl">
-                {editingManufacturerId ? "Editar fabricante" : "Añadir nuevo fabricante"}
+                {editingId ? "Editar fabricante" : "Añadir nuevo fabricante"}
               </DialogTitle>
               <DialogDescription className="text-muted-foreground">
-                {editingManufacturerId ? "Actualiza los datos del fabricante seleccionado." : "Ingresa los datos del nuevo fabricante de conversión."}
+                {editingId ? "Actualiza los datos del fabricante seleccionado." : "Ingresa los datos del nuevo fabricante de conversión."}
               </DialogDescription>
             </DialogHeader>
 
@@ -336,6 +299,7 @@ function ManufacturersPage() {
                                       setNewContacts(prev => [...prev, { country: code, phone: "", email: "", role: "", name: "" }]);
                                     }
                                   }}
+                                  className="cursor-pointer"
                                 >
                                   <Check className={cn("mr-2 h-4 w-4", isSelected ? "opacity-100" : "opacity-0")} />
                                   {name}
@@ -465,7 +429,7 @@ function ManufacturersPage() {
                     className="hover:bg-muted/20 transition-colors group cursor-pointer"
                     onClick={() => handleOpenDialog(manufacturer)}
                   >
-                    <td className="px-6 py-4">
+                    <td className="px-6 py-4 align-top">
                       <div className="flex items-center gap-3">
                         <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
                           <Building2 className="w-4 h-4" />
@@ -480,9 +444,9 @@ function ManufacturersPage() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-6 py-4">
+                    <td className="px-6 py-4 align-top">
                       <div className="flex flex-col gap-2 text-muted-foreground">
-                        {manufacturer.contacts.map(c => (
+                        {(manufacturer.contacts || []).map((c: any) => (
                           <div key={c.country} className="flex items-center gap-2 h-5">
                             <MapPin className="w-4 h-4 shrink-0" />
                             <span className="font-medium truncate">{COUNTRY_NAMES[c.country] || c.country}</span>
@@ -490,9 +454,9 @@ function ManufacturersPage() {
                         ))}
                       </div>
                     </td>
-                    <td className="px-6 py-4">
+                    <td className="px-6 py-4 align-top">
                       <div className="flex flex-col gap-2 text-muted-foreground">
-                        {manufacturer.contacts.map(c => (
+                        {(manufacturer.contacts || []).map((c: any) => (
                           <div key={c.country} className="flex items-center gap-2 h-5">
                             <Phone className="w-3.5 h-3.5 shrink-0 opacity-70" />
                             <span className="truncate">{c.phone || "—"}</span>
@@ -500,9 +464,9 @@ function ManufacturersPage() {
                         ))}
                       </div>
                     </td>
-                    <td className="px-6 py-4">
+                    <td className="px-6 py-4 align-top">
                       <div className="flex flex-col gap-2 text-muted-foreground">
-                        {manufacturer.contacts.map(c => (
+                        {(manufacturer.contacts || []).map((c: any) => (
                           <div key={c.country} className="flex items-center gap-2 h-5">
                             <Mail className="w-3.5 h-3.5 shrink-0 opacity-70" />
                             <span className="truncate">{c.email || "—"}</span>
@@ -510,9 +474,9 @@ function ManufacturersPage() {
                         ))}
                       </div>
                     </td>
-                    <td className="px-6 py-4">
+                    <td className="px-6 py-4 align-top">
                       <div className="flex flex-col gap-2 text-muted-foreground">
-                        {manufacturer.contacts.map(c => (
+                        {(manufacturer.contacts || []).map((c: any) => (
                           <div key={c.country} className="flex items-center gap-2 h-5">
                             <Briefcase className="w-3.5 h-3.5 shrink-0 opacity-70" />
                             <span className="truncate">{c.role || "—"}</span>
@@ -520,13 +484,13 @@ function ManufacturersPage() {
                         ))}
                       </div>
                     </td>
-                    <td className="px-6 py-4 text-muted-foreground max-w-[300px] truncate" title={manufacturer.notes}>
-                      <div className="flex items-center gap-2">
-                        <FileText className="w-4 h-4 shrink-0" />
-                        <span className="truncate">{manufacturer.notes || "—"}</span>
+                    <td className="px-6 py-4 align-top text-muted-foreground max-w-[300px] truncate" title={manufacturer.notes}>
+                      <div className="flex items-start gap-2">
+                        <FileText className="w-4 h-4 shrink-0 mt-0.5" />
+                        <span className="line-clamp-3">{manufacturer.notes || "—"}</span>
                       </div>
                     </td>
-                    <td className="px-6 py-4 text-right">
+                    <td className="px-6 py-4 align-top text-right">
                       <Button 
                         variant="ghost" 
                         size="icon" 
@@ -534,7 +498,7 @@ function ManufacturersPage() {
                           e.stopPropagation();
                           setManufacturerToDelete(manufacturer);
                         }} 
-                        className="text-muted-foreground hover:text-danger hover:bg-danger/10"
+                        className="text-muted-foreground hover:text-danger hover:bg-danger/10 h-8 w-8"
                       >
                         <Trash2 className="w-4 h-4" />
                       </Button>
@@ -569,6 +533,6 @@ function ManufacturersPage() {
         </AlertDialogContent>
       </AlertDialog>
 
-    </PageShell>
+    </div>
   );
 }
