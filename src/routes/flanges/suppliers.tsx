@@ -227,12 +227,12 @@ function SuppliersPage() {
   };
 
   const isFormValid = newName.trim().length >= 3 && 
-    newContacts.length > 0 && 
-    newContacts.every(c => 
+    (newContacts.length === 0 || newContacts.every(c => 
+      c.country.trim() !== "" &&
       c.phone.trim() !== "" && 
       /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email.trim()) && 
       (c.role || "").trim() !== ""
-    );
+    ));
 
   return (
     <PageShell title={t("suppliers.title")} subtitle={t("suppliers.subtitle")}>
@@ -263,104 +263,120 @@ function SuppliersPage() {
             </DialogHeader>
 
             <div className="space-y-5">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="grid gap-2">
-                  <Label className="text-[12px] font-semibold">{t("suppliers.table.name")} <span className="text-danger">*</span></Label>
-                  <Input maxLength={100} value={newName} onChange={e => setNewName(e.target.value)} className="h-9" placeholder="ArcelorMittal..." />
-                </div>
-                <div className="grid gap-2">
-                  <Label className="text-[12px] font-semibold">{t("suppliers.table.country")} <span className="text-danger">*</span></Label>
-                  <Popover open={countryOpen} onOpenChange={setCountryOpen}>
-                    <PopoverTrigger asChild>
-                      <Button
-                        variant="outline"
-                        role="combobox"
-                        aria-expanded={countryOpen}
-                        className="w-full justify-between min-h-9 h-auto py-1.5 text-[13px] font-normal"
-                      >
-                        <div className="flex flex-wrap gap-1 text-left">
-                          {newContacts.length > 0 
-                            ? newContacts.map(c => COUNTRY_NAMES[c.country] || c.country).join(", ") 
-                            : "Añadir país..."}
-                        </div>
-                        <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-[280px] p-0">
-                      <Command>
-                        <CommandInput placeholder="Buscar país..." />
-                        <CommandList>
-                          <CommandEmpty>No se encontró.</CommandEmpty>
-                          <CommandGroup>
-                            {Object.entries(COUNTRY_NAMES).sort((a, b) => a[1].localeCompare(b[1])).map(([code, name]) => {
-                              const isSelected = newContacts.some(c => c.country === code);
-                              return (
-                                <CommandItem
-                                  key={code}
-                                  value={name}
-                                  onSelect={() => {
-                                    if (isSelected) {
-                                      setNewContacts(prev => prev.filter(c => c.country !== code));
-                                    } else {
-                                      setNewContacts(prev => [...prev, { country: code, phone: "", email: "", role: "" }]);
-                                    }
-                                  }}
-                                >
-                                  <Check className={cn("mr-2 h-4 w-4", isSelected ? "opacity-100" : "opacity-0")} />
-                                  {name}
-                                </CommandItem>
-                              );
-                            })}
-                          </CommandGroup>
-                        </CommandList>
-                      </Command>
-                    </PopoverContent>
-                  </Popover>
-                </div>
+              <div className="grid gap-2">
+                <Label className="text-[12px] font-semibold">{t("suppliers.table.name")} <span className="text-danger">*</span></Label>
+                <Input maxLength={100} value={newName} onChange={e => setNewName(e.target.value)} className="h-9" placeholder="Proveedor..." />
               </div>
 
-              {newContacts.length > 0 && (
-                <div className="grid gap-3 p-4 bg-muted/30 rounded-md border border-border">
-                  <Label className="text-[12px] font-semibold mb-1">Contacto por País</Label>
-                  {newContacts.map((contact, idx) => (
-                    <div key={contact.country} className="grid grid-cols-[100px_1fr_1fr_1fr] gap-3 items-center">
-                      <div className="text-[13px] font-medium truncate" title={COUNTRY_NAMES[contact.country] || contact.country}>
-                        {COUNTRY_NAMES[contact.country] || contact.country}
-                      </div>
-                      <Input 
-                        placeholder="Teléfono" 
-                        value={contact.phone} 
-                        onChange={e => {
-                          const updated = [...newContacts];
-                          updated[idx].phone = e.target.value;
-                          setNewContacts(updated);
-                        }} 
-                        className="h-8 text-[12px]"
-                      />
-                      <Input 
-                        placeholder="Email" 
-                        value={contact.email} 
-                        onChange={e => {
-                          const updated = [...newContacts];
-                          updated[idx].email = e.target.value;
-                          setNewContacts(updated);
-                        }} 
-                        className="h-8 text-[12px]"
-                      />
-                      <Input 
-                        placeholder="Cargo" 
-                        value={contact.role || ""} 
-                        onChange={e => {
-                          const updated = [...newContacts];
-                          updated[idx].role = e.target.value;
-                          setNewContacts(updated);
-                        }} 
-                        className="h-8 text-[12px]"
-                      />
-                    </div>
-                  ))}
+              <div className="grid gap-3 p-4 bg-muted/30 rounded-md border border-border">
+                <div className="flex items-center justify-between mb-1">
+                  <Label className="text-[12px] font-semibold">Contactos Operativos</Label>
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    onClick={() => setNewContacts([...newContacts, { country: "", phone: "", email: "", role: "", name: "" }])}
+                    className="h-7 text-[11px] px-2"
+                  >
+                    <Plus className="w-3 h-3 mr-1" />
+                    Añadir Contacto
+                  </Button>
                 </div>
-              )}
+                
+                {newContacts.length === 0 ? (
+                  <p className="text-[12px] text-muted-foreground text-center py-4 italic">No hay contactos definidos. Añade uno con el botón superior.</p>
+                ) : (
+                  newContacts.map((contact, idx) => (
+                    <div key={idx} className="relative group p-3 rounded-lg border bg-background flex flex-col gap-3">
+                      <button 
+                        onClick={() => {
+                          const updated = [...newContacts];
+                          updated.splice(idx, 1);
+                          setNewContacts(updated);
+                        }} 
+                        className="absolute right-2 top-2 p-1 rounded-md text-muted-foreground hover:text-danger hover:bg-danger/10 opacity-0 group-hover:opacity-100 transition-opacity"
+                        title="Eliminar contacto"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+
+                      <div className="grid grid-cols-[150px_1fr_1fr] gap-3 pr-8">
+                        <div className="grid gap-1">
+                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">{t("suppliers.table.country")}</Label>
+                          <select 
+                            value={contact.country}
+                            onChange={(e) => {
+                              const updated = [...newContacts];
+                              updated[idx].country = e.target.value;
+                              setNewContacts(updated);
+                            }}
+                            className="flex h-8 w-full items-center justify-between rounded-md border border-input bg-background px-2 py-1 text-[12px] shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <option value="">Seleccione...</option>
+                            {Object.entries(COUNTRY_NAMES).sort((a, b) => a[1].localeCompare(b[1])).map(([code, name]) => (
+                              <option key={code} value={code}>{name}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="grid gap-1">
+                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Nombre</Label>
+                          <Input 
+                            placeholder="Nombre del contacto" 
+                            value={contact.name || ""} 
+                            onChange={e => {
+                              const updated = [...newContacts];
+                              updated[idx].name = e.target.value;
+                              setNewContacts(updated);
+                            }} 
+                            className="h-8 text-[12px]"
+                          />
+                        </div>
+                        <div className="grid gap-1">
+                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Cargo</Label>
+                          <Input 
+                            placeholder="Ej. KAM" 
+                            value={contact.role || ""} 
+                            onChange={e => {
+                              const updated = [...newContacts];
+                              updated[idx].role = e.target.value;
+                              setNewContacts(updated);
+                            }} 
+                            className="h-8 text-[12px]"
+                          />
+                        </div>
+                      </div>
+                      
+                      <div className="grid grid-cols-2 gap-3 pr-8">
+                        <div className="grid gap-1">
+                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Email</Label>
+                          <Input 
+                            placeholder="correo@ejemplo.com" 
+                            value={contact.email} 
+                            onChange={e => {
+                              const updated = [...newContacts];
+                              updated[idx].email = e.target.value;
+                              setNewContacts(updated);
+                            }} 
+                            className="h-8 text-[12px]"
+                          />
+                        </div>
+                        <div className="grid gap-1">
+                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Teléfono</Label>
+                          <Input 
+                            placeholder="+00 000 000 000" 
+                            value={contact.phone} 
+                            onChange={e => {
+                              const updated = [...newContacts];
+                              updated[idx].phone = e.target.value;
+                              setNewContacts(updated);
+                            }} 
+                            className="h-8 text-[12px]"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
 
               <div className="grid gap-2">
                 <Label className="text-[12px] font-semibold">{t("suppliers.table.notes")}</Label>
