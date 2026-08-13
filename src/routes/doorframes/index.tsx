@@ -10,13 +10,13 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer,
   PieChart as RechartsPieChart, Pie, Cell, Legend
 } from "recharts";
-import { getdoorframesDemandProjects, getdoorframesContracts } from "@/functions/doorframes-contracts";
+import { getDoorFramesDemandProjects, getDoorFramesContracts } from "@/functions/doorframes-contracts";
 import { type Project, type Contract } from "@/lib/mock-data/doorframes-data";
 
 export const Route = createFileRoute("/doorframes/")({
   loader: async () => {
-    const { projects } = await getdoorframesDemandProjects();
-    const contracts = await getdoorframesContracts();
+    const { projects } = await getDoorFramesDemandProjects();
+    const contracts = await getDoorFramesContracts();
     return { projects, contracts };
   },
   component: SteelDashboard,

@@ -33,7 +33,7 @@ import { Badge } from "@/components/ui/badge";
 import { useI18n } from "@/lib/i18n";
 import { type Supplier, type SupplierContact } from "@/lib/mock-data/suppliers-data";
 import { COUNTRY_NAMES } from "@/lib/mock-data/doorframes-data";
-import { getdoorframesSuppliers, adddoorframesSupplier, updatedoorframesSupplier, deletedoorframesSupplier } from "@/functions/doorframes-suppliers";
+import { getDoorFramesSuppliers, addDoorFramesSupplier, updateDoorFramesSupplier, deleteDoorFramesSupplier } from "@/functions/doorframes-suppliers";
 
 interface TableFacetedFilterProps {
   title: string;
@@ -106,7 +106,7 @@ function TableFacetedFilter({ title, options, selectedValues, onSelectedChange }
 
 export const Route = createFileRoute("/doorframes/suppliers")({
   loader: async () => {
-    const data = await getdoorframesSuppliers();
+    const data = await getDoorFramesSuppliers();
     return data;
   },
   component: SuppliersPage,
@@ -201,7 +201,7 @@ function SuppliersPage() {
   const handleDelete = async () => {
     if (supplierToDelete) {
       setSuppliers(prev => prev.filter(s => s.id !== supplierToDelete.id));
-      await deletedoorframesSupplier({ data: { id: supplierToDelete.id } });
+      await deleteDoorFramesSupplier({ data: { id: supplierToDelete.id } });
       setSupplierToDelete(null);
     }
   };
@@ -214,7 +214,7 @@ function SuppliersPage() {
       setSuppliers(prev => prev.map(s => 
         s.id === editingSupplierId ? updated : s
       ));
-      await updatedoorframesSupplier({ data: updated });
+      await updateDoorFramesSupplier({ data: updated });
     } else {
       const newSupplier: Supplier = {
         id: `S-${Date.now()}`, // Temporary local ID
@@ -223,7 +223,7 @@ function SuppliersPage() {
         notes: newNotes,
       };
       setSuppliers([...suppliers, newSupplier]);
-      const res = await adddoorframesSupplier({ data: newSupplier });
+      const res = await addDoorFramesSupplier({ data: newSupplier });
       // Update with real ID from server
       setSuppliers(prev => prev.map(s => s.id === newSupplier.id ? { ...s, id: res.id } : s));
     }

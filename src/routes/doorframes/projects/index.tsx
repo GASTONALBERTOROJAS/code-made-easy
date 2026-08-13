@@ -22,12 +22,12 @@ import {
   type Project,
   type ProjectStatus,
 } from "@/lib/mock-data/doorframes-data";
-import { getdoorframesDemandProjects } from "@/functions/doorframes-contracts";
+import { getDoorFramesDemandProjects } from "@/functions/doorframes-contracts";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/doorframes/projects/")({
   loader: async () => {
-    const { projects } = await getdoorframesDemandProjects();
+    const { projects } = await getDoorFramesDemandProjects();
     return projects;
   },
   component: ProjectsList,

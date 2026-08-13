@@ -52,16 +52,16 @@ import { type Project } from "@/lib/mock-data/doorframes-data";
 import { useI18n } from "@/lib/i18n";
 
 
-import { getdoorframesContracts, createdoorframesContract } from "@/functions/doorframes-contracts";
+import { getDoorFramesContracts, createDoorFramesContract } from "@/functions/doorframes-contracts";
 import { getTowerManufacturers } from "@/functions/projects";
-import { getdoorframesSuppliers } from "@/functions/doorframes-suppliers";
+import { getDoorFramesSuppliers } from "@/functions/doorframes-suppliers";
 
 export const Route = createFileRoute("/doorframes/contracts/")({
   loader: async () => {
-    const { projects, contracts } = await import("@/functions/doorframes-contracts").then(m => m.getdoorframesDemandProjects());
+    const { projects, contracts } = await import("@/functions/doorframes-contracts").then(m => m.getDoorFramesDemandProjects());
     const [manufacturersList, suppliersList] = await Promise.all([
       getTowerManufacturers(),
-      getdoorframesSuppliers()
+      getDoorFramesSuppliers()
     ]);
     return { projects, contracts, manufacturersList, suppliersList };
   },
@@ -365,7 +365,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
 
     try {
       setIsSaving(true);
-      const res = await createdoorframesContract({ data: newContract as any });
+      const res = await createDoorFramesContract({ data: newContract as any });
       newContract.id = res.id;
       onAdd(newContract);
       setOpen(false);

@@ -4,7 +4,7 @@ import { dbConversionProjects, dbConversionProjectAssignments, dbMasterSchedule0
 import { getMasterScheduleProjects } from "./projects";
 import { getSteelDemandProjects, getSteelContracts } from "./steel-contracts";
 import { getFlangesDemandProjects, getFlangesContracts } from "./flanges-contracts";
-import { getdoorframesContracts } from "./doorframes-contracts";
+import { getDoorFramesContracts } from "./doorframes-contracts";
 import { getInternalsDemandProjects, getInternalsContracts } from "./internals-contracts";
 import { towersCatalog } from "@/lib/mock-data/internals-data";
 import { eq } from "drizzle-orm";
@@ -158,7 +158,7 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
     // Use the fully mapped function to ensure all nested properties (plateConditions, etc) are present
     const steelContracts = await getSteelContracts();
     const flangesContracts = await getFlangesContracts();
-    const doorframesContracts = await getdoorframesContracts();
+    const doorframesContracts = await getDoorFramesContracts();
     const internalsContracts = await getInternalsContracts();
 
     // Group assignments by project

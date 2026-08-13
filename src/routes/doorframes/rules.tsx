@@ -9,7 +9,7 @@ import { Earth, Factory, X, ChevronLeft, ChevronRight, Globe2, MapPin, Save, Loa
 import { useI18n } from "@/lib/i18n";
 import { COUNTRY_NAMES, type AllocationRule } from "@/lib/mock-data/doorframes-data";
 import { getTowerManufacturers } from "@/functions/projects";
-import { getdoorframesContracts, getdoorframesAllocationRules, savedoorframesAllocationRules } from "@/functions/doorframes-contracts";
+import { getDoorFramesContracts, getDoorFramesAllocationRules, saveDoorFramesAllocationRules } from "@/functions/doorframes-contracts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 
@@ -17,8 +17,8 @@ export const Route = createFileRoute("/doorframes/rules")({
   loader: async () => {
     const [manufacturers, contracts, dbRules] = await Promise.all([
       getTowerManufacturers(),
-      getdoorframesContracts(),
-      getdoorframesAllocationRules()
+      getDoorFramesContracts(),
+      getDoorFramesAllocationRules()
     ]);
     return { manufacturers, contracts, dbRules };
   },
@@ -56,7 +56,7 @@ function RulesPage() {
         }))
       );
       
-      await savedoorframesAllocationRules({ data: rulesToSave as any });
+      await saveDoorFramesAllocationRules({ data: rulesToSave as any });
       setHasChanges(false);
       toast.success(t("common.saved" as never) || "Saved successfully");
     } catch (e) {

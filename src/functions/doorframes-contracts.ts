@@ -12,7 +12,7 @@ import {
 } from "@/db/migrations/schema";
 import { eq } from "drizzle-orm";
 
-export const getdoorframesContracts = createServerFn({ method: "GET" }).handler(async () => {
+export const getDoorFramesContracts = createServerFn({ method: "GET" }).handler(async () => {
   // Fetch all contracts
   const contracts = await db.select().from(dbDoorFramesContracts);
   
@@ -80,7 +80,7 @@ export const getdoorframesContracts = createServerFn({ method: "GET" }).handler(
   }));
 });
 
-export const createdoorframesContract = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+export const createDoorFramesContract = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
   const id = data.id || `CTR-${data.year || new Date().getFullYear()}-${Math.floor(Math.random() * 1000).toString().padStart(3, '0')}`;
   
   // 1. Insert main contract
@@ -153,12 +153,12 @@ export const createdoorframesContract = createServerFn({ method: "POST" }).handl
 
 
 
-export const getdoorframesAllocationRules = createServerFn({ method: "GET" }).handler(async () => {
+export const getDoorFramesAllocationRules = createServerFn({ method: "GET" }).handler(async () => {
   const rules = await db.select().from(dbDoorFramesAllocationRules);
   return rules;
 });
 
-export const savedoorframesAllocationRules = createServerFn({ method: "POST" })
+export const saveDoorFramesAllocationRules = createServerFn({ method: "POST" })
   .handler(async ({ data }: { data: any }) => {
     // Delete all existing rules
     await db.delete(dbDoorFramesAllocationRules);
@@ -178,9 +178,9 @@ export const savedoorframesAllocationRules = createServerFn({ method: "POST" })
 });
 
 
-export const getdoorframesDemandProjects = createServerFn({ method: "GET" }).handler(async () => {
+export const getDoorFramesDemandProjects = createServerFn({ method: "GET" }).handler(async () => {
   const projects = await getMasterScheduleProjects();
-  const contracts = await getdoorframesContracts();
+  const contracts = await getDoorFramesContracts();
   const rules = await db.select().from(dbDoorFramesAllocationRules);
 
   // Assignment logic

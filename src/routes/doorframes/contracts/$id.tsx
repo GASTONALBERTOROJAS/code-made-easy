@@ -36,8 +36,8 @@ import { useI18n } from "@/lib/i18n";
 import { getTowerManufacturers } from "@/functions/projects";
 
 import { 
-  getdoorframesContracts, 
-  getdoorframesDemandProjects,
+  getDoorFramesContracts, 
+  getDoorFramesDemandProjects,
   updateContractBaseInfo,
   addContractSurcharge,
   removeContractSurcharge,
@@ -46,7 +46,7 @@ import {
 
 export const Route = createFileRoute("/doorframes/contracts/$id")({
   loader: async () => {
-    const { projects, contracts } = await getdoorframesDemandProjects();
+    const { projects, contracts } = await getDoorFramesDemandProjects();
     const manufacturers = await getTowerManufacturers();
     return { contracts, projects, manufacturers };
   },

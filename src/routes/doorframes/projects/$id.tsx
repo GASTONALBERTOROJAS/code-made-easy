@@ -17,12 +17,12 @@ import {
   PROJECT_STATUS_COLORS,
   type ProjectContractAssignment,
 } from "@/lib/mock-data/doorframes-data";
-import { getdoorframesDemandProjects } from "@/functions/doorframes-contracts";
+import { getDoorFramesDemandProjects } from "@/functions/doorframes-contracts";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/doorframes/projects/$id")({
   loader: async () => {
-    const { projects, contracts } = await getdoorframesDemandProjects();
+    const { projects, contracts } = await getDoorFramesDemandProjects();
     return { projects, contracts };
   },
   component: ProjectDetail,
