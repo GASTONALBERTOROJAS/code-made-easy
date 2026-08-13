@@ -204,6 +204,31 @@ function ConversionPage() {
         internalsCosts.push({ componentName: 'ALL', name: `Internals - Freight`, unitPrice: Number(primaryInternals.specificLogistics.freightCost), currency: "EUR" });
       }
     }
+
+    // --- TEMPORARY MOCK DATA FOR WILFERSDORF ---
+    let finalSteelProvider = primarySteel ? primarySteel.supplierName : "";
+    let finalSteelContract = primarySteel ? primarySteel.id : "";
+    if (p.projectName.includes("Wilfersdorf")) {
+      finalSteelProvider = "NORDEX MOCK SUPPLIER";
+      finalSteelContract = "CTR-TEST-2026";
+      
+      steelCosts.length = 0;
+      steelCosts.push({ name: "Base Price", unitPrice: 1250.50, currency: "EUR" });
+      steelCosts.push({ name: "Surcharge: Scrap", unitPrice: 150.00, currency: "USD" });
+      steelCosts.push({ name: "Surcharge: Alloy", unitPrice: 45.75, currency: "EUR" });
+      steelCosts.push({ name: "Freight", unitPrice: 200.00, currency: "EUR" });
+
+      flangesCosts.length = 0;
+      flangesCosts.push({ name: "Base Price", unitPrice: 8500.00, currency: "EUR" });
+      flangesCosts.push({ name: "Surcharge: Raw Material", unitPrice: 400.00, currency: "USD" });
+      flangesCosts.push({ name: "Freight", unitPrice: 1200.00, currency: "EUR" });
+
+      internalsCosts.length = 0;
+      internalsCosts.push({ componentName: "Internal Lift", name: "Base Price", unitPrice: 3500.00, currency: "EUR" });
+      internalsCosts.push({ componentName: "Service Platforms", name: "Base Price", unitPrice: 1200.00, currency: "EUR" });
+      internalsCosts.push({ componentName: "ALL", name: "Global Freight", unitPrice: 800.00, currency: "USD" });
+    }
+    // -------------------------------------------
     
     return {
       name: p.projectName,
@@ -211,8 +236,8 @@ function ConversionPage() {
       qty: p.qtyTowers || 0,
       steel: p.steelRequiredT || 0,
       flanges: p.flangesRequiredSets || 0,
-      steelProvider: primarySteel ? primarySteel.supplierName : "",
-      steelContract: primarySteel ? primarySteel.id : "",
+      steelProvider: finalSteelProvider,
+      steelContract: finalSteelContract,
       steelCosts,
       flangesCosts,
       internalsCosts,
@@ -1693,8 +1718,8 @@ function ConversionPage() {
                 <Table>
                   <TableHeader className="bg-muted/50">
                     <TableRow className="border-b border-border hover:bg-transparent">
-                      <TableHead className="h-8 text-xs font-semibold text-muted-foreground">Componente</TableHead>
-                      <TableHead className="h-8 text-xs font-semibold text-muted-foreground w-28">Cant.</TableHead>
+                      <TableHead className="h-8 text-xs font-semibold text-muted-foreground min-w-[250px]">Componente</TableHead>
+                      <TableHead className="h-8 text-xs font-semibold text-muted-foreground w-24">Cant.</TableHead>
                       <TableHead className="h-8 text-xs font-semibold text-muted-foreground w-32 text-right">Precio Unit. (€)</TableHead>
                       <TableHead className="h-8 text-xs font-semibold text-muted-foreground w-32 text-right">Total (€)</TableHead>
                       <TableHead className="h-8 text-xs font-semibold text-muted-foreground w-12"></TableHead>
@@ -1709,16 +1734,17 @@ function ConversionPage() {
                     {newRfqBOM.map((item, idx) => (
                       <TableRow key={item.id} className="border-b border-border/50 hover:bg-transparent">
                         <TableCell className="p-2">
-                          <Input 
-                            value={item.name}
-                            onChange={(e) => {
-                              const newBom = [...newRfqBOM];
-                              newBom[idx].name = e.target.value;
-                              setNewRfqBOM(newBom);
-                            }}
-                            placeholder="Nombre del componente"
-                            className="h-8 text-xs border-border bg-muted/50 text-foreground"
-                          />
+                            <Input 
+                              title={item.name}
+                              value={item.name}
+                              onChange={(e) => {
+                                const newBom = [...newRfqBOM];
+                                newBom[idx].name = e.target.value;
+                                setNewRfqBOM(newBom);
+                              }}
+                              placeholder="Nombre del componente"
+                              className="h-8 text-xs border-border bg-muted/50 text-foreground w-full"
+                            />
                         </TableCell>
                         <TableCell className="p-2">
                           <Input 
