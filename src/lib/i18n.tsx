@@ -1346,7 +1346,7 @@ const dict = {
     "conversion.detail.delivery": "Expected delivery date (Ex-Works): Q4 2024",
     "conversion.detail.close": "Close",
     "conversion.detail.register": "Register Response",
-    "conversion.create.btn": "+ New Quote",
+    "conversion.create.btn": "New Quote",
     "conversion.create.title": "Create New RFQ",
     "conversion.create.sub": "Select a project from the database to generate an RFQ.",
     "conversion.create.selectProject": "Select Project",
