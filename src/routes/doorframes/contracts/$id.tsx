@@ -187,7 +187,7 @@ function ContractDetail() {
   const [draftValidUntil, setDraftValidUntil] = useState(contract?.validUntil || "");
   const [draftLeadTime, setDraftLeadTime] = useState(String(contract?.leadTimeDays || ""));
   
-  const [draftSteelGrades, setDraftSteelGrades] = useState<string[]>(contract?.doorFramesTypes || []);
+  const [draftSteelGrades, setDraftSteelGrades] = useState<string[]>(contract?.unknownTypes || []);
   const [draftCurrencies, setDraftCurrencies] = useState<any[]>(contract?.currencies || []);
   const [newGradeInput, setNewGradeInput] = useState("");
 
@@ -240,7 +240,7 @@ function ContractDetail() {
     setDraftValidUntil(contract?.validUntil?.includes("-") ? `${contract?.validUntil.split("-")[2]}/${contract?.validUntil.split("-")[1]}/${contract?.validUntil.split("-")[0]}` : (contract?.validUntil || ""));
     setDraftLeadTime(String((contract as any)?.leadTimeDays || ""));
     
-    setDraftSteelGrades(contract?.doorFramesTypes || []);
+    setDraftSteelGrades(contract?.unknownTypes || []);
     setDraftCurrencies(contract?.currencies || []);
     setIsEditingDetails(true);
   };
@@ -253,7 +253,7 @@ function ContractDetail() {
       validUntil: draftValidUntil || "",
       plateConditions: {
         ...(contract as any)?.plateConditions,
-        doorFramesTypes: draftSteelGrades,
+        unknownTypes: draftSteelGrades,
       },
       currencies: draftCurrencies.map(c => ({
         currency: c.currency,
@@ -805,7 +805,7 @@ function ContractDetail() {
                       </div>
                     ) : (
                       <div className="flex flex-wrap gap-1">
-                        {contract.doorFramesTypes?.map((g: string) => (
+                        {contract.unknownTypes?.map((g: string) => (
                           <span key={g} className="px-1.5 py-0.5 bg-primary/10 text-primary-dark rounded text-[10px] font-medium">{g}</span>
                         )) || <span className="text-[11px] italic text-muted-foreground">N/A</span>}
                       </div>
@@ -953,7 +953,7 @@ function ContractDetail() {
                   <Accordion type="multiple" defaultValue={Object.keys(quotasByYear)} className="w-full space-y-3">
                     {Object.entries(quotasByYear).sort(([a], [b]) => a.localeCompare(b)).map(([year, quotas]) => {
                       const yearConsumed = quotas.reduce((sum, q) => sum + q.consumed, 0);
-                      const yearMax = quotas.reduce((sum, q) => sum + q.maxTonnage, 0);
+                      const yearMax = quotas.reduce((sum, q) => sum + q.maxSets, 0);
                       const yearPct = yearMax > 0 ? (yearConsumed / yearMax) * 100 : 0;
                       
                       return (
@@ -973,7 +973,7 @@ function ContractDetail() {
                           <AccordionContent className="pt-2 pb-4">
                             <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
                               {quotas.map(q => {
-                                const pct = q.maxTonnage > 0 ? (q.consumed / q.maxTonnage) * 100 : 0;
+                                const pct = q.maxSets > 0 ? (q.consumed / q.maxSets) * 100 : 0;
                                 return (
                                   <div key={`${q.month}-${q.regionScope || 'Global'}`} className="p-3.5 rounded-lg border border-border bg-card shadow-sm">
                                     <div className="flex items-center justify-between mb-1">
@@ -982,7 +982,7 @@ function ContractDetail() {
                                         <span className="text-[9px] font-bold uppercase tracking-wider bg-primary/10 text-primary px-1.5 py-0.5 rounded-sm">{q.regionScope}</span>
                                       )}
                                     </div>
-                                    <p className="text-[17px] font-semibold">{fmt(q.consumed)}<span className="text-[11px] font-normal text-muted-foreground"> / {fmt(q.maxTonnage)}t</span></p>
+                                    <p className="text-[17px] font-semibold">{fmt(q.consumed)}<span className="text-[11px] font-normal text-muted-foreground"> / {fmt(q.maxSets)}t</span></p>
                                     <div className="h-1.5 w-full bg-muted overflow-hidden rounded-full mt-2.5">
                                       <div className={`h-full rounded-full ${pct > 90 ? "bg-danger" : pct > 75 ? "bg-warning" : "bg-primary"}`} style={{ width: `${Math.min(pct, 100)}%` }} />
                                     </div>

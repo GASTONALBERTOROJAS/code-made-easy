@@ -191,7 +191,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   };
   const [incoterm, setIncoterm] = useState("");
   const [isGlobalIncoterm, setIsGlobalIncoterm] = useState(true);
-    const [doorFramesTypes, setSteelGrades] = useState<string[]>([]);
+    const [unknownTypes, setSteelGrades] = useState<string[]>([]);
   const [newGradeInput, setNewGradeInput] = useState("");
     const [currencies, setCurrencies] = useState([{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "", minDiameter: 0, maxDiameter: 5 }]);
 
@@ -202,7 +202,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     const nextMonth = monthlyQuotas.length > 0 
       ? new Date(new Date(monthlyQuotas[monthlyQuotas.length - 1].month + "-01").setMonth(new Date(monthlyQuotas[monthlyQuotas.length - 1].month + "-01").getMonth() + 1)).toISOString().slice(0, 7)
       : "2026-01";
-    setMonthlyQuotas([...monthlyQuotas, { month: nextMonth, maxTonnage: 1000, consumed: 0, regionScope: "Global" }]);
+    setMonthlyQuotas([...monthlyQuotas, { month: nextMonth, maxSets: 1000, consumed: 0, regionScope: "Global" }]);
   };
   const updateQuota = (index: number, field: keyof MonthlyQuota, value: string | number) => {
     const newQuotas = [...monthlyQuotas];
@@ -281,7 +281,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     validFrom && 
     validUntil &&
         
-    doorFramesTypes.length > 0 &&
+    unknownTypes.length > 0 &&
     (!isGlobalIncoterm || incoterm) &&
     Object.values(allowedManufacturersMap).some(manufacturers => manufacturers.length > 0) &&
     diameterGroups.length > 0 &&
@@ -350,10 +350,10 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
         transitTime: m.transitTime ? parseInt(m.transitTime) : undefined,
         ...(isGlobalIncoterm ? { freightCost: m.freightCost ? parseFloat(m.freightCost) : undefined } : { incoterm: m.incoterm || "FCA", freightCost: m.freightCost ? parseFloat(m.freightCost) : undefined })
       }))),
-      doorFramesTypes: doorFramesTypes.length > 0 ? doorFramesTypes : ["S355M"],
+      unknownTypes: unknownTypes.length > 0 ? unknownTypes : ["S355M"],
       monthlyQuotas: hasQuotas ? monthlyQuotas.map(q => ({
         month: q.month,
-        maxTonnage: Number(q.maxTonnage) || 0,
+        maxSets: Number(q.maxSets) || 0,
         consumed: Number(q.consumed) || 0,
         regionScope: q.regionScope || "Global",
       })) : [],
@@ -386,8 +386,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     if (e.key === 'Enter' && newGradeInput.trim()) {
       e.preventDefault();
       const grade = newGradeInput.trim().toUpperCase();
-      if (!doorFramesTypes.includes(grade)) {
-        setSteelGrades([...doorFramesTypes, grade]);
+      if (!unknownTypes.includes(grade)) {
+        setSteelGrades([...unknownTypes, grade]);
       }
       setNewGradeInput("");
     }
@@ -610,7 +610,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                       onChange={e => updateGroupItem(group.id, item.id, "conditions", `Grade: ${e.target.value.toUpperCase()}`)}
                                       onBlur={e => {
                                         const val = e.target.value.trim().toUpperCase();
-                                        if (val && !doorFramesTypes.includes(val)) {
+                                        if (val && !unknownTypes.includes(val)) {
                                           setSteelGrades(prev => [...prev, val]);
                                         }
                                       }}
@@ -618,7 +618,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                         if (e.key === 'Enter') {
                                           e.preventDefault();
                                           const val = e.currentTarget.value.trim().toUpperCase();
-                                          if (val && !doorFramesTypes.includes(val)) {
+                                          if (val && !unknownTypes.includes(val)) {
                                             setSteelGrades(prev => [...prev, val]);
                                           }
                                         }
@@ -627,7 +627,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                       className="h-10 w-full rounded-md border border-border bg-background px-3 text-[13px]"
                                     />
                                     <datalist id="available-grades">
-                                      {doorFramesTypes.map(grade => (
+                                      {unknownTypes.map(grade => (
                                         <option key={grade} value={grade} />
                                       ))}
                                     </datalist>
@@ -714,8 +714,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                         ))}
                       </select>
                       <div className="relative">
-                        <Label className="absolute -top-2 left-3 bg-background px-1 text-[10px] text-muted-foreground uppercase font-bold tracking-wide">{t("doorframes.contracts.new.logistics.maxTonnage" as any)}</Label>
-                        <Input type="number" min="0" value={quota.maxTonnage} onChange={e => updateQuota(idx, "maxTonnage", e.target.value)} className="h-10 text-[13px] bg-background" />
+                        <Label className="absolute -top-2 left-3 bg-background px-1 text-[10px] text-muted-foreground uppercase font-bold tracking-wide">{t("doorframes.contracts.new.logistics.maxSets" as any)}</Label>
+                        <Input type="number" min="0" value={quota.maxSets} onChange={e => updateQuota(idx, "maxSets", e.target.value)} className="h-10 text-[13px] bg-background" />
                       </div>
                       <Button variant="ghost" onClick={() => removeQuota(idx)} className="h-10 w-10 p-0 shrink-0 text-danger hover:text-danger hover:bg-danger/10"><Trash2 className="w-4 h-4" /></Button>
                     </div>
@@ -834,9 +834,9 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
 
             <TabsContent value="technical" className="m-0 space-y-8">
               <div className="grid gap-2">
-                <Label className="text-[14px] font-bold text-primary mb-2 block">{t("doorframes.contracts.new.doorFramesTypes" as any)} <span className="text-danger">*</span></Label>
+                <Label className="text-[14px] font-bold text-primary mb-2 block">{t("doorframes.contracts.new.unknownTypes" as any)} <span className="text-danger">*</span></Label>
                 <div className="flex flex-wrap gap-2 items-center bg-background p-4 rounded-xl border border-border shadow-sm min-h-[60px]">
-                  {doorFramesTypes.map(g => (
+                  {unknownTypes.map(g => (
                     <Badge
                       key={g}
                       variant="secondary"
@@ -853,7 +853,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                     value={newGradeInput}
                     onChange={e => setNewGradeInput(e.target.value)}
                     onKeyDown={handleAddGrade}
-                    placeholder={doorFramesTypes.length === 0 ? t("doorframes.contracts.new.addGrade" as any) : t("doorframes.contracts.new.addGradeMore" as any)}
+                    placeholder={unknownTypes.length === 0 ? t("doorframes.contracts.new.addGrade" as any) : t("doorframes.contracts.new.addGradeMore" as any)}
                     className="h-9 w-[180px] text-[13px] px-2 py-0 border-0 bg-transparent shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
                   />
                 </div>

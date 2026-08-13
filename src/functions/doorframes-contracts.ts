@@ -19,7 +19,6 @@ export const getDoorFramesContracts = createServerFn({ method: "GET" }).handler(
   // Fetch related data
   const prices = await db.select().from(dbDoorFramesContractPrices);
   const manufacturers = await db.select().from(dbDoorFramesContractManufacturers);
-  const manufacturers = await db.select().from(dbDoorFramesContractManufacturers);
   const quotas = await db.select().from(dbDoorFramesContractQuotas);
   const allSurcharges = await db.select().from(dbDoorFramesContractSurcharges);
   const allHistory = await db.select().from(dbDoorFramesContractHistory);
