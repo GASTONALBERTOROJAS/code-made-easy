@@ -50,7 +50,7 @@ export interface RfqItem {
   id: string;
   name: string;
   qty: number | string;
-  type: "steel" | "flanges" | "internals" | "extra";
+  type?: "steel" | "flanges" | "doorframes" | "internals" | "extra";
   logisticsCost?: number;
   unitPrice?: number;
   totalPrice?: number;
@@ -91,9 +91,10 @@ interface Project {
   flanges: number;
   steelProvider: string;
   steelContract: string;
-  steelCosts?: { name: string, unitPrice: number, currency: string }[];
-  flangesCosts?: { name: string, unitPrice: number, currency: string }[];
-  internalsCosts?: { componentName: string, name: string, unitPrice: number, currency: string }[];
+  steelCosts?: { name: string; unitPrice: number, currency?: string }[];
+  flangesCosts?: { name: string; unitPrice: number, currency?: string }[];
+  doorFramesCosts?: { name: string; unitPrice: number, currency?: string }[];
+  internalsCosts?: { componentName: string; name: string; unitPrice: number, currency?: string }[];
   towerBOM?: any[];
   logisticsCostLadder: number;
   logisticsCostPlatform: number;
@@ -181,6 +182,7 @@ function ConversionPage() {
     }
     
     const flangesCosts = [];
+    const doorFramesCosts: any[] = [];
     if (primaryFlanges) {
       const pCurrency = primaryFlanges.currencies?.[0]?.currency || "EUR";
       flangesCosts.push({ name: `Base Price`, unitPrice: Number(primaryFlanges.currencies?.[0]?.basePrice || 0), currency: pCurrency });
@@ -223,6 +225,9 @@ function ConversionPage() {
       flangesCosts.push({ name: "Surcharge: Raw Material", unitPrice: 400.00, currency: "USD" });
       flangesCosts.push({ name: "Freight", unitPrice: 1200.00, currency: "EUR" });
 
+      doorFramesCosts.push({ name: "Base Price", unitPrice: 2100.00, currency: "EUR" });
+      doorFramesCosts.push({ name: "Freight", unitPrice: 150.00, currency: "USD" });
+
       internalsCosts.length = 0;
       internalsCosts.push({ componentName: "Internal Lift", name: "Base Price", unitPrice: 3500.00, currency: "EUR" });
       internalsCosts.push({ componentName: "Service Platforms", name: "Base Price", unitPrice: 1200.00, currency: "EUR" });
@@ -240,6 +245,7 @@ function ConversionPage() {
       steelContract: finalSteelContract,
       steelCosts,
       flangesCosts,
+      doorFramesCosts,
       internalsCosts,
       towerBOM: p.towerBOM || [],
       logisticsCostLadder: 2500,
@@ -350,6 +356,14 @@ function ConversionPage() {
           });
         } else {
           bomItems.push({ id: `b${index++}-${Date.now()}`, name: `Base Price`, qty: proj.flanges, type: "flanges", unitPrice: 0, totalPrice: 0, currency: "EUR" });
+        }
+
+        if (proj.doorFramesCosts && proj.doorFramesCosts.length > 0) {
+          proj.doorFramesCosts.forEach(cost => {
+            bomItems.push({ id: `b${index++}-${Date.now()}`, name: cost.name, qty: proj.qty, type: "doorframes", unitPrice: cost.unitPrice, totalPrice: proj.qty * cost.unitPrice, currency: cost.currency });
+          });
+        } else {
+          bomItems.push({ id: `b${index++}-${Date.now()}`, name: `Base Price`, qty: proj.qty, type: "doorframes", unitPrice: 0, totalPrice: 0, currency: "EUR" });
         }
 
         if (proj.towerBOM && proj.towerBOM.length > 0) {
@@ -1463,13 +1477,14 @@ function ConversionPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {["steel", "flanges", "internals", "extra"].map(category => {
+                      {["steel", "flanges", "doorframes", "internals", "extra"].map(category => {
                         const items = selectedRfq.consolidatedBOM?.filter((i: any) => i.type === category);
                         if (!items || items.length === 0) return null;
                         
                         const titleMap: Record<string, string> = {
                           "steel": "Acero",
                           "flanges": "Bridas",
+                          "doorframes": "Marcos de Puerta",
                           "internals": "Componentes Internos",
                           "extra": "Ítems Adicionales"
                         };
@@ -1770,13 +1785,14 @@ function ConversionPage() {
                       </TableRow>
                     )}
                     
-                    {["steel", "flanges", "internals", "extra"].map(category => {
+                    {["steel", "flanges", "doorframes", "internals", "extra"].map(category => {
                       const items = newRfqBOM.filter((i: any) => i.type === category);
                       if (items.length === 0) return null;
                       
                       const titleMap: Record<string, string> = {
                         "steel": "Acero",
                         "flanges": "Bridas",
+                        "doorframes": "Marcos de Puerta",
                         "internals": "Componentes Internos",
                         "extra": "Ítems Adicionales"
                       };
