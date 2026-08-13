@@ -1875,13 +1875,14 @@ function ConversionPage() {
                   <TableHeader className="bg-muted/50">
                     <TableRow className="border-b border-border hover:bg-transparent">
                       <TableHead className="h-8 text-xs font-semibold text-muted-foreground">Concepto a Cotizar por el Torrero</TableHead>
+                      <TableHead className="h-8 text-xs font-semibold text-muted-foreground w-32 text-right">Cotización (€)</TableHead>
                       <TableHead className="h-8 text-xs font-semibold text-muted-foreground w-12"></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {newRfqConversionItems.length === 0 && (
                       <TableRow className="border-b border-border/50 hover:bg-transparent">
-                        <TableCell colSpan={2} className="text-center text-xs text-muted-foreground h-12">Selecciona un proyecto para cargar el desglose</TableCell>
+                        <TableCell colSpan={3} className="text-center text-xs text-muted-foreground h-12">Selecciona un proyecto para cargar el desglose</TableCell>
                       </TableRow>
                     )}
                     
@@ -1898,7 +1899,7 @@ function ConversionPage() {
                       return Object.entries(groups).map(([category, items]) => (
                         <Fragment key={category}>
                           <TableRow className="bg-muted/30">
-                            <TableCell colSpan={2} className="py-1 px-4 text-xs font-semibold text-primary uppercase tracking-wider">{category}</TableCell>
+                            <TableCell colSpan={3} className="py-1 px-4 text-xs font-semibold text-primary uppercase tracking-wider">{category}</TableCell>
                           </TableRow>
                           {items.map(({ idx, item, cleanName }) => (
                             <TableRow key={item.id} className="border-b border-border/50 hover:bg-transparent">
@@ -1913,6 +1914,13 @@ function ConversionPage() {
                                   }}
                                   placeholder="Concepto a cotizar"
                                   className="h-8 text-xs border-transparent hover:border-border focus:border-primary bg-transparent focus:bg-muted/50 text-foreground"
+                                />
+                              </TableCell>
+                              <TableCell className="p-2 text-right">
+                                <Input 
+                                  disabled
+                                  placeholder="A cotizar"
+                                  className="h-8 text-xs text-right border-border bg-muted/20 text-muted-foreground/70"
                                 />
                               </TableCell>
                               <TableCell className="p-2 text-center">
