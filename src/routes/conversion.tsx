@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFooter } from "@/components/ui/sheet";
 import { getConversionManufacturers } from "@/functions/conversion-manufacturers";
-import { getMasterScheduleProjects } from "@/functions/projects";
+import { getSteelDemandProjects } from "@/functions/steel-contracts";
 import { ConversionManufacturersTab } from "@/components/conversion/manufacturers-tab";
 import { useI18n } from "@/lib/i18n";
 import { 
@@ -121,17 +121,9 @@ export const BASE_CONVERSION_ITEMS = [
   "Mark-up, Profit, Overheads"
 ];
 
-const initialManufacturers: Manufacturer[] = [];
-
 const initialCapabilities: Capability[] = [];
 
 const initialRfqs: Rfq[] = [];
-
-const projectsDB: Project[] = [];
-
-const steelProvidersDB: string[] = [];
-
-const steelContractsDB: any[] = [];
 
 export const Route = createFileRoute("/conversion")({
   validateSearch: (search: Record<string, unknown>) => {
@@ -141,8 +133,8 @@ export const Route = createFileRoute("/conversion")({
   },
   loader: async () => {
     const dbManufacturers = await getConversionManufacturers();
-    const allProjects = await getMasterScheduleProjects();
-    return { dbManufacturers, allProjects };
+    const { projects, contracts } = await getSteelDemandProjects();
+    return { dbManufacturers, allProjects: projects, steelContractsDB: contracts };
   },
   component: ConversionPage,
 });
@@ -154,21 +146,32 @@ function ConversionPage() {
   const navigate = Route.useNavigate();
   const { lang, t } = useI18n();
 
-  const { dbManufacturers, allProjects } = Route.useLoaderData();
+  const { dbManufacturers, allProjects, steelContractsDB } = Route.useLoaderData();
   
-  const projectsDB: Project[] = (allProjects || []).map((p: any) => ({
-    name: p.name,
-    model: p.towerType || "SG-145 120m",
-    qty: p.numTowers || 0,
-    steel: p.steelRequiredT || 0,
-    flanges: p.flangesRequiredSets || 0,
-    steelProvider: p.supplier1Name !== "-" ? p.supplier1Name : "",
-    steelContract: "",
-    logisticsCostLadder: 2500,
-    logisticsCostPlatform: 3400,
-    logisticsCostLift: 5200,
-    complete: true,
-  }));
+  const projectsDB: Project[] = (allProjects || []).map((p: any) => {
+    const assignments = p.contractAssignments || [];
+    const primaryContractId = assignments.length > 0 ? assignments[0].contractId : (p.spotRequired ? "SPOT" : "");
+    const primaryContract = primaryContractId && primaryContractId !== "SPOT" 
+      ? steelContractsDB.find((c: any) => c.id === primaryContractId) 
+      : null;
+      
+    return {
+      name: p.name,
+      model: p.towerType || "SG-145 120m",
+      qty: p.numTowers || 0,
+      steel: p.steelRequiredT || 0,
+      flanges: p.flangesRequiredSets || 0,
+      steelProvider: primaryContract ? primaryContract.supplierName : "",
+      steelContract: primaryContractId,
+      logisticsCostLadder: 2500,
+      logisticsCostPlatform: 3400,
+      logisticsCostLift: 5200,
+      complete: true,
+    };
+  });
+
+  // Unique list of steel providers for the dropdown
+  const steelProvidersDB = Array.from(new Set(steelContractsDB.map((c: any) => c.supplierName).filter(Boolean)));
 
   // State Management
   const [manufacturers, setManufacturers] = useState<Manufacturer[]>(dbManufacturers as any);
