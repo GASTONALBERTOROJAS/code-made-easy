@@ -26,7 +26,7 @@ const ICONS: Record<RoleId, typeof Factory> = {
   admin: UserCog,
   financial: Coins,
   flanges: Factory,
-  doorframes: DoorClosed,
+  
 };
 
 function RolePicker() {

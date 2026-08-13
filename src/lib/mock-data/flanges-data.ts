@@ -90,6 +90,7 @@ export type Contract = {
   consumedVolumeKg: number;
   targetVolumeSets?: number;
   consumedVolumeSets?: number;
+  componentType?: string;
   // Multi-currency
   currencies: CurrencyOption[];
   primaryCurrency: string;
@@ -147,6 +148,11 @@ export type AllocationRule = {
   prioritizedContractIds: string[]; // e.g. ["CTR-2026-001", "CTR-2026-002"]
 };
 
+export type  steelStatus = "covered" | "partial" | "risk";
+export type  flangesStatus = "covered" | "partial" | "risk";
+export type  doorFramesStatus = "covered" | "partial" | "risk";
+export type  internalsStatus = "covered" | "partial" | "risk";
+
 export type ProjectStatus = "draft" | "pre_release" | "pre_approved" | "approved" | "delivered" | "cao" | "sourcing_rejected";
 
 export type Project = {
@@ -170,6 +176,7 @@ export type Project = {
   steelRequiredT: number;
   flangesRequiredT: number;
   flangesRequiredSets?: number;
+  doorFramesRequiredSets?: number;
   estimatedCostEur?: number;
   // Flange specs for validation
   flangeSpecs: FlangeSpecs;

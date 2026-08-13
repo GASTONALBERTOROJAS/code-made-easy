@@ -13,6 +13,7 @@ export const getFlangesSuppliers = createServerFn({ method: "GET" }).handler(asy
       id: s.id,
       name: s.name || "",
       notes: s.notes || "",
+      componentType: s.componentType || "flanges",
       contacts: contacts.map(c => ({
         id: c.id,
         country: c.country || "XX",
@@ -31,7 +32,8 @@ export const addFlangesSupplier = createServerFn({ method: "POST" })
   await db.insert(dbFlangesSuppliers).values({
     id: newId,
     name: data.name,
-    notes: data.notes
+    notes: data.notes,
+    componentType: data.componentType || "flanges"
   });
 
   if (data.contacts && data.contacts.length > 0) {
@@ -54,7 +56,8 @@ export const updateFlangesSupplier = createServerFn({ method: "POST" })
   // Update main info
   await db.update(dbFlangesSuppliers).set({
     name: data.name,
-    notes: data.notes
+    notes: data.notes,
+    componentType: data.componentType || "flanges"
   }).where(eq(dbFlangesSuppliers.id, data.id));
 
   // For contacts, simply delete old and insert new

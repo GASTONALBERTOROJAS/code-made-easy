@@ -9,6 +9,7 @@ export interface SupplierContact {
 export interface Supplier {
   id: string;
   name: string;
+  componentType?: string;
   contacts: SupplierContact[];
   notes: string;
   activeContracts?: number;

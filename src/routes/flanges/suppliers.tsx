@@ -177,6 +177,7 @@ function SuppliersPage() {
   const [newContacts, setNewContacts] = useState<SupplierContact[]>([]);
   const [countryOpen, setCountryOpen] = useState(false);
   const [newNotes, setNewNotes] = useState("");
+  const [newComponentType, setNewComponentType] = useState("flanges");
   const [supplierToDelete, setSupplierToDelete] = useState<Supplier | null>(null);
   const [editingSupplierId, setEditingSupplierId] = useState<string | null>(null);
 
@@ -188,12 +189,14 @@ function SuppliersPage() {
       setSelectedCountries(uniqueCountries);
       setNewContacts(supplier.contacts.map(c => ({...c})));
       setNewNotes(supplier.notes);
+      setNewComponentType(supplier.componentType || "flanges");
     } else {
       setEditingSupplierId(null);
       setNewName("");
       setSelectedCountries([]);
       setNewContacts([]);
       setNewNotes("");
+      setNewComponentType("flanges");
     }
     setDialogOpen(true);
   };
@@ -210,7 +213,7 @@ function SuppliersPage() {
     if (!newName || newContacts.length === 0) return;
     
     if (editingSupplierId) {
-      const updated = { id: editingSupplierId, name: newName, contacts: newContacts, notes: newNotes };
+      const updated = { id: editingSupplierId, name: newName, componentType: newComponentType, contacts: newContacts, notes: newNotes };
       setSuppliers(prev => prev.map(s => 
         s.id === editingSupplierId ? updated : s
       ));
@@ -219,6 +222,7 @@ function SuppliersPage() {
       const newSupplier: Supplier = {
         id: `S-${Date.now()}`, // Temporary local ID
         name: newName,
+        componentType: newComponentType,
         contacts: newContacts,
         notes: newNotes,
       };
@@ -268,11 +272,24 @@ function SuppliersPage() {
             </DialogHeader>
 
             <div className="space-y-5">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-4 mb-4">
                 <div className="grid gap-2">
                   <Label className="text-[12px] font-semibold">{t("suppliers.table.name")} <span className="text-danger">*</span></Label>
                   <Input maxLength={100} value={newName} onChange={e => setNewName(e.target.value)} className="h-9" placeholder="Proveedor..." />
                 </div>
+                <div className="grid gap-2">
+                  <Label className="text-[12px] font-semibold">Component Type <span className="text-danger">*</span></Label>
+                  <select
+                    value={newComponentType}
+                    onChange={(e) => setNewComponentType(e.target.value)}
+                    className="flex h-9 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-[13px] ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <option value="flanges">Flanges</option>
+                    <option value="door_frames">Door Frames</option>
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-4">
                 <div className="grid gap-2">
                   <Label className="text-[12px] font-semibold">Países Operativos <span className="text-danger">*</span></Label>
                   <Popover open={countryOpen} onOpenChange={setCountryOpen}>
@@ -517,7 +534,15 @@ function SuppliersPage() {
                         <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
                           <Building2 className="w-4 h-4" />
                         </div>
-                        <span className="font-semibold text-[14px] text-foreground">{supplier.name}</span>
+                          <div className="flex flex-col gap-1">
+                            <span className="font-semibold text-[14px] text-foreground">{supplier.name}</span>
+                            <Badge variant="outline" className={cn(
+                              "w-fit text-[9px] uppercase tracking-wider",
+                              supplier.componentType === "door_frames" ? "bg-chart-2/10 text-chart-2 border-chart-2/20" : "bg-chart-4/10 text-chart-4 border-chart-4/20"
+                            )}>
+                              {supplier.componentType === "door_frames" ? "Door Frame" : "Flange"}
+                            </Badge>
+                          </div>
                       </div>
                     </td>
                     <td className="px-6 py-4">

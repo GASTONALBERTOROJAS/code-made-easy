@@ -24,7 +24,6 @@ import { Route as SteelIndexRouteImport } from './routes/steel/index'
 import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
 import { Route as InternalsIndexRouteImport } from './routes/internals/index'
 import { Route as FlangesIndexRouteImport } from './routes/flanges/index'
-import { Route as DoorframesIndexRouteImport } from './routes/doorframes/index'
 import { Route as SteelSuppliersRouteImport } from './routes/steel/suppliers'
 import { Route as SteelRulesRouteImport } from './routes/steel/rules'
 import { Route as SteelComparisonRouteImport } from './routes/steel/comparison'
@@ -36,18 +35,12 @@ import { Route as FlangesSuppliersRouteImport } from './routes/flanges/suppliers
 import { Route as FlangesRulesRouteImport } from './routes/flanges/rules'
 import { Route as FlangesComparisonRouteImport } from './routes/flanges/comparison'
 import { Route as FlangesAnalysisRouteImport } from './routes/flanges/analysis'
-import { Route as DoorframesSuppliersRouteImport } from './routes/doorframes/suppliers'
-import { Route as DoorframesRulesRouteImport } from './routes/doorframes/rules'
-import { Route as DoorframesComparisonRouteImport } from './routes/doorframes/comparison'
-import { Route as DoorframesAnalysisRouteImport } from './routes/doorframes/analysis'
 import { Route as SteelProjectsIndexRouteImport } from './routes/steel/projects/index'
 import { Route as SteelContractsIndexRouteImport } from './routes/steel/contracts/index'
 import { Route as InternalsProjectsIndexRouteImport } from './routes/internals/projects/index'
 import { Route as InternalsContractsIndexRouteImport } from './routes/internals/contracts/index'
 import { Route as FlangesProjectsIndexRouteImport } from './routes/flanges/projects/index'
 import { Route as FlangesContractsIndexRouteImport } from './routes/flanges/contracts/index'
-import { Route as DoorframesProjectsIndexRouteImport } from './routes/doorframes/projects/index'
-import { Route as DoorframesContractsIndexRouteImport } from './routes/doorframes/contracts/index'
 import { Route as ConversionProjectsIndexRouteImport } from './routes/conversion/projects/index'
 import { Route as SteelProjectsIdRouteImport } from './routes/steel/projects/$id'
 import { Route as SteelContractsIdRouteImport } from './routes/steel/contracts/$id'
@@ -55,8 +48,6 @@ import { Route as InternalsProjectsIdRouteImport } from './routes/internals/proj
 import { Route as InternalsContractsIdRouteImport } from './routes/internals/contracts/$id'
 import { Route as FlangesProjectsIdRouteImport } from './routes/flanges/projects/$id'
 import { Route as FlangesContractsIdRouteImport } from './routes/flanges/contracts/$id'
-import { Route as DoorframesProjectsIdRouteImport } from './routes/doorframes/projects/$id'
-import { Route as DoorframesContractsIdRouteImport } from './routes/doorframes/contracts/$id'
 
 const UsersRoute = UsersRouteImport.update({
   id: '/users',
@@ -133,11 +124,6 @@ const FlangesIndexRoute = FlangesIndexRouteImport.update({
   path: '/flanges/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DoorframesIndexRoute = DoorframesIndexRouteImport.update({
-  id: '/doorframes/',
-  path: '/doorframes/',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const SteelSuppliersRoute = SteelSuppliersRouteImport.update({
   id: '/suppliers',
   path: '/suppliers',
@@ -193,26 +179,6 @@ const FlangesAnalysisRoute = FlangesAnalysisRouteImport.update({
   path: '/flanges/analysis',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DoorframesSuppliersRoute = DoorframesSuppliersRouteImport.update({
-  id: '/doorframes/suppliers',
-  path: '/doorframes/suppliers',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DoorframesRulesRoute = DoorframesRulesRouteImport.update({
-  id: '/doorframes/rules',
-  path: '/doorframes/rules',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DoorframesComparisonRoute = DoorframesComparisonRouteImport.update({
-  id: '/doorframes/comparison',
-  path: '/doorframes/comparison',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DoorframesAnalysisRoute = DoorframesAnalysisRouteImport.update({
-  id: '/doorframes/analysis',
-  path: '/doorframes/analysis',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const SteelProjectsIndexRoute = SteelProjectsIndexRouteImport.update({
   id: '/projects/',
   path: '/projects/',
@@ -243,17 +209,6 @@ const FlangesContractsIndexRoute = FlangesContractsIndexRouteImport.update({
   path: '/flanges/contracts/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DoorframesProjectsIndexRoute = DoorframesProjectsIndexRouteImport.update({
-  id: '/doorframes/projects/',
-  path: '/doorframes/projects/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DoorframesContractsIndexRoute =
-  DoorframesContractsIndexRouteImport.update({
-    id: '/doorframes/contracts/',
-    path: '/doorframes/contracts/',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const ConversionProjectsIndexRoute = ConversionProjectsIndexRouteImport.update({
   id: '/projects/',
   path: '/projects/',
@@ -289,16 +244,6 @@ const FlangesContractsIdRoute = FlangesContractsIdRouteImport.update({
   path: '/flanges/contracts/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DoorframesProjectsIdRoute = DoorframesProjectsIdRouteImport.update({
-  id: '/doorframes/projects/$id',
-  path: '/doorframes/projects/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DoorframesContractsIdRoute = DoorframesContractsIdRouteImport.update({
-  id: '/doorframes/contracts/$id',
-  path: '/doorframes/contracts/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -312,10 +257,6 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/steel': typeof SteelRouteWithChildren
   '/users': typeof UsersRoute
-  '/doorframes/analysis': typeof DoorframesAnalysisRoute
-  '/doorframes/comparison': typeof DoorframesComparisonRoute
-  '/doorframes/rules': typeof DoorframesRulesRoute
-  '/doorframes/suppliers': typeof DoorframesSuppliersRoute
   '/flanges/analysis': typeof FlangesAnalysisRoute
   '/flanges/comparison': typeof FlangesComparisonRoute
   '/flanges/rules': typeof FlangesRulesRoute
@@ -327,13 +268,10 @@ export interface FileRoutesByFullPath {
   '/steel/comparison': typeof SteelComparisonRoute
   '/steel/rules': typeof SteelRulesRoute
   '/steel/suppliers': typeof SteelSuppliersRoute
-  '/doorframes/': typeof DoorframesIndexRoute
   '/flanges/': typeof FlangesIndexRoute
   '/internals/': typeof InternalsIndexRoute
   '/projects/': typeof ProjectsIndexRoute
   '/steel/': typeof SteelIndexRoute
-  '/doorframes/contracts/$id': typeof DoorframesContractsIdRoute
-  '/doorframes/projects/$id': typeof DoorframesProjectsIdRoute
   '/flanges/contracts/$id': typeof FlangesContractsIdRoute
   '/flanges/projects/$id': typeof FlangesProjectsIdRoute
   '/internals/contracts/$id': typeof InternalsContractsIdRoute
@@ -341,8 +279,6 @@ export interface FileRoutesByFullPath {
   '/steel/contracts/$id': typeof SteelContractsIdRoute
   '/steel/projects/$id': typeof SteelProjectsIdRoute
   '/conversion/projects/': typeof ConversionProjectsIndexRoute
-  '/doorframes/contracts/': typeof DoorframesContractsIndexRoute
-  '/doorframes/projects/': typeof DoorframesProjectsIndexRoute
   '/flanges/contracts/': typeof FlangesContractsIndexRoute
   '/flanges/projects/': typeof FlangesProjectsIndexRoute
   '/internals/contracts/': typeof InternalsContractsIndexRoute
@@ -359,10 +295,6 @@ export interface FileRoutesByTo {
   '/logistics': typeof LogisticsRoute
   '/settings': typeof SettingsRoute
   '/users': typeof UsersRoute
-  '/doorframes/analysis': typeof DoorframesAnalysisRoute
-  '/doorframes/comparison': typeof DoorframesComparisonRoute
-  '/doorframes/rules': typeof DoorframesRulesRoute
-  '/doorframes/suppliers': typeof DoorframesSuppliersRoute
   '/flanges/analysis': typeof FlangesAnalysisRoute
   '/flanges/comparison': typeof FlangesComparisonRoute
   '/flanges/rules': typeof FlangesRulesRoute
@@ -374,13 +306,10 @@ export interface FileRoutesByTo {
   '/steel/comparison': typeof SteelComparisonRoute
   '/steel/rules': typeof SteelRulesRoute
   '/steel/suppliers': typeof SteelSuppliersRoute
-  '/doorframes': typeof DoorframesIndexRoute
   '/flanges': typeof FlangesIndexRoute
   '/internals': typeof InternalsIndexRoute
   '/projects': typeof ProjectsIndexRoute
   '/steel': typeof SteelIndexRoute
-  '/doorframes/contracts/$id': typeof DoorframesContractsIdRoute
-  '/doorframes/projects/$id': typeof DoorframesProjectsIdRoute
   '/flanges/contracts/$id': typeof FlangesContractsIdRoute
   '/flanges/projects/$id': typeof FlangesProjectsIdRoute
   '/internals/contracts/$id': typeof InternalsContractsIdRoute
@@ -388,8 +317,6 @@ export interface FileRoutesByTo {
   '/steel/contracts/$id': typeof SteelContractsIdRoute
   '/steel/projects/$id': typeof SteelProjectsIdRoute
   '/conversion/projects': typeof ConversionProjectsIndexRoute
-  '/doorframes/contracts': typeof DoorframesContractsIndexRoute
-  '/doorframes/projects': typeof DoorframesProjectsIndexRoute
   '/flanges/contracts': typeof FlangesContractsIndexRoute
   '/flanges/projects': typeof FlangesProjectsIndexRoute
   '/internals/contracts': typeof InternalsContractsIndexRoute
@@ -410,10 +337,6 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/steel': typeof SteelRouteWithChildren
   '/users': typeof UsersRoute
-  '/doorframes/analysis': typeof DoorframesAnalysisRoute
-  '/doorframes/comparison': typeof DoorframesComparisonRoute
-  '/doorframes/rules': typeof DoorframesRulesRoute
-  '/doorframes/suppliers': typeof DoorframesSuppliersRoute
   '/flanges/analysis': typeof FlangesAnalysisRoute
   '/flanges/comparison': typeof FlangesComparisonRoute
   '/flanges/rules': typeof FlangesRulesRoute
@@ -425,13 +348,10 @@ export interface FileRoutesById {
   '/steel/comparison': typeof SteelComparisonRoute
   '/steel/rules': typeof SteelRulesRoute
   '/steel/suppliers': typeof SteelSuppliersRoute
-  '/doorframes/': typeof DoorframesIndexRoute
   '/flanges/': typeof FlangesIndexRoute
   '/internals/': typeof InternalsIndexRoute
   '/projects/': typeof ProjectsIndexRoute
   '/steel/': typeof SteelIndexRoute
-  '/doorframes/contracts/$id': typeof DoorframesContractsIdRoute
-  '/doorframes/projects/$id': typeof DoorframesProjectsIdRoute
   '/flanges/contracts/$id': typeof FlangesContractsIdRoute
   '/flanges/projects/$id': typeof FlangesProjectsIdRoute
   '/internals/contracts/$id': typeof InternalsContractsIdRoute
@@ -439,8 +359,6 @@ export interface FileRoutesById {
   '/steel/contracts/$id': typeof SteelContractsIdRoute
   '/steel/projects/$id': typeof SteelProjectsIdRoute
   '/conversion/projects/': typeof ConversionProjectsIndexRoute
-  '/doorframes/contracts/': typeof DoorframesContractsIndexRoute
-  '/doorframes/projects/': typeof DoorframesProjectsIndexRoute
   '/flanges/contracts/': typeof FlangesContractsIndexRoute
   '/flanges/projects/': typeof FlangesProjectsIndexRoute
   '/internals/contracts/': typeof InternalsContractsIndexRoute
@@ -462,10 +380,6 @@ export interface FileRouteTypes {
     | '/settings'
     | '/steel'
     | '/users'
-    | '/doorframes/analysis'
-    | '/doorframes/comparison'
-    | '/doorframes/rules'
-    | '/doorframes/suppliers'
     | '/flanges/analysis'
     | '/flanges/comparison'
     | '/flanges/rules'
@@ -477,13 +391,10 @@ export interface FileRouteTypes {
     | '/steel/comparison'
     | '/steel/rules'
     | '/steel/suppliers'
-    | '/doorframes/'
     | '/flanges/'
     | '/internals/'
     | '/projects/'
     | '/steel/'
-    | '/doorframes/contracts/$id'
-    | '/doorframes/projects/$id'
     | '/flanges/contracts/$id'
     | '/flanges/projects/$id'
     | '/internals/contracts/$id'
@@ -491,8 +402,6 @@ export interface FileRouteTypes {
     | '/steel/contracts/$id'
     | '/steel/projects/$id'
     | '/conversion/projects/'
-    | '/doorframes/contracts/'
-    | '/doorframes/projects/'
     | '/flanges/contracts/'
     | '/flanges/projects/'
     | '/internals/contracts/'
@@ -509,10 +418,6 @@ export interface FileRouteTypes {
     | '/logistics'
     | '/settings'
     | '/users'
-    | '/doorframes/analysis'
-    | '/doorframes/comparison'
-    | '/doorframes/rules'
-    | '/doorframes/suppliers'
     | '/flanges/analysis'
     | '/flanges/comparison'
     | '/flanges/rules'
@@ -524,13 +429,10 @@ export interface FileRouteTypes {
     | '/steel/comparison'
     | '/steel/rules'
     | '/steel/suppliers'
-    | '/doorframes'
     | '/flanges'
     | '/internals'
     | '/projects'
     | '/steel'
-    | '/doorframes/contracts/$id'
-    | '/doorframes/projects/$id'
     | '/flanges/contracts/$id'
     | '/flanges/projects/$id'
     | '/internals/contracts/$id'
@@ -538,8 +440,6 @@ export interface FileRouteTypes {
     | '/steel/contracts/$id'
     | '/steel/projects/$id'
     | '/conversion/projects'
-    | '/doorframes/contracts'
-    | '/doorframes/projects'
     | '/flanges/contracts'
     | '/flanges/projects'
     | '/internals/contracts'
@@ -559,10 +459,6 @@ export interface FileRouteTypes {
     | '/settings'
     | '/steel'
     | '/users'
-    | '/doorframes/analysis'
-    | '/doorframes/comparison'
-    | '/doorframes/rules'
-    | '/doorframes/suppliers'
     | '/flanges/analysis'
     | '/flanges/comparison'
     | '/flanges/rules'
@@ -574,13 +470,10 @@ export interface FileRouteTypes {
     | '/steel/comparison'
     | '/steel/rules'
     | '/steel/suppliers'
-    | '/doorframes/'
     | '/flanges/'
     | '/internals/'
     | '/projects/'
     | '/steel/'
-    | '/doorframes/contracts/$id'
-    | '/doorframes/projects/$id'
     | '/flanges/contracts/$id'
     | '/flanges/projects/$id'
     | '/internals/contracts/$id'
@@ -588,8 +481,6 @@ export interface FileRouteTypes {
     | '/steel/contracts/$id'
     | '/steel/projects/$id'
     | '/conversion/projects/'
-    | '/doorframes/contracts/'
-    | '/doorframes/projects/'
     | '/flanges/contracts/'
     | '/flanges/projects/'
     | '/internals/contracts/'
@@ -610,22 +501,13 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   SteelRoute: typeof SteelRouteWithChildren
   UsersRoute: typeof UsersRoute
-  DoorframesAnalysisRoute: typeof DoorframesAnalysisRoute
-  DoorframesComparisonRoute: typeof DoorframesComparisonRoute
-  DoorframesRulesRoute: typeof DoorframesRulesRoute
-  DoorframesSuppliersRoute: typeof DoorframesSuppliersRoute
   FlangesAnalysisRoute: typeof FlangesAnalysisRoute
   FlangesComparisonRoute: typeof FlangesComparisonRoute
   FlangesRulesRoute: typeof FlangesRulesRoute
   FlangesSuppliersRoute: typeof FlangesSuppliersRoute
-  DoorframesIndexRoute: typeof DoorframesIndexRoute
   FlangesIndexRoute: typeof FlangesIndexRoute
-  DoorframesContractsIdRoute: typeof DoorframesContractsIdRoute
-  DoorframesProjectsIdRoute: typeof DoorframesProjectsIdRoute
   FlangesContractsIdRoute: typeof FlangesContractsIdRoute
   FlangesProjectsIdRoute: typeof FlangesProjectsIdRoute
-  DoorframesContractsIndexRoute: typeof DoorframesContractsIndexRoute
-  DoorframesProjectsIndexRoute: typeof DoorframesProjectsIndexRoute
   FlangesContractsIndexRoute: typeof FlangesContractsIndexRoute
   FlangesProjectsIndexRoute: typeof FlangesProjectsIndexRoute
 }
@@ -737,13 +619,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FlangesIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/doorframes/': {
-      id: '/doorframes/'
-      path: '/doorframes'
-      fullPath: '/doorframes/'
-      preLoaderRoute: typeof DoorframesIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/steel/suppliers': {
       id: '/steel/suppliers'
       path: '/suppliers'
@@ -821,34 +696,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FlangesAnalysisRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/doorframes/suppliers': {
-      id: '/doorframes/suppliers'
-      path: '/doorframes/suppliers'
-      fullPath: '/doorframes/suppliers'
-      preLoaderRoute: typeof DoorframesSuppliersRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/doorframes/rules': {
-      id: '/doorframes/rules'
-      path: '/doorframes/rules'
-      fullPath: '/doorframes/rules'
-      preLoaderRoute: typeof DoorframesRulesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/doorframes/comparison': {
-      id: '/doorframes/comparison'
-      path: '/doorframes/comparison'
-      fullPath: '/doorframes/comparison'
-      preLoaderRoute: typeof DoorframesComparisonRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/doorframes/analysis': {
-      id: '/doorframes/analysis'
-      path: '/doorframes/analysis'
-      fullPath: '/doorframes/analysis'
-      preLoaderRoute: typeof DoorframesAnalysisRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/steel/projects/': {
       id: '/steel/projects/'
       path: '/projects'
@@ -889,20 +736,6 @@ declare module '@tanstack/react-router' {
       path: '/flanges/contracts'
       fullPath: '/flanges/contracts/'
       preLoaderRoute: typeof FlangesContractsIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/doorframes/projects/': {
-      id: '/doorframes/projects/'
-      path: '/doorframes/projects'
-      fullPath: '/doorframes/projects/'
-      preLoaderRoute: typeof DoorframesProjectsIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/doorframes/contracts/': {
-      id: '/doorframes/contracts/'
-      path: '/doorframes/contracts'
-      fullPath: '/doorframes/contracts/'
-      preLoaderRoute: typeof DoorframesContractsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/conversion/projects/': {
@@ -952,20 +785,6 @@ declare module '@tanstack/react-router' {
       path: '/flanges/contracts/$id'
       fullPath: '/flanges/contracts/$id'
       preLoaderRoute: typeof FlangesContractsIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/doorframes/projects/$id': {
-      id: '/doorframes/projects/$id'
-      path: '/doorframes/projects/$id'
-      fullPath: '/doorframes/projects/$id'
-      preLoaderRoute: typeof DoorframesProjectsIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/doorframes/contracts/$id': {
-      id: '/doorframes/contracts/$id'
-      path: '/doorframes/contracts/$id'
-      fullPath: '/doorframes/contracts/$id'
-      preLoaderRoute: typeof DoorframesContractsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -1059,22 +878,13 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   SteelRoute: SteelRouteWithChildren,
   UsersRoute: UsersRoute,
-  DoorframesAnalysisRoute: DoorframesAnalysisRoute,
-  DoorframesComparisonRoute: DoorframesComparisonRoute,
-  DoorframesRulesRoute: DoorframesRulesRoute,
-  DoorframesSuppliersRoute: DoorframesSuppliersRoute,
   FlangesAnalysisRoute: FlangesAnalysisRoute,
   FlangesComparisonRoute: FlangesComparisonRoute,
   FlangesRulesRoute: FlangesRulesRoute,
   FlangesSuppliersRoute: FlangesSuppliersRoute,
-  DoorframesIndexRoute: DoorframesIndexRoute,
   FlangesIndexRoute: FlangesIndexRoute,
-  DoorframesContractsIdRoute: DoorframesContractsIdRoute,
-  DoorframesProjectsIdRoute: DoorframesProjectsIdRoute,
   FlangesContractsIdRoute: FlangesContractsIdRoute,
   FlangesProjectsIdRoute: FlangesProjectsIdRoute,
-  DoorframesContractsIndexRoute: DoorframesContractsIndexRoute,
-  DoorframesProjectsIndexRoute: DoorframesProjectsIndexRoute,
   FlangesContractsIndexRoute: FlangesContractsIndexRoute,
   FlangesProjectsIndexRoute: FlangesProjectsIndexRoute,
 }

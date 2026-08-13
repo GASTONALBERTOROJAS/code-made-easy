@@ -79,6 +79,7 @@ export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handl
       steelRequiredT: (calculatedWTG > 0 ? calculatedWTG : (Number(row.wtgTotal) || 0)) * 250,
       flangesRequiredT: (calculatedWTG > 0 ? calculatedWTG : (Number(row.wtgTotal) || 0)) * 25,
       flangesRequiredSets: (calculatedWTG > 0 ? calculatedWTG : (Number(row.wtgTotal) || 0)),
+      doorFramesRequiredSets: (calculatedWTG > 0 ? calculatedWTG : (Number(row.wtgTotal) || 0)),
       plateSpecs: { thickness: 40, weight: 12000, length: 15 },
       exworksSchedule: [{
         month: String(row.orderIntakeDate || row.acInstallationStart || "2026-06-01").slice(0, 7),

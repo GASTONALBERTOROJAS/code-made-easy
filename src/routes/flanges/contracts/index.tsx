@@ -73,7 +73,6 @@ export const Route = createFileRoute("/flanges/contracts/")({
 // ============================================================
 function ContractBar({ contract, projects }: { contract: Contract, projects: Project[] }) {
   const { t } = useI18n();
-  const consumed = contract.consumedVolumeKg;
   const pending = projects
     .filter(p => p.contractAssignments.some(a => a.contractId === contract.id))
     .filter(p => ["cao", "pre_release", "pre_approved"].includes(p.status))
@@ -81,26 +80,29 @@ function ContractBar({ contract, projects }: { contract: Contract, projects: Pro
       const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
       return sum + (assignment?.tonnageAssigned || 0);
     }, 0);
-  const total = contract.targetVolumeKg;
+  const isDoorFrames = contract.componentType === "door_frames";
+  const unit = isDoorFrames ? "sets" : "t";
+  const total = isDoorFrames ? (contract.targetVolumeSets || 0) : contract.targetVolumeKg;
+  const consumed = isDoorFrames ? (contract.consumedVolumeSets || 0) : contract.consumedVolumeKg;
   const remaining = Math.max(total - consumed - pending, 0);
 
-  const pctConsumed = (consumed / total) * 100;
-  const pctPending = (pending / total) * 100;
-  const pctRemaining = (remaining / total) * 100;
+  const pctConsumed = total > 0 ? (consumed / total) * 100 : 0;
+  const pctPending = total > 0 ? (pending / total) * 100 : 0;
+  const pctRemaining = total > 0 ? (remaining / total) * 100 : 0;
 
   const fmt = (v: number) => new Intl.NumberFormat("en-US").format(Math.round(v));
 
   return (
     <div className="w-full min-w-[250px] max-w-[280px]">
       <div className="h-3 w-full bg-muted/30 overflow-hidden rounded-full flex shadow-inner">
-        <div className="h-full bg-success border-r border-background/20" style={{ width: `${pctConsumed}%` }} title={`${t("flanges.contracts.tooltip.consumed")}: ${fmt(consumed)}t`} />
-        <div className="h-full bg-warning border-r border-background/20" style={{ width: `${pctPending}%` }} title={`${t("flanges.contracts.tooltip.pending")}: ${fmt(pending)}t`} />
-        <div className="h-full bg-muted-foreground/15" style={{ width: `${pctRemaining}%` }} title={`${t("flanges.contracts.tooltip.remaining")}: ${fmt(remaining)}t`} />
+        <div className="h-full bg-success border-r border-background/20" style={{ width: `${pctConsumed}%` }} title={`${t("flanges.contracts.tooltip.consumed")}: ${fmt(consumed)}${unit}`} />
+        <div className="h-full bg-warning border-r border-background/20" style={{ width: `${pctPending}%` }} title={`${t("flanges.contracts.tooltip.pending")}: ${fmt(pending)}${unit}`} />
+        <div className="h-full bg-muted-foreground/15" style={{ width: `${pctRemaining}%` }} title={`${t("flanges.contracts.tooltip.remaining")}: ${fmt(remaining)}${unit}`} />
       </div>
       <div className="flex justify-between text-[11.5px] mt-2 text-muted-foreground font-medium px-1">
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-success shadow-sm inline-block" />{fmt(consumed)}t</span>
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-warning shadow-sm inline-block" />{fmt(pending)}t</span>
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-muted-foreground/30 shadow-sm inline-block" />{fmt(remaining)}t</span>
+        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-success shadow-sm inline-block" />{fmt(consumed)}{unit}</span>
+        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-warning shadow-sm inline-block" />{fmt(pending)}{unit}</span>
+        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-muted-foreground/30 shadow-sm inline-block" />{fmt(remaining)}{unit}</span>
       </div>
     </div>
   );
@@ -109,7 +111,7 @@ function ContractBar({ contract, projects }: { contract: Contract, projects: Pro
 // ============================================================
 // PREDEFINED CONDITIONS
 // ============================================================
-const PREDEFINED_CONDITIONS = [
+const FLANGE_CONDITIONS = [
   "Base Price",
   "Quality Grade",
   "Weight",
@@ -118,6 +120,15 @@ const PREDEFINED_CONDITIONS = [
   "Machining Surcharge",
   "Drilling",
   "Coating / Painting",
+  "Custom..."
+];
+
+const DOOR_FRAME_CONDITIONS = [
+  "Base Price",
+  "Coating / Painting",
+  "Raw Material Surcharge",
+  "Welding / Assembly",
+  "Transport / Packaging",
   "Custom..."
 ];
 
@@ -142,6 +153,9 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   const [validUntil, setValidUntil] = useState("");
   const [allowedManufacturersMap, setAllowedManufacturersMap] = useState<Record<string, { id: string, incoterm: string, freightCost: string, moq: string, transitTime: string }[]>>({});
   const [manufacturerDrafts, setManufacturerDrafts] = useState<Record<string, { id: string, countryFilter: string, incoterm: string, freightCost: string, moq: string, transitTime: string }>>({});
+  
+  const matchedSupplier = suppliersDb?.find(s => s.name === supplier);
+  const derivedComponentType = matchedSupplier?.componentType || "flanges";
   
   const addRegion = (r: string) => {
     if (!r || allowedManufacturersMap[r]) return;
@@ -248,7 +262,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
             if (item.id === itemId) {
               const updatedItem = { ...item, [field]: value };
               if (field === "type") {
-                if (PREDEFINED_CONDITIONS.includes(value) && value !== "Custom...") {
+                const isPredefined = FLANGE_CONDITIONS.includes(value) || DOOR_FRAME_CONDITIONS.includes(value);
+                if (isPredefined && value !== "Custom...") {
                   updatedItem.conditions = value;
                 } else if (value === "Custom...") {
                   updatedItem.conditions = "";
@@ -321,8 +336,11 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       supplierCountry: country || "XX",
       status: "active",
       year: parseInt(yearStr) || 2026,
-      targetVolumeKg: parseInt(volume) || 50000,
+      componentType: derivedComponentType,
+      targetVolumeKg: derivedComponentType === "door_frames" ? 0 : (parseInt(volume) || 50000),
       consumedVolumeKg: 0,
+      targetVolumeSets: derivedComponentType === "door_frames" ? (parseInt(volume) || 500) : 0,
+      consumedVolumeSets: 0,
       currencies: diameterGroups.flatMap(g => 
         g.items.map(item => ({
           type: item.type,
@@ -419,9 +437,11 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
 
           <div className="flex-1 overflow-y-auto p-6 bg-background">
             <TabsContent value="general" className="m-0 space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
                 <div className="grid gap-2">
-                  <Label className="text-[13px] font-semibold">{t("flanges.contracts.new.supplier")} <span className="text-danger">*</span></Label>
+                  <Label className="text-[13px] font-semibold flex items-center justify-between">
+                    <span>{t("flanges.contracts.new.supplier")} <span className="text-danger">*</span></span>
+                  </Label>
                   <select
                     value={supplier}
                     onChange={e => {
@@ -441,6 +461,12 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                       <option key={s.id} value={s.name}>{s.name}</option>
                     ))}
                   </select>
+                </div>
+                <div className="grid gap-2">
+                  <Label className="text-[13px] font-semibold">Component Type</Label>
+                  <div className="flex h-10 w-full rounded-md border border-border bg-muted/30 px-3 py-2 text-[13px] items-center text-muted-foreground font-medium">
+                    {supplier ? (derivedComponentType === "door_frames" ? "Door Frame" : "Flange") : "Auto-detected"}
+                  </div>
                 </div>
                 <div className="grid gap-2">
                   <Label className="text-[13px] font-semibold">{t("flanges.contracts.new.country")} <span className="text-danger">*</span></Label>
@@ -473,7 +499,10 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                   </select>
                 </div>
                 <div className="grid gap-2">
-                  <Label className="text-[13px] font-semibold">{t("flanges.contracts.new.volume")} <span className="text-danger">*</span></Label>
+                  <Label className="text-[13px] font-semibold flex items-center justify-between">
+                    <span>{t("flanges.contracts.new.volume")} <span className="text-danger">*</span></span>
+                    <span className="text-muted-foreground text-[11px] uppercase tracking-wider">{derivedComponentType === "door_frames" ? "(Sets)" : "(Tons)"}</span>
+                  </Label>
                   <Input type="number" min="0" max="9999999" value={volume} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 7) setVolume(e.target.value); }} placeholder={t("flanges.contracts.new.volumePlaceholder")} className="h-10 text-[13px]" />
                 </div>
                 <div className="grid gap-2">
@@ -504,7 +533,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                     <p className="text-[13px] text-muted-foreground">{t("flanges.contracts.new.pricingDesc")}</p>
                   </div>
                   <Button type="button" variant="outline" onClick={addDiameterGroup} className="h-9 text-[13px] px-4 bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm border-0">
-                    <Plus className="w-4 h-4 mr-2" /> Add Diameter Range
+                    <Plus className="w-4 h-4 mr-2" /> {derivedComponentType === "door_frames" ? "Add Quantity Range" : "Add Diameter Range"}
                   </Button>
                 </div>
                 
@@ -513,7 +542,9 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                     <div key={group.id} className="bg-muted/5 border border-border rounded-xl p-5 shadow-sm">
                       <div className="flex items-center justify-between mb-4 pb-4 border-b border-border/40">
                         <div className="flex items-center gap-3">
-                          <Label className="text-[14px] font-bold text-primary uppercase tracking-wide">Diameter Range (m)</Label>
+                          <Label className="text-[14px] font-bold text-primary uppercase tracking-wide">
+                            {derivedComponentType === "door_frames" ? "Quantity Range (Sets)" : "Diameter Range (m)"}
+                          </Label>
                           <div className="flex items-center space-x-2 bg-white px-2 py-1 rounded-md border border-border">
                             <Input type="number" min="0" step="0.1" value={group.minDiameter} onChange={e => updateGroupRange(group.id, "minDiameter", e.target.value)} placeholder="Min" className="h-8 w-16 text-[13px] font-medium text-center border-0 bg-transparent p-0 focus-visible:ring-0" />
                             <span className="text-muted-foreground font-bold">-</span>
@@ -542,6 +573,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                         </div>
 
                         {group.items.map((item) => {
+                          const currentConditions = derivedComponentType === "door_frames" ? DOOR_FRAME_CONDITIONS : FLANGE_CONDITIONS;
+                          
                           const getConditionLabel = (cond: string) => {
                             switch (cond) {
                               case "Base Price": return t("flanges.contracts.new.cond.base");
@@ -552,6 +585,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                               case "Machining Surcharge": return "Machining Surcharge";
                               case "Drilling": return "Drilling";
                               case "Coating / Painting": return "Coating / Painting";
+                              case "Welding / Assembly": return "Welding / Assembly";
+                              case "Transport / Packaging": return "Transport / Packaging";
                               case "Custom...": return t("flanges.contracts.new.cond.custom");
                               default: return cond;
                             }
@@ -566,9 +601,9 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                           return (
                             <div key={item.id} className="grid grid-cols-[160px_90px_120px_1fr_auto] gap-3 items-start bg-background p-3 rounded-lg border border-border shadow-sm">
                               <div>
-                                {PREDEFINED_CONDITIONS.includes(item.type) && item.type !== "Custom..." ? (
+                                {currentConditions.includes(item.type) && item.type !== "Custom..." ? (
                                   <select value={item.type} onChange={e => updateGroupItem(group.id, item.id, "type", e.target.value)} className="h-10 w-full rounded-md border border-border bg-muted/10 px-3 text-[13px] font-medium">
-                                    {PREDEFINED_CONDITIONS.map(cond => <option key={cond} value={cond}>{getConditionLabel(cond)}</option>)}
+                                    {currentConditions.map(cond => <option key={cond} value={cond}>{getConditionLabel(cond)}</option>)}
                                   </select>
                                 ) : (
                                   <div className="relative">
@@ -761,7 +796,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                           </div>
 
                           <div className="grid gap-1.5">
-                            <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Min Qty (t)</Label>
+                            <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Min Qty {derivedComponentType === "door_frames" ? "(Sets)" : "(t)"}</Label>
                             <Input type="number" min="0" value={draft.moq} onChange={e => updateManufacturerDraft(r, "moq", e.target.value)} placeholder="0" className="h-10 text-[13px]" />
                           </div>
 
@@ -781,7 +816,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                           )}
 
                           <div className="grid gap-1.5">
-                            <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Freight Cost (€/t)</Label>
+                            <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Freight Cost {derivedComponentType === "door_frames" ? "(€/Set)" : "(€/t)"}</Label>
                             <Input 
                               type="number" 
                               min="0" 
@@ -811,11 +846,11 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                 <div className="flex items-center gap-5">
                                   <div className="flex items-center gap-2">
                                     {(!isGlobalIncoterm && m.incoterm) && <Badge variant="secondary" className="font-bold text-[11px] h-6 px-2">{m.incoterm}</Badge>}
-                                    {m.freightCost && <span className="text-muted-foreground font-semibold">{m.freightCost} €/t</span>}
+                                    {m.freightCost && <span className="text-muted-foreground font-semibold">{m.freightCost} {derivedComponentType === "door_frames" ? "€/Set" : "€/t"}</span>}
                                   </div>
                                   {(m.moq || m.transitTime) && (
                                     <div className="flex items-center gap-4 border-l border-border pl-5">
-                                      {m.moq && <span className="text-muted-foreground"><span className="text-foreground/70 font-semibold">MOQ:</span> {m.moq}t</span>}
+                                      {m.moq && <span className="text-muted-foreground"><span className="text-foreground/70 font-semibold">MOQ:</span> {m.moq}{derivedComponentType === "door_frames" ? " Sets" : "t"}</span>}
                                       {m.transitTime && <span className="text-muted-foreground"><span className="text-foreground/70 font-semibold">Transit:</span> {m.transitTime} wks</span>}
                                     </div>
                                   )}
@@ -997,8 +1032,10 @@ function ContractsList() {
   const hasFilters = filterStatuses.length > 0 || filterYears.length > 0 || filterRegions.length > 0;
 
   const activeCount = contracts.filter(c => c.status === "active").length;
-  const totalVolume = contracts.filter(c => c.status === "active").reduce((acc, c) => acc + c.targetVolumeKg, 0);
-  const totalConsumed = contracts.filter(c => c.status === "active").reduce((acc, c) => acc + c.consumedVolumeKg + ((c as any).allocatedVolumeT || 0), 0);
+  const totalVolumeTons = contracts.filter(c => c.status === "active" && c.componentType !== "door_frames").reduce((acc, c) => acc + c.targetVolumeKg, 0);
+  const totalConsumedTons = contracts.filter(c => c.status === "active" && c.componentType !== "door_frames").reduce((acc, c) => acc + c.consumedVolumeKg + ((c as any).allocatedVolumeT || 0), 0);
+  const totalVolumeSets = contracts.filter(c => c.status === "active" && c.componentType === "door_frames").reduce((acc, c) => acc + (c.targetVolumeSets || 0), 0);
+  const totalConsumedSets = contracts.filter(c => c.status === "active" && c.componentType === "door_frames").reduce((acc, c) => acc + (c.consumedVolumeSets || 0), 0);
 
   const statusColor: Record<string, string> = {
     active: "bg-success/10 text-success border-success/30",
@@ -1022,16 +1059,19 @@ function ContractsList() {
           <p className="mt-2 text-3xl font-light text-foreground">{activeCount}</p>
         </Card>
         <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-gradient-to-br from-success/5 to-white transition-all hover:shadow-[var(--shadow-md)]">
-          <p className="text-[12px] font-medium text-success uppercase tracking-wider">{t("flanges.contracts.kpi.available")}</p>
-          <p className="mt-2 text-3xl font-light text-success">{new Intl.NumberFormat("en-US").format(totalVolume - totalConsumed)}<span className="text-[14px] font-normal text-success/70 ml-1">t</span></p>
+          <p className="text-[12px] font-medium text-success uppercase tracking-wider">Flanges Available</p>
+          <p className="mt-2 text-3xl font-light text-success">{new Intl.NumberFormat("en-US").format(totalVolumeTons - totalConsumedTons)}<span className="text-[14px] font-normal text-success/70 ml-1">t</span></p>
         </Card>
         <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white transition-all hover:shadow-[var(--shadow-md)]">
-          <p className="text-[12px] font-medium text-muted-foreground uppercase tracking-wider">{t("flanges.contracts.kpi.volume")}</p>
-          <p className="mt-2 text-3xl font-light text-foreground">{new Intl.NumberFormat("en-US").format(totalVolume)}<span className="text-[14px] font-normal text-muted-foreground ml-1">t</span></p>
+          <p className="text-[12px] font-medium text-muted-foreground uppercase tracking-wider">Flanges Volume</p>
+          <p className="mt-2 text-3xl font-light text-foreground">{new Intl.NumberFormat("en-US").format(totalVolumeTons)}<span className="text-[14px] font-normal text-muted-foreground ml-1">t</span></p>
         </Card>
-        <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white transition-all hover:shadow-[var(--shadow-md)]">
-          <p className="text-[12px] font-medium text-muted-foreground uppercase tracking-wider">{t("flanges.contracts.kpi.consumed")}</p>
-          <p className="mt-2 text-3xl font-light text-foreground">{new Intl.NumberFormat("en-US").format(totalConsumed)}<span className="text-[14px] font-normal text-muted-foreground ml-1">t</span></p>
+        <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white transition-all hover:shadow-[var(--shadow-md)] flex flex-col gap-2 justify-center">
+          <div>
+            <p className="text-[12px] font-medium text-muted-foreground uppercase tracking-wider">Door Frames</p>
+            <p className="text-xl font-light text-foreground">{new Intl.NumberFormat("en-US").format(totalVolumeSets)}<span className="text-[12px] font-normal text-muted-foreground ml-1">sets (Total)</span></p>
+            <p className="text-xl font-light text-success">{new Intl.NumberFormat("en-US").format(totalVolumeSets - totalConsumedSets)}<span className="text-[12px] font-normal text-success/70 ml-1">sets (Avail.)</span></p>
+          </div>
         </Card>
       </div>
 
@@ -1147,7 +1187,15 @@ function ContractsList() {
                     <span className="font-mono bg-muted/30 px-2 py-1.5 rounded text-[12px] font-semibold tracking-tight">{c.contractName || c.id}</span>
                   </td>
                   <td className="px-4 py-4">
-                    <div className="font-semibold text-foreground text-[14px]">{c.supplierName}</div>
+                    <div className="flex flex-col gap-1">
+                      <span className="font-semibold text-foreground text-[14px]">{c.supplierName}</span>
+                      <Badge variant="outline" className={cn(
+                        "w-fit text-[9px] uppercase tracking-wider",
+                        c.componentType === "door_frames" ? "bg-chart-2/10 text-chart-2 border-chart-2/20" : "bg-chart-4/10 text-chart-4 border-chart-4/20"
+                      )}>
+                        {c.componentType === "door_frames" ? "Door Frame" : "Flange"}
+                      </Badge>
+                    </div>
                   </td>
                   <td className="px-4 py-4 text-[13px] text-muted-foreground font-medium">
                     {Object.keys(REGIONS).find(r => REGIONS[r].includes(c.supplierCountry)) || "N/A"}

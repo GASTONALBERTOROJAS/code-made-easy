@@ -287,6 +287,7 @@ function ProjectsList() {
                     <th className="px-4 py-4 font-semibold">Prov. 2</th>
                     <th className="px-4 py-4 font-semibold">Cant. 2</th>
                     <th className="px-4 py-4 font-semibold text-right">Flanges Req.</th>
+                    <th className="px-4 py-4 font-semibold text-right">Door Frames Req.</th>
                     <th className="px-4 py-4 font-semibold">{t("projects.table.status" as never)}</th>
                     <th className="px-4 py-4 font-semibold">{t("projects.table.contracts" as never)}</th>
                     <th className="px-6 py-4 font-semibold text-right">{t("projects.table.actions" as never)}</th>
@@ -349,6 +350,9 @@ function ProjectsList() {
                         <div className="font-mono font-medium text-[13px]">{fmt(p.flangesRequiredT)}t</div>
                         <div className="font-mono text-[11px] text-muted-foreground">{p.flangesRequiredSets} sets</div>
                       </td>
+                      <td className="px-4 py-4 text-right">
+                        <div className="font-mono text-[13px] font-medium text-foreground">{p.doorFramesRequiredSets ?? p.flangesRequiredSets} sets</div>
+                      </td>
                       <td className="px-4 py-4">
                         <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold tracking-wide border ${PROJECT_STATUS_COLORS[p.status]}`}>
                           {PROJECT_STATUS_LABELS[p.status]}
@@ -377,7 +381,7 @@ function ProjectsList() {
                     </tr>
                   ))}
                   {filtered.length === 0 && (
-                    <tr><td colSpan={7} className="px-5 py-10 text-center text-muted-foreground">{t("projects.table.empty" as never)}</td></tr>
+                    <tr><td colSpan={11} className="px-5 py-10 text-center text-muted-foreground">{t("projects.table.empty" as never)}</td></tr>
                   )}
                 </tbody>
               </table>
