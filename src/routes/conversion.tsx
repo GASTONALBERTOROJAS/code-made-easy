@@ -12,7 +12,8 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFooter } from "@/components/ui/sheet";
 import { getConversionManufacturers } from "@/functions/conversion-manufacturers";
-import { getSteelDemandProjects } from "@/functions/steel-contracts";
+import { getConversionProjects } from "@/functions/conversion-projects";
+import { getSteelContracts } from "@/functions/steel-contracts";
 import { ConversionManufacturersTab } from "@/components/conversion/manufacturers-tab";
 import { useI18n } from "@/lib/i18n";
 import { 
@@ -53,6 +54,7 @@ export interface RfqItem {
   logisticsCost?: number;
   unitPrice?: number;
   totalPrice?: number;
+  currency?: string;
 }
 
 export interface RfqConversionItem {
@@ -89,11 +91,21 @@ interface Project {
   flanges: number;
   steelProvider: string;
   steelContract: string;
+  steelCosts?: { name: string, unitPrice: number, currency: string }[];
+  flangesCosts?: { name: string, unitPrice: number, currency: string }[];
+  internalsCosts?: { componentName: string, name: string, unitPrice: number, currency: string }[];
+  towerBOM?: any[];
   logisticsCostLadder: number;
   logisticsCostPlatform: number;
   logisticsCostLift: number;
   complete: boolean;
 }
+
+const getCurrencySymbol = (cur: string) => {
+  if(cur === 'USD') return '$';
+  if(cur === 'EUR') return '€';
+  return cur;
+};
 
 // Initial Data Mock
 export const BASE_CONVERSION_ITEMS = [
@@ -135,8 +147,9 @@ export const Route = createFileRoute("/conversion")({
   },
   loader: async () => {
     const dbManufacturers = await getConversionManufacturers();
-    const { projects, contracts } = await getSteelDemandProjects();
-    return { dbManufacturers, allProjects: projects, steelContractsDB: contracts };
+    const allProjects = await getConversionProjects();
+    const steelContractsDB = await getSteelContracts();
+    return { dbManufacturers, allProjects, steelContractsDB };
   },
   component: ConversionPage,
 });
@@ -151,20 +164,59 @@ function ConversionPage() {
   const { dbManufacturers, allProjects, steelContractsDB } = Route.useLoaderData();
   
   const projectsDB: Project[] = (allProjects || []).map((p: any) => {
-    const assignments = p.contractAssignments || [];
-    const primaryContractId = assignments.length > 0 ? assignments[0].contractId : (p.spotRequired ? "SPOT" : "");
-    const primaryContract = primaryContractId && primaryContractId !== "SPOT" 
-      ? steelContractsDB.find((c: any) => c.id === primaryContractId) 
-      : null;
-      
+    const primarySteel = p.steelAssignments?.[0]?.contractDetails;
+    const primaryFlanges = p.flangesAssignments?.[0]?.contractDetails;
+    const primaryInternals = p.internalsAssignments?.[0]?.contractDetails;
+    
+    const steelCosts = [];
+    if (primarySteel) {
+      const pCurrency = primarySteel.currencies?.[0]?.currency || "EUR";
+      steelCosts.push({ name: `Base Price`, unitPrice: Number(primarySteel.currencies?.[0]?.basePrice || 0), currency: pCurrency });
+      primarySteel.surcharges?.forEach((s: any) => {
+        steelCosts.push({ name: `Surcharge: ${s.type}`, unitPrice: Number(s.amount || 0), currency: s.currency || pCurrency });
+      });
+      if (primarySteel.specificLogistics?.freightCost) {
+        steelCosts.push({ name: `Freight`, unitPrice: Number(primarySteel.specificLogistics.freightCost), currency: pCurrency });
+      }
+    }
+    
+    const flangesCosts = [];
+    if (primaryFlanges) {
+      const pCurrency = primaryFlanges.currencies?.[0]?.currency || "EUR";
+      flangesCosts.push({ name: `Base Price`, unitPrice: Number(primaryFlanges.currencies?.[0]?.basePrice || 0), currency: pCurrency });
+      primaryFlanges.surcharges?.forEach((s: any) => {
+        flangesCosts.push({ name: `Surcharge: ${s.type}`, unitPrice: Number(s.amount || 0), currency: s.currency || pCurrency });
+      });
+      if (primaryFlanges.specificLogistics?.freightCost) {
+        flangesCosts.push({ name: `Freight`, unitPrice: Number(primaryFlanges.specificLogistics.freightCost), currency: pCurrency });
+      }
+    }
+
+    const internalsCosts = [];
+    if (primaryInternals) {
+      primaryInternals.currencies?.forEach((c: any) => {
+        internalsCosts.push({ componentName: c.componentName, name: `Base Price`, unitPrice: Number(c.basePrice || 0), currency: c.currency || "EUR" });
+      });
+      primaryInternals.surcharges?.forEach((s: any) => {
+        internalsCosts.push({ componentName: 'ALL', name: `Internals - Surcharge: ${s.type}`, unitPrice: Number(s.amount || 0), currency: s.currency || "EUR" });
+      });
+      if (primaryInternals.specificLogistics?.freightCost) {
+        internalsCosts.push({ componentName: 'ALL', name: `Internals - Freight`, unitPrice: Number(primaryInternals.specificLogistics.freightCost), currency: "EUR" });
+      }
+    }
+    
     return {
-      name: p.name,
-      model: p.towerType || "SG-145 120m",
-      qty: p.numTowers || 0,
+      name: p.projectName,
+      model: p.towerModel || "SG-145 120m",
+      qty: p.qtyTowers || 0,
       steel: p.steelRequiredT || 0,
       flanges: p.flangesRequiredSets || 0,
-      steelProvider: primaryContract ? primaryContract.supplierName : "",
-      steelContract: primaryContractId,
+      steelProvider: primarySteel ? primarySteel.supplierName : "",
+      steelContract: primarySteel ? primarySteel.id : "",
+      steelCosts,
+      flangesCosts,
+      internalsCosts,
+      towerBOM: p.towerBOM || [],
       logisticsCostLadder: 2500,
       logisticsCostPlatform: 3400,
       logisticsCostLift: 5200,
@@ -256,13 +308,57 @@ function ConversionPage() {
         setNewRfqContract(proj.steelContract);
 
         // Pre-fill BOM table
-        setNewRfqBOM([
-          { id: `b1-${Date.now()}`, name: `Steel Plates (${proj.model})`, qty: proj.steel, type: "steel", unitPrice: 0, totalPrice: 0 },
-          { id: `b2-${Date.now()}`, name: `Flanges sets (${proj.model})`, qty: proj.flanges, type: "flanges", unitPrice: 0, totalPrice: 0 },
-          { id: `b3-${Date.now()}`, name: "Internal Lift", qty: proj.qty, type: "internals", unitPrice: 0, totalPrice: 0 },
-          { id: `b4-${Date.now()}`, name: "Service Platforms", qty: proj.qty * 3, type: "internals", unitPrice: 0, totalPrice: 0 },
-          { id: `b5-${Date.now()}`, name: "Aluminum Ladders", qty: proj.qty * 5, type: "internals", unitPrice: 0, totalPrice: 0 }
-        ]);
+        const bomItems: RfqItem[] = [];
+        let index = 1;
+
+        if (proj.steelCosts && proj.steelCosts.length > 0) {
+          proj.steelCosts.forEach(cost => {
+            bomItems.push({ id: `b${index++}-${Date.now()}`, name: `Steel Plates (${proj.model}) - ${cost.name}`, qty: proj.steel, type: "steel", unitPrice: cost.unitPrice, totalPrice: proj.steel * cost.unitPrice, currency: cost.currency });
+          });
+        } else {
+          bomItems.push({ id: `b${index++}-${Date.now()}`, name: `Steel Plates (${proj.model})`, qty: proj.steel, type: "steel", unitPrice: 0, totalPrice: 0, currency: "EUR" });
+        }
+
+        if (proj.flangesCosts && proj.flangesCosts.length > 0) {
+          proj.flangesCosts.forEach(cost => {
+            bomItems.push({ id: `b${index++}-${Date.now()}`, name: `Flanges sets (${proj.model}) - ${cost.name}`, qty: proj.flanges, type: "flanges", unitPrice: cost.unitPrice, totalPrice: proj.flanges * cost.unitPrice, currency: cost.currency });
+          });
+        } else {
+          bomItems.push({ id: `b${index++}-${Date.now()}`, name: `Flanges sets (${proj.model})`, qty: proj.flanges, type: "flanges", unitPrice: 0, totalPrice: 0, currency: "EUR" });
+        }
+
+        if (proj.towerBOM && proj.towerBOM.length > 0) {
+          for (const item of proj.towerBOM) {
+            const totalQty = item.qty * proj.qty;
+            const compCosts = proj.internalsCosts?.filter(c => c.componentName === item.name) || [];
+            
+            if (compCosts.length > 0) {
+              compCosts.forEach(cost => {
+                bomItems.push({
+                  id: `b${index++}-${Date.now()}`, name: `${item.name} - ${cost.name}`, qty: totalQty, type: "internals", unitPrice: cost.unitPrice, totalPrice: totalQty * cost.unitPrice, currency: cost.currency
+                });
+              });
+            } else {
+              bomItems.push({
+                id: `b${index++}-${Date.now()}`, name: item.name, qty: totalQty, type: "internals", unitPrice: 0, totalPrice: 0, currency: "EUR"
+              });
+            }
+          }
+          const genericCosts = proj.internalsCosts?.filter(c => c.componentName === 'ALL') || [];
+          genericCosts.forEach(cost => {
+             bomItems.push({
+               id: `b${index++}-${Date.now()}`, name: cost.name, qty: proj.qty, type: "internals", unitPrice: cost.unitPrice, totalPrice: proj.qty * cost.unitPrice, currency: cost.currency
+             });
+          });
+        } else {
+           bomItems.push(
+             { id: `b${index++}-${Date.now()}`, name: "Internal Lift", qty: proj.qty, type: "internals", unitPrice: 0, totalPrice: 0, currency: "EUR" },
+             { id: `b${index++}-${Date.now()}`, name: "Service Platforms", qty: proj.qty * 3, type: "internals", unitPrice: 0, totalPrice: 0, currency: "EUR" },
+             { id: `b${index++}-${Date.now()}`, name: "Aluminum Ladders", qty: proj.qty * 5, type: "internals", unitPrice: 0, totalPrice: 0, currency: "EUR" }
+           );
+        }
+        
+        setNewRfqBOM(bomItems);
 
         // Pre-fill Conversion items table
         setNewRfqConversionItems(BASE_CONVERSION_ITEMS.map((name, i) => ({ 
@@ -1346,8 +1442,8 @@ function ConversionPage() {
                         <TableRow key={item.id} className="hover:bg-transparent border-b border-border/50">
                           <TableCell className="text-xs font-medium text-foreground">{item.name}</TableCell>
                           <TableCell className="text-xs text-muted-foreground">{item.qty}</TableCell>
-                          <TableCell className="text-xs text-muted-foreground text-right">{item.unitPrice ? `€ ${item.unitPrice.toLocaleString()}` : "-"}</TableCell>
-                          <TableCell className="text-xs font-medium text-foreground text-right">{item.totalPrice ? `€ ${item.totalPrice.toLocaleString()}` : "-"}</TableCell>
+                          <TableCell className="text-xs text-muted-foreground text-right">{item.unitPrice ? `${getCurrencySymbol(item.currency || 'EUR')} ${item.unitPrice.toLocaleString()}` : "-"}</TableCell>
+                          <TableCell className="text-xs font-medium text-foreground text-right">{item.totalPrice ? `${getCurrencySymbol(item.currency || 'EUR')} ${item.totalPrice.toLocaleString()}` : "-"}</TableCell>
                         </TableRow>
                       )) : (
                         <TableRow className="hover:bg-transparent border-b border-border/50">
@@ -1639,22 +1735,25 @@ function ConversionPage() {
                           />
                         </TableCell>
                         <TableCell className="p-2">
-                          <Input 
-                            type="number"
-                            value={item.unitPrice || ""}
-                            onChange={(e) => {
-                              const newBom = [...newRfqBOM];
-                              const price = Number(e.target.value);
-                              newBom[idx].unitPrice = price;
-                              newBom[idx].totalPrice = price * Number(newBom[idx].qty || 0);
-                              setNewRfqBOM(newBom);
-                            }}
-                            placeholder="0.00"
-                            className="h-8 text-xs border-border bg-muted/50 text-foreground w-full text-right"
-                          />
+                          <div className="relative flex items-center">
+                            <span className="absolute left-3 text-xs text-muted-foreground">{getCurrencySymbol(item.currency || 'EUR')}</span>
+                            <Input 
+                              type="number"
+                              value={item.unitPrice || ""}
+                              onChange={(e) => {
+                                const newBom = [...newRfqBOM];
+                                const price = Number(e.target.value);
+                                newBom[idx].unitPrice = price;
+                                newBom[idx].totalPrice = price * Number(newBom[idx].qty || 0);
+                                setNewRfqBOM(newBom);
+                              }}
+                              placeholder="0.00"
+                              className="h-8 text-xs border-border bg-muted/50 text-foreground w-full text-right pl-6"
+                            />
+                          </div>
                         </TableCell>
                         <TableCell className="p-2 text-right align-middle text-xs font-semibold text-foreground">
-                          {item.totalPrice ? `€ ${item.totalPrice.toLocaleString()}` : "€ 0"}
+                          {item.totalPrice ? `${getCurrencySymbol(item.currency || 'EUR')} ${item.totalPrice.toLocaleString()}` : `${getCurrencySymbol(item.currency || 'EUR')} 0`}
                         </TableCell>
                         <TableCell className="p-2 text-center">
                           <Button 
