@@ -234,6 +234,100 @@ export const dbFlangesAllocationRules = schema03Entrega.table("db_flanges_alloca
 	priority: bigint("priority", { mode: "number" }),
 });
 
+// --- DOOR FRAMES TABLES ---
+export const dbDoorFramesContracts = schema03Entrega.table("db_door_frames_contracts", {
+	id: text("id").primaryKey(), // Using UUIDs or unique strings like "CTR-2026-..."
+	contractName: text("contract_name"),
+	supplierName: text("supplier_name"),
+	supplierCountry: text("supplier_country"),
+	status: text("status"),
+	year: bigint("year", { mode: "number" }),
+	targetVolumeSets: bigint("target_volume_sets", { mode: "number" }),
+	consumedVolumeSets: bigint("consumed_volume_sets", { mode: "number" }),
+	orderCutOffDate: bigint("order_cut_off_date", { mode: "number" }),
+	paymentTerms: text("payment_terms"),
+	productionTimeWeeks: bigint("production_time_weeks", { mode: "number" }),
+	validFrom: date("valid_from"),
+	validUntil: date("valid_until"),
+	globalIncoterm: text("global_incoterm"),
+	additionalConditions: text("additional_conditions"),
+	createdAt: date("created_at").defaultNow(),
+});
+
+export const dbDoorFramesContractPrices = schema03Entrega.table("db_door_frames_contract_prices", {
+	id: text("id").primaryKey(), // UUID
+	contractId: text("contract_id").references(() => dbDoorFramesContracts.id, { onDelete: "cascade" }),
+	type: text("type"), // e.g. "Base Price"
+	currency: text("currency"),
+	amount: bigint("amount", { mode: "number" }),
+	conditions: text("conditions"),
+	incoterm: text("incoterm"), // if specific
+});
+
+export const dbDoorFramesContractManufacturers = schema03Entrega.table("db_door_frames_contract_manufacturers", {
+	id: text("id").primaryKey(), // UUID
+	contractId: text("contract_id").references(() => dbDoorFramesContracts.id, { onDelete: "cascade" }),
+	region: text("region"),
+	manufacturerName: text("manufacturer_name"),
+	incoterm: text("incoterm"),
+	freightCost: bigint("freight_cost", { mode: "number" }),
+	moq: bigint("moq", { mode: "number" }),
+	routeType: text("route_type"),
+	transitTimeWeeks: bigint("transit_time_weeks", { mode: "number" }),
+});
+
+export const dbDoorFramesContractQuotas = schema03Entrega.table("db_door_frames_contract_quotas", {
+	id: text("id").primaryKey(), // UUID
+	contractId: text("contract_id").references(() => dbDoorFramesContracts.id, { onDelete: "cascade" }),
+	month: text("month"), // e.g. "2026-01"
+	maxSets: bigint("max_sets", { mode: "number" }),
+	consumed: bigint("consumed", { mode: "number" }).default(0),
+	regionScope: text("region_scope"),
+});
+
+export const dbDoorFramesContractSurcharges = schema03Entrega.table("db_door_frames_contract_surcharges", {
+	id: text("id").primaryKey(), // UUID
+	contractId: text("contract_id").references(() => dbDoorFramesContracts.id, { onDelete: "cascade" }),
+	type: text("type"),
+	description: text("description"),
+	isIndexed: boolean("is_indexed").default(false),
+	currency: text("currency"),
+	amount: bigint("amount", { mode: "number" }),
+	indexSource: text("index_source"),
+	formula: text("formula"),
+});
+
+export const dbDoorFramesContractHistory = schema03Entrega.table("db_door_frames_contract_history", {
+	id: text("id").primaryKey(), // UUID
+	contractId: text("contract_id").references(() => dbDoorFramesContracts.id, { onDelete: "cascade" }),
+	date: text("date"), // Storing as YYYY-MM-DD or formatted string
+	year: bigint("year", { mode: "number" }),
+	description: text("description"),
+	outcome: text("outcome"), // "approved", "rejected", "pending"
+});
+
+export const dbDoorFramesSuppliers = schema03Entrega.table("db_door_frames_suppliers", {
+	id: text("id").primaryKey(), // UUID
+	name: text("name"),
+	notes: text("notes"),
+});
+
+export const dbDoorFramesSupplierContacts = schema03Entrega.table("db_door_frames_supplier_contacts", {
+	id: text("id").primaryKey(), // UUID
+	supplierId: text("supplier_id").references(() => dbDoorFramesSuppliers.id, { onDelete: "cascade" }),
+	country: text("country"),
+	phone: text("phone"),
+	email: text("email"),
+	role: text("role"),
+});
+
+export const dbDoorFramesAllocationRules = schema03Entrega.table("db_door_frames_allocation_rules", {
+	id: text("id").primaryKey(), // UUID
+	towerManufacturerId: text("tower_manufacturer_id"),
+	contractId: text("contract_id").references(() => dbDoorFramesContracts.id, { onDelete: "cascade" }),
+	priority: bigint("priority", { mode: "number" }),
+});
+
 // --- INTERNALS TABLES ---
 export const dbInternalsTowers = schema03Entrega.table("db_internals_towers", {
 	id: text("id").primaryKey(), // UUID

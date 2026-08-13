@@ -4,6 +4,7 @@ import { dbConversionProjects, dbConversionProjectAssignments, dbMasterSchedule0
 import { getMasterScheduleProjects } from "./projects";
 import { getSteelDemandProjects, getSteelContracts } from "./steel-contracts";
 import { getFlangesDemandProjects, getFlangesContracts } from "./flanges-contracts";
+import { getdoorframesContracts } from "./doorframes-contracts";
 import { getInternalsDemandProjects, getInternalsContracts } from "./internals-contracts";
 import { towersCatalog } from "@/lib/mock-data/internals-data";
 import { eq } from "drizzle-orm";
@@ -157,6 +158,7 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
     // Use the fully mapped function to ensure all nested properties (plateConditions, etc) are present
     const steelContracts = await getSteelContracts();
     const flangesContracts = await getFlangesContracts();
+    const doorframesContracts = await getdoorframesContracts();
     const internalsContracts = await getInternalsContracts();
 
     // Group assignments by project
@@ -190,6 +192,24 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
         }),
         flangesAssignments: pAssignments.filter(a => a.moduleType === 'flanges').map(a => {
           const cDetails = flangesContracts.find(c => c.id === a.contractId) || null;
+          let specificLogistics = null;
+          if (cDetails && msData && msData.towerManufacturer) {
+            specificLogistics = cDetails.allowedManufacturers.find((m: any) => m.manufacturerId === msData.towerManufacturer) || null;
+            if (!specificLogistics) {
+               specificLogistics = cDetails.allowedManufacturers.find((m: any) => m.manufacturerId?.includes(msData.towerManufacturer!) || msData.towerManufacturer?.includes(m.manufacturerId!)) || null;
+            }
+          }
+          return {
+            ...a,
+            contractDetails: cDetails ? {
+              ...cDetails,
+              specificLogistics,
+              primaryCurrency: cDetails.currencies?.[0]?.currency || "EUR"
+            } : null
+          };
+        }),
+        doorFramesAssignments: pAssignments.filter(a => a.moduleType === 'doorframes').map(a => {
+          const cDetails = doorframesContracts.find(c => c.id === a.contractId) || null;
           let specificLogistics = null;
           if (cDetails && msData && msData.towerManufacturer) {
             specificLogistics = cDetails.allowedManufacturers.find((m: any) => m.manufacturerId === msData.towerManufacturer) || null;

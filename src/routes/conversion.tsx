@@ -167,6 +167,7 @@ function ConversionPage() {
   const projectsDB: Project[] = (allProjects || []).map((p: any) => {
     const primarySteel = p.steelAssignments?.[0]?.contractDetails;
     const primaryFlanges = p.flangesAssignments?.[0]?.contractDetails;
+    const primaryDoorFrames = p.doorFramesAssignments?.[0]?.contractDetails;
     const primaryInternals = p.internalsAssignments?.[0]?.contractDetails;
     
     const steelCosts = [];
@@ -191,6 +192,17 @@ function ConversionPage() {
       });
       if (primaryFlanges.specificLogistics?.freightCost) {
         flangesCosts.push({ name: `Freight`, unitPrice: Number(primaryFlanges.specificLogistics.freightCost), currency: pCurrency });
+      }
+    }
+
+    if (primaryDoorFrames) {
+      const pCurrency = primaryDoorFrames.currencies?.[0]?.currency || "EUR";
+      doorFramesCosts.push({ name: `Base Price`, unitPrice: Number(primaryDoorFrames.currencies?.[0]?.basePrice || 0), currency: pCurrency });
+      primaryDoorFrames.surcharges?.forEach((s: any) => {
+        doorFramesCosts.push({ name: `Surcharge: ${s.type}`, unitPrice: Number(s.amount || 0), currency: s.currency || pCurrency });
+      });
+      if (primaryDoorFrames.specificLogistics?.freightCost) {
+        doorFramesCosts.push({ name: `Freight`, unitPrice: Number(primaryDoorFrames.specificLogistics.freightCost), currency: pCurrency });
       }
     }
 
@@ -225,6 +237,7 @@ function ConversionPage() {
       flangesCosts.push({ name: "Surcharge: Raw Material", unitPrice: 400.00, currency: "USD" });
       flangesCosts.push({ name: "Freight", unitPrice: 1200.00, currency: "EUR" });
 
+      doorFramesCosts.length = 0;
       doorFramesCosts.push({ name: "Base Price", unitPrice: 2100.00, currency: "EUR" });
       doorFramesCosts.push({ name: "Freight", unitPrice: 150.00, currency: "USD" });
 

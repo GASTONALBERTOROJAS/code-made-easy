@@ -12,6 +12,7 @@ import {
   Settings,
   Wind,
   Coins,
+  DoorClosed,
 } from "lucide-react";
 
 import {
@@ -73,6 +74,19 @@ export function AppSidebar() {
             { url: "/flanges/rules", search: {}, label: t("nav.flanges.rules" as never) },
             { url: "/flanges/suppliers", search: {}, label: t("nav.flanges.suppliers" as never) },
             { url: "/flanges/analysis", search: {}, label: t("nav.flanges.analysis" as never) }
+          ]
+        },
+        { 
+          url: "/doorframes", 
+          icon: DoorClosed, 
+          label: t("nav.doorframes" as never) || "Door Frames",
+          subItems: [
+            { url: "/doorframes", search: {}, label: t("nav.doorframes.dashboard" as never) || "Dashboard" },
+            { url: "/doorframes/contracts", search: {}, label: t("nav.doorframes.contracts" as never) || "Contracts" },
+            { url: "/doorframes/projects", search: {}, label: t("nav.doorframes.projects" as never) || "Projects" },
+            { url: "/doorframes/rules", search: {}, label: t("nav.doorframes.rules" as never) || "Rules" },
+            { url: "/doorframes/suppliers", search: {}, label: t("nav.doorframes.suppliers" as never) || "Suppliers" },
+            { url: "/doorframes/analysis", search: {}, label: t("nav.doorframes.analysis" as never) || "Analysis" }
           ]
         },
         { 
