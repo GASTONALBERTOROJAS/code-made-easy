@@ -1547,19 +1547,37 @@ function ConversionPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {selectedRfq.conversionItems?.length ? selectedRfq.conversionItems.map((item, idx) => (
-                        <TableRow key={item.id} className="hover:bg-transparent border-b border-border/50">
-                          <TableCell className="text-xs font-medium text-foreground">{item.name}</TableCell>
-                          <TableCell className="text-right">
-                            <Input 
-                              type="number"
-                              disabled={selectedRfq.status === "Cotizado" || selectedRfq.status === "Rechazado"}
-                              placeholder={selectedRfq.status === "Pendiente" ? "Esperando proveedor..." : "Costo"}
-                              className="h-7 w-32 text-xs text-right border-border bg-muted/50 text-foreground ml-auto"
-                            />
-                          </TableCell>
-                        </TableRow>
-                      )) : (
+                      {selectedRfq.conversionItems?.length ? (() => {
+                        const groups: Record<string, any[]> = {};
+                        selectedRfq.conversionItems.forEach((item: any) => {
+                          const parts = item.name.split(": ");
+                          const category = parts.length > 1 ? parts[0] : "Otros";
+                          const cleanName = parts.length > 1 ? parts.slice(1).join(": ") : item.name;
+                          if (!groups[category]) groups[category] = [];
+                          groups[category].push({ ...item, cleanName });
+                        });
+
+                        return Object.entries(groups).map(([category, items]) => (
+                          <Fragment key={category}>
+                            <TableRow className="bg-muted/30">
+                              <TableCell colSpan={2} className="py-1 px-4 text-xs font-semibold text-primary uppercase tracking-wider">{category}</TableCell>
+                            </TableRow>
+                            {items.map(item => (
+                              <TableRow key={item.id} className="hover:bg-transparent border-b border-border/50">
+                                <TableCell className="text-xs font-medium text-foreground">{item.cleanName}</TableCell>
+                                <TableCell className="text-right">
+                                  <Input 
+                                    type="number"
+                                    disabled={selectedRfq.status === "Cotizado" || selectedRfq.status === "Rechazado"}
+                                    placeholder={selectedRfq.status === "Pendiente" ? "Esperando proveedor..." : "Costo"}
+                                    className="h-7 w-32 text-xs text-right border-border bg-muted/50 text-foreground ml-auto"
+                                  />
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </Fragment>
+                        ));
+                      })() : (
                         <TableRow className="hover:bg-transparent border-b border-border/50">
                           <TableCell colSpan={2} className="text-xs text-muted-foreground text-center">Desglose antiguo (sin detalles dinámicos)</TableCell>
                         </TableRow>
@@ -1866,33 +1884,52 @@ function ConversionPage() {
                         <TableCell colSpan={2} className="text-center text-xs text-muted-foreground h-12">Selecciona un proyecto para cargar el desglose</TableCell>
                       </TableRow>
                     )}
-                    {newRfqConversionItems.map((item, idx) => (
-                      <TableRow key={item.id} className="border-b border-border/50 hover:bg-transparent">
-                        <TableCell className="p-2">
-                          <Input 
-                            value={item.name}
-                            onChange={(e) => {
-                              const newItems = [...newRfqConversionItems];
-                              newItems[idx].name = e.target.value;
-                              setNewRfqConversionItems(newItems);
-                            }}
-                            placeholder="Concepto a cotizar"
-                            className="h-8 text-xs border-transparent hover:border-border focus:border-primary bg-transparent focus:bg-muted/50 text-foreground"
-                          />
-                        </TableCell>
-                        <TableCell className="p-2 text-center">
-                          <Button 
-                            type="button" 
-                            size="icon" 
-                            variant="ghost" 
-                            onClick={() => setNewRfqConversionItems(newRfqConversionItems.filter(c => c.id !== item.id))}
-                            className="h-6 w-6 text-red-400 hover:bg-red-400/10 rounded"
-                          >
-                            <XCircle className="h-4 w-4" />
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                    
+                    {(() => {
+                      const groups: Record<string, { idx: number, item: any, cleanName: string }[]> = {};
+                      newRfqConversionItems.forEach((item, idx) => {
+                        const parts = item.name.split(": ");
+                        const category = parts.length > 1 ? parts[0] : "Otros";
+                        const cleanName = parts.length > 1 ? parts.slice(1).join(": ") : item.name;
+                        if (!groups[category]) groups[category] = [];
+                        groups[category].push({ idx, item, cleanName });
+                      });
+
+                      return Object.entries(groups).map(([category, items]) => (
+                        <Fragment key={category}>
+                          <TableRow className="bg-muted/30">
+                            <TableCell colSpan={2} className="py-1 px-4 text-xs font-semibold text-primary uppercase tracking-wider">{category}</TableCell>
+                          </TableRow>
+                          {items.map(({ idx, item, cleanName }) => (
+                            <TableRow key={item.id} className="border-b border-border/50 hover:bg-transparent">
+                              <TableCell className="p-2">
+                                <Input 
+                                  value={cleanName}
+                                  onChange={(e) => {
+                                    const newItems = [...newRfqConversionItems];
+                                    const newVal = e.target.value;
+                                    newItems[idx].name = category !== "Otros" ? `${category}: ${newVal}` : newVal;
+                                    setNewRfqConversionItems(newItems);
+                                  }}
+                                  placeholder="Concepto a cotizar"
+                                  className="h-8 text-xs border-transparent hover:border-border focus:border-primary bg-transparent focus:bg-muted/50 text-foreground"
+                                />
+                              </TableCell>
+                              <TableCell className="p-2 text-center">
+                                <Button 
+                                  variant="ghost" 
+                                  size="icon" 
+                                  onClick={() => setNewRfqConversionItems(newRfqConversionItems.filter(i => i.id !== item.id))}
+                                  className="h-6 w-6 text-red-400 hover:bg-red-400/10 rounded"
+                                >
+                                  <XCircle className="h-4 w-4" />
+                                </Button>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </Fragment>
+                      ));
+                    })()}
                   </TableBody>
                 </Table>
               </div>
