@@ -1,6 +1,6 @@
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
 import { PageShell } from "@/components/page-shell";
-import { useState, useEffect, lazy, Suspense } from "react";
+import { useState, useEffect, lazy, Suspense, Fragment } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -1475,7 +1475,7 @@ function ConversionPage() {
                         };
 
                         return (
-                          <React.Fragment key={category}>
+                          <Fragment key={category}>
                             <TableRow className="bg-muted/30">
                               <TableCell colSpan={4} className="py-1 px-4 text-xs font-semibold text-primary uppercase tracking-wider">{titleMap[category]}</TableCell>
                             </TableRow>
@@ -1487,7 +1487,7 @@ function ConversionPage() {
                                 <TableCell className="text-xs font-medium text-foreground text-right">{item.totalPrice ? `${getCurrencySymbol(item.currency || 'EUR')} ${item.totalPrice.toLocaleString()}` : "-"}</TableCell>
                               </TableRow>
                             ))}
-                          </React.Fragment>
+                          </Fragment>
                         );
                       })}
                       {!selectedRfq.consolidatedBOM?.length && (
@@ -1764,7 +1764,7 @@ function ConversionPage() {
                       };
 
                       return (
-                        <React.Fragment key={category}>
+                        <Fragment key={category}>
                           <TableRow className="bg-muted/30">
                             <TableCell colSpan={5} className="py-1 px-4 text-xs font-semibold text-primary uppercase tracking-wider">{titleMap[category]}</TableCell>
                           </TableRow>
@@ -1833,7 +1833,7 @@ function ConversionPage() {
                               </TableRow>
                             );
                           })}
-                        </React.Fragment>
+                        </Fragment>
                       );
                     })}
                   </TableBody>
