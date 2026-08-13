@@ -51,6 +51,8 @@ export interface RfqItem {
   qty: number | string;
   type: "steel" | "flanges" | "internals" | "extra";
   logisticsCost?: number;
+  unitPrice?: number;
+  totalPrice?: number;
 }
 
 export interface RfqConversionItem {
@@ -255,11 +257,11 @@ function ConversionPage() {
 
         // Pre-fill BOM table
         setNewRfqBOM([
-          { id: `b1-${Date.now()}`, name: `Steel Plates (${proj.model})`, qty: proj.steel, type: "steel" },
-          { id: `b2-${Date.now()}`, name: `Flanges sets (${proj.model})`, qty: proj.flanges, type: "flanges" },
-          { id: `b3-${Date.now()}`, name: "Internal Lift", qty: proj.qty, type: "internals" },
-          { id: `b4-${Date.now()}`, name: "Service Platforms", qty: proj.qty * 3, type: "internals" },
-          { id: `b5-${Date.now()}`, name: "Aluminum Ladders", qty: proj.qty * 5, type: "internals" }
+          { id: `b1-${Date.now()}`, name: `Steel Plates (${proj.model})`, qty: proj.steel, type: "steel", unitPrice: 0, totalPrice: 0 },
+          { id: `b2-${Date.now()}`, name: `Flanges sets (${proj.model})`, qty: proj.flanges, type: "flanges", unitPrice: 0, totalPrice: 0 },
+          { id: `b3-${Date.now()}`, name: "Internal Lift", qty: proj.qty, type: "internals", unitPrice: 0, totalPrice: 0 },
+          { id: `b4-${Date.now()}`, name: "Service Platforms", qty: proj.qty * 3, type: "internals", unitPrice: 0, totalPrice: 0 },
+          { id: `b5-${Date.now()}`, name: "Aluminum Ladders", qty: proj.qty * 5, type: "internals", unitPrice: 0, totalPrice: 0 }
         ]);
 
         // Pre-fill Conversion items table
@@ -1335,6 +1337,8 @@ function ConversionPage() {
                       <TableRow className="border-b border-border hover:bg-transparent">
                         <TableHead className="text-xs font-semibold text-muted-foreground">Componente</TableHead>
                         <TableHead className="text-xs font-semibold text-muted-foreground">Cantidad / Unidades</TableHead>
+                        <TableHead className="text-xs font-semibold text-muted-foreground text-right">Precio Unit. (€)</TableHead>
+                        <TableHead className="text-xs font-semibold text-muted-foreground text-right">Precio Total (€)</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -1342,10 +1346,12 @@ function ConversionPage() {
                         <TableRow key={item.id} className="hover:bg-transparent border-b border-border/50">
                           <TableCell className="text-xs font-medium text-foreground">{item.name}</TableCell>
                           <TableCell className="text-xs text-muted-foreground">{item.qty}</TableCell>
+                          <TableCell className="text-xs text-muted-foreground text-right">{item.unitPrice ? `€ ${item.unitPrice.toLocaleString()}` : "-"}</TableCell>
+                          <TableCell className="text-xs font-medium text-foreground text-right">{item.totalPrice ? `€ ${item.totalPrice.toLocaleString()}` : "-"}</TableCell>
                         </TableRow>
                       )) : (
                         <TableRow className="hover:bg-transparent border-b border-border/50">
-                          <TableCell colSpan={2} className="text-xs text-muted-foreground text-center">BOM antiguo (sin detalles dinámicos)</TableCell>
+                          <TableCell colSpan={4} className="text-xs text-muted-foreground text-center">BOM antiguo (sin detalles dinámicos)</TableCell>
                         </TableRow>
                       )}
                     </TableBody>
@@ -1581,7 +1587,7 @@ function ConversionPage() {
                   type="button" 
                   size="sm" 
                   variant="outline" 
-                  onClick={() => setNewRfqBOM([...newRfqBOM, { id: `extra-${Date.now()}`, name: "", qty: 1, type: "extra" }])}
+                  onClick={() => setNewRfqBOM([...newRfqBOM, { id: `extra-${Date.now()}`, name: "", qty: 1, type: "extra", unitPrice: 0, totalPrice: 0 }])}
                   className="h-7 text-xs border-border hover:bg-muted/50 text-primary"
                 >
                   <Plus className="h-3 w-3 mr-1" /> Ítem Adicional
@@ -1592,14 +1598,16 @@ function ConversionPage() {
                   <TableHeader className="bg-muted/50">
                     <TableRow className="border-b border-border hover:bg-transparent">
                       <TableHead className="h-8 text-xs font-semibold text-muted-foreground">Componente</TableHead>
-                      <TableHead className="h-8 text-xs font-semibold text-muted-foreground">Cantidad / Unidades</TableHead>
+                      <TableHead className="h-8 text-xs font-semibold text-muted-foreground w-28">Cant.</TableHead>
+                      <TableHead className="h-8 text-xs font-semibold text-muted-foreground w-32 text-right">Precio Unit. (€)</TableHead>
+                      <TableHead className="h-8 text-xs font-semibold text-muted-foreground w-32 text-right">Total (€)</TableHead>
                       <TableHead className="h-8 text-xs font-semibold text-muted-foreground w-12"></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {newRfqBOM.length === 0 && (
                       <TableRow className="border-b border-border/50 hover:bg-transparent">
-                        <TableCell colSpan={3} className="text-center text-xs text-muted-foreground h-12">Selecciona un proyecto para precargar el BOM</TableCell>
+                        <TableCell colSpan={5} className="text-center text-xs text-muted-foreground h-12">Selecciona un proyecto para precargar el BOM</TableCell>
                       </TableRow>
                     )}
                     {newRfqBOM.map((item, idx) => (
@@ -1622,11 +1630,31 @@ function ConversionPage() {
                             value={item.qty}
                             onChange={(e) => {
                               const newBom = [...newRfqBOM];
-                              newBom[idx].qty = Number(e.target.value);
+                              const qty = Number(e.target.value);
+                              newBom[idx].qty = qty;
+                              newBom[idx].totalPrice = qty * (newBom[idx].unitPrice || 0);
                               setNewRfqBOM(newBom);
                             }}
                             className="h-8 text-xs border-border bg-muted/50 text-foreground w-full"
                           />
+                        </TableCell>
+                        <TableCell className="p-2">
+                          <Input 
+                            type="number"
+                            value={item.unitPrice || ""}
+                            onChange={(e) => {
+                              const newBom = [...newRfqBOM];
+                              const price = Number(e.target.value);
+                              newBom[idx].unitPrice = price;
+                              newBom[idx].totalPrice = price * Number(newBom[idx].qty || 0);
+                              setNewRfqBOM(newBom);
+                            }}
+                            placeholder="0.00"
+                            className="h-8 text-xs border-border bg-muted/50 text-foreground w-full text-right"
+                          />
+                        </TableCell>
+                        <TableCell className="p-2 text-right align-middle text-xs font-semibold text-foreground">
+                          {item.totalPrice ? `€ ${item.totalPrice.toLocaleString()}` : "€ 0"}
                         </TableCell>
                         <TableCell className="p-2 text-center">
                           <Button 
