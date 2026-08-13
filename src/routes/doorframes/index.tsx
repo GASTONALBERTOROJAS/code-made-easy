@@ -67,7 +67,7 @@ function SteelDashboard() {
 
   return (
     <PageShell 
-      title="doorframes Procurement" 
+      title="Door Frames Procurement" 
       subtitle="Overview of your supply capacity, demand forecasting, and active alerts"
     >
       <div className="grid gap-6">
