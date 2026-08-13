@@ -1595,8 +1595,8 @@ function ConversionPage() {
       </Sheet>
 
       {/* DIALOG SHEET 3: CREATE NEW RFQ */}
-      <Sheet open={isCreatingRfq} onOpenChange={isCreatingRfq}>
-        <SheetContent className="sm:max-w-xl w-[90vw] overflow-y-auto bg-background border-border text-foreground">
+      <Sheet open={isCreatingRfq} onOpenChange={setIsCreatingRfq}>
+        <SheetContent className="sm:max-w-3xl w-[90vw] overflow-y-auto bg-background border-border text-foreground">
           <SheetHeader className="mb-6 border-b border-border pb-4">
             <SheetTitle className="text-foreground">{t("conversion.create.title")}</SheetTitle>
             <SheetDescription className="text-muted-foreground">
