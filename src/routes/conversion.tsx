@@ -1468,8 +1468,8 @@ function ConversionPage() {
                         if (!items || items.length === 0) return null;
                         
                         const titleMap: Record<string, string> = {
-                          "steel": "Acero (Steel Plates)",
-                          "flanges": "Bridas (Flanges)",
+                          "steel": "Acero",
+                          "flanges": "Bridas",
                           "internals": "Componentes Internos",
                           "extra": "Ítems Adicionales"
                         };
@@ -1757,8 +1757,8 @@ function ConversionPage() {
                       if (items.length === 0) return null;
                       
                       const titleMap: Record<string, string> = {
-                        "steel": "Acero (Steel Plates)",
-                        "flanges": "Bridas (Flanges)",
+                        "steel": "Acero",
+                        "flanges": "Bridas",
                         "internals": "Componentes Internos",
                         "extra": "Ítems Adicionales"
                       };
