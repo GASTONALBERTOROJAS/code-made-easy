@@ -189,7 +189,7 @@ function RulesPage() {
                                             <span className="font-semibold">{c.supplierName}</span>
                                             <span className="text-[10px] text-muted-foreground font-semibold bg-muted/50 px-1.5 py-0.5 rounded uppercase tracking-wider">{c.supplierCountry || "-"}</span>
                                           </div>
-                                          <span className="text-[11px] text-muted-foreground">{t("doorframes.rules.volume" as never)} {new Intl.NumberFormat("en-US").format(c.targetVolumeKg)}t</span>
+                                          <span className="text-[11px] text-muted-foreground">{t("doorframes.rules.volume" as never)} {new Intl.NumberFormat("en-US").format(c.targetVolumeSets)}t</span>
                                         </DropdownMenuItem>
                                       ))
                                     ) : (
@@ -232,7 +232,7 @@ function RulesPage() {
                                             <p className="font-semibold text-[13px] text-foreground mt-1 truncate pr-4">{contract?.supplierName || t("doorframes.rules.unknown" as never)}</p>
                                             <div className="flex justify-between items-center text-[11px] text-muted-foreground mt-1 border-t border-muted/20 pt-2">
                                               <span>{t("doorframes.rules.incoterm" as never)} {contract?.incoterm || "N/A"}</span>
-                                              <span className="font-mono">{contract?.targetVolumeKg ? new Intl.NumberFormat("en-US").format(contract.targetVolumeKg) + "t" : "-"}</span>
+                                              <span className="font-mono">{contract?.targetVolumeSets ? new Intl.NumberFormat("en-US").format(contract.targetVolumeSets) + "t" : "-"}</span>
                                             </div>
                                           </div>
                                           {index < rule.prioritizedContractIds.length - 1 && (

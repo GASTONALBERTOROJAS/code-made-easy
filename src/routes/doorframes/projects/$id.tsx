@@ -218,7 +218,7 @@ function ProjectDetail() {
               <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
                 <FileText className="h-4 w-4 text-primary" />
               </div>
-              <h4 className="font-semibold text-[15px] text-foreground">{t("doorframes.projects.spot.title")}</h4>
+              <h4 className="font-semibold text-[15px] text-foreground">{t("doorframes.projects.spot.title" as any)}</h4>
             </div>
             <Button onClick={() => setSpotNegotiationState("pending")} variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:bg-muted rounded-full">
               <X className="h-3.5 w-3.5" />
@@ -227,14 +227,14 @@ function ProjectDetail() {
           
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-5">
             <div className="space-y-1.5">
-              <label className="text-[12px] font-medium text-muted-foreground ml-1">{t("doorframes.projects.spot.supplier")}</label>
+              <label className="text-[12px] font-medium text-muted-foreground ml-1">{t("doorframes.projects.spot.supplier" as any)}</label>
               <select value={spotForm.proveedor} onChange={e => setSpotForm({...spotForm, proveedor: e.target.value})} className="h-9 w-full text-[13px] bg-white border border-input rounded-md px-3">
-                <option value="">{t("doorframes.projects.spot.supplier.placeholder")}</option>
+                <option value="">{t("doorframes.projects.spot.supplier.placeholder" as any)}</option>
                 {uniqueSuppliers.map(s => <option key={s} value={s}>{s}</option>)}
               </select>
             </div>
             <div className="space-y-1.5">
-              <label className="text-[12px] font-medium text-muted-foreground ml-1">{t("doorframes.projects.spot.tonnage")}</label>
+              <label className="text-[12px] font-medium text-muted-foreground ml-1">{t("doorframes.projects.spot.tonnage" as any)}</label>
               <div className="relative">
                 <Input 
                   type="number" 
@@ -246,11 +246,11 @@ function ProjectDetail() {
                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-[12px]">t</span>
               </div>
               {isTonnageExceeding && (
-                <p className="text-[11px] text-danger mt-1">{t("doorframes.projects.spot.tonnage.error")} ({fmt(remainingRequired)}t)</p>
+                <p className="text-[11px] text-danger mt-1">{t("doorframes.projects.spot.tonnage.error" as any)} ({fmt(remainingRequired)}t)</p>
               )}
             </div>
             <div className="space-y-1.5">
-              <label className="text-[12px] font-medium text-muted-foreground ml-1">{t("doorframes.projects.spot.incoterm")}</label>
+              <label className="text-[12px] font-medium text-muted-foreground ml-1">{t("doorframes.projects.spot.incoterm" as any)}</label>
               <select 
                 value={spotForm.incoterm} 
                 onChange={e => {
@@ -264,28 +264,28 @@ function ProjectDetail() {
                 }} 
                 className="h-9 w-full text-[13px] bg-white border border-input rounded-md px-3"
               >
-                <option value="">{t("doorframes.projects.spot.incoterm.placeholder")}</option>
+                <option value="">{t("doorframes.projects.spot.incoterm.placeholder" as any)}</option>
                 {["EXW", "FCA", "CPT", "CIP", "DAP", "DPU", "DDP", "FAS", "FOB", "CFR", "CIF"].map(i => <option key={i} value={i}>{i}</option>)}
               </select>
             </div>
             <div className="space-y-1.5">
-              <label className="text-[12px] font-medium text-muted-foreground ml-1">{t("doorframes.projects.spot.logistics")}</label>
+              <label className="text-[12px] font-medium text-muted-foreground ml-1">{t("doorframes.projects.spot.logistics" as any)}</label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-[13px]">€</span>
                 <Input 
                   type="number" 
                   value={spotForm.logistica} 
                   onChange={e => setSpotForm({...spotForm, logistica: e.target.value})} 
-                  placeholder={t("doorframes.projects.spot.logistics.placeholder")} 
+                  placeholder={t("doorframes.projects.spot.logistics.placeholder" as any)} 
                   className={`h-9 pl-7 text-[13px] bg-white ${["CPT", "CIP", "CFR", "CIF", "DAP", "DPU", "DDP"].includes(spotForm.incoterm) ? "opacity-60 cursor-not-allowed bg-muted/20" : ""}`}
                   disabled={["CPT", "CIP", "CFR", "CIF", "DAP", "DPU", "DDP"].includes(spotForm.incoterm)}
                 />
               </div>
             </div>
             <div className="space-y-1.5">
-              <label className="text-[12px] font-medium text-muted-foreground ml-1">{t("doorframes.projects.spot.paymentTerms")}</label>
+              <label className="text-[12px] font-medium text-muted-foreground ml-1">{t("doorframes.projects.spot.paymentTerms" as any)}</label>
               <select value={spotForm.paymentTerms} onChange={e => setSpotForm({...spotForm, paymentTerms: e.target.value})} className="h-9 w-full text-[13px] bg-white border border-input rounded-md px-3">
-                <option value="">{t("doorframes.projects.spot.paymentTerms.placeholder")}</option>
+                <option value="">{t("doorframes.projects.spot.paymentTerms.placeholder" as any)}</option>
                 <option value="Net 30 days">Net 30 days</option>
                 <option value="Net 45 days">Net 45 days</option>
                 <option value="Net 60 days">Net 60 days</option>
@@ -297,28 +297,28 @@ function ProjectDetail() {
               </select>
             </div>
             <div className="space-y-1.5">
-              <label className="text-[12px] font-medium text-muted-foreground ml-1">{t("doorframes.projects.spot.productionTime")}</label>
-              <Input type="number" value={spotForm.productionTime} onChange={e => setSpotForm({...spotForm, productionTime: e.target.value})} placeholder={t("doorframes.projects.spot.productionTime.placeholder")} className="h-9 text-[13px] bg-white" />
+              <label className="text-[12px] font-medium text-muted-foreground ml-1">{t("doorframes.projects.spot.productionTime" as any)}</label>
+              <Input type="number" value={spotForm.productionTime} onChange={e => setSpotForm({...spotForm, productionTime: e.target.value})} placeholder={t("doorframes.projects.spot.productionTime.placeholder" as any)} className="h-9 text-[13px] bg-white" />
             </div>
             <div className="space-y-1.5">
-              <label className="text-[12px] font-medium text-muted-foreground ml-1">{t("doorframes.projects.spot.leadTime")}</label>
-              <Input type="number" value={spotForm.leadTime} onChange={e => setSpotForm({...spotForm, leadTime: e.target.value})} placeholder={t("doorframes.projects.spot.leadTime.placeholder")} className="h-9 text-[13px] bg-white" />
+              <label className="text-[12px] font-medium text-muted-foreground ml-1">{t("doorframes.projects.spot.leadTime" as any)}</label>
+              <Input type="number" value={spotForm.leadTime} onChange={e => setSpotForm({...spotForm, leadTime: e.target.value})} placeholder={t("doorframes.projects.spot.leadTime.placeholder" as any)} className="h-9 text-[13px] bg-white" />
             </div>
             <div className="space-y-1.5">
-              <label className="text-[12px] font-medium text-muted-foreground ml-1">{t("doorframes.projects.spot.totalPrice")}</label>
+              <label className="text-[12px] font-medium text-muted-foreground ml-1">{t("doorframes.projects.spot.totalPrice" as any)}</label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-[13px]">€</span>
-                <Input type="number" value={spotForm.totalPrice} onChange={e => setSpotForm({...spotForm, totalPrice: e.target.value})} placeholder={t("doorframes.projects.spot.totalPrice.placeholder")} className={`h-9 pl-7 text-[13px] bg-white ${isPriceInvalid ? "border-danger focus-visible:ring-danger" : ""}`} />
+                <Input type="number" value={spotForm.totalPrice} onChange={e => setSpotForm({...spotForm, totalPrice: e.target.value})} placeholder={t("doorframes.projects.spot.totalPrice.placeholder" as any)} className={`h-9 pl-7 text-[13px] bg-white ${isPriceInvalid ? "border-danger focus-visible:ring-danger" : ""}`} />
               </div>
               {isPriceInvalid && (
-                <p className="text-[11px] text-danger mt-1">{t("doorframes.projects.spot.totalPrice.error")}</p>
+                <p className="text-[11px] text-danger mt-1">{t("doorframes.projects.spot.totalPrice.error" as any)}</p>
               )}
             </div>
           </div>
           
           <div className="flex justify-end pt-2 border-t border-border/50 mt-2">
             <Button onClick={handleSaveSpot} disabled={!spotForm.proveedor || !spotForm.totalPrice || isTonnageExceeding || isPriceInvalid} className="h-9 gap-1.5 bg-primary hover:bg-primary/90 text-[13px]">
-              <Save className="h-4 w-4" /> {t("doorframes.projects.spot.save")}
+              <Save className="h-4 w-4" /> {t("doorframes.projects.spot.save" as any)}
             </Button>
           </div>
         </div>
@@ -348,18 +348,18 @@ function ProjectDetail() {
         <div className="space-y-6">
           <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white">
             <h3 className="text-[14.5px] font-semibold mb-5 text-muted-foreground uppercase tracking-wider flex items-center gap-2">
-              <Info className="h-4 w-4" /> {t("doorframes.projects.tech.title")}
+              <Info className="h-4 w-4" /> {t("doorframes.projects.tech.title" as any)}
             </h3>
             <div className="space-y-5">
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <p className="text-[12px] text-muted-foreground font-medium">{t("doorframes.projects.tech.status")}</p>
+                  <p className="text-[12px] text-muted-foreground font-medium">{t("doorframes.projects.tech.status" as any)}</p>
                   <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold tracking-wide border mt-1 uppercase ${PROJECT_STATUS_COLORS[project.status]}`}>
                     {PROJECT_STATUS_LABELS[project.status]}
                   </span>
                 </div>
                 <div>
-                  <p className="text-[12px] text-muted-foreground font-medium">{t("doorframes.projects.tech.destination")}</p>
+                  <p className="text-[12px] text-muted-foreground font-medium">{t("doorframes.projects.tech.destination" as any)}</p>
                   <p className="font-semibold text-[13.5px] mt-1.5 text-foreground">{COUNTRY_NAMES[project.destination] || project.destination} <span className="text-muted-foreground font-normal">({project.region})</span></p>
                 </div>
               </div>
@@ -374,7 +374,7 @@ function ProjectDetail() {
               </div>
 
               <div className="pt-5 border-t border-muted/30">
-                <p className="text-[12.5px] text-foreground font-medium mb-3 flex items-center gap-2"><Factory className="h-4 w-4 text-primary" /> {t("doorframes.projects.tech.manufacturer")}</p>
+                <p className="text-[12.5px] text-foreground font-medium mb-3 flex items-center gap-2"><Factory className="h-4 w-4 text-primary" /> {t("doorframes.projects.tech.manufacturer" as any)}</p>
                 {project.supplier1Name !== "-" ? (
                   <div className="bg-gradient-to-r from-primary/5 to-primary/10 border border-primary/10 p-4 rounded-xl">
                     <p className="font-semibold text-[14px] text-primary">{project.supplier1Name}</p>
@@ -383,7 +383,7 @@ function ProjectDetail() {
                     )}
                   </div>
                 ) : (
-                  <p className="text-[13px] text-muted-foreground italic">{t("doorframes.projects.tech.manufacturer.unassigned")}</p>
+                  <p className="text-[13px] text-muted-foreground italic">{t("doorframes.projects.tech.manufacturer.unassigned" as any)}</p>
                 )}
               </div>
             </div>
@@ -391,10 +391,10 @@ function ProjectDetail() {
 
           <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white">
             <h3 className="text-[14.5px] font-semibold mb-5 text-muted-foreground uppercase tracking-wider flex items-center gap-2">
-              <CalendarDays className="h-4 w-4" /> {t("doorframes.projects.schedule.title")}
+              <CalendarDays className="h-4 w-4" /> {t("doorframes.projects.schedule.title" as any)}
             </h3>
             <div className="flex justify-between items-end mb-4 bg-muted/10 p-3 rounded-xl">
-              <span className="text-[12.5px] font-medium text-muted-foreground">{t("doorframes.projects.schedule.totalRequired")}</span>
+              <span className="text-[12.5px] font-medium text-muted-foreground">{t("doorframes.projects.schedule.totalRequired" as any)}</span>
               <span className="text-[20px] font-mono font-bold text-primary">{fmt(totalRequired)} <span className="text-sm font-normal">t</span></span>
             </div>
             <div className="space-y-1.5">
@@ -415,14 +415,14 @@ function ProjectDetail() {
             <div className="flex justify-between items-start mb-6">
               <div>
                 <h3 className="text-[16px] font-semibold flex items-center gap-2 text-foreground">
-                  <FileText className="h-5 w-5 text-primary" /> {t("doorframes.projects.assignments.title")}
+                  <FileText className="h-5 w-5 text-primary" /> {t("doorframes.projects.assignments.title" as any)}
                 </h3>
                 <p className="text-[13px] text-muted-foreground mt-1.5">
-                  {t("doorframes.projects.assignments.desc")}
+                  {t("doorframes.projects.assignments.desc" as any)}
                 </p>
               </div>
               <div className="text-right bg-muted/10 p-3 rounded-xl border border-muted/20">
-                <p className="text-[11px] text-muted-foreground uppercase tracking-wider font-semibold mb-1">{t("doorframes.projects.assignments.balance")}</p>
+                <p className="text-[11px] text-muted-foreground uppercase tracking-wider font-semibold mb-1">{t("doorframes.projects.assignments.balance" as any)}</p>
                 <p className={`text-2xl font-mono font-bold ${isFullyAssigned ? "text-success" : "text-warning"}`}>
                   {fmt(totalAssigned)} <span className="text-[14px] font-normal text-muted-foreground">/ {fmt(totalRequired)}t</span>
                 </p>
@@ -449,7 +449,7 @@ function ProjectDetail() {
                           <span className={`font-mono px-1.5 py-0.5 rounded text-[10px] mr-1 ${isSpot ? "bg-danger/10 text-danger" : "bg-muted/30"}`}>
                             {a.contractId}
                           </span> 
-                          {isSpot ? t("doorframes.projects.assignments.spotCondition") : `${t("doorframes.projects.assignments.basePrice")} ${c?.currencies[0]?.basePrice}`}
+                          {isSpot ? t("doorframes.projects.assignments.spotCondition" as any) : `${t("doorframes.projects.assignments.basePrice" as any)} ${c?.currencies[0]?.basePrice}`}
                         </p>
                       </div>
                     </div>
@@ -463,7 +463,7 @@ function ProjectDetail() {
                 );
               }) : (
                 <div className="p-8 border-2 border-dashed border-muted/50 rounded-xl text-center text-muted-foreground text-[13.5px]">
-                  {t("doorframes.projects.assignments.empty")}
+                  {t("doorframes.projects.assignments.empty" as any)}
                 </div>
               )}
             </div>
@@ -474,7 +474,7 @@ function ProjectDetail() {
                 <h4 className="text-[14px] font-semibold mb-4 text-foreground">Contratos Compatibles ({compatibleContracts.length})</h4>
                 <div className="grid gap-3">
                   {compatibleContracts.map(c => {
-                    const remainingInContract = c.targetVolumeKg - c.consumedVolumeKg;
+                    const remainingInContract = c.targetVolumeSets - c.consumedVolumeSets;
                     const canFulfill = totalRequired - totalAssigned;
                     const suggestedTonnage = Math.min(canFulfill, remainingInContract);
 

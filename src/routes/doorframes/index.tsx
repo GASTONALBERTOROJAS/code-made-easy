@@ -39,8 +39,8 @@ function SteelDashboard() {
   
   // KPIs Contratos
   const activeContracts = contracts; // Assuming all returned are active or we filter if needed
-  const totalVolume = activeContracts.reduce((acc, c) => acc + c.targetVolumeKg, 0);
-  const totalConsumed = activeContracts.reduce((acc, c) => acc + c.consumedVolumeKg, 0);
+  const totalVolume = activeContracts.reduce((acc, c) => acc + c.targetVolumeSets, 0);
+  const totalConsumed = activeContracts.reduce((acc, c) => acc + c.consumedVolumeSets, 0);
   const totalAvailable = totalVolume - totalConsumed;
 
   // KPIs Proyectos
@@ -221,7 +221,7 @@ function SteelDashboard() {
             </div>
             <div className="space-y-6 flex-1">
               {activeContracts.slice(0, 4).map(c => {
-                const pct = (c.consumedVolumeKg / c.targetVolumeKg) * 100;
+                const pct = (c.consumedVolumeSets / c.targetVolumeSets) * 100;
                 return (
                   <div key={c.id} className="group">
                     <div className="flex justify-between items-end mb-2">
@@ -230,7 +230,7 @@ function SteelDashboard() {
                         <p className="text-[12px] text-muted-foreground">{c.id}</p>
                       </div>
                       <div className="text-right">
-                        <p className="font-mono text-[13px] font-medium text-foreground">{fmt(c.consumedVolumeKg)} / {fmt(c.targetVolumeKg)}t</p>
+                        <p className="font-mono text-[13px] font-medium text-foreground">{fmt(c.consumedVolumeSets)} / {fmt(c.targetVolumeSets)}t</p>
                         <p className="text-[11px] font-medium text-muted-foreground">{pct.toFixed(1)}% Consumed</p>
                       </div>
                     </div>

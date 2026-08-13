@@ -73,7 +73,7 @@ export const Route = createFileRoute("/doorframes/contracts/")({
 // ============================================================
 function ContractBar({ contract, projects }: { contract: Contract, projects: Project[] }) {
   const { t } = useI18n();
-  const consumed = contract.consumedVolumeKg;
+  const consumed = contract.consumedVolumeSets;
   const pending = projects
     .filter(p => p.contractAssignments.some(a => a.contractId === contract.id))
     .filter(p => ["cao", "pre_release", "pre_approved"].includes(p.status))
@@ -81,7 +81,7 @@ function ContractBar({ contract, projects }: { contract: Contract, projects: Pro
       const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
       return sum + (assignment?.tonnageAssigned || 0);
     }, 0);
-  const total = contract.targetVolumeKg;
+  const total = contract.targetVolumeSets;
   const remaining = Math.max(total - consumed - pending, 0);
 
   const pctConsumed = (consumed / total) * 100;
@@ -93,9 +93,9 @@ function ContractBar({ contract, projects }: { contract: Contract, projects: Pro
   return (
     <div className="w-full min-w-[250px] max-w-[280px]">
       <div className="h-3 w-full bg-muted/30 overflow-hidden rounded-full flex shadow-inner">
-        <div className="h-full bg-success border-r border-background/20" style={{ width: `${pctConsumed}%` }} title={`${t("doorframes.contracts.tooltip.consumed")}: ${fmt(consumed)}t`} />
-        <div className="h-full bg-warning border-r border-background/20" style={{ width: `${pctPending}%` }} title={`${t("doorframes.contracts.tooltip.pending")}: ${fmt(pending)}t`} />
-        <div className="h-full bg-muted-foreground/15" style={{ width: `${pctRemaining}%` }} title={`${t("doorframes.contracts.tooltip.remaining")}: ${fmt(remaining)}t`} />
+        <div className="h-full bg-success border-r border-background/20" style={{ width: `${pctConsumed}%` }} title={`${t("doorframes.contracts.tooltip.consumed" as any)}: ${fmt(consumed)}t`} />
+        <div className="h-full bg-warning border-r border-background/20" style={{ width: `${pctPending}%` }} title={`${t("doorframes.contracts.tooltip.pending" as any)}: ${fmt(pending)}t`} />
+        <div className="h-full bg-muted-foreground/15" style={{ width: `${pctRemaining}%` }} title={`${t("doorframes.contracts.tooltip.remaining" as any)}: ${fmt(remaining)}t`} />
       </div>
       <div className="flex justify-between text-[11.5px] mt-2 text-muted-foreground font-medium px-1">
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-success shadow-sm inline-block" />{fmt(consumed)}t</span>
@@ -191,7 +191,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   };
   const [incoterm, setIncoterm] = useState("");
   const [isGlobalIncoterm, setIsGlobalIncoterm] = useState(true);
-    const [flangeTypes, setSteelGrades] = useState<string[]>([]);
+    const [doorFramesTypes, setSteelGrades] = useState<string[]>([]);
   const [newGradeInput, setNewGradeInput] = useState("");
     const [currencies, setCurrencies] = useState([{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "", minDiameter: 0, maxDiameter: 5 }]);
 
@@ -281,7 +281,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     validFrom && 
     validUntil &&
         
-    flangeTypes.length > 0 &&
+    doorFramesTypes.length > 0 &&
     (!isGlobalIncoterm || incoterm) &&
     Object.values(allowedManufacturersMap).some(manufacturers => manufacturers.length > 0) &&
     diameterGroups.length > 0 &&
@@ -292,8 +292,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
 
   const handleSave = async () => {
     if (!isValid) {
-      toast.error(t("doorframes.contracts.new.missingFieldsTitle"), {
-        description: t("doorframes.contracts.new.missingFieldsDesc")
+      toast.error(t("doorframes.contracts.new.missingFieldsTitle" as any), {
+        description: t("doorframes.contracts.new.missingFieldsDesc" as any)
       });
       return;
     }
@@ -321,8 +321,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       supplierCountry: country || "XX",
       status: "active",
       year: parseInt(yearStr) || 2026,
-      targetVolumeKg: parseInt(volume) || 50000,
-      consumedVolumeKg: 0,
+      targetVolumeSets: parseInt(volume) || 50000,
+      consumedVolumeSets: 0,
       currencies: diameterGroups.flatMap(g => 
         g.items.map(item => ({
           type: item.type,
@@ -350,7 +350,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
         transitTime: m.transitTime ? parseInt(m.transitTime) : undefined,
         ...(isGlobalIncoterm ? { freightCost: m.freightCost ? parseFloat(m.freightCost) : undefined } : { incoterm: m.incoterm || "FCA", freightCost: m.freightCost ? parseFloat(m.freightCost) : undefined })
       }))),
-      flangeTypes: flangeTypes.length > 0 ? flangeTypes : ["S355M"],
+      doorFramesTypes: doorFramesTypes.length > 0 ? doorFramesTypes : ["S355M"],
       monthlyQuotas: hasQuotas ? monthlyQuotas.map(q => ({
         month: q.month,
         maxTonnage: Number(q.maxTonnage) || 0,
@@ -359,7 +359,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       })) : [],
       consumptionHistory: [],
       negotiations: [
-        { id: `N-${Date.now()}`, date: new Date().toISOString().slice(0, 10), description: additionalConditions ? `${t("doorframes.contracts.new.draftCreated")} ${supplier}\n\n${t("doorframes.contracts.new.additionalNotes")} ${additionalConditions}` : `${t("doorframes.contracts.new.draftCreated")} ${supplier}`, year: 2026, outcome: "pending" },
+        { id: `N-${Date.now()}`, date: new Date().toISOString().slice(0, 10), description: additionalConditions ? `${t("doorframes.contracts.new.draftCreated" as any)} ${supplier}\n\n${t("doorframes.contracts.new.additionalNotes" as any)} ${additionalConditions}` : `${t("doorframes.contracts.new.draftCreated" as any)} ${supplier}`, year: 2026, outcome: "pending" },
       ],
     };
 
@@ -386,8 +386,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     if (e.key === 'Enter' && newGradeInput.trim()) {
       e.preventDefault();
       const grade = newGradeInput.trim().toUpperCase();
-      if (!flangeTypes.includes(grade)) {
-        setSteelGrades([...flangeTypes, grade]);
+      if (!doorFramesTypes.includes(grade)) {
+        setSteelGrades([...doorFramesTypes, grade]);
       }
       setNewGradeInput("");
     }
@@ -400,28 +400,28 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button className="bg-primary text-primary-foreground gap-2 h-9 text-[13px] shadow-sm font-medium">
-          <Plus className="w-4 h-4" /> {t("doorframes.contracts.new.btn")}
+          <Plus className="w-4 h-4" /> {t("doorframes.contracts.new.btn" as any)}
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-[950px] max-h-[90vh] h-[90vh] overflow-hidden p-0 flex flex-col">
         <div className="p-6 pb-4 border-b border-border shrink-0">
-          <DialogTitle className="text-xl">{t("doorframes.contracts.new.title")}</DialogTitle>
-          <DialogDescription className="text-muted-foreground mt-1.5">{t("doorframes.contracts.new.subtitle")}</DialogDescription>
+          <DialogTitle className="text-xl">{t("doorframes.contracts.new.title" as any)}</DialogTitle>
+          <DialogDescription className="text-muted-foreground mt-1.5">{t("doorframes.contracts.new.subtitle" as any)}</DialogDescription>
         </div>
 
         <Tabs defaultValue="general" className="w-full flex flex-col md:flex-row flex-1 overflow-hidden">
           <TabsList className="flex flex-row md:flex-col justify-start h-auto bg-muted/20 md:w-[240px] p-4 border-b md:border-b-0 md:border-r border-border gap-2 overflow-x-auto shrink-0 rounded-none">
-            <TabsTrigger value="general" className="justify-start data-[state=active]:bg-primary/10 data-[state=active]:text-primary w-full text-left py-2.5 px-3 rounded-md transition-colors">{t("doorframes.contracts.new.tab.general")}</TabsTrigger>
-            <TabsTrigger value="pricing" className="justify-start data-[state=active]:bg-primary/10 data-[state=active]:text-primary w-full text-left py-2.5 px-3 rounded-md transition-colors">{t("doorframes.contracts.new.tab.pricing")}</TabsTrigger>
-            <TabsTrigger value="logistics" className="justify-start data-[state=active]:bg-primary/10 data-[state=active]:text-primary w-full text-left py-2.5 px-3 rounded-md transition-colors">{t("doorframes.contracts.new.tab.logistics")}</TabsTrigger>
-            <TabsTrigger value="technical" className="justify-start data-[state=active]:bg-primary/10 data-[state=active]:text-primary w-full text-left py-2.5 px-3 rounded-md transition-colors">{t("doorframes.contracts.new.tab.technical")}</TabsTrigger>
+            <TabsTrigger value="general" className="justify-start data-[state=active]:bg-primary/10 data-[state=active]:text-primary w-full text-left py-2.5 px-3 rounded-md transition-colors">{t("doorframes.contracts.new.tab.general" as any)}</TabsTrigger>
+            <TabsTrigger value="pricing" className="justify-start data-[state=active]:bg-primary/10 data-[state=active]:text-primary w-full text-left py-2.5 px-3 rounded-md transition-colors">{t("doorframes.contracts.new.tab.pricing" as any)}</TabsTrigger>
+            <TabsTrigger value="logistics" className="justify-start data-[state=active]:bg-primary/10 data-[state=active]:text-primary w-full text-left py-2.5 px-3 rounded-md transition-colors">{t("doorframes.contracts.new.tab.logistics" as any)}</TabsTrigger>
+            <TabsTrigger value="technical" className="justify-start data-[state=active]:bg-primary/10 data-[state=active]:text-primary w-full text-left py-2.5 px-3 rounded-md transition-colors">{t("doorframes.contracts.new.tab.technical" as any)}</TabsTrigger>
           </TabsList>
 
           <div className="flex-1 overflow-y-auto p-6 bg-background">
             <TabsContent value="general" className="m-0 space-y-6">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div className="grid gap-2">
-                  <Label className="text-[13px] font-semibold">{t("doorframes.contracts.new.supplier")} <span className="text-danger">*</span></Label>
+                  <Label className="text-[13px] font-semibold">{t("doorframes.contracts.new.supplier" as any)} <span className="text-danger">*</span></Label>
                   <select
                     value={supplier}
                     onChange={e => {
@@ -436,62 +436,62 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                     }}
                     className="h-10 rounded-md border border-border bg-background px-3 text-[13px]"
                   >
-                    <option value="">{t("doorframes.contracts.new.supplierPlaceholder")}</option>
+                    <option value="">{t("doorframes.contracts.new.supplierPlaceholder" as any)}</option>
                     {suppliersDb.map(s => (
                       <option key={s.id} value={s.name}>{s.name}</option>
                     ))}
                   </select>
                 </div>
                 <div className="grid gap-2">
-                  <Label className="text-[13px] font-semibold">{t("doorframes.contracts.new.country")} <span className="text-danger">*</span></Label>
+                  <Label className="text-[13px] font-semibold">{t("doorframes.contracts.new.country" as any)} <span className="text-danger">*</span></Label>
                   <select
                     value={country}
                     onChange={e => setCountry(e.target.value)}
                     className="w-full h-10 rounded-md border border-border bg-background px-3 text-[13px] font-normal disabled:opacity-50 disabled:cursor-not-allowed"
                     disabled={!supplier || allowedCountries.length <= 1}
                   >
-                    {!supplier && <option value="">{t("doorframes.contracts.new.countryPlaceholder")}</option>}
+                    {!supplier && <option value="">{t("doorframes.contracts.new.countryPlaceholder" as any)}</option>}
                     {allowedCountries.map((code: any) => (
                       <option key={code} value={code}>{COUNTRY_NAMES[code] || code}</option>
                     ))}
                   </select>
                 </div>
                 <div className="grid gap-2">
-                  <Label className="text-[13px] font-semibold">{t("doorframes.contracts.new.validFrom")} <span className="text-danger">*</span></Label>
+                  <Label className="text-[13px] font-semibold">{t("doorframes.contracts.new.validFrom" as any)} <span className="text-danger">*</span></Label>
                   <Input type="text" placeholder="DD/MM/YYYY" value={validFrom} onChange={e => setValidFrom(e.target.value)} className="h-10 text-[13px]" />
                 </div>
                 <div className="grid gap-2">
-                  <Label className="text-[13px] font-semibold">{t("doorframes.contracts.new.validUntil")} <span className="text-danger">*</span></Label>
+                  <Label className="text-[13px] font-semibold">{t("doorframes.contracts.new.validUntil" as any)} <span className="text-danger">*</span></Label>
                   <Input type="text" placeholder="DD/MM/YYYY" value={validUntil} onChange={e => setValidUntil(e.target.value)} className="h-10 text-[13px]" />
                 </div>
 
                 <div className="grid gap-2">
-                  <Label className="text-[13px] font-semibold">{t("doorframes.contracts.new.paymentTerms")} <span className="text-danger">*</span></Label>
+                  <Label className="text-[13px] font-semibold">{t("doorframes.contracts.new.paymentTerms" as any)} <span className="text-danger">*</span></Label>
                   <select value={paymentTerms} onChange={e => setPaymentTerms(e.target.value)} className="w-full h-10 rounded-md border border-border bg-background px-3 text-[13px] font-normal">
-                    <option value="">{t("doorframes.contracts.new.paymentTermsPlaceholder")}</option>
+                    <option value="">{t("doorframes.contracts.new.paymentTermsPlaceholder" as any)}</option>
                     {PAYMENT_TERMS.map(pt => <option key={pt} value={pt}>{pt}</option>)}
                   </select>
                 </div>
                 <div className="grid gap-2">
-                  <Label className="text-[13px] font-semibold">{t("doorframes.contracts.new.volume")} <span className="text-danger">*</span></Label>
-                  <Input type="number" min="0" max="9999999" value={volume} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 7) setVolume(e.target.value); }} placeholder={t("doorframes.contracts.new.volumePlaceholder")} className="h-10 text-[13px]" />
+                  <Label className="text-[13px] font-semibold">{t("doorframes.contracts.new.volume" as any)} <span className="text-danger">*</span></Label>
+                  <Input type="number" min="0" max="9999999" value={volume} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 7) setVolume(e.target.value); }} placeholder={t("doorframes.contracts.new.volumePlaceholder" as any)} className="h-10 text-[13px]" />
                 </div>
                 <div className="grid gap-2">
-                  <Label className="text-[13px] font-semibold">{t("doorframes.contracts.new.orderCutOff")}</Label>
+                  <Label className="text-[13px] font-semibold">{t("doorframes.contracts.new.orderCutOff" as any)}</Label>
                   <select
                     value={orderCutOff}
                     onChange={e => setOrderCutOff(e.target.value)}
                     className="w-full h-10 rounded-md border border-border bg-background px-3 text-[13px] font-normal"
                   >
-                    <option value="">{t("doorframes.contracts.new.orderCutOffPlaceholder")}</option>
+                    <option value="">{t("doorframes.contracts.new.orderCutOffPlaceholder" as any)}</option>
                     {Array.from({ length: 31 }, (_, i) => i + 1).map(day => (
                       <option key={day} value={day.toString()}>{day}</option>
                     ))}
                   </select>
                 </div>
                 <div className="grid gap-2">
-                  <Label className="text-[13px] font-semibold">{t("doorframes.contracts.new.productionTime")} <span className="text-danger">*</span></Label>
-                  <Input type="number" min="0" value={productionTime} onKeyDown={preventInvalidNumberKeys} onChange={e => setProductionTime(e.target.value)} placeholder={t("doorframes.contracts.new.productionTimePlaceholder")} className="h-10 text-[13px]" />
+                  <Label className="text-[13px] font-semibold">{t("doorframes.contracts.new.productionTime" as any)} <span className="text-danger">*</span></Label>
+                  <Input type="number" min="0" value={productionTime} onKeyDown={preventInvalidNumberKeys} onChange={e => setProductionTime(e.target.value)} placeholder={t("doorframes.contracts.new.productionTimePlaceholder" as any)} className="h-10 text-[13px]" />
                 </div>
               </div>
             </TabsContent>
@@ -500,8 +500,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
               <div>
                 <div className="flex items-center justify-between mb-4">
                   <div className="space-y-0.5">
-                    <Label className="text-[15px] font-bold text-primary">{t("doorframes.contracts.new.pricing")} <span className="text-danger">*</span></Label>
-                    <p className="text-[13px] text-muted-foreground">{t("doorframes.contracts.new.pricingDesc")}</p>
+                    <Label className="text-[15px] font-bold text-primary">{t("doorframes.contracts.new.pricing" as any)} <span className="text-danger">*</span></Label>
+                    <p className="text-[13px] text-muted-foreground">{t("doorframes.contracts.new.pricingDesc" as any)}</p>
                   </div>
                   <Button type="button" variant="outline" onClick={addDiameterGroup} className="h-9 text-[13px] px-4 bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm border-0">
                     <Plus className="w-4 h-4 mr-2" /> Add Diameter Range
@@ -534,32 +534,32 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
 
                       <div className="space-y-3">
                         <div className="hidden md:grid grid-cols-[160px_90px_120px_1fr_auto] gap-3 px-3 pb-2 mb-2 border-b border-border/40">
-                          <div className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">{t("doorframes.contracts.new.cond.col.type")}</div>
-                          <div className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">{t("doorframes.contracts.new.cond.col.currency")}</div>
-                          <div className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">{t("doorframes.contracts.new.cond.col.cost")}</div>
-                          <div className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">{t("doorframes.contracts.new.cond.col.condition")}</div>
+                          <div className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">{t("doorframes.contracts.new.cond.col.type" as any)}</div>
+                          <div className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">{t("doorframes.contracts.new.cond.col.currency" as any)}</div>
+                          <div className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">{t("doorframes.contracts.new.cond.col.cost" as any)}</div>
+                          <div className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">{t("doorframes.contracts.new.cond.col.condition" as any)}</div>
                           <div className="w-10"></div>
                         </div>
 
                         {group.items.map((item) => {
                           const getConditionLabel = (cond: string) => {
                             switch (cond) {
-                              case "Base Price": return t("doorframes.contracts.new.cond.base");
-                              case "Quality Grade": return t("doorframes.contracts.new.cond.quality");
-                              case "Weight": return t("doorframes.contracts.new.cond.weight");
+                              case "Base Price": return t("doorframes.contracts.new.cond.base" as any);
+                              case "Quality Grade": return t("doorframes.contracts.new.cond.quality" as any);
+                              case "Weight": return t("doorframes.contracts.new.cond.weight" as any);
                               case "Raw Material Surcharge": return "Raw Material Surcharge";
-                              case "Alloy Surcharge": return t("doorframes.contracts.new.cond.alloy");
+                              case "Alloy Surcharge": return t("doorframes.contracts.new.cond.alloy" as any);
                               case "Machining Surcharge": return "Machining Surcharge";
                               case "Drilling": return "Drilling";
                               case "Coating / Painting": return "Coating / Painting";
-                              case "Custom...": return t("doorframes.contracts.new.cond.custom");
+                              case "Custom...": return t("doorframes.contracts.new.cond.custom" as any);
                               default: return cond;
                             }
                           };
                           const getPlaceholder = (cond: string) => {
                             switch (cond) {
-                              case "Weight": return t("doorframes.contracts.new.cond.placeholder.weight");
-                              default: return t("doorframes.contracts.new.cond.placeholder.other");
+                              case "Weight": return t("doorframes.contracts.new.cond.placeholder.weight" as any);
+                              default: return t("doorframes.contracts.new.cond.placeholder.other" as any);
                             }
                           };
 
@@ -575,7 +575,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                     <Input 
                                       value={item.type === "Custom..." ? "" : item.type} 
                                       onChange={e => updateGroupItem(group.id, item.id, "type", e.target.value)} 
-                                      placeholder={t("doorframes.contracts.new.cond.custom")} 
+                                      placeholder={t("doorframes.contracts.new.cond.custom" as any)} 
                                       className="h-10 w-full pr-6 text-[13px] font-medium" 
                                       autoFocus 
                                     />
@@ -589,7 +589,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                     <option value="EUR">EUR</option>
                                     <option value="USD">USD</option>
                                     <option value="CNY">CNY</option>
-                                    <option value="Other">{t("doorframes.contracts.new.cond.custom")}</option>
+                                    <option value="Other">{t("doorframes.contracts.new.cond.custom" as any)}</option>
                                   </select>
                                 ) : (
                                   <div className="relative">
@@ -599,7 +599,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                 )}
                               </div>
                               <div>
-                                <Input type="number" value={item.basePrice} onChange={e => updateGroupItem(group.id, item.id, "basePrice", e.target.value)} placeholder={t("doorframes.contracts.new.cond.cost")} className="h-10 text-[13px]" />
+                                <Input type="number" value={item.basePrice} onChange={e => updateGroupItem(group.id, item.id, "basePrice", e.target.value)} placeholder={t("doorframes.contracts.new.cond.cost" as any)} className="h-10 text-[13px]" />
                               </div>
                               <div>
                                 {item.type === "Quality Grade" ? (
@@ -610,7 +610,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                       onChange={e => updateGroupItem(group.id, item.id, "conditions", `Grade: ${e.target.value.toUpperCase()}`)}
                                       onBlur={e => {
                                         const val = e.target.value.trim().toUpperCase();
-                                        if (val && !flangeTypes.includes(val)) {
+                                        if (val && !doorFramesTypes.includes(val)) {
                                           setSteelGrades(prev => [...prev, val]);
                                         }
                                       }}
@@ -618,16 +618,16 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                         if (e.key === 'Enter') {
                                           e.preventDefault();
                                           const val = e.currentTarget.value.trim().toUpperCase();
-                                          if (val && !flangeTypes.includes(val)) {
+                                          if (val && !doorFramesTypes.includes(val)) {
                                             setSteelGrades(prev => [...prev, val]);
                                           }
                                         }
                                       }}
-                                      placeholder={t("doorframes.contracts.new.gradeExample")}
+                                      placeholder={t("doorframes.contracts.new.gradeExample" as any)}
                                       className="h-10 w-full rounded-md border border-border bg-background px-3 text-[13px]"
                                     />
                                     <datalist id="available-grades">
-                                      {flangeTypes.map(grade => (
+                                      {doorFramesTypes.map(grade => (
                                         <option key={grade} value={grade} />
                                       ))}
                                     </datalist>
@@ -665,10 +665,10 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
               <div className="grid grid-cols-2 gap-6 bg-muted/5 p-5 rounded-xl border border-border/80">
                 <div className="grid gap-2">
                   <div className="flex items-center justify-between">
-                    <Label className="text-[14px] font-semibold text-primary">{t("doorframes.contracts.new.logistics.incotermGeneral")} {isGlobalIncoterm && <span className="text-danger">*</span>}</Label>
+                    <Label className="text-[14px] font-semibold text-primary">{t("doorframes.contracts.new.logistics.incotermGeneral" as any)} {isGlobalIncoterm && <span className="text-danger">*</span>}</Label>
                     <div className="flex items-center space-x-2">
                       <Checkbox id="global-incoterm" checked={isGlobalIncoterm} onCheckedChange={(checked) => setIsGlobalIncoterm(checked as boolean)} />
-                      <label htmlFor="global-incoterm" className="text-[12px] font-medium leading-none cursor-pointer">{t("doorframes.contracts.new.logistics.defineGlobally")}</label>
+                      <label htmlFor="global-incoterm" className="text-[12px] font-medium leading-none cursor-pointer">{t("doorframes.contracts.new.logistics.defineGlobally" as any)}</label>
                     </div>
                   </div>
                   {isGlobalIncoterm ? (
@@ -677,16 +677,16 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                       {INCOTERMS.map(i => <option key={i} value={i}>{i}</option>)}
                     </select>
                   ) : (
-                    <div className="h-10 flex items-center px-4 border border-dashed border-muted-foreground/30 bg-background rounded-md text-[13px] text-muted-foreground">{t("doorframes.contracts.new.logistics.definedIndividually")}</div>
+                    <div className="h-10 flex items-center px-4 border border-dashed border-muted-foreground/30 bg-background rounded-md text-[13px] text-muted-foreground">{t("doorframes.contracts.new.logistics.definedIndividually" as any)}</div>
                   )}
                 </div>
                 
                 <div className="grid gap-2">
-                  <Label className="text-[14px] font-semibold text-primary">{t("doorframes.contracts.new.logistics.quotas")}</Label>
+                  <Label className="text-[14px] font-semibold text-primary">{t("doorframes.contracts.new.logistics.quotas" as any)}</Label>
                   <div className="flex items-center space-x-2 h-10">
                     <Checkbox id="hasQuotas" checked={hasQuotas} onCheckedChange={(checked) => setHasQuotas(checked as boolean)} />
                     <label htmlFor="hasQuotas" className="text-[13px] font-medium leading-none cursor-pointer">
-                      {t("doorframes.contracts.new.logistics.enableQuotas")}
+                      {t("doorframes.contracts.new.logistics.enableQuotas" as any)}
                     </label>
                   </div>
                 </div>
@@ -695,9 +695,9 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
               {hasQuotas && (
                 <div className="bg-muted/5 p-5 rounded-xl border border-border/80 shadow-sm">
                   <div className="flex items-center justify-between mb-4">
-                    <Label className="text-[14px] font-semibold text-primary">{t("doorframes.contracts.new.logistics.monthlyQuotasTitle")}</Label>
+                    <Label className="text-[14px] font-semibold text-primary">{t("doorframes.contracts.new.logistics.monthlyQuotasTitle" as any)}</Label>
                     <Button type="button" variant="outline" onClick={addQuota} className="h-8 text-[12px] px-4 bg-background">
-                      <Plus className="w-3.5 h-3.5 mr-1.5" /> {t("doorframes.contracts.new.logistics.addMonth")}
+                      <Plus className="w-3.5 h-3.5 mr-1.5" /> {t("doorframes.contracts.new.logistics.addMonth" as any)}
                     </Button>
                   </div>
                   {monthlyQuotas.map((quota, idx) => (
@@ -714,23 +714,23 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                         ))}
                       </select>
                       <div className="relative">
-                        <Label className="absolute -top-2 left-3 bg-background px-1 text-[10px] text-muted-foreground uppercase font-bold tracking-wide">{t("doorframes.contracts.new.logistics.maxTonnage")}</Label>
+                        <Label className="absolute -top-2 left-3 bg-background px-1 text-[10px] text-muted-foreground uppercase font-bold tracking-wide">{t("doorframes.contracts.new.logistics.maxTonnage" as any)}</Label>
                         <Input type="number" min="0" value={quota.maxTonnage} onChange={e => updateQuota(idx, "maxTonnage", e.target.value)} className="h-10 text-[13px] bg-background" />
                       </div>
                       <Button variant="ghost" onClick={() => removeQuota(idx)} className="h-10 w-10 p-0 shrink-0 text-danger hover:text-danger hover:bg-danger/10"><Trash2 className="w-4 h-4" /></Button>
                     </div>
                   ))}
                   {monthlyQuotas.length === 0 && (
-                    <p className="text-[13px] text-muted-foreground italic mt-2">{t("doorframes.contracts.new.logistics.quotasEmpty")}</p>
+                    <p className="text-[13px] text-muted-foreground italic mt-2">{t("doorframes.contracts.new.logistics.quotasEmpty" as any)}</p>
                   )}
                 </div>
               )}
 
               <div>
-                <Label className="text-[15px] font-bold text-primary block mb-4">{t("doorframes.contracts.new.logistics.allowedManufacturers")} <span className="text-danger">*</span></Label>
+                <Label className="text-[15px] font-bold text-primary block mb-4">{t("doorframes.contracts.new.logistics.allowedManufacturers" as any)} <span className="text-danger">*</span></Label>
                 <div className="space-y-4">
                   <select onChange={e => { addRegion(e.target.value); e.target.value = ""; }} className="w-full h-10 rounded-lg border border-border bg-muted/10 px-4 text-[13px] font-medium shadow-sm">
-                    <option value="">{t("doorframes.contracts.new.addRegion")}</option>
+                    <option value="">{t("doorframes.contracts.new.addRegion" as any)}</option>
                     {Object.keys(REGIONS).filter(r => !allowedManufacturersMap[r]).map(r => <option key={r} value={r}>{r}</option>)}
                   </select>
                   {Object.entries(allowedManufacturersMap).map(([r, manufacturers]) => {
@@ -834,9 +834,9 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
 
             <TabsContent value="technical" className="m-0 space-y-8">
               <div className="grid gap-2">
-                <Label className="text-[14px] font-bold text-primary mb-2 block">{t("doorframes.contracts.new.flangeTypes")} <span className="text-danger">*</span></Label>
+                <Label className="text-[14px] font-bold text-primary mb-2 block">{t("doorframes.contracts.new.doorFramesTypes" as any)} <span className="text-danger">*</span></Label>
                 <div className="flex flex-wrap gap-2 items-center bg-background p-4 rounded-xl border border-border shadow-sm min-h-[60px]">
-                  {flangeTypes.map(g => (
+                  {doorFramesTypes.map(g => (
                     <Badge
                       key={g}
                       variant="secondary"
@@ -853,15 +853,15 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                     value={newGradeInput}
                     onChange={e => setNewGradeInput(e.target.value)}
                     onKeyDown={handleAddGrade}
-                    placeholder={flangeTypes.length === 0 ? t("doorframes.contracts.new.addGrade") : t("doorframes.contracts.new.addGradeMore")}
+                    placeholder={doorFramesTypes.length === 0 ? t("doorframes.contracts.new.addGrade" as any) : t("doorframes.contracts.new.addGradeMore" as any)}
                     className="h-9 w-[180px] text-[13px] px-2 py-0 border-0 bg-transparent shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
                   />
                 </div>
               </div>
 
               <div className="pt-2">
-                <Label className="text-[14px] font-bold text-primary mb-3 block">{t("doorframes.contracts.new.notes")}</Label>
-                <textarea maxLength={1000} value={additionalConditions} onChange={e => setAdditionalConditions(e.target.value)} placeholder={t("doorframes.contracts.new.notesPlaceholder")} className="w-full h-28 p-4 rounded-xl border border-border bg-background resize-none text-[13px] shadow-sm leading-relaxed" />
+                <Label className="text-[14px] font-bold text-primary mb-3 block">{t("doorframes.contracts.new.notes" as any)}</Label>
+                <textarea maxLength={1000} value={additionalConditions} onChange={e => setAdditionalConditions(e.target.value)} placeholder={t("doorframes.contracts.new.notesPlaceholder" as any)} className="w-full h-28 p-4 rounded-xl border border-border bg-background resize-none text-[13px] shadow-sm leading-relaxed" />
                 <div className="text-right mt-1.5">
                   <span className="text-[12px] text-muted-foreground font-medium">{additionalConditions.length} / 1000</span>
                 </div>
@@ -873,7 +873,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
         <DialogFooter className="p-4 px-6 border-t border-border shrink-0 bg-muted/10">
           <Button variant="outline" onClick={() => setOpen(false)} disabled={isSaving} className="h-10 px-6 text-[13px] font-medium">{t("common.cancel")}</Button>
           <Button onClick={handleSave} className="h-10 px-8 text-[13px] font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm gap-2" disabled={isSaving}>
-            <Check className="w-4 h-4" /> {isSaving ? "Guardando..." : t("doorframes.contracts.new.save")}
+            <Check className="w-4 h-4" /> {isSaving ? "Guardando..." : t("doorframes.contracts.new.save" as any)}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -997,8 +997,8 @@ function ContractsList() {
   const hasFilters = filterStatuses.length > 0 || filterYears.length > 0 || filterRegions.length > 0;
 
   const activeCount = contracts.filter(c => c.status === "active").length;
-  const totalVolume = contracts.filter(c => c.status === "active").reduce((acc, c) => acc + c.targetVolumeKg, 0);
-  const totalConsumed = contracts.filter(c => c.status === "active").reduce((acc, c) => acc + c.consumedVolumeKg + ((c as any).allocatedVolumeT || 0), 0);
+  const totalVolume = contracts.filter(c => c.status === "active").reduce((acc, c) => acc + c.targetVolumeSets, 0);
+  const totalConsumed = contracts.filter(c => c.status === "active").reduce((acc, c) => acc + c.consumedVolumeSets + ((c as any).allocatedVolumeT || 0), 0);
 
   const statusColor: Record<string, string> = {
     active: "bg-success/10 text-success border-success/30",
@@ -1011,26 +1011,26 @@ function ContractsList() {
 
   return (
     <PageShell
-      title={t("doorframes.contracts.title")}
-      subtitle={t("doorframes.contracts.subtitle")}
+      title={t("doorframes.contracts.title" as any)}
+      subtitle={t("doorframes.contracts.subtitle" as any)}
       actions={<NewContractDialog onAdd={(c) => { setContracts([c, ...contracts]); }} contracts={contracts} manufacturersDb={manufacturers} suppliersDb={suppliersList} />}
     >
       {/* KPIs */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white transition-all hover:shadow-[var(--shadow-md)]">
-          <p className="text-[12px] font-medium text-muted-foreground uppercase tracking-wider">{t("doorframes.contracts.kpi.active")}</p>
+          <p className="text-[12px] font-medium text-muted-foreground uppercase tracking-wider">{t("doorframes.contracts.kpi.active" as any)}</p>
           <p className="mt-2 text-3xl font-light text-foreground">{activeCount}</p>
         </Card>
         <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-gradient-to-br from-success/5 to-white transition-all hover:shadow-[var(--shadow-md)]">
-          <p className="text-[12px] font-medium text-success uppercase tracking-wider">{t("doorframes.contracts.kpi.available")}</p>
+          <p className="text-[12px] font-medium text-success uppercase tracking-wider">{t("doorframes.contracts.kpi.available" as any)}</p>
           <p className="mt-2 text-3xl font-light text-success">{new Intl.NumberFormat("en-US").format(totalVolume - totalConsumed)}<span className="text-[14px] font-normal text-success/70 ml-1">t</span></p>
         </Card>
         <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white transition-all hover:shadow-[var(--shadow-md)]">
-          <p className="text-[12px] font-medium text-muted-foreground uppercase tracking-wider">{t("doorframes.contracts.kpi.volume")}</p>
+          <p className="text-[12px] font-medium text-muted-foreground uppercase tracking-wider">{t("doorframes.contracts.kpi.volume" as any)}</p>
           <p className="mt-2 text-3xl font-light text-foreground">{new Intl.NumberFormat("en-US").format(totalVolume)}<span className="text-[14px] font-normal text-muted-foreground ml-1">t</span></p>
         </Card>
         <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white transition-all hover:shadow-[var(--shadow-md)]">
-          <p className="text-[12px] font-medium text-muted-foreground uppercase tracking-wider">{t("doorframes.contracts.kpi.consumed")}</p>
+          <p className="text-[12px] font-medium text-muted-foreground uppercase tracking-wider">{t("doorframes.contracts.kpi.consumed" as any)}</p>
           <p className="mt-2 text-3xl font-light text-foreground">{new Intl.NumberFormat("en-US").format(totalConsumed)}<span className="text-[14px] font-normal text-muted-foreground ml-1">t</span></p>
         </Card>
       </div>
@@ -1059,26 +1059,26 @@ function ContractsList() {
               <Filter className="h-4 w-4 text-muted-foreground mr-1" />
             )}
             <MultiSelectFilter 
-              title={t("doorframes.contracts.filter.status")}
+              title={t("doorframes.contracts.filter.status" as any)}
               options={[
-                { label: t("doorframes.contracts.status.active"), value: "active" },
-                { label: t("doorframes.contracts.status.negotiating"), value: "negotiating" },
-                { label: t("doorframes.contracts.status.draft"), value: "draft" },
-                { label: t("doorframes.contracts.status.expired"), value: "expired" },
-                { label: t("doorframes.contracts.status.consumed"), value: "consumed" },
-                { label: t("doorframes.contracts.status.inactive"), value: "inactive" },
+                { label: t("doorframes.contracts.status.active" as any), value: "active" },
+                { label: t("doorframes.contracts.status.negotiating" as any), value: "negotiating" },
+                { label: t("doorframes.contracts.status.draft" as any), value: "draft" },
+                { label: t("doorframes.contracts.status.expired" as any), value: "expired" },
+                { label: t("doorframes.contracts.status.consumed" as any), value: "consumed" },
+                { label: t("doorframes.contracts.status.inactive" as any), value: "inactive" },
               ]}
               selected={filterStatuses}
               onChange={setFilterStatuses}
             />
             <MultiSelectFilter 
-              title={t("doorframes.contracts.filter.year")}
+              title={t("doorframes.contracts.filter.year" as any)}
               options={years.map(y => ({ label: y.toString(), value: y.toString() }))}
               selected={filterYears}
               onChange={setFilterYears}
             />
             <MultiSelectFilter 
-              title={t("doorframes.contracts.filter.region")}
+              title={t("doorframes.contracts.filter.region" as any)}
               options={Object.keys(REGIONS).map(r => ({ label: r, value: r }))}
               selected={filterRegions}
               onChange={setFilterRegions}
@@ -1118,22 +1118,22 @@ function ContractsList() {
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="start">
                         <DropdownMenuItem onClick={() => updateStatus(c.id, "draft")}>
-                          <span className="text-info font-medium">{t("doorframes.contracts.status.draft")}</span>
+                          <span className="text-info font-medium">{t("doorframes.contracts.status.draft" as any)}</span>
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => updateStatus(c.id, "negotiating")}>
-                          <span className="text-warning font-medium">{t("doorframes.contracts.status.negotiating")}</span>
+                          <span className="text-warning font-medium">{t("doorframes.contracts.status.negotiating" as any)}</span>
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => updateStatus(c.id, "active")}>
-                          <span className="text-success font-medium">{t("doorframes.contracts.status.active")}</span>
+                          <span className="text-success font-medium">{t("doorframes.contracts.status.active" as any)}</span>
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => updateStatus(c.id, "consumed")}>
-                          <span className="text-destructive font-medium">{t("doorframes.contracts.status.consumed")}</span>
+                          <span className="text-destructive font-medium">{t("doorframes.contracts.status.consumed" as any)}</span>
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => updateStatus(c.id, "expired")}>
-                          <span className="text-muted-foreground font-medium">{t("doorframes.contracts.status.expired")}</span>
+                          <span className="text-muted-foreground font-medium">{t("doorframes.contracts.status.expired" as any)}</span>
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => updateStatus(c.id, "inactive")}>
-                          <span className="text-secondary-foreground font-medium">{t("doorframes.contracts.status.inactive")}</span>
+                          <span className="text-secondary-foreground font-medium">{t("doorframes.contracts.status.inactive" as any)}</span>
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -1194,9 +1194,9 @@ function ContractsList() {
 
         {/* Legend */}
         <div className="px-6 py-4 border-t border-muted/30 bg-muted/5 flex items-center gap-6 text-[12px] font-medium text-muted-foreground">
-          <span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-success shadow-sm" />{t("doorframes.contracts.legend.consumed")}</span>
-          <span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-warning shadow-sm" />{t("doorframes.contracts.legend.pending")}</span>
-          <span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-muted-foreground/20 shadow-sm" />{t("doorframes.contracts.legend.remaining")}</span>
+          <span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-success shadow-sm" />{t("doorframes.contracts.legend.consumed" as any)}</span>
+          <span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-warning shadow-sm" />{t("doorframes.contracts.legend.pending" as any)}</span>
+          <span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-muted-foreground/20 shadow-sm" />{t("doorframes.contracts.legend.remaining" as any)}</span>
         </div>
       </Card>
     </PageShell>
