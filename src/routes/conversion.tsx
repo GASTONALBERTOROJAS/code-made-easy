@@ -338,18 +338,18 @@ function ConversionPage() {
 
         if (proj.steelCosts && proj.steelCosts.length > 0) {
           proj.steelCosts.forEach(cost => {
-            bomItems.push({ id: `b${index++}-${Date.now()}`, name: `Steel Plates (${proj.model}) - ${cost.name}`, qty: proj.steel, type: "steel", unitPrice: cost.unitPrice, totalPrice: proj.steel * cost.unitPrice, currency: cost.currency });
+            bomItems.push({ id: `b${index++}-${Date.now()}`, name: cost.name, qty: proj.steel, type: "steel", unitPrice: cost.unitPrice, totalPrice: proj.steel * cost.unitPrice, currency: cost.currency });
           });
         } else {
-          bomItems.push({ id: `b${index++}-${Date.now()}`, name: `Steel Plates (${proj.model})`, qty: proj.steel, type: "steel", unitPrice: 0, totalPrice: 0, currency: "EUR" });
+          bomItems.push({ id: `b${index++}-${Date.now()}`, name: `Base Price`, qty: proj.steel, type: "steel", unitPrice: 0, totalPrice: 0, currency: "EUR" });
         }
 
         if (proj.flangesCosts && proj.flangesCosts.length > 0) {
           proj.flangesCosts.forEach(cost => {
-            bomItems.push({ id: `b${index++}-${Date.now()}`, name: `Flanges sets (${proj.model}) - ${cost.name}`, qty: proj.flanges, type: "flanges", unitPrice: cost.unitPrice, totalPrice: proj.flanges * cost.unitPrice, currency: cost.currency });
+            bomItems.push({ id: `b${index++}-${Date.now()}`, name: cost.name, qty: proj.flanges, type: "flanges", unitPrice: cost.unitPrice, totalPrice: proj.flanges * cost.unitPrice, currency: cost.currency });
           });
         } else {
-          bomItems.push({ id: `b${index++}-${Date.now()}`, name: `Flanges sets (${proj.model})`, qty: proj.flanges, type: "flanges", unitPrice: 0, totalPrice: 0, currency: "EUR" });
+          bomItems.push({ id: `b${index++}-${Date.now()}`, name: `Base Price`, qty: proj.flanges, type: "flanges", unitPrice: 0, totalPrice: 0, currency: "EUR" });
         }
 
         if (proj.towerBOM && proj.towerBOM.length > 0) {
@@ -1463,14 +1463,34 @@ function ConversionPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {selectedRfq.consolidatedBOM?.length ? selectedRfq.consolidatedBOM.map(item => (
-                        <TableRow key={item.id} className="hover:bg-transparent border-b border-border/50">
-                          <TableCell className="text-xs font-medium text-foreground">{item.name}</TableCell>
-                          <TableCell className="text-xs text-muted-foreground">{item.qty}</TableCell>
-                          <TableCell className="text-xs text-muted-foreground text-right">{item.unitPrice ? `${getCurrencySymbol(item.currency || 'EUR')} ${item.unitPrice.toLocaleString()}` : "-"}</TableCell>
-                          <TableCell className="text-xs font-medium text-foreground text-right">{item.totalPrice ? `${getCurrencySymbol(item.currency || 'EUR')} ${item.totalPrice.toLocaleString()}` : "-"}</TableCell>
-                        </TableRow>
-                      )) : (
+                      {["steel", "flanges", "internals", "extra"].map(category => {
+                        const items = selectedRfq.consolidatedBOM?.filter((i: any) => i.type === category);
+                        if (!items || items.length === 0) return null;
+                        
+                        const titleMap: Record<string, string> = {
+                          "steel": "Acero (Steel Plates)",
+                          "flanges": "Bridas (Flanges)",
+                          "internals": "Componentes Internos",
+                          "extra": "Ítems Adicionales"
+                        };
+
+                        return (
+                          <React.Fragment key={category}>
+                            <TableRow className="bg-muted/30">
+                              <TableCell colSpan={4} className="py-1 px-4 text-xs font-semibold text-primary uppercase tracking-wider">{titleMap[category]}</TableCell>
+                            </TableRow>
+                            {items.map((item: any) => (
+                              <TableRow key={item.id} className="hover:bg-transparent border-b border-border/50">
+                                <TableCell className="text-xs font-medium text-foreground">{item.name}</TableCell>
+                                <TableCell className="text-xs text-muted-foreground">{item.qty}</TableCell>
+                                <TableCell className="text-xs text-muted-foreground text-right">{item.unitPrice ? `${getCurrencySymbol(item.currency || 'EUR')} ${item.unitPrice.toLocaleString()}` : "-"}</TableCell>
+                                <TableCell className="text-xs font-medium text-foreground text-right">{item.totalPrice ? `${getCurrencySymbol(item.currency || 'EUR')} ${item.totalPrice.toLocaleString()}` : "-"}</TableCell>
+                              </TableRow>
+                            ))}
+                          </React.Fragment>
+                        );
+                      })}
+                      {!selectedRfq.consolidatedBOM?.length && (
                         <TableRow className="hover:bg-transparent border-b border-border/50">
                           <TableCell colSpan={4} className="text-xs text-muted-foreground text-center">BOM antiguo (sin detalles dinámicos)</TableCell>
                         </TableRow>
@@ -1575,7 +1595,7 @@ function ConversionPage() {
       </Sheet>
 
       {/* DIALOG SHEET 3: CREATE NEW RFQ */}
-      <Sheet open={isCreatingRfq} onOpenChange={setIsCreatingRfq}>
+      <Sheet open={isCreatingRfq} onOpenChange={isCreatingRfq}>
         <SheetContent className="sm:max-w-xl w-[90vw] overflow-y-auto bg-background border-border text-foreground">
           <SheetHeader className="mb-6 border-b border-border pb-4">
             <SheetTitle className="text-foreground">{t("conversion.create.title")}</SheetTitle>
@@ -1731,69 +1751,91 @@ function ConversionPage() {
                         <TableCell colSpan={5} className="text-center text-xs text-muted-foreground h-12">Selecciona un proyecto para precargar el BOM</TableCell>
                       </TableRow>
                     )}
-                    {newRfqBOM.map((item, idx) => (
-                      <TableRow key={item.id} className="border-b border-border/50 hover:bg-transparent">
-                        <TableCell className="p-2">
-                            <Input 
-                              title={item.name}
-                              value={item.name}
-                              onChange={(e) => {
-                                const newBom = [...newRfqBOM];
-                                newBom[idx].name = e.target.value;
-                                setNewRfqBOM(newBom);
-                              }}
-                              placeholder="Nombre del componente"
-                              className="h-8 text-xs border-border bg-muted/50 text-foreground w-full"
-                            />
-                        </TableCell>
-                        <TableCell className="p-2">
-                          <Input 
-                            type="number"
-                            value={item.qty}
-                            onChange={(e) => {
-                              const newBom = [...newRfqBOM];
-                              const qty = Number(e.target.value);
-                              newBom[idx].qty = qty;
-                              newBom[idx].totalPrice = qty * (newBom[idx].unitPrice || 0);
-                              setNewRfqBOM(newBom);
-                            }}
-                            className="h-8 text-xs border-border bg-muted/50 text-foreground w-full"
-                          />
-                        </TableCell>
-                        <TableCell className="p-2">
-                          <div className="relative flex items-center">
-                            <span className="absolute left-3 text-xs text-muted-foreground">{getCurrencySymbol(item.currency || 'EUR')}</span>
-                            <Input 
-                              type="number"
-                              value={item.unitPrice || ""}
-                              onChange={(e) => {
-                                const newBom = [...newRfqBOM];
-                                const price = Number(e.target.value);
-                                newBom[idx].unitPrice = price;
-                                newBom[idx].totalPrice = price * Number(newBom[idx].qty || 0);
-                                setNewRfqBOM(newBom);
-                              }}
-                              placeholder="0.00"
-                              className="h-8 text-xs border-border bg-muted/50 text-foreground w-full text-right pl-6"
-                            />
-                          </div>
-                        </TableCell>
-                        <TableCell className="p-2 text-right align-middle text-xs font-semibold text-foreground">
-                          {item.totalPrice ? `${getCurrencySymbol(item.currency || 'EUR')} ${item.totalPrice.toLocaleString()}` : `${getCurrencySymbol(item.currency || 'EUR')} 0`}
-                        </TableCell>
-                        <TableCell className="p-2 text-center">
-                          <Button 
-                            type="button" 
-                            size="icon" 
-                            variant="ghost" 
-                            onClick={() => setNewRfqBOM(newRfqBOM.filter(b => b.id !== item.id))}
-                            className="h-6 w-6 text-red-400 hover:bg-red-400/10 rounded"
-                          >
-                            <XCircle className="h-4 w-4" />
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                    
+                    {["steel", "flanges", "internals", "extra"].map(category => {
+                      const items = newRfqBOM.filter((i: any) => i.type === category);
+                      if (items.length === 0) return null;
+                      
+                      const titleMap: Record<string, string> = {
+                        "steel": "Acero (Steel Plates)",
+                        "flanges": "Bridas (Flanges)",
+                        "internals": "Componentes Internos",
+                        "extra": "Ítems Adicionales"
+                      };
+
+                      return (
+                        <React.Fragment key={category}>
+                          <TableRow className="bg-muted/30">
+                            <TableCell colSpan={5} className="py-1 px-4 text-xs font-semibold text-primary uppercase tracking-wider">{titleMap[category]}</TableCell>
+                          </TableRow>
+                          {items.map((item: any) => {
+                            const idx = newRfqBOM.findIndex(i => i.id === item.id);
+                            return (
+                              <TableRow key={item.id} className="border-b border-border/50 hover:bg-transparent">
+                                <TableCell className="p-2">
+                                    <Input 
+                                      title={item.name}
+                                      value={item.name}
+                                      onChange={(e) => {
+                                        const newBom = [...newRfqBOM];
+                                        newBom[idx].name = e.target.value;
+                                        setNewRfqBOM(newBom);
+                                      }}
+                                      placeholder="Nombre del componente"
+                                      className="h-8 text-xs border-border bg-muted/50 text-foreground w-full"
+                                    />
+                                </TableCell>
+                                <TableCell className="p-2">
+                                  <Input 
+                                    type="number"
+                                    value={item.qty || ""}
+                                    onChange={(e) => {
+                                      const newBom = [...newRfqBOM];
+                                      const newQty = Number(e.target.value);
+                                      newBom[idx].qty = newQty;
+                                      newBom[idx].totalPrice = newQty * Number(newBom[idx].unitPrice || 0);
+                                      setNewRfqBOM(newBom);
+                                    }}
+                                    className="h-8 text-xs border-border bg-muted/50 text-foreground text-center"
+                                  />
+                                </TableCell>
+                                <TableCell className="p-2">
+                                  <div className="relative flex items-center">
+                                    <span className="absolute left-3 text-xs text-muted-foreground">{getCurrencySymbol(item.currency || 'EUR')}</span>
+                                    <Input 
+                                      type="number"
+                                      value={item.unitPrice || ""}
+                                      onChange={(e) => {
+                                        const newBom = [...newRfqBOM];
+                                        const price = Number(e.target.value);
+                                        newBom[idx].unitPrice = price;
+                                        newBom[idx].totalPrice = price * Number(newBom[idx].qty || 0);
+                                        setNewRfqBOM(newBom);
+                                      }}
+                                      placeholder="0.00"
+                                      className="h-8 text-xs border-border bg-muted/50 text-foreground w-full text-right pl-6"
+                                    />
+                                  </div>
+                                </TableCell>
+                                <TableCell className="p-2 text-right align-middle text-xs font-semibold text-foreground">
+                                  {item.totalPrice ? `${getCurrencySymbol(item.currency || 'EUR')} ${item.totalPrice.toLocaleString()}` : `${getCurrencySymbol(item.currency || 'EUR')} 0`}
+                                </TableCell>
+                                <TableCell className="p-2 text-center">
+                                  <Button 
+                                    variant="ghost" 
+                                    size="icon" 
+                                    onClick={() => setNewRfqBOM(newRfqBOM.filter(i => i.id !== item.id))}
+                                    className="h-6 w-6 text-red-400 hover:bg-red-400/10 rounded"
+                                  >
+                                    <XCircle className="h-4 w-4" />
+                                  </Button>
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        </React.Fragment>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </div>
