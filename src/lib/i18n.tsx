@@ -282,6 +282,8 @@ const dict = {
     "role.steel.desc": "Compra de acero, chapas y baseline. Seguimiento de proveedores siderúrgicos.",
     "role.flanges.title": "Flanges",
     "role.flanges.desc": "Flanges procurement, framework contracts, and allocation rules.",
+    "role.doorframes.title": "Door Frames",
+    "role.doorframes.desc": "Door frames procurement, contracts, and supplier management.",
 
     "role.internals.title": "Internos",
     "role.internals.desc": "BOM, precios, extras de cliente y logística directa a parque por componente.",
@@ -1232,6 +1234,8 @@ const dict = {
     "role.steel.desc": "Steel and plate procurement, baseline tracking and mill suppliers.",
     "role.flanges.title": "Flanges",
     "role.flanges.desc": "Flanges procurement, framework contracts, and allocation rules.",
+    "role.doorframes.title": "Door Frames",
+    "role.doorframes.desc": "Door frames procurement, contracts, and supplier management.",
 
     "role.internals.title": "Internals",
     "role.internals.desc": "BOM, prices, client extras and direct-to-park logistics per component.",

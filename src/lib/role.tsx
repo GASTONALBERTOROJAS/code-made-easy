@@ -10,7 +10,8 @@ export type RoleId =
   | "suppliers"
   | "admin"
   | "financial"
-  | "flanges";
+  | "flanges"
+  | "doorframes";
 
 export type RoleDef = {
   id: RoleId;
@@ -25,12 +26,13 @@ export type RoleDef = {
 export const ROLES: RoleDef[] = [
   {
     id: "director",
-    routes: ["/dashboard", "/projects", "/steel", "/flanges", "/internals", "/conversion", "/awarding", "/suppliers", "/logistics", "/financial"],
+    routes: ["/dashboard", "/projects", "/steel", "/flanges", "/doorframes", "/internals", "/conversion", "/awarding", "/suppliers", "/logistics", "/financial"],
     defaultRoute: "/dashboard",
     accent: "var(--color-primary)",
   },
   { id: "steel",      routes: ["/dashboard", "/steel", "/suppliers", "/projects"],      defaultRoute: "/steel",      accent: "var(--color-chart-1)" },
   { id: "flanges",    routes: ["/dashboard", "/flanges", "/suppliers", "/projects"],    defaultRoute: "/flanges",    accent: "var(--color-chart-4)" },
+  { id: "doorframes", routes: ["/dashboard", "/doorframes", "/suppliers", "/projects"], defaultRoute: "/doorframes", accent: "var(--color-chart-2)" },
   { id: "internals",  routes: ["/dashboard", "/internals", "/suppliers", "/projects"],  defaultRoute: "/internals",  accent: "var(--color-chart-5)" },
   { id: "conversion", routes: ["/dashboard", "/conversion", "/projects"],               defaultRoute: "/conversion", accent: "var(--color-warning)" },
   { id: "awarding",   routes: ["/dashboard", "/awarding", "/projects"],                 defaultRoute: "/awarding",   accent: "var(--color-success)" },

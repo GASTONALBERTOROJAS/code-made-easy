@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
-  Factory, Wrench, GitMerge, Trophy, Truck, Users, FolderKanban, UserCog, Wind, ArrowRight, ShieldCheck, Coins,
+  Factory, Wrench, GitMerge, Trophy, Truck, Users, FolderKanban, UserCog, Wind, ArrowRight, ShieldCheck, Coins, DoorClosed,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { useRole, type RoleId, ROLES } from "@/lib/role";
@@ -26,6 +26,7 @@ const ICONS: Record<RoleId, typeof Factory> = {
   admin: UserCog,
   financial: Coins,
   flanges: Factory,
+  doorframes: DoorClosed,
 };
 
 function RolePicker() {
