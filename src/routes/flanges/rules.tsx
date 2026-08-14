@@ -98,6 +98,32 @@ function RulesPage() {
     setHasChanges(true);
   };
 
+  const handleAutoAssign = () => {
+    setRules(prev => prev.map(r => {
+      const mContracts = contracts.filter(c => 
+        c.status === "active" && 
+        c.allowedManufacturers.some(m => m.manufacturerId === r.towerManufacturerId)
+      );
+
+      mContracts.sort((a, b) => {
+        const aMfr = a.allowedManufacturers.find(m => m.manufacturerId === r.towerManufacturerId);
+        const bMfr = b.allowedManufacturers.find(m => m.manufacturerId === r.towerManufacturerId);
+        
+        const aBase = a.currencies?.find((c: any) => c.currency === "EUR")?.basePrice || 0;
+        const bBase = b.currencies?.find((c: any) => c.currency === "EUR")?.basePrice || 0;
+        
+        const aCost = aBase + (aMfr?.freightCost || 0);
+        const bCost = bBase + (bMfr?.freightCost || 0);
+        
+        return aCost - bCost;
+      });
+
+      return { ...r, prioritizedContractIds: mContracts.map(c => c.id) };
+    }));
+    setHasChanges(true);
+    toast.success("Prioridades asignadas automÃ¡ticamente basadas en costo logÃ­stico estimado");
+  };
+
   // Group manufacturers by Region -> Country
   const manufacturersByRegion = manufacturers.reduce((acc, m) => {
     const region = m.region && m.region !== "null" ? m.region : "Global";
@@ -122,12 +148,18 @@ function RulesPage() {
               <Earth className="h-5 w-5 text-primary" />
               {t("flanges.rules.title" as never)}
             </h3>
-            {hasChanges && (
-              <Button onClick={handleSave} disabled={isSaving} className="bg-primary hover:bg-primary/90 text-white shadow-md animate-in fade-in zoom-in duration-300">
-                {isSaving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}
-                {t("common.save" as never) || "Save Changes"}
+            <div className="flex gap-2 items-center">
+              <Button variant="secondary" onClick={handleAutoAssign} className="bg-gradient-to-r from-primary to-primary-light hover:from-primary/90 hover:to-primary text-white shadow-md transition-all gap-1.5 h-9">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 4V2"/><path d="M15 16v-2"/><path d="M8 9h2"/><path d="M20 9h2"/><path d="M17.8 11.8l1.4 1.4"/><path d="M17.8 6.2l1.4-1.4"/><path d="M12.2 11.8l-1.4 1.4"/><path d="M12.2 6.2l-1.4-1.4"/><path d="m3 21 9-9"/><path d="M12.2 12.2l-1.4-1.4"/></svg>
+                Auto-Asignar
               </Button>
-            )}
+              {hasChanges && (
+                <Button onClick={handleSave} disabled={isSaving} className="bg-success hover:bg-success/90 text-white shadow-md animate-in fade-in zoom-in duration-300 h-9">
+                  {isSaving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}
+                  {t("common.save" as never) || "Save Changes"}
+                </Button>
+              )}
+            </div>
           </div>
           <p className="text-[13px] text-muted-foreground mb-6 max-w-5xl leading-relaxed">
             {t("flanges.rules.desc" as never)}

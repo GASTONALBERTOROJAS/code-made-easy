@@ -157,7 +157,7 @@ export const Route = createFileRoute("/conversion")({
 
 function ConversionPage() {
   const location = useLocation();
-  const search = Route.useSearch({ strict: false }) as any;
+  const search = Route.useSearch() as any;
   const tab = search?.tab || "dashboard";
   const navigate = Route.useNavigate();
   const { lang, t } = useI18n();
@@ -419,7 +419,8 @@ function ConversionPage() {
         })));
       }
     }
-  }, [newRfqProjectName, bypassWarning, t]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [newRfqProjectName, bypassWarning]);
 
   if (location.pathname !== "/conversion") {
     return <Outlet />;
@@ -547,7 +548,7 @@ function ConversionPage() {
 
   // Active steel contracts based on selected provider
   const filteredContracts = steelContractsDB.filter(
-    c => c.active && (newRfqProvider ? c.provider === newRfqProvider : true)
+    c => c.status === "active" && (newRfqProvider ? c.supplierName === newRfqProvider : true)
   );
 
   // Filters calculation
@@ -1313,7 +1314,7 @@ function ConversionPage() {
                           {rfq.status === "Rechazado" && (
                             <span className="inline-flex items-center gap-1.5 text-xs text-red-400 font-medium">
                               <XCircle className="h-3.5 w-3.5" /> 
-                              Rechazado - {rfq.rejectionReason ? t(`conversion.reason.${rfq.rejectionReason}`) : ""}
+                              Rechazado - {rfq.rejectionReason ? t(`conversion.reason.${rfq.rejectionReason}` as any) : ""}
                             </span>
                           )}
                         </TableCell>
@@ -1454,7 +1455,7 @@ function ConversionPage() {
                     {selectedRfq.status === "En Re-negociación" && <span className="text-blue-400 font-semibold text-sm">En Re-negociación</span>}
                     {selectedRfq.status === "Rechazado" && (
                       <span className="text-red-400 font-semibold text-sm">
-                        Rechazado - {selectedRfq.rejectionReason ? t(`conversion.reason.${selectedRfq.rejectionReason}`) : ""}
+                        Rechazado - {selectedRfq.rejectionReason ? t(`conversion.reason.${selectedRfq.rejectionReason}` as any) : ""}
                       </span>
                     )}
                   </div>
@@ -1468,7 +1469,7 @@ function ConversionPage() {
                   <div className="space-y-1">
                     <div className="text-sm font-bold text-red-300">Motivo del Rechazo</div>
                     <p className="text-xs text-red-200/80">
-                      El fabricante ha rechazado participar en esta cotización argumentando: <strong>{selectedRfq.rejectionReason ? t(`conversion.reason.${selectedRfq.rejectionReason}`) : ""}</strong>.
+                      El fabricante ha rechazado participar en esta cotización argumentando: <strong>{selectedRfq.rejectionReason ? t(`conversion.reason.${selectedRfq.rejectionReason}` as any) : ""}</strong>.
                     </p>
                   </div>
                 </div>
@@ -1552,7 +1553,7 @@ function ConversionPage() {
                       className="w-full h-8 text-xs bg-background rounded-md border border-border text-foreground px-2 focus:ring-primary"
                     >
                       {/* Active contracts filtered by the selected provider */}
-                      {steelContractsDB.filter(c => c.active && (selectedRfq.steelProvider ? c.provider === selectedRfq.steelProvider : true)).map(c => (
+                      {steelContractsDB.filter(c => c.status === "active" && (selectedRfq.steelProvider ? c.supplierName === selectedRfq.steelProvider : true)).map(c => (
                         <option key={c.id} value={c.id}>{c.id}</option>
                       ))}
                       <option value="SPOT">SPOT</option>

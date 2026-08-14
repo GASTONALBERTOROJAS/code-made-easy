@@ -245,8 +245,16 @@ export const getSteelDemandProjects = createServerFn({ method: "GET" }).handler(
           const contractAvailable = contract.targetVolumeT - contract.consumedVolumeT - currentAllocated;
           if (contractAvailable <= 0) continue;
 
+          // Calculate departure month based on transit time
+          const mData = contract.allowedManufacturers.find(m => m.manufacturerId.toLowerCase() === mName.toLowerCase());
+          const transitTimeWeeks = mData?.transitTimeWeeks || 16;
+          const transitMonths = Math.round(transitTimeWeeks / 4);
+          const exwDate = new Date(`${exw.month}-01`);
+          exwDate.setMonth(exwDate.getMonth() - transitMonths);
+          const departureMonth = exwDate.toISOString().slice(0, 7);
+
           let quotaAvailable = contractAvailable;
-          const quota = contract.monthlyQuotas.find(q => q.month === exw.month);
+          const quota = contract.monthlyQuotas.find(q => q.month === departureMonth);
           if (quota) {
             // @ts-ignore
             const quotaAllocated = quota.allocated || 0;
@@ -299,6 +307,26 @@ export const updateContractBaseInfo = createServerFn({ method: "POST" }).inputVa
     globalIncoterm: data.globalIncoterm,
     additionalConditions: data.additionalConditions,
   }).where(eq(dbSteelContracts.id, data.id));
+
+  if (data.monthlyQuotas && Array.isArray(data.monthlyQuotas)) {
+    // Delete existing quotas
+    await db.delete(dbSteelContractQuotas).where(eq(dbSteelContractQuotas.contractId, data.id));
+    
+    // Insert new quotas
+    if (data.monthlyQuotas.length > 0) {
+      await db.insert(dbSteelContractQuotas).values(
+        data.monthlyQuotas.map((q: any) => ({
+          id: `${data.id}-Q-${q.month}-${Math.floor(Math.random() * 10000)}`,
+          contractId: data.id,
+          month: q.month,
+          maxTonnage: q.maxTonnage || 0,
+          consumed: q.consumed || 0,
+          regionScope: q.regionScope || "Global"
+        }))
+      );
+    }
+  }
+
   return { success: true };
 });
 

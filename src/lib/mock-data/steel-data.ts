@@ -258,10 +258,9 @@ export function checkPlateCompatibility(project: Project, contract: Contract): b
   const { thickness, weight, length } = project.plateSpecs;
   const { minThickness, maxThickness, maxWeight, maxLength } = contract.plateConditions;
   return (
-    thickness >= minThickness &&
-    thickness <= maxThickness &&
-    (weight / 1000) <= maxWeight &&
-    length <= maxLength
+    (maxThickness === 0 || (thickness >= minThickness && thickness <= maxThickness)) &&
+    (maxWeight === 0 || (weight / 1000) <= maxWeight) &&
+    (maxLength === 0 || length <= maxLength)
   );
 }
 

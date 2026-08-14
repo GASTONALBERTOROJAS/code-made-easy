@@ -832,7 +832,6 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                               onChange={e => updateManufacturerDraft(r, "freightCost", e.target.value)} 
                               placeholder="0" 
                               className="h-10 text-[13px]" 
-                              disabled={isGlobalIncoterm ? ["DAP", "DDP", "CPT", "CIP", "CIF", "CFR"].includes(incoterm) : ["DAP", "DDP", "CPT", "CIP", "CIF", "CFR"].includes(draft.incoterm)}
                             />
                           </div>
 
@@ -1204,37 +1203,39 @@ function ContractsList() {
                   className="hover:bg-muted/10 transition-colors group cursor-pointer"
                 >
                   <td className="px-6 py-4" onClick={(e) => e.stopPropagation()}>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger className="outline-none">
-                        <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold tracking-wide cursor-pointer hover:opacity-80 transition-opacity ${statusColor[getEffectiveStatus(c)] || ""}`}>
-                          {t(`flanges.contracts.status.${getEffectiveStatus(c)}` as any)}
-                        </span>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start">
-                        <DropdownMenuItem onClick={() => updateStatus(c.id, "draft")}>
-                          <span className="text-info font-medium">{t("flanges.contracts.status.draft")}</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => updateStatus(c.id, "negotiating")}>
-                          <span className="text-warning font-medium">{t("flanges.contracts.status.negotiating")}</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => updateStatus(c.id, "active")}>
-                          <span className="text-success font-medium">{t("flanges.contracts.status.active")}</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => updateStatus(c.id, "consumed")}>
-                          <span className="text-destructive font-medium">{t("flanges.contracts.status.consumed")}</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => updateStatus(c.id, "expired")}>
-                          <span className="text-muted-foreground font-medium">{t("flanges.contracts.status.expired")}</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onClick={() => cloneContract(c.id)}>
-                          <Copy className="w-4 h-4 mr-2 text-muted-foreground" /> Duplicar para el próximo año
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => updateStatus(c.id, "inactive")}>
-                          <span className="text-secondary-foreground font-medium">{t("flanges.contracts.status.inactive")}</span>
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    <div className="flex items-center gap-3">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger className="outline-none">
+                          <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold tracking-wide cursor-pointer hover:opacity-80 transition-opacity ${statusColor[getEffectiveStatus(c)] || ""}`}>
+                            {t(`flanges.contracts.status.${getEffectiveStatus(c)}` as any)}
+                          </span>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="start">
+                          <DropdownMenuItem onClick={() => updateStatus(c.id, "draft")}>
+                            <span className="text-info font-medium">{t("flanges.contracts.status.draft")}</span>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => updateStatus(c.id, "negotiating")}>
+                            <span className="text-warning font-medium">{t("flanges.contracts.status.negotiating")}</span>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => updateStatus(c.id, "active")}>
+                            <span className="text-success font-medium">{t("flanges.contracts.status.active")}</span>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => updateStatus(c.id, "consumed")}>
+                            <span className="text-destructive font-medium">{t("flanges.contracts.status.consumed")}</span>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => updateStatus(c.id, "expired")}>
+                            <span className="text-muted-foreground font-medium">{t("flanges.contracts.status.expired")}</span>
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem onClick={() => updateStatus(c.id, "inactive")}>
+                            <span className="text-secondary-foreground font-medium">{t("flanges.contracts.status.inactive")}</span>
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                      <Button onClick={() => cloneContract(c.id)} variant="outline" size="sm" className="h-6 w-7 p-0 text-muted-foreground hover:text-primary hover:bg-primary/10 hover:border-primary/20 transition-all shadow-sm rounded bg-white" title="Duplicar Contrato">
+                        <Copy className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
                   </td>
                   <td className="px-4 py-4">
                     <div className="w-[280px]">

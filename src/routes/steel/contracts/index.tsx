@@ -688,7 +688,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                           <Input type="number" min="0" value={draft.moq} onChange={e => updateManufacturerDraft(r, "moq", e.target.value)} placeholder="Min Qty (t)" className="h-10 text-[13px] w-[130px]" />
                           <Input type="number" min="0" value={draft.transitTime} onChange={e => updateManufacturerDraft(r, "transitTime", e.target.value)} placeholder="Transit (weeks)" className="h-10 text-[13px] w-[130px]" />
                           {!isGlobalIncoterm && (
-                            <select value={draft.incoterm} onChange={e => updateManufacturerDraft(r, "incoterm", e.target.value)} onKeyDown={e => e.key === 'Enter' && addManufacturer(r)} className="h-10 rounded-md border border-border bg-muted/5 px-3 text-[13px] w-[110px]">
+                      <select value={draft.incoterm} onChange={e => updateManufacturerDraft(r, "incoterm", e.target.value)} onKeyDown={e => e.key === 'Enter' && addManufacturer(r)} className="h-10 rounded-md border border-border bg-muted/5 px-3 text-[13px] w-[110px]">
                               <option value="">Incoterm</option>
                               {INCOTERMS.map(i => <option key={i} value={i}>{i}</option>)}
                             </select>
@@ -701,7 +701,6 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                             onKeyDown={e => e.key === 'Enter' && addManufacturer(r)} 
                             placeholder={t("steel.contracts.new.logistics.costPlaceholder")} 
                             className="h-10 text-[13px] w-[110px]" 
-                            disabled={isGlobalIncoterm ? ["DAP", "DDP", "CPT", "CIP", "CIF", "CFR"].includes(incoterm) : ["DAP", "DDP", "CPT", "CIP", "CIF", "CFR"].includes(draft.incoterm)}
                           />
                           <select 
                               value={draft.paymentTerms} 
@@ -1095,31 +1094,32 @@ function ContractsList() {
                   className="hover:bg-muted/10 transition-colors group cursor-pointer"
                 >
                   <td className="px-6 py-4" onClick={(e) => e.stopPropagation()}>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger className="outline-none">
-                        <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold tracking-wide cursor-pointer hover:opacity-80 transition-opacity ${statusColor[getEffectiveStatus(c)] || ""}`}>
-                          {t(`steel.contracts.status.${getEffectiveStatus(c)}` as any)}
-                        </span>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start">
-                        <DropdownMenuItem onClick={() => updateStatus(c.id, "draft")}>
-                          <span className="text-info font-medium">{t("steel.contracts.status.draft")}</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => updateStatus(c.id, "negotiating")}>
-                          <span className="text-warning font-medium">{t("steel.contracts.status.negotiating")}</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => updateStatus(c.id, "active")}>
-                          <span className="text-success font-medium">{t("steel.contracts.status.active")}</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => updateStatus(c.id, "expired")}>
-                          <span className="text-muted-foreground font-medium">{t("steel.contracts.status.expired")}</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onClick={() => cloneContract(c.id)}>
-                          <Copy className="w-4 h-4 mr-2 text-muted-foreground" /> Duplicar para el próximo año
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    <div className="flex items-center gap-3">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger className="outline-none">
+                          <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold tracking-wide cursor-pointer hover:opacity-80 transition-opacity ${statusColor[getEffectiveStatus(c)] || ""}`}>
+                            {t(`steel.contracts.status.${getEffectiveStatus(c)}` as any)}
+                          </span>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="start">
+                          <DropdownMenuItem onClick={() => updateStatus(c.id, "draft")}>
+                            <span className="text-info font-medium">{t("steel.contracts.status.draft")}</span>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => updateStatus(c.id, "negotiating")}>
+                            <span className="text-warning font-medium">{t("steel.contracts.status.negotiating")}</span>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => updateStatus(c.id, "active")}>
+                            <span className="text-success font-medium">{t("steel.contracts.status.active")}</span>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => updateStatus(c.id, "expired")}>
+                            <span className="text-muted-foreground font-medium">{t("steel.contracts.status.expired")}</span>
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                      <Button onClick={() => cloneContract(c.id)} variant="outline" size="sm" className="h-6 w-7 p-0 text-muted-foreground hover:text-primary hover:bg-primary/10 hover:border-primary/20 transition-all shadow-sm rounded bg-white" title="Duplicar Contrato">
+                        <Copy className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
                   </td>
                   <td className="px-4 py-4">
                     <div className="w-[280px]">

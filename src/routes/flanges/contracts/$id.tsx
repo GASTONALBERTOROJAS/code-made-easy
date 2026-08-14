@@ -692,6 +692,17 @@ function ContractDetail() {
                                           });
                                         }} className="h-6 w-16 rounded border border-border text-[11px] px-1 bg-background" />
                                       </div>
+                                      <div className="flex items-center justify-between col-span-2 mt-1">
+                                        <span className="text-muted-foreground">Payment Terms:</span>
+                                        <input type="text" value={am.paymentTerms || ""} onChange={e => {
+                                          const v = e.target.value;
+                                          setDraftAllowedMfrs(prev => {
+                                            const newMfrs = [...prev[r]];
+                                            newMfrs[amIndex] = { ...newMfrs[amIndex], paymentTerms: v };
+                                            return { ...prev, [r]: newMfrs };
+                                          });
+                                        }} className="h-6 w-[160px] rounded border border-border text-[11px] px-2 bg-background" placeholder="e.g. 60 days Net" />
+                                      </div>
                                     </div>
                                   </div>
                                 );
@@ -986,9 +997,10 @@ function ContractDetail() {
                             className="h-9 rounded-md border border-input bg-background px-2 text-[12px]"
                           >
                             <option value="Global">Global</option>
-                            {Object.keys(contract.allowedManufacturersMap || {}).map(r => (
-                              <option key={r} value={r}>{r}</option>
-                            ))}
+                            <option value="EU">EU</option>
+                            <option value="TR">TR</option>
+                            <option value="US">US</option>
+                            <option value="CA">CA</option>
                           </select>
                           <div className="relative">
                             <Label className="absolute -top-2 left-3 bg-muted/5 px-1 text-[10px] text-muted-foreground uppercase font-bold tracking-wide">Volumen Máx</Label>
