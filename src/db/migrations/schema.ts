@@ -37,7 +37,6 @@ export const dbSteelContracts = schema03Entrega.table("db_steel_contracts", {
 	targetVolumeT: bigint("target_volume_t", { mode: "number" }),
 	consumedVolumeT: bigint("consumed_volume_t", { mode: "number" }),
 	orderCutOffDate: bigint("order_cut_off_date", { mode: "number" }),
-	paymentTerms: text("payment_terms"),
 	productionTimeWeeks: bigint("production_time_weeks", { mode: "number" }),
 	validFrom: date("valid_from"),
 	validUntil: date("valid_until"),
@@ -66,6 +65,7 @@ export const dbSteelContractManufacturers = schema03Entrega.table("db_steel_cont
 	contractId: text("contract_id").references(() => dbSteelContracts.id, { onDelete: "cascade" }),
 	region: text("region"),
 	manufacturerName: text("manufacturer_name"),
+	paymentTerms: text("payment_terms"),
 	incoterm: text("incoterm"),
 	freightCost: bigint("freight_cost", { mode: "number" }),
 	moq: bigint("moq", { mode: "number" }),
@@ -144,7 +144,6 @@ export const dbFlangesContracts = schema03Entrega.table("db_flanges_contracts", 
 	consumedVolumeSets: bigint("consumed_volume_sets", { mode: "number" }),
 	componentType: text("component_type").default("flanges"), // "flanges" or "door_frames"
 	orderCutOffDate: bigint("order_cut_off_date", { mode: "number" }),
-	paymentTerms: text("payment_terms"),
 	productionTimeWeeks: bigint("production_time_weeks", { mode: "number" }),
 	validFrom: date("valid_from"),
 	validUntil: date("valid_until"),
@@ -170,6 +169,7 @@ export const dbFlangesContractManufacturers = schema03Entrega.table("db_flanges_
 	contractId: text("contract_id").references(() => dbFlangesContracts.id, { onDelete: "cascade" }),
 	region: text("region"),
 	manufacturerName: text("manufacturer_name"),
+	paymentTerms: text("payment_terms"),
 	incoterm: text("incoterm"),
 	freightCost: bigint("freight_cost", { mode: "number" }),
 	moq: bigint("moq", { mode: "number" }),
@@ -288,7 +288,6 @@ export const dbInternalsContracts = schema03Entrega.table("db_internals_contract
 	targetVolumeSets: bigint("target_volume_sets", { mode: "number" }),
 	consumedVolumeSets: bigint("consumed_volume_sets", { mode: "number" }),
 	orderCutOffDate: bigint("order_cut_off_date", { mode: "number" }),
-	paymentTerms: text("payment_terms"),
 	productionTimeWeeks: bigint("production_time_weeks", { mode: "number" }),
 	validFrom: date("valid_from"),
 	validUntil: date("valid_until"),
@@ -314,6 +313,7 @@ export const dbInternalsContractManufacturers = schema03Entrega.table("db_intern
 	contractId: text("contract_id").references(() => dbInternalsContracts.id, { onDelete: "cascade" }),
 	region: text("region"),
 	manufacturerName: text("manufacturer_name"),
+	paymentTerms: text("payment_terms"),
 	incoterms: text("incoterms"), // JSON string mapping component_id -> incoterm
 	freightCosts: text("freight_costs"), // JSON string mapping component_id -> cost
 	moq: bigint("moq", { mode: "number" }),
@@ -444,4 +444,4 @@ export const dbConversionProjectAssignments = schema03Entrega.table("db_conversi
 	supplierName: text("supplier_name"),
 	contractId: text("contract_id"),
 	assignedQty: bigint("assigned_qty", { mode: "number" }), // tons or sets
-});
+});

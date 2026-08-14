@@ -1,5 +1,5 @@
 import { useState, useMemo, Fragment } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -30,10 +30,11 @@ export const Route = createFileRoute("/flanges/projects/")({
     const { projects } = await getFlangesDemandProjects();
     return projects;
   },
-  component: ProjectsList,
+  component: ProjectsPage,
 });
 
-function ProjectsList() {
+function ProjectsPage() {
+  const navigate = useNavigate();
   const { t, lang } = useI18n();
   const projects = Route.useLoaderData() as unknown as Project[];
   const [q, setQ] = useState<string[]>([]);
@@ -295,7 +296,7 @@ function ProjectsList() {
                 </thead>
                 <tbody className="divide-y divide-muted/20">
                   {filtered.map((p) => (
-                    <tr key={p.id} className="hover:bg-muted/5 transition-colors group">
+                    <tr key={p.id} onClick={() => navigate({ to: '/flanges/projects/$id', params: { id: p.id } })} className="hover:bg-muted/5 transition-colors group cursor-pointer">
                       <td className="px-6 py-4">
                         <div className="font-semibold text-[14px] text-foreground flex items-center gap-2">
                           {p.name}

@@ -5,7 +5,7 @@ import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Search, Plus, Globe2, Euro, DollarSign, Filter, Calendar, ChevronDown, FilterX, Check, ChevronsUpDown, Factory, MapPin, Trash2 } from "lucide-react";
+import { Search, Plus, Globe2, Euro, DollarSign, Filter, Calendar, ChevronDown, FilterX, Check, ChevronsUpDown, Factory, MapPin, Trash2, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -28,6 +28,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import {
   Select,
@@ -136,22 +137,21 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   const [countryOpen, setCountryOpen] = useState(false);
   const [volume, setVolume] = useState("");
   const [orderCutOff, setOrderCutOff] = useState("");
-  const [paymentTerms, setPaymentTerms] = useState("");
   const [productionTime, setProductionTime] = useState("");
   const [validFrom, setValidFrom] = useState("");
   const [validUntil, setValidUntil] = useState("");
-  const [allowedManufacturersMap, setAllowedManufacturersMap] = useState<Record<string, { id: string, incoterm: string, freightCost: string, moq: string, transitTime: string }[]>>({});
-  const [manufacturerDrafts, setManufacturerDrafts] = useState<Record<string, { id: string, incoterm: string, freightCost: string, moq: string, transitTime: string }>>({});
+  const [allowedManufacturersMap, setAllowedManufacturersMap] = useState<Record<string, { id: string, incoterm: string, freightCost: string, moq: string, transitTime: string, paymentTerms: string }[]>>({});
+  const [manufacturerDrafts, setManufacturerDrafts] = useState<Record<string, { id: string, incoterm: string, freightCost: string, moq: string, transitTime: string, paymentTerms: string }>>({});
   
   const addRegion = (r: string) => {
     if (!r || allowedManufacturersMap[r]) return;
     setAllowedManufacturersMap(prev => ({ ...prev, [r]: [] }));
-    setManufacturerDrafts(prev => ({ ...prev, [r]: { id: "", incoterm: "", freightCost: "", moq: "", transitTime: "" } }));
+    setManufacturerDrafts(prev => ({ ...prev, [r]: { id: "", incoterm: "", freightCost: "", moq: "", transitTime: "", paymentTerms: "" } }));
   };
   
-  const updateManufacturerDraft = (r: string, field: "id" | "incoterm" | "freightCost" | "moq" | "transitTime", val: string) => {
+  const updateManufacturerDraft = (r: string, field: "id" | "incoterm" | "freightCost" | "moq" | "transitTime" | "paymentTerms", val: string) => {
     setManufacturerDrafts(prev => {
-      const draft = prev[r] || { id: "", incoterm: "", freightCost: "", moq: "", transitTime: "" };
+      const draft = prev[r] || { id: "", incoterm: "", freightCost: "", moq: "", transitTime: "", paymentTerms: "" };
       const updated = { ...draft, [field]: val };
       if (field === "incoterm" && ["DAP", "DDP", "CPT", "CIP", "CIF", "CFR"].includes(val)) {
         updated.freightCost = "";
@@ -162,11 +162,11 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
 
   const addManufacturer = (r: string) => {
     const draft = manufacturerDrafts[r];
-    if (!draft || !draft.id) return;
+    if (!draft || !draft.id || !draft.paymentTerms) return;
     if (!isGlobalIncoterm && !draft.incoterm) return;
     if (allowedManufacturersMap[r]?.some(m => m.id === draft.id)) return;
     setAllowedManufacturersMap(prev => ({ ...prev, [r]: [...prev[r], { ...draft }] }));
-    setManufacturerDrafts(prev => ({ ...prev, [r]: { id: "", incoterm: "", freightCost: "", moq: "", transitTime: "" } }));
+    setManufacturerDrafts(prev => ({ ...prev, [r]: { id: "", incoterm: "", freightCost: "", moq: "", transitTime: "", paymentTerms: "" } }));
   };
   
   const removeManufacturer = (r: string, id: string) => {
@@ -222,7 +222,10 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   };
   const [additionalConditions, setAdditionalConditions] = useState("");
 
-  const addCurrency = () => setCurrencies([...currencies, { currency: "USD", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }]);
+  const addCurrency = () => {
+    const firstCurrency = currencies[0]?.currency || "EUR";
+    setCurrencies([...currencies, { currency: firstCurrency, basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }]);
+  };
   const updateCurrency = (index: number, field: string, value: string) => {
     const newCurrencies = [...currencies];
     newCurrencies[index] = { ...newCurrencies[index], [field]: value };
@@ -248,7 +251,6 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     supplier.trim() && 
     country && 
     volume && 
-    paymentTerms && 
     productionTime && 
     validFrom && 
     validUntil &&
@@ -261,7 +263,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     (!isGlobalIncoterm || incoterm) &&
     Object.values(allowedManufacturersMap).some(manufacturers => manufacturers.length > 0) &&
     currencies.length > 0 &&
-    currencies.every(c => c.basePrice && c.conditions)
+    currencies.every(c => c.basePrice && c.conditions && (isGlobalIncoterm || c.incoterm))
   );
 
   const [isSaving, setIsSaving] = useState(false);
@@ -303,14 +305,14 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
         type: c.type,
         currency: c.currency,
         basePrice: parseFloat(c.basePrice) || 0,
-        conditions: c.conditions || "Precio base"
+        conditions: c.conditions || "Precio base",
+        incoterm: isGlobalIncoterm ? undefined : (c.incoterm || undefined)
       })),
       primaryCurrency: currencies.find(c => c.type === "Base Price")?.currency || currencies[0]?.currency || "EUR",
       validFrom: formatDateForSave(validFrom) || "2026-07-01",
       validUntil: formatDateForSave(validUntil) || "2027-06-30",
       productionTimeWeeks: parseInt(productionTime) || 4,
       orderCutOffDate: orderCutOff || undefined,
-      paymentTerms: paymentTerms || undefined,
       ...(isGlobalIncoterm ? { globalIncoterm: incoterm || "FCA" } : {}),
       surcharges: [],
       notes: additionalConditions || undefined,
@@ -319,6 +321,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
         manufacturerId: m.id,
         moq: m.moq ? parseInt(m.moq) : undefined,
         transitTime: m.transitTime ? parseInt(m.transitTime) : undefined,
+        paymentTerms: m.paymentTerms,
         ...(isGlobalIncoterm ? { freightCost: m.freightCost ? parseFloat(m.freightCost) : undefined } : { incoterm: m.incoterm || "FCA", freightCost: m.freightCost ? parseFloat(m.freightCost) : undefined })
       }))),
       plateConditions: {
@@ -326,9 +329,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
         maxThickness: parseInt(maxThick) || 80,
         maxWidth: parseInt(maxWidth) || 4000,
         maxLength: parseInt(maxLength) || 16000,
-        maxWeight: parseInt(maxWeight) || 32,
+        maxWeight: parseFloat(maxWeight) || 32,
         flangeTypes: [],
-
       },
       monthlyQuotas: hasQuotas ? monthlyQuotas.map(q => ({
         month: q.month,
@@ -351,7 +353,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       setSupplier(""); setCountry(""); setVolume(""); setIncoterm("FCA"); setIsGlobalIncoterm(true);
       setCurrencies([{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }]);
       setHasQuotas(false); setMonthlyQuotas([]);
-      setAllowedManufacturersMap({}); setAdditionalConditions(""); setProductionTime("4"); setPaymentTerms("");
+      setAllowedManufacturersMap({}); setAdditionalConditions(""); setProductionTime("4");
       setMinThick("8"); setMaxThick("80"); setMaxWidth("4000"); setMaxLength("16000"); setMaxWeight("32"); setSteelGrades([]); setNewGradeInput("");
     } catch (e: any) {
       console.error("Save Contract Error:", e);
@@ -382,7 +384,11 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
           <Plus className="w-4 h-4" /> {t("steel.contracts.new.btn")}
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[950px] max-h-[90vh] h-[90vh] overflow-hidden p-0 flex flex-col">
+      <DialogContent 
+        className="sm:max-w-[950px] max-h-[90vh] h-[90vh] overflow-hidden p-0 flex flex-col"
+        onInteractOutside={(e) => e.preventDefault()}
+        onEscapeKeyDown={(e) => e.preventDefault()}
+      >
         <div className="p-6 pb-4 border-b border-border shrink-0">
           <DialogTitle className="text-xl">{t("steel.contracts.new.title")}</DialogTitle>
           <DialogDescription className="text-muted-foreground mt-1.5">{t("steel.contracts.new.subtitle")}</DialogDescription>
@@ -444,13 +450,6 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                   <Input type="text" placeholder="DD/MM/YYYY" value={validUntil} onChange={e => setValidUntil(e.target.value)} className="h-10 text-[13px]" />
                 </div>
 
-                <div className="grid gap-2">
-                  <Label className="text-[13px] font-semibold">{t("steel.contracts.new.paymentTerms")} <span className="text-danger">*</span></Label>
-                  <select value={paymentTerms} onChange={e => setPaymentTerms(e.target.value)} className="w-full h-10 rounded-md border border-border bg-background px-3 text-[13px] font-normal">
-                    <option value="">{t("steel.contracts.new.paymentTermsPlaceholder")}</option>
-                    {PAYMENT_TERMS.map(pt => <option key={pt} value={pt}>{pt}</option>)}
-                  </select>
-                </div>
                 <div className="grid gap-2">
                   <Label className="text-[13px] font-semibold">{t("steel.contracts.new.volume")} <span className="text-danger">*</span></Label>
                   <Input type="number" min="0" max="9999999" value={volume} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 7) setVolume(e.target.value); }} placeholder={t("steel.contracts.new.volumePlaceholder")} className="h-10 text-[13px]" />
@@ -654,12 +653,25 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
               <div>
                 <Label className="text-[15px] font-bold text-primary block mb-4">{t("steel.contracts.new.logistics.allowedManufacturers")} <span className="text-danger">*</span></Label>
                 <div className="space-y-4">
-                  <select onChange={e => { addRegion(e.target.value); e.target.value = ""; }} className="w-full h-10 rounded-lg border border-border bg-muted/10 px-4 text-[13px] font-medium shadow-sm">
-                    <option value="">{t("steel.contracts.new.addRegion")}</option>
-                    {Object.keys(REGIONS).filter(r => !allowedManufacturersMap[r]).map(r => <option key={r} value={r}>{r}</option>)}
-                  </select>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="outline" className="w-full h-10 justify-start px-4 text-[13px] font-medium shadow-sm bg-muted/10 border-border">
+                          <Plus className="w-4 h-4 mr-2" /> {t("steel.contracts.new.addRegion")}
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start" className="w-[400px]">
+                        {Object.keys(REGIONS).filter(r => !allowedManufacturersMap[r]).map(r => (
+                          <DropdownMenuItem key={r} onClick={() => addRegion(r)} className="cursor-pointer text-[13px]">
+                            {r}
+                          </DropdownMenuItem>
+                        ))}
+                        {Object.keys(REGIONS).filter(r => !allowedManufacturersMap[r]).length === 0 && (
+                          <DropdownMenuItem disabled className="text-[13px]">No hay más regiones disponibles</DropdownMenuItem>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   {Object.entries(allowedManufacturersMap).map(([r, manufacturers]) => {
-                    const draft = manufacturerDrafts[r] || { id: "", incoterm: "", freightCost: "", moq: "", transitTime: "" };
+                    const draft = manufacturerDrafts[r] || { id: "", incoterm: "", freightCost: "", moq: "", transitTime: "", paymentTerms: "" };
                     const regionManufacturers = manufacturersDb.filter(m => m.region === r);
                     return (
                     <div key={r} className="p-5 bg-muted/5 rounded-xl border border-border/80 shadow-sm">
@@ -691,23 +703,36 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                             className="h-10 text-[13px] w-[110px]" 
                             disabled={isGlobalIncoterm ? ["DAP", "DDP", "CPT", "CIP", "CIF", "CFR"].includes(incoterm) : ["DAP", "DDP", "CPT", "CIP", "CIF", "CFR"].includes(draft.incoterm)}
                           />
-                          <Button variant="secondary" type="button" onClick={() => addManufacturer(r)} disabled={!draft.id} className="h-10 px-5 text-[13px] font-bold bg-primary text-primary-foreground hover:bg-primary/90 ml-auto shadow-sm">{t("common.add" as any) || "Add"}</Button>
+                          <select 
+                              value={draft.paymentTerms} 
+                              onChange={e => updateManufacturerDraft(r, "paymentTerms", e.target.value)} 
+                              className="h-10 rounded-md border border-border bg-background px-3 text-[13px] w-[140px]"
+                            >
+                              <option value="">Payment Term *</option>
+                              {PAYMENT_TERMS.map(pt => <option key={pt} value={pt}>{pt}</option>)}
+                            </select>
+                            <Button variant="secondary" type="button" onClick={() => addManufacturer(r)} disabled={!draft.id || !draft.paymentTerms} className="h-10 px-5 text-[13px] font-bold bg-primary text-primary-foreground hover:bg-primary/90 ml-auto shadow-sm">{t("common.add" as any) || "Add"}</Button>
                         </div>
                         {manufacturers.length > 0 && (
                           <div className="mt-4 flex flex-col gap-2">
                             {manufacturers.map(m => {
                               const tm = manufacturersDb.find(x => x.id === m.id);
                               return (
-                              <div key={m.id} className="flex items-center justify-between bg-background border border-border rounded-lg p-3 px-4 text-[13px] shadow-sm">
-                                <div className="flex items-center gap-3">
-                                  <div className="bg-primary/10 p-1.5 rounded-md"><Factory className="w-4 h-4 text-primary" /></div>
-                                  <span className="font-bold text-[14px]">{tm ? tm.name : m.id}</span>
-                                </div>
+                              <div key={m.id} className="flex items-center justify-between p-3 bg-background border border-border/60 rounded-lg shadow-sm">
                                 <div className="flex items-center gap-5">
                                   <div className="flex items-center gap-2">
+                                    <Factory className="w-4 h-4 text-primary" />
+                                    <span className="font-semibold text-[13px]">{tm?.name}</span>
+                                  </div>
+                                  <div className="flex items-center gap-2 border-l border-border pl-5">
+                                    <Badge variant="secondary" className="font-bold text-[11px] h-6 px-2">{m.paymentTerms}</Badge>
+                                  </div>
+                                  <div className="flex items-center gap-2 border-l border-border pl-5">
                                     {(!isGlobalIncoterm && m.incoterm) && <Badge variant="secondary" className="font-bold text-[11px] h-6 px-2">{m.incoterm}</Badge>}
                                     {m.freightCost && <span className="text-muted-foreground font-semibold">{m.freightCost} €/t</span>}
                                   </div>
+                                </div>
+                                <div className="flex items-center gap-5">
                                   {(m.moq || m.transitTime) && (
                                     <div className="flex items-center gap-4 border-l border-border pl-5">
                                       {m.moq && <span className="text-muted-foreground"><span className="text-foreground/70 font-semibold">MOQ:</span> {m.moq}t</span>}
@@ -750,7 +775,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                   </div>
                   <div className="grid gap-2 md:col-span-2">
                     <Label className="text-[13px] text-muted-foreground font-semibold">{t("steel.contracts.new.maxWeight")} <span className="text-danger">*</span></Label>
-                    <Input type="number" min="0" max="100" value={maxWeight} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 6) setMaxWeight(e.target.value); }} placeholder={t("steel.contracts.new.tech.maxWeight.placeholder")} className="h-10 text-[13px]" />
+                    <Input type="number" step="any" min="0" max="100" value={maxWeight} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 6) setMaxWeight(e.target.value); }} placeholder={t("steel.contracts.new.tech.maxWeight.placeholder")} className="h-10 text-[13px]" />
                   </div>
                 </div>
               </div>
@@ -793,7 +818,15 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
         </Tabs>
 
         <DialogFooter className="p-4 px-6 border-t border-border shrink-0 bg-muted/10">
-          <Button variant="outline" onClick={() => setOpen(false)} disabled={isSaving} className="h-10 px-6 text-[13px] font-medium">{t("common.cancel")}</Button>
+          <Button variant="outline" onClick={() => {
+            if (supplier || volume || validFrom) {
+              if (window.confirm(t("common.confirmCancel") || "Are you sure you want to cancel? Unsaved changes will be lost.")) {
+                setOpen(false);
+              }
+            } else {
+              setOpen(false);
+            }
+          }} disabled={isSaving} className="h-10 px-6 text-[13px] font-medium">{t("common.cancel")}</Button>
           <Button onClick={handleSave} className="h-10 px-8 text-[13px] font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm gap-2" disabled={isSaving}>
             <Check className="w-4 h-4" /> {isSaving ? "Guardando..." : t("steel.contracts.new.save")}
           </Button>
@@ -899,6 +932,36 @@ function ContractsList() {
 
   const updateStatus = (id: string, newStatus: Contract["status"]) => {
     setContracts(contracts.map(c => c.id === id ? { ...c, status: newStatus } : c));
+  };
+
+  const cloneContract = async (id: string) => {
+    const original = contracts.find(c => c.id === id);
+    if (!original) return;
+    
+    const year = new Date().getFullYear() + 1;
+    const cleanSupplier = original.supplierName.replace(/\s+/g, "");
+    
+    // Find next sequence number for the cloned year
+    const supplierYearContracts = contracts.filter(c => c.contractName && c.contractName.startsWith(`${cleanSupplier}-${year}-`));
+    const sequenceNum = (supplierYearContracts.length + 1).toString().padStart(2, '0');
+    
+    const cloned = {
+      ...original,
+      id: crypto.randomUUID(),
+      contractName: `${cleanSupplier}-${year}-${sequenceNum}`,
+      year,
+      status: "draft" as "draft"
+    };
+
+    try {
+      const toastId = toast.loading("Duplicando contrato...");
+      const res = await createSteelContract({ data: cloned });
+      cloned.id = res.id;
+      setContracts([cloned, ...contracts]);
+      toast.success("Contrato duplicado correctamente", { id: toastId });
+    } catch (err: any) {
+      toast.error(err.message || "Error al duplicar el contrato");
+    }
   };
 
   const filtered = useMemo(() => {
@@ -1050,6 +1113,10 @@ function ContractsList() {
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => updateStatus(c.id, "expired")}>
                           <span className="text-muted-foreground font-medium">{t("steel.contracts.status.expired")}</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onClick={() => cloneContract(c.id)}>
+                          <Copy className="w-4 h-4 mr-2 text-muted-foreground" /> Duplicar para el próximo año
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>

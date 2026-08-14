@@ -193,6 +193,7 @@ function ContractDetail() {
   const [draftMaxWeight, setDraftMaxWeight] = useState(String(contract?.plateConditions?.maxWeight || 0));
   const [draftSteelGrades, setDraftSteelGrades] = useState<string[]>([]);
   const [draftCurrencies, setDraftCurrencies] = useState<any[]>(contract?.currencies || []);
+  const [draftQuotas, setDraftQuotas] = useState<any[]>(contract?.monthlyQuotas || []);
   const [newGradeInput, setNewGradeInput] = useState("");
 
   const formatForSave = (d: string) => {
@@ -249,6 +250,7 @@ function ContractDetail() {
     setDraftMaxWeight(String(contract.plateConditions.maxWeight || 0));
     setDraftSteelGrades([]);
     setDraftCurrencies(contract.currencies || []);
+    setDraftQuotas(contract.monthlyQuotas || []);
     setIsEditingDetails(true);
   };
 
@@ -272,8 +274,14 @@ function ContractDetail() {
         basePrice: parseFloat(c.basePrice) || 0,
         conditions: c.conditions || "Precio base",
         type: c.type || "Base Price",
-        incoterm: c.incoterm || ""
-      }))
+        incoterm: c.incoterm
+      })),
+      monthlyQuotas: draftQuotas.map(q => ({
+        month: q.month,
+        maxTonnage: Number(q.maxTonnage) || 0,
+        consumed: Number(q.consumed) || 0,
+        regionScope: q.regionScope || "Global"
+      })),
     };
     setContract(updatedContract);
     await updateContractBaseInfo({ data: updatedContract });
@@ -845,6 +853,12 @@ function ContractDetail() {
                             ))}
                           </div>
                         </div>
+                      ) : contract.plateConditions?.steelGrades?.length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {contract.plateConditions.steelGrades.map((g: string) => (
+                            <Badge key={g} variant="secondary" className="text-[10px] py-0.5 bg-muted/50">{g}</Badge>
+                          ))}
+                        </div>
                       ) : (
                         <div className="flex flex-wrap gap-1">
                           <span className="text-[11px] italic text-muted-foreground">All standard grades</span>
@@ -977,8 +991,10 @@ function ContractDetail() {
             
 
             {/* Monthly quotas */}
-            {(contract.monthlyQuotas || []).length > 0 && (() => {
-              const quotasByYear = [...(contract.monthlyQuotas || [])]
+            {(isEditingDetails || (contract.monthlyQuotas || []).length > 0) && (() => {
+              const quotasToUse = isEditingDetails ? draftQuotas : (contract.monthlyQuotas || []);
+              
+              const quotasByYear = [...quotasToUse]
                 .sort((a, b) => a.month.localeCompare(b.month))
                 .reduce((acc, q) => {
                   const year = q.month.match(/\d{4}/)?.[0] || "2026";
@@ -989,17 +1005,66 @@ function ContractDetail() {
 
               return (
                 <Card className="p-6 border-border shadow-[var(--shadow-sm)] lg:col-span-2">
-                  <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><BarChart3 className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.quotas.title")}</h3>
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="text-[15px] font-semibold flex items-center gap-2"><BarChart3 className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.quotas.title")}</h3>
+                    {isEditingDetails && (
+                      <Button type="button" variant="outline" onClick={() => {
+                        const nextMonth = draftQuotas.length > 0 
+                          ? new Date(new Date(draftQuotas[draftQuotas.length - 1].month + "-01").setMonth(new Date(draftQuotas[draftQuotas.length - 1].month + "-01").getMonth() + 1)).toISOString().slice(0, 7)
+                          : "2026-01";
+                        setDraftQuotas([...draftQuotas, { month: nextMonth, maxTonnage: 1000, consumed: 0, regionScope: "Global" }]);
+                      }} className="h-7 text-[11px] px-3">
+                        <Plus className="w-3 h-3 mr-1" /> Añadir Cuota
+                      </Button>
+                    )}
+                  </div>
                   
-                  <Accordion type="multiple" defaultValue={Object.keys(quotasByYear)} className="w-full space-y-3">
-                    {Object.entries(quotasByYear).sort(([a], [b]) => a.localeCompare(b)).map(([year, quotas]) => {
-                      const yearConsumed = quotas.reduce((sum, q) => sum + q.consumed, 0);
-                      const yearMax = quotas.reduce((sum, q) => sum + q.maxTonnage, 0);
-                      const yearPct = yearMax > 0 ? (yearConsumed / yearMax) * 100 : 0;
-                      
-                      return (
-                        <AccordionItem key={year} value={year} className="border border-border rounded-lg px-4 bg-muted/20 data-[state=open]:bg-background data-[state=open]:shadow-sm transition-all">
-                          <AccordionTrigger className="hover:no-underline py-3">
+                  {isEditingDetails ? (
+                    <div className="space-y-3">
+                      {draftQuotas.map((q, idx) => (
+                        <div key={idx} className="grid grid-cols-[200px_140px_1fr_auto] gap-3 items-center p-3 rounded-xl border border-muted/30 bg-muted/5">
+                          <Input type="month" value={q.month} onChange={e => {
+                            const nq = [...draftQuotas];
+                            nq[idx].month = e.target.value;
+                            setDraftQuotas(nq);
+                          }} className="h-9 text-[12px] bg-background" />
+                          <select
+                            value={q.regionScope || "Global"}
+                            onChange={e => {
+                              const nq = [...draftQuotas];
+                              nq[idx].regionScope = e.target.value;
+                              setDraftQuotas(nq);
+                            }}
+                            className="h-9 rounded-md border border-input bg-background px-2 text-[12px]"
+                          >
+                            <option value="Global">Global</option>
+                            {Object.keys(contract.allowedManufacturersMap || {}).map(r => (
+                              <option key={r} value={r}>{r}</option>
+                            ))}
+                          </select>
+                          <div className="relative">
+                            <Label className="absolute -top-2 left-3 bg-muted/5 px-1 text-[10px] text-muted-foreground uppercase font-bold tracking-wide">Volumen Máx</Label>
+                            <Input type="number" min="0" value={q.maxTonnage} onChange={e => {
+                              const nq = [...draftQuotas];
+                              nq[idx].maxTonnage = e.target.value;
+                              setDraftQuotas(nq);
+                            }} className="h-9 text-[12px] bg-background" />
+                          </div>
+                          <Button variant="ghost" onClick={() => setDraftQuotas(draftQuotas.filter((_, i) => i !== idx))} className="h-9 w-9 p-0 shrink-0 text-danger hover:text-danger hover:bg-danger/10"><Trash2 className="w-4 h-4" /></Button>
+                        </div>
+                      ))}
+                      {draftQuotas.length === 0 && <div className="text-center p-4 text-[13px] text-muted-foreground border-2 border-dashed border-muted/30 rounded-xl">No hay cuotas definidas</div>}
+                    </div>
+                  ) : (
+                    <Accordion type="multiple" defaultValue={Object.keys(quotasByYear)} className="w-full space-y-3">
+                      {Object.entries(quotasByYear).sort(([a], [b]) => a.localeCompare(b)).map(([year, quotas]) => {
+                        const yearConsumed = (quotas as any[]).reduce((sum: number, q: any) => sum + q.consumed, 0);
+                        const yearMax = (quotas as any[]).reduce((sum: number, q: any) => sum + q.maxTonnage, 0);
+                        const yearPct = yearMax > 0 ? (yearConsumed / yearMax) * 100 : 0;
+                        
+                        return (
+                          <AccordionItem key={year} value={year} className="border border-border rounded-lg px-4 bg-muted/20 data-[state=open]:bg-background data-[state=open]:shadow-sm transition-all">
+                            <AccordionTrigger className="hover:no-underline py-3">
                             <div className="flex items-center justify-between w-full pr-4">
                               <span className="font-semibold text-[15px]">{year}</span>
                               <div className="flex items-center gap-4 text-[13px] font-normal text-muted-foreground">
@@ -1013,7 +1078,7 @@ function ContractDetail() {
                           </AccordionTrigger>
                           <AccordionContent className="pt-2 pb-4">
                             <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
-                              {quotas.map(q => {
+                              {(quotas as any[]).map((q: any) => {
                                 const pct = q.maxTonnage > 0 ? (q.consumed / q.maxTonnage) * 100 : 0;
                                 return (
                                   <div key={`${q.month}-${q.regionScope || 'Global'}`} className="p-3.5 rounded-lg border border-border bg-card shadow-sm">
@@ -1037,6 +1102,7 @@ function ContractDetail() {
                       );
                     })}
                   </Accordion>
+                  )}
                 </Card>
               );
             })()}

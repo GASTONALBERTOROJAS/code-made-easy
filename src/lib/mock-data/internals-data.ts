@@ -81,10 +81,12 @@ export const towersCatalog: Tower[] = [
 // REGIONS & COUNTRIES
 // ============================================================
 export const REGIONS: Record<string, string[]> = {
-  Europe: ["DE", "ES", "FR", "DK", "SE", "PL", "IT", "PT", "UK", "NL", "TR", "BE", "CH", "AT", "FI", "NO", "IE", "GR", "CZ", "RO", "HU"],
+  Europe: ["DE", "ES", "FR", "DK", "SE", "PL", "IT", "PT", "UK", "NL", "BE", "CH", "AT", "FI", "NO", "IE", "GR", "CZ", "RO", "HU"],
+  Turkey: ["TR"],
   Asia: ["CN", "IN", "KR", "JP", "VN", "TH", "MY", "ID", "PH", "TW", "SG"],
   LATAM: ["BR", "AR", "CL", "MX", "CO", "PE", "EC", "UY", "PY"],
-  "North America": ["US", "CA"],
+  US: ["US"],
+  Canada: ["CA"],
   MEA: ["ZA", "MA", "EG", "SA", "AE", "QA", "IL", "NG", "KE"],
 };
 

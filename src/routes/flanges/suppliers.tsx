@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Search, Plus, Building2, MapPin, Phone, Mail, FileText, Check, ChevronsUpDown, Trash2, Filter, Briefcase } from "lucide-react";
+import { Earth, Copy, Building2, Plus, Phone, Search, Trash2, Mail, Users, Check, ExternalLink, Factory, MapPin, FileText, ChevronsUpDown, Filter, Briefcase } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -256,12 +256,17 @@ function SuppliersPage() {
             className="pl-9 h-10 shadow-sm"
           />
         </div>
-        
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-          <Button onClick={() => handleOpenDialog()} className="bg-primary text-primary-foreground gap-2 h-10 px-4 shadow-sm font-medium whitespace-nowrap">
-            <Plus className="w-4 h-4" /> {t("suppliers.new")}
-          </Button>
-          <DialogContent className="sm:max-w-[600px]">
+          <DialogTrigger asChild>
+            <Button onClick={() => handleOpenDialog()} className="bg-primary text-primary-foreground gap-2 h-10 px-4 shadow-sm font-medium whitespace-nowrap">
+              <Plus className="w-4 h-4" /> {t("suppliers.new")}
+            </Button>
+          </DialogTrigger>
+          <DialogContent 
+            className="sm:max-w-[600px]"
+            onInteractOutside={(e) => e.preventDefault()}
+            onEscapeKeyDown={(e) => e.preventDefault()}
+          >
             <DialogHeader className="mb-4">
               <DialogTitle className="text-xl">
                 {editingSupplierId ? "Editar proveedor" : t("suppliers.dialog.title")}
@@ -347,18 +352,40 @@ function SuppliersPage() {
               <div className="grid gap-3 p-4 bg-muted/30 rounded-md border border-border">
                 <div className="flex items-center justify-between mb-1">
                   <Label className="text-[12px] font-semibold">Contactos Operativos</Label>
-                  <Button 
-                    variant="outline" 
-                    size="sm" 
-                    onClick={() => {
-                      const initialCountry = selectedCountries.length === 1 ? selectedCountries[0] : "";
-                      setNewContacts([...newContacts, { country: initialCountry, phone: "", email: "", role: "", name: "" }]);
-                    }}
-                    className="h-7 text-[11px] px-2"
-                  >
-                    <Plus className="w-3 h-3 mr-1" />
-                    Añadir Contacto
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button 
+                      variant="outline" 
+                      size="sm"
+                      disabled={newContacts.length === 0 || selectedCountries.length <= 1}
+                      onClick={() => {
+                        const firstContact = newContacts[0];
+                        if (!firstContact) return;
+                        const existingCountries = new Set(newContacts.map(c => c.country));
+                        const countriesToAdd = selectedCountries.filter(c => !existingCountries.has(c));
+                        const addedContacts = countriesToAdd.map(country => ({
+                           ...firstContact,
+                           country
+                        }));
+                        setNewContacts([...newContacts, ...addedContacts]);
+                      }}
+                      className="h-7 text-[11px] px-2"
+                    >
+                      <Copy className="w-3 h-3 mr-1" />
+                      Copiar a todas
+                    </Button>
+                    <Button 
+                      variant="outline" 
+                      size="sm" 
+                      onClick={() => {
+                        const initialCountry = selectedCountries.length === 1 ? selectedCountries[0] : "";
+                        setNewContacts([...newContacts, { country: initialCountry, phone: "", email: "", role: "", name: "" }]);
+                      }}
+                      className="h-7 text-[11px] px-2"
+                    >
+                      <Plus className="w-3 h-3 mr-1" />
+                      Añadir Contacto
+                    </Button>
+                  </div>
                 </div>
                 
                 {newContacts.length === 0 ? (
@@ -469,14 +496,21 @@ function SuppliersPage() {
             </div>
 
             <DialogFooter className="mt-6 border-t pt-4">
-              <Button variant="outline" onClick={() => setDialogOpen(false)}>{t("suppliers.dialog.cancel")}</Button>
+              <Button variant="outline" onClick={() => {
+                if (newName || newNotes || newContacts.length > 0) {
+                  if (window.confirm("¿Estás seguro de que quieres cancelar? Se perderán los cambios no guardados.")) {
+                    setDialogOpen(false);
+                  }
+                } else {
+                  setDialogOpen(false);
+                }
+              }}>{t("suppliers.dialog.cancel")}</Button>
               <Button onClick={handleSave} disabled={!isFormValid}>{t("suppliers.dialog.save")}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
       </div>
 
-      {/* Main Table Content */}
       <Card className="overflow-hidden border-border shadow-[var(--shadow-sm)]">
         <div className="overflow-x-auto">
           <table className="w-full text-[13px] text-left">

@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import {
   ArrowLeft, CheckCircle, Calculator, Building, Truck, AlertTriangle,
   CalendarDays, GitMerge, Settings2, FileText, Anchor, Info, AlertCircle, Factory,
-  Save, X
+  Save, X, Wand2
 } from "lucide-react";
 import {
   COUNTRY_NAMES,
@@ -476,7 +476,41 @@ function ProjectDetail() {
             {/* Add new assignment if needed */}
             {!isFullyAssigned && !project.spotRequired && (
               <div className="pt-6 border-t border-muted/30">
-                <h4 className="text-[14px] font-semibold mb-4 text-foreground">Contratos Compatibles ({compatibleContracts.length})</h4>
+                <div className="flex items-center justify-between mb-4">
+                  <h4 className="text-[14px] font-semibold text-foreground">Contratos Compatibles ({compatibleContracts.length})</h4>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const sorted = [...compatibleContracts].sort((a, b) => {
+                        const pA = parseFloat(a.currencies[0]?.basePrice || "0");
+                        const pB = parseFloat(b.currencies[0]?.basePrice || "0");
+                        return pA - pB;
+                      });
+                      let remainingToAssign = totalRequired - totalAssigned;
+                      const newAssignments = [...project.contractAssignments];
+                      for (const c of sorted) {
+                        if (remainingToAssign <= 0) break;
+                        const remainingInContract = c.targetVolumeT - c.consumedVolumeT;
+                        if (remainingInContract > 0) {
+                          const suggested = Math.min(remainingToAssign, remainingInContract);
+                          const existing = newAssignments.find(a => a.contractId === c.id);
+                          if (existing) {
+                            existing.tonnageAssigned += suggested;
+                          } else {
+                            newAssignments.push({ contractId: c.id, tonnageAssigned: suggested });
+                          }
+                          remainingToAssign -= suggested;
+                        }
+                      }
+                      setProject({ ...project, contractAssignments: newAssignments });
+                    }}
+                    className="h-8 text-[12px] gap-1.5"
+                    disabled={compatibleContracts.length === 0}
+                  >
+                    <Wand2 className="w-3.5 h-3.5" /> Asignación Automática
+                  </Button>
+                </div>
                 <div className="grid gap-3">
                   {compatibleContracts.map(c => {
                     const remainingInContract = c.targetVolumeT - c.consumedVolumeT;
@@ -487,11 +521,18 @@ function ProjectDetail() {
                       <div key={c.id} className="flex items-center justify-between p-4 rounded-xl border border-muted/30 hover:border-primary/40 hover:bg-primary/5 transition-all group">
                         <div>
                           <p className="font-semibold text-[14px] flex items-center gap-2">{c.supplierName} <span className="font-mono bg-muted/50 px-1.5 py-0.5 rounded text-[10px] font-normal text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary">{c.id}</span></p>
-                          <p className="text-[12px] text-muted-foreground mt-1 flex items-center gap-2">
-                            <span>Disp: <span className="font-mono font-medium">{fmt(remainingInContract)}t</span></span>
-                            <span>·</span>
-                            <span>{COUNTRY_NAMES[c.supplierCountry] || c.supplierCountry}</span>
-                          </p>
+                          <div className="flex flex-col gap-0.5 mt-1">
+                            <p className="text-[12px] text-muted-foreground flex items-center gap-2">
+                              <span>Disp: <span className="font-mono font-medium">{fmt(remainingInContract)}t</span> / {fmt(c.targetVolumeT)}t</span>
+                              <span>·</span>
+                              <span>{COUNTRY_NAMES[c.supplierCountry] || c.supplierCountry}</span>
+                            </p>
+                            <p className="text-[11px] text-muted-foreground/80 flex items-center gap-2">
+                              <span>Validez: <span className="font-medium text-muted-foreground">{c.validUntil}</span></span>
+                              <span>·</span>
+                              <span>Landed Cost: <span className="font-medium text-muted-foreground">{c.currencies[0]?.basePrice} €/t</span></span>
+                            </p>
+                          </div>
                         </div>
                         <Button 
                           onClick={() => assignContract(c.id, suggestedTonnage)} 
