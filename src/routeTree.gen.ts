@@ -35,6 +35,7 @@ import { Route as FlangesSuppliersRouteImport } from './routes/flanges/suppliers
 import { Route as FlangesRulesRouteImport } from './routes/flanges/rules'
 import { Route as FlangesComparisonRouteImport } from './routes/flanges/comparison'
 import { Route as FlangesAnalysisRouteImport } from './routes/flanges/analysis'
+import { Route as ConversionRulesRouteImport } from './routes/conversion/rules'
 import { Route as SteelProjectsIndexRouteImport } from './routes/steel/projects/index'
 import { Route as SteelContractsIndexRouteImport } from './routes/steel/contracts/index'
 import { Route as InternalsProjectsIndexRouteImport } from './routes/internals/projects/index'
@@ -179,6 +180,11 @@ const FlangesAnalysisRoute = FlangesAnalysisRouteImport.update({
   path: '/flanges/analysis',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ConversionRulesRoute = ConversionRulesRouteImport.update({
+  id: '/rules',
+  path: '/rules',
+  getParentRoute: () => ConversionRoute,
+} as any)
 const SteelProjectsIndexRoute = SteelProjectsIndexRouteImport.update({
   id: '/projects/',
   path: '/projects/',
@@ -257,6 +263,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/steel': typeof SteelRouteWithChildren
   '/users': typeof UsersRoute
+  '/conversion/rules': typeof ConversionRulesRoute
   '/flanges/analysis': typeof FlangesAnalysisRoute
   '/flanges/comparison': typeof FlangesComparisonRoute
   '/flanges/rules': typeof FlangesRulesRoute
@@ -295,6 +302,7 @@ export interface FileRoutesByTo {
   '/logistics': typeof LogisticsRoute
   '/settings': typeof SettingsRoute
   '/users': typeof UsersRoute
+  '/conversion/rules': typeof ConversionRulesRoute
   '/flanges/analysis': typeof FlangesAnalysisRoute
   '/flanges/comparison': typeof FlangesComparisonRoute
   '/flanges/rules': typeof FlangesRulesRoute
@@ -337,6 +345,7 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/steel': typeof SteelRouteWithChildren
   '/users': typeof UsersRoute
+  '/conversion/rules': typeof ConversionRulesRoute
   '/flanges/analysis': typeof FlangesAnalysisRoute
   '/flanges/comparison': typeof FlangesComparisonRoute
   '/flanges/rules': typeof FlangesRulesRoute
@@ -380,6 +389,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/steel'
     | '/users'
+    | '/conversion/rules'
     | '/flanges/analysis'
     | '/flanges/comparison'
     | '/flanges/rules'
@@ -418,6 +428,7 @@ export interface FileRouteTypes {
     | '/logistics'
     | '/settings'
     | '/users'
+    | '/conversion/rules'
     | '/flanges/analysis'
     | '/flanges/comparison'
     | '/flanges/rules'
@@ -459,6 +470,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/steel'
     | '/users'
+    | '/conversion/rules'
     | '/flanges/analysis'
     | '/flanges/comparison'
     | '/flanges/rules'
@@ -696,6 +708,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FlangesAnalysisRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/conversion/rules': {
+      id: '/conversion/rules'
+      path: '/rules'
+      fullPath: '/conversion/rules'
+      preLoaderRoute: typeof ConversionRulesRouteImport
+      parentRoute: typeof ConversionRoute
+    }
     '/steel/projects/': {
       id: '/steel/projects/'
       path: '/projects'
@@ -791,10 +810,12 @@ declare module '@tanstack/react-router' {
 }
 
 interface ConversionRouteChildren {
+  ConversionRulesRoute: typeof ConversionRulesRoute
   ConversionProjectsIndexRoute: typeof ConversionProjectsIndexRoute
 }
 
 const ConversionRouteChildren: ConversionRouteChildren = {
+  ConversionRulesRoute: ConversionRulesRoute,
   ConversionProjectsIndexRoute: ConversionProjectsIndexRoute,
 }
 

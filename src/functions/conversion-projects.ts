@@ -1,12 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { db } from "@/db";
-import { dbConversionProjects, dbConversionProjectAssignments, dbMasterSchedule03Entrega, dbSteelContracts, dbSteelContractManufacturers, dbSteelContractPrices, dbSteelContractSurcharges } from "@/db/migrations/schema";
+import { dbConversionProjects, dbConversionProjectAssignments, dbMasterSchedule03Entrega } from "@/db/migrations/schema";
+import { eq, sql } from "drizzle-orm";
 import { getMasterScheduleProjects } from "./projects";
 import { getSteelDemandProjects, getSteelContracts } from "./steel-contracts";
 import { getFlangesDemandProjects, getFlangesContracts } from "./flanges-contracts";
 import { getInternalsDemandProjects, getInternalsContracts } from "./internals-contracts";
 import { towersCatalog } from "@/lib/mock-data/internals-data";
-import { eq } from "drizzle-orm";
 
 // 1. Function to safely run synchronization
 async function syncConversionData() {
@@ -91,8 +91,10 @@ async function syncConversionData() {
         }
       });
 
-      // Clear existing assignments for this project
-      await db.delete(dbConversionProjectAssignments).where(eq(dbConversionProjectAssignments.conversionProjectId, projectId));
+      // Clear existing assignments for this project EXCEPT towers (which are manually assigned)
+      await db.delete(dbConversionProjectAssignments).where(
+        sql`${dbConversionProjectAssignments.conversionProjectId} = ${projectId} AND ${dbConversionProjectAssignments.moduleType} != 'towers'`
+      );
 
       // Insert new assignments
       const allAssignments: any[] = [];
@@ -170,15 +172,19 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
         ...p,
         masterScheduleData: msData || null,
         towerBOM,
+        towerAssignments: pAssignments.filter(a => a.moduleType === 'towers').map(a => ({
+          ...a,
+          contractDetails: null
+        })),
         steelAssignments: pAssignments.filter(a => a.moduleType === 'steel').map(a => {
           const cDetails = steelContracts.find(c => c.id === a.contractId) || null;
           // Find the specific manufacturer logistics
           let specificLogistics = null;
           if (cDetails && msData && msData.towerManufacturer) {
-            specificLogistics = cDetails.allowedManufacturers.find(m => m.manufacturerId === msData.towerManufacturer) || null;
+            specificLogistics = cDetails.allowedManufacturers?.find(m => m.manufacturerId === msData.towerManufacturer) || null;
             if (!specificLogistics) {
                // fallback to first part of name if exact match fails
-               specificLogistics = cDetails.allowedManufacturers.find(m => m.manufacturerId?.includes(msData.towerManufacturer!) || msData.towerManufacturer?.includes(m.manufacturerId!)) || null;
+               specificLogistics = cDetails.allowedManufacturers?.find(m => m.manufacturerId?.includes(msData.towerManufacturer!) || msData.towerManufacturer?.includes(m.manufacturerId!)) || null;
             }
           }
           return {
@@ -193,9 +199,9 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
           const cDetails = flangesContracts.find(c => c.id === a.contractId) || null;
           let specificLogistics = null;
           if (cDetails && msData && msData.towerManufacturer) {
-            specificLogistics = cDetails.allowedManufacturers.find((m: any) => m.manufacturerId === msData.towerManufacturer) || null;
+            specificLogistics = cDetails.allowedManufacturers?.find((m: any) => m.manufacturerId === msData.towerManufacturer) || null;
             if (!specificLogistics) {
-               specificLogistics = cDetails.allowedManufacturers.find((m: any) => m.manufacturerId?.includes(msData.towerManufacturer!) || msData.towerManufacturer?.includes(m.manufacturerId!)) || null;
+               specificLogistics = cDetails.allowedManufacturers?.find((m: any) => m.manufacturerId?.includes(msData.towerManufacturer!) || msData.towerManufacturer?.includes(m.manufacturerId!)) || null;
             }
           }
           return {
@@ -211,9 +217,9 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
           const cDetails = doorframesContracts.find(c => c.id === a.contractId) || null;
           let specificLogistics = null;
           if (cDetails && msData && msData.towerManufacturer) {
-            specificLogistics = cDetails.allowedManufacturers.find((m: any) => m.manufacturerId === msData.towerManufacturer) || null;
+            specificLogistics = cDetails.allowedManufacturers?.find((m: any) => m.manufacturerId === msData.towerManufacturer) || null;
             if (!specificLogistics) {
-               specificLogistics = cDetails.allowedManufacturers.find((m: any) => m.manufacturerId?.includes(msData.towerManufacturer!) || msData.towerManufacturer?.includes(m.manufacturerId!)) || null;
+               specificLogistics = cDetails.allowedManufacturers?.find((m: any) => m.manufacturerId?.includes(msData.towerManufacturer!) || msData.towerManufacturer?.includes(m.manufacturerId!)) || null;
             }
           }
           return {
@@ -229,9 +235,9 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
           const cDetails = internalsContracts.find(c => c.id === a.contractId) || null;
           let specificLogistics = null;
           if (cDetails && msData && msData.towerManufacturer) {
-            specificLogistics = cDetails.allowedManufacturers.find((m: any) => m.manufacturerId === msData.towerManufacturer) || null;
+            specificLogistics = cDetails.allowedManufacturers?.find((m: any) => m.manufacturerId === msData.towerManufacturer) || null;
             if (!specificLogistics) {
-               specificLogistics = cDetails.allowedManufacturers.find((m: any) => m.manufacturerId?.includes(msData.towerManufacturer!) || msData.towerManufacturer?.includes(m.manufacturerId!)) || null;
+               specificLogistics = cDetails.allowedManufacturers?.find((m: any) => m.manufacturerId?.includes(msData.towerManufacturer!) || msData.towerManufacturer?.includes(m.manufacturerId!)) || null;
             }
           }
           return {
@@ -252,3 +258,29 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
     return [];
   }
 });
+
+export const assignTowersToProject = createServerFn({ method: "POST" })
+  .inputValidator((data: {
+    projectId: string;
+    assignments: { manufacturerId: string; manufacturerName: string; qty: number }[];
+  }) => data)
+  .handler(async ({ data }) => {
+    // First, delete existing tower assignments for this project
+    await db.delete(dbConversionProjectAssignments).where(
+      sql`${dbConversionProjectAssignments.conversionProjectId} = ${data.projectId} AND ${dbConversionProjectAssignments.moduleType} = 'towers'`
+    );
+
+    // Then insert the new ones
+    if (data.assignments.length > 0) {
+      const inserts = data.assignments.map((a, i) => ({
+        id: `${data.projectId}-t-${i}-${Date.now()}`,
+        conversionProjectId: data.projectId,
+        moduleType: "towers",
+        supplierName: a.manufacturerName,
+        contractId: a.manufacturerId, // Using contractId to store the manufacturerId reference
+        assignedQty: a.qty
+      }));
+      await db.insert(dbConversionProjectAssignments).values(inserts);
+    }
+    return { success: true };
+  });

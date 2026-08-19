@@ -19,10 +19,21 @@ import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/
 import { useI18n } from "@/lib/i18n";
 import { SupplyStatusBadge } from "@/components/conversion/SupplyStatusBadge";
 
+import { getTowerManufacturers } from "@/functions/projects";
+import { getConversionAllocationRules } from "@/functions/conversion-rules";
+import { getConversionCapacities } from "@/functions/conversion-capacity";
+import { TowerAssignmentPanel } from "@/components/conversion/tower-assignment-panel";
+
 export const Route = createFileRoute("/conversion/projects/")({
   component: ConversionProjectsPage,
   loader: async () => {
-    return await getConversionProjects();
+    const [projects, manufacturers, capacities, rules] = await Promise.all([
+      getConversionProjects(),
+      getTowerManufacturers().catch(() => []),
+      getConversionCapacities().catch(() => []),
+      getConversionAllocationRules().catch(() => [])
+    ]);
+    return { projects, manufacturers, capacities, rules };
   },
   errorComponent: ({ error }) => {
     return (
@@ -46,11 +57,13 @@ const formatDate = (dateString?: string) => {
 
 function ConversionProjectsPage() {
   const { t } = useI18n();
-  const projects = Route.useLoaderData();
+  const loaderData = Route.useLoaderData() as any;
+  const { projects, manufacturers, capacities, rules } = loaderData;
+  
   const [searchFilter, setSearchFilter] = useState("");
   const [selectedProject, setSelectedProject] = useState<any | null>(null);
 
-  const filteredProjects = projects.filter(p => 
+  const filteredProjects = projects.filter((p: any) => 
     p.projectName?.toLowerCase().includes(searchFilter.toLowerCase()) || 
     p.towerModel?.toLowerCase().includes(searchFilter.toLowerCase())
   );
@@ -76,6 +89,7 @@ function ConversionProjectsPage() {
               <TableRow>
                 <TableHead>Proyecto (Master Schedule)</TableHead>
                 <TableHead className="text-center">Torres</TableHead>
+                <TableHead className="text-center border-l bg-primary/5">Torreros (Conv.)</TableHead>
                 <TableHead className="text-center border-l bg-blue-500/5">Acero</TableHead>
                 <TableHead className="text-center border-l bg-emerald-500/5">Bridas</TableHead>
                 <TableHead className="text-center border-l bg-amber-500/5">Internos</TableHead>
@@ -84,7 +98,7 @@ function ConversionProjectsPage() {
             <TableBody>
               {filteredProjects.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
+                  <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
                     No se encontraron proyectos.
                   </TableCell>
                 </TableRow>
@@ -106,6 +120,20 @@ function ConversionProjectsPage() {
                     </TableCell>
                     <TableCell className="text-center">
                       <span className="font-medium">{project.qtyTowers}</span>
+                    </TableCell>
+
+                    {/* Towers Status */}
+                    <TableCell className="text-center border-l bg-primary/5">
+                      <div className="flex flex-col items-center gap-2">
+                        {project.towerAssignments?.length > 0 ? (
+                           <Badge variant="outline" className="bg-success/10 text-success border-success/20">Asignado</Badge>
+                        ) : (
+                           <Badge variant="outline" className="text-muted-foreground border-dashed">Sin asignar</Badge>
+                        )}
+                        <span className="text-[10px] text-muted-foreground">
+                          {project.towerAssignments?.length || 0} prov.
+                        </span>
+                      </div>
                     </TableCell>
                     
                     {/* Steel Status */}
@@ -231,6 +259,16 @@ function ConversionProjectsPage() {
                       </div>
                     </div>
                   )}
+
+                  {/* Asignación Inteligente de Torreros */}
+                  <div className="px-6 mb-6">
+                    <TowerAssignmentPanel 
+                      project={selectedProject} 
+                      manufacturers={manufacturers} 
+                      capacities={capacities} 
+                      rules={rules} 
+                    />
+                  </div>
                 </div>
 
                 <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-6 flex-1 bg-background">

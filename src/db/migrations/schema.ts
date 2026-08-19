@@ -445,3 +445,61 @@ export const dbConversionProjectAssignments = schema03Entrega.table("db_conversi
 	contractId: text("contract_id"),
 	assignedQty: bigint("assigned_qty", { mode: "number" }), // tons or sets
 });
+
+export const dbConversionAllocationRules = schema03Entrega.table("db_conversion_allocation_rules", {
+  id: text("id").primaryKey(),
+  towerManufacturerId: text("tower_manufacturer_id"),
+  destinationCountry: text("destination_country"),
+  priority: bigint("priority", { mode: "number" }),
+});
+
+export const dbConversionManufacturerCapacity = schema03Entrega.table("db_conversion_manufacturer_capacity", {
+  id: text("id").primaryKey(),
+  manufacturerId: text("manufacturer_id").notNull(),
+  
+  // CRÍTICOS
+  sectionsPerYear: bigint("sections_per_year", { mode: "number" }),
+  sectionsPerWeek: bigint("sections_per_week", { mode: "number" }),
+  maxThicknessH1500: bigint("max_thickness_h1500", { mode: "number" }),
+  maxThicknessH2000: bigint("max_thickness_h2000", { mode: "number" }),
+  maxThicknessH2500: bigint("max_thickness_h2500", { mode: "number" }),
+  maxThicknessH2700: bigint("max_thickness_h2700", { mode: "number" }),
+  maxThicknessH2970: bigint("max_thickness_h2970", { mode: "number" }),
+  maxTonnageTon: bigint("max_tonnage_ton", { mode: "number" }),
+  maxDiameterM: real("max_diameter_m"),
+  roadMaxWeightTon: bigint("road_max_weight_ton", { mode: "number" }),
+  roadMaxDiameterMm: bigint("road_max_diameter_mm", { mode: "number" }),
+  roadMaxLengthM: real("road_max_length_m"),
+  canWeldS355Plus: boolean("can_weld_s355_plus"),
+  
+  // ALTOS
+  transportToPort: text("transport_to_port"),
+  distanceToPortKm: real("distance_to_port_km"),
+  maxTransportLengthBottomM: real("max_transport_length_bottom_m"),
+  maxTransportLengthTopMm: bigint("max_transport_length_top_mm", { mode: "number" }),
+  
+  // MEDIOS
+  cuttingTablesQty: bigint("cutting_tables_qty", { mode: "number" }),
+  plasmaCuttingRangeMm: bigint("plasma_cutting_range_mm", { mode: "number" }),
+  bendingMachinesQty: bigint("bending_machines_qty", { mode: "number" }),
+  blastingCabinsQty: bigint("blasting_cabins_qty", { mode: "number" }),
+  paintingCabinsQty: bigint("painting_cabins_qty", { mode: "number" }),
+
+  currentLoad: bigint("current_load", { mode: "number" }).default(0),
+  notes: text("notes"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow()
+});
+
+
+
+export const dbConversionManufacturerLogisticsRoutes = schema03Entrega.table('db_conversion_manufacturer_logistics_routes', {
+  id: text('id').primaryKey(),
+  manufacturerId: text('manufacturer_id').notNull(),
+  transportMethod: text('transport_method').notNull(),
+  distanceKm: real('distance_km'),
+  maxLengthBottomM: real('max_length_bottom_m'),
+  maxLengthTopMm: bigint('max_length_top_mm', { mode: 'number' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow()
+});
+

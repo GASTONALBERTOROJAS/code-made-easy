@@ -147,9 +147,11 @@ export const Route = createFileRoute("/conversion")({
     };
   },
   loader: async () => {
-    const dbManufacturers = await getConversionManufacturers();
-    const allProjects = await getConversionProjects();
-    const steelContractsDB = await getSteelContracts();
+    const [dbManufacturers, allProjects, steelContractsDB] = await Promise.all([
+      getConversionManufacturers().catch(() => []),
+      getConversionProjects().catch(() => []),
+      getSteelContracts().catch(() => []),
+    ]);
     return { dbManufacturers, allProjects, steelContractsDB };
   },
   component: ConversionPage,

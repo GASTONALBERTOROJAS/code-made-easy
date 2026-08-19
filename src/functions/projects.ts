@@ -110,7 +110,7 @@ export const getTowerManufacturers = createServerFn({ method: "GET" }).handler(a
   const unique = new Map<string, { id: string, name: string, country: string, region: string }>();
   
   for (const row of data) {
-    if (!row.name || row.name === "Sin Asignar") continue;
+    if (!row.name || row.name === "Sin Asignar" || row.name.trim() === "-") continue;
     
     // Sanitize country and region to avoid "-" or "xx" values showing up in the UI
     const isInvalid = (val: string | null) => !val || val.trim() === "" || val.trim() === "-" || val.toLowerCase() === "xx" || val.toLowerCase() === "null";
