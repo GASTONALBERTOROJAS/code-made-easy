@@ -6,7 +6,7 @@ export const REGIONS: Record<string, string[]> = {
   Turkey: ["TR"],
   Asia: ["CN", "IN", "KR", "JP", "VN", "TH", "MY", "ID", "PH", "TW", "SG"],
   LATAM: ["BR", "AR", "CL", "MX", "CO", "PE", "EC", "UY", "PY"],
-  US: ["US"],
+  "United States": ["US", "USA"],
   Canada: ["CA"],
   MEA: ["ZA", "MA", "EG", "SA", "AE", "QA", "IL", "NG", "KE"],
 };
@@ -24,7 +24,7 @@ export const COUNTRY_NAMES: Record<string, string> = {
   BR: "Brazil", AR: "Argentina", CL: "Chile", MX: "Mexico", CO: "Colombia",
   PE: "Peru", EC: "Ecuador", UY: "Uruguay", PY: "Paraguay",
   // North America
-  US: "United States", CA: "Canada",
+  US: "United States", USA: "United States", CA: "Canada",
   // MEA
   ZA: "South Africa", MA: "Morocco", EG: "Egypt", SA: "Saudi Arabia", 
   AE: "United Arab Emirates", QA: "Qatar", IL: "Israel", NG: "Nigeria", KE: "Kenya",

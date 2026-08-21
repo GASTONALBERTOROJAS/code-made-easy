@@ -29,6 +29,7 @@ import { Route as SteelRulesRouteImport } from './routes/steel/rules'
 import { Route as SteelComparisonRouteImport } from './routes/steel/comparison'
 import { Route as SteelAnalysisRouteImport } from './routes/steel/analysis'
 import { Route as ProjectsIdRouteImport } from './routes/projects/$id'
+import { Route as PortalQuoteRouteImport } from './routes/portal/quote'
 import { Route as InternalsSuppliersRouteImport } from './routes/internals/suppliers'
 import { Route as InternalsRulesRouteImport } from './routes/internals/rules'
 import { Route as FlangesSuppliersRouteImport } from './routes/flanges/suppliers'
@@ -150,6 +151,11 @@ const ProjectsIdRoute = ProjectsIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => ProjectsRoute,
 } as any)
+const PortalQuoteRoute = PortalQuoteRouteImport.update({
+  id: '/portal/quote',
+  path: '/portal/quote',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const InternalsSuppliersRoute = InternalsSuppliersRouteImport.update({
   id: '/suppliers',
   path: '/suppliers',
@@ -270,6 +276,7 @@ export interface FileRoutesByFullPath {
   '/flanges/suppliers': typeof FlangesSuppliersRoute
   '/internals/rules': typeof InternalsRulesRoute
   '/internals/suppliers': typeof InternalsSuppliersRoute
+  '/portal/quote': typeof PortalQuoteRoute
   '/projects/$id': typeof ProjectsIdRoute
   '/steel/analysis': typeof SteelAnalysisRoute
   '/steel/comparison': typeof SteelComparisonRoute
@@ -309,6 +316,7 @@ export interface FileRoutesByTo {
   '/flanges/suppliers': typeof FlangesSuppliersRoute
   '/internals/rules': typeof InternalsRulesRoute
   '/internals/suppliers': typeof InternalsSuppliersRoute
+  '/portal/quote': typeof PortalQuoteRoute
   '/projects/$id': typeof ProjectsIdRoute
   '/steel/analysis': typeof SteelAnalysisRoute
   '/steel/comparison': typeof SteelComparisonRoute
@@ -352,6 +360,7 @@ export interface FileRoutesById {
   '/flanges/suppliers': typeof FlangesSuppliersRoute
   '/internals/rules': typeof InternalsRulesRoute
   '/internals/suppliers': typeof InternalsSuppliersRoute
+  '/portal/quote': typeof PortalQuoteRoute
   '/projects/$id': typeof ProjectsIdRoute
   '/steel/analysis': typeof SteelAnalysisRoute
   '/steel/comparison': typeof SteelComparisonRoute
@@ -396,6 +405,7 @@ export interface FileRouteTypes {
     | '/flanges/suppliers'
     | '/internals/rules'
     | '/internals/suppliers'
+    | '/portal/quote'
     | '/projects/$id'
     | '/steel/analysis'
     | '/steel/comparison'
@@ -435,6 +445,7 @@ export interface FileRouteTypes {
     | '/flanges/suppliers'
     | '/internals/rules'
     | '/internals/suppliers'
+    | '/portal/quote'
     | '/projects/$id'
     | '/steel/analysis'
     | '/steel/comparison'
@@ -477,6 +488,7 @@ export interface FileRouteTypes {
     | '/flanges/suppliers'
     | '/internals/rules'
     | '/internals/suppliers'
+    | '/portal/quote'
     | '/projects/$id'
     | '/steel/analysis'
     | '/steel/comparison'
@@ -517,6 +529,7 @@ export interface RootRouteChildren {
   FlangesComparisonRoute: typeof FlangesComparisonRoute
   FlangesRulesRoute: typeof FlangesRulesRoute
   FlangesSuppliersRoute: typeof FlangesSuppliersRoute
+  PortalQuoteRoute: typeof PortalQuoteRoute
   FlangesIndexRoute: typeof FlangesIndexRoute
   FlangesContractsIdRoute: typeof FlangesContractsIdRoute
   FlangesProjectsIdRoute: typeof FlangesProjectsIdRoute
@@ -665,6 +678,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/projects/$id'
       preLoaderRoute: typeof ProjectsIdRouteImport
       parentRoute: typeof ProjectsRoute
+    }
+    '/portal/quote': {
+      id: '/portal/quote'
+      path: '/portal/quote'
+      fullPath: '/portal/quote'
+      preLoaderRoute: typeof PortalQuoteRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/internals/suppliers': {
       id: '/internals/suppliers'
@@ -903,6 +923,7 @@ const rootRouteChildren: RootRouteChildren = {
   FlangesComparisonRoute: FlangesComparisonRoute,
   FlangesRulesRoute: FlangesRulesRoute,
   FlangesSuppliersRoute: FlangesSuppliersRoute,
+  PortalQuoteRoute: PortalQuoteRoute,
   FlangesIndexRoute: FlangesIndexRoute,
   FlangesContractsIdRoute: FlangesContractsIdRoute,
   FlangesProjectsIdRoute: FlangesProjectsIdRoute,

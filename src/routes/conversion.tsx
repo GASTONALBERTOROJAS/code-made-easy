@@ -15,7 +15,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { getConversionManufacturers } from "@/functions/conversion-manufacturers";
 import { getConversionProjects } from "@/functions/conversion-projects";
 import { getSteelContracts } from "@/functions/steel-contracts";
-import { getConversionRfqs, createConversionRfq, submitRfqPortalQuote, updateRfqStatus, deleteConversionRfq } from "@/functions/conversion-rfqs";
+import { getConversionRfqs, createConversionRfq, submitRfqPortalQuote, updateRfqStatus, deleteConversionRfq, generateRfqToken, getRfqAuditLogs } from "@/functions/conversion-rfqs";
 import { ConversionManufacturersTab } from "@/components/conversion/manufacturers-tab";
 import { useI18n } from "@/lib/i18n";
 import { 
@@ -286,6 +286,23 @@ function ConversionPage() {
   // Portal Simulator State
   const [isSimulatingPortal, setIsSimulatingPortal] = useState(false);
   const [portalInputs, setPortalInputs] = useState<Record<string, number>>({});
+  
+  // Audit Logs State
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (selectedRfq) {
+      getRfqAuditLogs({ data: { rfqId: selectedRfq.id } }).then(setAuditLogs);
+    } else {
+      setAuditLogs([]);
+    }
+  }, [selectedRfq]);
+  
+  // Email Dispatch State
+  const [isSendingEmail, setIsSendingEmail] = useState(false);
+  const [emailSupplier, setEmailSupplier] = useState("");
+  const [emailDeadline, setEmailDeadline] = useState("14");
+  const [isEmailing, setIsEmailing] = useState(false);
 
   // Comparison State
   const [isComparingRfqs, setIsComparingRfqs] = useState(false);
@@ -299,8 +316,10 @@ function ConversionPage() {
   
   // Edit RFQ State
   const [editRfqOpen, setEditRfqOpen] = useState(false);
-  const [editRfqData, setEditRfqData] = useState<{ id: string; status: string; qty: number; justification?: string; wasAwarded: boolean } | null>(null);
+  const [editRfqData, setEditRfqData] = useState<{ id: string; project: string; originalStatus: string; status: string; originalQty: number; qty: number; justification?: string; wasAwarded: boolean } | null>(null);
   const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>({});
+
+  const STATE_WEIGHT: Record<string, number> = { "Borrador": 0, "Pendiente": 1, "En Revisión": 2, "Cotizado": 3, "Adjudicado": 4, "No Asignado": -1, "Rechazado": -1 };
 
   // Initialize mock capabilities to simulate Master Schedule technical limitations
   useEffect(() => {
@@ -1545,7 +1564,7 @@ function ConversionPage() {
                                     size="icon" 
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      setEditRfqData({ id: rfq.id, status: rfq.status, qty: rfq.qty, wasAwarded: rfq.status === "Adjudicado", justification: "" });
+                                      setEditRfqData({ id: rfq.id, project: rfq.project, originalStatus: rfq.status, status: rfq.status, originalQty: rfq.qty, qty: rfq.qty, wasAwarded: rfq.status === "Adjudicado", justification: "" });
                                       setEditRfqOpen(true);
                                     }}
                                     className="h-8 w-8 text-muted-foreground hover:text-blue-400 hover:bg-blue-500/10 transition-colors mr-1"
@@ -1629,7 +1648,7 @@ function ConversionPage() {
                         <TableCell>
                           <div className="flex flex-col">
                             <span className="font-medium text-foreground">{manufacturer.name}</span>
-                            <span className="text-[10px] text-muted-foreground">{manufacturer.region} â��¢ {manufacturer.country}</span>
+                            <span className="text-[10px] text-muted-foreground">{manufacturer.region} • {manufacturer.country}</span>
                           </div>
                         </TableCell>
                         <TableCell>
@@ -1813,7 +1832,7 @@ function ConversionPage() {
                       })}
                       {!selectedRfq.consolidatedBOM?.length && (
                         <TableRow className="hover:bg-transparent border-b border-border/50">
-                          <TableCell colSpan={4} className="text-xs text-muted-foreground text-center">BOM antiguo (sin detalles dinÒ¡micos)</TableCell>
+                          <TableCell colSpan={4} className="text-xs text-muted-foreground text-center">BOM antiguo (sin detalles dinámicos)</TableCell>
                         </TableRow>
                       )}
                     </TableBody>
@@ -1901,24 +1920,71 @@ function ConversionPage() {
                         ));
                       })() : (
                         <TableRow className="hover:bg-transparent border-b border-border/50">
-                          <TableCell colSpan={2} className="text-xs text-muted-foreground text-center">Desglose antiguo (sin detalles dinÒ¡micos)</TableCell>
+                          <TableCell colSpan={2} className="text-xs text-muted-foreground text-center">Desglose antiguo (sin detalles dinámicos)</TableCell>
                         </TableRow>
                       )}
                     </TableBody>
                   </Table>
                 </div>
               </div>
-            </div>
+              
+              {/* AUDIT LOGS TIMELINE */}
+              <div className="mt-8">
+                <h3 className="text-sm font-semibold mb-4 text-foreground">Historial de Actividad</h3>
+                <div className="space-y-4 relative before:absolute before:inset-0 before:ml-5 before:-translate-x-px md:before:mx-auto md:before:translate-x-0 before:h-full before:w-0.5 before:bg-gradient-to-b before:from-transparent before:via-border before:to-transparent">
+                  {auditLogs.map((log: any) => (
+                    <div key={log.id} className="relative flex items-center justify-between md:justify-normal md:odd:flex-row-reverse group is-active">
+                      <div className="flex items-center justify-center w-10 h-10 rounded-full border border-border bg-background shadow shrink-0 md:order-1 md:group-odd:-translate-x-1/2 md:group-even:translate-x-1/2 z-10">
+                        <Activity className="h-4 w-4 text-muted-foreground" />
+                      </div>
+                      <div className="w-[calc(100%-4rem)] md:w-[calc(50%-2.5rem)] p-4 rounded-xl border border-border bg-muted/30 shadow-sm">
+                        <div className="flex items-center justify-between mb-1">
+                          <div className="font-bold text-sm text-foreground">{log.action}</div>
+                          <div className="text-xs text-muted-foreground font-medium">{new Date(log.timestamp).toLocaleString()}</div>
+                        </div>
+                        <div className="text-xs text-foreground/80 mb-2">{log.newValue}</div>
+                        <div className="text-xs text-muted-foreground italic">"{log.justification}" — {log.userName}</div>
+                      </div>
+                    </div>
+                  ))}
+                  {auditLogs.length === 0 && (
+                    <div className="text-sm text-muted-foreground text-center py-4">No hay historial registrado para esta cotización.</div>
+                  )}
+                </div>
+              </div>
+              </div>
 
             <SheetFooter className="mt-8 border-t border-border pt-4 flex gap-2 justify-between">
               <div>
                 {selectedRfq.status === "Pendiente" && (
+                  <div className="flex items-center gap-2">
+                    <Button 
+                      onClick={() => setIsSimulatingPortal(true)}
+                      className="bg-amber-600 hover:bg-amber-700 text-white text-xs h-9 px-4 rounded-lg flex items-center gap-2"
+                    >
+                      <Activity className="h-4 w-4" />
+                      Simular Portal Proveedor
+                    </Button>
+                    <Button 
+                      onClick={() => setIsSendingEmail(true)}
+                      className="bg-blue-600 hover:bg-blue-700 text-white text-xs h-9 px-4 rounded-lg flex items-center gap-2"
+                    >
+                      <Mail className="h-4 w-4" />
+                      Enviar Enlace Mágico
+                    </Button>
+                  </div>
+                )}
+                {selectedRfq.status === "En Revisión" && (
                   <Button 
-                    onClick={() => setIsSimulatingPortal(true)}
-                    className="bg-amber-600 hover:bg-amber-700 text-white text-xs h-9 px-4 rounded-lg flex items-center gap-2"
+                    onClick={async () => {
+                      await updateRfqStatus({ data: { rfqId: selectedRfq.id, status: "Cotizado" } });
+                      setRfqs(prev => prev.map(r => r.id === selectedRfq.id ? { ...r, status: "Cotizado" } : r));
+                      setSelectedRfq({ ...selectedRfq, status: "Cotizado" });
+                    }}
+                    className="bg-orange-500 hover:bg-orange-600 text-white text-xs h-9 px-4 rounded-lg flex items-center gap-2"
                   >
-                    <Activity className="h-4 w-4" />
-                    Simular Portal Proveedor
+                    <CheckCircle2 className="h-4 w-4" />
+                    Aprobar Cotización
                   </Button>
                 )}
               </div>
@@ -2001,7 +2067,7 @@ function ConversionPage() {
                 }
 
                 // Update local state
-                setRfqs(rfqs.map(r => r.id === selectedRfq.id ? { ...r, status: "Cotizado", capable: true, conversionItems: updatedItems } : r));
+                setRfqs(rfqs.map(r => r.id === selectedRfq.id ? { ...r, status: "En Revisión", capable: true, conversionItems: updatedItems } : r));
                 setIsSimulatingPortal(false);
                 setSelectedRfq(null);
                 setPortalInputs({});
@@ -2009,9 +2075,75 @@ function ConversionPage() {
             }}>
               Enviar Cotización a Nordex
             </Button>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
+            </SheetFooter>
+          </SheetContent>
+        </Sheet>
+
+        {/* DIALOG: SEND EMAIL MAGIC LINK */}
+        <Dialog open={isSendingEmail} onOpenChange={setIsSendingEmail}>
+          <DialogContent className="sm:max-w-md bg-background border-border text-foreground z-[200]">
+            <DialogHeader>
+              <DialogTitle>Enviar Enlace Mágico a {selectedRfq?.manufacturerName}</DialogTitle>
+              <DialogDescription>
+                Se enviará un correo electrónico al proveedor con un enlace seguro y único para que cotice el RFQ <strong>{selectedRfq?.id}</strong>.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-foreground">Correo Electrónico del Proveedor</label>
+                <Input 
+                  type="email" 
+                  placeholder="ventas@proveedor.com" 
+                  value={emailSupplier} 
+                  onChange={e => setEmailSupplier(e.target.value)} 
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-foreground">Días de Validez del Enlace</label>
+                <Input 
+                  type="number" 
+                  min="1" 
+                  value={emailDeadline} 
+                  onChange={e => setEmailDeadline(e.target.value)} 
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsSendingEmail(false)}>Cancelar</Button>
+              <Button 
+                onClick={async () => {
+                  if (!selectedRfq || !emailSupplier) return;
+                  setIsEmailing(true);
+                  try {
+                    const res = await generateRfqToken({
+                      data: {
+                        rfqId: selectedRfq.id,
+                        email: emailSupplier,
+                        deadlineDays: Number(emailDeadline) || 14,
+                        origin: window.location.origin
+                      }
+                    });
+                    if (res?.previewUrl) {
+                      console.log("Magic Link preview:", res.previewUrl);
+                      alert("¡Correo simulado enviado exitosamente!\nRevisa la consola (o F12) para ver el Preview URL de Ethereal.\nURL: " + res.previewUrl);
+                    } else {
+                      alert("¡Enviado exitosamente!");
+                    }
+                    setIsSendingEmail(false);
+                    setEmailSupplier("");
+                  } catch (e: any) {
+                    alert("Error al enviar: " + e.message);
+                  } finally {
+                    setIsEmailing(false);
+                  }
+                }}
+                disabled={!emailSupplier || isEmailing}
+              >
+                {isEmailing ? "Enviando..." : "Enviar Correo Seguro"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
       {/* DIALOG SHEET: COMPARISON TCO */}
       <Sheet open={isComparingRfqs} onOpenChange={setIsComparingRfqs}>
@@ -2339,7 +2471,7 @@ function ConversionPage() {
           <SheetHeader className="mb-6 border-b border-border pb-4">
             <SheetTitle className="text-foreground">{t("conversion.create.title")}</SheetTitle>
             <SheetDescription className="text-muted-foreground">
-              Crea una solicitud de cotización (RFQ) y envÒ­ala a múltiples fabricantes activos.
+              Crea una solicitud de cotización (RFQ) y envíala a múltiples fabricantes activos.
             </SheetDescription>
           </SheetHeader>
           <form onSubmit={handleCreateRfq} className="space-y-6">
@@ -2365,7 +2497,7 @@ function ConversionPage() {
                 <div className="flex gap-2">
                   <AlertTriangle className="h-5 w-5 text-yellow-500 shrink-0" />
                   <div className="space-y-1">
-                    <div className="text-sm font-bold text-yellow-400">�¡AtenciÒ³n! Este proyecto está incompleto</div>
+                    <div className="text-sm font-bold text-yellow-400">⚠️ ¡Atención! Este proyecto está incompleto</div>
                     <p className="text-xs text-yellow-200/80">
                       Falta definir la siguiente información técnica o de costes: <strong>{incompleteProjectWarning}</strong>. No es posible pre-cargarla.
                     </p>
@@ -2384,7 +2516,7 @@ function ConversionPage() {
                     }`}
                   >
                     <Send className="h-3 w-3" />
-                    {reminderSent ? "�¡Recordatorio Enviado!" : "Enviar Recordatorio al Dept."}
+                    {reminderSent ? "✅ ¡Recordatorio Enviado!" : "Enviar Recordatorio al Dept."}
                   </Button>
                   <Button 
                     type="button" 
@@ -2456,7 +2588,7 @@ function ConversionPage() {
                     type="button" 
                     onClick={() => {
                       if (isSteelLocked) {
-                        if (window.confirm("�¿Estás seguro de querer sobreescribir el proveedor de acero asignado por defecto a este proyecto?")) {
+                        if (window.confirm("⚠️ ¿Estás seguro de querer sobreescribir el proveedor de acero asignado por defecto a este proyecto?")) {
                           setIsSteelLocked(false);
                         }
                       } else {
@@ -2817,7 +2949,7 @@ function ConversionPage() {
                       onClick={() => handleRemoveModel(model)}
                       className="text-red-400 hover:text-red-300 font-bold ml-1.5 focus:outline-none"
                     >
-                      Ò�
+                      × 
                     </button>
                   </Badge>
                 ))}
@@ -2919,7 +3051,20 @@ function ConversionPage() {
               Modifica manualmente el registro de esta cotización.
             </DialogDescription>
           </DialogHeader>
-          {editRfqData && (
+          {editRfqData && (() => {
+            const proj = projectsDB.find(p => p.name === editRfqData.project);
+            const projectTotalQty = proj?.qty || 18;
+            const alreadyAwardedQty = rfqs.filter(r => r.project === editRfqData.project && r.status === "Adjudicado" && r.id !== editRfqData.id).reduce((sum, r) => sum + r.qty, 0);
+            const maxAvailable = projectTotalQty - alreadyAwardedQty;
+
+            const oldWeight = STATE_WEIGHT[editRfqData.originalStatus] ?? 0;
+            const newWeight = STATE_WEIGHT[editRfqData.status] ?? 0;
+            const isTerminalExit = (editRfqData.originalStatus === "No Asignado" || editRfqData.originalStatus === "Rechazado") && newWeight > 0;
+            const isBackward = newWeight < oldWeight && !isTerminalExit && newWeight >= 0;
+            
+            const requireJustification = isBackward || isTerminalExit || editRfqData.originalStatus === "Adjudicado";
+
+            return (
             <div className="space-y-4 py-4">
               <div className="space-y-2">
                 <label className="text-sm font-medium">Estado</label>
@@ -2929,24 +3074,31 @@ function ConversionPage() {
                   onChange={(e) => setEditRfqData({ ...editRfqData, status: e.target.value })}
                 >
                   <option value="Pendiente">Pendiente</option>
+                  <option value="En Revisión">En Revisión</option>
                   <option value="Cotizado">Cotizado</option>
                   <option value="Adjudicado">Adjudicado</option>
                   <option value="No Asignado">No Asignado</option>
                   <option value="Rechazado">Rechazado</option>
-                  <option value="En Re-negociación">En Re-negociación</option>
                 </select>
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium">Cantidad de Torres</label>
+                <label className="text-sm font-medium flex justify-between">
+                  <span>Cantidad de Torres</span>
+                  <span className="text-muted-foreground text-[10px]">Máx: {maxAvailable}</span>
+                </label>
                 <Input 
                   type="number"
                   min={0}
-                  className="h-10 border-border text-foreground bg-background"
+                  max={maxAvailable}
+                  className={`h-10 border-border text-foreground bg-background ${editRfqData.qty > maxAvailable ? 'border-red-500' : ''}`}
                   value={editRfqData.qty}
                   onChange={(e) => setEditRfqData({ ...editRfqData, qty: parseInt(e.target.value) || 0 })}
                 />
+                {editRfqData.qty > maxAvailable && (
+                  <p className="text-[10px] text-red-400">No puedes adjudicar {editRfqData.qty} torres. Solo quedan {maxAvailable} disponibles.</p>
+                )}
               </div>
-              {editRfqData.wasAwarded && (
+              {requireJustification && (
                 <div className="space-y-2 p-3 bg-red-950/20 border border-red-500/30 rounded-lg">
                   <label className="text-sm font-medium text-red-400">Justificación de Edición (Obligatorio)</label>
                   <Input 
@@ -2955,26 +3107,45 @@ function ConversionPage() {
                     value={editRfqData.justification || ""}
                     onChange={(e) => setEditRfqData({ ...editRfqData, justification: e.target.value })}
                   />
-                  <p className="text-[10px] text-red-300">Este RFQ ya estaba adjudicado. El cambio quedará registrado en auditoría.</p>
+                  <p className="text-[10px] text-red-300">
+                    {editRfqData.originalStatus === "Adjudicado" 
+                      ? "Este RFQ ya estaba adjudicado." 
+                      : isBackward 
+                        ? "Estás retrocediendo el estado de la negociación."
+                        : "Estás reviviendo un RFQ de un estado terminal."} El cambio quedará registrado en auditoría.
+                  </p>
                 </div>
               )}
             </div>
-          )}
+          );
+          })()}
           <DialogFooter>
              <Button variant="outline" onClick={() => setEditRfqOpen(false)}>Cancelar</Button>
              <Button 
                 className="bg-primary hover:bg-primary/90 text-white"
+                disabled={editRfqData && (() => {
+                  const proj = projectsDB.find(p => p.name === editRfqData.project);
+                  const alreadyAwardedQty = rfqs.filter(r => r.project === editRfqData.project && r.status === "Adjudicado" && r.id !== editRfqData.id).reduce((sum, r) => sum + r.qty, 0);
+                  return editRfqData.qty > ((proj?.qty || 18) - alreadyAwardedQty);
+                })()}
                 onClick={async () => {
                   if (!editRfqData) return;
-                  if (editRfqData.wasAwarded && (!editRfqData.justification || editRfqData.justification.trim() === "")) {
-                     alert("Debes proporcionar una justificación para editar un RFQ adjudicado.");
+                  
+                  const oldWeight = STATE_WEIGHT[editRfqData.originalStatus] ?? 0;
+                  const newWeight = STATE_WEIGHT[editRfqData.status] ?? 0;
+                  const isTerminalExit = (editRfqData.originalStatus === "No Asignado" || editRfqData.originalStatus === "Rechazado") && newWeight > 0;
+                  const isBackward = newWeight < oldWeight && !isTerminalExit && newWeight >= 0;
+                  const requireJustification = isBackward || isTerminalExit || editRfqData.originalStatus === "Adjudicado";
+
+                  if (requireJustification && (!editRfqData.justification || editRfqData.justification.trim() === "")) {
+                     alert("Debes proporcionar una justificación obligatoria.");
                      return;
                   }
 
                   if (editRfqData.id.startsWith("MOCK-")) {
                     setMockRfqs(prev => prev ? prev.map(r => r.id === editRfqData.id ? { ...r, status: editRfqData.status as any, qty: editRfqData.qty } : r) : null);
                   } else {
-                    await updateRfqStatus({ data: { rfqId: editRfqData.id, status: editRfqData.status, awardedQty: editRfqData.qty, justification: editRfqData.wasAwarded ? editRfqData.justification : undefined } });
+                    await updateRfqStatus({ data: { rfqId: editRfqData.id, status: editRfqData.status, awardedQty: editRfqData.qty, justification: requireJustification ? editRfqData.justification : undefined } });
                     setRfqs(prev => prev.map(r => r.id === editRfqData.id ? { ...r, status: editRfqData.status as any, qty: editRfqData.qty } : r));
                   }
                   setEditRfqOpen(false);

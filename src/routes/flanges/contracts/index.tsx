@@ -135,7 +135,7 @@ const DOOR_FRAME_CONDITIONS = [
 
 const AVAILABLE_STEEL_GRADES = ["S355M", "S355ML", "S420M", "S460M", "S500M", "S355J2+N", "S355NL"];
 const INCOTERMS = ["EXW", "FCA", "CPT", "CIP", "DAP", "DPU", "DDP", "FAS", "FOB", "CFR", "CIF"];
-const PAYMENT_TERMS = ["Net 30 days", "Net 45 days", "Net 60 days", "EOM + 30 days", "EOM + 45 days", "EOM + 60 days", "Advance Payment", "LC at sight"];
+const PAYMENT_TERMS = ["Net 30 days", "Net 45 days", "Net 60 days", "EOM + 30 days", "EOM + 45 days", "EOM + 60 days", "120 Days after arrival", "Advance Payment", "LC at sight"];
 
 // ============================================================
 // New Contract Dialog
@@ -304,9 +304,29 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   const [isSaving, setIsSaving] = useState(false);
 
   const handleSave = async () => {
-    if (!isValid) {
+    const missingFields: string[] = [];
+    
+    if (!supplier.trim()) missingFields.push("Supplier Name");
+    if (!country) missingFields.push("Country");
+    if (!volume) missingFields.push("Target Volume");
+    if (!productionTime) missingFields.push("Production Time");
+    if (!validFrom) missingFields.push("Valid From");
+    if (!validUntil) missingFields.push("Valid Until");
+    if (flangeTypes.length === 0) missingFields.push("Flange Types (Grades)");
+    if (!isGlobalIncoterm && !incoterm) missingFields.push("Global Incoterm");
+    if (!Object.values(allowedManufacturersMap).some(manufacturers => manufacturers.length > 0)) {
+      missingFields.push("Logistics & Allocation (At least one manufacturer must be added)");
+    }
+    if (diameterGroups.length === 0) {
+      missingFields.push("Pricing (At least one diameter group is required)");
+    } else {
+      const invalidGroup = diameterGroups.some(g => g.minDiameter === "" || g.maxDiameter === "" || g.items.length === 0 || g.items.some(item => !item.basePrice || !item.conditions));
+      if (invalidGroup) missingFields.push("Pricing (All diameter groups must have limits and complete conditions)");
+    }
+
+    if (missingFields.length > 0) {
       toast.error(t("flanges.contracts.new.missingFieldsTitle"), {
-        description: t("flanges.contracts.new.missingFieldsDesc")
+        description: "Please review all steps. Ensure all mandatory fields (*) are filled:\n\n- " + missingFields.join("\n- ")
       });
       return;
     }
@@ -629,7 +649,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                 )}
                               </div>
                               <div>
-                                <Input type="number" value={item.basePrice} onChange={e => updateGroupItem(group.id, item.id, "basePrice", e.target.value)} placeholder={t("flanges.contracts.new.cond.cost")} className="h-10 text-[13px]" />
+                                <Input type="number" step="any" value={item.basePrice} onChange={e => updateGroupItem(group.id, item.id, "basePrice", e.target.value.replace(',', '.'))} placeholder={t("flanges.contracts.new.cond.cost")} className="h-10 text-[13px]" />
                               </div>
                               <div>
                                 {item.type === "Quality Grade" ? (
@@ -791,7 +811,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                             <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Country</Label>
                             <select value={draft.countryFilter} onChange={e => updateManufacturerDraft(r, "countryFilter" as any, e.target.value)} className="h-10 w-full rounded-md border border-border bg-muted/5 px-3 text-[13px]">
                               <option value="">Select...</option>
-                              {Array.from(new Set(regionManufacturers.map(m => m.country))).sort().map(c => <option key={c} value={c}>{c}</option>)}
+                              {Array.from(new Set(regionManufacturers.map(m => m.country))).sort().map(c => <option key={c} value={c}>{COUNTRY_NAMES[c] || c}</option>)}
                             </select>
                           </div>
                           

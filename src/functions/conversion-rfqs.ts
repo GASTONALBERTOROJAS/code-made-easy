@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { db } from "@/db";
+import nodemailer from "nodemailer";
 import {
   dbConversionRfqs,
   dbConversionRfqBomItems,
@@ -39,12 +40,32 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
   await db.insert(dbConversionRfqs).values({ id: data.id, project: data.project, manufacturerId: data.manufacturerId ?? null, manufacturerName: data.manufacturerName, status: "Pendiente", capable: null, date: new Date().toISOString().split("T")[0], model: data.model ?? null, qty: data.qty ?? 0, steelTonnage: data.steelTonnage ?? 0, flangesTonnage: data.flangesTonnage ?? 0, steelProvider: data.steelProvider ?? null, steelContract: data.steelContract ?? null, logisticsCostLadder: data.logisticsCostLadder ?? 0, logisticsCostPlatform: data.logisticsCostPlatform ?? 0, logisticsCostLift: data.logisticsCostLift ?? 0, createdAt: new Date().toISOString().split("T")[0] });
   if (data.bomItems?.length > 0) { await db.insert(dbConversionRfqBomItems).values(data.bomItems.map((b: any, i: number) => ({ id: b.id || crypto.randomUUID(), rfqId: data.id, name: b.name, type: b.type, qty: Number(b.qty) || 0, unitPrice: b.unitPrice ?? 0, totalPrice: b.totalPrice ?? 0, currency: b.currency ?? "EUR", sortOrder: i }))); }
   if (data.conversionItems?.length > 0) { await db.insert(dbConversionRfqConversionItems).values(data.conversionItems.map((c: any, i: number) => ({ id: c.id || crypto.randomUUID(), rfqId: data.id, name: c.name, cost: 0, sortOrder: i }))); }
+  
+  await db.insert(dbConversionRfqAuditLog).values({
+    id: crypto.randomUUID(),
+    rfqId: data.id,
+    action: "RFQ Creado",
+    newValue: "Estado: Pendiente",
+    justification: "Sistema Automático",
+    userName: "Nordex Supply Chain"
+  });
+  
   return { success: true, id: data.id };
 });
 
 export const submitRfqPortalQuote = createServerFn({ method: "POST" }).inputValidator((d: { rfqId: string; conversionItems: { id: string; cost: number }[] }) => d).handler(async ({ data }) => {
-  await db.update(dbConversionRfqs).set({ status: "Cotizado", capable: true }).where(eq(dbConversionRfqs.id, data.rfqId));
+  await db.update(dbConversionRfqs).set({ status: "En Revisión", capable: true }).where(eq(dbConversionRfqs.id, data.rfqId));
   for (const item of data.conversionItems) { await db.update(dbConversionRfqConversionItems).set({ cost: item.cost }).where(eq(dbConversionRfqConversionItems.id, item.id)); }
+  
+  await db.insert(dbConversionRfqAuditLog).values({
+    id: crypto.randomUUID(),
+    rfqId: data.rfqId,
+    action: "Cotización Simulador (Interna)",
+    newValue: "Estado: En Revisión",
+    justification: "Cotización ingresada manualmente vía simulador",
+    userName: "Nordex Supply Chain"
+  });
+
   return { success: true };
 });
 
@@ -78,3 +99,145 @@ export const deleteConversionRfq = createServerFn({ method: "POST" }).inputValid
   await db.delete(dbConversionRfqs).where(eq(dbConversionRfqs.id, data.rfqId));
   return { success: true };
 });
+
+export const generateRfqToken = createServerFn({ method: "POST" })
+  .inputValidator((d: { rfqId: string; email: string; deadlineDays: number; origin: string }) => d)
+  .handler(async ({ data }) => {
+    const token = crypto.randomUUID();
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + data.deadlineDays);
+    
+    await db.update(dbConversionRfqs)
+      .set({ 
+        accessToken: token, 
+        tokenExpiresAt: expiresAt.toISOString(),
+        submittedAt: null
+      })
+      .where(eq(dbConversionRfqs.id, data.rfqId));
+      
+    await db.insert(dbConversionRfqAuditLog).values({
+      id: crypto.randomUUID(),
+      rfqId: data.rfqId,
+      action: "Enlace Mágico Enviado",
+      newValue: `Caduca en: ${data.deadlineDays} días`,
+      justification: "Solicitud de cotización oficial externa",
+      userName: "Nordex Supply Chain"
+    });
+      
+    // Setup Ethereal Email for dev
+    const testAccount = await nodemailer.createTestAccount();
+    const transporter = nodemailer.createTransport({
+      host: "smtp.ethereal.email",
+      port: 587,
+      secure: false,
+      auth: {
+        user: testAccount.user,
+        pass: testAccount.pass,
+      },
+    });
+
+    const magicLink = `${data.origin}/portal/quote?token=${token}`;
+    
+    const info = await transporter.sendMail({
+      from: '"Nordex Supply Chain" <no-reply@nordex-online.com>',
+      to: data.email,
+      subject: `RFQ Quote Request - ${data.rfqId}`,
+      text: `Please submit your quote for ${data.rfqId} by clicking this link: ${magicLink}`,
+      html: `<b>Hello,</b><br/>Nordex has requested a quote for <b>${data.rfqId}</b>.<br/><br/>Please click the link below to submit your conversion costs securely:<br/><br/><a href="${magicLink}">${magicLink}</a><br/><br/>Note: This link will expire in ${data.deadlineDays} days.`
+    });
+
+    console.log("Message sent: %s", info.messageId);
+    console.log("Preview URL: %s", nodemailer.getTestMessageUrl(info));
+
+    return { success: true, previewUrl: nodemailer.getTestMessageUrl(info) };
+  });
+
+export const getRfqByToken = createServerFn({ method: "GET" })
+  .inputValidator((d: { token: string }) => d)
+  .handler(async ({ data }) => {
+    const rfqQuery = await db.select().from(dbConversionRfqs).where(eq(dbConversionRfqs.accessToken, data.token));
+    const rfq = rfqQuery[0];
+    if (!rfq) throw new Error("Invalid token");
+    
+    // Check expiry
+    if (rfq.tokenExpiresAt && new Date(rfq.tokenExpiresAt) < new Date()) {
+      throw new Error("Token expired");
+    }
+    
+    // Check 24h grace period if already submitted
+    if (rfq.submittedAt) {
+      const submittedDate = new Date(rfq.submittedAt);
+      const now = new Date();
+      const diffHours = (now.getTime() - submittedDate.getTime()) / (1000 * 60 * 60);
+      if (diffHours > 24) {
+        throw new Error("Submission locked (24h grace period expired)");
+      }
+    }
+
+    const bomItems = await db.select().from(dbConversionRfqBomItems).where(eq(dbConversionRfqBomItems.rfqId, rfq.id));
+    const convItems = await db.select().from(dbConversionRfqConversionItems).where(eq(dbConversionRfqConversionItems.rfqId, rfq.id));
+    
+    return {
+      rfq,
+      bomItems,
+      conversionItems: convItems
+    };
+  });
+
+export const submitQuoteByToken = createServerFn({ method: "POST" })
+  .inputValidator((d: { token: string; conversionItems: { id: string; cost: number }[] }) => d)
+  .handler(async ({ data }) => {
+    // Re-verify token
+    const rfqQuery = await db.select().from(dbConversionRfqs).where(eq(dbConversionRfqs.accessToken, data.token));
+    const rfq = rfqQuery[0];
+    if (!rfq) throw new Error("Invalid token");
+    
+    if (rfq.tokenExpiresAt && new Date(rfq.tokenExpiresAt) < new Date()) {
+      throw new Error("Token expired");
+    }
+    
+    if (rfq.submittedAt) {
+      const submittedDate = new Date(rfq.submittedAt);
+      const now = new Date();
+      const diffHours = (now.getTime() - submittedDate.getTime()) / (1000 * 60 * 60);
+      if (diffHours > 24) {
+        throw new Error("Submission locked (24h grace period expired)");
+      }
+    }
+
+    // Process update
+    await db.update(dbConversionRfqs)
+      .set({ 
+        status: "Cotizado", 
+        capable: true,
+        submittedAt: new Date().toISOString()
+      })
+      .where(eq(dbConversionRfqs.id, rfq.id));
+      
+    for (const item of data.conversionItems) { 
+      await db.update(dbConversionRfqConversionItems)
+        .set({ cost: item.cost })
+        .where(eq(dbConversionRfqConversionItems.id, item.id)); 
+    }
+    
+    await db.insert(dbConversionRfqAuditLog).values({
+      id: crypto.randomUUID(),
+      rfqId: rfq.id,
+      action: "Cotización Recibida (Portal Externo)",
+      newValue: "Estado: Cotizado",
+      justification: "El proveedor ha enviado sus costos a través del Enlace Mágico",
+      userName: "Proveedor (Externo)"
+    });
+    
+    return { success: true };
+  });
+
+export const getRfqAuditLogs = createServerFn({ method: "GET" })
+  .inputValidator((d: { rfqId: string }) => d)
+  .handler(async ({ data }) => {
+    const logs = await db.select()
+      .from(dbConversionRfqAuditLog)
+      .where(eq(dbConversionRfqAuditLog.rfqId, data.rfqId))
+      .orderBy(desc(dbConversionRfqAuditLog.timestamp));
+    return logs;
+  });

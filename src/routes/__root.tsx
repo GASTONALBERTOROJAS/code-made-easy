@@ -107,6 +107,16 @@ function AppChrome() {
       </main>
     );
   }
+  
+  // Public Portal routes (suppliers): no sidebar/topbar, no role required
+  if (path.startsWith("/portal")) {
+    return (
+      <main className="min-h-screen w-full bg-background">
+        <Outlet />
+      </main>
+    );
+  }
+
   if (!role) {
     return <Navigate to="/" />;
   }

@@ -159,7 +159,7 @@ export const dbFlangesContractPrices = schema03Entrega.table("db_flanges_contrac
 	minDiameter: real("min_diameter"),
 	maxDiameter: real("max_diameter"),
 	currency: text("currency"),
-	amount: bigint("amount", { mode: "number" }),
+	amount: real("amount"),
 	conditions: text("conditions"),
 	incoterm: text("incoterm"), // if specific
 });
@@ -171,7 +171,7 @@ export const dbFlangesContractManufacturers = schema03Entrega.table("db_flanges_
 	manufacturerName: text("manufacturer_name"),
 	paymentTerms: text("payment_terms"),
 	incoterm: text("incoterm"),
-	freightCost: bigint("freight_cost", { mode: "number" }),
+	freightCost: real("freight_cost"),
 	moq: bigint("moq", { mode: "number" }),
 	routeType: text("route_type"),
 	transitTimeWeeks: bigint("transit_time_weeks", { mode: "number" }),
@@ -418,6 +418,9 @@ export const dbConversionRfqs = schema03Entrega.table("db_conversion_rfqs", {
 	logisticsCostLadder: bigint("logistics_cost_ladder", { mode: "number" }).default(0),
 	logisticsCostPlatform: bigint("logistics_cost_platform", { mode: "number" }).default(0),
 	logisticsCostLift: bigint("logistics_cost_lift", { mode: "number" }).default(0),
+	accessToken: text("access_token"),
+	tokenExpiresAt: timestamp("token_expires_at", { mode: "string" }),
+	submittedAt: timestamp("submitted_at", { mode: "string" }),
 	createdAt: date("created_at").defaultNow(),
 });
 
@@ -535,5 +538,5 @@ export const dbConversionRfqAuditLog = schema03Entrega.table("db_conversion_rfq_
   newValue: text("new_value"),
   justification: text("justification").notNull(), // Required reason for changing a locked RFQ
   userName: text("user_name").default("System"), // Could be mapped to a real user later
-  timestamp: date("timestamp").defaultNow(),
+  timestamp: timestamp("timestamp", { mode: "string" }).defaultNow(),
 });
