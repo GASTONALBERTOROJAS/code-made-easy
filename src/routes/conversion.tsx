@@ -1173,19 +1173,18 @@ function ConversionPage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <Card 
               onClick={() => setRfqFilter("all")}
-              className={`cursor-pointer transition duration-300 bg-white/5 border-white/10 hover:bg-white/10 ${
-                rfqFilter === "all" ? "ring-2 ring-primary border-transparent" : ""
+              className={`cursor-pointer transition-all duration-300 border-none shadow-none rounded-sm ${
+                rfqFilter === "all" ? "bg-muted/50 ring-1 ring-border" : "bg-transparent hover:bg-muted/30"
               }`}
             >
-              <CardHeader className="flex flex-row items-center justify-between pb-1">
-                <CardTitle className="text-[13px] font-medium text-muted-foreground">
+              <CardHeader className="pb-2 pt-4 px-4">
+                <CardTitle className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                   {t("conversion.totalRequested")}
                 </CardTitle>
-                <ClipboardList className="h-4 w-4 text-primary" />
               </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-foreground">{totalRfqsCount}</div>
-                <div className="text-[11px] text-muted-foreground mt-1">
+              <CardContent className="px-4 pb-4">
+                <div className="text-4xl font-light tracking-tight text-foreground">{totalRfqsCount}</div>
+                <div className="text-[11px] text-muted-foreground mt-2">
                   {totalRfqsPct}% {t("conversion.pctOfTotal").toLowerCase()}
                 </div>
               </CardContent>
@@ -1193,19 +1192,18 @@ function ConversionPage() {
 
             <Card 
               onClick={() => setRfqFilter("pending")}
-              className={`cursor-pointer transition duration-300 bg-white/5 border-white/10 hover:bg-white/10 ${
-                rfqFilter === "pending" ? "ring-2 ring-yellow-500 border-transparent" : ""
+              className={`cursor-pointer transition-all duration-300 border-none shadow-none rounded-sm ${
+                rfqFilter === "pending" ? "bg-muted/50 ring-1 ring-border" : "bg-transparent hover:bg-muted/30"
               }`}
             >
-              <CardHeader className="flex flex-row items-center justify-between pb-1">
-                <CardTitle className="text-[13px] font-medium text-muted-foreground">
+              <CardHeader className="pb-2 pt-4 px-4">
+                <CardTitle className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                   {t("conversion.pending")}
                 </CardTitle>
-                <Clock className="h-4 w-4 text-yellow-500" />
               </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-foreground">{pendingRfqsCount}</div>
-                <div className="text-[11px] text-muted-foreground mt-1">
+              <CardContent className="px-4 pb-4">
+                <div className="text-4xl font-light tracking-tight text-foreground">{pendingRfqsCount}</div>
+                <div className="text-[11px] text-muted-foreground mt-2">
                   {pendingPct}% {t("conversion.pctOfTotal").toLowerCase()}
                 </div>
               </CardContent>
@@ -1213,24 +1211,23 @@ function ConversionPage() {
 
             <Card 
               onClick={() => setRfqFilter("answered")}
-              className={`cursor-pointer transition duration-300 bg-white/5 border-white/10 hover:bg-white/10 ${
-                rfqFilter === "answered" ? "ring-2 ring-emerald-500 border-transparent" : ""
+              className={`cursor-pointer transition-all duration-300 border-none shadow-none rounded-sm ${
+                rfqFilter === "answered" ? "bg-muted/50 ring-1 ring-border" : "bg-transparent hover:bg-muted/30"
               }`}
             >
-              <CardHeader className="flex flex-row items-center justify-between pb-1">
-                <CardTitle className="text-[13px] font-medium text-muted-foreground">
+              <CardHeader className="pb-2 pt-4 px-4">
+                <CardTitle className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                   {t("conversion.answered")}
                 </CardTitle>
-                <CheckCircle2 className="h-4 w-4 text-emerald-500" />
               </CardHeader>
-              <CardContent className="space-y-2">
-                <div className="text-2xl font-bold text-foreground">{answeredRfqsCount}</div>
-                <div className="text-[11px] text-muted-foreground flex justify-between">
+              <CardContent className="px-4 pb-4 space-y-3">
+                <div className="text-4xl font-light tracking-tight text-foreground">{answeredRfqsCount}</div>
+                <div className="text-[11px] text-muted-foreground flex justify-between items-center border-t border-border/50 pt-2">
                   <span>{answeredPct}% {t("conversion.pctOfTotal").toLowerCase()}</span>
-                  <div className="flex gap-2 text-[10px] font-medium">
-                    <span className="text-emerald-400">{acceptedCount} Ac.</span>
-                    <span className="text-red-400">{rejectedCount} Rej.</span>
-                    <span className="text-blue-400">{renegCount} Ren.</span>
+                  <div className="flex gap-3 text-[10px] font-medium">
+                    <span className="text-emerald-600 dark:text-emerald-400">{acceptedCount} Ac.</span>
+                    <span className="text-red-600 dark:text-red-400">{rejectedCount} Rej.</span>
+                    <span className="text-blue-600 dark:text-blue-400">{renegCount} Ren.</span>
                   </div>
                 </div>
               </CardContent>
@@ -1265,27 +1262,27 @@ function ConversionPage() {
             <CardContent>
               <Table>
                 <TableHeader>
-                  <TableRow className="border-b border-white/10 hover:bg-transparent">
+                  <TableRow className="border-b border-border hover:bg-transparent">
                     {/* ID COLUMN */}
-                    <TableHead>
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-muted-foreground">{t("conversion.col.id")}</span>
+                    <TableHead className="h-10 align-middle border-none">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{t("conversion.col.id")}</span>
                         <Popover>
                           <PopoverTrigger asChild>
-                            <Button variant="ghost" size="icon" className={`h-6 w-6 rounded-md hover:bg-white/10 ${filterId ? "text-primary bg-primary-tint" : "text-muted-foreground"}`}>
-                              <Filter className="h-3 w-3" />
+                            <Button variant="ghost" size="icon" className={`h-5 w-5 rounded-sm hover:bg-muted/50 ${filterId ? "text-primary" : "text-muted-foreground/30 hover:text-foreground"}`}>
+                              <Filter className="h-[10px] w-[10px]" />
                             </Button>
                           </PopoverTrigger>
-                          <PopoverContent className="w-56 p-2 bg-zinc-900 border-white/10" align="start">
+                          <PopoverContent className="w-56 p-2 bg-background border-border shadow-md" align="start">
                             <Input 
-                              placeholder={t("conversion.search.id")}
+                              placeholder={t("conversion.search.id")} 
                               value={filterId}
                               onChange={(e) => setFilterId(e.target.value)}
-                              className="h-8 text-xs border-white/10 text-white placeholder-white/30 focus-visible:ring-primary"
+                              className="h-8 text-xs bg-muted/30 border-transparent focus-visible:ring-1 focus-visible:ring-primary"
                             />
                             {filterId && (
-                              <Button onClick={() => setFilterId("")} size="sm" variant="link" className="mt-2 text-xs h-6 p-0 text-primary-tint">
-                                Limpiar filtro
+                              <Button onClick={() => setFilterId("")} size="sm" variant="ghost" className="mt-1.5 text-[10px] h-6 w-full justify-start text-muted-foreground hover:text-foreground">
+                                {t("conversion.filter.clear")}
                               </Button>
                             )}
                           </PopoverContent>
@@ -1294,25 +1291,25 @@ function ConversionPage() {
                     </TableHead>
 
                     {/* PROJECT COLUMN */}
-                    <TableHead>
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-muted-foreground">{t("conversion.col.project")}</span>
+                    <TableHead className="h-10 align-middle border-none">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{t("conversion.col.project")}</span>
                         <Popover>
                           <PopoverTrigger asChild>
-                            <Button variant="ghost" size="icon" className={`h-6 w-6 rounded-md hover:bg-white/10 ${filterProject ? "text-primary bg-primary-tint" : "text-muted-foreground"}`}>
-                              <Filter className="h-3 w-3" />
+                            <Button variant="ghost" size="icon" className={`h-5 w-5 rounded-sm hover:bg-muted/50 ${filterProject ? "text-primary" : "text-muted-foreground/30 hover:text-foreground"}`}>
+                              <Filter className="h-[10px] w-[10px]" />
                             </Button>
                           </PopoverTrigger>
-                          <PopoverContent className="w-56 p-2 bg-zinc-900 border-white/10" align="start">
+                          <PopoverContent className="w-56 p-2 bg-background border-border shadow-md" align="start">
                             <Input 
-                              placeholder={t("conversion.search.project")}
+                              placeholder={t("conversion.filter.project")} 
                               value={filterProject}
                               onChange={(e) => setFilterProject(e.target.value)}
-                              className="h-8 text-xs border-white/10 text-white placeholder-white/30 focus-visible:ring-primary"
+                              className="h-8 text-xs bg-muted/30 border-transparent focus-visible:ring-1 focus-visible:ring-primary"
                             />
                             {filterProject && (
-                              <Button onClick={() => setFilterProject("")} size="sm" variant="link" className="mt-2 text-xs h-6 p-0 text-primary-tint">
-                                Limpiar filtro
+                              <Button onClick={() => setFilterProject("")} size="sm" variant="ghost" className="mt-1.5 text-[10px] h-6 w-full justify-start text-muted-foreground hover:text-foreground">
+                                {t("conversion.filter.clear")}
                               </Button>
                             )}
                           </PopoverContent>
@@ -1321,25 +1318,25 @@ function ConversionPage() {
                     </TableHead>
 
                     {/* MANUFACTURER COLUMN */}
-                    <TableHead>
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-muted-foreground">{t("conversion.col.manufacturer")}</span>
+                    <TableHead className="h-10 align-middle border-none">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{t("conversion.col.manufacturer")}</span>
                         <Popover>
                           <PopoverTrigger asChild>
-                            <Button variant="ghost" size="icon" className={`h-6 w-6 rounded-md hover:bg-white/10 ${filterManufacturer ? "text-primary bg-primary-tint" : "text-muted-foreground"}`}>
-                              <Filter className="h-3 w-3" />
+                            <Button variant="ghost" size="icon" className={`h-5 w-5 rounded-sm hover:bg-muted/50 ${filterManufacturer ? "text-primary" : "text-muted-foreground/30 hover:text-foreground"}`}>
+                              <Filter className="h-[10px] w-[10px]" />
                             </Button>
                           </PopoverTrigger>
-                          <PopoverContent className="w-56 p-2 bg-zinc-900 border-white/10" align="start">
+                          <PopoverContent className="w-56 p-2 bg-background border-border shadow-md" align="start">
                             <Input 
-                              placeholder={t("conversion.search.manufacturer")}
+                              placeholder={t("conversion.filter.manufacturer")} 
                               value={filterManufacturer}
                               onChange={(e) => setFilterManufacturer(e.target.value)}
-                              className="h-8 text-xs border-white/10 text-white placeholder-white/30 focus-visible:ring-primary"
+                              className="h-8 text-xs bg-muted/30 border-transparent focus-visible:ring-1 focus-visible:ring-primary"
                             />
                             {filterManufacturer && (
-                              <Button onClick={() => setFilterManufacturer("")} size="sm" variant="link" className="mt-2 text-xs h-6 p-0 text-primary-tint">
-                                Limpiar filtro
+                              <Button onClick={() => setFilterManufacturer("")} size="sm" variant="ghost" className="mt-1.5 text-[10px] h-6 w-full justify-start text-muted-foreground hover:text-foreground">
+                                {t("conversion.filter.clear")}
                               </Button>
                             )}
                           </PopoverContent>
@@ -1348,31 +1345,31 @@ function ConversionPage() {
                     </TableHead>
 
                     {/* QUANTITY COLUMN */}
-                    <TableHead>
-                      <span className="font-semibold text-muted-foreground">Cant.</span>
+                    <TableHead className="h-10 align-middle border-none">
+                      <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{t("conversion.col.qty")}</span>
                     </TableHead>
 
                     {/* DATE COLUMN */}
-                    <TableHead>
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-muted-foreground">{t("conversion.col.date")}</span>
+                    <TableHead className="h-10 align-middle border-none">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{t("conversion.col.date")}</span>
                         <Popover>
                           <PopoverTrigger asChild>
-                            <Button variant="ghost" size="icon" className={`h-6 w-6 rounded-md hover:bg-white/10 ${filterDate ? "text-primary bg-primary-tint" : "text-muted-foreground"}`}>
-                              <Filter className="h-3 w-3" />
+                            <Button variant="ghost" size="icon" className={`h-5 w-5 rounded-sm hover:bg-muted/50 ${filterDate ? "text-primary" : "text-muted-foreground/30 hover:text-foreground"}`}>
+                              <Filter className="h-[10px] w-[10px]" />
                             </Button>
                           </PopoverTrigger>
-                          <PopoverContent className="w-56 p-2 bg-zinc-900 border-white/10" align="start">
+                          <PopoverContent className="w-56 p-2 bg-background border-border shadow-md" align="start">
                             <Input 
                               type="text"
-                              placeholder="DD/MM/YYYY"
+                              placeholder="DD/MM/YY" 
                               value={filterDate}
                               onChange={(e) => setFilterDate(e.target.value)}
-                              className="h-8 text-xs border-white/10 text-white focus-visible:ring-primary"
+                              className="h-8 text-xs bg-muted/30 border-transparent focus-visible:ring-1 focus-visible:ring-primary"
                             />
                             {filterDate && (
-                              <Button onClick={() => setFilterDate("")} size="sm" variant="link" className="mt-2 text-xs h-6 p-0 text-primary-tint">
-                                Limpiar filtro
+                              <Button onClick={() => setFilterDate("")} size="sm" variant="ghost" className="mt-1.5 text-[10px] h-6 w-full justify-start text-muted-foreground hover:text-foreground">
+                                {t("conversion.filter.clear")}
                               </Button>
                             )}
                           </PopoverContent>
@@ -1381,61 +1378,71 @@ function ConversionPage() {
                     </TableHead>
 
                     {/* CAPABLE COLUMN */}
-                    <TableHead>
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-muted-foreground">{t("conversion.col.capable")}</span>
+                    <TableHead className="h-10 align-middle border-none">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{t("conversion.col.capable")}</span>
                         <Popover>
                           <PopoverTrigger asChild>
-                            <Button variant="ghost" size="icon" className={`h-6 w-6 rounded-md hover:bg-white/10 ${filterCapable !== "all" ? "text-primary bg-primary-tint" : "text-muted-foreground"}`}>
-                              <Filter className="h-3 w-3" />
+                            <Button variant="ghost" size="icon" className={`h-5 w-5 rounded-sm hover:bg-muted/50 ${filterCapable !== "all" ? "text-primary" : "text-muted-foreground/30 hover:text-foreground"}`}>
+                              <Filter className="h-[10px] w-[10px]" />
                             </Button>
                           </PopoverTrigger>
-                          <PopoverContent className="w-48 p-2 bg-zinc-900 border-white/10" align="start">
+                          <PopoverContent className="w-48 p-2 bg-background border-border shadow-md" align="start">
                             <select 
                               value={filterCapable}
                               onChange={(e) => setFilterCapable(e.target.value)}
-                              className="w-full h-8 text-xs bg-zinc-800 rounded-md border border-white/10 text-white px-2 focus:ring-primary"
+                              className="w-full h-8 text-xs bg-muted/30 rounded-md border-transparent text-foreground px-2 focus:ring-1 focus:ring-primary transition-all cursor-pointer"
                             >
                               <option value="all">{t("conversion.opt.all")}</option>
                               <option value="yes">{t("conversion.opt.yes")}</option>
                               <option value="no">{t("conversion.opt.no")}</option>
                               <option value="pending">{t("conversion.opt.pending")}</option>
                             </select>
+                            {filterCapable !== "all" && (
+                              <Button onClick={() => setFilterCapable("all")} size="sm" variant="ghost" className="mt-1.5 text-[10px] h-6 w-full justify-start text-muted-foreground hover:text-foreground">
+                                {t("conversion.filter.clear")}
+                              </Button>
+                            )}
                           </PopoverContent>
                         </Popover>
                       </div>
                     </TableHead>
 
                     {/* STATUS COLUMN */}
-                    <TableHead>
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-muted-foreground">{t("conversion.col.status")}</span>
+                    <TableHead className="h-10 align-middle border-none">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{t("conversion.col.status")}</span>
                         <Popover>
                           <PopoverTrigger asChild>
-                            <Button variant="ghost" size="icon" className={`h-6 w-6 rounded-md hover:bg-white/10 ${filterStatus !== "all" ? "text-primary bg-primary-tint" : "text-muted-foreground"}`}>
-                              <Filter className="h-3 w-3" />
+                            <Button variant="ghost" size="icon" className={`h-5 w-5 rounded-sm hover:bg-muted/50 ${filterStatus !== "all" ? "text-primary" : "text-muted-foreground/30 hover:text-foreground"}`}>
+                              <Filter className="h-[10px] w-[10px]" />
                             </Button>
                           </PopoverTrigger>
-                          <PopoverContent className="w-48 p-2 bg-zinc-900 border-white/10" align="start">
+                          <PopoverContent className="w-48 p-2 bg-background border-border shadow-md" align="start">
                             <select 
                               value={filterStatus}
                               onChange={(e) => setFilterStatus(e.target.value)}
-                              className="w-full h-8 text-xs bg-zinc-800 rounded-md border border-white/10 text-white px-2 focus:ring-primary"
+                              className="w-full h-8 text-xs bg-muted/30 rounded-md border-transparent text-foreground px-2 focus:ring-1 focus:ring-primary transition-all cursor-pointer"
                             >
                               <option value="all">{t("conversion.opt.all")}</option>
-                              <option value="Adjudicado">Adjudicado</option>
-                              <option value="Cotizado">Cotizado</option>
-                              <option value="Pendiente">Pendiente</option>
-                              <option value="No Asignado">No Asignado</option>
-                              <option value="Rechazado">Rechazado</option>
-                              <option value="En Re-negociación">En Re-negociación</option>
+                              <option value="Adjudicado">{t("conversion.status.awarded")}</option>
+                              <option value="Cotizado">{t("conversion.status.quoted")}</option>
+                              <option value="Pendiente">{t("conversion.status.pending")}</option>
+                              <option value="No Asignado">{t("conversion.status.unassigned")}</option>
+                              <option value="Rechazado">{t("conversion.status.rejected")}</option>
+                              <option value="En Re-negociación">{t("conversion.status.renegotiating")}</option>
                             </select>
+                            {filterStatus !== "all" && (
+                              <Button onClick={() => setFilterStatus("all")} size="sm" variant="ghost" className="mt-1.5 text-[10px] h-6 w-full justify-start text-muted-foreground hover:text-foreground">
+                                {t("conversion.filter.clear")}
+                              </Button>
+                            )}
                           </PopoverContent>
                         </Popover>
                       </div>
                     </TableHead>
                     {/* ACTIONS COLUMN */}
-                    <TableHead className="w-12"></TableHead>
+                    <TableHead className="w-12 border-none"></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1471,24 +1478,24 @@ function ConversionPage() {
                             <TableCell colSpan={2} className="font-bold text-foreground text-sm">
                               {projectName}
                               <span className="ml-3 text-xs font-normal text-muted-foreground bg-background px-2 py-0.5 rounded-full border border-border">
-                                {groupRfqs.length} Ofertas
+                                {groupRfqs.length} {t("conversion.rfqs.offers")}
                               </span>
                             </TableCell>
                             <TableCell>
                               <Badge variant={isFullyAwarded ? "default" : "outline"} className={isFullyAwarded ? "bg-emerald-600" : "bg-primary/5 text-primary border-primary/20"}>
-                                {awardedQty} / {totalQty} Torres Adj.
+                                {awardedQty} / {totalQty} {t("conversion.rfqs.towersAwarded")}
                               </Badge>
                             </TableCell>
                             <TableCell colSpan={2}>
                                <div className="flex gap-2">
-                                 {hasPending && <Badge variant="outline" className="bg-yellow-500/10 text-yellow-500 border-yellow-500/20 text-[10px]">Esperando Proveedor</Badge>}
-                                 {hasReview && <Badge variant="outline" className="bg-blue-500/10 text-blue-400 border-blue-500/20 text-[10px]">Requiere Revisión</Badge>}
-                                 {isFullyAwarded && <Badge variant="outline" className="bg-emerald-500/10 text-emerald-400 border-emerald-500/20 text-[10px]">Cerrado</Badge>}
+                                 {hasPending && <Badge variant="outline" className="bg-yellow-500/10 text-yellow-500 border-yellow-500/20 text-[10px]">{t("conversion.rfqs.waitingSupplier")}</Badge>}
+                                 {hasReview && <Badge variant="outline" className="bg-blue-500/10 text-blue-400 border-blue-500/20 text-[10px]">{t("conversion.rfqs.needsReview")}</Badge>}
+                                 {isFullyAwarded && <Badge variant="outline" className="bg-emerald-500/10 text-emerald-400 border-emerald-500/20 text-[10px]">{t("conversion.rfqs.closed")}</Badge>}
                                </div>
                             </TableCell>
                             <TableCell className="text-right pr-4">
                                <Button variant="ghost" size="sm" className="opacity-0 group-hover:opacity-100 h-7 text-xs">
-                                 {isExpanded ? 'Ocultar detalles' : 'Ver ofertas'}
+                                 {isExpanded ? t("conversion.rfqs.hideDetails") : t("conversion.rfqs.viewOffers")}
                                </Button>
                             </TableCell>
                           </TableRow>
@@ -1500,7 +1507,7 @@ function ConversionPage() {
                               <TableRow 
                                 key={rfq.id}
                                 onClick={() => setSelectedRfq(rfq)}
-                                className="cursor-pointer border-b border-border/50 hover:bg-muted/10 bg-background/50"
+                                className="cursor-pointer border-b border-border/50 hover:bg-muted/10 bg-background/50 group"
                               >
                                 <TableCell className="pl-8 text-xs font-mono text-muted-foreground">{rfq.id.slice(0,8)}</TableCell>
                                 <TableCell></TableCell>
@@ -1528,67 +1535,57 @@ function ConversionPage() {
                                 </TableCell>
                                 <TableCell>
                                   {rfq.status === "Cotizado" && (
-                                    <span className="inline-flex items-center gap-1.5 text-xs text-emerald-400 font-medium">
-                                      <CheckCircle2 className="h-3.5 w-3.5" /> Cotizado
-                                    </span>
+                                    <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium tracking-wide">Cotizado</span>
                                   )}
                                   {rfq.status === "En Revisión" && (
-                                    <span className="inline-flex items-center gap-1.5 text-xs text-blue-400 font-medium">
-                                      <FileText className="h-3.5 w-3.5" /> En Revisión
-                                    </span>
+                                    <span className="text-xs text-blue-600 dark:text-blue-400 font-medium tracking-wide">En Revisión</span>
                                   )}
                                   {rfq.status === "Adjudicado" && (
-                                    <span className="inline-flex items-center gap-1.5 text-xs text-emerald-400 font-bold bg-emerald-500/10 px-2 py-1 rounded-md border border-emerald-500/20 shadow-sm">
-                                      <Award className="h-4 w-4" /> Adjudicado
-                                    </span>
+                                    <span className="text-xs text-emerald-700 dark:text-emerald-400 font-semibold bg-emerald-500/10 px-2 py-0.5 rounded tracking-wide">Adjudicado</span>
                                   )}
                                   {rfq.status === "Pendiente" && (
-                                    <span className="inline-flex items-center gap-1.5 text-xs text-yellow-500 font-medium">
-                                      <Clock className="h-3.5 w-3.5" /> Pendiente
-                                    </span>
+                                    <span className="text-xs text-yellow-600 dark:text-yellow-500 font-medium tracking-wide">Pendiente</span>
                                   )}
                                   {rfq.status === "Rechazado" && (
-                                    <span className="inline-flex items-center gap-1.5 text-xs text-red-400 font-medium">
-                                      <XCircle className="h-3.5 w-3.5" /> Rechazado
-                                    </span>
+                                    <span className="text-xs text-red-600 dark:text-red-400 font-medium tracking-wide">Rechazado</span>
                                   )}
                                   {rfq.status === "No Asignado" && (
-                                    <span className="inline-flex items-center gap-1.5 text-xs text-gray-400 font-medium">
-                                      <XCircle className="h-3.5 w-3.5" /> No Asignado
-                                    </span>
+                                    <span className="text-xs text-muted-foreground font-medium tracking-wide">No Asignado</span>
                                   )}
                                 </TableCell>
                                 <TableCell className="text-right">
-                                  <Button 
-                                    variant="ghost" 
-                                    size="icon" 
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setEditRfqData({ id: rfq.id, project: rfq.project, originalStatus: rfq.status, status: rfq.status, originalQty: rfq.qty, qty: rfq.qty, wasAwarded: rfq.status === "Adjudicado", justification: "" });
-                                      setEditRfqOpen(true);
-                                    }}
-                                    className="h-8 w-8 text-muted-foreground hover:text-blue-400 hover:bg-blue-500/10 transition-colors mr-1"
-                                  >
-                                    <Pencil className="h-4 w-4" />
-                                  </Button>
-                                  <Button 
-                                    variant="ghost" 
-                                    size="icon" 
-                                    onClick={async (e) => {
-                                      e.stopPropagation();
-                                      if (window.confirm("¿Estás seguro de que deseas eliminar este RFQ permanentemente?")) {
-                                        try {
-                                          await deleteConversionRfq({ data: { rfqId: rfq.id } });
-                                          setRfqs(rfqs.filter(r => r.id !== rfq.id));
-                                        } catch (err) {
-                                          alert("Hubo un error al eliminar el RFQ.");
+                                  <div className="opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                                    <Button 
+                                      variant="ghost" 
+                                      size="icon" 
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setEditRfqData({ id: rfq.id, project: rfq.project, originalStatus: rfq.status, status: rfq.status, originalQty: rfq.qty, qty: rfq.qty, wasAwarded: rfq.status === "Adjudicado", justification: "" });
+                                        setEditRfqOpen(true);
+                                      }}
+                                      className="h-8 w-8 text-muted-foreground hover:text-blue-400 hover:bg-blue-500/10 transition-colors mr-1"
+                                    >
+                                      <Pencil className="h-4 w-4" />
+                                    </Button>
+                                    <Button 
+                                      variant="ghost" 
+                                      size="icon" 
+                                      onClick={async (e) => {
+                                        e.stopPropagation();
+                                        if (window.confirm("¿Estás seguro de que deseas eliminar este RFQ permanentemente?")) {
+                                          try {
+                                            await deleteConversionRfq({ data: { rfqId: rfq.id } });
+                                            setRfqs(rfqs.filter(r => r.id !== rfq.id));
+                                          } catch (err) {
+                                            alert("Hubo un error al eliminar el RFQ.");
+                                          }
                                         }
-                                      }
-                                    }}
-                                    className="h-8 w-8 text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"
-                                  >
-                                    <Trash2 className="h-4 w-4" />
-                                  </Button>
+                                      }}
+                                      className="h-8 w-8 text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                                    >
+                                      <Trash2 className="h-4 w-4" />
+                                    </Button>
+                                  </div>
                                 </TableCell>
                               </TableRow>
                             );
