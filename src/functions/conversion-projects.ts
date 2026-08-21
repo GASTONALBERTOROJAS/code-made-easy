@@ -28,7 +28,7 @@ async function syncConversionData() {
     const internalsProjects = Array.isArray(internalsData) ? internalsData : (internalsData?.projects || []);
 
     // Create a base list of projects using steelProjects as reference (since they all come from Master Schedule)
-    const baseProjects = steelProjects.map(p => ({
+    const baseProjects = steelProjects.map((p: any) => ({
       ...p,
       name: p.name || "Unknown",
       model: p.towers && p.towers.length > 0 
@@ -46,10 +46,10 @@ async function syncConversionData() {
 
     // Map flanges and internals assignments
     for (const bp of baseProjects) {
-      const fp = flangesProjects.find(f => f.name === bp.name);
+      const fp = flangesProjects.find((f: any) => f.name === bp.name);
       if (fp) bp.flangesAssignments = fp.contractAssignments || [];
       
-      const ip = internalsProjects.find(i => i.name === bp.name);
+      const ip = internalsProjects.find((i: any) => i.name === bp.name);
       if (ip) bp.internalsAssignments = ip.contractAssignments || [];
     }
 
@@ -58,9 +58,9 @@ async function syncConversionData() {
       const projectId = `conv-${project.name.replace(/\s+/g, '-').toLowerCase()}`;
       
       // Determine overall status based on assignments (Simple logic for now)
-      const isSteelCovered = project.steelAssignments.length > 0 && project.steelAssignments.reduce((acc, a) => acc + (a.tonnageAssigned || 0), 0) >= (project.steelRequiredT * 0.95);
-      const isFlangesCovered = project.flangesAssignments.length > 0 && project.flangesAssignments.reduce((acc, a) => acc + (a.setsAssigned || 0), 0) >= (project.flangesRequiredSets * 0.95);
-      const isInternalsCovered = project.internalsAssignments.length > 0 && project.internalsAssignments.reduce((acc, a) => acc + (a.setsAssigned || 0), 0) >= (project.internalsRequiredSets * 0.95);
+      const isSteelCovered = project.steelAssignments.length > 0 && project.steelAssignments.reduce((acc: number, a: any) => acc + (a.tonnageAssigned || 0), 0) >= (project.steelRequiredT * 0.95);
+      const isFlangesCovered = project.flangesAssignments.length > 0 && project.flangesAssignments.reduce((acc: number, a: any) => acc + (a.setsAssigned || 0), 0) >= (project.flangesRequiredSets * 0.95);
+      const isInternalsCovered = project.internalsAssignments.length > 0 && project.internalsAssignments.reduce((acc: number, a: any) => acc + (a.setsAssigned || 0), 0) >= (project.internalsRequiredSets * 0.95);
 
       await db.insert(dbConversionProjects).values({
         id: projectId,

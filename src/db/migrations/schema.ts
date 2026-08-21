@@ -404,6 +404,7 @@ export const dbConversionRfqs = schema03Entrega.table("db_conversion_rfqs", {
 	id: text("id").primaryKey(), // UUID
 	project: text("project"),
 	manufacturerId: text("manufacturer_id").references(() => dbConversionManufacturers.id, { onDelete: "set null" }),
+	manufacturerName: text("manufacturer_name"), // Denormalized cache for fast display
 	status: text("status").default("Pendiente"), // 'Cotizado', 'Pendiente', 'Rechazado', 'En Re-negociación'
 	capable: boolean("capable"),
 	date: date("date").defaultNow(),
@@ -414,9 +415,9 @@ export const dbConversionRfqs = schema03Entrega.table("db_conversion_rfqs", {
 	flangesTonnage: bigint("flanges_tonnage", { mode: "number" }),
 	steelProvider: text("steel_provider"),
 	steelContract: text("steel_contract"),
-	logisticsCostLadder: bigint("logistics_cost_ladder", { mode: "number" }),
-	logisticsCostPlatform: bigint("logistics_cost_platform", { mode: "number" }),
-	logisticsCostLift: bigint("logistics_cost_lift", { mode: "number" }),
+	logisticsCostLadder: bigint("logistics_cost_ladder", { mode: "number" }).default(0),
+	logisticsCostPlatform: bigint("logistics_cost_platform", { mode: "number" }).default(0),
+	logisticsCostLift: bigint("logistics_cost_lift", { mode: "number" }).default(0),
 	createdAt: date("created_at").defaultNow(),
 });
 
@@ -503,3 +504,36 @@ export const dbConversionManufacturerLogisticsRoutes = schema03Entrega.table('db
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow()
 });
 
+// Relational: BOM line items per RFQ (steel, flanges, internals, doorframes)
+export const dbConversionRfqBomItems = schema03Entrega.table("db_conversion_rfq_bom_items", {
+  id: text("id").primaryKey(),
+  rfqId: text("rfq_id").notNull().references(() => dbConversionRfqs.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  type: text("type").notNull(), // 'steel' | 'flanges' | 'doorframes' | 'internals' | 'extra'
+  qty: real("qty"),
+  unitPrice: real("unit_price").default(0),
+  totalPrice: real("total_price").default(0),
+  currency: text("currency").default("EUR"),
+  sortOrder: bigint("sort_order", { mode: "number" }).default(0),
+});
+
+// Relational: Conversion/quote line items per RFQ (filled by tower manufacturer via portal)
+export const dbConversionRfqConversionItems = schema03Entrega.table("db_conversion_rfq_conversion_items", {
+  id: text("id").primaryKey(),
+  rfqId: text("rfq_id").notNull().references(() => dbConversionRfqs.id, { onDelete: "cascade" }),
+  name: text("name").notNull(), // e.g. "Labour: Rolling"
+  cost: real("cost").default(0), // Filled by supplier via portal
+  sortOrder: bigint("sort_order", { mode: "number" }).default(0),
+});
+
+// Relational: Audit log for RFQ edits, especially after being locked (Adjudicado)
+export const dbConversionRfqAuditLog = schema03Entrega.table("db_conversion_rfq_audit_log", {
+  id: text("id").primaryKey(), // UUID
+  rfqId: text("rfq_id").notNull().references(() => dbConversionRfqs.id, { onDelete: "cascade" }),
+  action: text("action").notNull(), // e.g. 'Status Change', 'Quantity Edit'
+  previousValue: text("previous_value"),
+  newValue: text("new_value"),
+  justification: text("justification").notNull(), // Required reason for changing a locked RFQ
+  userName: text("user_name").default("System"), // Could be mapped to a real user later
+  timestamp: date("timestamp").defaultNow(),
+});

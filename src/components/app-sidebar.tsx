@@ -111,8 +111,7 @@ export function AppSidebar() {
             { url: "/conversion/projects", label: "Projects" },
             { url: "/conversion", search: { tab: "rfqs" }, label: t("nav.conversion.rfqs" as never) },
             { url: "/conversion", search: { tab: "manufacturers" }, label: t("nav.conversion.manufacturers" as never) },
-            { url: "/conversion/rules", label: "Allocation Rules" },
-            { url: "/conversion", search: { tab: "capabilities" }, label: t("nav.conversion.capabilities" as never) }
+            { url: "/conversion/rules", label: t("nav.conversion.rules" as never) }
           ]
         },
         { url: "/awarding", icon: Trophy, label: t("nav.awarding") },

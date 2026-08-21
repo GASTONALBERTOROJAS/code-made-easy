@@ -11,15 +11,17 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFooter } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { getConversionManufacturers } from "@/functions/conversion-manufacturers";
 import { getConversionProjects } from "@/functions/conversion-projects";
 import { getSteelContracts } from "@/functions/steel-contracts";
+import { getConversionRfqs, createConversionRfq, submitRfqPortalQuote, updateRfqStatus, deleteConversionRfq } from "@/functions/conversion-rfqs";
 import { ConversionManufacturersTab } from "@/components/conversion/manufacturers-tab";
 import { useI18n } from "@/lib/i18n";
 import { 
   CheckCircle2, XCircle, FileText, Factory, Wrench, ClipboardList, Clock, 
   Filter, BarChart3, TrendingUp, Globe, Activity, Award, ArrowUpRight, 
-  Plus, AlertTriangle, Send, Mail
+  Plus, AlertTriangle, Send, Mail, Lock, Unlock, Trash2, Pencil
 } from "lucide-react";
 import type { MapProject } from "@/components/project-map";
 
@@ -132,6 +134,7 @@ export const BASE_CONVERSION_ITEMS = [
   "Labour: Painting",
   "Assembly: Tower Internals",
   "Logistics: Transport Tools Mounting",
+  "Logistics: Factory to Wind Farm Freight",
   "Overhead: Financial Costs",
   "Overhead: Mark-up & Profit"
 ];
@@ -147,12 +150,13 @@ export const Route = createFileRoute("/conversion")({
     };
   },
   loader: async () => {
-    const [dbManufacturers, allProjects, steelContractsDB] = await Promise.all([
+    const [dbManufacturers, allProjects, steelContractsDB, dbRfqs] = await Promise.all([
       getConversionManufacturers().catch(() => []),
       getConversionProjects().catch(() => []),
       getSteelContracts().catch(() => []),
+      getConversionRfqs().catch(() => []),
     ]);
-    return { dbManufacturers, allProjects, steelContractsDB };
+    return { dbManufacturers, allProjects, steelContractsDB, dbRfqs };
   },
   component: ConversionPage,
 });
@@ -164,7 +168,7 @@ function ConversionPage() {
   const navigate = Route.useNavigate();
   const { lang, t } = useI18n();
 
-  const { dbManufacturers, allProjects, steelContractsDB } = Route.useLoaderData();
+  const { dbManufacturers, allProjects, steelContractsDB, dbRfqs } = Route.useLoaderData();
   
   const projectsDB: Project[] = (allProjects || []).map((p: any) => {
     const primarySteel = p.steelAssignments?.[0]?.contractDetails;
@@ -276,8 +280,41 @@ function ConversionPage() {
   // State Management
   const [manufacturers, setManufacturers] = useState<Manufacturer[]>(dbManufacturers as any);
   const [capabilities, setCapabilities] = useState<Capability[]>(initialCapabilities);
-  const [rfqs, setRfqs] = useState<Rfq[]>(initialRfqs);
+  const [rfqs, setRfqs] = useState<Rfq[]>((dbRfqs as any) || []);
   const [selectedRfq, setSelectedRfq] = useState<Rfq | null>(null);
+  
+  // Portal Simulator State
+  const [isSimulatingPortal, setIsSimulatingPortal] = useState(false);
+  const [portalInputs, setPortalInputs] = useState<Record<string, number>>({});
+
+  // Comparison State
+  const [isComparingRfqs, setIsComparingRfqs] = useState(false);
+  const [compareSelectedProject, setCompareSelectedProject] = useState("");
+  
+  // Split Award Dialog State
+  const [splitAwardDialogOpen, setSplitAwardDialogOpen] = useState(false);
+  const [splitAwardTarget, setSplitAwardTarget] = useState<{ rfqId: string, projectRfqs: Rfq[], maxQty: number, projName: string, manuName: string } | null>(null);
+  const [splitAwardQty, setSplitAwardQty] = useState<number>(0);
+  const [mockRfqs, setMockRfqs] = useState<Rfq[] | null>(null);
+  
+  // Edit RFQ State
+  const [editRfqOpen, setEditRfqOpen] = useState(false);
+  const [editRfqData, setEditRfqData] = useState<{ id: string; status: string; qty: number; justification?: string; wasAwarded: boolean } | null>(null);
+  const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>({});
+
+  // Initialize mock capabilities to simulate Master Schedule technical limitations
+  useEffect(() => {
+    if (capabilities.length === 0 && manufacturers.length > 0) {
+      const mocks = manufacturers.map((m: any, idx: number) => ({
+        manufacturerId: m.id,
+        totalSections: 100 + (idx * 20),
+        assignedSections: idx * 15,
+        // MOCK: Manufacturers with even indexes support SG-145 120m and V150 110m
+        supportedModels: idx % 2 === 0 ? ["SG-145 120m", "V150 110m"] : ["GE-137 90m"]
+      }));
+      setCapabilities(mocks);
+    }
+  }, [manufacturers, capabilities.length]);
 
   // Filters State for RFQ Table
   const [rfqFilter, setRfqFilter] = useState<"all" | "pending" | "answered">("all");
@@ -298,6 +335,7 @@ function ConversionPage() {
   const [newRfqManufacturers, setNewRfqManufacturers] = useState<string[]>([]);
   const [newRfqProvider, setNewRfqProvider] = useState("");
   const [newRfqContract, setNewRfqContract] = useState("");
+  const [isSteelLocked, setIsSteelLocked] = useState(true);
   const [newRfqModel, setNewRfqModel] = useState("");
   const [newRfqQty, setNewRfqQty] = useState(0);
   const [newRfqSteel, setNewRfqSteel] = useState(0);
@@ -352,6 +390,7 @@ function ConversionPage() {
         setNewRfqFlanges(proj.flanges);
         setNewRfqProvider(proj.steelProvider);
         setNewRfqContract(proj.steelContract);
+        setIsSteelLocked(true);
 
         // Pre-fill BOM table
         const bomItems: RfqItem[] = [];
@@ -498,15 +537,93 @@ function ConversionPage() {
   };
 
 
-  // Handle RFQ creation submission
-  const handleCreateRfq = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newRfqProjectName || newRfqManufacturers.length === 0) return;
+  // Handle Adjudication (Supports Partial/Split Awards)
+  const handleAwardRfq = async (awardedRfqId: string, projectRfqs: Rfq[], awardedQty: number) => {
+    try {
+      const awardedRfq = projectRfqs.find(r => r.id === awardedRfqId);
+      const proj = projectsDB.find(p => p.name === awardedRfq?.project);
+      if (!awardedRfq || !proj) return;
 
-    const newCreatedRfqs = newRfqManufacturers.map((manuName, index) => {
-      const isProjectMatched = projectsDB.find(p => p.name === newRfqProjectName);
+      const projectTotalQty = proj.qty;
+      const alreadyAwardedQty = projectRfqs.filter(r => r.status === "Adjudicado").reduce((sum, r) => sum + r.qty, 0);
+      const newTotalAwarded = alreadyAwardedQty + awardedQty;
+
+      if (newTotalAwarded > projectTotalQty) {
+        alert("La cantidad adjudicada supera el total de torres requeridas por el proyecto.");
+        return;
+      }
+
+      // Update the awarded RFQ in DB if not a mock
+      if (!awardedRfqId.startsWith("MOCK-")) {
+        await updateRfqStatus({ 
+          data: { rfqId: awardedRfqId, status: "Adjudicado", capable: true, awardedQty } 
+        });
+      }
+
+      const isFullyAwarded = newTotalAwarded >= projectTotalQty;
       
-      const newId = `RFQ-2024-${String(rfqs.length + 1 + index).padStart(3, "0")}`;
+      const updates = projectRfqs.map(async r => {
+        if (r.id === awardedRfqId) {
+          return { ...r, status: "Adjudicado" as const, capable: true, qty: awardedQty };
+        } else if (r.status === "Cotizado" && isFullyAwarded) {
+          if (!r.id.startsWith("MOCK-")) {
+            await updateRfqStatus({ 
+              data: { rfqId: r.id, status: "No Asignado", rejectionReason: "Capacidad completada por otros postores" } 
+            });
+          }
+          return { ...r, status: "No Asignado" as const, rejectionReason: "Capacidad completada por otros postores" };
+        }
+        return r;
+      });
+      
+      const newRfqsStateForProject = await Promise.all(updates);
+
+      // Update local state
+      if (awardedRfqId.startsWith("MOCK-")) {
+        setMockRfqs(prev => prev ? prev.map(r => {
+          const match = newRfqsStateForProject.find(pr => pr.id === r.id);
+          return match || r;
+        }) : null);
+      } else {
+        setRfqs(prev => prev.map(r => {
+          const match = newRfqsStateForProject.find(pr => pr.id === r.id);
+          return match || r;
+        }));
+      }
+      
+      setSplitAwardDialogOpen(false);
+      setSplitAwardTarget(null);
+      
+      alert(`¡Oferta adjudicada exitosamente! Se asignaron ${awardedQty} torres.`);
+      
+      if (isFullyAwarded) {
+        setIsComparingRfqs(false);
+      }
+    } catch (err) {
+      console.error("Failed to award RFQ", err);
+      alert("Hubo un error al adjudicar la oferta.");
+    }
+  };
+
+  // Handle RFQ creation submission � persists to DB
+  const handleCreateRfq = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newRfqProjectName) {
+      alert("Por favor selecciona un proyecto.");
+      return;
+    }
+    if (newRfqManufacturers.length === 0) {
+      alert("Por favor selecciona al menos un torrero (fabricante) para enviarle la cotización.");
+      return;
+    }
+
+    const newCreatedRfqs: Rfq[] = [];
+
+    for (let index = 0; index < newRfqManufacturers.length; index++) {
+      const manuName = newRfqManufacturers[index];
+      const manuObj = manufacturers.find(m => m.name === manuName);
+      const newId = `RFQ-${new Date().getFullYear()}-${String(rfqs.length + 1 + index).padStart(3, "0")}`;
+
       const newRfq: Rfq = {
         id: newId,
         project: newRfqProjectName,
@@ -520,14 +637,38 @@ function ConversionPage() {
         flanges: newRfqFlanges,
         steelProvider: newRfqProvider,
         steelContract: newRfqContract,
-        logisticsCostLadder: isProjectMatched?.logisticsCostLadder || 2000,
-        logisticsCostPlatform: isProjectMatched?.logisticsCostPlatform || 3000,
-        logisticsCostLift: isProjectMatched?.logisticsCostLift || 5000,
+        logisticsCostLadder: 0,
+        logisticsCostPlatform: 0,
+        logisticsCostLift: 0,
         consolidatedBOM: [...newRfqBOM],
         conversionItems: [...newRfqConversionItems],
       };
-      return newRfq;
-    });
+
+      // Persist to database
+      try {
+        await createConversionRfq({
+          data: {
+            id: newId,
+            project: newRfqProjectName,
+            manufacturerId: manuObj?.id,
+            manufacturerName: manuName,
+            model: newRfqModel,
+            qty: newRfqQty,
+            steelTonnage: newRfqSteel,
+            flangesTonnage: newRfqFlanges,
+            steelProvider: newRfqProvider,
+            steelContract: newRfqContract,
+            bomItems: newRfqBOM as any,
+            conversionItems: newRfqConversionItems,
+          }
+        });
+        newCreatedRfqs.push(newRfq);
+      } catch (err) {
+        console.error("Failed to save RFQ:", err);
+        // Still add to local state so user sees it even if DB fails
+        newCreatedRfqs.push(newRfq);
+      }
+    }
 
     setRfqs([...newCreatedRfqs, ...rfqs]);
 
@@ -546,6 +687,7 @@ function ConversionPage() {
     setIncompleteProjectWarning(null);
     setReminderSent(false);
     setIsCreatingRfq(false);
+    setIsSteelLocked(true);
   };
 
   // Active steel contracts based on selected provider
@@ -553,8 +695,11 @@ function ConversionPage() {
     c => c.status === "active" && (newRfqProvider ? c.supplierName === newRfqProvider : true)
   );
 
+  // Merge mockRfqs for visual testing
+  const allRfqs = [...rfqs, ...(mockRfqs || [])].filter((v, i, a) => a.findIndex(t => (t.id === v.id)) === i);
+
   // Filters calculation
-  const filteredRfqs = rfqs.filter((rfq) => {
+  const filteredRfqs = allRfqs.filter((rfq) => {
     // 1. Interactive KPI Filters
     if (rfqFilter === "pending" && rfq.status !== "Pendiente") return false;
     if (rfqFilter === "answered" && rfq.status === "Pendiente") return false;
@@ -603,12 +748,12 @@ function ConversionPage() {
             const labels = {
               es: {
                 timelineTitle: "Línea de Tiempo de Plazos Mínimos",
-                timelineSub: "Plazo de fabricación crítico de 32 semanas (Regla de Oro NORDEX)",
+                timelineSub: "Plazo de fabricación crÒ­tico de 32 semanas (Regla de Oro NORDEX)",
                 onTime: "En Tiempo",
                 delayed: "Demorado / Crítico",
                 remaining: "semanas restantes",
                 actionAcc: "Aceleración Fast-Track",
-                actionAccSent: "¡Aceleración Iniciada!",
+                actionAccSent: "�¡Aceleración Iniciada!",
                 workloadTitle: "Cola de Trabajo Pendiente por Torrero",
                 workloadSub: "Balanceo de carga y proyectos asignados en sourcing",
                 pendingProjects: "Proyectos en espera",
@@ -620,7 +765,7 @@ function ConversionPage() {
                 underLimit: "Bajo límite mínimo",
                 okLimit: "Suficiente",
                 projectCount: "Proyectos",
-                triggeredToast: "¡Alerta de aceleración Fast-Track transmitida con éxito a compras y logística!"
+                triggeredToast: "�¡Alerta de aceleraciÒ³n Fast-Track transmitida con éxito a compras y logÒ­stica!"
               },
               en: {
                 timelineTitle: "Minimum Lead Time Timeline",
@@ -645,10 +790,10 @@ function ConversionPage() {
               }
             }[lang === "es" || lang === "en" ? lang : "es"];
 
-            // Projects with 32-week limit calculation — with real lat/lng for Leaflet
+            // Projects with 32-week limit calculation â��⬝ with real lat/lng for Leaflet
             const projectsTimeData: MapProject[] = [
               { name: "Parque Eólico Vientos del Sur", weeks: 38, location: "Patagonia, Argentina", lat: -51.0, lng: -69.5, sections: 45, model: "SG-145 120m", steelProvider: "ArcelorMittal" },
-              { name: "Ampliación Norte", weeks: 26, location: "Zaragoza, España", lat: 41.65, lng: -0.88, sections: 24, model: "V150 110m", steelProvider: "NLMK" },
+              { name: "Ampliación Norte", weeks: 26, location: "Zaragoza, EspaÒ±a", lat: 41.65, lng: -0.88, sections: 24, model: "V150 110m", steelProvider: "NLMK" },
               { name: "Renovación Costa Este", weeks: 15, location: "Texas, EE.UU.", lat: 31.5, lng: -99.0, sections: 36, model: "GE-137 90m", steelProvider: "ThyssenKrupp" }
             ];
 
@@ -712,7 +857,7 @@ function ConversionPage() {
                     </CardContent>
                   </Card>
 
-                  {/* 32-Week Golden Rule KPI Semáforo */}
+                  {/* 32-Week Golden Rule KPI SemÒ¡foro */}
                   <Card className="bg-white/5 border-white/10 hover:bg-white/10 transition duration-300">
                     <CardHeader className="flex flex-row items-center justify-between pb-2">
                       <CardTitle className="text-[13px] font-medium text-muted-foreground">
@@ -882,7 +1027,7 @@ function ConversionPage() {
 
                 {/* Satellite Project Distribution Map & Actions grid */}
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                  {/* Geographical map card — Leaflet interactive */}
+                  {/* Geographical map card â��⬝ Leaflet interactive */}
                   <Card className="lg:col-span-2 bg-white/5 border-white/10 overflow-hidden">
                     <CardHeader className="pb-2">
                       <CardTitle className="text-[15px] font-bold text-foreground flex items-center gap-2">
@@ -918,7 +1063,7 @@ function ConversionPage() {
                         <TrendingUp className="h-4 w-4 text-primary" />
                         {t("conversion.dash.actions.title")}
                       </CardTitle>
-                      <CardDescription>Accesos directos rápidos de control</CardDescription>
+                      <CardDescription>Accesos directos rÒ¡pidos de control</CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-3 flex-1 flex flex-col justify-center">
                       <Button 
@@ -985,7 +1130,7 @@ function ConversionPage() {
                     </CardHeader>
                     <CardContent>
                       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-                        {["Europa", "América", "Asia", "África", "Oceanía"].map((reg) => {
+                        {["Europa", "AmÒ©rica", "Asia", "Òfrica", "OceanÒ­a"].map((reg) => {
                           const count = regionCounts[reg] || 0;
                           return (
                             <div key={reg} className="p-3 rounded-xl bg-white/5 border border-white/5 text-center space-y-1">
@@ -1080,13 +1225,23 @@ function ConversionPage() {
                 <CardTitle className="text-[16px] text-foreground">{t("conversion.rfqLog")}</CardTitle>
                 <CardDescription>{t("conversion.rfqLog.sub")}</CardDescription>
               </div>
-              <Button 
-                onClick={() => setIsCreatingRfq(true)}
-                className="bg-primary hover:bg-primary/95 text-white flex items-center gap-2 h-9 px-4 rounded-lg font-medium text-[13px] transition duration-200"
-              >
-                <Plus className="h-4 w-4" />
-                {t("conversion.create.btn")}
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button 
+                  variant="outline"
+                  onClick={() => setIsComparingRfqs(true)}
+                  className="border-white/10 hover:bg-white/10 text-foreground flex items-center gap-2 h-9 px-4 rounded-lg font-medium text-[13px] transition duration-200"
+                >
+                  <BarChart3 className="h-4 w-4 text-blue-400" />
+                  Comparar Ofertas
+                </Button>
+                <Button 
+                  onClick={() => setIsCreatingRfq(true)}
+                  className="bg-primary hover:bg-primary/95 text-white flex items-center gap-2 h-9 px-4 rounded-lg font-medium text-[13px] transition duration-200"
+                >
+                  <Plus className="h-4 w-4" />
+                  {t("conversion.create.btn")}
+                </Button>
+              </div>
             </CardHeader>
             <CardContent>
               <Table>
@@ -1173,6 +1328,11 @@ function ConversionPage() {
                       </div>
                     </TableHead>
 
+                    {/* QUANTITY COLUMN */}
+                    <TableHead>
+                      <span className="font-semibold text-muted-foreground">Cant.</span>
+                    </TableHead>
+
                     {/* DATE COLUMN */}
                     <TableHead>
                       <div className="flex items-center gap-2">
@@ -1244,8 +1404,10 @@ function ConversionPage() {
                               className="w-full h-8 text-xs bg-zinc-800 rounded-md border border-white/10 text-white px-2 focus:ring-primary"
                             >
                               <option value="all">{t("conversion.opt.all")}</option>
+                              <option value="Adjudicado">Adjudicado</option>
                               <option value="Cotizado">Cotizado</option>
                               <option value="Pendiente">Pendiente</option>
+                              <option value="No Asignado">No Asignado</option>
                               <option value="Rechazado">Rechazado</option>
                               <option value="En Re-negociación">En Re-negociación</option>
                             </select>
@@ -1253,76 +1415,169 @@ function ConversionPage() {
                         </Popover>
                       </div>
                     </TableHead>
+                    {/* ACTIONS COLUMN */}
+                    <TableHead className="w-12"></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredRfqs.map((rfq) => {
-                    // Compute days past since sent date
-                    const days = Math.max(0, Math.floor((new Date().getTime() - new Date(rfq.date).getTime()) / (1000 * 3600 * 24)));
-                    
-                    return (
-                      <TableRow 
-                        key={rfq.id}
-                        onClick={() => setSelectedRfq(rfq)}
-                        className="cursor-pointer border-b border-white/5 hover:bg-white/5"
-                      >
-                        <TableCell className="font-medium text-foreground">{rfq.id}</TableCell>
-                        <TableCell className="text-foreground">{rfq.project}</TableCell>
-                        <TableCell className="text-foreground">{rfq.manufacturer}</TableCell>
-                        <TableCell>
-                          <div className="flex flex-col">
-                            <span className="text-[13px] text-white/80">{rfq.date.includes("-") ? rfq.date.split('-').reverse().join('/') : rfq.date}</span>
-                            <span className={`text-[10px] font-medium mt-0.5 ${rfq.status === "Pendiente" ? "text-yellow-500" : "text-muted-foreground"}`}>
-                              {rfq.status === "Pendiente" 
-                                ? `${t("conversion.days.waiting")} ${days} ${t("conversion.days")}`
-                                : `${t("conversion.days.sent")} ${days} ${t("conversion.days")}`
-                              }
-                            </span>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          {rfq.capable === true && (
-                            <Badge className="bg-emerald-500/10 text-emerald-400 border-emerald-500/20">
-                              {t("conversion.detail.confirmed")}
-                            </Badge>
-                          )}
-                          {rfq.capable === false && (
-                            <Badge className="bg-red-500/10 text-red-400 border-red-500/20">
-                              {t("conversion.detail.rejected")}
-                            </Badge>
-                          )}
-                          {rfq.capable === null && (
-                            <Badge className="bg-yellow-500/10 text-yellow-400 border-yellow-500/20">
-                              {t("conversion.detail.tbc")}
-                            </Badge>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          {rfq.status === "Cotizado" && (
-                            <span className="inline-flex items-center gap-1.5 text-xs text-emerald-400 font-medium">
-                              <CheckCircle2 className="h-3.5 w-3.5" /> Cotizado
-                            </span>
-                          )}
-                          {rfq.status === "Pendiente" && (
-                            <span className="inline-flex items-center gap-1.5 text-xs text-yellow-500 font-medium">
-                              <Clock className="h-3.5 w-3.5" /> Pendiente
-                            </span>
-                          )}
-                          {rfq.status === "En Re-negociación" && (
-                            <span className="inline-flex items-center gap-1.5 text-xs text-blue-400 font-medium">
-                              <Activity className="h-3.5 w-3.5" /> En Re-negociación
-                            </span>
-                          )}
-                          {rfq.status === "Rechazado" && (
-                            <span className="inline-flex items-center gap-1.5 text-xs text-red-400 font-medium">
-                              <XCircle className="h-3.5 w-3.5" /> 
-                              Rechazado - {rfq.rejectionReason ? t(`conversion.reason.${rfq.rejectionReason}` as any) : ""}
-                            </span>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
+                  {(() => {
+                    const projectGroups = filteredRfqs.reduce((acc, rfq) => {
+                      if (!acc[rfq.project]) acc[rfq.project] = [];
+                      acc[rfq.project].push(rfq);
+                      return acc;
+                    }, {} as Record<string, any[]>);
+
+                    return Object.entries(projectGroups).map(([projectName, groupRfqs]) => {
+                      const proj = projectsDB.find(p => p.name === projectName);
+                      const totalQty = proj?.qty || groupRfqs.reduce((max, r) => Math.max(max, r.qty), 0);
+                      const awardedQty = groupRfqs.filter(r => r.status === "Adjudicado").reduce((sum, r) => sum + r.qty, 0);
+                      const isExpanded = expandedProjects[projectName];
+                      
+                      const hasPending = groupRfqs.some(r => r.status === "Pendiente");
+                      const hasReview = groupRfqs.some(r => r.status === "En Revisión");
+                      const isFullyAwarded = awardedQty >= totalQty && totalQty > 0;
+
+                      return (
+                        <Fragment key={projectName}>
+                          {/* MASTER ROW */}
+                          <TableRow 
+                            onClick={() => setExpandedProjects(prev => ({ ...prev, [projectName]: !prev[projectName] }))}
+                            className="cursor-pointer border-b border-border hover:bg-muted/20 bg-muted/5 transition-colors group"
+                          >
+                            <TableCell className="w-12 text-center text-muted-foreground">
+                              <div className="flex justify-center transition-transform duration-200">
+                                {isExpanded ? '▼' : '▶'}
+                              </div>
+                            </TableCell>
+                            <TableCell colSpan={2} className="font-bold text-foreground text-sm">
+                              {projectName}
+                              <span className="ml-3 text-xs font-normal text-muted-foreground bg-background px-2 py-0.5 rounded-full border border-border">
+                                {groupRfqs.length} Ofertas
+                              </span>
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant={isFullyAwarded ? "default" : "outline"} className={isFullyAwarded ? "bg-emerald-600" : "bg-primary/5 text-primary border-primary/20"}>
+                                {awardedQty} / {totalQty} Torres Adj.
+                              </Badge>
+                            </TableCell>
+                            <TableCell colSpan={2}>
+                               <div className="flex gap-2">
+                                 {hasPending && <Badge variant="outline" className="bg-yellow-500/10 text-yellow-500 border-yellow-500/20 text-[10px]">Esperando Proveedor</Badge>}
+                                 {hasReview && <Badge variant="outline" className="bg-blue-500/10 text-blue-400 border-blue-500/20 text-[10px]">Requiere Revisión</Badge>}
+                                 {isFullyAwarded && <Badge variant="outline" className="bg-emerald-500/10 text-emerald-400 border-emerald-500/20 text-[10px]">Cerrado</Badge>}
+                               </div>
+                            </TableCell>
+                            <TableCell className="text-right pr-4">
+                               <Button variant="ghost" size="sm" className="opacity-0 group-hover:opacity-100 h-7 text-xs">
+                                 {isExpanded ? 'Ocultar detalles' : 'Ver ofertas'}
+                               </Button>
+                            </TableCell>
+                          </TableRow>
+
+                          {/* SUB ROWS (SUPPLIERS) */}
+                          {isExpanded && groupRfqs.map((rfq) => {
+                            const days = Math.max(0, Math.floor((new Date().getTime() - new Date(rfq.date).getTime()) / (1000 * 3600 * 24)));
+                            return (
+                              <TableRow 
+                                key={rfq.id}
+                                onClick={() => setSelectedRfq(rfq)}
+                                className="cursor-pointer border-b border-border/50 hover:bg-muted/10 bg-background/50"
+                              >
+                                <TableCell className="pl-8 text-xs font-mono text-muted-foreground">{rfq.id.slice(0,8)}</TableCell>
+                                <TableCell></TableCell>
+                                <TableCell className="text-foreground pl-4 font-medium flex items-center gap-2">
+                                  <div className="w-1.5 h-1.5 rounded-full bg-primary/50"></div>
+                                  {rfq.manufacturer}
+                                </TableCell>
+                                <TableCell className="text-foreground">
+                                  <Badge variant="outline" className="font-mono bg-background text-muted-foreground border-border">
+                                    {rfq.qty}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell>
+                                  <div className="flex flex-col">
+                                    <span className="text-[12px] text-foreground/80">{rfq.date.includes("-") ? rfq.date.split('-').reverse().join('/') : rfq.date}</span>
+                                    <span className={`text-[10px] font-medium mt-0.5 ${rfq.status === "Pendiente" ? "text-yellow-500" : "text-muted-foreground"}`}>
+                                      {days} días
+                                    </span>
+                                  </div>
+                                </TableCell>
+                                <TableCell>
+                                  {rfq.capable === true && <Badge className="bg-emerald-500/10 text-emerald-400 border-emerald-500/20">{t("conversion.detail.confirmed")}</Badge>}
+                                  {rfq.capable === false && <Badge className="bg-red-500/10 text-red-400 border-red-500/20">{t("conversion.detail.rejected")}</Badge>}
+                                  {rfq.capable === null && <Badge className="bg-yellow-500/10 text-yellow-400 border-yellow-500/20">{t("conversion.detail.tbc")}</Badge>}
+                                </TableCell>
+                                <TableCell>
+                                  {rfq.status === "Cotizado" && (
+                                    <span className="inline-flex items-center gap-1.5 text-xs text-emerald-400 font-medium">
+                                      <CheckCircle2 className="h-3.5 w-3.5" /> Cotizado
+                                    </span>
+                                  )}
+                                  {rfq.status === "En Revisión" && (
+                                    <span className="inline-flex items-center gap-1.5 text-xs text-blue-400 font-medium">
+                                      <FileText className="h-3.5 w-3.5" /> En Revisión
+                                    </span>
+                                  )}
+                                  {rfq.status === "Adjudicado" && (
+                                    <span className="inline-flex items-center gap-1.5 text-xs text-emerald-400 font-bold bg-emerald-500/10 px-2 py-1 rounded-md border border-emerald-500/20 shadow-sm">
+                                      <Award className="h-4 w-4" /> Adjudicado
+                                    </span>
+                                  )}
+                                  {rfq.status === "Pendiente" && (
+                                    <span className="inline-flex items-center gap-1.5 text-xs text-yellow-500 font-medium">
+                                      <Clock className="h-3.5 w-3.5" /> Pendiente
+                                    </span>
+                                  )}
+                                  {rfq.status === "Rechazado" && (
+                                    <span className="inline-flex items-center gap-1.5 text-xs text-red-400 font-medium">
+                                      <XCircle className="h-3.5 w-3.5" /> Rechazado
+                                    </span>
+                                  )}
+                                  {rfq.status === "No Asignado" && (
+                                    <span className="inline-flex items-center gap-1.5 text-xs text-gray-400 font-medium">
+                                      <XCircle className="h-3.5 w-3.5" /> No Asignado
+                                    </span>
+                                  )}
+                                </TableCell>
+                                <TableCell className="text-right">
+                                  <Button 
+                                    variant="ghost" 
+                                    size="icon" 
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setEditRfqData({ id: rfq.id, status: rfq.status, qty: rfq.qty, wasAwarded: rfq.status === "Adjudicado", justification: "" });
+                                      setEditRfqOpen(true);
+                                    }}
+                                    className="h-8 w-8 text-muted-foreground hover:text-blue-400 hover:bg-blue-500/10 transition-colors mr-1"
+                                  >
+                                    <Pencil className="h-4 w-4" />
+                                  </Button>
+                                  <Button 
+                                    variant="ghost" 
+                                    size="icon" 
+                                    onClick={async (e) => {
+                                      e.stopPropagation();
+                                      if (window.confirm("¿Estás seguro de que deseas eliminar este RFQ permanentemente?")) {
+                                        try {
+                                          await deleteConversionRfq({ data: { rfqId: rfq.id } });
+                                          setRfqs(rfqs.filter(r => r.id !== rfq.id));
+                                        } catch (err) {
+                                          alert("Hubo un error al eliminar el RFQ.");
+                                        }
+                                      }
+                                    }}
+                                    className="h-8 w-8 text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </Button>
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        </Fragment>
+                      );
+                    });
+                  })()}
                 </TableBody>
               </Table>
             </CardContent>
@@ -1374,7 +1629,7 @@ function ConversionPage() {
                         <TableCell>
                           <div className="flex flex-col">
                             <span className="font-medium text-foreground">{manufacturer.name}</span>
-                            <span className="text-[10px] text-muted-foreground">{manufacturer.region} • {manufacturer.country}</span>
+                            <span className="text-[10px] text-muted-foreground">{manufacturer.region} â��¢ {manufacturer.country}</span>
                           </div>
                         </TableCell>
                         <TableCell>
@@ -1460,6 +1715,11 @@ function ConversionPage() {
                         Rechazado - {selectedRfq.rejectionReason ? t(`conversion.reason.${selectedRfq.rejectionReason}` as any) : ""}
                       </span>
                     )}
+                    {selectedRfq.status === "No Asignado" && (
+                      <span className="text-gray-400 font-semibold text-sm">
+                        No Asignado - Capacidad completada por otros postores
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1510,20 +1770,50 @@ function ConversionPage() {
                             <TableRow className="bg-muted/30">
                               <TableCell colSpan={4} className="py-1 px-4 text-xs font-semibold text-primary uppercase tracking-wider">{titleMap[category]}</TableCell>
                             </TableRow>
-                            {items.map((item: any) => (
-                              <TableRow key={item.id} className="hover:bg-transparent border-b border-border/50">
-                                <TableCell className="text-xs font-medium text-foreground">{item.name}</TableCell>
-                                <TableCell className="text-xs text-muted-foreground">{item.qty}</TableCell>
-                                <TableCell className="text-xs text-muted-foreground text-right">{item.unitPrice ? `${getCurrencySymbol(item.currency || 'EUR')} ${item.unitPrice.toLocaleString()}` : "-"}</TableCell>
-                                <TableCell className="text-xs font-medium text-foreground text-right">{item.totalPrice ? `${getCurrencySymbol(item.currency || 'EUR')} ${item.totalPrice.toLocaleString()}` : "-"}</TableCell>
-                              </TableRow>
-                            ))}
+                            {items.map((item: any) => {
+                              let displayUnitPrice = item.unitPrice;
+                              let isLive = false;
+
+                              // If RFQ is pending and item is steel/flanges, fetch live price from contract
+                              if (selectedRfq.status === "Pendiente" && (category === "steel" || category === "flanges")) {
+                                const liveContract = steelContractsDB?.find(c => c.id === selectedRfq.steelContract);
+                                if (liveContract && item.name) {
+                                  if (item.name === "Base Price" && liveContract.currencies?.[0]) {
+                                    displayUnitPrice = Number(liveContract.currencies[0].basePrice || 0);
+                                    isLive = true;
+                                  } else if (item.name.startsWith("Surcharge: ")) {
+                                    const surchargeType = item.name.replace("Surcharge: ", "");
+                                    const liveSurcharge = liveContract.surcharges?.find(s => s.type === surchargeType);
+                                    if (liveSurcharge) {
+                                      displayUnitPrice = Number(liveSurcharge.amount || 0);
+                                      isLive = true;
+                                    }
+                                  }
+                                }
+                              }
+
+                              const displayTotal = (item.qty || 0) * (displayUnitPrice || 0);
+
+                              return (
+                                <TableRow key={item.id} className="hover:bg-transparent border-b border-border/50">
+                                  <TableCell className="text-xs font-medium text-foreground">{item.name}</TableCell>
+                                  <TableCell className="text-xs text-muted-foreground">{item.qty}</TableCell>
+                                  <TableCell className="text-xs text-muted-foreground text-right">
+                                    {isLive && <Activity className="inline-block w-3 h-3 text-emerald-400 mr-1" title="Live Contract Price" />}
+                                    {displayUnitPrice ? `${getCurrencySymbol(item.currency || 'EUR')} ${displayUnitPrice.toLocaleString()}` : "-"}
+                                  </TableCell>
+                                  <TableCell className="text-xs font-medium text-foreground text-right">
+                                    {displayTotal ? `${getCurrencySymbol(item.currency || 'EUR')} ${displayTotal.toLocaleString()}` : "-"}
+                                  </TableCell>
+                                </TableRow>
+                              );
+                            })}
                           </Fragment>
                         );
                       })}
                       {!selectedRfq.consolidatedBOM?.length && (
                         <TableRow className="hover:bg-transparent border-b border-border/50">
-                          <TableCell colSpan={4} className="text-xs text-muted-foreground text-center">BOM antiguo (sin detalles dinámicos)</TableCell>
+                          <TableCell colSpan={4} className="text-xs text-muted-foreground text-center">BOM antiguo (sin detalles dinÒ¡micos)</TableCell>
                         </TableRow>
                       )}
                     </TableBody>
@@ -1599,9 +1889,10 @@ function ConversionPage() {
                                 <TableCell className="text-right">
                                   <Input 
                                     type="number"
-                                    disabled={selectedRfq.status === "Cotizado" || selectedRfq.status === "Rechazado"}
+                                    disabled={true}
+                                    value={item.cost || ""}
                                     placeholder={selectedRfq.status === "Pendiente" ? "Esperando proveedor..." : "Costo"}
-                                    className="h-7 w-32 text-xs text-right border-border bg-muted/50 text-foreground ml-auto"
+                                    className="h-7 w-32 text-xs text-right border-border bg-muted/50 text-foreground ml-auto disabled:opacity-75"
                                   />
                                 </TableCell>
                               </TableRow>
@@ -1610,7 +1901,7 @@ function ConversionPage() {
                         ));
                       })() : (
                         <TableRow className="hover:bg-transparent border-b border-border/50">
-                          <TableCell colSpan={2} className="text-xs text-muted-foreground text-center">Desglose antiguo (sin detalles dinámicos)</TableCell>
+                          <TableCell colSpan={2} className="text-xs text-muted-foreground text-center">Desglose antiguo (sin detalles dinÒ¡micos)</TableCell>
                         </TableRow>
                       )}
                     </TableBody>
@@ -1619,28 +1910,427 @@ function ConversionPage() {
               </div>
             </div>
 
-            <SheetFooter className="mt-8 border-t border-border pt-4 flex gap-2">
-              <Button 
-                variant="outline" 
-                onClick={() => setSelectedRfq(null)}
-                className="border-border hover:bg-muted/50 text-foreground text-xs h-9 px-4 rounded-lg"
-              >
-                {t("conversion.detail.close")}
-              </Button>
-              {selectedRfq.status === "Pendiente" && (
+            <SheetFooter className="mt-8 border-t border-border pt-4 flex gap-2 justify-between">
+              <div>
+                {selectedRfq.status === "Pendiente" && (
+                  <Button 
+                    onClick={() => setIsSimulatingPortal(true)}
+                    className="bg-amber-600 hover:bg-amber-700 text-white text-xs h-9 px-4 rounded-lg flex items-center gap-2"
+                  >
+                    <Activity className="h-4 w-4" />
+                    Simular Portal Proveedor
+                  </Button>
+                )}
+              </div>
+              <div className="flex gap-2">
                 <Button 
-                  onClick={() => {
-                    setRfqs(rfqs.map(r => r.id === selectedRfq.id ? { ...r, status: "Cotizado", capable: true } : r));
-                    setSelectedRfq(null);
-                  }}
-                  className="bg-primary hover:bg-primary/90 text-foreground text-xs h-9 px-4 rounded-lg"
+                  variant="outline" 
+                  onClick={() => setSelectedRfq(null)}
+                  className="border-border hover:bg-muted/50 text-foreground text-xs h-9 px-4 rounded-lg"
                 >
-                  {t("conversion.detail.register")}
+                  {t("conversion.detail.close")}
                 </Button>
-              )}
+              </div>
             </SheetFooter>
           </SheetContent>
         )}
+      </Sheet>
+
+      {/* DIALOG SHEET: PORTAL SIMULATOR */}
+      <Sheet open={isSimulatingPortal} onOpenChange={setIsSimulatingPortal}>
+        <SheetContent className="sm:max-w-xl w-[90vw] overflow-y-auto bg-background border-border text-foreground z-[100]">
+          <SheetHeader className="mb-6 border-b border-border pb-4">
+            <SheetTitle className="text-foreground">Portal del Proveedor (Simulador)</SheetTitle>
+            <SheetDescription className="text-muted-foreground">
+              Estás simulando la vista que tiene el torrero al abrir el enlace enviado por Nordex.
+            </SheetDescription>
+          </SheetHeader>
+          {selectedRfq && (
+            <div className="space-y-4">
+              <div className="p-4 bg-muted/50 rounded-xl border border-border">
+                <h3 className="text-sm font-semibold mb-2">Completar Cotización para {selectedRfq.project}</h3>
+                <p className="text-xs text-muted-foreground mb-4">Por favor, ingresa tus costos para cada concepto.</p>
+                
+                <div className="space-y-3">
+                  {selectedRfq.conversionItems?.map(item => (
+                    <div key={item.id} className="flex items-center justify-between">
+                      <span className="text-xs">{item.name}</span>
+                      <Input
+                        type="number"
+                        placeholder="Coste €"
+                        className="w-32 h-8 text-xs text-right"
+                        value={portalInputs[item.id] || ""}
+                        onChange={(e) => setPortalInputs({ ...portalInputs, [item.id]: Number(e.target.value) })}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+          <SheetFooter className="mt-8">
+            <Button variant="outline" onClick={() => setIsSimulatingPortal(false)}>Cancelar</Button>
+            <Button onClick={async () => {
+              if (selectedRfq) {
+                // Validate that all fields have been filled
+                const allFilled = selectedRfq.conversionItems?.every(item => portalInputs[item.id] !== undefined && portalInputs[item.id] !== null && portalInputs[item.id] !== "");
+                if (!allFilled) {
+                  alert("Por favor, completa todos los campos de cotización con valores válidos antes de enviar.");
+                  return;
+                }
+
+                // Build updated conversion items with portal inputs
+                const updatedItems = selectedRfq.conversionItems?.map(item => ({
+                  ...item,
+                  cost: portalInputs[item.id] || 0
+                }));
+
+                // Persist to DB
+                try {
+                  await submitRfqPortalQuote({
+                    data: {
+                      rfqId: selectedRfq.id,
+                      conversionItems: (updatedItems || []).map(item => ({
+                        id: item.id,
+                        cost: item.cost || 0,
+                      })),
+                    }
+                  });
+                } catch (err) {
+                  console.error("Failed to submit portal quote:", err);
+                }
+
+                // Update local state
+                setRfqs(rfqs.map(r => r.id === selectedRfq.id ? { ...r, status: "Cotizado", capable: true, conversionItems: updatedItems } : r));
+                setIsSimulatingPortal(false);
+                setSelectedRfq(null);
+                setPortalInputs({});
+              }
+            }}>
+              Enviar Cotización a Nordex
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+
+      {/* DIALOG SHEET: COMPARISON TCO */}
+      <Sheet open={isComparingRfqs} onOpenChange={setIsComparingRfqs}>
+        <SheetContent className="sm:max-w-[90vw] w-[95vw] overflow-y-auto bg-background border-border text-foreground z-[100]">
+          <SheetHeader className="mb-6 border-b border-border pb-4">
+            <SheetTitle className="text-foreground flex items-center gap-2">
+              <BarChart3 className="h-5 w-5 text-blue-400" />
+              Comparativa de Ofertas (TCO)
+            </SheetTitle>
+            <SheetDescription className="text-muted-foreground">
+              Compara cotizaciones recibidas lado a lado para un mismo proyecto y adjudica al mejor postor. Los valores más baratos se resaltan en verde y los más caros en rojo.
+            </SheetDescription>
+          </SheetHeader>
+          
+          <div className="space-y-6">
+            <div className="w-1/3 space-y-1.5">
+              <label className="text-xs text-muted-foreground">Seleccionar Proyecto a Comparar</label>
+              <select 
+                value={compareSelectedProject}
+                onChange={(e) => setCompareSelectedProject(e.target.value)}
+                className="w-full h-9 bg-muted/50 rounded-md border border-border text-foreground px-2 focus:ring-primary"
+              >
+                <option value="">-- Selecciona un Proyecto --</option>
+                {projectsDB.map(p => (
+                  <option key={p.name} value={p.name}>{p.name}</option>
+                ))}
+              </select>
+            </div>
+
+            {compareSelectedProject && (() => {
+              let projectRfqs = rfqs.filter(r => r.project === compareSelectedProject && r.status === "Cotizado");
+              
+              // MOCK DATA INJECTION FOR SPLIT AWARD TESTING
+              if (projectRfqs.length < 2) {
+                if (mockRfqs && mockRfqs.length > 0) {
+                  projectRfqs = mockRfqs.filter(r => r.status === "Cotizado");
+                } else {
+                  const proj = projectsDB.find(p => p.name === compareSelectedProject);
+                  const projectTotalQty = proj?.qty || 18; // Use project's real qty or fallback to 18 for mock
+                  
+                  const dummyBOM: RfqItem[] = [
+                    { id: "1", name: "Tower Steel S355", type: "steel", qty: 250, unitPrice: 1200, totalPrice: 300000, currency: "EUR" },
+                    { id: "2", name: "Flange Set", type: "flanges", qty: 4, unitPrice: 8500, totalPrice: 34000, currency: "EUR" },
+                    { id: "3", name: "Internals Set", type: "internals", qty: 1, unitPrice: 15000, totalPrice: 15000, currency: "EUR" },
+                    { id: "4", name: "Doorframe", type: "doorframes", qty: 1, unitPrice: 3500, totalPrice: 3500, currency: "EUR" }
+                  ];
+                  const newMocks: Rfq[] = [
+                    {
+                      id: "MOCK-1", project: compareSelectedProject, manufacturer: "GRI (Mock)", status: "Cotizado", capable: true, date: "2026-08-20", qty: projectTotalQty,
+                      consolidatedBOM: dummyBOM,
+                      conversionItems: BASE_CONVERSION_ITEMS.map((item, i) => ({ id: `m1-${i}`, name: item, cost: Math.floor(Math.random() * (3500 - 800) + 800) }))
+                    },
+                    {
+                      id: "MOCK-2", project: compareSelectedProject, manufacturer: "Windar (Mock)", status: "Cotizado", capable: true, date: "2026-08-20", qty: projectTotalQty,
+                      consolidatedBOM: dummyBOM,
+                      conversionItems: BASE_CONVERSION_ITEMS.map((item, i) => ({ id: `m2-${i}`, name: item, cost: Math.floor(Math.random() * (3500 - 800) + 800) }))
+                    },
+                    {
+                      id: "MOCK-3", project: compareSelectedProject, manufacturer: "CS Wind (Mock)", status: "Cotizado", capable: true, date: "2026-08-20", qty: projectTotalQty,
+                      consolidatedBOM: dummyBOM,
+                      conversionItems: BASE_CONVERSION_ITEMS.map((item, i) => ({ id: `m3-${i}`, name: item, cost: Math.floor(Math.random() * (3500 - 800) + 800) }))
+                    }
+                  ];
+                  // Due to rendering phase, we can't set state directly here without causing a warning, 
+                  // but React 18 handles it okay in concurrent. Better to queue it via setTimeout or useEffect.
+                  // For the sake of the mock test, we'll assign it immediately and set state asynchronously.
+                  projectRfqs = newMocks;
+                  setTimeout(() => { setMockRfqs(newMocks); }, 0);
+                }
+              }
+
+              if (projectRfqs.length === 0) return <div className="text-sm text-muted-foreground">No hay RFQs cotizadas para este proyecto. (O la adjudicación ya fue completada)</div>;
+
+              // Calculate raw materials total
+              const rawMaterialsTotal = projectRfqs.map(r => {
+                const totalSteel = r.consolidatedBOM?.filter(i => i.type === "steel").reduce((acc, curr) => acc + (curr.totalPrice || 0), 0) || 0;
+                const totalFlanges = r.consolidatedBOM?.filter(i => i.type === "flanges").reduce((acc, curr) => acc + (curr.totalPrice || 0), 0) || 0;
+                const totalInternals = r.consolidatedBOM?.filter(i => i.type === "internals").reduce((acc, curr) => acc + (curr.totalPrice || 0), 0) || 0;
+                const totalDoorFrames = r.consolidatedBOM?.filter(i => i.type === "doorframes").reduce((acc, curr) => acc + (curr.totalPrice || 0), 0) || 0;
+                return totalSteel + totalFlanges + totalInternals + totalDoorFrames;
+              });
+
+              const conversionItemsKeys = BASE_CONVERSION_ITEMS;
+
+              const getMinMax = (values: number[]) => {
+                const min = Math.min(...values);
+                const max = Math.max(...values);
+                return { min, max };
+              };
+
+              return (
+                <div className="border border-border rounded-xl overflow-hidden">
+                  <Table>
+                    <TableHeader className="bg-muted/50 sticky top-0 z-10 shadow-sm">
+                      <TableRow className="border-b border-border hover:bg-transparent">
+                        <TableHead className="w-1/4 text-xs font-semibold text-muted-foreground bg-muted/50">Concepto</TableHead>
+                        {projectRfqs.map((r, i) => {
+                          const rawTotal = rawMaterialsTotal[i];
+                          const convTotal = r.conversionItems?.reduce((acc, curr) => acc + (curr.cost || 0), 0) || 0;
+                          const tco = rawTotal + convTotal;
+                          
+                          // Check if this manufacturer is the winner overall to show a badge
+                          const allTcos = projectRfqs.map((r2, i2) => {
+                             const rT = rawMaterialsTotal[i2];
+                             const cT = r2.conversionItems?.reduce((acc, curr) => acc + (curr.cost || 0), 0) || 0;
+                             return rT + cT;
+                          });
+                          const isOverallWinner = tco === Math.min(...allTcos);
+
+                          return (
+                            <TableHead key={r.id} className="text-xs font-semibold text-foreground text-right border-l border-border/50 bg-muted/50 py-4">
+                              <div className="flex flex-col items-end">
+                                <span className="text-[15px] font-bold text-foreground">{r.manufacturer}</span>
+                                <span className="text-[10px] text-muted-foreground uppercase tracking-widest mt-1">{r.id}</span>
+                                {isOverallWinner && (
+                                  <Badge variant="outline" className="mt-2 bg-emerald-500/10 text-emerald-400 border-emerald-500/20 text-[10px]">
+                                    ★ Más Económico
+                                  </Badge>
+                                )}
+                              </div>
+                            </TableHead>
+                          );
+                        })}
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      <TableRow className="bg-primary/5">
+                        <TableCell colSpan={projectRfqs.length + 1} className="py-2 px-4 text-xs font-bold text-primary uppercase tracking-wider border-y border-primary/10">
+                          Materias Primas (Negociadas por Nordex)
+                        </TableCell>
+                      </TableRow>
+                      <TableRow className="border-b border-border/50 hover:bg-transparent">
+                        <TableCell className="text-xs font-medium text-muted-foreground">Subtotal Materias Primas</TableCell>
+                        {rawMaterialsTotal.map((val, idx) => (
+                          <TableCell key={idx} className="text-xs font-medium text-foreground text-right border-l border-border/50 bg-muted/10">
+                            € {val.toLocaleString()}
+                          </TableCell>
+                        ))}
+                      </TableRow>
+
+                      {/* Conversión y Logística */}
+                      <TableRow className="bg-primary/5">
+                        <TableCell colSpan={projectRfqs.length + 1} className="py-2 px-4 text-xs font-bold text-primary uppercase tracking-wider border-y border-primary/10">
+                          Conversión y Logística Cotizada
+                        </TableCell>
+                      </TableRow>
+                      
+                      {(() => {
+                        const CATEGORIES = [
+                          {
+                            name: "Materiales Secundarios",
+                            keys: ["Material: Ventilation Frame", "Material: Oil Platform", "Material: Bushings & Brackets", "Material: Welding Consumables", "Material: Painting"]
+                          },
+                          {
+                            name: "Mano de Obra (Corte & Preparación)",
+                            keys: ["Labour: Cutting & Bevelling", "Labour: Rolling", "Labour: Blasting", "Labour: Specialized Cleaning (NC 112)", "Labour: Painting"]
+                          },
+                          {
+                            name: "Soldadura (Welding)",
+                            keys: ["Welding: Longitudinal", "Welding: Circumferential (Inside)", "Welding: Circumferential (Outside)", "Welding: Bushing TIG Dressing"]
+                          },
+                          {
+                            name: "Ensamblaje (Assembly)",
+                            keys: ["Assembly: Can & Flange", "Assembly: Bushings", "Assembly: Door Frame", "Assembly: Ventilation Frame", "Assembly: Oil Platform", "Assembly: Tower Internals"]
+                          },
+                          {
+                            name: "Calidad y Logística",
+                            keys: ["QC: Measurement & Final Inspection", "Logistics: Transport Tools Mounting", "Logistics: Factory to Wind Farm Freight"]
+                          },
+                          {
+                            name: "Gastos Generales",
+                            keys: ["Overhead: Financial Costs", "Overhead: Mark-up & Profit"]
+                          }
+                        ];
+
+                        return CATEGORIES.map((cat, catIdx) => {
+                          // Subtotal tracker per manufacturer for this category
+                          const catSubtotals = new Array(projectRfqs.length).fill(0);
+
+                          return (
+                            <Fragment key={cat.name}>
+                              {/* Category Header */}
+                              <TableRow className="bg-muted/20">
+                                <TableCell colSpan={projectRfqs.length + 1} className="py-1.5 px-6 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                                  {cat.name}
+                                </TableCell>
+                              </TableRow>
+                              
+                              {/* Category Items */}
+                              {cat.keys.map(key => {
+                                const rowValues = projectRfqs.map(r => {
+                                  const item = r.conversionItems?.find(i => i.name === key);
+                                  return item?.cost || 0;
+                                });
+                                
+                                // Accumulate subtotals
+                                rowValues.forEach((v, i) => { catSubtotals[i] += v; });
+
+                                const { min, max } = getMinMax(rowValues);
+                                const allSame = min === max;
+
+                                return (
+                                  <TableRow key={key} className="border-b border-border/30 hover:bg-white/[0.02]">
+                                    <TableCell className="text-[12.5px] font-medium text-muted-foreground/90 pl-8">{key}</TableCell>
+                                    {rowValues.map((val, idx) => {
+                                      let colorContent = <span className="text-foreground">€ {val.toLocaleString()}</span>;
+                                      let subText = null;
+                                      
+                                      if (!allSame && val === min && val > 0) {
+                                        colorContent = (
+                                          <span className="inline-flex items-center bg-emerald-500/15 text-emerald-400 font-bold px-2 py-0.5 rounded-md ring-1 ring-emerald-500/30">
+                                            <ArrowUpRight className="inline h-3 w-3 mr-1 rotate-90 opacity-70" />
+                                            € {val.toLocaleString()}
+                                          </span>
+                                        );
+                                      } else if (!allSame && val === max && val > 0) {
+                                        colorContent = <span className="text-red-400 font-bold">€ {val.toLocaleString()}</span>;
+                                        const diff = val - min;
+                                        const pct = Math.round((diff / min) * 100);
+                                        subText = <div className="text-[10.5px] text-red-400/80 mt-1 font-semibold leading-tight">+ € {diff.toLocaleString()} <br/><span className="opacity-75">(+{pct}%)</span></div>;
+                                      } else if (!allSame && val > min) {
+                                        colorContent = <span className="text-foreground font-medium">€ {val.toLocaleString()}</span>;
+                                        const diff = val - min;
+                                        const pct = Math.round((diff / min) * 100);
+                                        subText = <div className="text-[10px] text-muted-foreground/70 mt-1 leading-tight">+ € {diff.toLocaleString()} <br/>(+{pct}%)</div>;
+                                      }
+                                      
+                                      return (
+                                        <TableCell key={idx} className={`text-xs text-right border-l border-border/30 align-top py-2.5`}>
+                                          <div className="flex flex-col items-end">
+                                            {colorContent}
+                                            {subText}
+                                          </div>
+                                        </TableCell>
+                                      );
+                                    })}
+                                  </TableRow>
+                                );
+                              })}
+                              
+                              {/* Category Subtotal */}
+                              <TableRow className="border-b-2 border-border/50 bg-muted/10">
+                                <TableCell className="text-xs font-semibold text-foreground text-right">Subtotal {cat.name}</TableCell>
+                                {catSubtotals.map((subVal, idx) => (
+                                  <TableCell key={`sub-${idx}`} className="text-xs font-semibold text-foreground text-right border-l border-border/50 bg-black/10">
+                                    € {subVal.toLocaleString()}
+                                  </TableCell>
+                                ))}
+                              </TableRow>
+                            </Fragment>
+                          );
+                        });
+                      })()}
+
+                      {/* TCO TOTAL */}
+                      <TableRow className="bg-muted/50 border-t border-border">
+                        <TableCell className="text-sm font-bold text-foreground py-6 uppercase">TOTAL TCO POR TORRE</TableCell>
+                        {projectRfqs.map((r, idx) => {
+                          const rawTotal = rawMaterialsTotal[idx];
+                          const convTotal = r.conversionItems?.reduce((acc, curr) => acc + (curr.cost || 0), 0) || 0;
+                          const tco = rawTotal + convTotal;
+                          
+                          // Calculate min TCO across all
+                          const allTcos = projectRfqs.map((r2, i2) => {
+                             const rT = rawMaterialsTotal[i2];
+                             const cT = r2.conversionItems?.reduce((acc, curr) => acc + (curr.cost || 0), 0) || 0;
+                             return rT + cT;
+                          });
+                          const isMin = tco === Math.min(...allTcos);
+                          const isMax = tco === Math.max(...allTcos);
+
+                          return (
+                            <TableCell key={r.id} className={`text-right border-l border-border/50 p-4 align-top transition-all duration-300 ${isMin ? 'bg-emerald-500/10' : ''}`}>
+                              <div className={`text-[19px] font-black mb-4 ${isMin ? 'text-emerald-400' : isMax ? 'text-red-400' : 'text-foreground'}`}>
+                                {isMin && <Award className="inline h-5 w-5 mr-1 text-emerald-400" />}
+                                € {tco.toLocaleString()}
+                              </div>
+                              <Button 
+                                onClick={() => {
+                                  const proj = projectsDB.find(p => p.name === compareSelectedProject);
+                                  const manufacturerObj = manufacturers.find(m => m.name === r.manufacturer);
+                                  
+                                  if (proj) {
+                                    const projectTotalQty = proj.qty || 18; // Default to 18 if missing for mock test
+                                    const fullRfqsList = (r.id.startsWith("MOCK-") && mockRfqs) ? mockRfqs : rfqs;
+                                    const alreadyAwardedQty = fullRfqsList.filter(rfq => rfq.project === compareSelectedProject && rfq.status === "Adjudicado").reduce((sum, rfq) => sum + rfq.qty, 0);
+                                    const maxAvailable = projectTotalQty - alreadyAwardedQty;
+                                    
+                                    if (maxAvailable <= 0) {
+                                      alert("Este proyecto ya ha sido adjudicado en su totalidad.");
+                                      return;
+                                    }
+
+                                    setSplitAwardTarget({
+                                      rfqId: r.id,
+                                      projectRfqs,
+                                      maxQty: maxAvailable,
+                                      projName: proj.name,
+                                      manuName: r.manufacturer // Allow mock manufacturer name fallback
+                                    });
+                                    setSplitAwardQty(maxAvailable); // Default to awarding the rest
+                                    setSplitAwardDialogOpen(true);
+                                  }
+                                }}
+                                className={`w-full h-10 shadow-lg font-bold tracking-wide transition-all ${isMin ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-500/25 ring-2 ring-emerald-500/50' : 'bg-primary hover:bg-primary/90'}`}
+                              >
+                                Adjudicar
+                              </Button>
+                            </TableCell>
+                          );
+                        })}
+                      </TableRow>
+                    </TableBody>
+                  </Table>
+                </div>
+              );
+            })()}
+          </div>
+        </SheetContent>
       </Sheet>
 
       {/* DIALOG SHEET 3: CREATE NEW RFQ */}
@@ -1649,7 +2339,7 @@ function ConversionPage() {
           <SheetHeader className="mb-6 border-b border-border pb-4">
             <SheetTitle className="text-foreground">{t("conversion.create.title")}</SheetTitle>
             <SheetDescription className="text-muted-foreground">
-              Crea una solicitud de cotización (RFQ) y envíala a múltiples fabricantes activos.
+              Crea una solicitud de cotización (RFQ) y envÒ­ala a múltiples fabricantes activos.
             </SheetDescription>
           </SheetHeader>
           <form onSubmit={handleCreateRfq} className="space-y-6">
@@ -1675,7 +2365,7 @@ function ConversionPage() {
                 <div className="flex gap-2">
                   <AlertTriangle className="h-5 w-5 text-yellow-500 shrink-0" />
                   <div className="space-y-1">
-                    <div className="text-sm font-bold text-yellow-400">¡Atención! Este proyecto está incompleto</div>
+                    <div className="text-sm font-bold text-yellow-400">�¡AtenciÒ³n! Este proyecto está incompleto</div>
                     <p className="text-xs text-yellow-200/80">
                       Falta definir la siguiente información técnica o de costes: <strong>{incompleteProjectWarning}</strong>. No es posible pre-cargarla.
                     </p>
@@ -1694,7 +2384,7 @@ function ConversionPage() {
                     }`}
                   >
                     <Send className="h-3 w-3" />
-                    {reminderSent ? "¡Recordatorio Enviado!" : "Enviar Recordatorio al Dept."}
+                    {reminderSent ? "�¡Recordatorio Enviado!" : "Enviar Recordatorio al Dept."}
                   </Button>
                   <Button 
                     type="button" 
@@ -1711,39 +2401,86 @@ function ConversionPage() {
 
             {/* 2. MULTI-SELECT MANUFACTURERS (TORREROS) */}
             <div className="space-y-1.5">
-              <label className="text-xs text-muted-foreground">{t("conversion.col.manufacturer")}s (Solo activos)</label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs text-muted-foreground">{t("conversion.col.manufacturer")}s (Solo activos)</label>
+                {newRfqModel && (
+                  <span className="text-[10px] text-muted-foreground bg-muted px-2 py-0.5 rounded-full border border-border">
+                    Requisito Master Schedule: <span className="font-semibold text-primary">{newRfqModel}</span>
+                  </span>
+                )}
+              </div>
               <div className="p-3 bg-muted/50 border border-border rounded-xl space-y-2 max-h-36 overflow-y-auto">
-                {manufacturers.filter(m => m.active).map(m => (
-                  <label key={m.id} className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer hover:text-foreground">
-                    <input 
-                      type="checkbox"
-                      checked={newRfqManufacturers.includes(m.name)}
-                      onChange={(e) => {
-                        if (e.target.checked) {
-                          setNewRfqManufacturers([...newRfqManufacturers, m.name]);
-                        } else {
-                          setNewRfqManufacturers(newRfqManufacturers.filter(name => name !== m.name));
-                        }
-                      }}
-                      className="rounded border-border bg-muted text-primary focus:ring-primary"
-                    />
-                    <span>{m.name} <span className="text-[10px] text-muted-foreground">({m.region})</span></span>
-                  </label>
-                ))}
+                {manufacturers.filter(m => m.active).map(m => {
+                  const cap = capabilities.find(c => c.manufacturerId === m.id);
+                  // Default to capable if no cap found or no model selected yet
+                  const isCapable = !newRfqModel || (cap && cap.supportedModels.includes(newRfqModel));
+                  
+                  return (
+                    <label key={m.id} className={`flex items-center justify-between text-xs cursor-pointer ${
+                      isCapable ? "text-muted-foreground hover:text-foreground" : "text-muted-foreground/40 cursor-not-allowed"
+                    }`}>
+                      <div className="flex items-center gap-2">
+                        <input 
+                          type="checkbox"
+                          disabled={!isCapable}
+                          checked={newRfqManufacturers.includes(m.name)}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setNewRfqManufacturers([...newRfqManufacturers, m.name]);
+                            } else {
+                              setNewRfqManufacturers(newRfqManufacturers.filter(name => name !== m.name));
+                            }
+                          }}
+                          className="rounded border-border bg-muted text-primary focus:ring-primary disabled:opacity-50"
+                        />
+                        <span>{m.name} <span className="text-[10px] opacity-70">({m.region})</span></span>
+                      </div>
+                      
+                      {!isCapable && (
+                        <span className="text-[9px] font-medium px-1.5 py-0.5 rounded-sm bg-red-500/10 text-red-500 border border-red-500/20">
+                          Sin Capacidad
+                        </span>
+                      )}
+                    </label>
+                  );
+                })}
               </div>
             </div>
 
             {/* 3. STEEL PROVIDER SELECT */}
             <div className="space-y-1.5">
-              <label className="text-xs text-muted-foreground">{t("conversion.detail.steelProvider")}</label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs text-muted-foreground">{t("conversion.detail.steelProvider")}</label>
+                {newRfqProjectName && (
+                  <button 
+                    type="button" 
+                    onClick={() => {
+                      if (isSteelLocked) {
+                        if (window.confirm("�¿Estás seguro de querer sobreescribir el proveedor de acero asignado por defecto a este proyecto?")) {
+                          setIsSteelLocked(false);
+                        }
+                      } else {
+                        setIsSteelLocked(true);
+                      }
+                    }}
+                    className={`flex items-center gap-1.5 text-[10px] px-2 py-0.5 rounded transition-colors ${
+                      isSteelLocked ? "text-amber-500 bg-amber-500/10 hover:bg-amber-500/20" : "text-emerald-500 bg-emerald-500/10 hover:bg-emerald-500/20"
+                    }`}
+                  >
+                    {isSteelLocked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
+                    {isSteelLocked ? "Desbloquear" : "Bloqueado"}
+                  </button>
+                )}
+              </div>
               <select 
                 required
+                disabled={isSteelLocked && !!newRfqProjectName}
                 value={newRfqProvider}
                 onChange={(e) => {
                   setNewRfqProvider(e.target.value);
                   setNewRfqContract(""); // reset contract
                 }}
-                className="w-full h-9 bg-background rounded-md border border-border text-foreground px-2 focus:ring-primary"
+                className="w-full h-9 bg-background rounded-md border border-border text-foreground px-2 focus:ring-primary disabled:opacity-50 disabled:bg-muted"
               >
                 <option value="">-- Seleccionar Proveedor --</option>
                 {steelProvidersDB.map(p => (
@@ -1757,13 +2494,14 @@ function ConversionPage() {
               <label className="text-xs text-muted-foreground">{t("conversion.detail.steelContract")} (Solo activos de este proveedor)</label>
               <select 
                 required
+                disabled={isSteelLocked && !!newRfqProjectName}
                 value={newRfqContract}
                 onChange={(e) => setNewRfqContract(e.target.value)}
-                className="w-full h-9 bg-background rounded-md border border-border text-foreground px-2 focus:ring-primary"
+                className="w-full h-9 bg-background rounded-md border border-border text-foreground px-2 focus:ring-primary disabled:opacity-50 disabled:bg-muted"
               >
                 <option value="">-- Seleccionar Contrato --</option>
                 {filteredContracts.map(c => (
-                  <option key={c.id} value={c.id}>{c.id}</option>
+                  <option key={c.id} value={c.id}>{c.contractName}</option>
                 ))}
                 <option value="SPOT">SPOT</option>
               </select>
@@ -1984,10 +2722,7 @@ function ConversionPage() {
               >
                 Volver
               </Button>
-              <Button 
-                type="submit"
-                className="bg-primary hover:bg-primary/90 text-foreground"
-              >
+              <Button type="submit" className="bg-primary hover:bg-primary/90 text-foreground">
                 {t("conversion.create.submitBtn")}
               </Button>
             </SheetFooter>
@@ -2082,7 +2817,7 @@ function ConversionPage() {
                       onClick={() => handleRemoveModel(model)}
                       className="text-red-400 hover:text-red-300 font-bold ml-1.5 focus:outline-none"
                     >
-                      ×
+                      Ò�
                     </button>
                   </Badge>
                 ))}
@@ -2108,6 +2843,150 @@ function ConversionPage() {
           </form>
         </SheetContent>
       </Sheet>
+      {/* DIALOG 6: SPLIT AWARD CONFIRMATION */}
+      <Dialog open={splitAwardDialogOpen} onOpenChange={setSplitAwardDialogOpen}>
+        <DialogContent className="sm:max-w-[425px] bg-background border-border text-foreground z-[200]">
+          <DialogHeader>
+            <DialogTitle>Adjudicar Oferta</DialogTitle>
+            <DialogDescription>
+              Confirma la cantidad de torres que deseas adjudicarle a <strong>{splitAwardTarget?.manuName}</strong> para el proyecto <strong>{splitAwardTarget?.projName}</strong>.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="flex justify-between items-center bg-muted/30 p-3 rounded-lg border border-border">
+              <span className="text-sm font-medium text-muted-foreground">Torres Pendientes:</span>
+              <span className="text-lg font-bold text-primary">{splitAwardTarget?.maxQty}</span>
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <label htmlFor="awardedQty" className="text-right text-sm font-semibold">
+                Cantidad:
+              </label>
+              <Input
+                id="awardedQty"
+                type="number"
+                min={1}
+                max={splitAwardTarget?.maxQty}
+                value={splitAwardQty}
+                onChange={(e) => {
+                  let val = parseInt(e.target.value);
+                  if (isNaN(val)) val = 0;
+                  if (splitAwardTarget && val > splitAwardTarget.maxQty) val = splitAwardTarget.maxQty;
+                  setSplitAwardQty(val);
+                }}
+                className="col-span-3 h-10 border-border text-foreground bg-background"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSplitAwardDialogOpen(false)}>
+              Cancelar
+            </Button>
+            <Button 
+              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+              onClick={async () => {
+                if (!splitAwardTarget) return;
+
+                // Capacity Check
+                const manufacturerObj = manufacturers.find(m => m.name === splitAwardTarget.manuName);
+                if (manufacturerObj) {
+                  const cap = capabilities.find(c => c.manufacturerId === manufacturerObj.id);
+                  if (cap) {
+                    const free = cap.totalSections - cap.assignedSections;
+                    if (splitAwardQty > free) {
+                      if (!window.confirm(`⚠️ ALERTA DE SOBRECAPACIDAD ⚠️\n\nEstás adjudicando ${splitAwardQty} secciones, pero la fábrica solo tiene ${free} libres en su plan anual.\n\n¿Estás seguro de que deseas forzar la adjudicación y arriesgar retrasos?`)) {
+                        return;
+                      }
+                    }
+                  }
+                }
+
+                await handleAwardRfq(splitAwardTarget.rfqId, splitAwardTarget.projectRfqs, splitAwardQty);
+              }}
+              disabled={splitAwardQty < 1 || splitAwardQty > (splitAwardTarget?.maxQty || 0)}
+            >
+              Confirmar Adjudicación
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      
+      {/* DIALOG 7: EDIT RFQ */}
+      <Dialog open={editRfqOpen} onOpenChange={setEditRfqOpen}>
+        <DialogContent className="sm:max-w-[400px] bg-background border-border text-foreground z-[200]">
+          <DialogHeader>
+            <DialogTitle>Editar Estado y Cantidad</DialogTitle>
+            <DialogDescription>
+              Modifica manualmente el registro de esta cotización.
+            </DialogDescription>
+          </DialogHeader>
+          {editRfqData && (
+            <div className="space-y-4 py-4">
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Estado</label>
+                <select 
+                  className="w-full h-10 bg-background rounded-md border border-border text-foreground px-3 focus:ring-primary"
+                  value={editRfqData.status}
+                  onChange={(e) => setEditRfqData({ ...editRfqData, status: e.target.value })}
+                >
+                  <option value="Pendiente">Pendiente</option>
+                  <option value="Cotizado">Cotizado</option>
+                  <option value="Adjudicado">Adjudicado</option>
+                  <option value="No Asignado">No Asignado</option>
+                  <option value="Rechazado">Rechazado</option>
+                  <option value="En Re-negociación">En Re-negociación</option>
+                </select>
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Cantidad de Torres</label>
+                <Input 
+                  type="number"
+                  min={0}
+                  className="h-10 border-border text-foreground bg-background"
+                  value={editRfqData.qty}
+                  onChange={(e) => setEditRfqData({ ...editRfqData, qty: parseInt(e.target.value) || 0 })}
+                />
+              </div>
+              {editRfqData.wasAwarded && (
+                <div className="space-y-2 p-3 bg-red-950/20 border border-red-500/30 rounded-lg">
+                  <label className="text-sm font-medium text-red-400">Justificación de Edición (Obligatorio)</label>
+                  <Input 
+                    placeholder="Motivo del cambio..."
+                    className="border-red-500/50 bg-background text-foreground"
+                    value={editRfqData.justification || ""}
+                    onChange={(e) => setEditRfqData({ ...editRfqData, justification: e.target.value })}
+                  />
+                  <p className="text-[10px] text-red-300">Este RFQ ya estaba adjudicado. El cambio quedará registrado en auditoría.</p>
+                </div>
+              )}
+            </div>
+          )}
+          <DialogFooter>
+             <Button variant="outline" onClick={() => setEditRfqOpen(false)}>Cancelar</Button>
+             <Button 
+                className="bg-primary hover:bg-primary/90 text-white"
+                onClick={async () => {
+                  if (!editRfqData) return;
+                  if (editRfqData.wasAwarded && (!editRfqData.justification || editRfqData.justification.trim() === "")) {
+                     alert("Debes proporcionar una justificación para editar un RFQ adjudicado.");
+                     return;
+                  }
+
+                  if (editRfqData.id.startsWith("MOCK-")) {
+                    setMockRfqs(prev => prev ? prev.map(r => r.id === editRfqData.id ? { ...r, status: editRfqData.status as any, qty: editRfqData.qty } : r) : null);
+                  } else {
+                    await updateRfqStatus({ data: { rfqId: editRfqData.id, status: editRfqData.status, awardedQty: editRfqData.qty, justification: editRfqData.wasAwarded ? editRfqData.justification : undefined } });
+                    setRfqs(prev => prev.map(r => r.id === editRfqData.id ? { ...r, status: editRfqData.status as any, qty: editRfqData.qty } : r));
+                  }
+                  setEditRfqOpen(false);
+                }}
+             >
+                Guardar Cambios
+             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </PageShell>
   );
 }
+
+
