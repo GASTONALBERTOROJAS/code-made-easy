@@ -1,0 +1,1 @@
+﻿import { db } from "./src/db"; import { sql } from "drizzle-orm"; async function p() { await db.execute(sql`UPDATE "03_entrega"."db_master_schedule" SET "Tower_Manufacturer" = 'Arcosa Newton' WHERE "Tower_Manufacturer" ILIKE '%Arcosa Ne%' OR "Tower_Manufacturer" ILIKE '%Arocsa Ne%'`); console.log("DB Updated"); process.exit(0); } p();

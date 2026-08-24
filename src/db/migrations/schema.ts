@@ -517,6 +517,7 @@ export const dbConversionRfqBomItems = schema03Entrega.table("db_conversion_rfq_
   unitPrice: real("unit_price").default(0),
   totalPrice: real("total_price").default(0),
   currency: text("currency").default("EUR"),
+  assignedContractId: text("assigned_contract_id"), // E.g., CTR-STEEL-001
   sortOrder: bigint("sort_order", { mode: "number" }).default(0),
 });
 

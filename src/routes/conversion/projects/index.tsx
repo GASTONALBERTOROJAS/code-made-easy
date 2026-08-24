@@ -22,18 +22,19 @@ import { SupplyStatusBadge } from "@/components/conversion/SupplyStatusBadge";
 import { getTowerManufacturers } from "@/functions/projects";
 import { getConversionAllocationRules } from "@/functions/conversion-rules";
 import { getConversionCapacities } from "@/functions/conversion-capacity";
-import { TowerAssignmentPanel } from "@/components/conversion/tower-assignment-panel";
+import { getConversionRfqs } from "@/functions/conversion-rfqs";
 
 export const Route = createFileRoute("/conversion/projects/")({
   component: ConversionProjectsPage,
   loader: async () => {
-    const [projects, manufacturers, capacities, rules] = await Promise.all([
+    const [projects, manufacturers, capacities, rules, rfqs] = await Promise.all([
       getConversionProjects(),
       getTowerManufacturers().catch(() => []),
       getConversionCapacities().catch(() => []),
-      getConversionAllocationRules().catch(() => [])
+      getConversionAllocationRules().catch(() => []),
+      getConversionRfqs().catch(() => [])
     ]);
-    return { projects, manufacturers, capacities, rules };
+    return { projects, manufacturers, capacities, rules, rfqs };
   },
   errorComponent: ({ error }) => {
     return (
@@ -58,7 +59,7 @@ const formatDate = (dateString?: string) => {
 function ConversionProjectsPage() {
   const { t } = useI18n();
   const loaderData = Route.useLoaderData() as any;
-  const { projects, manufacturers, capacities, rules } = loaderData;
+  const { projects, manufacturers, capacities, rules, rfqs } = loaderData;
   
   const [searchFilter, setSearchFilter] = useState("");
   const [selectedProject, setSelectedProject] = useState<any | null>(null);
@@ -89,7 +90,7 @@ function ConversionProjectsPage() {
               <TableRow>
                 <TableHead>Proyecto (Master Schedule)</TableHead>
                 <TableHead className="text-center">Torres</TableHead>
-                <TableHead className="text-center border-l bg-primary/5">Torreros (Conv.)</TableHead>
+                <TableHead className="text-center border-l bg-primary/5">Conversion</TableHead>
                 <TableHead className="text-center border-l bg-blue-500/5">Acero</TableHead>
                 <TableHead className="text-center border-l bg-emerald-500/5">Bridas</TableHead>
                 <TableHead className="text-center border-l bg-amber-500/5">Internos</TableHead>
@@ -124,16 +125,23 @@ function ConversionProjectsPage() {
 
                     {/* Towers Status */}
                     <TableCell className="text-center border-l bg-primary/5">
-                      <div className="flex flex-col items-center gap-2">
-                        {project.towerAssignments?.length > 0 ? (
-                           <Badge variant="outline" className="bg-success/10 text-success border-success/20">Asignado</Badge>
-                        ) : (
-                           <Badge variant="outline" className="text-muted-foreground border-dashed">Sin asignar</Badge>
-                        )}
-                        <span className="text-[10px] text-muted-foreground">
-                          {project.towerAssignments?.length || 0} prov.
-                        </span>
-                      </div>
+                      {(() => {
+                        const awardedRfqs = (rfqs || []).filter((r: any) => r.project === project.projectName && r.status === "Adjudicado");
+                        return (
+                          <div className="flex flex-col items-center gap-2">
+                            {awardedRfqs.length > 0 ? (
+                               <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 hover:bg-emerald-500/20 transition-colors">
+                                 {awardedRfqs.reduce((acc: number, r: any) => acc + (r.qty || 0), 0)} / {project.qtyTowers} Torres
+                               </Badge>
+                            ) : (
+                               <Badge variant="outline" className="text-muted-foreground border-dashed hover:bg-muted/50 transition-colors">Sin asignar</Badge>
+                            )}
+                            <span className="text-[10px] text-muted-foreground">
+                              {awardedRfqs.length} prov.
+                            </span>
+                          </div>
+                        );
+                      })()}
                     </TableCell>
                     
                     {/* Steel Status */}
@@ -260,18 +268,96 @@ function ConversionProjectsPage() {
                     </div>
                   )}
 
-                  {/* Asignación Inteligente de Torreros */}
-                  <div className="px-6 mb-6">
-                    <TowerAssignmentPanel 
-                      project={selectedProject} 
-                      manufacturers={manufacturers} 
-                      capacities={capacities} 
-                      rules={rules} 
-                    />
-                  </div>
+
                 </div>
 
-                <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-6 flex-1 bg-background">
+                <div className="p-6 grid grid-cols-1 md:grid-cols-4 gap-6 flex-1 bg-background">
+                  
+                  {/* Conversion Module Panel */}
+                  {(() => {
+                    const awardedRfqs = (rfqs || []).filter((r: any) => r.project === selectedProject.projectName && r.status === "Adjudicado");
+                    const assignedTowers = awardedRfqs.reduce((acc: number, r: any) => acc + (r.qty || 0), 0);
+                    const isFullyCovered = assignedTowers >= selectedProject.qtyTowers;
+                    
+                    return (
+                      <Card className="border-primary/20 shadow-sm">
+                        <CardHeader className="pb-3 border-b bg-primary/5">
+                          <CardTitle className="text-sm font-semibold text-primary flex items-center justify-between">
+                            Conversion
+                            <SupplyStatusBadge status={isFullyCovered ? "Cubierto" : (assignedTowers > 0 ? "En progreso" : "Sin asignar")} />
+                          </CardTitle>
+                          <p className="text-xs text-muted-foreground mt-1">Requerido: {selectedProject.qtyTowers} torres</p>
+                        </CardHeader>
+                        <CardContent className="pt-4 space-y-3">
+                          {awardedRfqs.length > 0 ? (
+                            awardedRfqs.map((rfq: any, i: number) => {
+                              const steelContracts = selectedProject.steelAssignments || [];
+                              const flangesContracts = selectedProject.flangesAssignments || [];
+
+                              const rfqSteelBom = rfq.consolidatedBOM?.find((b: any) => b.type === 'steel');
+                              const rfqFlangesBom = rfq.consolidatedBOM?.find((b: any) => b.type === 'flanges');
+                              
+                              const appliedSteelContract = rfqSteelBom?.assignedContractId;
+                              const appliedFlangesContract = rfqFlangesBom?.assignedContractId;
+
+                              const steelDiscrepancy = appliedSteelContract && !steelContracts.some((c: any) => c.contractId === appliedSteelContract);
+                              const flangesDiscrepancy = appliedFlangesContract && !flangesContracts.some((c: any) => c.contractId === appliedFlangesContract);
+
+                              return (
+                                <div key={i} className="flex flex-col gap-1 p-3 rounded-md bg-muted/50 border">
+                                  <div className="flex justify-between items-start">
+                                    <div className="flex flex-col">
+                                      <span className="text-sm font-bold flex items-center gap-1.5">
+                                        {rfq.manufacturer}
+                                      </span>
+                                      <span className="text-xs text-muted-foreground flex items-center gap-1.5 mt-0.5">
+                                        <Building2 className="w-3 h-3" />
+                                        RFQ ID: {rfq.id}
+                                      </span>
+                                    </div>
+                                    <span className="text-xs text-primary bg-primary/10 px-2 py-0.5 rounded-full mt-0.5 whitespace-nowrap">
+                                      {rfq.qty} torres
+                                    </span>
+                                  </div>
+                                  <div className="flex flex-col gap-2 mt-2">
+                                    <div className="mt-1 mb-2 bg-primary/5 border border-primary/10 rounded-md p-3 flex flex-col gap-1.5">
+                                      <span className="text-[10px] font-semibold text-primary uppercase tracking-wider border-b border-primary/20 pb-1">Trazabilidad Suministro (Aplicado)</span>
+                                      
+                                      <div className="flex flex-col gap-1 mt-1 text-xs text-foreground/80">
+                                        <div className="flex justify-between items-center pl-2">
+                                          <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-blue-500/50"></span>Acero:</span>
+                                          <div className="flex items-center gap-1">
+                                            {steelDiscrepancy && <AlertTriangle className="w-3 h-3 text-destructive" title="Discrepancia: El contrato aplicado no fue asignado a este proyecto por Compras" />}
+                                            <span className={`font-mono text-[10px] text-right ${steelDiscrepancy ? 'text-destructive font-bold' : ''}`}>
+                                              {appliedSteelContract || 'Sin Asignar'}
+                                            </span>
+                                          </div>
+                                        </div>
+                                        <div className="flex justify-between items-center pl-2">
+                                          <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-emerald-500/50"></span>Bridas:</span>
+                                          <div className="flex items-center gap-1">
+                                            {flangesDiscrepancy && <AlertTriangle className="w-3 h-3 text-destructive" title="Discrepancia: El contrato aplicado no fue asignado a este proyecto por Compras" />}
+                                            <span className={`font-mono text-[10px] text-right ${flangesDiscrepancy ? 'text-destructive font-bold' : ''}`}>
+                                              {appliedFlangesContract || 'Sin Asignar'}
+                                            </span>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })
+                          ) : (
+                            <div className="flex flex-col items-center justify-center py-6 text-center border-2 border-dashed border-muted rounded-md bg-muted/20">
+                              <CircleOff className="w-6 h-6 text-muted-foreground/50 mb-2" />
+                              <span className="text-xs text-muted-foreground">No hay RFQs adjudicados</span>
+                            </div>
+                          )}
+                        </CardContent>
+                      </Card>
+                    );
+                  })()}
                   
                   {/* Steel Module Panel */}
                   <Card className="border-blue-500/20 shadow-sm">

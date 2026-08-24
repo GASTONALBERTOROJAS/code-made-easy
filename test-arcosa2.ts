@@ -1,0 +1,1 @@
+﻿import { db } from "./src/db"; import { sql } from "drizzle-orm"; async function t() { const r = await db.execute(sql`SELECT DISTINCT "Tower_Manufacturer", "Tower_Manufacturer_Country" FROM "03_entrega"."db_master_schedule" WHERE "Tower_Manufacturer" ILIKE '%Arcosa%'`); console.log(r.rows); process.exit(0); } t();

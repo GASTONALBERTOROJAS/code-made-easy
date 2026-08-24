@@ -1,0 +1,1 @@
+﻿import { db } from "./src/db"; import { sql } from "drizzle-orm"; async function q() { const r = await db.execute(sql`SELECT "Project_Name", "Tower_Manufacturer" FROM "03_entrega"."db_master_schedule" LIMIT 5;`); console.log(r.rows); process.exit(0); } q();

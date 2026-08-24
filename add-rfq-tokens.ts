@@ -1,0 +1,1 @@
+﻿import { db } from "./src/db"; import { sql } from "drizzle-orm"; async function m() { await db.execute(sql`ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "access_token" text, ADD COLUMN IF NOT EXISTS "token_expires_at" timestamp, ADD COLUMN IF NOT EXISTS "submitted_at" timestamp;`); console.log("Migration complete"); process.exit(0); } m();

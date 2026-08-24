@@ -31,14 +31,14 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
     logisticsCostLadder: rfq.logisticsCostLadder ?? 0,
     logisticsCostPlatform: rfq.logisticsCostPlatform ?? 0,
     logisticsCostLift: rfq.logisticsCostLift ?? 0,
-    consolidatedBOM: bomItems.filter((b) => b.rfqId === rfq.id).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map((b) => ({ id: b.id, name: b.name, type: b.type, qty: b.qty ?? 0, unitPrice: b.unitPrice ?? 0, totalPrice: b.totalPrice ?? 0, currency: b.currency ?? "EUR" })),
+    consolidatedBOM: bomItems.filter((b) => b.rfqId === rfq.id).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map((b) => ({ id: b.id, name: b.name, type: b.type, qty: b.qty ?? 0, unitPrice: b.unitPrice ?? 0, totalPrice: b.totalPrice ?? 0, currency: b.currency ?? "EUR", assignedContractId: b.assignedContractId ?? undefined })),
     conversionItems: convItems.filter((c) => c.rfqId === rfq.id).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map((c) => ({ id: c.id, name: c.name, cost: c.cost ?? 0 })),
   }));
 });
 
 export const createConversionRfq = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: any }) => {
   await db.insert(dbConversionRfqs).values({ id: data.id, project: data.project, manufacturerId: data.manufacturerId ?? null, manufacturerName: data.manufacturerName, status: "Pendiente", capable: null, date: new Date().toISOString().split("T")[0], model: data.model ?? null, qty: data.qty ?? 0, steelTonnage: data.steelTonnage ?? 0, flangesTonnage: data.flangesTonnage ?? 0, steelProvider: data.steelProvider ?? null, steelContract: data.steelContract ?? null, logisticsCostLadder: data.logisticsCostLadder ?? 0, logisticsCostPlatform: data.logisticsCostPlatform ?? 0, logisticsCostLift: data.logisticsCostLift ?? 0, createdAt: new Date().toISOString().split("T")[0] });
-  if (data.bomItems?.length > 0) { await db.insert(dbConversionRfqBomItems).values(data.bomItems.map((b: any, i: number) => ({ id: b.id || crypto.randomUUID(), rfqId: data.id, name: b.name, type: b.type, qty: Number(b.qty) || 0, unitPrice: b.unitPrice ?? 0, totalPrice: b.totalPrice ?? 0, currency: b.currency ?? "EUR", sortOrder: i }))); }
+  if (data.bomItems?.length > 0) { await db.insert(dbConversionRfqBomItems).values(data.bomItems.map((b: any, i: number) => ({ id: b.id || crypto.randomUUID(), rfqId: data.id, name: b.name, type: b.type, qty: Number(b.qty) || 0, unitPrice: b.unitPrice ?? 0, totalPrice: b.totalPrice ?? 0, currency: b.currency ?? "EUR", assignedContractId: b.assignedContractId ?? null, sortOrder: i }))); }
   if (data.conversionItems?.length > 0) { await db.insert(dbConversionRfqConversionItems).values(data.conversionItems.map((c: any, i: number) => ({ id: c.id || crypto.randomUUID(), rfqId: data.id, name: c.name, cost: 0, sortOrder: i }))); }
   
   await db.insert(dbConversionRfqAuditLog).values({
