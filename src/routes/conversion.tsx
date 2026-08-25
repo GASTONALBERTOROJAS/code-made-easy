@@ -1154,6 +1154,101 @@ function ConversionPage() {
 
             return (
               <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                {/* ROW 1: KPIs CONVERSIÓN */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <Card className="relative overflow-hidden border-border/50 bg-card/60 backdrop-blur-xl shadow-[var(--shadow-sm)] transition-all rounded-2xl group">
+                    <div
+                      className="absolute -right-6 -top-6 w-24 h-24 rounded-full opacity-10 group-hover:opacity-20 transition-opacity"
+                      style={{ background: "#3b82f6", filter: "blur(20px)" }}
+                    />
+                    <div className="p-5 flex items-start justify-between relative z-10">
+                      <div>
+                        <p className="text-[12px] font-medium text-muted-foreground uppercase tracking-wider">
+                          {t("conversion.totalRequested")}
+                        </p>
+                        <p className="mt-2 text-[28px] font-bold tracking-tight text-foreground leading-none">
+                          {totalRfqsCount}
+                        </p>
+                        <div className="mt-3 inline-flex items-center gap-1 text-[12px] font-bold text-blue-500">
+                          <ArrowUpRight className="h-3.5 w-3.5" /> 100% Volumen
+                        </div>
+                      </div>
+                      <div className="flex h-12 w-12 items-center justify-center rounded-xl shadow-inner bg-blue-500/10">
+                        <FileText className="h-6 w-6 text-blue-500" strokeWidth={2} />
+                      </div>
+                    </div>
+                  </Card>
+
+                  <Card className="relative overflow-hidden border-border/50 bg-card/60 backdrop-blur-xl shadow-[var(--shadow-sm)] transition-all rounded-2xl group">
+                    <div
+                      className="absolute -right-6 -top-6 w-24 h-24 rounded-full opacity-10 group-hover:opacity-20 transition-opacity"
+                      style={{ background: "#10b981", filter: "blur(20px)" }}
+                    />
+                    <div className="p-5 flex items-start justify-between relative z-10">
+                      <div>
+                        <p className="text-[12px] font-medium text-muted-foreground uppercase tracking-wider">
+                          {t("conversion.dash.kpi.rfqRate")}
+                        </p>
+                        <p className="mt-2 text-[28px] font-bold tracking-tight text-foreground leading-none">
+                          {answeredPct}%
+                        </p>
+                        <div className="mt-3 inline-flex items-center gap-1 text-[12px] font-bold text-emerald-500">
+                          {answeredRfqsCount} / {totalRfqsCount} Respuestas
+                        </div>
+                      </div>
+                      <div className="flex h-12 w-12 items-center justify-center rounded-xl shadow-inner bg-emerald-500/10">
+                        <Activity className="h-6 w-6 text-emerald-500" strokeWidth={2} />
+                      </div>
+                    </div>
+                  </Card>
+
+                  <Card className="relative overflow-hidden border-border/50 bg-card/60 backdrop-blur-xl shadow-[var(--shadow-sm)] transition-all rounded-2xl group">
+                    <div
+                      className="absolute -right-6 -top-6 w-24 h-24 rounded-full opacity-10 group-hover:opacity-20 transition-opacity"
+                      style={{ background: "#ef4444", filter: "blur(20px)" }}
+                    />
+                    <div className="p-5 flex items-start justify-between relative z-10">
+                      <div>
+                        <p className="text-[12px] font-medium text-muted-foreground uppercase tracking-wider">
+                          Plazos (Regla 32 sem)
+                        </p>
+                        <p className="mt-2 text-[28px] font-bold tracking-tight text-foreground leading-none">
+                          {delayedProjects}
+                        </p>
+                        <div className="mt-3 inline-flex items-center gap-1 text-[12px] font-bold text-rose-500">
+                          <AlertTriangle className="h-3.5 w-3.5" /> En Riesgo Crítico
+                        </div>
+                      </div>
+                      <div className="flex h-12 w-12 items-center justify-center rounded-xl shadow-inner bg-rose-500/10">
+                        <Clock className="h-6 w-6 text-rose-500" strokeWidth={2} />
+                      </div>
+                    </div>
+                  </Card>
+
+                  <Card className="relative overflow-hidden border-border/50 bg-card/60 backdrop-blur-xl shadow-[var(--shadow-sm)] transition-all rounded-2xl group">
+                    <div
+                      className="absolute -right-6 -top-6 w-24 h-24 rounded-full opacity-10 group-hover:opacity-20 transition-opacity"
+                      style={{ background: "#8b5cf6", filter: "blur(20px)" }}
+                    />
+                    <div className="p-5 flex items-start justify-between relative z-10">
+                      <div>
+                        <p className="text-[12px] font-medium text-muted-foreground uppercase tracking-wider">
+                          Torreros Activos
+                        </p>
+                        <p className="mt-2 text-[28px] font-bold tracking-tight text-foreground leading-none">
+                          {activeManufacturersCount}
+                        </p>
+                        <div className="mt-3 inline-flex items-center gap-1 text-[12px] font-bold text-purple-500">
+                          de {totalManufacturersCount} calificados
+                        </div>
+                      </div>
+                      <div className="flex h-12 w-12 items-center justify-center rounded-xl shadow-inner bg-purple-500/10">
+                        <Factory className="h-6 w-6 text-purple-500" strokeWidth={2} />
+                      </div>
+                    </div>
+                  </Card>
+                </div>
+
                 {/* --- NUEVO CONTROL TOWER PREMIUM --- */}
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                   {/* CARD 1: Saturación de Capacidades */}
@@ -1341,101 +1436,6 @@ function ConversionPage() {
                     </Button>
                   </div>
                 )}
-
-                {/* ROW 1: KPIs CONVERSIÓN */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  <Card className="relative overflow-hidden border-border/50 bg-card/60 backdrop-blur-xl shadow-[var(--shadow-sm)] transition-all rounded-2xl group">
-                    <div
-                      className="absolute -right-6 -top-6 w-24 h-24 rounded-full opacity-10 group-hover:opacity-20 transition-opacity"
-                      style={{ background: "#3b82f6", filter: "blur(20px)" }}
-                    />
-                    <div className="p-5 flex items-start justify-between relative z-10">
-                      <div>
-                        <p className="text-[12px] font-medium text-muted-foreground uppercase tracking-wider">
-                          {t("conversion.totalRequested")}
-                        </p>
-                        <p className="mt-2 text-[28px] font-bold tracking-tight text-foreground leading-none">
-                          {totalRfqsCount}
-                        </p>
-                        <div className="mt-3 inline-flex items-center gap-1 text-[12px] font-bold text-blue-500">
-                          <ArrowUpRight className="h-3.5 w-3.5" /> 100% Volumen
-                        </div>
-                      </div>
-                      <div className="flex h-12 w-12 items-center justify-center rounded-xl shadow-inner bg-blue-500/10">
-                        <FileText className="h-6 w-6 text-blue-500" strokeWidth={2} />
-                      </div>
-                    </div>
-                  </Card>
-
-                  <Card className="relative overflow-hidden border-border/50 bg-card/60 backdrop-blur-xl shadow-[var(--shadow-sm)] transition-all rounded-2xl group">
-                    <div
-                      className="absolute -right-6 -top-6 w-24 h-24 rounded-full opacity-10 group-hover:opacity-20 transition-opacity"
-                      style={{ background: "#10b981", filter: "blur(20px)" }}
-                    />
-                    <div className="p-5 flex items-start justify-between relative z-10">
-                      <div>
-                        <p className="text-[12px] font-medium text-muted-foreground uppercase tracking-wider">
-                          {t("conversion.dash.kpi.rfqRate")}
-                        </p>
-                        <p className="mt-2 text-[28px] font-bold tracking-tight text-foreground leading-none">
-                          {answeredPct}%
-                        </p>
-                        <div className="mt-3 inline-flex items-center gap-1 text-[12px] font-bold text-emerald-500">
-                          {answeredRfqsCount} / {totalRfqsCount} Respuestas
-                        </div>
-                      </div>
-                      <div className="flex h-12 w-12 items-center justify-center rounded-xl shadow-inner bg-emerald-500/10">
-                        <Activity className="h-6 w-6 text-emerald-500" strokeWidth={2} />
-                      </div>
-                    </div>
-                  </Card>
-
-                  <Card className="relative overflow-hidden border-border/50 bg-card/60 backdrop-blur-xl shadow-[var(--shadow-sm)] transition-all rounded-2xl group">
-                    <div
-                      className="absolute -right-6 -top-6 w-24 h-24 rounded-full opacity-10 group-hover:opacity-20 transition-opacity"
-                      style={{ background: "#ef4444", filter: "blur(20px)" }}
-                    />
-                    <div className="p-5 flex items-start justify-between relative z-10">
-                      <div>
-                        <p className="text-[12px] font-medium text-muted-foreground uppercase tracking-wider">
-                          Plazos (Regla 32 sem)
-                        </p>
-                        <p className="mt-2 text-[28px] font-bold tracking-tight text-foreground leading-none">
-                          {delayedProjects}
-                        </p>
-                        <div className="mt-3 inline-flex items-center gap-1 text-[12px] font-bold text-rose-500">
-                          <AlertTriangle className="h-3.5 w-3.5" /> En Riesgo Crítico
-                        </div>
-                      </div>
-                      <div className="flex h-12 w-12 items-center justify-center rounded-xl shadow-inner bg-rose-500/10">
-                        <Clock className="h-6 w-6 text-rose-500" strokeWidth={2} />
-                      </div>
-                    </div>
-                  </Card>
-
-                  <Card className="relative overflow-hidden border-border/50 bg-card/60 backdrop-blur-xl shadow-[var(--shadow-sm)] transition-all rounded-2xl group">
-                    <div
-                      className="absolute -right-6 -top-6 w-24 h-24 rounded-full opacity-10 group-hover:opacity-20 transition-opacity"
-                      style={{ background: "#8b5cf6", filter: "blur(20px)" }}
-                    />
-                    <div className="p-5 flex items-start justify-between relative z-10">
-                      <div>
-                        <p className="text-[12px] font-medium text-muted-foreground uppercase tracking-wider">
-                          Torreros Activos
-                        </p>
-                        <p className="mt-2 text-[28px] font-bold tracking-tight text-foreground leading-none">
-                          {activeManufacturersCount}
-                        </p>
-                        <div className="mt-3 inline-flex items-center gap-1 text-[12px] font-bold text-purple-500">
-                          de {totalManufacturersCount} calificados
-                        </div>
-                      </div>
-                      <div className="flex h-12 w-12 items-center justify-center rounded-xl shadow-inner bg-purple-500/10">
-                        <Factory className="h-6 w-6 text-purple-500" strokeWidth={2} />
-                      </div>
-                    </div>
-                  </Card>
-                </div>
 
                 {/* ROW 2: ACTION CENTER & LEAD TIMES */}
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
