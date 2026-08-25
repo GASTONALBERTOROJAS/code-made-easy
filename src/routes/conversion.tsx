@@ -1117,7 +1117,7 @@ function ConversionPage() {
             return (
               <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
                 {/* --- NUEVO CONTROL TOWER PREMIUM --- */}
-                ute, Outlet, useLocation } from "@tanstack/react-router";
+                import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
 import { PageShell } from "@/components/page-shell";
 import { useState, useEffect, lazy, Suspense, Fragment, useMemo } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -2239,6 +2239,564 @@ function ConversionPage() {
               </div>
             );
           })()}
+        </TabsContent>\n        {/* Main Log Card */}
+        <Card className="bg-white/5 border-white/10">
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div>
+                <CardTitle className="text-[16px] text-foreground">
+                  {t("conversion.rfqLog")}
+                </CardTitle>
+                <CardDescription>{t("conversion.rfqLog.sub")}</CardDescription>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => setIsComparingRfqs(true)}
+                  className="border-white/10 hover:bg-white/10 text-foreground flex items-center gap-2 h-9 px-4 rounded-lg font-medium text-[13px] transition duration-200"
+                >
+                  <BarChart3 className="h-4 w-4 text-blue-400" />
+                  Comparar Ofertas
+                </Button>
+                <Button
+                  onClick={() => setIsCreatingRfq(true)}
+                  className="bg-primary hover:bg-primary/95 text-white flex items-center gap-2 h-9 px-4 rounded-lg font-medium text-[13px] transition duration-200"
+                >
+                  <Plus className="h-4 w-4" />
+                  {t("conversion.create.btn")}
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <Table>
+                <TableHeader>
+                  <TableRow className="border-b border-border hover:bg-transparent">
+                    {/* ID COLUMN */}
+                    <TableHead className="h-10 align-middle border-none">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                          {t("conversion.col.id")}
+                        </span>
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className={`h-5 w-5 rounded-sm hover:bg-muted/50 ${filterId ? "text-primary" : "text-muted-foreground/30 hover:text-foreground"}`}
+                            >
+                              <Filter className="h-[10px] w-[10px]" />
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent
+                            className="w-56 p-2 bg-background border-border shadow-md"
+                            align="start"
+                          >
+                            <Input
+                              placeholder={t("conversion.search.id")}
+                              value={filterId}
+                              onChange={(e) => setFilterId(e.target.value)}
+                              className="h-8 text-xs bg-muted/30 border-transparent focus-visible:ring-1 focus-visible:ring-primary"
+                            />
+                            {filterId && (
+                              <Button
+                                onClick={() => setFilterId("")}
+                                size="sm"
+                                variant="ghost"
+                                className="mt-1.5 text-[10px] h-6 w-full justify-start text-muted-foreground hover:text-foreground"
+                              >
+                                {t("conversion.filter.clear")}
+                              </Button>
+                            )}
+                          </PopoverContent>
+                        </Popover>
+                      </div>
+                    </TableHead>
+
+                    {/* PROJECT COLUMN */}
+                    <TableHead className="h-10 align-middle border-none">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                          {t("conversion.col.project")}
+                        </span>
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className={`h-5 w-5 rounded-sm hover:bg-muted/50 ${filterProject ? "text-primary" : "text-muted-foreground/30 hover:text-foreground"}`}
+                            >
+                              <Filter className="h-[10px] w-[10px]" />
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent
+                            className="w-56 p-2 bg-background border-border shadow-md"
+                            align="start"
+                          >
+                            <Input
+                              placeholder={t("conversion.filter.project")}
+                              value={filterProject}
+                              onChange={(e) => setFilterProject(e.target.value)}
+                              className="h-8 text-xs bg-muted/30 border-transparent focus-visible:ring-1 focus-visible:ring-primary"
+                            />
+                            {filterProject && (
+                              <Button
+                                onClick={() => setFilterProject("")}
+                                size="sm"
+                                variant="ghost"
+                                className="mt-1.5 text-[10px] h-6 w-full justify-start text-muted-foreground hover:text-foreground"
+                              >
+                                {t("conversion.filter.clear")}
+                              </Button>
+                            )}
+                          </PopoverContent>
+                        </Popover>
+                      </div>
+                    </TableHead>
+
+                    {/* MANUFACTURER COLUMN */}
+                    <TableHead className="h-10 align-middle border-none">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                          {t("conversion.col.manufacturer")}
+                        </span>
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className={`h-5 w-5 rounded-sm hover:bg-muted/50 ${filterManufacturer ? "text-primary" : "text-muted-foreground/30 hover:text-foreground"}`}
+                            >
+                              <Filter className="h-[10px] w-[10px]" />
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent
+                            className="w-56 p-2 bg-background border-border shadow-md"
+                            align="start"
+                          >
+                            <Input
+                              placeholder={t("conversion.filter.manufacturer")}
+                              value={filterManufacturer}
+                              onChange={(e) => setFilterManufacturer(e.target.value)}
+                              className="h-8 text-xs bg-muted/30 border-transparent focus-visible:ring-1 focus-visible:ring-primary"
+                            />
+                            {filterManufacturer && (
+                              <Button
+                                onClick={() => setFilterManufacturer("")}
+                                size="sm"
+                                variant="ghost"
+                                className="mt-1.5 text-[10px] h-6 w-full justify-start text-muted-foreground hover:text-foreground"
+                              >
+                                {t("conversion.filter.clear")}
+                              </Button>
+                            )}
+                          </PopoverContent>
+                        </Popover>
+                      </div>
+                    </TableHead>
+
+                    {/* QUANTITY COLUMN */}
+                    <TableHead className="h-10 align-middle border-none">
+                      <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                        {t("conversion.col.qty")}
+                      </span>
+                    </TableHead>
+
+                    {/* DATE COLUMN */}
+                    <TableHead className="h-10 align-middle border-none">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                          {t("conversion.col.date")}
+                        </span>
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className={`h-5 w-5 rounded-sm hover:bg-muted/50 ${filterDate ? "text-primary" : "text-muted-foreground/30 hover:text-foreground"}`}
+                            >
+                              <Filter className="h-[10px] w-[10px]" />
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent
+                            className="w-56 p-2 bg-background border-border shadow-md"
+                            align="start"
+                          >
+                            <Input
+                              type="text"
+                              placeholder="DD/MM/YY"
+                              value={filterDate}
+                              onChange={(e) => setFilterDate(e.target.value)}
+                              className="h-8 text-xs bg-muted/30 border-transparent focus-visible:ring-1 focus-visible:ring-primary"
+                            />
+                            {filterDate && (
+                              <Button
+                                onClick={() => setFilterDate("")}
+                                size="sm"
+                                variant="ghost"
+                                className="mt-1.5 text-[10px] h-6 w-full justify-start text-muted-foreground hover:text-foreground"
+                              >
+                                {t("conversion.filter.clear")}
+                              </Button>
+                            )}
+                          </PopoverContent>
+                        </Popover>
+                      </div>
+                    </TableHead>
+
+                    {/* CAPABLE COLUMN */}
+                    <TableHead className="h-10 align-middle border-none">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                          {t("conversion.col.capable")}
+                        </span>
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className={`h-5 w-5 rounded-sm hover:bg-muted/50 ${filterCapable !== "all" ? "text-primary" : "text-muted-foreground/30 hover:text-foreground"}`}
+                            >
+                              <Filter className="h-[10px] w-[10px]" />
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent
+                            className="w-48 p-2 bg-background border-border shadow-md"
+                            align="start"
+                          >
+                            <select
+                              value={filterCapable}
+                              onChange={(e) => setFilterCapable(e.target.value)}
+                              className="w-full h-8 text-xs bg-muted/30 rounded-md border-transparent text-foreground px-2 focus:ring-1 focus:ring-primary transition-all cursor-pointer"
+                            >
+                              <option value="all">{t("conversion.opt.all")}</option>
+                              <option value="yes">{t("conversion.opt.yes")}</option>
+                              <option value="no">{t("conversion.opt.no")}</option>
+                              <option value="pending">{t("conversion.opt.pending")}</option>
+                            </select>
+                            {filterCapable !== "all" && (
+                              <Button
+                                onClick={() => setFilterCapable("all")}
+                                size="sm"
+                                variant="ghost"
+                                className="mt-1.5 text-[10px] h-6 w-full justify-start text-muted-foreground hover:text-foreground"
+                              >
+                                {t("conversion.filter.clear")}
+                              </Button>
+                            )}
+                          </PopoverContent>
+                        </Popover>
+                      </div>
+                    </TableHead>
+
+                    {/* STATUS COLUMN */}
+                    <TableHead className="h-10 align-middle border-none">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                          {t("conversion.col.status")}
+                        </span>
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className={`h-5 w-5 rounded-sm hover:bg-muted/50 ${filterStatus !== "all" ? "text-primary" : "text-muted-foreground/30 hover:text-foreground"}`}
+                            >
+                              <Filter className="h-[10px] w-[10px]" />
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent
+                            className="w-48 p-2 bg-background border-border shadow-md"
+                            align="start"
+                          >
+                            <select
+                              value={filterStatus}
+                              onChange={(e) => setFilterStatus(e.target.value)}
+                              className="w-full h-8 text-xs bg-muted/30 rounded-md border-transparent text-foreground px-2 focus:ring-1 focus:ring-primary transition-all cursor-pointer"
+                            >
+                              <option value="all">{t("conversion.opt.all")}</option>
+                              <option value="Adjudicado">{t("conversion.status.awarded")}</option>
+                              <option value="Cotizado">{t("conversion.status.quoted")}</option>
+                              <option value="Pendiente">{t("conversion.status.pending")}</option>
+                              <option value="No Asignado">
+                                {t("conversion.status.unassigned")}
+                              </option>
+                              <option value="Rechazado">{t("conversion.status.rejected")}</option>
+                              <option value="En Re-negociación">
+                                {t("conversion.status.renegotiating")}
+                              </option>
+                            </select>
+                            {filterStatus !== "all" && (
+                              <Button
+                                onClick={() => setFilterStatus("all")}
+                                size="sm"
+                                variant="ghost"
+                                className="mt-1.5 text-[10px] h-6 w-full justify-start text-muted-foreground hover:text-foreground"
+                              >
+                                {t("conversion.filter.clear")}
+                              </Button>
+                            )}
+                          </PopoverContent>
+                        </Popover>
+                      </div>
+                    </TableHead>
+                    {/* ACTIONS COLUMN */}
+                    <TableHead className="w-12 border-none"></TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {(() => {
+                    const projectGroups = filteredRfqs.reduce(
+                      (acc, rfq) => {
+                        if (!acc[rfq.project]) acc[rfq.project] = [];
+                        acc[rfq.project].push(rfq);
+                        return acc;
+                      },
+                      {} as Record<string, any[]>,
+                    );
+
+                    return Object.entries(projectGroups).map(([projectName, groupRfqs]) => {
+                      const proj = projectsDB.find((p) => p.name === projectName);
+                      const totalQty =
+                        proj?.qty || groupRfqs.reduce((max, r) => Math.max(max, r.qty), 0);
+                      const awardedQty = groupRfqs
+                        .filter((r) => r.status === "Adjudicado")
+                        .reduce((sum, r) => sum + r.qty, 0);
+                      const isExpanded = expandedProjects[projectName];
+
+                      const hasPending = groupRfqs.some((r) => r.status === "Pendiente");
+                      const hasReview = groupRfqs.some((r) => r.status === "En Revisión");
+                      const isFullyAwarded = awardedQty >= totalQty && totalQty > 0;
+
+                      return (
+                        <Fragment key={projectName}>
+                          {/* MASTER ROW */}
+                          <TableRow
+                            onClick={() =>
+                              setExpandedProjects((prev) => ({
+                                ...prev,
+                                [projectName]: !prev[projectName],
+                              }))
+                            }
+                            className="cursor-pointer border-b border-border hover:bg-muted/20 bg-muted/5 transition-colors group"
+                          >
+                            <TableCell className="w-12 text-center text-muted-foreground">
+                              <div className="flex justify-center transition-transform duration-200">
+                                {isExpanded ? "▼" : "▶"}
+                              </div>
+                            </TableCell>
+                            <TableCell colSpan={2} className="font-bold text-foreground text-sm">
+                              {projectName}
+                              <span className="ml-3 text-xs font-normal text-muted-foreground bg-background px-2 py-0.5 rounded-full border border-border">
+                                {groupRfqs.length} {t("conversion.rfqs.offers")}
+                              </span>
+                            </TableCell>
+                            <TableCell>
+                              <Badge
+                                variant={isFullyAwarded ? "default" : "outline"}
+                                className={
+                                  isFullyAwarded
+                                    ? "bg-emerald-600"
+                                    : "bg-primary/5 text-primary border-primary/20"
+                                }
+                              >
+                                {awardedQty} / {totalQty} {t("conversion.rfqs.towersAwarded")}
+                              </Badge>
+                            </TableCell>
+                            <TableCell colSpan={2}>
+                              <div className="flex gap-2">
+                                {hasPending && (
+                                  <Badge
+                                    variant="outline"
+                                    className="bg-yellow-500/10 text-yellow-500 border-yellow-500/20 text-[10px]"
+                                  >
+                                    {t("conversion.rfqs.waitingSupplier")}
+                                  </Badge>
+                                )}
+                                {hasReview && (
+                                  <Badge
+                                    variant="outline"
+                                    className="bg-blue-500/10 text-blue-400 border-blue-500/20 text-[10px]"
+                                  >
+                                    {t("conversion.rfqs.needsReview")}
+                                  </Badge>
+                                )}
+                                {isFullyAwarded && (
+                                  <Badge
+                                    variant="outline"
+                                    className="bg-emerald-500/10 text-emerald-400 border-emerald-500/20 text-[10px]"
+                                  >
+                                    {t("conversion.rfqs.closed")}
+                                  </Badge>
+                                )}
+                              </div>
+                            </TableCell>
+                            <TableCell className="text-right pr-4">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="opacity-0 group-hover:opacity-100 h-7 text-xs"
+                              >
+                                {isExpanded
+                                  ? t("conversion.rfqs.hideDetails")
+                                  : t("conversion.rfqs.viewOffers")}
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+
+                          {/* SUB ROWS (SUPPLIERS) */}
+                          {isExpanded &&
+                            groupRfqs.map((rfq) => {
+                              const days = Math.max(
+                                0,
+                                Math.floor(
+                                  (new Date().getTime() - new Date(rfq.date).getTime()) /
+                                    (1000 * 3600 * 24),
+                                ),
+                              );
+                              return (
+                                <TableRow
+                                  key={rfq.id}
+                                  onClick={() => setSelectedRfq(rfq)}
+                                  className="cursor-pointer border-b border-border/50 hover:bg-muted/10 bg-background/50 group"
+                                >
+                                  <TableCell className="pl-8 text-xs font-mono text-muted-foreground">
+                                    {rfq.id.slice(0, 8)}
+                                  </TableCell>
+                                  <TableCell></TableCell>
+                                  <TableCell className="text-foreground pl-4 font-medium flex items-center gap-2">
+                                    <div className="w-1.5 h-1.5 rounded-full bg-primary/50"></div>
+                                    {rfq.manufacturer}
+                                  </TableCell>
+                                  <TableCell className="text-foreground">
+                                    <Badge
+                                      variant="outline"
+                                      className="font-mono bg-background text-muted-foreground border-border"
+                                    >
+                                      {rfq.qty}
+                                    </Badge>
+                                  </TableCell>
+                                  <TableCell>
+                                    <div className="flex flex-col">
+                                      <span className="text-[12px] text-foreground/80">
+                                        {rfq.date.includes("-")
+                                          ? rfq.date.split("-").reverse().join("/")
+                                          : rfq.date}
+                                      </span>
+                                      <span
+                                        className={`text-[10px] font-medium mt-0.5 ${rfq.status === "Pendiente" ? "text-yellow-500" : "text-muted-foreground"}`}
+                                      >
+                                        {days} días
+                                      </span>
+                                    </div>
+                                  </TableCell>
+                                  <TableCell>
+                                    {rfq.capable === true && (
+                                      <Badge className="bg-emerald-500/10 text-emerald-400 border-emerald-500/20">
+                                        {t("conversion.detail.confirmed")}
+                                      </Badge>
+                                    )}
+                                    {rfq.capable === false && (
+                                      <Badge className="bg-red-500/10 text-red-400 border-red-500/20">
+                                        {t("conversion.detail.rejected")}
+                                      </Badge>
+                                    )}
+                                    {rfq.capable === null && (
+                                      <Badge className="bg-yellow-500/10 text-yellow-400 border-yellow-500/20">
+                                        {t("conversion.detail.tbc")}
+                                      </Badge>
+                                    )}
+                                  </TableCell>
+                                  <TableCell>
+                                    {rfq.status === "Cotizado" && (
+                                      <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium tracking-wide">
+                                        Cotizado
+                                      </span>
+                                    )}
+                                    {rfq.status === "En Revisión" && (
+                                      <span className="text-xs text-blue-600 dark:text-blue-400 font-medium tracking-wide">
+                                        En Revisión
+                                      </span>
+                                    )}
+                                    {rfq.status === "Adjudicado" && (
+                                      <span className="text-xs text-emerald-700 dark:text-emerald-400 font-semibold bg-emerald-500/10 px-2 py-0.5 rounded tracking-wide">
+                                        Adjudicado
+                                      </span>
+                                    )}
+                                    {rfq.status === "Pendiente" && (
+                                      <span className="text-xs text-yellow-600 dark:text-yellow-500 font-medium tracking-wide">
+                                        Pendiente
+                                      </span>
+                                    )}
+                                    {rfq.status === "Rechazado" && (
+                                      <span className="text-xs text-red-600 dark:text-red-400 font-medium tracking-wide">
+                                        Rechazado
+                                      </span>
+                                    )}
+                                    {rfq.status === "No Asignado" && (
+                                      <span className="text-xs text-muted-foreground font-medium tracking-wide">
+                                        No Asignado
+                                      </span>
+                                    )}
+                                  </TableCell>
+                                  <TableCell className="text-right">
+                                    <div className="opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                                      <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setEditRfqData({
+                                            id: rfq.id,
+                                            project: rfq.project,
+                                            originalStatus: rfq.status,
+                                            status: rfq.status,
+                                            originalQty: rfq.qty,
+                                            qty: rfq.qty,
+                                            wasAwarded: rfq.status === "Adjudicado",
+                                            justification: "",
+                                          });
+                                          setEditRfqOpen(true);
+                                        }}
+                                        className="h-8 w-8 text-muted-foreground hover:text-blue-400 hover:bg-blue-500/10 transition-colors mr-1"
+                                      >
+                                        <Pencil className="h-4 w-4" />
+                                      </Button>
+                                      <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        onClick={async (e) => {
+                                          e.stopPropagation();
+                                          if (
+                                            window.confirm(
+                                              "¿Estás seguro de que deseas eliminar este RFQ permanentemente?",
+                                            )
+                                          ) {
+                                            try {
+                                              await deleteConversionRfq({
+                                                data: { rfqId: rfq.id },
+                                              });
+                                              setRfqs(rfqs.filter((r) => r.id !== rfq.id));
+                                            } catch (err) {
+                                              alert("Hubo un error al eliminar el RFQ.");
+                                            }
+                                          }
+                                        }}
+                                        className="h-8 w-8 text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                                      >
+                                        <Trash2 className="h-4 w-4" />
+                                      </Button>
+                                    </div>
+                                  </TableCell>
+                                </TableRow>
+                              );
+                            })}
+                        </Fragment>
+                      );
+                    });
+                  })()}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
         </TabsContent>
 
         {/* TAB 3: HISTORY DASHBOARD */}
