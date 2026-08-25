@@ -1597,6 +1597,10 @@ function ConversionPage() {
               </div>
             );
           })()}
+        </TabsContent>
+
+        {/* TAB 2: RFQs (MAIN LOG) */}
+        <TabsContent value="rfqs" className="space-y-6">
           {/* Main Log Card */}
           <Card className="bg-white/5 border-white/10">
             <CardHeader className="flex flex-row items-center justify-between">
