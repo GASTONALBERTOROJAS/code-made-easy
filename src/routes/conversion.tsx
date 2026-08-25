@@ -1560,41 +1560,10 @@ function ConversionPage() {
                   </Card>
                 </div>
 
-                {/* ROW 4: MAPA LOGÍSTICO Y ACCIONES */}
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                  {/* Mapa */}
-                  <Card className="lg:col-span-2 rounded-2xl border-border/50 bg-card/40 backdrop-blur-md shadow-sm overflow-hidden">
-                    <CardHeader className="bg-muted/10 border-b pb-4">
-                      <div className="flex justify-between items-center">
-                        <div>
-                          <CardTitle className="text-base font-bold flex items-center gap-2">
-                            <Globe className="h-5 w-5 text-primary" />
-                            Mapa de Proyectos de Conversión
-                          </CardTitle>
-                          <CardDescription>
-                            Seguimiento satelital y ubicación de torreros.
-                          </CardDescription>
-                        </div>
-                      </div>
-                    </CardHeader>
-                    <CardContent className="p-0">
-                      <div className="h-[350px] w-full">
-                        <Suspense
-                          fallback={
-                            <div className="h-full w-full flex flex-col items-center justify-center bg-muted/20 gap-4 text-muted-foreground">
-                              <Globe className="h-6 w-6 animate-spin text-primary" />
-                              <p className="text-sm">Cargando mapa...</p>
-                            </div>
-                          }
-                        >
-                          <ProjectMap projects={projectsTimeData} height="350px" />
-                        </Suspense>
-                      </div>
-                    </CardContent>
-                  </Card>
-
+                {/* ACCIONES */}
+                <div className="flex justify-end">
                   {/* Acciones Rápidas */}
-                  <Card className="bg-white/5 border-white/10 flex flex-col justify-between rounded-2xl border-border/50 backdrop-blur-md shadow-sm">
+                  <Card className="w-full md:w-[400px] bg-white/5 border-white/10 flex flex-col justify-between rounded-2xl border-border/50 backdrop-blur-md shadow-sm">
                     <CardHeader className="bg-muted/10 border-b pb-4">
                       <CardTitle className="text-base font-bold flex items-center gap-2">
                         <TrendingUp className="h-4 w-4 text-primary" />
