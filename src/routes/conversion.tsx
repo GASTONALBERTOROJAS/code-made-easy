@@ -1,6 +1,6 @@
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
 import { PageShell } from "@/components/page-shell";
-import { useState, useEffect, lazy, Suspense, Fragment } from "react";
+import { useState, useEffect, lazy, Suspense, Fragment, useMemo } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import {
