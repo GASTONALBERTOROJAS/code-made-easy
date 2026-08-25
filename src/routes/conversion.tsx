@@ -1152,15 +1152,6 @@ function ConversionPage() {
               setTriggeredAccelerations([...triggeredAccelerations, projName]);
             };
 
-            const priceTrendData = [
-              { month: "Ene", cost: 35000, target: 34000 },
-              { month: "Feb", cost: 35200, target: 34000 },
-              { month: "Mar", cost: 34800, target: 34000 },
-              { month: "Abr", cost: 34500, target: 34000 },
-              { month: "May", cost: 36000, target: 34000 },
-              { month: "Jun", cost: 35800, target: 34000 },
-            ];
-
             const budgetData = [
               { name: "Bridas", value: 15, color: "#10b981" },
               { name: "Internos", value: 25, color: "#8b5cf6" },
@@ -1578,82 +1569,8 @@ function ConversionPage() {
 
                 {/* ROW 3: MAPA GEOESPACIAL Y GRÁFICOS DE CONVERSIÓN */}
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                  {/* Evolución de Costos de Conversión */}
-                  <Card className="lg:col-span-2 rounded-2xl border-border/50 bg-card/40 backdrop-blur-md shadow-sm">
-                    <CardHeader className="bg-muted/10 border-b pb-4">
-                      <CardTitle className="text-base font-bold">
-                        Evolución Costo de Conversión Promedio
-                      </CardTitle>
-                      <CardDescription>
-                        Tendencia histórica del costo de fabricación vs objetivo
-                      </CardDescription>
-                    </CardHeader>
-                    <CardContent className="pt-6">
-                      <div className="h-[250px] w-full">
-                        <ResponsiveContainer width="100%" height="100%">
-                          <AreaChart
-                            data={priceTrendData}
-                            margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
-                          >
-                            <defs>
-                              <linearGradient id="colorConv" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3} />
-                                <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
-                              </linearGradient>
-                            </defs>
-                            <CartesianGrid
-                              strokeDasharray="3 3"
-                              vertical={false}
-                              stroke="hsl(var(--border))"
-                            />
-                            <XAxis
-                              dataKey="month"
-                              axisLine={false}
-                              tickLine={false}
-                              tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
-                              dy={10}
-                            />
-                            <YAxis
-                              domain={["auto", "auto"]}
-                              axisLine={false}
-                              tickLine={false}
-                              tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
-                              tickFormatter={(val) => `€${val / 1000}k`}
-                            />
-                            <RechartsTooltip
-                              contentStyle={{
-                                borderRadius: "12px",
-                                border: "1px solid hsl(var(--border))",
-                                backgroundColor: "hsl(var(--card))",
-                                color: "hsl(var(--foreground))",
-                              }}
-                            />
-                            <Area
-                              type="monotone"
-                              dataKey="cost"
-                              name="Costo Conv."
-                              stroke="#3b82f6"
-                              strokeWidth={3}
-                              fillOpacity={1}
-                              fill="url(#colorConv)"
-                            />
-                            <Area
-                              type="monotone"
-                              dataKey="target"
-                              name="Target"
-                              stroke="#10b981"
-                              strokeWidth={2}
-                              strokeDasharray="5 5"
-                              fill="none"
-                            />
-                          </AreaChart>
-                        </ResponsiveContainer>
-                      </div>
-                    </CardContent>
-                  </Card>
-
                   {/* Distribución del Gasto de Conversión */}
-                  <Card className="lg:col-span-1 rounded-2xl border-border/50 bg-card/40 backdrop-blur-md shadow-sm">
+                  <Card className="lg:col-span-3 rounded-2xl border-border/50 bg-card/40 backdrop-blur-md shadow-sm">
                     <CardHeader className="bg-muted/10 border-b pb-4">
                       <CardTitle className="text-base font-bold">Desglose de Conversión</CardTitle>
                       <CardDescription>Costo relativo promedio por torre</CardDescription>
