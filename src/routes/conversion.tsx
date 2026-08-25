@@ -1,6 +1,6 @@
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
 import { PageShell } from "@/components/page-shell";
-import { useState, useEffect, lazy, Suspense, Fragment, useMemo } from "react";
+import { useState, useEffect, lazy, Suspense, Fragment } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import {
@@ -86,10 +86,6 @@ import {
   PieChart,
   Pie,
   Cell,
-  BarChart,
-  Bar,
-  Legend,
-  Label,
 } from "recharts";
 
 import type { MapProject } from "@/components/project-map";
@@ -1112,1135 +1108,672 @@ function ConversionPage() {
               ];
             }, [rfqs]);
 
-            
+            // Projects with 32-week limit calculation – with real lat/lng for Leaflet
+            const projectsTimeData = [
+              {
+                name: "Parque Eólico Vientos del Sur",
+                weeks: 38,
+                location: "Patagonia, Argentina",
+                lat: -51.0,
+                lng: -69.5,
+                sections: 45,
+                model: "SG-145 120m",
+                steelProvider: "ArcelorMittal",
+              },
+              {
+                name: "Ampliación Norte",
+                weeks: 26,
+                location: "Zaragoza, España",
+                lat: 41.65,
+                lng: -0.88,
+                sections: 24,
+                model: "V150 110m",
+                steelProvider: "NLMK",
+              },
+              {
+                name: "Renovación Costa Este",
+                weeks: 15,
+                location: "Texas, EE.UU.",
+                lat: 31.5,
+                lng: -99.0,
+                sections: 36,
+                model: "GE-137 90m",
+                steelProvider: "ThyssenKrupp",
+              },
+            ];
+            const delayedProjects = projectsTimeData.filter((p) => p.weeks < 32).length;
+
+            const handleTriggerAcceleration = (projName: string) => {
+              if (triggeredAccelerations.includes(projName)) return;
+              setTriggeredAccelerations([...triggeredAccelerations, projName]);
+            };
+
+            const priceTrendData = [
+              { month: "Ene", cost: 35000, target: 34000 },
+              { month: "Feb", cost: 35200, target: 34000 },
+              { month: "Mar", cost: 34800, target: 34000 },
+              { month: "Abr", cost: 34500, target: 34000 },
+              { month: "May", cost: 36000, target: 34000 },
+              { month: "Jun", cost: 35800, target: 34000 },
+            ];
+
+            const budgetData = [
+              { name: "Bridas", value: 15, color: "#10b981" },
+              { name: "Internos", value: 25, color: "#8b5cf6" },
+              { name: "Mano de Obra", value: 40, color: "#3b82f6" },
+              { name: "Logística", value: 20, color: "#f59e0b" },
+            ];
 
             return (
               <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
                 {/* --- NUEVO CONTROL TOWER PREMIUM --- */}
-                import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
-import { PageShell } from "@/components/page-shell";
-import { useState, useEffect, lazy, Suspense, Fragment, useMemo } from "react";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Switch } from "@/components/ui/switch";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Badge } from "@/components/ui/badge";
-import { Progress } from "@/components/ui/progress";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetDescription,
-  SheetFooter,
-} from "@/components/ui/sheet";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@/components/ui/dialog";
-import { ConversionHistoryTab } from "@/components/conversion/history-tab";
-import { getConversionManufacturers } from "@/functions/conversion-manufacturers";
-import { getConversionProjects } from "@/functions/conversion-projects";
-import { getSteelContracts } from "@/functions/steel-contracts";
-import {
-  getConversionRfqs,
-  createConversionRfq,
-  submitRfqPortalQuote,
-  updateRfqStatus,
-  deleteConversionRfq,
-  generateRfqToken,
-  getRfqAuditLogs,
-} from "@/functions/conversion-rfqs";
-import { ConversionManufacturersTab } from "@/components/conversion/manufacturers-tab";
-import { useI18n } from "@/lib/i18n";
-import {
-  CheckCircle2,
-  XCircle,
-  FileText,
-  Factory,
-  Wrench,
-  ClipboardList,
-  Clock,
-  Filter,
-  BarChart3,
-  TrendingUp,
-  Globe,
-  Activity,
-  ShieldAlert,
-  Euro,
-  Target,
-  Award,
-  ArrowUpRight,
-  Plus,
-  AlertTriangle,
-  Send,
-  Mail,
-  Lock,
-  Unlock,
-  Trash2,
-  Pencil,
-} from "lucide-react";
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip as RechartsTooltip,
-  XAxis,
-  YAxis,
-  PieChart,
-  Pie,
-  Cell,
-  BarChart,
-  Bar,
-  Legend,
-  Label,
-} from "recharts";
-
-import type { MapProject } from "@/components/project-map";
-
-// Lazy load ProjectMap to avoid SSR Leaflet window errors
-const ProjectMap = lazy(() =>
-  import("@/components/project-map").then((m) => ({ default: m.ProjectMap })),
-);
-
-// Types
-interface Manufacturer {
-  id: string;
-  name: string;
-  country: string;
-  region: string;
-  notes?: string;
-  active: boolean;
-  contacts?: any[];
-}
-
-interface Capability {
-  manufacturerId: string;
-  totalSections: number;
-  assignedSections: number;
-  supportedModels: string[];
-}
-
-export interface RfqItem {
-  id: string;
-  name: string;
-  qty: number | string;
-  type?: "steel" | "flanges" | "doorframes" | "internals" | "extra";
-  logisticsCost?: number;
-  unitPrice?: number;
-  totalPrice?: number;
-  currency?: string;
-}
-
-export interface RfqConversionItem {
-  id: string;
-  name: string;
-}
-
-interface Rfq {
-  id: string;
-  project: string;
-  manufacturer: string;
-  status: string; // 'Cotizado', 'Pendiente', 'Rechazado', 'En Re-negociación'
-  capable: boolean | null;
-  date: string;
-  rejectionReason?: string; // 'capacity', 'costs', 'leadTime'
-  model?: string;
-  qty?: number;
-  steel?: number;
-  flanges?: number;
-  steelProvider?: string;
-  steelContract?: string;
-  logisticsCostLadder?: number;
-  logisticsCostPlatform?: number;
-  logisticsCostLift?: number;
-  consolidatedBOM?: RfqItem[];
-  conversionItems?: RfqConversionItem[];
-}
-
-interface Project {
-  name: string;
-  model: string;
-  qty: number;
-  steel: number;
-  flanges: number;
-  steelProvider: string;
-  steelContract: string;
-  steelCosts?: { name: string; unitPrice: number; currency?: string }[];
-  flangesCosts?: { name: string; unitPrice: number; currency?: string }[];
-  doorFramesCosts?: { name: string; unitPrice: number; currency?: string }[];
-  internalsCosts?: { componentName: string; name: string; unitPrice: number; currency?: string }[];
-  towerBOM?: any[];
-  logisticsCostLadder: number;
-  logisticsCostPlatform: number;
-  logisticsCostLift: number;
-  complete: boolean;
-}
-
-const getCurrencySymbol = (cur: string) => {
-  if (cur === "USD") return "$";
-  if (cur === "EUR") return "€";
-  return cur;
-};
-
-// Initial Data Mock
-export const BASE_CONVERSION_ITEMS = [
-  "Material: Ventilation Frame",
-  "Material: Oil Platform",
-  "Material: Bushings & Brackets",
-  "Material: Welding Consumables",
-  "Labour: Cutting & Bevelling",
-  "Labour: Rolling",
-  "Welding: Longitudinal",
-  "Assembly: Can & Flange",
-  "Welding: Circumferential (Inside)",
-  "Welding: Circumferential (Outside)",
-  "Assembly: Bushings",
-  "Welding: Bushing TIG Dressing",
-  "Assembly: Door Frame",
-  "Assembly: Ventilation Frame",
-  "Assembly: Oil Platform",
-  "QC: Measurement & Final Inspection",
-  "Material: Painting",
-  "Labour: Blasting",
-  "Labour: Specialized Cleaning (NC112)",
-  "Labour: Painting",
-  "Assembly: Tower Internals",
-  "Logistics: Transport Tools Mounting",
-  "Logistics: Factory to Wind Farm Freight",
-  "Overhead: Financial Costs",
-  "Overhead: Mark-up & Profit",
-];
-
-const initialCapabilities: Capability[] = [];
-
-const initialRfqs: Rfq[] = [];
-
-export const Route = createFileRoute("/conversion")({
-  validateSearch: (search: Record<string, unknown>) => {
-    return {
-      tab: (search.tab as string) || "dashboard",
-    };
-  },
-  loader: async () => {
-    const [dbManufacturers, allProjects, steelContractsDB, dbRfqs] = await Promise.all([
-      getConversionManufacturers().catch(() => []),
-      getConversionProjects().catch(() => []),
-      getSteelContracts().catch(() => []),
-      getConversionRfqs().catch(() => []),
-    ]);
-    return { dbManufacturers, allProjects, steelContractsDB, dbRfqs };
-  },
-  component: ConversionPage,
-});
-
-function ConversionPage() {
-  const location = useLocation();
-  const search = Route.useSearch() as any;
-  const tab = search?.tab || "dashboard";
-  const navigate = Route.useNavigate();
-  const { lang, t } = useI18n();
-
-  const { dbManufacturers, allProjects, steelContractsDB, dbRfqs } = Route.useLoaderData();
-
-  const projectsDB: Project[] = (allProjects || []).map((p: any) => {
-    const primarySteel = p.steelAssignments?.[0]?.contractDetails;
-    const primaryFlanges = p.flangesAssignments?.[0]?.contractDetails;
-    const primaryDoorFrames = p.doorFramesAssignments?.[0]?.contractDetails;
-    const primaryInternals = p.internalsAssignments?.[0]?.contractDetails;
-
-    const steelCosts = [];
-    if (primarySteel) {
-      const pCurrency = primarySteel.currencies?.[0]?.currency || "EUR";
-      steelCosts.push({
-        name: `Base Price`,
-        unitPrice: Number(primarySteel.currencies?.[0]?.basePrice || 0),
-        currency: pCurrency,
-      });
-      primarySteel.surcharges?.forEach((s: any) => {
-        steelCosts.push({
-          name: `Surcharge: ${s.type}`,
-          unitPrice: Number(s.amount || 0),
-          currency: s.currency || pCurrency,
-        });
-      });
-      if (primarySteel.specificLogistics?.freightCost) {
-        steelCosts.push({
-          name: `Freight`,
-          unitPrice: Number(primarySteel.specificLogistics.freightCost),
-          currency: pCurrency,
-        });
-      }
-    }
-
-    const flangesCosts = [];
-    const doorFramesCosts: any[] = [];
-    if (primaryFlanges) {
-      const pCurrency = primaryFlanges.currencies?.[0]?.currency || "EUR";
-      flangesCosts.push({
-        name: `Base Price`,
-        unitPrice: Number(primaryFlanges.currencies?.[0]?.basePrice || 0),
-        currency: pCurrency,
-      });
-      primaryFlanges.surcharges?.forEach((s: any) => {
-        flangesCosts.push({
-          name: `Surcharge: ${s.type}`,
-          unitPrice: Number(s.amount || 0),
-          currency: s.currency || pCurrency,
-        });
-      });
-      if (primaryFlanges.specificLogistics?.freightCost) {
-        flangesCosts.push({
-          name: `Freight`,
-          unitPrice: Number(primaryFlanges.specificLogistics.freightCost),
-          currency: pCurrency,
-        });
-      }
-    }
-
-    if (primaryDoorFrames) {
-      const pCurrency = primaryDoorFrames.currencies?.[0]?.currency || "EUR";
-      doorFramesCosts.push({
-        name: `Base Price`,
-        unitPrice: Number(primaryDoorFrames.currencies?.[0]?.basePrice || 0),
-        currency: pCurrency,
-      });
-      primaryDoorFrames.surcharges?.forEach((s: any) => {
-        doorFramesCosts.push({
-          name: `Surcharge: ${s.type}`,
-          unitPrice: Number(s.amount || 0),
-          currency: s.currency || pCurrency,
-        });
-      });
-      if (primaryDoorFrames.specificLogistics?.freightCost) {
-        doorFramesCosts.push({
-          name: `Freight`,
-          unitPrice: Number(primaryDoorFrames.specificLogistics.freightCost),
-          currency: pCurrency,
-        });
-      }
-    }
-
-    const internalsCosts = [];
-    if (primaryInternals) {
-      primaryInternals.currencies?.forEach((c: any) => {
-        internalsCosts.push({
-          componentName: c.componentName,
-          name: `Base Price`,
-          unitPrice: Number(c.basePrice || 0),
-          currency: c.currency || "EUR",
-        });
-      });
-      primaryInternals.surcharges?.forEach((s: any) => {
-        internalsCosts.push({
-          componentName: "ALL",
-          name: `Internals - Surcharge: ${s.type}`,
-          unitPrice: Number(s.amount || 0),
-          currency: s.currency || "EUR",
-        });
-      });
-      if (primaryInternals.specificLogistics?.freightCost) {
-        internalsCosts.push({
-          componentName: "ALL",
-          name: `Internals - Freight`,
-          unitPrice: Number(primaryInternals.specificLogistics.freightCost),
-          currency: "EUR",
-        });
-      }
-    }
-
-    // --- TEMPORARY MOCK DATA FOR WILFERSDORF ---
-    let finalSteelProvider = primarySteel ? primarySteel.supplierName : "";
-    let finalSteelContract = primarySteel ? primarySteel.id : "";
-    if (p.projectName.includes("Wilfersdorf")) {
-      finalSteelProvider = "NORDEX MOCK SUPPLIER";
-      finalSteelContract = "CTR-TEST-2026";
-
-      steelCosts.length = 0;
-      steelCosts.push({ name: "Base Price", unitPrice: 1250.5, currency: "EUR" });
-      steelCosts.push({ name: "Surcharge: Scrap", unitPrice: 150.0, currency: "USD" });
-      steelCosts.push({ name: "Surcharge: Alloy", unitPrice: 45.75, currency: "EUR" });
-      steelCosts.push({ name: "Freight", unitPrice: 200.0, currency: "EUR" });
-
-      flangesCosts.length = 0;
-      flangesCosts.push({ name: "Base Price", unitPrice: 8500.0, currency: "EUR" });
-      flangesCosts.push({ name: "Surcharge: Raw Material", unitPrice: 400.0, currency: "USD" });
-      flangesCosts.push({ name: "Freight", unitPrice: 1200.0, currency: "EUR" });
-
-      doorFramesCosts.length = 0;
-      doorFramesCosts.push({ name: "Base Price", unitPrice: 2100.0, currency: "EUR" });
-      doorFramesCosts.push({ name: "Freight", unitPrice: 150.0, currency: "USD" });
-
-      internalsCosts.length = 0;
-      internalsCosts.push({
-        componentName: "Internal Lift",
-        name: "Base Price",
-        unitPrice: 3500.0,
-        currency: "EUR",
-      });
-      internalsCosts.push({
-        componentName: "Service Platforms",
-        name: "Base Price",
-        unitPrice: 1200.0,
-        currency: "EUR",
-      });
-      internalsCosts.push({
-        componentName: "ALL",
-        name: "Global Freight",
-        unitPrice: 800.0,
-        currency: "USD",
-      });
-    }
-    // -------------------------------------------
-
-    return {
-      name: p.projectName,
-      model: p.towerModel || "SG-145 120m",
-      qty: p.qtyTowers || 0,
-      steel: p.steelRequiredT || 0,
-      flanges: p.flangesRequiredSets || 0,
-      steelProvider: finalSteelProvider,
-      steelContract: finalSteelContract,
-      steelCosts,
-      flangesCosts,
-      doorFramesCosts,
-      internalsCosts,
-      towerBOM: p.towerBOM || [],
-      logisticsCostLadder: 2500,
-      logisticsCostPlatform: 3400,
-      logisticsCostLift: 5200,
-      complete: true,
-    };
-  });
-
-  // Unique list of steel providers for the dropdown
-  const steelProvidersDB = Array.from(
-    new Set(steelContractsDB.map((c: any) => c.supplierName).filter(Boolean)),
-  );
-
-  // State Management
-  const [manufacturers, setManufacturers] = useState<Manufacturer[]>(dbManufacturers as any);
-  const [capabilities, setCapabilities] = useState<Capability[]>(initialCapabilities);
-  const [rfqs, setRfqs] = useState<Rfq[]>((dbRfqs as any) || []);
-  const [selectedRfq, setSelectedRfq] = useState<Rfq | null>(null);
-
-  // Portal Simulator State
-  const [isSimulatingPortal, setIsSimulatingPortal] = useState(false);
-  const [portalInputs, setPortalInputs] = useState<Record<string, number>>({});
-
-  // Audit Logs State
-  const [auditLogs, setAuditLogs] = useState<any[]>([]);
-
-  useEffect(() => {
-    if (selectedRfq) {
-      getRfqAuditLogs({ data: { rfqId: selectedRfq.id } }).then(setAuditLogs);
-    } else {
-      setAuditLogs([]);
-    }
-  }, [selectedRfq]);
-
-  // Email Dispatch State
-  const [isSendingEmail, setIsSendingEmail] = useState(false);
-  const [emailSupplier, setEmailSupplier] = useState("");
-  const [emailDeadline, setEmailDeadline] = useState("14");
-  const [isEmailing, setIsEmailing] = useState(false);
-
-  // Comparison State
-  const [isComparingRfqs, setIsComparingRfqs] = useState(false);
-  const [compareSelectedProject, setCompareSelectedProject] = useState("");
-
-  // Split Award Dialog State
-  const [splitAwardDialogOpen, setSplitAwardDialogOpen] = useState(false);
-  const [splitAwardTarget, setSplitAwardTarget] = useState<{
-    rfqId: string;
-    projectRfqs: Rfq[];
-    maxQty: number;
-    projName: string;
-    manuName: string;
-  } | null>(null);
-  const [splitAwardQty, setSplitAwardQty] = useState<number>(0);
-  const [mockRfqs, setMockRfqs] = useState<Rfq[] | null>(null);
-
-  // Edit RFQ State
-  const [editRfqOpen, setEditRfqOpen] = useState(false);
-  const [editRfqData, setEditRfqData] = useState<{
-    id: string;
-    project: string;
-    originalStatus: string;
-    status: string;
-    originalQty: number;
-    qty: number;
-    justification?: string;
-    wasAwarded: boolean;
-  } | null>(null);
-  const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>({});
-
-  const STATE_WEIGHT: Record<string, number> = {
-    Borrador: 0,
-    Pendiente: 1,
-    "En Revisión": 2,
-    Cotizado: 3,
-    Adjudicado: 4,
-    "No Asignado": -1,
-    Rechazado: -1,
-  };
-
-  // Initialize mock capabilities to simulate Master Schedule technical limitations
-  useEffect(() => {
-    if (capabilities.length === 0 && manufacturers.length > 0) {
-      const mocks = manufacturers.map((m: any, idx: number) => ({
-        manufacturerId: m.id,
-        totalSections: 100 + idx * 20,
-        assignedSections: idx * 15,
-        // MOCK: Manufacturers with even indexes support SG-145 120m and V150 110m
-        supportedModels: idx % 2 === 0 ? ["SG-145 120m", "V150 110m"] : ["GE-137 90m"],
-      }));
-      setCapabilities(mocks);
-    }
-  }, [manufacturers, capabilities.length]);
-
-  // Filters State for RFQ Table
-  const [rfqFilter, setRfqFilter] = useState<"all" | "pending" | "answered">("all");
-  const [filterId, setFilterId] = useState("");
-  const [filterProject, setFilterProject] = useState("");
-  const [filterManufacturer, setFilterManufacturer] = useState("");
-  const [filterDate, setFilterDate] = useState("");
-  const [filterCapable, setFilterCapable] = useState("all");
-  const [filterStatus, setFilterStatus] = useState("all");
-
-  // Dialog Sheets State
-  const [isCreatingRfq, setIsCreatingRfq] = useState(false);
-  const [isRegisteringCap, setIsRegisteringCap] = useState(false);
-  const [triggeredAccelerations, setTriggeredAccelerations] = useState<string[]>([]);
-
-  // Create RFQ form state
-  const [newRfqProjectName, setNewRfqProjectName] = useState("");
-  const [newRfqManufacturers, setNewRfqManufacturers] = useState<string[]>([]);
-  const [newRfqProvider, setNewRfqProvider] = useState("");
-  const [newRfqContract, setNewRfqContract] = useState("");
-  const [isSteelLocked, setIsSteelLocked] = useState(true);
-  const [newRfqFlangesContract, setNewRfqFlangesContract] = useState("");
-  const [isFlangesLocked, setIsFlangesLocked] = useState(true);
-  const [newRfqModel, setNewRfqModel] = useState("");
-  const [newRfqQty, setNewRfqQty] = useState(0);
-  const [newRfqSteel, setNewRfqSteel] = useState(0);
-  const [newRfqFlanges, setNewRfqFlanges] = useState(0);
-
-  // New RFQ dynamic tables state
-  const [newRfqBOM, setNewRfqBOM] = useState<RfqItem[]>([]);
-  const [newRfqConversionItems, setNewRfqConversionItems] = useState<RfqConversionItem[]>([]);
-
-  // Incomplete alert state
-  const [incompleteProjectWarning, setIncompleteProjectWarning] = useState<string | null>(null);
-  const [bypassWarning, setBypassWarning] = useState(false);
-  const [reminderSent, setReminderSent] = useState(false);
-
-  // Capabilities form state
-  const [selectedCapManuId, setSelectedCapManuId] = useState("");
-  const [newCapTotalSections, setNewCapTotalSections] = useState(100);
-  const [newCapAssignedSections, setNewCapAssignedSections] = useState(0);
-  const [newCapModels, setNewCapModels] = useState<string[]>([]);
-  const [selectedModelToAdd, setSelectedModelToAdd] = useState("SG-145 120m");
-
-  // Tab switcher from URL change
-  const handleTabChange = (value: string) => {
-    navigate({ search: { tab: value } });
-  };
-
-  // Pre-fill values if project is selected in Create RFQ
-  useEffect(() => {
-    if (!newRfqProjectName) {
-      setIncompleteProjectWarning(null);
-      setBypassWarning(false);
-      setReminderSent(false);
-      return;
-    }
-
-    const proj = projectsDB.find((p) => p.name === newRfqProjectName);
-    if (proj) {
-      if (!proj.complete && !bypassWarning) {
-        // Collect missing fields
-        const missingFields = [];
-        if (!proj.steelProvider) missingFields.push(t("conversion.detail.steelProvider"));
-        if (!proj.steelContract) missingFields.push(t("conversion.detail.steelContract"));
-        if (proj.logisticsCostPlatform === 0)
-          missingFields.push(t("conversion.detail.logisticsCost"));
-
-        setIncompleteProjectWarning(missingFields.join(", "));
-      } else {
-        setIncompleteProjectWarning(null);
-        setNewRfqModel(proj.model);
-        setNewRfqQty(proj.qty);
-        setNewRfqSteel(proj.steel);
-        setNewRfqFlanges(proj.flanges);
-        setNewRfqProvider(proj.steelProvider);
-        setNewRfqContract(proj.steelContract);
-        setIsSteelLocked(true);
-        setNewRfqFlangesContract(proj.flangesAssignments?.[0]?.contractId || "");
-        setIsFlangesLocked(true);
-
-        // Pre-fill BOM table
-        const bomItems: RfqItem[] = [];
-        let index = 1;
-
-        if (proj.steelCosts && proj.steelCosts.length > 0) {
-          proj.steelCosts.forEach((cost) => {
-            bomItems.push({
-              id: `b${index++}-${Date.now()}`,
-              name: cost.name,
-              qty: proj.steel,
-              type: "steel",
-              unitPrice: cost.unitPrice,
-              totalPrice: proj.steel * cost.unitPrice,
-              currency: cost.currency,
-            });
-          });
-        } else {
-          bomItems.push({
-            id: `b${index++}-${Date.now()}`,
-            name: `Base Price`,
-            qty: proj.steel,
-            type: "steel",
-            unitPrice: 0,
-            totalPrice: 0,
-            currency: "EUR",
-          });
-        }
-
-        if (proj.flangesCosts && proj.flangesCosts.length > 0) {
-          proj.flangesCosts.forEach((cost) => {
-            bomItems.push({
-              id: `b${index++}-${Date.now()}`,
-              name: cost.name,
-              qty: proj.flanges,
-              type: "flanges",
-              unitPrice: cost.unitPrice,
-              totalPrice: proj.flanges * cost.unitPrice,
-              currency: cost.currency,
-            });
-          });
-        } else {
-          bomItems.push({
-            id: `b${index++}-${Date.now()}`,
-            name: `Base Price`,
-            qty: proj.flanges,
-            type: "flanges",
-            unitPrice: 0,
-            totalPrice: 0,
-            currency: "EUR",
-          });
-        }
-
-        if (proj.doorFramesCosts && proj.doorFramesCosts.length > 0) {
-          proj.doorFramesCosts.forEach((cost) => {
-            bomItems.push({
-              id: `b${index++}-${Date.now()}`,
-              name: cost.name,
-              qty: proj.qty,
-              type: "doorframes",
-              unitPrice: cost.unitPrice,
-              totalPrice: proj.qty * cost.unitPrice,
-              currency: cost.currency,
-            });
-          });
-        } else {
-          bomItems.push({
-            id: `b${index++}-${Date.now()}`,
-            name: `Base Price`,
-            qty: proj.qty,
-            type: "doorframes",
-            unitPrice: 0,
-            totalPrice: 0,
-            currency: "EUR",
-          });
-        }
-
-        if (proj.towerBOM && proj.towerBOM.length > 0) {
-          for (const item of proj.towerBOM) {
-            const totalQty = item.qty * proj.qty;
-            const compCosts =
-              proj.internalsCosts?.filter((c) => c.componentName === item.name) || [];
-
-            if (compCosts.length > 0) {
-              compCosts.forEach((cost) => {
-                bomItems.push({
-                  id: `b${index++}-${Date.now()}`,
-                  name: `${item.name} - ${cost.name}`,
-                  qty: totalQty,
-                  type: "internals",
-                  unitPrice: cost.unitPrice,
-                  totalPrice: totalQty * cost.unitPrice,
-                  currency: cost.currency,
-                });
-              });
-            } else {
-              bomItems.push({
-                id: `b${index++}-${Date.now()}`,
-                name: item.name,
-                qty: totalQty,
-                type: "internals",
-                unitPrice: 0,
-                totalPrice: 0,
-                currency: "EUR",
-              });
-            }
-          }
-          const genericCosts = proj.internalsCosts?.filter((c) => c.componentName === "ALL") || [];
-          genericCosts.forEach((cost) => {
-            bomItems.push({
-              id: `b${index++}-${Date.now()}`,
-              name: cost.name,
-              qty: proj.qty,
-              type: "internals",
-              unitPrice: cost.unitPrice,
-              totalPrice: proj.qty * cost.unitPrice,
-              currency: cost.currency,
-            });
-          });
-        } else {
-          bomItems.push(
-            {
-              id: `b${index++}-${Date.now()}`,
-              name: "Internal Lift",
-              qty: proj.qty,
-              type: "internals",
-              unitPrice: 0,
-              totalPrice: 0,
-              currency: "EUR",
-            },
-            {
-              id: `b${index++}-${Date.now()}`,
-              name: "Service Platforms",
-              qty: proj.qty * 3,
-              type: "internals",
-              unitPrice: 0,
-              totalPrice: 0,
-              currency: "EUR",
-            },
-            {
-              id: `b${index++}-${Date.now()}`,
-              name: "Aluminum Ladders",
-              qty: proj.qty * 5,
-              type: "internals",
-              unitPrice: 0,
-              totalPrice: 0,
-              currency: "EUR",
-            },
-          );
-        }
-
-        setNewRfqBOM(bomItems);
-
-        // Pre-fill Conversion items table
-        setNewRfqConversionItems(
-          BASE_CONVERSION_ITEMS.map((name, i) => ({
-            id: `c${i}-${Date.now()}`,
-            name,
-          })),
-        );
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [newRfqProjectName, bypassWarning]);
-
-  if (location.pathname !== "/conversion") {
-    return <Outlet />;
-  }
-
-  // Compute metrics
-  const totalRfqsCount = rfqs.length;
-  const pendingRfqsCount = rfqs.filter((r) => r.status === "Pendiente").length;
-  const answeredRfqsCount = rfqs.filter((r) => r.status !== "Pendiente").length;
-
-  const totalRfqsPct = 100;
-  const pendingPct = totalRfqsCount > 0 ? Math.round((pendingRfqsCount / totalRfqsCount) * 100) : 0;
-  const answeredPct =
-    totalRfqsCount > 0 ? Math.round((answeredRfqsCount / totalRfqsCount) * 100) : 0;
-
-  // Breakdown of answered RFQs
-  const acceptedCount = rfqs.filter((r) => r.status === "Cotizado").length;
-  const rejectedCount = rfqs.filter((r) => r.status === "Rechazado").length;
-  const renegCount = rfqs.filter((r) => r.status === "En Re-negociación").length;
-
-  const activeManufacturersCount = manufacturers.filter((m) => m.active).length;
-  const totalManufacturersCount = manufacturers.length;
-
-  // Calculate Average Coverage
-  const totalCoverage = capabilities.reduce((acc, cap) => acc + cap.supportedModels.length, 0);
-  const avgCoverage =
-    totalManufacturersCount > 0
-      ? Math.round((totalCoverage / totalManufacturersCount) * 10) / 10
-      : 0;
-
-  // Rejection reasons computation
-  const rejectByCapacity = rfqs.filter((r) => r.rejectionReason === "capacity").length;
-  const rejectByCosts = rfqs.filter((r) => r.rejectionReason === "costs").length;
-  const rejectByLead = rfqs.filter((r) => r.rejectionReason === "leadTime").length;
-
-  // Regions representation
-  const regionCounts = manufacturers.reduce((acc: Record<string, number>, curr) => {
-    acc[curr.region] = (acc[curr.region] || 0) + 1;
-    return acc;
-  }, {});
-
-  // Handle Capability registration
-  const handleRegisterCap = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedCapManuId) return;
-
-    setCapabilities(
-      capabilities.map((cap) => {
-        if (cap.manufacturerId === selectedCapManuId) {
-          return {
-            ...cap,
-            totalSections: newCapTotalSections,
-            assignedSections: newCapAssignedSections,
-            supportedModels: newCapModels,
-          };
-        }
-        return cap;
-      }),
-    );
-
-    // Reset form
-    setSelectedCapManuId("");
-    setNewCapTotalSections(100);
-    setNewCapAssignedSections(0);
-    setNewCapModels([]);
-    setIsRegisteringCap(false);
-  };
-
-  // Add model to editing capabilities
-  const handleAddModel = () => {
-    if (!selectedModelToAdd || newCapModels.includes(selectedModelToAdd)) return;
-    setNewCapModels([...newCapModels, selectedModelToAdd]);
-  };
-
-  // Remove model from editing capabilities
-  const handleRemoveModel = (model: string) => {
-    setNewCapModels(newCapModels.filter((m) => m !== model));
-  };
-
-  // Handle Adjudication (Supports Partial/Split Awards)
-  const handleAwardRfq = async (awardedRfqId: string, projectRfqs: Rfq[], awardedQty: number) => {
-    try {
-      const awardedRfq = projectRfqs.find((r) => r.id === awardedRfqId);
-      const proj = projectsDB.find((p) => p.name === awardedRfq?.project);
-      if (!awardedRfq || !proj) return;
-
-      const projectTotalQty = proj.qty;
-      const alreadyAwardedQty = projectRfqs
-        .filter((r) => r.status === "Adjudicado")
-        .reduce((sum, r) => sum + r.qty, 0);
-      const newTotalAwarded = alreadyAwardedQty + awardedQty;
-
-      if (newTotalAwarded > projectTotalQty) {
-        alert("La cantidad adjudicada supera el total de torres requeridas por el proyecto.");
-        return;
-      }
-
-      // Update the awarded RFQ in DB if not a mock
-      if (!awardedRfqId.startsWith("MOCK-")) {
-        await updateRfqStatus({
-          data: { rfqId: awardedRfqId, status: "Adjudicado", capable: true, awardedQty },
-        });
-      }
-
-      const isFullyAwarded = newTotalAwarded >= projectTotalQty;
-
-      const updates = projectRfqs.map(async (r) => {
-        if (r.id === awardedRfqId) {
-          return { ...r, status: "Adjudicado" as const, capable: true, qty: awardedQty };
-        } else if (r.status === "Cotizado" && isFullyAwarded) {
-          if (!r.id.startsWith("MOCK-")) {
-            await updateRfqStatus({
-              data: {
-                rfqId: r.id,
-                status: "No Asignado",
-                rejectionReason: "Capacidad completada por otros postores",
-              },
-            });
-          }
-          return {
-            ...r,
-            status: "No Asignado" as const,
-            rejectionReason: "Capacidad completada por otros postores",
-          };
-        }
-        return r;
-      });
-
-      const newRfqsStateForProject = await Promise.all(updates);
-
-      // Update local state
-      if (awardedRfqId.startsWith("MOCK-")) {
-        setMockRfqs((prev) =>
-          prev
-            ? prev.map((r) => {
-                const match = newRfqsStateForProject.find((pr) => pr.id === r.id);
-                return match || r;
-              })
-            : null,
-        );
-      } else {
-        setRfqs((prev) =>
-          prev.map((r) => {
-            const match = newRfqsStateForProject.find((pr) => pr.id === r.id);
-            return match || r;
-          }),
-        );
-      }
-
-      setSplitAwardDialogOpen(false);
-      setSplitAwardTarget(null);
-
-      alert(`¡Oferta adjudicada exitosamente! Se asignaron ${awardedQty} torres.`);
-
-      if (isFullyAwarded) {
-        setIsComparingRfqs(false);
-      }
-    } catch (err) {
-      console.error("Failed to award RFQ", err);
-      alert("Hubo un error al adjudicar la oferta.");
-    }
-  };
-
-  // Handle RFQ creation submission � persists to DB
-  const handleCreateRfq = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newRfqProjectName) {
-      alert("Por favor selecciona un proyecto.");
-      return;
-    }
-    if (newRfqManufacturers.length === 0) {
-      alert("Por favor selecciona al menos un torrero (fabricante) para enviarle la cotización.");
-      return;
-    }
-
-    const newCreatedRfqs: Rfq[] = [];
-
-    for (let index = 0; index < newRfqManufacturers.length; index++) {
-      const manuName = newRfqManufacturers[index];
-      const manuObj = manufacturers.find((m) => m.name === manuName);
-      const newId = `RFQ-${new Date().getFullYear()}-${String(rfqs.length + 1 + index).padStart(3, "0")}`;
-
-      const newRfq: Rfq = {
-        id: newId,
-        project: newRfqProjectName,
-        manufacturer: manuName,
-        status: "Pendiente",
-        capable: null,
-        date: new Date().toISOString().split("T")[0],
-        model: newRfqModel,
-        qty: newRfqQty,
-        steel: newRfqSteel,
-        flanges: newRfqFlanges,
-        steelProvider: newRfqProvider,
-        steelContract: newRfqContract,
-        logisticsCostLadder: 0,
-        logisticsCostPlatform: 0,
-        logisticsCostLift: 0,
-        consolidatedBOM: [...newRfqBOM],
-        conversionItems: [...newRfqConversionItems],
-      };
-
-      // Persist to database
-      try {
-        await createConversionRfq({
-          data: {
-            id: newId,
-            project: newRfqProjectName,
-            manufacturerId: manuObj?.id,
-            manufacturerName: manuName,
-            model: newRfqModel,
-            qty: newRfqQty,
-            steelTonnage: newRfqSteel,
-            flangesTonnage: newRfqFlanges,
-            steelProvider: newRfqProvider,
-            steelContract: newRfqContract,
-            bomItems: newRfqBOM.map((b) => ({
-              ...b,
-              assignedContractId:
-                b.type === "steel"
-                  ? newRfqContract
-                  : b.type === "flanges"
-                    ? newRfqFlangesContract
-                    : null,
-            })) as any,
-            conversionItems: newRfqConversionItems,
-          },
-        });
-        newCreatedRfqs.push(newRfq);
-      } catch (err) {
-        console.error("Failed to save RFQ:", err);
-        // Still add to local state so user sees it even if DB fails
-        newCreatedRfqs.push(newRfq);
-      }
-    }
-
-    setRfqs([...newCreatedRfqs, ...rfqs]);
-
-    // Reset form states
-    setNewRfqProjectName("");
-    setNewRfqManufacturers([]);
-    setNewRfqProvider("");
-    setNewRfqContract("");
-    setNewRfqModel("");
-    setNewRfqQty(0);
-    setNewRfqSteel(0);
-    setNewRfqFlanges(0);
-    setNewRfqBOM([]);
-    setNewRfqConversionItems([]);
-    setBypassWarning(false);
-    setIncompleteProjectWarning(null);
-    setReminderSent(false);
-    setIsCreatingRfq(false);
-    setIsSteelLocked(true);
-  };
-
-  // Active steel contracts based on selected provider
-  const filteredContracts = steelContractsDB.filter(
-    (c) => c.status === "active" && (newRfqProvider ? c.supplierName === newRfqProvider : true),
-  );
-
-  // Merge mockRfqs for visual testing
-  const allRfqs = [...rfqs, ...(mockRfqs || [])].filter(
-    (v, i, a) => a.findIndex((t) => t.id === v.id) === i,
-  );
-
-  // Filters calculation
-  const filteredRfqs = allRfqs.filter((rfq) => {
-    // 1. Interactive KPI Filters
-    if (rfqFilter === "pending" && rfq.status !== "Pendiente") return false;
-    if (rfqFilter === "answered" && rfq.status === "Pendiente") return false;
-
-    // 2. Column Level Filters
-    if (filterId && !rfq.id.toLowerCase().includes(filterId.toLowerCase())) return false;
-    if (filterProject && !rfq.project.toLowerCase().includes(filterProject.toLowerCase()))
-      return false;
-    if (
-      filterManufacturer &&
-      !rfq.manufacturer.toLowerCase().includes(filterManufacturer.toLowerCase())
-    )
-      return false;
-    const displayDate = rfq.date.includes("-") ? rfq.date.split("-").reverse().join("/") : rfq.date;
-    if (filterDate && !displayDate.includes(filterDate)) return false;
-
-    if (filterCapable !== "all") {
-      if (filterCapable === "yes" && rfq.capable !== true) return false;
-      if (filterCapable === "no" && rfq.capable !== false) return false;
-      if (filterCapable === "pending" && rfq.capable !== null) return false;
-    }
-
-    if (filterStatus !== "all" && rfq.status !== filterStatus) return false;
-
-    return true;
-  });
-
-  // Load capability editing form
-  const openCapEditSheet = (manuId: string) => {
-    const cap = capabilities.find((c) => c.manufacturerId === manuId);
-    setSelectedCapManuId(manuId);
-    if (cap) {
-      setNewCapTotalSections(cap.totalSections);
-      setNewCapAssignedSections(cap.assignedSections);
-      setNewCapModels(cap.supportedModels);
-    } else {
-      setNewCapTotalSections(100);
-      setNewCapAssignedSections(0);
-      setNewCapModels([]);
-    }
-    setIsRegisteringCap(true);
-  };
-
-  return (
-    <PageShell title={t("conversion.title")} subtitle={t("conversion.subtitle")}>
-      <Tabs value={tab} onValueChange={handleTabChange} className="w-full">
-        {/* TAB 1: DASHBOARD PANEL */}
-        <TabsContent value="dashboard" className="space-y-6">
-          {(() => {
-            // --- DATA CALCULATIONS ---
-            const capacityData = useMemo(() => {
-              if (!manufacturers.length) return [];
-              return manufacturers
-                .slice(0, 5)
-                .map((m) => {
-                  const cap = capabilities.find((c) => c.manufacturerId === m.id);
-                  const total = cap ? cap.totalSections : 100;
-                  const assigned = cap ? cap.assignedSections : 0;
-                  const pct = total > 0 ? Math.round((assigned / total) * 100) : 0;
-                  
-                  let fill = "#10b981"; // Emerald
-                  if (pct > 75) fill = "#f59e0b"; // Amber
-                  if (pct > 90) fill = "#ef4444"; // Red
-                  
-                  return {
-                    name: m.name,
-                    pct,
-                    fill,
-                  };
-                })
-                .sort((a, b) => b.pct - a.pct);
-            }, [manufacturers, capabilities]);
-
-            const funnelCounts = useMemo(() => {
-              const counts = { borrador: 0, negociacion: 0, adjudicado: 0, rechazado: 0 };
-              rfqs.forEach((r) => {
-                if (r.status === "Cotizado" || r.status === "En Re-negociación") counts.negociacion++;
-                else if (r.status === "Adjudicado") counts.adjudicado++;
-                else if (r.status === "Rechazado") counts.rechazado++;
-                else counts.borrador++;
-              });
-              return counts;
-            }, [rfqs]);
-
-            const funnelData = useMemo(() => [
-              { name: "Borrador", value: funnelCounts.borrador, color: "#94a3b8" },
-              { name: "En Negociación", value: funnelCounts.negociacion, color: "#f59e0b" },
-              { name: "Adjudicados", value: funnelCounts.adjudicado, color: "#10b981" },
-              { name: "Rechazados", value: funnelCounts.rechazado, color: "#ef4444" },
-            ], [funnelCounts]);
-
-            const totalFunnel = useMemo(() => funnelData.reduce((acc, curr) => acc + curr.value, 0), [funnelData]);
-
-            const volumeData = useMemo(() => {
-              const awardedRfqs = rfqs.filter(r => r.status === "Adjudicado");
-              const pendingRfqs = rfqs.filter(r => r.status === "Cotizado" || r.status === "En Re-negociación" || r.status === "Pendiente");
-              
-              const awardedVol = awardedRfqs.reduce((acc, curr) => acc + (curr.qty || 0) * 250, 0) / 1000;
-              const pendingVol = pendingRfqs.reduce((acc, curr) => acc + (curr.qty || 0) * 250, 0) / 1000;
-              
-              return [
-                { name: "Adjudicado (t)", value: awardedVol, color: "#10b981" },
-                { name: "Pendiente (t)", value: pendingVol, color: "#94a3b8" },
-              ];
-            }, [rfqs]);
-
-            return (
-              <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-
-                {/* --- DASHBOARD ANTERIOR (KPIs, Radar, Costos, Mapas) --- */}
-                
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                  {/* CARD 1: Saturación de Capacidades */}
+                  <Card className="rounded-2xl border-border/50 shadow-sm bg-card/40 backdrop-blur-md">
+                    <CardHeader className="bg-muted/10 border-b pb-4">
+                      <CardTitle className="text-base font-bold">
+                        Saturación de Capacidades
+                      </CardTitle>
+                      <CardDescription>Ocupación actual de los top 5 torreros</CardDescription>
+                    </CardHeader>
+                    <CardContent className="pt-6">
+                      <div className="h-[250px] w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart
+                            data={capacityData}
+                            layout="vertical"
+                            margin={{ top: 0, right: 30, left: 0, bottom: 0 }}
+                          >
+                            <XAxis type="number" hide domain={[0, 100]} />
+                            <YAxis 
+                              dataKey="name" 
+                              type="category" 
+                              axisLine={false} 
+                              tickLine={false} 
+                              tick={{ fontSize: 12, fill: "hsl(var(--foreground))" }} 
+                              width={80}
+                            />
+                            <Bar dataKey="pct" radius={[0, 4, 4, 0]} barSize={16}>
+                              {capacityData.map((entry, index) => (
+                                <Cell key={`cell-${index}`} fill={entry.fill} />
+                              ))}
+                            </Bar>
+                            <RechartsTooltip
+                              cursor={{fill: "transparent"}}
+                              contentStyle={{
+                                borderRadius: "8px",
+                                border: "1px solid hsl(var(--border))",
+                                backgroundColor: "hsl(var(--card))",
+                              }}
+                              formatter={(val: number) => [`${val}%`, "Ocupación"]}
+                            />
+                            {/* Inline Labels for Percentage */}
+                            <Bar dataKey="pct" fill="transparent" barSize={16}>
+                              {capacityData.map((entry, index) => (
+                                <Cell key={`label-cell-${index}`} fill="transparent" />
+                              ))}
+                            </Bar>
+                          </BarChart>
+                        </ResponsiveContainer>
+                        {/* CSS hack for absolute labels since Recharts LabelList has issues */}
+                        <div className="absolute inset-0 pointer-events-none flex flex-col justify-between py-6 pr-4 pl-24 h-[250px] top-[146px]">
+                           {capacityData.map((d, i) => (
+                              <div key={i} className="flex items-center text-xs font-bold" style={{ width: "100%", height: "20%" }}>
+                                 <span style={{ marginLeft: `${d.pct}%` }}>{d.pct}%</span>
+                              </div>
+                           ))}
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  {/* CARD 2: Embudo de Cotizaciones */}
+                  <Card className="rounded-2xl border-border/50 shadow-sm bg-card/40 backdrop-blur-md">
+                    <CardHeader className="bg-muted/10 border-b pb-4">
+                      <CardTitle className="text-base font-bold">
+                        Embudo de Cotizaciones
+                      </CardTitle>
+                      <CardDescription>Pipeline de negociaciones (RFQs)</CardDescription>
+                    </CardHeader>
+                    <CardContent className="pt-6 relative">
+                      <div className="h-[250px] w-full flex items-center justify-center">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <PieChart>
+                            <Pie
+                              data={funnelData}
+                              cx="50%"
+                              cy="50%"
+                              innerRadius={65}
+                              outerRadius={90}
+                              paddingAngle={2}
+                              dataKey="value"
+                              stroke="none"
+                            >
+                              {funnelData.map((entry, index) => (
+                                <Cell key={`cell-${index}`} fill={entry.color} />
+                              ))}
+                              <Label
+                                value={totalFunnel}
+                                position="centerBottom"
+                                className="text-3xl font-black fill-foreground"
+                                dy={-5}
+                              />
+                              <Label
+                                value="TOTAL"
+                                position="centerTop"
+                                className="text-[10px] font-bold tracking-widest fill-muted-foreground uppercase"
+                                dy={15}
+                              />
+                            </Pie>
+                            <RechartsTooltip
+                              contentStyle={{
+                                borderRadius: "8px",
+                                border: "1px solid hsl(var(--border))",
+                                backgroundColor: "hsl(var(--card))",
+                              }}
+                              formatter={(val: number) => [val, "RFQs"]}
+                            />
+                            <Legend
+                              layout="vertical"
+                              verticalAlign="middle"
+                              align="left"
+                              iconType="circle"
+                              wrapperStyle={{ fontSize: "12px", left: 0 }}
+                            />
+                          </PieChart>
+                        </ResponsiveContainer>
+                      </div>
+                      <div className="absolute top-4 right-4 text-[11px] text-muted-foreground bg-muted/30 px-3 py-1 rounded-full flex items-center gap-1">
+                        <span>💡 Haz click en un estado para filtrar</span>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  {/* CARD 3: Volumen (Toneladas) */}
+                  <Card className="rounded-2xl border-border/50 shadow-sm bg-card/40 backdrop-blur-md">
+                    <CardHeader className="bg-muted/10 border-b pb-4">
+                      <CardTitle className="text-base font-bold">
+                        Volumen (Toneladas)
+                      </CardTitle>
+                      <CardDescription>Acero adjudicado vs pendiente</CardDescription>
+                    </CardHeader>
+                    <CardContent className="pt-6">
+                      <div className="h-[250px] w-full flex items-center justify-center">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <PieChart>
+                            <Pie
+                              data={volumeData}
+                              cx="50%"
+                              cy="50%"
+                              innerRadius={0}
+                              outerRadius={90}
+                              dataKey="value"
+                              stroke="hsl(var(--background))"
+                              strokeWidth={2}
+                            >
+                              {volumeData.map((entry, index) => (
+                                <Cell key={`cell-${index}`} fill={entry.color} />
+                              ))}
+                            </Pie>
+                            <RechartsTooltip
+                              contentStyle={{
+                                borderRadius: "8px",
+                                border: "1px solid hsl(var(--border))",
+                                backgroundColor: "hsl(var(--card))",
+                              }}
+                              formatter={(val: number) => [`${val.toFixed(1)}k t`, "Volumen"]}
+                            />
+                            <Legend
+                              layout="vertical"
+                              verticalAlign="middle"
+                              align="center"
+                              iconType="circle"
+                              wrapperStyle={{ fontSize: "12px" }}
+                            />
+                          </PieChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+
+                {/* Notification toast if any fast track acceleration is active */}
+                {triggeredAccelerations.length > 0 && (
+                  <div className="p-3 bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 text-xs rounded-xl flex items-center justify-between animate-fadeIn">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                      <span>¡Aceleración Iniciada! ({triggeredAccelerations.join(", ")})</span>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      onClick={() => setTriggeredAccelerations([])}
+                      className="h-6 px-2 text-[10px] text-emerald-400 hover:bg-emerald-500/10 rounded"
+                    >
+                      Cerrar
+                    </Button>
+                  </div>
+                )}
+
+                {/* ROW 1: KPIs CONVERSIÓN */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <Card className="relative overflow-hidden border-border/50 bg-card/60 backdrop-blur-xl shadow-[var(--shadow-sm)] transition-all rounded-2xl group">
+                    <div
+                      className="absolute -right-6 -top-6 w-24 h-24 rounded-full opacity-10 group-hover:opacity-20 transition-opacity"
+                      style={{ background: "#3b82f6", filter: "blur(20px)" }}
+                    />
+                    <div className="p-5 flex items-start justify-between relative z-10">
+                      <div>
+                        <p className="text-[12px] font-medium text-muted-foreground uppercase tracking-wider">
+                          {t("conversion.totalRequested")}
+                        </p>
+                        <p className="mt-2 text-[28px] font-bold tracking-tight text-foreground leading-none">
+                          {totalRfqsCount}
+                        </p>
+                        <div className="mt-3 inline-flex items-center gap-1 text-[12px] font-bold text-blue-500">
+                          <ArrowUpRight className="h-3.5 w-3.5" /> 100% Volumen
+                        </div>
+                      </div>
+                      <div className="flex h-12 w-12 items-center justify-center rounded-xl shadow-inner bg-blue-500/10">
+                        <FileText className="h-6 w-6 text-blue-500" strokeWidth={2} />
+                      </div>
+                    </div>
+                  </Card>
+
+                  <Card className="relative overflow-hidden border-border/50 bg-card/60 backdrop-blur-xl shadow-[var(--shadow-sm)] transition-all rounded-2xl group">
+                    <div
+                      className="absolute -right-6 -top-6 w-24 h-24 rounded-full opacity-10 group-hover:opacity-20 transition-opacity"
+                      style={{ background: "#10b981", filter: "blur(20px)" }}
+                    />
+                    <div className="p-5 flex items-start justify-between relative z-10">
+                      <div>
+                        <p className="text-[12px] font-medium text-muted-foreground uppercase tracking-wider">
+                          {t("conversion.dash.kpi.rfqRate")}
+                        </p>
+                        <p className="mt-2 text-[28px] font-bold tracking-tight text-foreground leading-none">
+                          {answeredPct}%
+                        </p>
+                        <div className="mt-3 inline-flex items-center gap-1 text-[12px] font-bold text-emerald-500">
+                          {answeredRfqsCount} / {totalRfqsCount} Respuestas
+                        </div>
+                      </div>
+                      <div className="flex h-12 w-12 items-center justify-center rounded-xl shadow-inner bg-emerald-500/10">
+                        <Activity className="h-6 w-6 text-emerald-500" strokeWidth={2} />
+                      </div>
+                    </div>
+                  </Card>
+
+                  <Card className="relative overflow-hidden border-border/50 bg-card/60 backdrop-blur-xl shadow-[var(--shadow-sm)] transition-all rounded-2xl group">
+                    <div
+                      className="absolute -right-6 -top-6 w-24 h-24 rounded-full opacity-10 group-hover:opacity-20 transition-opacity"
+                      style={{ background: "#ef4444", filter: "blur(20px)" }}
+                    />
+                    <div className="p-5 flex items-start justify-between relative z-10">
+                      <div>
+                        <p className="text-[12px] font-medium text-muted-foreground uppercase tracking-wider">
+                          Plazos (Regla 32 sem)
+                        </p>
+                        <p className="mt-2 text-[28px] font-bold tracking-tight text-foreground leading-none">
+                          {delayedProjects}
+                        </p>
+                        <div className="mt-3 inline-flex items-center gap-1 text-[12px] font-bold text-rose-500">
+                          <AlertTriangle className="h-3.5 w-3.5" /> En Riesgo Crítico
+                        </div>
+                      </div>
+                      <div className="flex h-12 w-12 items-center justify-center rounded-xl shadow-inner bg-rose-500/10">
+                        <Clock className="h-6 w-6 text-rose-500" strokeWidth={2} />
+                      </div>
+                    </div>
+                  </Card>
+
+                  <Card className="relative overflow-hidden border-border/50 bg-card/60 backdrop-blur-xl shadow-[var(--shadow-sm)] transition-all rounded-2xl group">
+                    <div
+                      className="absolute -right-6 -top-6 w-24 h-24 rounded-full opacity-10 group-hover:opacity-20 transition-opacity"
+                      style={{ background: "#8b5cf6", filter: "blur(20px)" }}
+                    />
+                    <div className="p-5 flex items-start justify-between relative z-10">
+                      <div>
+                        <p className="text-[12px] font-medium text-muted-foreground uppercase tracking-wider">
+                          Torreros Activos
+                        </p>
+                        <p className="mt-2 text-[28px] font-bold tracking-tight text-foreground leading-none">
+                          {activeManufacturersCount}
+                        </p>
+                        <div className="mt-3 inline-flex items-center gap-1 text-[12px] font-bold text-purple-500">
+                          de {totalManufacturersCount} calificados
+                        </div>
+                      </div>
+                      <div className="flex h-12 w-12 items-center justify-center rounded-xl shadow-inner bg-purple-500/10">
+                        <Factory className="h-6 w-6 text-purple-500" strokeWidth={2} />
+                      </div>
+                    </div>
+                  </Card>
+                </div>
+
+                {/* ROW 2: ACTION CENTER & LEAD TIMES */}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                  {/* Action Center */}
+                  <Card className="lg:col-span-1 rounded-2xl border-border/50 bg-card/40 backdrop-blur-md shadow-sm overflow-hidden flex flex-col">
+                    <CardHeader className="bg-muted/10 border-b pb-4">
+                      <div className="flex items-center gap-2">
+                        <ShieldAlert className="h-5 w-5 text-rose-500" />
+                        <CardTitle className="text-base font-bold">Action Center</CardTitle>
+                      </div>
+                      <CardDescription>Prioridades de Conversión</CardDescription>
+                    </CardHeader>
+                    <CardContent className="p-0 flex-1 overflow-y-auto">
+                      <div className="divide-y divide-border/50">
+                        <div className="p-4 hover:bg-muted/20 transition-colors cursor-pointer group">
+                          <div className="flex justify-between items-start mb-1">
+                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                              Atención
+                            </span>
+                            <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+                              <Clock className="h-3 w-3" /> Hace 2h
+                            </span>
+                          </div>
+                          <p className="text-sm font-semibold text-foreground group-hover:text-amber-500 transition-colors">
+                            {pendingRfqsCount} RFQs Pendientes de Respuesta
+                          </p>
+                          <p className="text-xs text-muted-foreground mt-1">
+                            Torreros con retraso en la entrega de cotizaciones.
+                          </p>
+                        </div>
+
+                        <div className="p-4 hover:bg-muted/20 transition-colors cursor-pointer group">
+                          <div className="flex justify-between items-start mb-1">
+                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400">
+                              Riesgo
+                            </span>
+                            <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+                              <Clock className="h-3 w-3" /> Hace 5h
+                            </span>
+                          </div>
+                          <p className="text-sm font-semibold text-foreground group-hover:text-rose-500 transition-colors">
+                            Renovación Costa Este
+                          </p>
+                          <p className="text-xs text-muted-foreground mt-1">
+                            Límite de 32 semanas superado. Se requiere aceleración urgente.
+                          </p>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  {/* Lead Time Radar */}
+                  <Card className="lg:col-span-2 rounded-2xl border-border/50 bg-card/40 backdrop-blur-md shadow-sm">
+                    <CardHeader className="bg-muted/10 border-b pb-4">
+                      <CardTitle className="text-base font-bold flex items-center gap-2">
+                        <Clock className="h-4 w-4 text-primary" />
+                        Radar de Plazos (32 Semanas)
+                      </CardTitle>
+                      <CardDescription>
+                        Monitoreo de proyectos vs. la ventana de tiempo mínima.
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="pt-6 space-y-6">
+                      {projectsTimeData.map((proj) => {
+                        const isDelayed = proj.weeks < 32;
+                        const pctValue = Math.min((proj.weeks / 50) * 100, 100);
+
+                        return (
+                          <div key={proj.name} className="space-y-1.5 relative">
+                            <div className="flex justify-between items-center text-xs">
+                              <span className="font-semibold text-foreground">{proj.name}</span>
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                                    isDelayed
+                                      ? "bg-red-500/10 text-red-400"
+                                      : "bg-emerald-500/10 text-emerald-400"
+                                  }`}
+                                >
+                                  {proj.weeks} semanas restantes
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-3">
+                              <div className="flex-1 h-3.5 bg-muted rounded-full overflow-hidden relative">
+                                <div
+                                  className={`h-full rounded-full transition-all duration-500 ${
+                                    isDelayed ? "bg-rose-500" : "bg-emerald-500"
+                                  }`}
+                                  style={{ width: `${pctValue}%` }}
+                                />
+                                <div
+                                  className="absolute top-0 bottom-0 border-l-2 border-dashed border-rose-600 z-10"
+                                  style={{ left: `${(32 / 50) * 100}%` }}
+                                  title="Límite 32 semanas"
+                                />
+                              </div>
+
+                              {isDelayed && (
+                                <Button
+                                  size="sm"
+                                  variant={
+                                    triggeredAccelerations.includes(proj.name)
+                                      ? "secondary"
+                                      : "destructive"
+                                  }
+                                  onClick={() => handleTriggerAcceleration(proj.name)}
+                                  disabled={triggeredAccelerations.includes(proj.name)}
+                                  className="h-7 text-[10px] font-semibold px-3 rounded-md transition-all duration-200"
+                                >
+                                  {triggeredAccelerations.includes(proj.name)
+                                    ? "Acelerando..."
+                                    : "Fast-Track"}
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </CardContent>
+                  </Card>
+                </div>
+
+                {/* ROW 3: MAPA GEOESPACIAL Y GRÁFICOS DE CONVERSIÓN */}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                  {/* Evolución de Costos de Conversión */}
+                  <Card className="lg:col-span-2 rounded-2xl border-border/50 bg-card/40 backdrop-blur-md shadow-sm">
+                    <CardHeader className="bg-muted/10 border-b pb-4">
+                      <CardTitle className="text-base font-bold">
+                        Evolución Costo de Conversión Promedio
+                      </CardTitle>
+                      <CardDescription>
+                        Tendencia histórica del costo de fabricación vs objetivo
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="pt-6">
+                      <div className="h-[250px] w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <AreaChart
+                            data={priceTrendData}
+                            margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
+                          >
+                            <defs>
+                              <linearGradient id="colorConv" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3} />
+                                <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
+                              </linearGradient>
+                            </defs>
+                            <CartesianGrid
+                              strokeDasharray="3 3"
+                              vertical={false}
+                              stroke="hsl(var(--border))"
+                            />
+                            <XAxis
+                              dataKey="month"
+                              axisLine={false}
+                              tickLine={false}
+                              tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
+                              dy={10}
+                            />
+                            <YAxis
+                              domain={["auto", "auto"]}
+                              axisLine={false}
+                              tickLine={false}
+                              tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
+                              tickFormatter={(val) => `€${val / 1000}k`}
+                            />
+                            <RechartsTooltip
+                              contentStyle={{
+                                borderRadius: "12px",
+                                border: "1px solid hsl(var(--border))",
+                                backgroundColor: "hsl(var(--card))",
+                                color: "hsl(var(--foreground))",
+                              }}
+                            />
+                            <Area
+                              type="monotone"
+                              dataKey="cost"
+                              name="Costo Conv."
+                              stroke="#3b82f6"
+                              strokeWidth={3}
+                              fillOpacity={1}
+                              fill="url(#colorConv)"
+                            />
+                            <Area
+                              type="monotone"
+                              dataKey="target"
+                              name="Target"
+                              stroke="#10b981"
+                              strokeWidth={2}
+                              strokeDasharray="5 5"
+                              fill="none"
+                            />
+                          </AreaChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  {/* Distribución del Gasto de Conversión */}
+                  <Card className="lg:col-span-1 rounded-2xl border-border/50 bg-card/40 backdrop-blur-md shadow-sm">
+                    <CardHeader className="bg-muted/10 border-b pb-4">
+                      <CardTitle className="text-base font-bold">Desglose de Conversión</CardTitle>
+                      <CardDescription>Costo relativo promedio por torre</CardDescription>
+                    </CardHeader>
+                    <CardContent className="flex flex-col items-center justify-center pt-6">
+                      <div className="h-[200px] w-full relative">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <PieChart>
+                            <Pie
+                              data={budgetData}
+                              cx="50%"
+                              cy="50%"
+                              innerRadius={60}
+                              outerRadius={85}
+                              paddingAngle={5}
+                              dataKey="value"
+                              stroke="none"
+                            >
+                              {budgetData.map((entry, index) => (
+                                <Cell key={`cell-${index}`} fill={entry.color} />
+                              ))}
+                            </Pie>
+                            <RechartsTooltip
+                              contentStyle={{
+                                borderRadius: "8px",
+                                border: "none",
+                                backgroundColor: "hsl(var(--card))",
+                              }}
+                              formatter={(val: number) => [`${val}%`, "Porcentaje"]}
+                            />
+                          </PieChart>
+                        </ResponsiveContainer>
+                        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                          <span className="text-2xl font-black">€35k</span>
+                          <span className="text-[10px] text-muted-foreground uppercase tracking-wider font-bold">
+                            Avg
+                          </span>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 w-full mt-4">
+                        {budgetData.map((item, idx) => (
+                          <div key={idx} className="flex items-center gap-2">
+                            <div
+                              className="w-3 h-3 rounded-full"
+                              style={{ backgroundColor: item.color }}
+                            />
+                            <span className="text-xs font-medium">{item.name}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+
+                {/* ROW 4: MAPA LOGÍSTICO Y ACCIONES */}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                  {/* Mapa */}
+                  <Card className="lg:col-span-2 rounded-2xl border-border/50 bg-card/40 backdrop-blur-md shadow-sm overflow-hidden">
+                    <CardHeader className="bg-muted/10 border-b pb-4">
+                      <div className="flex justify-between items-center">
+                        <div>
+                          <CardTitle className="text-base font-bold flex items-center gap-2">
+                            <Globe className="h-5 w-5 text-primary" />
+                            Mapa de Proyectos de Conversión
+                          </CardTitle>
+                          <CardDescription>
+                            Seguimiento satelital y ubicación de torreros.
+                          </CardDescription>
+                        </div>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="p-0">
+                      <div className="h-[350px] w-full">
+                        <Suspense
+                          fallback={
+                            <div className="h-full w-full flex flex-col items-center justify-center bg-muted/20 gap-4 text-muted-foreground">
+                              <Globe className="h-6 w-6 animate-spin text-primary" />
+                              <p className="text-sm">Cargando mapa...</p>
+                            </div>
+                          }
+                        >
+                          <ProjectMap projects={projectsTimeData} height="350px" />
+                        </Suspense>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  {/* Acciones Rápidas */}
+                  <Card className="bg-white/5 border-white/10 flex flex-col justify-between rounded-2xl border-border/50 backdrop-blur-md shadow-sm">
+                    <CardHeader className="bg-muted/10 border-b pb-4">
+                      <CardTitle className="text-base font-bold flex items-center gap-2">
+                        <TrendingUp className="h-4 w-4 text-primary" />
+                        {t("conversion.dash.actions.title")}
+                      </CardTitle>
+                      <CardDescription>Accesos directos rápidos</CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-3 flex-1 flex flex-col justify-center p-6">
+                      <Button
+                        onClick={() => setIsCreatingRfq(true)}
+                        className="w-full flex items-center justify-between h-12 bg-primary hover:bg-primary/90 text-white rounded-xl transition duration-200"
+                      >
+                        <span className="font-semibold text-sm">
+                          {t("conversion.dash.actions.createRfq")}
+                        </span>
+                        <ArrowUpRight className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="outline"
+                        onClick={() => handleTabChange("manufacturers")}
+                        className="w-full flex items-center justify-between h-12 border-white/10 hover:bg-white/5 text-foreground rounded-xl transition duration-200"
+                      >
+                        <span className="font-semibold text-sm">
+                          {t("conversion.dash.actions.registerSupplier")}
+                        </span>
+                        <Plus className="h-4 w-4" />
+                      </Button>
+                    </CardContent>
+                  </Card>
+                </div>
               </div>
             );
           })()}
-        </TabsContent>\n        {/* Main Log Card */}
-        <Card className="bg-white/5 border-white/10">
+          {/* Main Log Card */}
+          <Card className="bg-white/5 border-white/10">
             <CardHeader className="flex flex-row items-center justify-between">
               <div>
                 <CardTitle className="text-[16px] text-foreground">
