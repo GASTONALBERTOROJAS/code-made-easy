@@ -86,6 +86,10 @@ import {
   PieChart,
   Pie,
   Cell,
+  BarChart,
+  Bar,
+  Legend,
+  Label,
 } from "recharts";
 
 import type { MapProject } from "@/components/project-map";
