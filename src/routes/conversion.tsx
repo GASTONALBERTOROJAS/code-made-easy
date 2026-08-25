@@ -873,9 +873,9 @@ function ConversionPage() {
         setMockRfqs((prev) =>
           prev
             ? prev.map((r) => {
-                const match = newRfqsStateForProject.find((pr) => pr.id === r.id);
-                return match || r;
-              })
+              const match = newRfqsStateForProject.find((pr) => pr.id === r.id);
+              return match || r;
+            })
             : null,
         );
       } else {
@@ -1056,62 +1056,6 @@ function ConversionPage() {
         <TabsContent value="dashboard" className="space-y-6">
           {(() => {
             // --- DATA CALCULATIONS ---
-            const capacityData = useMemo(() => {
-              if (!manufacturers.length) return [];
-              return manufacturers
-                .slice(0, 5)
-                .map((m) => {
-                  const cap = capabilities.find((c) => c.manufacturerId === m.id);
-                  const total = cap ? cap.totalSections : 100;
-                  const assigned = cap ? cap.assignedSections : 0;
-                  const pct = total > 0 ? Math.round((assigned / total) * 100) : 0;
-                  
-                  let fill = "#10b981"; // Emerald
-                  if (pct > 75) fill = "#f59e0b"; // Amber
-                  if (pct > 90) fill = "#ef4444"; // Red
-                  
-                  return {
-                    name: m.name,
-                    pct,
-                    fill,
-                  };
-                })
-                .sort((a, b) => b.pct - a.pct);
-            }, [manufacturers, capabilities]);
-
-            const funnelCounts = useMemo(() => {
-              const counts = { borrador: 0, negociacion: 0, adjudicado: 0, rechazado: 0 };
-              rfqs.forEach((r) => {
-                if (r.status === "Cotizado" || r.status === "En Re-negociación") counts.negociacion++;
-                else if (r.status === "Adjudicado") counts.adjudicado++;
-                else if (r.status === "Rechazado") counts.rechazado++;
-                else counts.borrador++;
-              });
-              return counts;
-            }, [rfqs]);
-
-            const funnelData = useMemo(() => [
-              { name: "Borrador", value: funnelCounts.borrador, color: "#94a3b8" },
-              { name: "En Negociación", value: funnelCounts.negociacion, color: "#f59e0b" },
-              { name: "Adjudicados", value: funnelCounts.adjudicado, color: "#10b981" },
-              { name: "Rechazados", value: funnelCounts.rechazado, color: "#ef4444" },
-            ], [funnelCounts]);
-
-            const totalFunnel = useMemo(() => funnelData.reduce((acc, curr) => acc + curr.value, 0), [funnelData]);
-
-            const volumeData = useMemo(() => {
-              const awardedRfqs = rfqs.filter(r => r.status === "Adjudicado");
-              const pendingRfqs = rfqs.filter(r => r.status === "Cotizado" || r.status === "En Re-negociación" || r.status === "Pendiente");
-              
-              const awardedVol = awardedRfqs.reduce((acc, curr) => acc + (curr.qty || 0) * 250, 0) / 1000;
-              const pendingVol = pendingRfqs.reduce((acc, curr) => acc + (curr.qty || 0) * 250, 0) / 1000;
-              
-              return [
-                { name: "Adjudicado (t)", value: awardedVol, color: "#10b981" },
-                { name: "Pendiente (t)", value: pendingVol, color: "#94a3b8" },
-              ];
-            }, [rfqs]);
-
             // Projects with 32-week limit calculation – with real lat/lng for Leaflet
             const projectsTimeData = [
               {
@@ -1249,194 +1193,6 @@ function ConversionPage() {
                   </Card>
                 </div>
 
-                {/* --- NUEVO CONTROL TOWER PREMIUM --- */}
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                  {/* CARD 1: Saturación de Capacidades */}
-                  <Card className="rounded-2xl border-border/50 shadow-sm bg-card/40 backdrop-blur-md">
-                    <CardHeader className="bg-muted/10 border-b pb-4">
-                      <CardTitle className="text-base font-bold">
-                        Saturación de Capacidades
-                      </CardTitle>
-                      <CardDescription>Ocupación actual de los top 5 torreros</CardDescription>
-                    </CardHeader>
-                    <CardContent className="pt-6">
-                      <div className="h-[250px] w-full">
-                        <ResponsiveContainer width="100%" height="100%">
-                          <BarChart
-                            data={capacityData}
-                            layout="vertical"
-                            margin={{ top: 0, right: 30, left: 0, bottom: 0 }}
-                          >
-                            <XAxis type="number" hide domain={[0, 100]} />
-                            <YAxis 
-                              dataKey="name" 
-                              type="category" 
-                              axisLine={false} 
-                              tickLine={false} 
-                              tick={{ fontSize: 12, fill: "hsl(var(--foreground))" }} 
-                              width={80}
-                            />
-                            <Bar dataKey="pct" radius={[0, 4, 4, 0]} barSize={16}>
-                              {capacityData.map((entry, index) => (
-                                <Cell key={`cell-${index}`} fill={entry.fill} />
-                              ))}
-                            </Bar>
-                            <RechartsTooltip
-                              cursor={{fill: "transparent"}}
-                              contentStyle={{
-                                borderRadius: "8px",
-                                border: "1px solid hsl(var(--border))",
-                                backgroundColor: "hsl(var(--card))",
-                              }}
-                              formatter={(val: number) => [`${val}%`, "Ocupación"]}
-                            />
-                            {/* Inline Labels for Percentage */}
-                            <Bar dataKey="pct" fill="transparent" barSize={16}>
-                              {capacityData.map((entry, index) => (
-                                <Cell key={`label-cell-${index}`} fill="transparent" />
-                              ))}
-                            </Bar>
-                          </BarChart>
-                        </ResponsiveContainer>
-                        {/* CSS hack for absolute labels since Recharts LabelList has issues */}
-                        <div className="absolute inset-0 pointer-events-none flex flex-col justify-between py-6 pr-4 pl-24 h-[250px] top-[146px]">
-                           {capacityData.map((d, i) => (
-                              <div key={i} className="flex items-center text-xs font-bold" style={{ width: "100%", height: "20%" }}>
-                                 <span style={{ marginLeft: `${d.pct}%` }}>{d.pct}%</span>
-                              </div>
-                           ))}
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-
-                  {/* CARD 2: Embudo de Cotizaciones */}
-                  <Card className="rounded-2xl border-border/50 shadow-sm bg-card/40 backdrop-blur-md">
-                    <CardHeader className="bg-muted/10 border-b pb-4">
-                      <CardTitle className="text-base font-bold">
-                        Embudo de Cotizaciones
-                      </CardTitle>
-                      <CardDescription>Pipeline de negociaciones (RFQs)</CardDescription>
-                    </CardHeader>
-                    <CardContent className="pt-6 relative">
-                      <div className="h-[250px] w-full flex items-center justify-center">
-                        <ResponsiveContainer width="100%" height="100%">
-                          <PieChart>
-                            <Pie
-                              data={funnelData}
-                              cx="50%"
-                              cy="50%"
-                              innerRadius={65}
-                              outerRadius={90}
-                              paddingAngle={2}
-                              dataKey="value"
-                              stroke="none"
-                            >
-                              {funnelData.map((entry, index) => (
-                                <Cell key={`cell-${index}`} fill={entry.color} />
-                              ))}
-                              <Label
-                                value={totalFunnel}
-                                position="centerBottom"
-                                className="text-3xl font-black fill-foreground"
-                                dy={-5}
-                              />
-                              <Label
-                                value="TOTAL"
-                                position="centerTop"
-                                className="text-[10px] font-bold tracking-widest fill-muted-foreground uppercase"
-                                dy={15}
-                              />
-                            </Pie>
-                            <RechartsTooltip
-                              contentStyle={{
-                                borderRadius: "8px",
-                                border: "1px solid hsl(var(--border))",
-                                backgroundColor: "hsl(var(--card))",
-                              }}
-                              formatter={(val: number) => [val, "RFQs"]}
-                            />
-                            <Legend
-                              layout="vertical"
-                              verticalAlign="middle"
-                              align="left"
-                              iconType="circle"
-                              wrapperStyle={{ fontSize: "12px", left: 0 }}
-                            />
-                          </PieChart>
-                        </ResponsiveContainer>
-                      </div>
-                      <div className="absolute top-4 right-4 text-[11px] text-muted-foreground bg-muted/30 px-3 py-1 rounded-full flex items-center gap-1">
-                        <span>💡 Haz click en un estado para filtrar</span>
-                      </div>
-                    </CardContent>
-                  </Card>
-
-                  {/* CARD 3: Volumen (Toneladas) */}
-                  <Card className="rounded-2xl border-border/50 shadow-sm bg-card/40 backdrop-blur-md">
-                    <CardHeader className="bg-muted/10 border-b pb-4">
-                      <CardTitle className="text-base font-bold">
-                        Volumen (Toneladas)
-                      </CardTitle>
-                      <CardDescription>Acero adjudicado vs pendiente</CardDescription>
-                    </CardHeader>
-                    <CardContent className="pt-6">
-                      <div className="h-[250px] w-full flex items-center justify-center">
-                        <ResponsiveContainer width="100%" height="100%">
-                          <PieChart>
-                            <Pie
-                              data={volumeData}
-                              cx="50%"
-                              cy="50%"
-                              innerRadius={0}
-                              outerRadius={90}
-                              dataKey="value"
-                              stroke="hsl(var(--background))"
-                              strokeWidth={2}
-                            >
-                              {volumeData.map((entry, index) => (
-                                <Cell key={`cell-${index}`} fill={entry.color} />
-                              ))}
-                            </Pie>
-                            <RechartsTooltip
-                              contentStyle={{
-                                borderRadius: "8px",
-                                border: "1px solid hsl(var(--border))",
-                                backgroundColor: "hsl(var(--card))",
-                              }}
-                              formatter={(val: number) => [`${val.toFixed(1)}k t`, "Volumen"]}
-                            />
-                            <Legend
-                              layout="vertical"
-                              verticalAlign="middle"
-                              align="center"
-                              iconType="circle"
-                              wrapperStyle={{ fontSize: "12px" }}
-                            />
-                          </PieChart>
-                        </ResponsiveContainer>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </div>
-
-                {/* Notification toast if any fast track acceleration is active */}
-                {triggeredAccelerations.length > 0 && (
-                  <div className="p-3 bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 text-xs rounded-xl flex items-center justify-between animate-fadeIn">
-                    <div className="flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                      <span>¡Aceleración Iniciada! ({triggeredAccelerations.join(", ")})</span>
-                    </div>
-                    <Button
-                      variant="ghost"
-                      onClick={() => setTriggeredAccelerations([])}
-                      className="h-6 px-2 text-[10px] text-emerald-400 hover:bg-emerald-500/10 rounded"
-                    >
-                      Cerrar
-                    </Button>
-                  </div>
-                )}
-
                 {/* ROW 2: ACTION CENTER & LEAD TIMES */}
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                   {/* Action Center */}
@@ -1509,11 +1265,10 @@ function ConversionPage() {
                               <span className="font-semibold text-foreground">{proj.name}</span>
                               <div className="flex items-center gap-2">
                                 <span
-                                  className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
-                                    isDelayed
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${isDelayed
                                       ? "bg-red-500/10 text-red-400"
                                       : "bg-emerald-500/10 text-emerald-400"
-                                  }`}
+                                    }`}
                                 >
                                   {proj.weeks} semanas restantes
                                 </span>
@@ -1523,9 +1278,8 @@ function ConversionPage() {
                             <div className="flex items-center gap-3">
                               <div className="flex-1 h-3.5 bg-muted rounded-full overflow-hidden relative">
                                 <div
-                                  className={`h-full rounded-full transition-all duration-500 ${
-                                    isDelayed ? "bg-rose-500" : "bg-emerald-500"
-                                  }`}
+                                  className={`h-full rounded-full transition-all duration-500 ${isDelayed ? "bg-rose-500" : "bg-emerald-500"
+                                    }`}
                                   style={{ width: `${pctValue}%` }}
                                 />
                                 <div
@@ -1597,10 +1351,6 @@ function ConversionPage() {
               </div>
             );
           })()}
-        </TabsContent>
-
-        {/* TAB 2: RFQs (MAIN LOG) */}
-        <TabsContent value="rfqs" className="space-y-6">
           {/* Main Log Card */}
           <Card className="bg-white/5 border-white/10">
             <CardHeader className="flex flex-row items-center justify-between">
@@ -2011,7 +1761,7 @@ function ConversionPage() {
                                 0,
                                 Math.floor(
                                   (new Date().getTime() - new Date(rfq.date).getTime()) /
-                                    (1000 * 3600 * 24),
+                                  (1000 * 3600 * 24),
                                 ),
                               );
                               return (
@@ -2813,11 +2563,11 @@ function ConversionPage() {
                     rfqs.map((r) =>
                       r.id === selectedRfq.id
                         ? {
-                            ...r,
-                            status: "En Revisión",
-                            capable: true,
-                            conversionItems: updatedItems,
-                          }
+                          ...r,
+                          status: "En Revisión",
+                          capable: true,
+                          conversionItems: updatedItems,
+                        }
                         : r,
                     ),
                   );
@@ -2888,7 +2638,7 @@ function ConversionPage() {
                     console.log("Magic Link preview:", res.previewUrl);
                     alert(
                       "¡Correo simulado enviado exitosamente!\nRevisa la consola (o F12) para ver el Preview URL de Ethereal.\nURL: " +
-                        res.previewUrl,
+                      res.previewUrl,
                     );
                   } else {
                     alert("¡Enviado exitosamente!");
@@ -3493,11 +3243,10 @@ function ConversionPage() {
                     size="sm"
                     onClick={() => setReminderSent(true)}
                     disabled={reminderSent}
-                    className={`text-xs h-8 px-3 rounded-lg flex items-center gap-1.5 ${
-                      reminderSent
+                    className={`text-xs h-8 px-3 rounded-lg flex items-center gap-1.5 ${reminderSent
                         ? "bg-muted border border-zinc-700 text-zinc-500"
                         : "bg-yellow-600 hover:bg-yellow-500 text-foreground"
-                    }`}
+                      }`}
                   >
                     <Send className="h-3 w-3" />
                     {reminderSent ? "✅ ¡Recordatorio Enviado!" : "Enviar Recordatorio al Dept."}
@@ -3540,11 +3289,10 @@ function ConversionPage() {
                     return (
                       <label
                         key={m.id}
-                        className={`flex items-center justify-between text-xs cursor-pointer ${
-                          isCapable
+                        className={`flex items-center justify-between text-xs cursor-pointer ${isCapable
                             ? "text-muted-foreground hover:text-foreground"
                             : "text-muted-foreground/40 cursor-not-allowed"
-                        }`}
+                          }`}
                       >
                         <div className="flex items-center gap-2">
                           <input
@@ -3600,11 +3348,10 @@ function ConversionPage() {
                         setIsSteelLocked(true);
                       }
                     }}
-                    className={`flex items-center gap-1.5 text-[10px] px-2 py-0.5 rounded transition-colors ${
-                      isSteelLocked
+                    className={`flex items-center gap-1.5 text-[10px] px-2 py-0.5 rounded transition-colors ${isSteelLocked
                         ? "text-amber-500 bg-amber-500/10 hover:bg-amber-500/20"
                         : "text-emerald-500 bg-emerald-500/10 hover:bg-emerald-500/20"
-                    }`}
+                      }`}
                   >
                     {isSteelLocked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
                     {isSteelLocked ? "Desbloquear" : "Bloqueado"}
@@ -3674,11 +3421,10 @@ function ConversionPage() {
                         setIsFlangesLocked(true);
                       }
                     }}
-                    className={`flex items-center gap-1.5 text-[10px] px-2 py-0.5 rounded transition-colors ${
-                      isFlangesLocked
+                    className={`flex items-center gap-1.5 text-[10px] px-2 py-0.5 rounded transition-colors ${isFlangesLocked
                         ? "text-amber-500 bg-amber-500/10 hover:bg-amber-500/20"
                         : "text-emerald-500 bg-emerald-500/10 hover:bg-emerald-500/20"
-                    }`}
+                      }`}
                   >
                     {isFlangesLocked ? (
                       <Lock className="h-3 w-3" />
@@ -4355,10 +4101,10 @@ function ConversionPage() {
                   setMockRfqs((prev) =>
                     prev
                       ? prev.map((r) =>
-                          r.id === editRfqData.id
-                            ? { ...r, status: editRfqData.status as any, qty: editRfqData.qty }
-                            : r,
-                        )
+                        r.id === editRfqData.id
+                          ? { ...r, status: editRfqData.status as any, qty: editRfqData.qty }
+                          : r,
+                      )
                       : null,
                   );
                 } else {
