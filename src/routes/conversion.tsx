@@ -1152,13 +1152,6 @@ function ConversionPage() {
               setTriggeredAccelerations([...triggeredAccelerations, projName]);
             };
 
-            const budgetData = [
-              { name: "Bridas", value: 15, color: "#10b981" },
-              { name: "Internos", value: 25, color: "#8b5cf6" },
-              { name: "Mano de Obra", value: 40, color: "#3b82f6" },
-              { name: "Logística", value: 20, color: "#f59e0b" },
-            ];
-
             return (
               <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
                 {/* --- NUEVO CONTROL TOWER PREMIUM --- */}
@@ -1563,64 +1556,6 @@ function ConversionPage() {
                           </div>
                         );
                       })}
-                    </CardContent>
-                  </Card>
-                </div>
-
-                {/* ROW 3: MAPA GEOESPACIAL Y GRÁFICOS DE CONVERSIÓN */}
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                  {/* Distribución del Gasto de Conversión */}
-                  <Card className="lg:col-span-3 rounded-2xl border-border/50 bg-card/40 backdrop-blur-md shadow-sm">
-                    <CardHeader className="bg-muted/10 border-b pb-4">
-                      <CardTitle className="text-base font-bold">Desglose de Conversión</CardTitle>
-                      <CardDescription>Costo relativo promedio por torre</CardDescription>
-                    </CardHeader>
-                    <CardContent className="flex flex-col items-center justify-center pt-6">
-                      <div className="h-[200px] w-full relative">
-                        <ResponsiveContainer width="100%" height="100%">
-                          <PieChart>
-                            <Pie
-                              data={budgetData}
-                              cx="50%"
-                              cy="50%"
-                              innerRadius={60}
-                              outerRadius={85}
-                              paddingAngle={5}
-                              dataKey="value"
-                              stroke="none"
-                            >
-                              {budgetData.map((entry, index) => (
-                                <Cell key={`cell-${index}`} fill={entry.color} />
-                              ))}
-                            </Pie>
-                            <RechartsTooltip
-                              contentStyle={{
-                                borderRadius: "8px",
-                                border: "none",
-                                backgroundColor: "hsl(var(--card))",
-                              }}
-                              formatter={(val: number) => [`${val}%`, "Porcentaje"]}
-                            />
-                          </PieChart>
-                        </ResponsiveContainer>
-                        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                          <span className="text-2xl font-black">€35k</span>
-                          <span className="text-[10px] text-muted-foreground uppercase tracking-wider font-bold">
-                            Avg
-                          </span>
-                        </div>
-                      </div>
-                      <div className="grid grid-cols-2 gap-3 w-full mt-4">
-                        {budgetData.map((item, idx) => (
-                          <div key={idx} className="flex items-center gap-2">
-                            <div
-                              className="w-3 h-3 rounded-full"
-                              style={{ backgroundColor: item.color }}
-                            />
-                            <span className="text-xs font-medium">{item.name}</span>
-                          </div>
-                        ))}
-                      </div>
                     </CardContent>
                   </Card>
                 </div>
