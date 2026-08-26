@@ -108,10 +108,10 @@ export function AppSidebar() {
           label: t("nav.conversion"),
           subItems: [
             { url: "/conversion", search: { tab: "dashboard" }, label: t("nav.conversion.dashboard" as never) },
-            { url: "/conversion/projects", label: "Projects" },
+            { url: "/conversion/projects", label: t("nav.conversion.projects" as never) },
             { url: "/conversion", search: { tab: "rfqs" }, label: t("nav.conversion.rfqs" as never) },
             { url: "/conversion", search: { tab: "manufacturers" }, label: t("nav.conversion.manufacturers" as never) },
-            { url: "/conversion", search: { tab: "history" }, label: "Histórico" },
+            { url: "/conversion", search: { tab: "history" }, label: t("nav.conversion.history" as never) },
             { url: "/conversion/rules", label: t("nav.conversion.rules" as never) }
           ]
         },
