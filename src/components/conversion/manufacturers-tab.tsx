@@ -252,7 +252,7 @@ export function ConversionManufacturersTab({
         
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <Button onClick={() => handleOpenDialog()} className="bg-primary text-primary-foreground gap-2 h-10 px-4 shadow-sm font-medium whitespace-nowrap">
-            <Plus className="w-4 h-4" /> Nuevo Fabricante
+            <Plus className="w-4 h-4" /> {t("conversion.manu.addBtn")}
           </Button>
           <DialogContent className="sm:max-w-[700px]">
             <DialogHeader className="mb-4">
@@ -260,7 +260,7 @@ export function ConversionManufacturersTab({
                 {editingId ? t("conversion.manu.edit") : t("conversion.manu.add")}
               </DialogTitle>
               <DialogDescription className="text-muted-foreground">
-                {editingId ? "Actualiza los datos del fabricante seleccionado." : "Ingresa los datos del nuevo fabricante de conversión."}
+                {editingId ? "{t("conversion.manu.desc.edit")}" : "{t("conversion.manu.desc.add")}"}
               </DialogDescription>
             </DialogHeader>
 
@@ -589,7 +589,7 @@ export function ConversionManufacturersTab({
                 <tr>
                   <td colSpan={7} className="px-6 py-12 text-center text-muted-foreground">
                     <Building2 className="w-12 h-12 mx-auto mb-3 opacity-20" />
-                    <p>No se encontraron fabricantes registrados.</p>
+                    <p>{t("conversion.manu.notfound")}</p>
                   </td>
                 </tr>
               )}
