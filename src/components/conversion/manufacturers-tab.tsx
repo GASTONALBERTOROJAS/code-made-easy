@@ -51,7 +51,7 @@ function TableFacetedFilter({ title, options, selectedValues, onSelectedChange }
         <Command>
           <CommandInput placeholder={title} />
           <CommandList>
-            <CommandEmpty>No hay resultados.</CommandEmpty>
+            <CommandEmpty>{t("conversion.manu.empty")}</CommandEmpty>
             <CommandGroup>
               {options.map((option) => {
                 const isSelected = selectedValues.includes(option);
@@ -89,7 +89,7 @@ function TableFacetedFilter({ title, options, selectedValues, onSelectedChange }
                     onSelect={() => onSelectedChange([])}
                     className="justify-center text-center cursor-pointer"
                   >
-                    Limpiar filtros
+                    {t("conversion.manu.clear")}
                   </CommandItem>
                 </CommandGroup>
               </>
@@ -242,7 +242,7 @@ export function ConversionManufacturersTab({
         <div className="relative w-full max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input 
-            placeholder="Buscar fabricantes..." 
+            placeholder={t("conversion.manu.search") as string} 
             value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
             className="pl-9 h-10 shadow-sm"
@@ -256,7 +256,7 @@ export function ConversionManufacturersTab({
           <DialogContent className="sm:max-w-[700px]">
             <DialogHeader className="mb-4">
               <DialogTitle className="text-xl">
-                {editingId ? "Editar fabricante" : "Añadir nuevo fabricante"}
+                {editingId ? t("conversion.manu.edit") : t("conversion.manu.add")}
               </DialogTitle>
               <DialogDescription className="text-muted-foreground">
                 {editingId ? "Actualiza los datos del fabricante seleccionado." : "Ingresa los datos del nuevo fabricante de conversión."}
@@ -289,7 +289,7 @@ export function ConversionManufacturersTab({
                     </PopoverTrigger>
                     <PopoverContent className="w-[280px] p-0">
                       <Command>
-                        <CommandInput placeholder="Buscar país..." />
+                        <CommandInput placeholder={t("conversion.manu.searchCountry") as string} />
                         <CommandList>
                           <CommandEmpty>No se encontró.</CommandEmpty>
                           <CommandGroup>
@@ -336,7 +336,7 @@ export function ConversionManufacturersTab({
                     className="h-7 text-[11px] px-2"
                   >
                     <Plus className="w-3 h-3 mr-1" />
-                    Añadir Contacto
+                    {t("conversion.manu.addContact")}
                   </Button>
                 </div>
                 
@@ -449,7 +449,7 @@ export function ConversionManufacturersTab({
 
             <DialogFooter className="mt-6 border-t pt-4">
               <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>
-              <Button onClick={handleSave} disabled={!isFormValid}>Guardar</Button>
+              <Button onClick={handleSave} disabled={!isFormValid}>{t("conversion.manu.save")}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -463,38 +463,38 @@ export function ConversionManufacturersTab({
               <tr className="border-b border-border">
                 <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
-                    Nombre del Fabricante
-                    <TableFacetedFilter title="Filtrar por nombre" options={uniqueNames} selectedValues={filterName} onSelectedChange={setFilterName} />
+                    {t("conversion.manu.col.name")}
+                    <TableFacetedFilter title={t("conversion.manu.filter.name")} options={uniqueNames} selectedValues={filterName} onSelectedChange={setFilterName} />
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
-                    País
-                    <TableFacetedFilter title="Filtrar por país" options={uniqueCountries} selectedValues={filterCountry} onSelectedChange={setFilterCountry} />
+                    {t("conversion.manu.col.country")}
+                    <TableFacetedFilter title={t("conversion.manu.filter.country")} options={uniqueCountries} selectedValues={filterCountry} onSelectedChange={setFilterCountry} />
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
-                    Teléfono
-                    <TableFacetedFilter title="Filtrar por teléfono" options={uniquePhones} selectedValues={filterPhone} onSelectedChange={setFilterPhone} />
+                    {t("conversion.manu.col.phone")}
+                    <TableFacetedFilter title={t("conversion.manu.filter.phone")} options={uniquePhones} selectedValues={filterPhone} onSelectedChange={setFilterPhone} />
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
-                    Email
-                    <TableFacetedFilter title="Filtrar por email" options={uniqueEmails} selectedValues={filterEmail} onSelectedChange={setFilterEmail} />
+                    {t("conversion.manu.col.email")}
+                    <TableFacetedFilter title={t("conversion.manu.filter.email")} options={uniqueEmails} selectedValues={filterEmail} onSelectedChange={setFilterEmail} />
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
-                    Cargo
-                    <TableFacetedFilter title="Filtrar por cargo" options={uniqueRoles} selectedValues={filterRole} onSelectedChange={setFilterRole} />
+                    {t("conversion.manu.col.role")}
+                    <TableFacetedFilter title={t("conversion.manu.filter.role")} options={uniqueRoles} selectedValues={filterRole} onSelectedChange={setFilterRole} />
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground">
                   <div className="flex items-center gap-1.5">
-                    Notas
-                    <TableFacetedFilter title="Filtrar por notas" options={uniqueNotes} selectedValues={filterNotes} onSelectedChange={setFilterNotes} />
+                    {t("conversion.manu.col.notes")}
+                    <TableFacetedFilter title={t("conversion.manu.filter.notes")} options={uniqueNotes} selectedValues={filterNotes} onSelectedChange={setFilterNotes} />
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground text-right"></th>

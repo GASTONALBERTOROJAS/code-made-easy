@@ -5,8 +5,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScatterChart, Scatter, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Legend, ResponsiveContainer, ZAxis } from "recharts";
 import { Download } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
 
 export function ConversionHistoryTab({ rfqs }: { rfqs: any[] }) {
+  const { t } = useI18n();
 
   // Get awarded RFQs
   const awardedRfqs = useMemo(() => {
@@ -144,25 +146,21 @@ export function ConversionHistoryTab({ rfqs }: { rfqs: any[] }) {
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-muted/20 p-4 rounded-xl border border-border">
         <div>
-          <h2 className="text-lg font-bold text-foreground">Diagrama de Dispersión de Precios</h2>
-          <p className="text-sm text-muted-foreground">Identifica el precio de mercado y detecta anomalías visualmente</p>
+          <h2 className="text-lg font-bold text-foreground">{t("conversion.history.scatter.title")}</h2>
+          <p className="text-sm text-muted-foreground">{t("conversion.history.scatter.subtitle")}</p>
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-6">
         <Card className="border-primary/20 shadow-sm">
           <CardHeader>
-            <CardTitle className="text-sm font-semibold">
-              Dispersión de Costo Total (Torre Completa) por Proyecto
-            </CardTitle>
-            <CardDescription>
-              Cada punto representa un proyecto adjudicado. Agrupados por altura (m) en el eje X.
-            </CardDescription>
+            <CardTitle className="text-sm font-semibold">{t("conversion.history.card.title")}</CardTitle>
+            <CardDescription>{t("conversion.history.card.desc")}</CardDescription>
           </CardHeader>
           <CardContent>
             {baseData.length === 0 ? (
               <div className="h-[400px] flex items-center justify-center text-muted-foreground text-sm border border-dashed rounded-xl">
-                No hay adjudicaciones para este modelo.
+                {t("conversion.history.empty")}
               </div>
             ) : (
               <div className="h-[450px] w-full">
@@ -172,7 +170,7 @@ export function ConversionHistoryTab({ rfqs }: { rfqs: any[] }) {
                     <XAxis 
                       type="number" 
                       dataKey="height" 
-                      name="Altura"
+                      name={t("conversion.history.axis.height") as string}
                       unit="m"
                       domain={[0, 250]}
                       stroke="#888888" 
@@ -183,7 +181,7 @@ export function ConversionHistoryTab({ rfqs }: { rfqs: any[] }) {
                     <YAxis 
                       type="number" 
                       dataKey="yCost" 
-                      name="Costo" 
+                      name={t("conversion.history.axis.cost") as string} 
                       stroke="#888888" 
                       fontSize={12}
                       tickLine={false} 
@@ -219,12 +217,12 @@ export function ConversionHistoryTab({ rfqs }: { rfqs: any[] }) {
       <Card className="border-primary/20 shadow-sm">
         <CardHeader className="flex flex-row items-center justify-between pb-4">
           <div>
-            <CardTitle className="text-sm font-semibold">Registro Histórico Desglosado</CardTitle>
-            <CardDescription>Detalle inmutable de todos los componentes de costo de los contratos adjudicados.</CardDescription>
+            <CardTitle className="text-sm font-semibold">{t("conversion.history.table.title")}</CardTitle>
+            <CardDescription>{t("conversion.history.table.desc")}</CardDescription>
           </div>
           <Button variant="outline" size="sm" onClick={handleExportExcel} className="h-8 flex items-center gap-2">
             <Download className="h-4 w-4" />
-            <span>Exportar CSV</span>
+            <span>{t("conversion.history.export")}</span>
           </Button>
         </CardHeader>
         <CardContent>
@@ -232,22 +230,22 @@ export function ConversionHistoryTab({ rfqs }: { rfqs: any[] }) {
             <Table>
               <TableHeader>
                 <TableRow className="bg-muted/50">
-                  <TableHead className="whitespace-nowrap">Fecha Adjudicación</TableHead>
-                  <TableHead className="whitespace-nowrap">Proyecto</TableHead>
-                  <TableHead className="whitespace-nowrap">Torrero</TableHead>
-                  <TableHead className="whitespace-nowrap">Modelo</TableHead>
-                  <TableHead className="text-right whitespace-nowrap text-blue-500">Conversión</TableHead>
-                  <TableHead className="text-right whitespace-nowrap text-amber-700">Acero</TableHead>
-                  <TableHead className="text-right whitespace-nowrap text-emerald-500">Bridas</TableHead>
-                  <TableHead className="text-right whitespace-nowrap text-purple-500">Internos</TableHead>
-                  <TableHead className="text-right whitespace-nowrap text-amber-500">Marcos Pta</TableHead>
-                  <TableHead className="text-right whitespace-nowrap font-bold">Torre Completa</TableHead>
+                  <TableHead className="whitespace-nowrap">{t("conversion.history.col.date")}</TableHead>
+                  <TableHead className="whitespace-nowrap">{t("conversion.history.col.project")}</TableHead>
+                  <TableHead className="whitespace-nowrap">{t("conversion.history.col.manu")}</TableHead>
+                  <TableHead className="whitespace-nowrap">{t("conversion.history.col.model")}</TableHead>
+                  <TableHead className="text-right whitespace-nowrap text-blue-500">{t("conversion.history.col.conversion")}</TableHead>
+                  <TableHead className="text-right whitespace-nowrap text-amber-700">{t("conversion.history.col.steel")}</TableHead>
+                  <TableHead className="text-right whitespace-nowrap text-emerald-500">{t("conversion.history.col.flanges")}</TableHead>
+                  <TableHead className="text-right whitespace-nowrap text-purple-500">{t("conversion.history.col.internals")}</TableHead>
+                  <TableHead className="text-right whitespace-nowrap text-amber-500">{t("conversion.history.col.doorframes")}</TableHead>
+                  <TableHead className="text-right whitespace-nowrap font-bold">{t("conversion.history.col.total")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {baseData.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={10} className="text-center py-6 text-muted-foreground">No hay registros.</TableCell>
+                    <TableCell colSpan={10} className="text-center py-6 text-muted-foreground">{t("conversion.history.norecords")}</TableCell>
                   </TableRow>
                 ) : (
                   baseData.map((r) => (
