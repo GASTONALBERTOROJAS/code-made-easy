@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Search, Plus, Globe2, Euro, DollarSign, Filter, Calendar, ChevronDown, FilterX, Check, ChevronsUpDown, Factory, MapPin, Trash2, Copy, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -327,6 +328,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   const [isSaving, setIsSaving] = useState(false);
 
   const handleSave = async () => {
+    if (isSaving) return;
     const missingFields: string[] = [];
     
     if (!supplier.trim()) missingFields.push("Supplier Name");
@@ -1312,9 +1314,25 @@ function ContractsList() {
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
-                      <Button onClick={(e) => { e.stopPropagation(); cloneContract(c.id); }} variant="outline" size="sm" className="h-6 w-7 p-0 text-muted-foreground hover:text-primary hover:bg-primary/10 hover:border-primary/20 transition-all shadow-sm rounded bg-white" title="Duplicar Contrato">
-                        <Copy className="h-3.5 w-3.5" />
-                      </Button>
+                      <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                          <Button onClick={(e) => { e.stopPropagation(); }} variant="outline" size="sm" className="h-6 w-7 p-0 text-muted-foreground hover:text-primary hover:bg-primary/10 hover:border-primary/20 transition-all shadow-sm rounded bg-white" title="Duplicar Contrato">
+                            <Copy className="h-3.5 w-3.5" />
+                          </Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent onClick={(e) => e.stopPropagation()}>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>{t("common.confirm") || "Confirmar Clonación"}</AlertDialogTitle>
+                            <AlertDialogDescription>
+                              ¿Estás seguro de que deseas clonar este contrato? Se creará una copia exacta en estado de borrador.
+                            </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel onClick={(e) => e.stopPropagation()}>{t("common.cancel") || "Cancelar"}</AlertDialogCancel>
+                            <AlertDialogAction onClick={(e) => { e.stopPropagation(); cloneContract(c.id); }}>{t("common.confirm") || "Confirmar"}</AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
                       {c.status === "Eliminado" ? (
                         <Button onClick={(e) => { e.stopPropagation(); updateStatus(c.id, "active"); }} variant="outline" size="sm" className="h-6 w-7 p-0 text-muted-foreground hover:text-success hover:bg-success/10 hover:border-success/20 transition-all shadow-sm rounded bg-white ml-1" title="Restaurar Contrato">
                           <RotateCcw className="h-3.5 w-3.5" />
