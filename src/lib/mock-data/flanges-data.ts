@@ -276,6 +276,7 @@ export function checkFlangeCompatibility(project: Project, contract: Contract): 
 // HELPER: Get effective status of a contract
 // ============================================================
 export function getEffectiveStatus(c: Contract): string {
+  if (c.status === "Eliminado") return "Eliminado";
   if (c.consumedVolumeKg >= c.targetVolumeKg) return "consumed";
   const today = new Date().toISOString().split('T')[0];
   if (c.validUntil < today) return "expired";
