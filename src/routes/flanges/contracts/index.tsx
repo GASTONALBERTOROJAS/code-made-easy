@@ -1266,15 +1266,15 @@ function ContractsList() {
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
-                      <Button onClick={() => cloneContract(c.id)} variant="outline" size="sm" className="h-6 w-7 p-0 text-muted-foreground hover:text-primary hover:bg-primary/10 hover:border-primary/20 transition-all shadow-sm rounded bg-white" title="Duplicar Contrato">
+                      <Button onClick={(e) => { e.stopPropagation(); cloneContract(c.id); }} variant="outline" size="sm" className="h-6 w-7 p-0 text-muted-foreground hover:text-primary hover:bg-primary/10 hover:border-primary/20 transition-all shadow-sm rounded bg-white" title="Duplicar Contrato">
                         <Copy className="h-3.5 w-3.5" />
                       </Button>
                       {c.status === "Eliminado" ? (
-                        <Button onClick={() => updateStatus(c.id, "active")} variant="outline" size="sm" className="h-6 w-7 p-0 text-muted-foreground hover:text-success hover:bg-success/10 hover:border-success/20 transition-all shadow-sm rounded bg-white ml-1" title="Restaurar Contrato">
+                        <Button onClick={(e) => { e.stopPropagation(); updateStatus(c.id, "active"); }} variant="outline" size="sm" className="h-6 w-7 p-0 text-muted-foreground hover:text-success hover:bg-success/10 hover:border-success/20 transition-all shadow-sm rounded bg-white ml-1" title="Restaurar Contrato">
                           <RotateCcw className="h-3.5 w-3.5" />
                         </Button>
                       ) : (
-                        <Button onClick={() => { if(window.confirm("¿Estás seguro de que deseas eliminar este contrato?")) updateStatus(c.id, "Eliminado"); }} variant="outline" size="sm" className="h-6 w-7 p-0 text-muted-foreground hover:text-danger hover:bg-danger/10 hover:border-danger/20 transition-all shadow-sm rounded bg-white ml-1" title="Eliminar Contrato">
+                        <Button onClick={(e) => { e.stopPropagation(); if(window.confirm("¿Estás seguro de que deseas eliminar este contrato?")) updateStatus(c.id, "Eliminado"); }} variant="outline" size="sm" className="h-6 w-7 p-0 text-muted-foreground hover:text-danger hover:bg-danger/10 hover:border-danger/20 transition-all shadow-sm rounded bg-white ml-1" title="Eliminar Contrato">
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
                       )}
