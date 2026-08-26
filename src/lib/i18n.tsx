@@ -314,7 +314,7 @@ const dict = {
     "conversion.cap.col.models": "Modelos Soportados",
     "conversion.cap.col.coverage": "Cobertura",
     "conversion.cap.noCap": "Sin capacidad registrada",
-    "conversion.title": "Conversión",
+    "conversion.title": "Conversion",
     "conversion.subtitle": "Gestión de Fabricantes, Capacidades y Cotizaciones (RFQ)",
     "conversion.dash.title": "Panel de Control de Conversión",
     "conversion.dash.sub": "Resumen analítico y KPIs de cotizaciones (RFQ) y base de datos de torreros.",
