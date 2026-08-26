@@ -1030,7 +1030,7 @@ function MultiSelectFilter({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button className="h-10 flex items-center justify-between min-w-[160px] gap-2 rounded-xl border-0 bg-muted/20 px-4 text-[13px] font-medium text-foreground focus:ring-1 focus:ring-primary/30 outline-none cursor-pointer">
+        <button className="h-10 flex items-center justify-between min-w-[160px] gap-2 rounded-xl border border-input bg-background shadow-sm hover:bg-muted/50 px-4 text-[13px] font-medium text-foreground focus:ring-1 focus:ring-primary/30 outline-none cursor-pointer transition-colors">
           <span className="truncate">
             {selected.length === 0 ? title : `${title} (${selected.length})`}
           </span>
@@ -1201,21 +1201,17 @@ function ContractsList() {
 
       <Card className="p-0 border-0 rounded-2xl shadow-[var(--shadow-card)] bg-white overflow-hidden">
         {/* Toolbar */}
-        <div className="px-6 py-5 border-b border-muted/50 flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2 mr-2 bg-muted/20 px-3 py-1.5 rounded-xl border border-border/40">
-            <label className="text-[13px] text-muted-foreground font-medium select-none cursor-pointer flex items-center gap-2">
-              <input 
-                type="checkbox" 
-                checked={showDeleted} 
-                onChange={(e) => setShowDeleted(e.target.checked)} 
-                className="rounded-sm border-muted-foreground/30 text-primary focus:ring-primary h-3.5 w-3.5"
-              />
-              Mostrar Eliminados
-            </label>
-          </div>
+        <div className="px-6 py-5 border-b border-muted/50 flex flex-wrap items-center gap-3 bg-muted/10">
+          <label className="flex items-center gap-2 h-10 mr-2 bg-background hover:bg-muted/50 px-4 rounded-xl border border-input shadow-sm text-[13px] text-foreground font-medium select-none cursor-pointer transition-colors">
+            <Checkbox 
+              checked={showDeleted} 
+              onCheckedChange={(c) => setShowDeleted(c === true)} 
+            />
+            {t("flanges.contracts.list.filters.showDeleted")}
+          </label>
           <div className="relative w-[280px]">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar contrato o proveedor..." className="pl-9 h-10 text-[13.5px] bg-muted/20 border-0 shadow-none focus-visible:ring-1 focus-visible:ring-primary/30 rounded-xl" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("flanges.contracts.list.filters.search")} className="pl-9 h-10 text-[13.5px] bg-background border border-input shadow-sm focus-visible:ring-1 focus-visible:ring-primary/30 rounded-xl transition-colors" />
           </div>
           <div className="flex flex-wrap items-center gap-2 ml-auto">
             {hasFilters ? (
