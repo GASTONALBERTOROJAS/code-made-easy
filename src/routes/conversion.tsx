@@ -1002,6 +1002,7 @@ function ConversionPage() {
     setReminderSent(false);
     setIsCreatingRfq(false);
     setIsSteelLocked(true);
+    } finally { setIsSubmitting(false); }
   };
 
   // Active steel contracts based on selected provider
