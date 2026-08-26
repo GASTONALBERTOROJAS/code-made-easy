@@ -5,7 +5,7 @@ import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Search, Plus, Globe2, Euro, DollarSign, Filter, Calendar, ChevronDown, FilterX, Check, ChevronsUpDown, Factory, MapPin, Trash2, Copy } from "lucide-react";
+import { Search, Plus, Globe2, Euro, DollarSign, Filter, Calendar, ChevronDown, FilterX, Check, ChevronsUpDown, Factory, MapPin, Trash2, Copy, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -1050,6 +1050,7 @@ function ContractsList() {
   const [filterStatuses, setFilterStatuses] = useState<string[]>([]);
   const [filterYears, setFilterYears] = useState<string[]>([]);
   const [filterRegions, setFilterRegions] = useState<string[]>([]);
+  const [showDeleted, setShowDeleted] = useState(false);
 
   const years = useMemo(() => [...new Set(contracts.map(c => c.year))].sort((a, b) => b - a), [contracts]);
 
@@ -1089,6 +1090,7 @@ function ContractsList() {
 
   const filtered = useMemo(() => {
     return contracts.filter(c => {
+      if (!showDeleted && c.status === "Eliminado") return false;
       const search = q.trim().toLowerCase();
       const effStatus = getEffectiveStatus(c);
       if (search && !c.supplierName.toLowerCase().includes(search) && !c.id.toLowerCase().includes(search) && !c.supplierCountry.toLowerCase().includes(search)) return false;
@@ -1114,6 +1116,7 @@ function ContractsList() {
     active: "bg-success/10 text-success border-success/30",
     expired: "bg-muted text-muted-foreground",
     negotiating: "bg-warning/10 text-warning border-warning/30",
+    Eliminado: "bg-danger/10 text-danger border-danger/30",
     draft: "bg-info/10 text-info border-info/30",
     consumed: "bg-destructive/10 text-destructive border-destructive/30",
     inactive: "bg-secondary/20 text-secondary-foreground border-secondary/30",
@@ -1151,6 +1154,17 @@ function ContractsList() {
       <Card className="p-0 border-0 rounded-2xl shadow-[var(--shadow-card)] bg-white overflow-hidden">
         {/* Toolbar */}
         <div className="px-6 py-5 border-b border-muted/50 flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2 mr-2 bg-muted/20 px-3 py-1.5 rounded-xl border border-border/40">
+            <label className="text-[13px] text-muted-foreground font-medium select-none cursor-pointer flex items-center gap-2">
+              <input 
+                type="checkbox" 
+                checked={showDeleted} 
+                onChange={(e) => setShowDeleted(e.target.checked)} 
+                className="rounded-sm border-muted-foreground/30 text-primary focus:ring-primary h-3.5 w-3.5"
+              />
+              Mostrar Eliminados
+            </label>
+          </div>
           <div className="relative w-[280px]">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar contrato o proveedor..." className="pl-9 h-10 text-[13.5px] bg-muted/20 border-0 shadow-none focus-visible:ring-1 focus-visible:ring-primary/30 rounded-xl" />
@@ -1255,6 +1269,15 @@ function ContractsList() {
                       <Button onClick={() => cloneContract(c.id)} variant="outline" size="sm" className="h-6 w-7 p-0 text-muted-foreground hover:text-primary hover:bg-primary/10 hover:border-primary/20 transition-all shadow-sm rounded bg-white" title="Duplicar Contrato">
                         <Copy className="h-3.5 w-3.5" />
                       </Button>
+                      {c.status === "Eliminado" ? (
+                        <Button onClick={() => updateStatus(c.id, "active")} variant="outline" size="sm" className="h-6 w-7 p-0 text-muted-foreground hover:text-success hover:bg-success/10 hover:border-success/20 transition-all shadow-sm rounded bg-white ml-1" title="Restaurar Contrato">
+                          <RotateCcw className="h-3.5 w-3.5" />
+                        </Button>
+                      ) : (
+                        <Button onClick={() => { if(window.confirm("¿Estás seguro de que deseas eliminar este contrato?")) updateStatus(c.id, "Eliminado"); }} variant="outline" size="sm" className="h-6 w-7 p-0 text-muted-foreground hover:text-danger hover:bg-danger/10 hover:border-danger/20 transition-all shadow-sm rounded bg-white ml-1" title="Eliminar Contrato">
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
                     </div>
                   </td>
                   <td className="px-4 py-4">
