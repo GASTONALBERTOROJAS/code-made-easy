@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/table";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Badge } from "@/components/ui/badge";
@@ -505,6 +506,8 @@ function ConversionPage() {
   const [filterStatus, setFilterStatus] = useState("all");
 
   // Dialog Sheets State
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState<{ open: boolean, title: string, desc: string, onConfirm: () => void }>({ open: false, title: "", desc: "", onConfirm: () => {} });
   const [isCreatingRfq, setIsCreatingRfq] = useState(false);
   const [isRegisteringCap, setIsRegisteringCap] = useState(false);
   const [triggeredAccelerations, setTriggeredAccelerations] = useState<string[]>([]);
@@ -780,8 +783,11 @@ function ConversionPage() {
   }, {});
 
   // Handle Capability registration
-  const handleRegisterCap = (e: React.FormEvent) => {
+  const handleRegisterCap = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    try {
     if (!selectedCapManuId) return;
 
     setCapabilities(
@@ -804,6 +810,7 @@ function ConversionPage() {
     setNewCapAssignedSections(0);
     setNewCapModels([]);
     setIsRegisteringCap(false);
+    } finally { setIsSubmitting(false); }
   };
 
   // Add model to editing capabilities
@@ -904,6 +911,9 @@ function ConversionPage() {
   // Handle RFQ creation submission � persists to DB
   const handleCreateRfq = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    try {
     if (!newRfqProjectName) {
       alert("Por favor selecciona un proyecto.");
       return;
@@ -3359,13 +3369,12 @@ function ConversionPage() {
                     type="button"
                     onClick={() => {
                       if (isSteelLocked) {
-                        if (
-                          window.confirm(
-                            "⚠️ ¿Estás seguro de querer sobreescribir el proveedor de acero asignado por defecto a este proyecto?",
-                          )
-                        ) {
-                          setIsSteelLocked(false);
-                        }
+                        setConfirmDialog({
+                          open: true,
+                          title: "Atención",
+                          desc: "⚠️ ¿Estás seguro de querer sobreescribir el proveedor de acero asignado por defecto a este proyecto?",
+                          onConfirm: () => setIsSteelLocked(false)
+                        });
                       } else {
                         setIsSteelLocked(true);
                       }
@@ -3432,13 +3441,12 @@ function ConversionPage() {
                     type="button"
                     onClick={() => {
                       if (isFlangesLocked) {
-                        if (
-                          window.confirm(
-                            "⚠️ ¿Estás seguro de querer sobreescribir el contrato de bridas asignado por defecto a este proyecto?",
-                          )
-                        ) {
-                          setIsFlangesLocked(false);
-                        }
+                        setConfirmDialog({
+                          open: true,
+                          title: "Atención",
+                          desc: "⚠️ ¿Estás seguro de querer sobreescribir el contrato de bridas asignado por defecto a este proyecto?",
+                          onConfirm: () => setIsFlangesLocked(false)
+                        });
                       } else {
                         setIsFlangesLocked(true);
                       }
@@ -3766,7 +3774,7 @@ function ConversionPage() {
               >
                 Volver
               </Button>
-              <Button type="submit" className="bg-primary hover:bg-primary/90 text-foreground">
+              <Button type="submit" disabled={isSubmitting} className="bg-primary hover:bg-primary/90 text-foreground">
                 {t("conversion.create.submitBtn")}
               </Button>
             </SheetFooter>
@@ -3891,7 +3899,7 @@ function ConversionPage() {
               >
                 Volver
               </Button>
-              <Button type="submit" className="bg-primary hover:bg-primary/90 text-white">
+              <Button type="submit" disabled={isSubmitting} className="bg-primary hover:bg-primary/90 text-white">
                 Guardar Limitaciones
               </Button>
             </SheetFooter>
@@ -3952,25 +3960,37 @@ function ConversionPage() {
                   const cap = capabilities.find((c) => c.manufacturerId === manufacturerObj.id);
                   if (cap) {
                     const free = cap.totalSections - cap.assignedSections;
-                    if (splitAwardQty > free) {
-                      if (
-                        !window.confirm(
-                          `⚠️ ALERTA DE SOBRECAPACIDAD ⚠️\n\nEstás adjudicando ${splitAwardQty} secciones, pero la fábrica solo tiene ${free} libres en su plan anual.\n\n¿Estás seguro de que deseas forzar la adjudicación y arriesgar retrasos?`,
-                        )
-                      ) {
-                        return;
+                    const executeAward = async () => {
+                      if (isSubmitting) return;
+                      setIsSubmitting(true);
+                      try {
+                        await handleAwardRfq(splitAwardTarget.rfqId, splitAwardTarget.projectRfqs, splitAwardQty);
+                      } finally {
+                        setIsSubmitting(false);
                       }
+                    };
+                    
+                    if (splitAwardQty > free) {
+                      setConfirmDialog({
+                        open: true,
+                        title: "⚠️ ALERTA DE SOBRECAPACIDAD ⚠️",
+                        desc: `Estás adjudicando ${splitAwardQty} secciones, pero la fábrica solo tiene ${free} libres en su plan anual. ¿Estás seguro de que deseas forzar la adjudicación y arriesgar retrasos?`,
+                        onConfirm: executeAward
+                      });
+                      return;
                     }
                   }
                 }
 
-                await handleAwardRfq(
-                  splitAwardTarget.rfqId,
-                  splitAwardTarget.projectRfqs,
-                  splitAwardQty,
-                );
+                if (isSubmitting) return;
+                setIsSubmitting(true);
+                try {
+                  await handleAwardRfq(splitAwardTarget.rfqId, splitAwardTarget.projectRfqs, splitAwardQty);
+                } finally {
+                  setIsSubmitting(false);
+                }
               }}
-              disabled={splitAwardQty < 1 || splitAwardQty > (splitAwardTarget?.maxQty || 0)}
+              disabled={isSubmitting || splitAwardQty < 1 || splitAwardQty > (splitAwardTarget?.maxQty || 0)}
             >
               Confirmar Adjudicación
             </Button>
@@ -4154,6 +4174,19 @@ function ConversionPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {/* Global Confirm Dialog */}
+      <AlertDialog open={confirmDialog.open} onOpenChange={(open) => setConfirmDialog(prev => ({ ...prev, open }))}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{confirmDialog.title}</AlertDialogTitle>
+            <AlertDialogDescription>{confirmDialog.desc}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setConfirmDialog(prev => ({ ...prev, open: false }))}>{t("common.cancel")}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { confirmDialog.onConfirm(); setConfirmDialog(prev => ({ ...prev, open: false })); }}>{t("common.confirm")}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </PageShell>
   );
 }
