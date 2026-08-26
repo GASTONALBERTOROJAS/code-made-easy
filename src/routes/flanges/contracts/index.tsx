@@ -1094,7 +1094,9 @@ function ContractsList() {
       const search = q.trim().toLowerCase();
       const effStatus = getEffectiveStatus(c);
       if (search && !c.supplierName.toLowerCase().includes(search) && !c.id.toLowerCase().includes(search) && !c.supplierCountry.toLowerCase().includes(search)) return false;
-      if (filterStatuses.length > 0 && !filterStatuses.includes(effStatus)) return false;
+      if (filterStatuses.length > 0 && !filterStatuses.includes(effStatus)) {
+        if (!(showDeleted && effStatus === "Eliminado")) return false;
+      }
       if (filterYears.length > 0 && !filterYears.includes(c.year.toString())) return false;
       if (filterRegions.length > 0 && !c.allowedManufacturers.some(m => {
         const tm = manufacturers.find(x => x.id === m.manufacturerId);
@@ -1102,7 +1104,7 @@ function ContractsList() {
       })) return false;
       return true;
     });
-  }, [q, contracts, filterStatuses, filterYears, filterRegions]);
+  }, [q, contracts, filterStatuses, filterYears, filterRegions, showDeleted]);
 
   const hasFilters = filterStatuses.length > 0 || filterYears.length > 0 || filterRegions.length > 0;
 
