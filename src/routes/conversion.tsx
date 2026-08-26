@@ -1206,7 +1206,16 @@ function ConversionPage() {
                     </CardHeader>
                     <CardContent className="p-0 flex-1 overflow-y-auto">
                       <div className="divide-y divide-border/50">
-                        <div className="p-4 hover:bg-muted/20 transition-colors cursor-pointer group">
+                        <div 
+                          className="p-4 hover:bg-muted/20 transition-colors cursor-pointer group"
+                          onClick={() => {
+                            handleTabChange("rfqs");
+                            setRfqFilter("pending");
+                            setFilterProject("");
+                            setFilterId("");
+                            setFilterManufacturer("");
+                          }}
+                        >
                           <div className="flex justify-between items-start mb-1">
                             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400">
                               Atención
@@ -1223,7 +1232,16 @@ function ConversionPage() {
                           </p>
                         </div>
 
-                        <div className="p-4 hover:bg-muted/20 transition-colors cursor-pointer group">
+                        <div 
+                          className="p-4 hover:bg-muted/20 transition-colors cursor-pointer group"
+                          onClick={() => {
+                            handleTabChange("rfqs");
+                            setRfqFilter("all");
+                            setFilterProject("Renovación Costa Este");
+                            setFilterId("");
+                            setFilterManufacturer("");
+                          }}
+                        >
                           <div className="flex justify-between items-start mb-1">
                             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400">
                               Riesgo
