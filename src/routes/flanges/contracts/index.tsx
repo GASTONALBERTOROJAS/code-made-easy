@@ -1322,14 +1322,14 @@ function ContractsList() {
                         </AlertDialogTrigger>
                         <AlertDialogContent onClick={(e) => e.stopPropagation()}>
                           <AlertDialogHeader>
-                            <AlertDialogTitle>{t("common.confirm") || "Confirmar Clonación"}</AlertDialogTitle>
+                            <AlertDialogTitle>{t("flanges.contracts.clone.title")}</AlertDialogTitle>
                             <AlertDialogDescription>
-                              ¿Estás seguro de que deseas clonar este contrato? Se creará una copia exacta en estado de borrador.
+                              {t("flanges.contracts.clone.desc")}
                             </AlertDialogDescription>
                           </AlertDialogHeader>
                           <AlertDialogFooter>
-                            <AlertDialogCancel onClick={(e) => e.stopPropagation()}>{t("common.cancel") || "Cancelar"}</AlertDialogCancel>
-                            <AlertDialogAction onClick={(e) => { e.stopPropagation(); cloneContract(c.id); }}>{t("common.confirm") || "Confirmar"}</AlertDialogAction>
+                            <AlertDialogCancel onClick={(e) => e.stopPropagation()}>{t("common.cancel")}</AlertDialogCancel>
+                            <AlertDialogAction onClick={(e) => { e.stopPropagation(); cloneContract(c.id); }}>{t("common.confirm")}</AlertDialogAction>
                           </AlertDialogFooter>
                         </AlertDialogContent>
                       </AlertDialog>
