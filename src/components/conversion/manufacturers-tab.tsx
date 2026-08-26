@@ -40,6 +40,7 @@ interface TableFacetedFilterProps {
 }
 
 function TableFacetedFilter({ title, options, selectedValues, onSelectedChange }: TableFacetedFilterProps) {
+  const { t } = useI18n();
   return (
     <Popover>
       <PopoverTrigger asChild>
