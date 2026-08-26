@@ -1400,7 +1400,7 @@ function ConversionPage() {
                   className="border-white/10 hover:bg-white/10 text-foreground flex items-center gap-2 h-9 px-4 rounded-lg font-medium text-[13px] transition duration-200"
                 >
                   <BarChart3 className="h-4 w-4 text-blue-400" />
-                  Comparar Ofertas
+                  {t("conversion.rfq.compare")}
                 </Button>
                 <Button
                   onClick={() => setIsCreatingRfq(true)}
