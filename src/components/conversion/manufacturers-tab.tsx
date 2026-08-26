@@ -260,7 +260,7 @@ export function ConversionManufacturersTab({
                 {editingId ? t("conversion.manu.edit") : t("conversion.manu.add")}
               </DialogTitle>
               <DialogDescription className="text-muted-foreground">
-                {editingId ? "{t("conversion.manu.desc.edit")}" : "{t("conversion.manu.desc.add")}"}
+                {editingId ? t("conversion.manu.desc.edit") : t("conversion.manu.desc.add")}
               </DialogDescription>
             </DialogHeader>
 
