@@ -151,8 +151,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   const [productionTime, setProductionTime] = useState("");
   const [validFrom, setValidFrom] = useState("");
   const [validUntil, setValidUntil] = useState("");
-  const [allowedManufacturersMap, setAllowedManufacturersMap] = useState<Record<string, { id: string, incoterm: string, freightCost: string, moq: string, transitTime: string, paymentTerms: string }[]>>({});
-  const [manufacturerDrafts, setManufacturerDrafts] = useState<Record<string, { id: string, incoterm: string, freightCost: string, moq: string, transitTime: string, paymentTerms: string }>>({});
+  const [allowedManufacturersMap, setAllowedManufacturersMap] = useState<Record<string, { id: string, incoterm: string, freightCost: string, moq: string, paymentTerms: string, routes: { id: string, mode: string, description: string, weeks: string }[] }[]>>({});
+  const [manufacturerDrafts, setManufacturerDrafts] = useState<Record<string, { id: string, incoterm: string, freightCost: string, moq: string, paymentTerms: string, routes: { id: string, mode: string, description: string, weeks: string }[] }>>({});
   
   const matchedSupplier = suppliersDb?.find(s => s.name === supplier);
   const derivedComponentType = matchedSupplier?.componentType || "flanges";
@@ -160,12 +160,35 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   const addRegion = (r: string) => {
     if (!r || allowedManufacturersMap[r]) return;
     setAllowedManufacturersMap(prev => ({ ...prev, [r]: [] }));
-    setManufacturerDrafts(prev => ({ ...prev, [r]: { id: "", incoterm: "", freightCost: "", moq: "", transitTime: "", paymentTerms: "" } }));
+    setManufacturerDrafts(prev => ({ ...prev, [r]: { id: "", incoterm: "", freightCost: "", moq: "", paymentTerms: "", routes: [] } }));
   };
   
-  const updateManufacturerDraft = (r: string, field: "id" | "incoterm" | "freightCost" | "moq" | "transitTime" | "paymentTerms", val: string) => {
+  const addRouteToDraft = (r: string) => {
     setManufacturerDrafts(prev => {
-      const draft = prev[r] || { id: "", incoterm: "", freightCost: "", moq: "", transitTime: "", paymentTerms: "" };
+      const draft = prev[r] || { id: "", incoterm: "", freightCost: "", moq: "", paymentTerms: "", routes: [] };
+      return { ...prev, [r]: { ...draft, routes: [...(draft.routes || []), { id: crypto.randomUUID(), mode: "Sea", description: "", weeks: "" }] } };
+    });
+  };
+
+  const updateRouteInDraft = (r: string, routeId: string, field: "mode" | "description" | "weeks", val: string) => {
+    setManufacturerDrafts(prev => {
+      const draft = prev[r];
+      if (!draft) return prev;
+      return { ...prev, [r]: { ...draft, routes: draft.routes.map(rt => rt.id === routeId ? { ...rt, [field]: val } : rt) } };
+    });
+  };
+
+  const removeRouteFromDraft = (r: string, routeId: string) => {
+    setManufacturerDrafts(prev => {
+      const draft = prev[r];
+      if (!draft) return prev;
+      return { ...prev, [r]: { ...draft, routes: draft.routes.filter(rt => rt.id !== routeId) } };
+    });
+  };
+
+  const updateManufacturerDraft = (r: string, field: "id" | "incoterm" | "freightCost" | "moq" | "paymentTerms" | "routes" | "countryFilter", val: string) => {
+    setManufacturerDrafts(prev => {
+      const draft = prev[r] || { id: "", incoterm: "", freightCost: "", moq: "", paymentTerms: "", routes: [] };
       const updated = { ...draft, [field]: val };
       if (field === "incoterm" && ["DAP", "DDP", "CPT", "CIP", "CIF", "CFR"].includes(val)) {
         updated.freightCost = "";
@@ -180,7 +203,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     if (!isGlobalIncoterm && !draft.incoterm) return;
     if (allowedManufacturersMap[r]?.some(m => m.id === draft.id)) return;
     setAllowedManufacturersMap(prev => ({ ...prev, [r]: [...prev[r], { ...draft }] }));
-    setManufacturerDrafts(prev => ({ ...prev, [r]: { id: "", incoterm: "", freightCost: "", moq: "", transitTime: "", paymentTerms: "" } }));
+    setManufacturerDrafts(prev => ({ ...prev, [r]: { id: "", incoterm: "", freightCost: "", moq: "", paymentTerms: "", routes: [] } }));
   };
   
   const removeManufacturer = (r: string, id: string) => {
@@ -382,7 +405,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
         region,
         manufacturerId: m.id,
         moq: m.moq ? parseInt(m.moq) : undefined,
-        transitTimeWeeks: m.transitTime || undefined,
+        routes: m.routes?.map(rt => ({ id: crypto.randomUUID(), mode: rt.mode, description: rt.description, transitTimeWeeks: Number(rt.weeks) || rt.weeks })) || [],
         paymentTerms: m.paymentTerms,
         ...(isGlobalIncoterm ? { freightCost: m.freightCost ? parseFloat(m.freightCost) : undefined } : { incoterm: m.incoterm || "FCA", freightCost: m.freightCost ? parseFloat(m.freightCost) : undefined })
       }))),
@@ -797,7 +820,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                       </DropdownMenuContent>
                     </DropdownMenu>
                   {Object.entries(allowedManufacturersMap).map(([r, manufacturers]) => {
-                    const draft = manufacturerDrafts[r] || { id: "", incoterm: "", freightCost: "", moq: "", transitTime: "", paymentTerms: "" };
+                    const draft = manufacturerDrafts[r] || { id: "", incoterm: "", freightCost: "", moq: "", paymentTerms: "", routes: [] };
                     const regionManufacturers = manufacturersDb.filter(m => m.region === r);
                     return (
                     <div key={r} className="p-5 bg-muted/5 rounded-xl border border-border/80 shadow-sm">
@@ -809,7 +832,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                         <div className="grid grid-cols-2 gap-x-4 gap-y-5 bg-background p-4 rounded-lg border border-border/50 shadow-sm items-end">
                           <div className="grid gap-1.5">
                             <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Country</Label>
-                            <select value={draft.countryFilter} onChange={e => updateManufacturerDraft(r, "countryFilter" as any, e.target.value)} className="h-10 w-full rounded-md border border-border bg-muted/5 px-3 text-[13px]">
+                            <select value={draft.countryFilter} onChange={e => updateManufacturerDraft(r, "countryFilter", e.target.value)} className="h-10 w-full rounded-md border border-border bg-muted/5 px-3 text-[13px]">
                               <option value="">Select...</option>
                               {Array.from(new Set(regionManufacturers.map(m => m.country))).sort().map(c => <option key={c} value={c}>{COUNTRY_NAMES[c] || c}</option>)}
                             </select>
@@ -828,9 +851,22 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                             <Input type="number" min="0" value={draft.moq} onChange={e => updateManufacturerDraft(r, "moq", e.target.value)} placeholder="0" className="h-10 text-[13px]" />
                           </div>
 
-                          <div className="grid gap-1.5">
-                            <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Transit (e.g. 4-6)</Label>
-                            <Input type="text" value={draft.transitTime} onChange={e => updateManufacturerDraft(r, "transitTime", e.target.value)} placeholder="e.g. 4-6" className="h-10 text-[13px]" />
+                          <div className="col-span-full mt-2">
+                            <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider mb-2 block">Rutas Logísticas</Label>
+                            {draft.routes && draft.routes.map(rt => (
+                              <div key={rt.id} className="flex items-center gap-2 mb-2 bg-muted/10 p-2 rounded-md border border-border/50">
+                                <select value={rt.mode} onChange={e => updateRouteInDraft(r, rt.id, "mode", e.target.value)} className="h-9 rounded-md border border-input bg-transparent px-2 text-[12px]">
+                                  <option value="Sea">Marítimo</option>
+                                  <option value="Road">Terrestre</option>
+                                  <option value="Train">Tren</option>
+                                  <option value="Air">Aéreo</option>
+                                </select>
+                                <Input type="text" value={rt.description} onChange={e => updateRouteInDraft(r, rt.id, "description", e.target.value)} placeholder="Detalle (ej. Canal de Suez)" className="h-9 text-[12px] flex-1" />
+                                <Input type="text" value={rt.weeks} onChange={e => updateRouteInDraft(r, rt.id, "weeks", e.target.value)} placeholder="Semanas (ej. 4)" className="h-9 text-[12px] w-24" />
+                                <Button variant="ghost" onClick={() => removeRouteFromDraft(r, rt.id)} className="h-9 w-9 p-0 text-danger hover:text-danger hover:bg-danger/10"><Trash2 className="w-3.5 h-3.5" /></Button>
+                              </div>
+                            ))}
+                            <Button type="button" onClick={() => addRouteToDraft(r)} variant="outline" size="sm" className="h-8 text-[12px] mt-1">+ Añadir Ruta</Button>
                           </div>
 
                           {!isGlobalIncoterm && (
@@ -883,10 +919,18 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                     {(!isGlobalIncoterm && m.incoterm) && <Badge variant="secondary" className="font-bold text-[11px] h-6 px-2">{m.incoterm}</Badge>}
                                     {m.freightCost && <span className="text-muted-foreground font-semibold">{m.freightCost} {derivedComponentType === "door_frames" ? "€/Set" : "€/kg"}</span>}
                                   </div>
-                                  {(m.moq || m.transitTime) && (
+                                  {(m.moq || (m.routes && m.routes.length > 0)) && (
                                     <div className="flex items-center gap-4 border-l border-border pl-5">
                                       {m.moq && <span className="text-muted-foreground"><span className="text-foreground/70 font-semibold">MOQ:</span> {m.moq}{derivedComponentType === "door_frames" ? " Sets" : "t"}</span>}
-                                      {m.transitTime && <span className="text-muted-foreground"><span className="text-foreground/70 font-semibold">Transit:</span> {m.transitTime} wks</span>}
+                                      {m.routes && m.routes.length > 0 && (
+                                        <div className="flex flex-col gap-1 mt-1">
+                                          {m.routes.map((rt: any, i: number) => (
+                                            <span key={i} className="text-muted-foreground text-[11px]">
+                                              {rt.mode === "Sea" ? "🚢" : rt.mode === "Road" ? "🚛" : rt.mode === "Train" ? "🚂" : "✈️"} {rt.description ? `${rt.description}: ` : ''}<strong className="text-foreground">{rt.weeks} wks</strong>
+                                            </span>
+                                          ))}
+                                        </div>
+                                      )}
                                     </div>
                                   )}
                                   <button onClick={() => removeManufacturer(r, m.id)} className="text-danger ml-3 p-1.5 hover:bg-danger/10 rounded-md transition-colors"><Trash2 className="w-4 h-4" /></button>

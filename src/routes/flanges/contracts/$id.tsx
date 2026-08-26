@@ -182,6 +182,43 @@ function ContractDetail() {
   const [draftVolume, setDraftVolume] = useState(String(contract?.targetVolumeKg || ""));
   const [draftAllowedMfrs, setDraftAllowedMfrs] = useState<Record<string, any[]>>({});
 
+
+  const addRouteToMfr = (r: string, amIndex: number) => {
+    setDraftAllowedMfrs(prev => {
+      const newMfrs = [...(prev[r] || [])];
+      if (!newMfrs[amIndex]) return prev;
+      newMfrs[amIndex] = { 
+        ...newMfrs[amIndex], 
+        routes: [...(newMfrs[amIndex].routes || []), { id: crypto.randomUUID(), mode: "Sea", description: "", weeks: "" }] 
+      };
+      return { ...prev, [r]: newMfrs };
+    });
+  };
+
+  const updateRouteInMfr = (r: string, amIndex: number, routeId: string, field: "mode" | "description" | "weeks", val: string) => {
+    setDraftAllowedMfrs(prev => {
+      const newMfrs = [...(prev[r] || [])];
+      if (!newMfrs[amIndex] || !newMfrs[amIndex].routes) return prev;
+      newMfrs[amIndex] = {
+        ...newMfrs[amIndex],
+        routes: newMfrs[amIndex].routes.map((rt: any) => rt.id === routeId ? { ...rt, [field]: val } : rt)
+      };
+      return { ...prev, [r]: newMfrs };
+    });
+  };
+
+  const removeRouteFromMfr = (r: string, amIndex: number, routeId: string) => {
+    setDraftAllowedMfrs(prev => {
+      const newMfrs = [...(prev[r] || [])];
+      if (!newMfrs[amIndex] || !newMfrs[amIndex].routes) return prev;
+      newMfrs[amIndex] = {
+        ...newMfrs[amIndex],
+        routes: newMfrs[amIndex].routes.filter((rt: any) => rt.id !== routeId)
+      };
+      return { ...prev, [r]: newMfrs };
+    });
+  };
+
   // Details Draft
   const [draftValidFrom, setDraftValidFrom] = useState(contract?.validFrom || "");
   const [draftValidUntil, setDraftValidUntil] = useState(contract?.validUntil || "");
@@ -617,7 +654,7 @@ function ContractDetail() {
                             <select onChange={e => { 
                               const val = e.target.value;
                               if (!val || manufacturers.some((m: any) => m.manufacturerId === val)) return;
-                              setDraftAllowedMfrs(prev => ({ ...prev, [r]: [...prev[r], { manufacturerId: val, incoterm: contract?.incoterm || "" }] }));
+                              setDraftAllowedMfrs(prev => ({ ...prev, [r]: [...prev[r], { manufacturerId: val, incoterm: contract?.incoterm || "", routes: [] }] }));
                               e.target.value = ""; 
                             }} className="h-8 rounded-md border border-border bg-muted/10 px-2 text-[11px] w-full mb-2">
                               <option value="">Add Tower Manufacturer</option>
@@ -667,18 +704,22 @@ function ContractDetail() {
                                           <span className="absolute right-1 top-1.5 text-[9px] text-muted-foreground">t</span>
                                         </div>
                                       </div>
-                                      <div className="flex items-center justify-between">
-                                        <span className="text-muted-foreground">Transit:</span>
-                                        <div className="relative w-24">
-                                          <input type="text" value={am.transitTimeWeeks || am.transitTime || ""} onChange={e => {
-                                            const v = e.target.value || undefined;
-                                            setDraftAllowedMfrs(prev => {
-                                              const newMfrs = [...prev[r]];
-                                              newMfrs[amIndex] = { ...newMfrs[amIndex], transitTimeWeeks: v };
-                                              return { ...prev, [r]: newMfrs };
-                                            });
-                                          }} placeholder="e.g. 4-6" className="h-6 w-full text-right px-2 rounded border border-border text-[11px] bg-background" />
-                                        </div>
+                                      <div className="col-span-2 mt-2">
+                                        <span className="text-muted-foreground block mb-2 font-semibold">Rutas Logísticas:</span>
+                                        {am.routes && am.routes.map((rt: any) => (
+                                          <div key={rt.id} className="flex items-center gap-1.5 mb-1.5 bg-background p-1.5 rounded border border-border/50">
+                                            <select value={rt.mode} onChange={e => updateRouteInMfr(r, amIndex, rt.id, "mode", e.target.value)} className="h-6 rounded border border-input bg-transparent px-1 text-[10px]">
+                                              <option value="Sea">Marítimo</option>
+                                              <option value="Road">Terrestre</option>
+                                              <option value="Train">Tren</option>
+                                              <option value="Air">Aéreo</option>
+                                            </select>
+                                            <input type="text" value={rt.description} onChange={e => updateRouteInMfr(r, amIndex, rt.id, "description", e.target.value)} placeholder="Detalle (ej. Canal de Suez)" className="h-6 text-[10px] px-1.5 border border-border rounded flex-1" />
+                                            <input type="text" value={rt.weeks} onChange={e => updateRouteInMfr(r, amIndex, rt.id, "weeks", e.target.value)} placeholder="Semanas" className="h-6 text-[10px] px-1.5 border border-border rounded w-16" />
+                                            <button onClick={() => removeRouteFromMfr(r, amIndex, rt.id)} className="text-danger p-1 hover:bg-danger/10 rounded">✕</button>
+                                          </div>
+                                        ))}
+                                        <button onClick={() => addRouteToMfr(r, amIndex)} className="text-[10px] px-2 py-1 border border-border rounded hover:bg-muted transition-colors">+ Añadir Ruta</button>
                                       </div>
                                       <div className="flex items-center justify-between">
                                         <span className="text-muted-foreground">Incoterm:</span>
@@ -731,7 +772,21 @@ function ContractDetail() {
                                   {m.incoterm && <div className="text-muted-foreground flex justify-between"><span>Incoterm:</span> <strong className="text-foreground">{m.incoterm}</strong></div>}
                                   {m.freightCost && <div className="text-muted-foreground flex justify-between"><span>Cost:</span> <strong className="text-foreground">{m.freightCost}€/kg</strong></div>}
                                   {m.moq && <div className="text-muted-foreground flex justify-between"><span>Min Qty:</span> <strong className="text-foreground">{m.moq}t</strong></div>}
-                                  {(m.transitTimeWeeks || m.transitTime) && <div className="text-muted-foreground flex justify-between"><span>Transit:</span> <strong className="text-foreground">{m.transitTimeWeeks || m.transitTime} wk</strong></div>}
+                                  {m.routes && m.routes.length > 0 && (
+                                    <div className="mt-3 border-t border-border/50 pt-2">
+                                      <span className="text-[11px] text-muted-foreground font-semibold mb-1 block">Rutas Logísticas:</span>
+                                      <div className="flex flex-col gap-1">
+                                        {m.routes.map((rt: any, i: number) => (
+                                          <div key={i} className="flex justify-between items-center text-[11px]">
+                                            <span className="text-muted-foreground flex items-center gap-1.5">
+                                              {rt.mode === "Sea" ? "🚢" : rt.mode === "Road" ? "🚛" : rt.mode === "Train" ? "🚂" : "✈️"} {rt.description || rt.mode}
+                                            </span>
+                                            <strong className="text-foreground">{rt.weeks || rt.transitTimeWeeks} wks</strong>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
                                 </div>
                               </div>
                             ))}

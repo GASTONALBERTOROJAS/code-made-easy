@@ -104,7 +104,14 @@ export type Contract = {
   incoterm?: string;
   surcharges: Surcharge[];
   // Manufacturers
-  allowedManufacturers: { manufacturerId: string; incoterm?: string; freightCost?: number; moqT?: number; transitTimeWeeks?: string; }[];
+  allowedManufacturers: { 
+    manufacturerId: string; 
+    incoterm?: string; 
+    freightCost?: number; 
+    moqT?: number; 
+    transitTimeWeeks?: string; 
+    routes?: LogisticsRoute[];
+  }[];
   // Specifications
   flangeTypes: string[];
   // Monthly quotas
@@ -149,6 +156,15 @@ export type AllocationRule = {
   towerManufacturerId: string;
   prioritizedContractIds: string[]; // e.g. ["CTR-2026-001", "CTR-2026-002"]
 };
+
+export type SupplierTier = "Tier 1" | "Tier 2" | "Tier 3";
+
+export interface LogisticsRoute {
+  id: string;
+  mode: "Sea" | "Road" | "Train" | "Air" | string;
+  description: string;
+  transitTimeWeeks: number | string;
+}
 
 export type  steelStatus = "covered" | "partial" | "risk";
 export type  flangesStatus = "covered" | "partial" | "risk";
