@@ -71,7 +71,7 @@ function ConversionProjectsPage() {
   );
 
   return (
-    <PageShell title="Consolidado de Proyectos" subtitle="Visión 360º del suministro: Acero, Bridas e Internos.">
+    <PageShell title={t("conversion.projects.title")} subtitle={t("conversion.projects.subtitle")}>
       <div className="space-y-4">
         <div className="flex items-center space-x-2">
           <div className="relative flex-1 max-w-sm">
@@ -135,7 +135,7 @@ function ConversionProjectsPage() {
                                  {awardedRfqs.reduce((acc: number, r: any) => acc + (r.qty || 0), 0)} / {project.qtyTowers} Torres
                                </Badge>
                             ) : (
-                               <Badge variant="outline" className="text-muted-foreground border-dashed hover:bg-muted/50 transition-colors">Sin asignar</Badge>
+                               <Badge variant="outline" className="text-muted-foreground border-dashed hover:bg-muted/50 transition-colors">{t("conversion.projects.table.unassigned")}</Badge>
                             )}
                             <span className="text-[10px] text-muted-foreground">
                               {awardedRfqs.length} prov.
@@ -330,7 +330,7 @@ function ConversionProjectsPage() {
                                           <div className="flex items-center gap-1">
                                             {steelDiscrepancy && <AlertTriangle className="w-3 h-3 text-destructive" title="Discrepancia: El contrato aplicado no fue asignado a este proyecto por Compras" />}
                                             <span className={`font-mono text-[10px] text-right ${steelDiscrepancy ? 'text-destructive font-bold' : ''}`}>
-                                              {appliedSteelContract || 'Sin Asignar'}
+                                              {appliedSteelContract || t("conversion.badge.unassigned")}
                                             </span>
                                           </div>
                                         </div>
@@ -339,7 +339,7 @@ function ConversionProjectsPage() {
                                           <div className="flex items-center gap-1">
                                             {flangesDiscrepancy && <AlertTriangle className="w-3 h-3 text-destructive" title="Discrepancia: El contrato aplicado no fue asignado a este proyecto por Compras" />}
                                             <span className={`font-mono text-[10px] text-right ${flangesDiscrepancy ? 'text-destructive font-bold' : ''}`}>
-                                              {appliedFlangesContract || 'Sin Asignar'}
+                                              {appliedFlangesContract || t("conversion.badge.unassigned")}
                                             </span>
                                           </div>
                                         </div>
