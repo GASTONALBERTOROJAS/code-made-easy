@@ -852,21 +852,21 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                           </div>
 
                           <div className="col-span-full mt-2">
-                            <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider mb-2 block">Rutas Logísticas</Label>
+                            <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider mb-2 block">Logistics Routes</Label>
                             {draft.routes && draft.routes.map(rt => (
-                              <div key={rt.id} className="flex items-center gap-2 mb-2 bg-muted/10 p-2 rounded-md border border-border/50">
-                                <select value={rt.mode} onChange={e => updateRouteInDraft(r, rt.id, "mode", e.target.value)} className="h-9 rounded-md border border-input bg-transparent px-2 text-[12px]">
-                                  <option value="Sea">Marítimo</option>
-                                  <option value="Road">Terrestre</option>
-                                  <option value="Train">Tren</option>
-                                  <option value="Air">Aéreo</option>
+                              <div key={rt.id} className="grid grid-cols-[100px_1fr_90px_auto] gap-2 mb-2 bg-muted/10 p-2 rounded-md border border-border/50 items-center">
+                                <select value={rt.mode} onChange={e => updateRouteInDraft(r, rt.id, "mode", e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-[12px] w-full">
+                                  <option value="Sea">Sea</option>
+                                  <option value="Road">Road</option>
+                                  <option value="Train">Train</option>
+                                  <option value="Air">Air</option>
                                 </select>
-                                <Input type="text" value={rt.description} onChange={e => updateRouteInDraft(r, rt.id, "description", e.target.value)} placeholder="Detalle (ej. Canal de Suez)" className="h-9 text-[12px] flex-1" />
-                                <Input type="text" value={rt.weeks} onChange={e => updateRouteInDraft(r, rt.id, "weeks", e.target.value)} placeholder="Semanas (ej. 4)" className="h-9 text-[12px] w-24" />
+                                <Input type="text" value={rt.description} onChange={e => updateRouteInDraft(r, rt.id, "description", e.target.value)} placeholder="Details (e.g. Suez Canal)" className="h-9 text-[12px] w-full bg-background" />
+                                <Input type="text" value={rt.weeks} onChange={e => updateRouteInDraft(r, rt.id, "weeks", e.target.value)} placeholder="Wks (e.g. 4)" className="h-9 text-[12px] w-full bg-background text-center" />
                                 <Button variant="ghost" onClick={() => removeRouteFromDraft(r, rt.id)} className="h-9 w-9 p-0 text-danger hover:text-danger hover:bg-danger/10"><Trash2 className="w-3.5 h-3.5" /></Button>
                               </div>
                             ))}
-                            <Button type="button" onClick={() => addRouteToDraft(r)} variant="outline" size="sm" className="h-8 text-[12px] mt-1">+ Añadir Ruta</Button>
+                            <Button type="button" onClick={() => addRouteToDraft(r)} variant="outline" size="sm" className="h-8 text-[12px] mt-1">+ Add Route</Button>
                           </div>
 
                           {!isGlobalIncoterm && (

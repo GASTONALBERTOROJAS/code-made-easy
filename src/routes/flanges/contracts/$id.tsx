@@ -705,21 +705,21 @@ function ContractDetail() {
                                         </div>
                                       </div>
                                       <div className="col-span-2 mt-2">
-                                        <span className="text-muted-foreground block mb-2 font-semibold">Rutas Logísticas:</span>
+                                        <span className="text-muted-foreground block mb-2 font-semibold">Logistics Routes:</span>
                                         {am.routes && am.routes.map((rt: any) => (
-                                          <div key={rt.id} className="flex items-center gap-1.5 mb-1.5 bg-background p-1.5 rounded border border-border/50">
-                                            <select value={rt.mode} onChange={e => updateRouteInMfr(r, amIndex, rt.id, "mode", e.target.value)} className="h-6 rounded border border-input bg-transparent px-1 text-[10px]">
-                                              <option value="Sea">Marítimo</option>
-                                              <option value="Road">Terrestre</option>
-                                              <option value="Train">Tren</option>
-                                              <option value="Air">Aéreo</option>
+                                          <div key={rt.id} className="grid grid-cols-[65px_1fr_60px_auto] gap-1.5 mb-1.5 bg-background p-1.5 rounded border border-border/50 items-center">
+                                            <select value={rt.mode} onChange={e => updateRouteInMfr(r, amIndex, rt.id, "mode", e.target.value)} className="h-6 rounded border border-input bg-transparent px-1 text-[10px] w-full">
+                                              <option value="Sea">Sea</option>
+                                              <option value="Road">Road</option>
+                                              <option value="Train">Train</option>
+                                              <option value="Air">Air</option>
                                             </select>
-                                            <input type="text" value={rt.description} onChange={e => updateRouteInMfr(r, amIndex, rt.id, "description", e.target.value)} placeholder="Detalle (ej. Canal de Suez)" className="h-6 text-[10px] px-1.5 border border-border rounded flex-1" />
-                                            <input type="text" value={rt.weeks} onChange={e => updateRouteInMfr(r, amIndex, rt.id, "weeks", e.target.value)} placeholder="Semanas" className="h-6 text-[10px] px-1.5 border border-border rounded w-16" />
-                                            <button onClick={() => removeRouteFromMfr(r, amIndex, rt.id)} className="text-danger p-1 hover:bg-danger/10 rounded">✕</button>
+                                            <input type="text" value={rt.description} onChange={e => updateRouteInMfr(r, amIndex, rt.id, "description", e.target.value)} placeholder="Details (e.g. Suez)" className="h-6 text-[10px] px-1.5 border border-border rounded w-full" />
+                                            <input type="text" value={rt.weeks} onChange={e => updateRouteInMfr(r, amIndex, rt.id, "weeks", e.target.value)} placeholder="Wks (e.g. 4)" className="h-6 text-[10px] px-1.5 border border-border rounded w-full text-center" />
+                                            <button onClick={() => removeRouteFromMfr(r, amIndex, rt.id)} className="text-danger p-1 hover:bg-danger/10 rounded flex items-center justify-center">✕</button>
                                           </div>
                                         ))}
-                                        <button onClick={() => addRouteToMfr(r, amIndex)} className="text-[10px] px-2 py-1 border border-border rounded hover:bg-muted transition-colors">+ Añadir Ruta</button>
+                                        <button onClick={() => addRouteToMfr(r, amIndex)} className="text-[10px] px-2 py-1 border border-border rounded hover:bg-muted transition-colors">+ Add Route</button>
                                       </div>
                                       <div className="flex items-center justify-between">
                                         <span className="text-muted-foreground">Incoterm:</span>
@@ -774,7 +774,7 @@ function ContractDetail() {
                                   {m.moq && <div className="text-muted-foreground flex justify-between"><span>Min Qty:</span> <strong className="text-foreground">{m.moq}t</strong></div>}
                                   {m.routes && m.routes.length > 0 && (
                                     <div className="mt-3 border-t border-border/50 pt-2">
-                                      <span className="text-[11px] text-muted-foreground font-semibold mb-1 block">Rutas Logísticas:</span>
+                                      <span className="text-[11px] text-muted-foreground font-semibold mb-1 block">Logistics Routes:</span>
                                       <div className="flex flex-col gap-1">
                                         {m.routes.map((rt: any, i: number) => (
                                           <div key={i} className="flex justify-between items-center text-[11px]">
