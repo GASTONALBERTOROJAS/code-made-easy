@@ -104,7 +104,7 @@ export type Contract = {
   incoterm?: string;
   surcharges: Surcharge[];
   // Manufacturers
-  allowedManufacturers: { manufacturerId: string; incoterm?: string; freightCost?: number; moqT?: number; transitTimeWeeks?: number; }[];
+  allowedManufacturers: { manufacturerId: string; incoterm?: string; freightCost?: number; moqT?: number; transitTimeWeeks?: string; }[];
   // Specifications
   flangeTypes: string[];
   // Monthly quotas

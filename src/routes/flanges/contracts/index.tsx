@@ -382,7 +382,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
         region,
         manufacturerId: m.id,
         moq: m.moq ? parseInt(m.moq) : undefined,
-        transitTime: m.transitTime ? parseInt(m.transitTime) : undefined,
+        transitTimeWeeks: m.transitTime || undefined,
         paymentTerms: m.paymentTerms,
         ...(isGlobalIncoterm ? { freightCost: m.freightCost ? parseFloat(m.freightCost) : undefined } : { incoterm: m.incoterm || "FCA", freightCost: m.freightCost ? parseFloat(m.freightCost) : undefined })
       }))),
@@ -829,8 +829,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                           </div>
 
                           <div className="grid gap-1.5">
-                            <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Transit (wks)</Label>
-                            <Input type="number" min="0" value={draft.transitTime} onChange={e => updateManufacturerDraft(r, "transitTime", e.target.value)} placeholder="0" className="h-10 text-[13px]" />
+                            <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Transit (e.g. 4-6)</Label>
+                            <Input type="text" value={draft.transitTime} onChange={e => updateManufacturerDraft(r, "transitTime", e.target.value)} placeholder="e.g. 4-6" className="h-10 text-[13px]" />
                           </div>
 
                           {!isGlobalIncoterm && (

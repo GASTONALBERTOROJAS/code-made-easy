@@ -669,16 +669,15 @@ function ContractDetail() {
                                       </div>
                                       <div className="flex items-center justify-between">
                                         <span className="text-muted-foreground">Transit:</span>
-                                        <div className="relative w-16">
-                                          <input type="number" value={am.transitTime || ""} onChange={e => {
-                                            const v = e.target.value ? Number(e.target.value) : undefined;
+                                        <div className="relative w-24">
+                                          <input type="text" value={am.transitTimeWeeks || am.transitTime || ""} onChange={e => {
+                                            const v = e.target.value || undefined;
                                             setDraftAllowedMfrs(prev => {
                                               const newMfrs = [...prev[r]];
-                                              newMfrs[amIndex] = { ...newMfrs[amIndex], transitTime: v };
+                                              newMfrs[amIndex] = { ...newMfrs[amIndex], transitTimeWeeks: v };
                                               return { ...prev, [r]: newMfrs };
                                             });
-                                          }} className="h-6 w-full text-right pr-4 rounded border border-border text-[11px] bg-background" />
-                                          <span className="absolute right-1 top-1.5 text-[9px] text-muted-foreground">wk</span>
+                                          }} placeholder="e.g. 4-6" className="h-6 w-full text-right px-2 rounded border border-border text-[11px] bg-background" />
                                         </div>
                                       </div>
                                       <div className="flex items-center justify-between">
@@ -732,7 +731,7 @@ function ContractDetail() {
                                   {m.incoterm && <div className="text-muted-foreground flex justify-between"><span>Incoterm:</span> <strong className="text-foreground">{m.incoterm}</strong></div>}
                                   {m.freightCost && <div className="text-muted-foreground flex justify-between"><span>Cost:</span> <strong className="text-foreground">{m.freightCost}€/kg</strong></div>}
                                   {m.moq && <div className="text-muted-foreground flex justify-between"><span>Min Qty:</span> <strong className="text-foreground">{m.moq}t</strong></div>}
-                                  {m.transitTime && <div className="text-muted-foreground flex justify-between"><span>Transit:</span> <strong className="text-foreground">{m.transitTime} wk</strong></div>}
+                                  {(m.transitTimeWeeks || m.transitTime) && <div className="text-muted-foreground flex justify-between"><span>Transit:</span> <strong className="text-foreground">{m.transitTimeWeeks || m.transitTime} wk</strong></div>}
                                 </div>
                               </div>
                             ))}
