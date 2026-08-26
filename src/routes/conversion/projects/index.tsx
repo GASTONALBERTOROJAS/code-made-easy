@@ -200,18 +200,18 @@ function ConversionProjectsPage() {
                     <div className="mt-6 p-4 bg-background border rounded-lg">
                       <h4 className="text-sm font-semibold mb-4 text-primary flex items-center gap-2">
                         <Building2 className="w-4 h-4" />
-                        Datos del Master Schedule
+                        {t("conversion.projects.detail.title")}
                       </h4>
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-x-8 gap-y-8 text-sm">
                         {/* Group 1: General */}
                         <div className="flex flex-col">
-                          <h5 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2 border-b pb-2">Datos Generales</h5>
+                          <h5 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2 border-b pb-2">{t("conversion.projects.detail.general")}</h5>
                           <div className="grid grid-cols-[110px_1fr] gap-2 items-center border-b border-muted/20 py-2.5">
                             <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Project ID</span>
                             <span className="font-semibold text-foreground text-sm">{selectedProject.masterScheduleData.projectId || '-'}</span>
                           </div>
                           <div className="grid grid-cols-[110px_1fr] gap-2 items-center border-b border-muted/20 py-2.5">
-                            <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Estatus</span>
+                            <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">{t("conversion.projects.detail.status")}</span>
                             <span className="font-semibold text-foreground text-sm">{selectedProject.masterScheduleData.projectStatus || '-'}</span>
                           </div>
                           <div className="grid grid-cols-[110px_1fr] gap-2 items-center border-b border-muted/20 py-2.5">
@@ -219,14 +219,14 @@ function ConversionProjectsPage() {
                             <span className="font-semibold text-foreground text-sm break-words">{selectedProject.towerModel || '-'}</span>
                           </div>
                           <div className="grid grid-cols-[110px_1fr] gap-2 items-center border-b border-muted/20 py-2.5">
-                            <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Cant. Torres</span>
-                            <span className="font-semibold text-foreground text-sm">{selectedProject.qtyTowers} {selectedProject.qtyTowers === 1 ? 'Torre' : 'Torres'}</span>
+                            <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">{t("conversion.projects.detail.qty")}</span>
+                            <span className="font-semibold text-foreground text-sm">{selectedProject.qtyTowers} {selectedProject.qtyTowers === 1 ? t("conversion.projects.table.towers").slice(0, -1) : t("conversion.projects.table.towers")}</span>
                           </div>
                         </div>
 
                         {/* Group 2: Fechas */}
                         <div className="flex flex-col">
-                          <h5 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2 border-b pb-2">Cronograma</h5>
+                          <h5 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2 border-b pb-2">{t("conversion.projects.detail.schedule")}</h5>
                           <div className="grid grid-cols-[110px_1fr] gap-2 items-center border-b border-muted/20 py-2.5">
                             <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Order Intake</span>
                             <span className="font-semibold text-foreground text-sm">{formatDate(selectedProject.masterScheduleData.orderIntakeDate)}</span>
@@ -251,7 +251,7 @@ function ConversionProjectsPage() {
 
                         {/* Group 3: Fabricación */}
                         <div className="flex flex-col">
-                          <h5 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2 border-b pb-2">Fabricación de Torre</h5>
+                          <h5 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2 border-b pb-2">{t("conversion.projects.detail.mfg")}</h5>
                           <div className="grid grid-cols-[110px_1fr] gap-2 items-center border-b border-muted/20 py-2.5">
                             <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Manufacturer</span>
                             <span className="font-semibold text-foreground text-sm">{selectedProject.masterScheduleData.towerManufacturer || '-'}</span>
@@ -287,7 +287,7 @@ function ConversionProjectsPage() {
                             Conversion
                             <SupplyStatusBadge status={isFullyCovered ? "Cubierto" : (assignedTowers > 0 ? "En progreso" : "Sin asignar")} />
                           </CardTitle>
-                          <p className="text-xs text-muted-foreground mt-1">Requerido: {selectedProject.qtyTowers} torres</p>
+                          <p className="text-xs text-muted-foreground mt-1">{t("conversion.projects.detail.req")} {selectedProject.qtyTowers} torres</p>
                         </CardHeader>
                         <CardContent className="pt-4 space-y-3">
                           {awardedRfqs.length > 0 ? (
@@ -352,7 +352,7 @@ function ConversionProjectsPage() {
                           ) : (
                             <div className="flex flex-col items-center justify-center py-6 text-center border-2 border-dashed border-muted rounded-md bg-muted/20">
                               <CircleOff className="w-6 h-6 text-muted-foreground/50 mb-2" />
-                              <span className="text-xs text-muted-foreground">No hay RFQs adjudicados</span>
+                              <span className="text-xs text-muted-foreground">{t("conversion.projects.detail.emptyRfq")}</span>
                             </div>
                           )}
                         </CardContent>
@@ -367,7 +367,7 @@ function ConversionProjectsPage() {
                         Steel & Plates
                         <SupplyStatusBadge status={selectedProject.steelStatus} />
                       </CardTitle>
-                      <p className="text-xs text-muted-foreground mt-1">Requerido: {selectedProject.steelRequiredT?.toLocaleString()} tons</p>
+                      <p className="text-xs text-muted-foreground mt-1">{t("conversion.projects.detail.req")} {selectedProject.steelRequiredT?.toLocaleString()} tons</p>
                     </CardHeader>
                     <CardContent className="pt-4 space-y-3">
                       {selectedProject.steelAssignments?.length > 0 ? (
@@ -540,7 +540,7 @@ function ConversionProjectsPage() {
                       ) : (
                         <div className="flex flex-col items-center justify-center p-6 text-muted-foreground gap-2 bg-muted/20 rounded-md border border-dashed">
                           <CircleOff className="w-6 h-6" />
-                          <span className="text-xs">No hay asignaciones de acero</span>
+                          <span className="text-xs">{t("conversion.projects.detail.emptySteel")}</span>
                         </div>
                       )}
                     </CardContent>
@@ -553,7 +553,7 @@ function ConversionProjectsPage() {
                         Flanges (Bridas)
                         <SupplyStatusBadge status={selectedProject.flangesStatus} />
                       </CardTitle>
-                      <p className="text-xs text-muted-foreground mt-1">Requerido: {selectedProject.flangesRequiredSets?.toLocaleString()} torres</p>
+                      <p className="text-xs text-muted-foreground mt-1">{t("conversion.projects.detail.req")} {selectedProject.flangesRequiredSets?.toLocaleString()} torres</p>
                     </CardHeader>
                     <CardContent className="pt-4 space-y-3">
                       {selectedProject.flangesAssignments?.length > 0 ? (
@@ -707,7 +707,7 @@ function ConversionProjectsPage() {
                       ) : (
                         <div className="flex flex-col items-center justify-center p-6 text-muted-foreground gap-2 bg-muted/20 rounded-md border border-dashed">
                           <CircleOff className="w-6 h-6" />
-                          <span className="text-xs">No hay asignaciones de bridas</span>
+                          <span className="text-xs">{t("conversion.projects.detail.emptyFlanges")}</span>
                         </div>
                       )}
                     </CardContent>
@@ -720,7 +720,7 @@ function ConversionProjectsPage() {
                         Internals
                         <SupplyStatusBadge status={selectedProject.internalsStatus} />
                       </CardTitle>
-                      <p className="text-xs text-muted-foreground mt-1">Requerido: {selectedProject.internalsRequiredSets?.toLocaleString()} torres</p>
+                      <p className="text-xs text-muted-foreground mt-1">{t("conversion.projects.detail.req")} {selectedProject.internalsRequiredSets?.toLocaleString()} torres</p>
                     </CardHeader>
                     <CardContent className="pt-4 space-y-3">
                       {selectedProject.internalsAssignments?.length > 0 ? (
@@ -927,7 +927,7 @@ function ConversionProjectsPage() {
                       ) : (
                         <div className="flex flex-col items-center justify-center p-6 text-muted-foreground gap-2 bg-muted/20 rounded-md border border-dashed">
                           <CircleOff className="w-6 h-6" />
-                          <span className="text-xs">No hay asignaciones de internos</span>
+                          <span className="text-xs">{t("conversion.projects.detail.emptyInternals")}</span>
                         </div>
                       )}
                     </CardContent>
