@@ -14,6 +14,7 @@ import { Search, MapPin, Building2, Wrench, CircleOff, GitMerge, Clock } from "l
 import { getConversionProjects } from "@/functions/conversion-projects";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/components/ui/accordion";
 import { useI18n } from "@/lib/i18n";
@@ -88,12 +89,12 @@ function ConversionProjectsPage() {
           <Table>
             <TableHeader className="bg-muted/50">
               <TableRow>
-                <TableHead>Proyecto (Master Schedule)</TableHead>
-                <TableHead className="text-center">Torres</TableHead>
-                <TableHead className="text-center border-l bg-primary/5">Conversion</TableHead>
-                <TableHead className="text-center border-l bg-blue-500/5">Acero</TableHead>
-                <TableHead className="text-center border-l bg-emerald-500/5">Bridas</TableHead>
-                <TableHead className="text-center border-l bg-amber-500/5">Internos</TableHead>
+                <TableHead>{t("conversion.projects.table.project")}</TableHead>
+                <TableHead className="text-center">{t("conversion.projects.table.towers")}</TableHead>
+                <TableHead className="text-center border-l bg-primary/5">{t("conversion.projects.table.conversion")}</TableHead>
+                <TableHead className="text-center border-l bg-blue-500/5">{t("conversion.projects.table.steel")}</TableHead>
+                <TableHead className="text-center border-l bg-emerald-500/5">{t("conversion.projects.table.flanges")}</TableHead>
+                <TableHead className="text-center border-l bg-amber-500/5">{t("conversion.projects.table.internals")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -148,7 +149,7 @@ function ConversionProjectsPage() {
                     <TableCell className="text-center border-l bg-blue-500/5">
                       <div className="flex flex-col items-center gap-2">
                         <SupplyStatusBadge status={project.steelStatus} />
-                        <span className="text-[10px] text-muted-foreground">{project.steelRequiredT?.toLocaleString()} tons</span>
+                        <span className="text-[10px] text-muted-foreground">{project.steelRequiredT?.toLocaleString()} {t("conversion.projects.table.tons")}</span>
                       </div>
                     </TableCell>
 
@@ -156,7 +157,7 @@ function ConversionProjectsPage() {
                     <TableCell className="text-center border-l bg-emerald-500/5">
                       <div className="flex flex-col items-center gap-2">
                         <SupplyStatusBadge status={project.flangesStatus} />
-                        <span className="text-[10px] text-muted-foreground">{project.flangesRequiredSets?.toLocaleString()} torres</span>
+                        <span className="text-[10px] text-muted-foreground">{project.flangesRequiredSets?.toLocaleString()} {t("conversion.projects.table.towers")}</span>
                       </div>
                     </TableCell>
 
@@ -164,7 +165,7 @@ function ConversionProjectsPage() {
                     <TableCell className="text-center border-l bg-amber-500/5">
                       <div className="flex flex-col items-center gap-2">
                         <SupplyStatusBadge status={project.internalsStatus} />
-                        <span className="text-[10px] text-muted-foreground">{project.internalsRequiredSets?.toLocaleString()} torres</span>
+                        <span className="text-[10px] text-muted-foreground">{project.internalsRequiredSets?.toLocaleString()} {t("conversion.projects.table.towers")}</span>
                       </div>
                     </TableCell>
                   </TableRow>
@@ -646,7 +647,7 @@ function ConversionProjectsPage() {
                                           <span>Tránsito: <span className="text-foreground">{a.contractDetails.specificLogistics?.transitTimeWeeks || 0} sem</span></span>
                                         </div>
                                         <div className="flex flex-col">
-                                          <span>MOQ: <span className="text-foreground">{a.contractDetails.specificLogistics?.moqT || 0} torres</span></span>
+                                          <span>MOQ: <span className="text-foreground">{a.contractDetails.specificLogistics?.moqT || 0} {t("conversion.projects.table.towers")}</span></span>
                                           <span>Corte: <span className="text-foreground">{a.contractDetails.orderCutOffDate || '-'}</span></span>
                                         </div>
                                       </div>
@@ -671,7 +672,7 @@ function ConversionProjectsPage() {
                                           </div>
                                           <div className="flex flex-col">
                                             <span className="font-semibold text-foreground/80">Capacidad Contrato</span>
-                                            <span>{a.contractDetails.targetVolumeT?.toLocaleString() || '-'} torres</span>
+                                            <span>{a.contractDetails.targetVolumeT?.toLocaleString() || '-'} {t("conversion.projects.table.towers")}</span>
                                           </div>
                                           <div className="flex flex-col">
                                             <span className="font-semibold text-foreground/80">Pago</span>
@@ -679,7 +680,7 @@ function ConversionProjectsPage() {
                                           </div>
                                           <div className="flex flex-col">
                                             <span className="font-semibold text-foreground/80">Disponible (Global)</span>
-                                            <span>{((a.contractDetails.targetVolumeT || 0) - (a.contractDetails.consumedVolumeT || 0)).toLocaleString()} torres</span>
+                                            <span>{((a.contractDetails.targetVolumeT || 0) - (a.contractDetails.consumedVolumeT || 0)).toLocaleString()} {t("conversion.projects.table.towers")}</span>
                                           </div>
                                           <div className="flex flex-col">
                                             <span className="font-semibold text-foreground/80">Moneda Base</span>
@@ -866,7 +867,7 @@ function ConversionProjectsPage() {
                                           <span>Tránsito: <span className="text-foreground">{a.contractDetails.specificLogistics?.transitTimeWeeks || 0} sem</span></span>
                                         </div>
                                         <div className="flex flex-col">
-                                          <span>MOQ: <span className="text-foreground">{a.contractDetails.specificLogistics?.moqT || 0} torres</span></span>
+                                          <span>MOQ: <span className="text-foreground">{a.contractDetails.specificLogistics?.moqT || 0} {t("conversion.projects.table.towers")}</span></span>
                                           <span>Corte: <span className="text-foreground">{a.contractDetails.orderCutOffDate || '-'}</span></span>
                                         </div>
                                       </div>
@@ -891,7 +892,7 @@ function ConversionProjectsPage() {
                                           </div>
                                           <div className="flex flex-col">
                                             <span className="font-semibold text-foreground/80">Capacidad Contrato</span>
-                                            <span>{a.contractDetails.targetVolumeT?.toLocaleString() || '-'} torres</span>
+                                            <span>{a.contractDetails.targetVolumeT?.toLocaleString() || '-'} {t("conversion.projects.table.towers")}</span>
                                           </div>
                                           <div className="flex flex-col">
                                             <span className="font-semibold text-foreground/80">Pago</span>
@@ -899,7 +900,7 @@ function ConversionProjectsPage() {
                                           </div>
                                           <div className="flex flex-col">
                                             <span className="font-semibold text-foreground/80">Disponible (Global)</span>
-                                            <span>{((a.contractDetails.targetVolumeT || 0) - (a.contractDetails.consumedVolumeT || 0)).toLocaleString()} torres</span>
+                                            <span>{((a.contractDetails.targetVolumeT || 0) - (a.contractDetails.consumedVolumeT || 0)).toLocaleString()} {t("conversion.projects.table.towers")}</span>
                                           </div>
                                           <div className="flex flex-col">
                                             <span className="font-semibold text-foreground/80">Moneda Base</span>
