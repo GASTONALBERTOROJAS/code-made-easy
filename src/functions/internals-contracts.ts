@@ -12,7 +12,6 @@ import {
   dbInternalsAllocationRules
 } from "@/db/migrations/schema";
 import { eq } from "drizzle-orm";
-import { towersCatalog } from "@/lib/mock-data/internals-data";
 export const getInternalsContracts = createServerFn({ method: "GET" }).handler(async () => {
   try {
     // Fetch all contracts

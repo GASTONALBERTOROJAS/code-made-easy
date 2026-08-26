@@ -1,12 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { db } from "@/db";
-import { dbConversionProjects, dbConversionProjectAssignments, dbMasterSchedule03Entrega } from "@/db/migrations/schema";
+import { dbConversionProjects, dbConversionProjectAssignments, dbMasterSchedule03Entrega, dbInternalsTowers, dbInternalsTowerComponents } from "@/db/migrations/schema";
 import { eq, sql } from "drizzle-orm";
 import { getMasterScheduleProjects } from "./projects";
 import { getSteelDemandProjects, getSteelContracts } from "./steel-contracts";
 import { getFlangesDemandProjects, getFlangesContracts } from "./flanges-contracts";
 import { getInternalsDemandProjects, getInternalsContracts } from "./internals-contracts";
-import { towersCatalog } from "@/lib/mock-data/internals-data";
 
 // 1. Function to safely run synchronization
 async function syncConversionData() {
@@ -155,6 +154,18 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
     const projects = await db.select().from(dbConversionProjects);
     const assignments = await db.select().from(dbConversionProjectAssignments);
     const msProjects = await db.select().from(dbMasterSchedule03Entrega);
+    
+    // Fetch towers catalog directly from DB to avoid static mocks
+    const dbTowers = await db.select().from(dbInternalsTowers);
+    const dbComponents = await db.select().from(dbInternalsTowerComponents);
+    const towersCatalog = dbTowers.map(t => ({
+      model: t.model,
+      components: dbComponents.filter(c => c.towerId === t.id).map(c => ({
+        name: c.name,
+        category: c.category || "",
+        qty: c.qty || 0
+      }))
+    }));
     
     // Use the fully mapped function to ensure all nested properties (plateConditions, etc) are present
     const steelContracts = await getSteelContracts();
