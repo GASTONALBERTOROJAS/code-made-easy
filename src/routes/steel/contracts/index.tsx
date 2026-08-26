@@ -666,7 +666,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                           </DropdownMenuItem>
                         ))}
                         {Object.keys(REGIONS).filter(r => !allowedManufacturersMap[r]).length === 0 && (
-                          <DropdownMenuItem disabled className="text-[13px]">No hay más regiones disponibles</DropdownMenuItem>
+                          <DropdownMenuItem disabled className="text-[13px]">{t("steel.contracts.regions.empty")}</DropdownMenuItem>
                         )}
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -1079,8 +1079,8 @@ function ContractsList() {
                 <th className="px-4 py-4 font-semibold">Volumen</th>
                 <th className="px-4 py-4 font-semibold">Contrato</th>
                 <th className="px-4 py-4 font-semibold">Proveedor</th>
-                <th className="px-4 py-4 font-semibold">Región</th>
-                <th className="px-4 py-4 font-semibold">País</th>
+                <th className="px-4 py-4 font-semibold">{t("steel.contracts.table.region")}</th>
+                <th className="px-4 py-4 font-semibold">{t("steel.contracts.table.country")}</th>
                 <th className="px-4 py-4 font-semibold">Fabricantes Destino</th>
                 <th className="px-4 py-4 font-semibold">Incoterm</th>
                 <th className="px-4 py-4 font-semibold">Vigencia</th>
@@ -1158,7 +1158,7 @@ function ContractsList() {
                     </div>
                   </td>
                   <td className="px-4 py-4 text-muted-foreground text-[12.5px] font-medium whitespace-nowrap">
-                    {c.incoterm || <span className="text-primary font-semibold italic text-[11px] bg-primary/5 px-2 py-0.5 rounded-full">Múltiple</span>}
+                    {c.incoterm || <span className="text-primary font-semibold italic text-[11px] bg-primary/5 px-2 py-0.5 rounded-full">{t("steel.contracts.table.multiple")}</span>}
                   </td>
                   <td className="px-4 py-4 text-muted-foreground text-[12.5px] font-medium whitespace-nowrap">
                     <div className="flex items-center gap-1.5">
@@ -1169,7 +1169,7 @@ function ContractsList() {
                 </tr>
               ))}
               {filtered.length === 0 && (
-                <tr><td colSpan={8} className="px-6 py-12 text-center text-muted-foreground">No se encontraron contratos</td></tr>
+                <tr><td colSpan={8} className="px-6 py-12 text-center text-muted-foreground">{t("steel.contracts.table.empty")}</td></tr>
               )}
             </tbody>
           </table>

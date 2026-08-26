@@ -4,6 +4,7 @@ import { Card } from "@/components/ui/card";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area } from "recharts";
 import { TrendingUp, TrendingDown, Activity } from "lucide-react";
 import { MOCK_MARKET_DATA } from "@/lib/mock-data/steel-data";
+import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/steel/analysis")({
   component: PriceAnalysis,
@@ -19,17 +20,19 @@ const historicalMeps = [
 ];
 
 function PriceAnalysis() {
+  const { t } = useI18n();
+
   return (
     <PageShell 
-      title="Análisis de Precios de Mercado" 
-      subtitle="Tendencias de índices metálicos y tasas de cambio"
+      title={t("steel.analysis.title")}
+      subtitle={t("steel.analysis.subtitle")}
     >
       <div className="mb-6 bg-info/10 border border-info/30 rounded-xl p-4 flex items-start gap-3">
         <Activity className="h-5 w-5 text-info shrink-0 mt-0.5" />
         <div>
-          <h4 className="font-semibold text-[14px] text-info">Nota sobre Datos de Mercado</h4>
+          <h4 className="font-semibold text-[14px] text-info">{t("steel.analysis.note.title")}</h4>
           <p className="text-[13px] text-info/80 mt-1">
-            Los datos actuales de índices (MEPS, Mysteel, LME) se actualizan manualmente desde reportes en Excel/PDF. La integración directa mediante API está planificada para el próximo trimestre. Los valores aplican a aceros de grado estándar (S355/S460).
+            {t("steel.analysis.note.desc")}
           </p>
         </div>
       </div>
@@ -47,7 +50,7 @@ function PriceAnalysis() {
                     {idx.changePct > 0 ? '+' : ''}{idx.changePct}%
                   </span>
                 </div>
-                <p className="text-[11px] text-muted-foreground mt-1">Última act. {idx.date}</p>
+                <p className="text-[11px] text-muted-foreground mt-1">{t("steel.analysis.last_updated").replace("{date}", idx.date)}</p>
               </div>
               <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
                 <Activity className="h-5 w-5" />
@@ -59,7 +62,7 @@ function PriceAnalysis() {
 
       <div className="grid gap-6">
         <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
-          <h3 className="text-[15px] font-semibold mb-6">Tendencia MEPS (EUR/t)</h3>
+          <h3 className="text-[15px] font-semibold mb-6">{t("steel.analysis.chart.title")}</h3>
           <div className="h-[300px] w-full">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={historicalMeps} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>

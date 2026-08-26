@@ -16,6 +16,7 @@ import {
 } from "@/lib/mock-data/steel-data";
 import { getMasterScheduleProjects } from "@/functions/projects";
 import { type Project } from "@/lib/mock-data/steel-data";
+import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/steel/")({
   loader: async () => {
@@ -37,6 +38,7 @@ const chartData = [
 ];
 
 function SteelDashboard() {
+  const { t } = useI18n();
   const { projects: loadedProjects, contracts } = Route.useLoaderData();
   const projects = loadedProjects as unknown as Project[];
 
@@ -70,8 +72,8 @@ function SteelDashboard() {
 
   return (
     <PageShell 
-      title="Steel Procurement" 
-      subtitle="Overview of your supply capacity, demand forecasting, and active alerts"
+      title={t("steel.dashboard.title")}
+      subtitle={t("steel.dashboard.subtitle")}
     >
       <div className="grid gap-6">
         
@@ -86,11 +88,13 @@ function SteelDashboard() {
                 <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center text-primary backdrop-blur-md">
                   <Factory className="h-4 w-4" />
                 </div>
-                <p className="text-[12.5px] font-medium text-muted-foreground uppercase tracking-wider">Available Capacity</p>
+                <p className="text-[12.5px] font-medium text-muted-foreground uppercase tracking-wider">{t("steel.dashboard.kpi.capacity")}</p>
               </div>
               <div>
                 <p className="text-4xl font-light text-foreground">{fmt(totalAvailable)}<span className="text-lg font-normal text-muted-foreground ml-1">t</span></p>
-                <p className="text-[13px] text-muted-foreground mt-2 font-medium">Out of {fmt(totalVolume)}t across {activeContracts.length} active contracts</p>
+                <p className="text-[13px] text-muted-foreground mt-2 font-medium">
+                  {t("steel.dashboard.kpi.capacity.desc").replace("{total}", fmt(totalVolume)).replace("{count}", String(activeContracts.length))}
+                </p>
               </div>
             </div>
           </Card>
@@ -100,11 +104,13 @@ function SteelDashboard() {
               <div className="h-8 w-8 rounded-full bg-info/10 flex items-center justify-center text-info">
                 <FolderKanban className="h-4 w-4" />
               </div>
-              <p className="text-[12.5px] font-medium text-muted-foreground uppercase tracking-wider">Pending Demand</p>
+              <p className="text-[12.5px] font-medium text-muted-foreground uppercase tracking-wider">{t("steel.dashboard.kpi.demand")}</p>
             </div>
             <div>
               <p className="text-4xl font-light text-foreground">{fmt(totalDemand)}<span className="text-lg font-normal text-muted-foreground ml-1">t</span></p>
-              <p className="text-[13px] text-muted-foreground mt-2 font-medium">In {activeProjects.length} active projects</p>
+              <p className="text-[13px] text-muted-foreground mt-2 font-medium">
+                {t("steel.dashboard.kpi.demand.desc").replace("{count}", String(activeProjects.length))}
+              </p>
             </div>
           </Card>
 
@@ -117,11 +123,13 @@ function SteelDashboard() {
                 <div className="h-8 w-8 rounded-full bg-danger/20 flex items-center justify-center text-danger group-hover:bg-danger/30 transition-colors">
                   <AlertTriangle className="h-4 w-4" />
                 </div>
-                <p className="text-[12.5px] font-bold text-danger-dark uppercase tracking-wider">SPOT Exposure</p>
+                <p className="text-[12.5px] font-bold text-danger-dark uppercase tracking-wider">{t("steel.dashboard.kpi.spot")}</p>
               </div>
               <div>
                 <p className="text-4xl font-light text-danger-dark">{fmt(spotVolume)}<span className="text-lg font-normal text-danger/60 ml-1">t</span></p>
-                <p className="text-[13px] text-danger-dark/80 mt-2 font-medium">{spotProjects.length} projects without compatible contracts</p>
+                <p className="text-[13px] text-danger-dark/80 mt-2 font-medium">
+                  {t("steel.dashboard.kpi.spot.desc").replace("{count}", String(spotProjects.length))}
+                </p>
               </div>
             </div>
           </Card>
@@ -131,11 +139,13 @@ function SteelDashboard() {
               <div className="h-8 w-8 rounded-full bg-warning/10 flex items-center justify-center text-warning">
                 <Bell className="h-4 w-4" />
               </div>
-              <p className="text-[12.5px] font-medium text-muted-foreground uppercase tracking-wider">Active Alerts</p>
+              <p className="text-[12.5px] font-medium text-muted-foreground uppercase tracking-wider">{t("steel.dashboard.kpi.alerts")}</p>
             </div>
             <div>
               <p className="text-4xl font-light text-foreground">{unreadAlerts.length}</p>
-              <p className="text-[13px] text-muted-foreground mt-2 font-medium">{criticalAlerts.length} critical requiring attention</p>
+              <p className="text-[13px] text-muted-foreground mt-2 font-medium">
+                {t("steel.dashboard.kpi.alerts.desc").replace("{count}", String(criticalAlerts.length))}
+              </p>
             </div>
           </Card>
         </div>
@@ -144,8 +154,8 @@ function SteelDashboard() {
         <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white">
           <div className="flex items-center justify-between mb-6">
             <div>
-              <h3 className="text-lg font-semibold flex items-center gap-2 text-foreground">Capacity vs Demand Forecast</h3>
-              <p className="text-[13px] text-muted-foreground mt-0.5">Projected volume needs against currently active contracts</p>
+              <h3 className="text-lg font-semibold flex items-center gap-2 text-foreground">{t("steel.dashboard.chart.title")}</h3>
+              <p className="text-[13px] text-muted-foreground mt-0.5">{t("steel.dashboard.chart.subtitle")}</p>
             </div>
           </div>
           <div className="h-[320px] w-full">
@@ -181,7 +191,7 @@ function SteelDashboard() {
           {/* Regional Distribution */}
           <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white flex flex-col">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-[16px] font-semibold flex items-center gap-2"><PieChart className="h-5 w-5 text-primary" /> Regional Demand</h3>
+              <h3 className="text-[16px] font-semibold flex items-center gap-2"><PieChart className="h-5 w-5 text-primary" /> {t("steel.dashboard.region.title")}</h3>
             </div>
             <div className="flex-1 min-h-[250px] w-full relative">
               <ResponsiveContainer width="100%" height="100%">
@@ -208,7 +218,7 @@ function SteelDashboard() {
                 </RechartsPieChart>
               </ResponsiveContainer>
               <div className="absolute top-[40%] left-1/2 -translate-x-1/2 -translate-y-1/2 text-center pointer-events-none">
-                <p className="text-[10px] text-muted-foreground uppercase font-semibold">Total</p>
+                <p className="text-[10px] text-muted-foreground uppercase font-semibold">{t("steel.dashboard.region.total")}</p>
                 <p className="text-[16px] font-bold text-foreground">{fmt(totalDemand)}t</p>
               </div>
             </div>
@@ -217,9 +227,9 @@ function SteelDashboard() {
           {/* Contracts Summary */}
           <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white flex flex-col">
             <div className="flex items-center justify-between mb-6">
-              <h3 className="text-[16px] font-semibold flex items-center gap-2"><Factory className="h-5 w-5 text-primary" /> Top Contracts Consumption</h3>
+              <h3 className="text-[16px] font-semibold flex items-center gap-2"><Factory className="h-5 w-5 text-primary" /> {t("steel.dashboard.contracts.title")}</h3>
               <Link to="/steel/contracts">
-                <Button variant="ghost" size="sm" className="h-8 text-[13px] gap-1.5 text-primary hover:bg-primary/5 rounded-lg">View all <ArrowRight className="h-3.5 w-3.5"/></Button>
+                <Button variant="ghost" size="sm" className="h-8 text-[13px] gap-1.5 text-primary hover:bg-primary/5 rounded-lg">{t("steel.dashboard.contracts.viewAll")} <ArrowRight className="h-3.5 w-3.5"/></Button>
               </Link>
             </div>
             <div className="space-y-6 flex-1">
@@ -234,7 +244,7 @@ function SteelDashboard() {
                       </div>
                       <div className="text-right">
                         <p className="font-mono text-[13px] font-medium text-foreground">{fmt(c.consumedVolumeT)} / {fmt(c.targetVolumeT)}t</p>
-                        <p className="text-[11px] font-medium text-muted-foreground">{pct.toFixed(1)}% Consumed</p>
+                        <p className="text-[11px] font-medium text-muted-foreground">{t("steel.dashboard.contracts.consumed").replace("{pct}", pct.toFixed(1))}</p>
                       </div>
                     </div>
                     <div className="h-2 w-full bg-muted/50 overflow-hidden rounded-full shadow-inner">
@@ -252,7 +262,7 @@ function SteelDashboard() {
           {/* Alerts Center */}
           <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white flex flex-col">
             <div className="flex items-center justify-between mb-6">
-              <h3 className="text-[16px] font-semibold flex items-center gap-2"><Activity className="h-5 w-5 text-warning" /> Action Center</h3>
+              <h3 className="text-[16px] font-semibold flex items-center gap-2"><Activity className="h-5 w-5 text-warning" /> {t("steel.dashboard.alerts.title")}</h3>
             </div>
             <div className="space-y-3 flex-1 overflow-y-auto max-h-[340px] pr-2 custom-scrollbar">
               {unreadAlerts.length > 0 ? unreadAlerts.map(alert => (
@@ -286,8 +296,8 @@ function SteelDashboard() {
                   <div className="h-16 w-16 rounded-full bg-success/10 flex items-center justify-center mb-4">
                     <CheckCircle className="h-8 w-8 text-success" />
                   </div>
-                  <p className="font-medium">No pending alerts</p>
-                  <p className="text-[12px] mt-1">You are all caught up!</p>
+                  <p className="font-medium">{t("steel.dashboard.alerts.empty")}</p>
+                  <p className="text-[12px] mt-1">{t("steel.dashboard.alerts.emptyDesc")}</p>
                 </div>
               )}
             </div>
