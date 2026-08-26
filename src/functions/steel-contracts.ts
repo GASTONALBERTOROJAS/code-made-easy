@@ -48,7 +48,8 @@ export const getSteelContracts = createServerFn({ method: "GET" }).handler(async
       maxWidth: Number(c.plateMaxWidth) || 0,
       maxLength: Number(c.plateMaxLength) || 0,
       maxWeight: Number(c.plateMaxWeight) || 0,
-      steelGrades: grades.filter(g => g.contractId === c.id).map(g => g.steelGrade || "")
+      steelGrades: grades.filter(g => g.contractId === c.id).map(g => g.steelGrade || ""),
+      flangeTypes: []
     },
     currencies: prices.filter(p => p.contractId === c.id).map(p => ({
       currency: p.currency || "EUR",

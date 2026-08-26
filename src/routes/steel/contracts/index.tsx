@@ -44,7 +44,7 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import {
-  MOCK_CONTRACTS, REGIONS, COUNTRY_NAMES, MOCK_MANUFACTURERS,
+  REGIONS, COUNTRY_NAMES,
   getEffectiveStatus,
   type Contract, type MonthlyQuota,
 } from "@/lib/mock-data/steel-data";
@@ -819,7 +819,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
         <DialogFooter className="p-4 px-6 border-t border-border shrink-0 bg-muted/10">
           <Button variant="outline" onClick={() => {
             if (supplier || volume || validFrom) {
-              if (window.confirm(t("common.confirmCancel") || "Are you sure you want to cancel? Unsaved changes will be lost.")) {
+              if (window.confirm(t("common.confirmCancel" as any) || "Are you sure you want to cancel? Unsaved changes will be lost.")) {
                 setOpen(false);
               }
             } else {

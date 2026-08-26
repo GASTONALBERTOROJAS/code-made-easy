@@ -19,7 +19,9 @@ import { type Project } from "@/lib/mock-data/steel-data";
 
 export const Route = createFileRoute("/steel/")({
   loader: async () => {
-    return await getMasterScheduleProjects();
+    const projects = await getMasterScheduleProjects();
+    const contracts = await import("@/functions/steel-contracts").then(m => m.getSteelContracts());
+    return { projects, contracts };
   },
   component: SteelDashboard,
 });
@@ -35,9 +37,11 @@ const chartData = [
 ];
 
 function SteelDashboard() {
-  const projects = Route.useLoaderData() as unknown as Project[];
+  const { projects: loadedProjects, contracts } = Route.useLoaderData();
+  const projects = loadedProjects as unknown as Project[];
+
   // KPIs Contratos
-  const activeContracts = MOCK_CONTRACTS.filter(c => c.status === "active");
+  const activeContracts = contracts.filter((c: any) => c.status === "active");
   const totalVolume = activeContracts.reduce((acc, c) => acc + c.targetVolumeT, 0);
   const totalConsumed = activeContracts.reduce((acc, c) => acc + c.consumedVolumeT, 0);
   const totalAvailable = totalVolume - totalConsumed;

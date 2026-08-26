@@ -483,8 +483,8 @@ function ProjectDetail() {
                     variant="outline"
                     onClick={() => {
                       const sorted = [...compatibleContracts].sort((a, b) => {
-                        const pA = parseFloat(a.currencies[0]?.basePrice || "0");
-                        const pB = parseFloat(b.currencies[0]?.basePrice || "0");
+                        const pA = a.currencies[0]?.basePrice || 0;
+                        const pB = b.currencies[0]?.basePrice || 0;
                         return pA - pB;
                       });
                       let remainingToAssign = totalRequired - totalAssigned;
