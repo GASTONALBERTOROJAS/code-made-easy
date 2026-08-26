@@ -730,7 +730,7 @@ function ContractDetail() {
                                 <span className="font-semibold text-[12px] text-primary-dark">{m.manufacturerId}</span>
                                 <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 mt-2 text-[10.5px]">
                                   {m.incoterm && <div className="text-muted-foreground flex justify-between"><span>Incoterm:</span> <strong className="text-foreground">{m.incoterm}</strong></div>}
-                                  {m.freightCost && <div className="text-muted-foreground flex justify-between"><span>Cost:</span> <strong className="text-foreground">{m.freightCost}€/t</strong></div>}
+                                  {m.freightCost && <div className="text-muted-foreground flex justify-between"><span>Cost:</span> <strong className="text-foreground">{m.freightCost}€/kg</strong></div>}
                                   {m.moq && <div className="text-muted-foreground flex justify-between"><span>Min Qty:</span> <strong className="text-foreground">{m.moq}t</strong></div>}
                                   {m.transitTime && <div className="text-muted-foreground flex justify-between"><span>Transit:</span> <strong className="text-foreground">{m.transitTime} wk</strong></div>}
                                 </div>
@@ -906,7 +906,7 @@ function ContractDetail() {
                           <tr key={i}>
                             <td className="px-4 py-3"><Badge variant="outline" className="text-[10px] uppercase font-bold text-foreground">{typeLabel}</Badge></td>
                             <td className="px-4 py-3 font-medium uppercase text-[11px] tracking-wider text-muted-foreground">{cur.conditions}</td>
-                            <td className="px-4 py-3 font-mono text-[13px] font-semibold">{cur.basePrice} {cur.currency}/t</td>
+                            <td className="px-4 py-3 font-mono text-[13px] font-semibold">{cur.basePrice} {cur.currency}/kg</td>
                           </tr>
                         );
                       })

@@ -844,7 +844,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                           )}
 
                           <div className="grid gap-1.5">
-                            <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Freight Cost {derivedComponentType === "door_frames" ? "(€/Set)" : "(€/t)"}</Label>
+                            <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Freight Cost {derivedComponentType === "door_frames" ? "(€/Set)" : "(€/kg)"}</Label>
                             <Input 
                               type="number" 
                               min="0" 
@@ -881,7 +881,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                   <Badge variant="secondary" className="font-bold text-[11px] h-6 px-2">{m.paymentTerms}</Badge>
                                   <div className="flex items-center gap-2">
                                     {(!isGlobalIncoterm && m.incoterm) && <Badge variant="secondary" className="font-bold text-[11px] h-6 px-2">{m.incoterm}</Badge>}
-                                    {m.freightCost && <span className="text-muted-foreground font-semibold">{m.freightCost} {derivedComponentType === "door_frames" ? "€/Set" : "€/t"}</span>}
+                                    {m.freightCost && <span className="text-muted-foreground font-semibold">{m.freightCost} {derivedComponentType === "door_frames" ? "€/Set" : "€/kg"}</span>}
                                   </div>
                                   {(m.moq || m.transitTime) && (
                                     <div className="flex items-center gap-4 border-l border-border pl-5">
