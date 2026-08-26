@@ -1154,13 +1154,13 @@ function ConversionPage() {
                     <div className="p-5 flex items-start justify-between relative z-10">
                       <div>
                         <p className="text-[12px] font-medium text-muted-foreground uppercase tracking-wider">
-                          Plazos (Regla 32 sem)
+                          {t("conversion.dash.kpi.leadTime")}
                         </p>
                         <p className="mt-2 text-[28px] font-bold tracking-tight text-foreground leading-none">
                           {delayedProjects}
                         </p>
                         <div className="mt-3 inline-flex items-center gap-1 text-[12px] font-bold text-rose-500">
-                          <AlertTriangle className="h-3.5 w-3.5" /> En Riesgo Crítico
+                          <AlertTriangle className="h-3.5 w-3.5" /> {t("conversion.dash.kpi.criticalRisk")}
                         </div>
                       </div>
                       <div className="flex h-12 w-12 items-center justify-center rounded-xl shadow-inner bg-rose-500/10">
@@ -1177,13 +1177,13 @@ function ConversionPage() {
                     <div className="p-5 flex items-start justify-between relative z-10">
                       <div>
                         <p className="text-[12px] font-medium text-muted-foreground uppercase tracking-wider">
-                          Torreros Activos
+                          {t("conversion.dash.kpi.activeManuMain")}
                         </p>
                         <p className="mt-2 text-[28px] font-bold tracking-tight text-foreground leading-none">
                           {activeManufacturersCount}
                         </p>
                         <div className="mt-3 inline-flex items-center gap-1 text-[12px] font-bold text-purple-500">
-                          de {totalManufacturersCount} calificados
+                          {t("conversion.dash.kpi.qualified").replace("{{total}}", totalManufacturersCount.toString())}
                         </div>
                       </div>
                       <div className="flex h-12 w-12 items-center justify-center rounded-xl shadow-inner bg-purple-500/10">
@@ -1200,9 +1200,9 @@ function ConversionPage() {
                     <CardHeader className="bg-muted/10 border-b pb-4">
                       <div className="flex items-center gap-2">
                         <ShieldAlert className="h-5 w-5 text-rose-500" />
-                        <CardTitle className="text-base font-bold">Action Center</CardTitle>
+                        <CardTitle className="text-base font-bold">{t("conversion.dash.actionCenter.title")}</CardTitle>
                       </div>
-                      <CardDescription>Prioridades de Conversión</CardDescription>
+                      <CardDescription>{t("conversion.dash.actionCenter.sub")}</CardDescription>
                     </CardHeader>
                     <CardContent className="p-0 flex-1 overflow-y-auto">
                       <div className="divide-y divide-border/50">
@@ -1218,17 +1218,17 @@ function ConversionPage() {
                         >
                           <div className="flex justify-between items-start mb-1">
                             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400">
-                              Atención
+                              {t("conversion.dash.actionCenter.attention")}
                             </span>
                             <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                              <Clock className="h-3 w-3" /> Hace 2h
+                              <Clock className="h-3 w-3" /> {t("conversion.dash.actionCenter.time2h")}
                             </span>
                           </div>
                           <p className="text-sm font-semibold text-foreground group-hover:text-amber-500 transition-colors">
-                            {pendingRfqsCount} RFQs Pendientes de Respuesta
+                            {pendingRfqsCount} {t("conversion.dash.actionCenter.pendingRfqs")}
                           </p>
                           <p className="text-xs text-muted-foreground mt-1">
-                            Torreros con retraso en la entrega de cotizaciones.
+                            {t("conversion.dash.actionCenter.pendingDesc")}
                           </p>
                         </div>
 
@@ -1244,17 +1244,17 @@ function ConversionPage() {
                         >
                           <div className="flex justify-between items-start mb-1">
                             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400">
-                              Riesgo
+                              {t("conversion.dash.actionCenter.risk")}
                             </span>
                             <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                              <Clock className="h-3 w-3" /> Hace 5h
+                              <Clock className="h-3 w-3" /> {t("conversion.dash.actionCenter.time5h")}
                             </span>
                           </div>
                           <p className="text-sm font-semibold text-foreground group-hover:text-rose-500 transition-colors">
                             Renovación Costa Este
                           </p>
                           <p className="text-xs text-muted-foreground mt-1">
-                            Límite de 32 semanas superado. Se requiere aceleración urgente.
+                            {t("conversion.dash.actionCenter.riskDesc")}
                           </p>
                         </div>
                       </div>
@@ -1266,10 +1266,10 @@ function ConversionPage() {
                     <CardHeader className="bg-muted/10 border-b pb-4">
                       <CardTitle className="text-base font-bold flex items-center gap-2">
                         <Clock className="h-4 w-4 text-primary" />
-                        Radar de Plazos (32 Semanas)
+                        {t("conversion.dash.radar.title")}
                       </CardTitle>
                       <CardDescription>
-                        Monitoreo de proyectos vs. la ventana de tiempo mínima.
+                        {t("conversion.dash.radar.sub")}
                       </CardDescription>
                     </CardHeader>
                     <CardContent className="pt-6 space-y-6">
@@ -3251,7 +3251,7 @@ function ConversionPage() {
                   <AlertTriangle className="h-5 w-5 text-yellow-500 shrink-0" />
                   <div className="space-y-1">
                     <div className="text-sm font-bold text-yellow-400">
-                      ⚠️ ¡Atención! Este proyecto está incompleto
+                      ⚠️ ¡{t("conversion.dash.actionCenter.attention")}! Este proyecto está incompleto
                     </div>
                     <p className="text-xs text-yellow-200/80">
                       Falta definir la siguiente información técnica o de costes:{" "}
