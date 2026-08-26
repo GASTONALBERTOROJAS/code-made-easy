@@ -854,7 +854,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                           <div className="col-span-full mt-2">
                             <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider mb-2 block">Logistics Routes</Label>
                             {draft.routes && draft.routes.map(rt => (
-                              <div key={rt.id} className="grid grid-cols-[100px_1fr_90px_auto] gap-2 mb-2 bg-muted/10 p-2 rounded-md border border-border/50 items-center">
+                              <div key={rt.id} className="grid grid-cols-[100px_1fr_110px_auto] gap-2 mb-2 bg-muted/10 p-2 rounded-md border border-border/50 items-center">
                                 <select value={rt.mode} onChange={e => updateRouteInDraft(r, rt.id, "mode", e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-[12px] w-full">
                                   <option value="Sea">Sea</option>
                                   <option value="Road">Road</option>

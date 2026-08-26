@@ -707,7 +707,7 @@ function ContractDetail() {
                                       <div className="col-span-2 mt-2">
                                         <span className="text-muted-foreground block mb-2 font-semibold">Logistics Routes:</span>
                                         {am.routes && am.routes.map((rt: any) => (
-                                          <div key={rt.id} className="grid grid-cols-[65px_1fr_60px_auto] gap-1.5 mb-1.5 bg-background p-1.5 rounded border border-border/50 items-center">
+                                          <div key={rt.id} className="grid grid-cols-[65px_1fr_75px_auto] gap-1.5 mb-1.5 bg-background p-1.5 rounded border border-border/50 items-center">
                                             <select value={rt.mode} onChange={e => updateRouteInMfr(r, amIndex, rt.id, "mode", e.target.value)} className="h-6 rounded border border-input bg-transparent px-1 text-[10px] w-full">
                                               <option value="Sea">Sea</option>
                                               <option value="Road">Road</option>
