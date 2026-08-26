@@ -1299,7 +1299,7 @@ function ConversionPage() {
                                       : "bg-emerald-500/10 text-emerald-400"
                                     }`}
                                 >
-                                  {proj.weeks} semanas restantes
+                                  {proj.weeks} {t("conversion.dash.radar.weeksRemaining").toLowerCase()}
                                 </span>
                               </div>
                             </div>
