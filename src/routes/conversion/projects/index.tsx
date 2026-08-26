@@ -550,7 +550,7 @@ function ConversionProjectsPage() {
                   <Card className="border-emerald-500/20 shadow-sm">
                     <CardHeader className="pb-3 border-b bg-emerald-500/5">
                       <CardTitle className="text-sm font-semibold text-emerald-600 dark:text-emerald-400 flex items-center justify-between">
-                        Flanges (Bridas)
+                        Flanges
                         <SupplyStatusBadge status={selectedProject.flangesStatus} />
                       </CardTitle>
                       <p className="text-xs text-muted-foreground mt-1">{t("conversion.projects.detail.req")} {selectedProject.flangesRequiredSets?.toLocaleString()} torres</p>
