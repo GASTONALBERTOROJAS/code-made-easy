@@ -90,15 +90,18 @@ function ContractBar({ contract, projects }: { contract: Contract, projects: Pro
 
   return (
     <div className="w-full min-w-[250px] max-w-[280px]">
-      <div className="h-3 w-full bg-muted/30 overflow-hidden rounded-full flex shadow-inner">
-        <div className="h-full bg-success border-r border-background/20" style={{ width: `${pctConsumed}%` }} title={`${t("steel.contracts.tooltip.consumed")}: ${fmt(consumed)}t`} />
-        <div className="h-full bg-warning border-r border-background/20" style={{ width: `${pctPending}%` }} title={`${t("steel.contracts.tooltip.pending")}: ${fmt(pending)}t`} />
-        <div className="h-full bg-muted-foreground/15" style={{ width: `${pctRemaining}%` }} title={`${t("steel.contracts.tooltip.remaining")}: ${fmt(remaining)}t`} />
+      <div className="flex justify-between items-end mb-1.5 px-0.5">
+        <span className="text-[12.5px] font-semibold text-foreground">{fmt(total)}t <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider ml-0.5">Total</span></span>
+        <span className="text-[11px] font-medium text-success bg-success/10 px-1.5 py-0.5 rounded-md">{Math.round(pctConsumed)}% {t("steel.contracts.legend.consumed")}</span>
       </div>
-      <div className="flex justify-between text-[11.5px] mt-2 text-muted-foreground font-medium px-1">
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-success shadow-sm inline-block" />{fmt(consumed)}t</span>
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-warning shadow-sm inline-block" />{fmt(pending)}t</span>
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-muted-foreground/30 shadow-sm inline-block" />{fmt(remaining)}t</span>
+      <div className="h-2.5 w-full bg-muted/20 overflow-hidden rounded-full flex shadow-inner">
+        <div className="h-full bg-success transition-all duration-500" style={{ width: `${pctConsumed}%` }} title={`${t("steel.contracts.tooltip.consumed")}: ${fmt(consumed)}t`} />
+        <div className="h-full bg-warning transition-all duration-500" style={{ width: `${pctPending}%` }} title={`${t("steel.contracts.tooltip.pending")}: ${fmt(pending)}t`} />
+      </div>
+      <div className="flex gap-4 text-[11px] mt-2 text-muted-foreground font-medium px-0.5">
+        <span className="flex items-center gap-1.5" title={t("steel.contracts.tooltip.consumed")}><span className="h-2 w-2 rounded-full bg-success shadow-sm" />{fmt(consumed)}t</span>
+        {pending > 0 && <span className="flex items-center gap-1.5" title={t("steel.contracts.tooltip.pending")}><span className="h-2 w-2 rounded-full bg-warning shadow-sm" />{fmt(pending)}t</span>}
+        <span className="flex items-center gap-1.5 ml-auto" title={t("steel.contracts.tooltip.remaining")}><span className="h-2 w-2 rounded-full bg-muted-foreground/20 shadow-sm" />{fmt(remaining)}t</span>
       </div>
     </div>
   );
@@ -857,9 +860,9 @@ function MultiSelectFilter({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button className="h-10 flex items-center justify-between min-w-[160px] gap-2 rounded-xl border-0 bg-muted/20 px-4 text-[13px] font-medium text-foreground focus:ring-1 focus:ring-primary/30 outline-none cursor-pointer">
+        <button className="h-10 flex items-center justify-between min-w-[140px] gap-2 rounded-xl border border-border/60 bg-white shadow-sm px-4 text-[13px] font-medium text-foreground hover:bg-muted/10 hover:border-border transition-all focus:ring-1 focus:ring-primary/30 outline-none cursor-pointer">
           <span className="truncate">
-            {selected.length === 0 ? title : `${title} (${selected.length})`}
+            {selected.length === 0 ? title : <span className="text-primary font-semibold">{title} ({selected.length})</span>}
           </span>
           <ChevronDown className="h-4 w-4 opacity-50" />
         </button>
@@ -1018,12 +1021,15 @@ function ContractsList() {
 
       <Card className="p-0 border-0 rounded-2xl shadow-[var(--shadow-card)] bg-white overflow-hidden">
         {/* Toolbar */}
-        <div className="px-6 py-5 border-b border-muted/50 flex flex-wrap items-center gap-3">
-          <div className="relative w-[280px]">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar contrato o proveedor..." className="pl-9 h-10 text-[13.5px] bg-muted/20 border-0 shadow-none focus-visible:ring-1 focus-visible:ring-primary/30 rounded-xl" />
+        <div className="px-6 py-5 border-b border-muted/50 flex flex-wrap items-center gap-4">
+          <div className="relative w-[300px]">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground/70" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("steel.contracts.search.placeholder")} className="pl-10 h-10 text-[13.5px] bg-white border border-border/60 shadow-sm focus-visible:ring-1 focus-visible:ring-primary/30 rounded-xl hover:border-border transition-all" />
           </div>
-          <div className="flex flex-wrap items-center gap-2 ml-auto">
+
+          <div className="h-6 w-px bg-border/60 mx-1 hidden sm:block"></div>
+
+          <div className="flex flex-wrap items-center gap-2">
             {hasFilters ? (
               <button 
                 onClick={() => {
@@ -1070,17 +1076,18 @@ function ContractsList() {
         {/* Table */}
         <div className="overflow-x-auto">
           <table className="w-full text-[13.5px]">
-            <thead className="bg-muted/10 border-b border-muted/30">
-              <tr className="text-left text-[11.5px] uppercase tracking-wider text-muted-foreground">
-                <th className="px-6 py-4 font-semibold">Estado</th>
-                <th className="px-4 py-4 font-semibold">Volumen</th>
-                <th className="px-4 py-4 font-semibold">Contrato</th>
-                <th className="px-4 py-4 font-semibold">Proveedor</th>
-                <th className="px-4 py-4 font-semibold">{t("steel.contracts.table.region")}</th>
-                <th className="px-4 py-4 font-semibold">{t("steel.contracts.table.country")}</th>
-                <th className="px-4 py-4 font-semibold">Fabricantes Destino</th>
-                <th className="px-4 py-4 font-semibold">Incoterm</th>
-                <th className="px-4 py-4 font-semibold">Vigencia</th>
+            <thead className="bg-muted/20 border-b-2 border-muted/30">
+              <tr className="text-left text-[11px] uppercase tracking-widest text-muted-foreground/80">
+                <th className="px-6 py-4 font-bold">{t("steel.contracts.table.status")}</th>
+                <th className="px-4 py-4 font-bold">{t("steel.contracts.table.volume")}</th>
+                <th className="px-4 py-4 font-bold">{t("steel.contracts.table.contract")}</th>
+                <th className="px-4 py-4 font-bold">{t("steel.contracts.table.supplier")}</th>
+                <th className="px-4 py-4 font-bold">{t("steel.contracts.table.region")}</th>
+                <th className="px-4 py-4 font-bold">{t("steel.contracts.table.country")}</th>
+                <th className="px-4 py-4 font-bold">{t("steel.contracts.table.destination")}</th>
+                <th className="px-4 py-4 font-bold">{t("steel.contracts.table.incoterm")}</th>
+                <th className="px-4 py-4 font-bold">{t("steel.contracts.table.validity")}</th>
+                <th className="px-4 py-4 font-bold text-right"></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-muted/20">
@@ -1172,13 +1179,7 @@ function ContractsList() {
           </table>
         </div>
 
-        {/* Legend */}
-        <div className="px-6 py-4 border-t border-muted/30 bg-muted/5 flex items-center gap-6 text-[12px] font-medium text-muted-foreground">
-          <span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-success shadow-sm" />{t("steel.contracts.legend.consumed")}</span>
-          <span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-warning shadow-sm" />{t("steel.contracts.legend.pending")}</span>
-          <span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-muted-foreground/20 shadow-sm" />{t("steel.contracts.legend.remaining")}</span>
-        </div>
-      </Card>
-    </PageShell>
-  );
-}
+        </Card>
+      </PageShell>
+    );
+  }

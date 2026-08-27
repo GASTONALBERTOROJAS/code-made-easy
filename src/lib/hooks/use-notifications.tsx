@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import { Notification } from "@/lib/types";
+import { MOCK_NOTIFICATIONS } from "@/lib/constants";
 import { toast } from "sonner";
 
 interface NotificationsContextType {
