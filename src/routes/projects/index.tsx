@@ -3,7 +3,7 @@ import { getGlobalProjects } from "@/functions/global-projects";
 import { PageShell } from "@/components/page-shell";
 import { FolderGit2, MapPin, Search, ArrowUpDown, ArrowUp, ArrowDown, Filter, Check, ChevronRight } from "lucide-react";
 import { useState, useMemo } from "react";
-import { COUNTRY_NAMES } from "@/lib/mock-data/steel-data";
+import { COUNTRY_NAMES } from "@/lib/constants";
 import { useI18n } from "@/lib/i18n";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem } from "@/components/ui/command";

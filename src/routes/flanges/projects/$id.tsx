@@ -10,13 +10,8 @@ import {
   CalendarDays, GitMerge, Settings2, FileText, Anchor, Info, AlertCircle, Factory,
   Save, X, Wand2
 } from "lucide-react";
-import {
-  COUNTRY_NAMES,
-  getCompatibleContracts,
-  PROJECT_STATUS_LABELS,
-  PROJECT_STATUS_COLORS,
-  type ProjectContractAssignment,
-} from "@/lib/mock-data/flanges-data";
+import { COUNTRY_NAMES, PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS } from "@/lib/constants";
+import { getCompatibleContracts, type ProjectContractAssignment } from "@/lib/types";
 import { getFlangesDemandProjects } from "@/functions/flanges-contracts";
 import { useI18n } from "@/lib/i18n";
 

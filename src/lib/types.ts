@@ -1,0 +1,244 @@
+export type CurrencyOption = {
+  type?: string;
+  currency: string;
+  basePrice: number;
+  conditions: string;
+};
+
+export type MonthlyQuota = {
+  month: string;
+  maxTonnage: number;
+  consumed: number;
+  regionScope?: string;
+};
+
+export type ConsumptionRecord = {
+  week: string;
+  consumed: number;
+};
+
+export type PlateConditions = {
+  minThickness: number;
+  maxThickness: number;
+  maxWidth: number;
+  maxLength: number;
+  maxWeight: number;
+  flangeTypes: string[];
+};
+
+export type FlangeSpecs = {
+  maxDiameter?: number;
+  weight?: number;
+  grade?: string;
+};
+
+export type Surcharge = {
+  id: string;
+  type: string;
+  model?: string;
+  platform?: string;
+  height?: number;
+  isIndexed: boolean;
+  amount?: number;
+  formula?: string;
+  indexSource?: string;
+  description: string;
+  currency?: string;
+};
+
+export type NegotiationRecord = {
+  id: string;
+  date: string;
+  description: string;
+  year: number;
+  outcome: "approved" | "rejected" | "pending";
+};
+
+export type Contract = {
+  id: string;
+  contractName: string;
+  supplierName: string;
+  supplierCountry: string;
+  status: "active" | "expired" | "negotiating" | "draft";
+  year: number;
+  targetVolumeT: number;
+  consumedVolumeT: number;
+  allocatedVolumeT?: number;
+  currencies: CurrencyOption[];
+  primaryCurrency: string;
+  validFrom: string;
+  validUntil: string;
+  productionTimeWeeks: number;
+  orderCutOffDate?: string;
+  paymentTerms?: string;
+  incoterm?: string;
+  surcharges: Surcharge[];
+  allowedManufacturers: { manufacturerId: string; incoterm?: string; freightCost?: number; moqT?: number; transitTimeWeeks?: number; }[];
+  plateConditions?: PlateConditions;
+  flangeSpecs?: FlangeSpecs;
+  diameterGroups?: any;
+  monthlyQuotas: MonthlyQuota[];
+  consumptionHistory: ConsumptionRecord[];
+  negotiations: NegotiationRecord[];
+  notes?: string;
+};
+
+export type TowerManufacturer = {
+  id: string;
+  name: string;
+  country: string;
+  region: string;
+  fabricationTimeDays: number;
+  capabilities: string;
+};
+
+export type PlateSpecs = {
+  thickness: number;
+  weight: number;
+  length: number;
+};
+
+export type ExworksEntry = {
+  month: string;
+  tonnage: number;
+};
+
+export type ProjectContractAssignment = {
+  contractId: string;
+  contractName?: string;
+  tonnageAssigned: number;
+  setsAssigned?: number;
+};
+
+export type AllocationRule = {
+  id: string;
+  towerManufacturerId: string;
+  prioritizedContractIds: string[];
+};
+
+export type ProjectStatus = "draft" | "pre_release" | "pre_approved" | "approved" | "delivered" | "cao" | "sourcing_rejected";
+
+export type Project = {
+  id: string;
+  name: string;
+  customer: string;
+  country: string;
+  region: string;
+  destination: string;
+  towerType: string;
+  numTowers: number;
+  status: ProjectStatus;
+  deliveryDate: string;
+  contractAssignments: ProjectContractAssignment[];
+  supplier1Name?: string;
+  supplier1Count?: number;
+  supplier2Name?: string;
+  supplier2Count?: number;
+  steelRequiredT: number;
+  flangesRequiredT?: number;
+  flangesRequiredSets?: number;
+  doorFramesRequiredSets?: number;
+  internalsRequiredT?: number;
+  estimatedCostEur?: number;
+  plateSpecs?: PlateSpecs;
+  flangeSpecs?: FlangeSpecs;
+  diameterGroups?: any;
+  exworksSchedule: ExworksEntry[];
+  spotRequired: boolean;
+  volumeShortfall: boolean;
+  shortfallTonnage: number;
+  conversionPrice?: number;
+  conversionCurrency?: string;
+};
+
+export type AlertSeverity = "CRITICAL" | "HIGH" | "INFO";
+
+export type Notification = {
+  id: string;
+  type: string;
+  model?: string;
+  platform?: string;
+  height?: number;
+  severity: AlertSeverity;
+  message: string;
+  context: string[];
+  isRead: boolean;
+  timestamp: string;
+  relatedContractId?: string;
+  relatedProjectId?: string;
+};
+
+export interface SupplierContact {
+  country: string;
+  phone: string;
+  email: string;
+  role?: string;
+  name?: string;
+}
+
+export interface Supplier {
+  country?: string;
+  region?: string;
+  email?: string;
+  incoterm?: string;
+  components?: any;
+  activeContracts?: number;
+  id: string;
+  name: string;
+  componentType?: string;
+  contacts: SupplierContact[];
+  notes: string;
+}
+
+export type Tower = {
+  id: string;
+  projectId: string;
+  serialNumber: string;
+  type: string;
+  model?: string;
+  platform?: string;
+  height?: number;
+  status: "planned" | "in_production" | "quality_check" | "ready" | "shipped";
+  components: any[];
+};
+
+export function getProjectsForContract(contractId: string, projects: Project[]): Project[] {
+  return projects.filter(p => p.contractAssignments.some(a => a.contractId === contractId));
+}
+
+export function checkPlateCompatibility(project: Project, contract: Contract): boolean {
+  if (!project.plateSpecs || !contract.plateConditions) return true;
+  const { thickness, weight, length } = project.plateSpecs;
+  const { minThickness, maxThickness, maxWeight, maxLength } = contract.plateConditions;
+  return (
+    (maxThickness === 0 || (thickness >= minThickness && thickness <= maxThickness)) &&
+    (maxWeight === 0 || (weight / 1000) <= maxWeight) &&
+    (maxLength === 0 || length <= maxLength)
+  );
+}
+
+export function getEffectiveStatus(c: Contract): string {
+  if (c.consumedVolumeT >= c.targetVolumeT) return "consumed";
+  const today = new Date().toISOString().split('T')[0];
+  if (c.validUntil < today) return "expired";
+  return c.status;
+}
+
+export function getCompatibleContracts(project: Project, contracts: Contract[]): Contract[] {
+  return contracts.filter(c => {
+    if (getEffectiveStatus(c) !== "active") return false;
+    const manufacturerMatch = c.allowedManufacturers.some(
+      am => am.manufacturerId === project.supplier1Name || am.manufacturerId === project.supplier2Name
+    );
+    if (!manufacturerMatch) return false;
+    return checkPlateCompatibility(project, c);
+  });
+}
+
+export function autoAssignProject(
+  project: Project, 
+  rules: AllocationRule[],
+  contractCapacities?: Record<string, number>
+): ProjectContractAssignment[] {
+  return []; // Mock implementation
+}

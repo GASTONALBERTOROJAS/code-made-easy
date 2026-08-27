@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { getGlobalProjectDetails } from "@/functions/global-projects";
 import { PageShell } from "@/components/page-shell";
 import { ArrowLeft, Box, CheckCircle2, ChevronRight, Circle, FileText, Factory, Globe, MapPin, Truck, Wind } from "lucide-react";
-import { COUNTRY_NAMES } from "@/lib/mock-data/steel-data";
+import { COUNTRY_NAMES } from "@/lib/constants";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/projects/$id")({

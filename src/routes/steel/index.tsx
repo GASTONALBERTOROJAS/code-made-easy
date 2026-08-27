@@ -10,12 +10,9 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer,
   PieChart as RechartsPieChart, Pie, Cell, Legend
 } from "recharts";
-import { 
-  MOCK_CONTRACTS, 
-  MOCK_NOTIFICATIONS
-} from "@/lib/mock-data/steel-data";
 import { getMasterScheduleProjects } from "@/functions/projects";
-import { type Project } from "@/lib/mock-data/steel-data";
+import { type Project } from "@/lib/types";
+import { MOCK_NOTIFICATIONS } from "@/lib/constants";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/steel/")({

@@ -1,1 +1,0 @@
-﻿import { db } from "./src/db"; import { sql } from "drizzle-orm"; async function patch() { await db.execute(sql`UPDATE "03_entrega"."db_master_schedule" SET "Tower_Manufacturer_Country" = 'USA' WHERE "Tower_Manufacturer" = 'Marmen_USA' AND ("Tower_Manufacturer_Country" IS NULL OR "Tower_Manufacturer_Country" = '')`); console.log("Done"); process.exit(0); } patch();

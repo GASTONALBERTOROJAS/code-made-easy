@@ -13,7 +13,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { toast } from "sonner";
 import { getConversionCapacities, getConversionLogisticsRoutes } from "@/functions/conversion-capacity";
 import { CapacityProfileTab } from "@/components/conversion/capacity-profile";
-import { COUNTRY_NAMES } from "@/lib/mock-data/steel-data";
+import { COUNTRY_NAMES } from "@/lib/constants";
 
 export const Route = createFileRoute("/conversion/rules")({
   loader: async () => {

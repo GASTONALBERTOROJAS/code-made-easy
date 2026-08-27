@@ -14,14 +14,8 @@ import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import {
-  PROJECT_STATUS_LABELS,
-  PROJECT_STATUS_COLORS,
-  COUNTRY_NAMES,
-  REGIONS,
-  type Project,
-  type ProjectStatus,
-} from "@/lib/mock-data/flanges-data";
+import { PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS, COUNTRY_NAMES, REGIONS } from "@/lib/constants";
+import { type Project, type ProjectStatus } from "@/lib/types";
 import { getFlangesDemandProjects } from "@/functions/flanges-contracts";
 import { useI18n } from "@/lib/i18n";
 

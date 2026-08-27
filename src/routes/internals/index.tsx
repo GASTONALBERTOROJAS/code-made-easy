@@ -129,7 +129,7 @@ const suppliers: Supplier[] = [
   { id: "S-010", name: "TurkSteel Internals", email: "info@turksteel.tr", country: "🇹🇷 TR", region: "MEA", incoterm: "DAP", role: "Both", components: ["Platforms", "Internal ladder kit", "Bolting M36 set"], active: true },
 ];
 
-import { type Tower } from "@/lib/mock-data/internals-data";
+import { type Tower } from "@/lib/types";
 
 
 // ============ Mock data: Projects ============

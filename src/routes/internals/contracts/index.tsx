@@ -42,13 +42,10 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs";
-import {
-  REGIONS, COUNTRY_NAMES,
-  getEffectiveStatus,
-  type Contract, type MonthlyQuota,
-} from "@/lib/mock-data/internals-data";
+import { REGIONS, COUNTRY_NAMES } from "@/lib/constants";
+import { getEffectiveStatus, type Contract, type MonthlyQuota } from "@/lib/types";
 import { getMasterScheduleProjects } from "@/functions/projects";
-import { type Project } from "@/lib/mock-data/internals-data";
+import { type Project } from "@/lib/types";
 import { useI18n } from "@/lib/i18n";
 
 
@@ -75,7 +72,7 @@ export const Route = createFileRoute("/internals/contracts/")({
 // ============================================================
 function ContractBar({ contract, projects }: { contract: Contract, projects: Project[] }) {
   const { t } = useI18n();
-  const consumed = contract.consumedVolumeKg;
+  const consumed = contract.consumedVolumeT;
   const pending = projects
     .filter(p => p.contractAssignments.some(a => a.contractId === contract.id))
     .filter(p => ["cao", "pre_release", "pre_approved"].includes(p.status))
@@ -83,7 +80,7 @@ function ContractBar({ contract, projects }: { contract: Contract, projects: Pro
       const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
       return sum + (assignment?.tonnageAssigned || 0);
     }, 0);
-  const total = contract.targetVolumeKg;
+  const total = contract.targetVolumeT;
   const remaining = Math.max(total - consumed - pending, 0);
 
   const pctConsumed = (consumed / total) * 100;
@@ -350,8 +347,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       supplierCountry: country || "XX",
       status: "active",
       year: parseInt(yearStr) || 2026,
-      targetVolumeKg: parseInt(volume) || 50000,
-      consumedVolumeKg: 0,
+      targetVolumeT: parseInt(volume) || 50000,
+      consumedVolumeT: 0,
       currencies: componentGroups.flatMap(g => 
         g.items.map(item => ({
           type: item.type,
@@ -964,8 +961,8 @@ function ContractsList() {
   const hasFilters = filterStatuses.length > 0 || filterYears.length > 0 || filterRegions.length > 0;
 
   const activeCount = contracts.filter(c => c.status === "active").length;
-  const totalVolume = contracts.filter(c => c.status === "active").reduce((acc, c) => acc + c.targetVolumeKg, 0);
-  const totalConsumed = contracts.filter(c => c.status === "active").reduce((acc, c) => acc + c.consumedVolumeKg, 0);
+  const totalVolume = contracts.filter(c => c.status === "active").reduce((acc, c) => acc + c.targetVolumeT, 0);
+  const totalConsumed = contracts.filter(c => c.status === "active").reduce((acc, c) => acc + c.consumedVolumeT, 0);
 
   const statusColor: Record<string, string> = {
     active: "bg-success/10 text-success border-success/30",

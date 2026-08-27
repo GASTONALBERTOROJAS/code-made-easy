@@ -14,15 +14,8 @@ import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import {
-  PROJECT_STATUS_LABELS,
-  PROJECT_STATUS_COLORS,
-  COUNTRY_NAMES,
-  REGIONS,
-  autoAssignProject,
-  type Project,
-  type ProjectStatus,
-} from "@/lib/mock-data/steel-data";
+import { PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS, COUNTRY_NAMES, REGIONS } from "@/lib/constants";
+import { autoAssignProject, type Project, type ProjectStatus } from "@/lib/types";
 import { getMasterScheduleProjects } from "@/functions/projects";
 import { getSteelDemandProjects } from "@/functions/steel-contracts";
 import { useI18n } from "@/lib/i18n";

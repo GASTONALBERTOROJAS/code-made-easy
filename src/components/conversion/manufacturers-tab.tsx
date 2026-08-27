@@ -29,7 +29,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { useI18n } from "@/lib/i18n";
-import { COUNTRY_NAMES } from "@/lib/mock-data/internals-data";
+import { COUNTRY_NAMES } from "@/lib/constants";
 import { addConversionManufacturer, updateConversionManufacturer, deleteConversionManufacturer } from "@/functions/conversion-manufacturers";
 
 interface TableFacetedFilterProps {

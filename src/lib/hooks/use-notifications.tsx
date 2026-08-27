@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
-import { Notification, MOCK_NOTIFICATIONS } from "@/lib/mock-data/steel-data";
+import { Notification } from "@/lib/types";
 import { toast } from "sonner";
 
 interface NotificationsContextType {

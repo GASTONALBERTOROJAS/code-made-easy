@@ -26,12 +26,8 @@ import {
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine,
 } from "recharts";
-import {
-  COUNTRY_NAMES, REGIONS,
-  getProjectsForContract,
-  PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS,
-  type Contract, type Project, type CurrencyOption, type MonthlyQuota,
-} from "@/lib/mock-data/internals-data";
+import { COUNTRY_NAMES, REGIONS, PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS } from "@/lib/constants";
+import { getProjectsForContract, type Contract, type Project, type CurrencyOption, type MonthlyQuota } from "@/lib/types";
 import { useI18n } from "@/lib/i18n";
 import { getTowerManufacturers } from "@/functions/projects";
 

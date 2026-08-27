@@ -3,7 +3,7 @@ import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area } from "recharts";
 import { TrendingUp, TrendingDown, Activity } from "lucide-react";
-import { MOCK_MARKET_DATA } from "@/lib/mock-data/steel-data";
+import { MOCK_MARKET_DATA } from "@/lib/constants";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/steel/analysis")({

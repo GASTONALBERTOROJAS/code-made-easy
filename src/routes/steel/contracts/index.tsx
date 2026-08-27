@@ -43,13 +43,10 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs";
-import {
-  REGIONS, COUNTRY_NAMES,
-  getEffectiveStatus,
-  type Contract, type MonthlyQuota,
-} from "@/lib/mock-data/steel-data";
+import { REGIONS, COUNTRY_NAMES } from "@/lib/constants";
+import { getEffectiveStatus, type Contract, type MonthlyQuota } from "@/lib/types";
 import { getMasterScheduleProjects } from "@/functions/projects";
-import { type Project } from "@/lib/mock-data/steel-data";
+import { type Project } from "@/lib/types";
 import { useI18n } from "@/lib/i18n";
 
 

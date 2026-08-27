@@ -11,7 +11,7 @@ import {
   PieChart as RechartsPieChart, Pie, Cell, Legend
 } from "recharts";
 import { getFlangesDemandProjects, getFlangesContracts } from "@/functions/flanges-contracts";
-import { type Project, type Contract } from "@/lib/mock-data/flanges-data";
+import { type Project, type Contract } from "@/lib/types";
 
 export const Route = createFileRoute("/flanges/")({
   loader: async () => {

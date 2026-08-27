@@ -31,8 +31,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { useI18n } from "@/lib/i18n";
-import { type Supplier, type SupplierContact } from "@/lib/mock-data/suppliers-data";
-import { COUNTRY_NAMES } from "@/lib/mock-data/internals-data";
+import { type Supplier, type SupplierContact } from "@/lib/types";
+import { COUNTRY_NAMES } from "@/lib/constants";
 import { getInternalsSuppliers, addInternalsSupplier, updateInternalsSupplier, deleteInternalsSupplier } from "@/functions/internals-suppliers";
 
 interface TableFacetedFilterProps {
