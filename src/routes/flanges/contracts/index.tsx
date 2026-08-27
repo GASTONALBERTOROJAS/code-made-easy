@@ -51,7 +51,7 @@ import { type Project } from "@/lib/types";
 import { useI18n } from "@/lib/i18n";
 
 
-import { getFlangesContracts, createFlangesContract } from "@/functions/flanges-contracts";
+import { getFlangesContracts, createFlangesContract, updateContractBaseInfo } from "@/functions/flanges-contracts";
 import { getTowerManufacturers } from "@/functions/projects";
 import { getFlangesSuppliers } from "@/functions/flanges-suppliers";
 
@@ -371,6 +371,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
 
     const newContract: Contract = {
       id: crypto.randomUUID(),
+      createdAt: new Date().toISOString(),
       contractName: `${cleanSupplier}-${yearStr}-${sequenceNum}`,
       supplierName: supplier,
       supplierCountry: country || "XX",
@@ -1097,8 +1098,17 @@ function ContractsList() {
 
   const years = useMemo(() => [...new Set(contracts.map(c => c.year))].sort((a, b) => b - a), [contracts]);
 
-  const updateStatus = (id: string, newStatus: Contract["status"]) => {
-    setContracts(contracts.map(c => c.id === id ? { ...c, status: newStatus } : c));
+  const updateStatus = async (id: string, newStatus: Contract["status"]) => {
+    try {
+      const original = contracts.find(c => c.id === id);
+      if (original) {
+        await updateContractBaseInfo({ data: { ...original, status: newStatus } });
+      }
+      setContracts(contracts.map(c => c.id === id ? { ...c, status: newStatus } : c));
+      toast.success(newStatus === "Eliminado" ? t("flanges.contracts.list.toast.deleted") : "Estado actualizado");
+    } catch (e) {
+      toast.error("Error al actualizar el estado");
+    }
   };
 
   const cloneContract = async (id: string) => {
@@ -1132,7 +1142,7 @@ function ContractsList() {
   };
 
   const filtered = useMemo(() => {
-    return contracts.filter(c => {
+    const result = contracts.filter(c => {
       if (!showDeleted && c.status === "Eliminado") return false;
       const search = q.trim().toLowerCase();
       const effStatus = getEffectiveStatus(c);
@@ -1147,7 +1157,18 @@ function ContractsList() {
       })) return false;
       return true;
     });
-  }, [q, contracts, filterStatuses, filterYears, filterRegions, showDeleted]);
+
+    return result.sort((a: any, b: any) => {
+      const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      if (dateA !== dateB) return dateB - dateA;
+
+      if (a.year !== b.year) return b.year - a.year;
+      const nameA = a.contractName || a.id;
+      const nameB = b.contractName || b.id;
+      return nameB.localeCompare(nameA);
+    });
+  }, [q, contracts, filterStatuses, filterYears, filterRegions, showDeleted, manufacturers]);
 
   const hasFilters = filterStatuses.length > 0 || filterYears.length > 0 || filterRegions.length > 0;
 

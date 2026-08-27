@@ -28,6 +28,7 @@ export const getFlangesContracts = createServerFn({ method: "GET" }).handler(asy
   // Reconstruct nested structure
   return contracts.map(c => ({
     id: c.id,
+    createdAt: c.createdAt ? new Date(c.createdAt).toISOString() : new Date().toISOString(),
     contractName: c.contractName || c.id,
     supplierName: c.supplierName || "",
     supplierCountry: c.supplierCountry || "",
@@ -60,7 +61,8 @@ export const getFlangesContracts = createServerFn({ method: "GET" }).handler(asy
       incoterm: m.incoterm || "",
       freightCost: m.freightCost?.toString() || "",
       moq: m.moq?.toString() || "",
-      transitTime: m.transitTimeWeeks?.toString() || ""
+      transitTime: m.transitTimeWeeks?.toString() || "",
+      routes: m.routeType ? JSON.parse(m.routeType) : []
     })),
     monthlyQuotas: quotas.filter(q => q.contractId === c.id).map(q => ({
       month: q.month || "",
@@ -137,7 +139,8 @@ export const createFlangesContract = createServerFn({ method: "POST" }).handler(
       incoterm: m.incoterm,
       freightCost: Number(m.freightCost) || 0,
       moq: Number(m.moq) || 0,
-      transitTimeWeeks: Number(m.transitTime) || 0
+      transitTimeWeeks: Number(m.transitTimeWeeks) || 0,
+      routeType: m.routes ? JSON.stringify(m.routes) : null
     }));
     await db.insert(dbFlangesContractManufacturers).values(mToInsert);
   }
@@ -324,6 +327,27 @@ export const updateContractBaseInfo = createServerFn({ method: "POST" }).handler
           regionScope: q.regionScope || "Global"
         }))
       );
+    }
+  }
+
+  if (data.allowedManufacturers && Array.isArray(data.allowedManufacturers)) {
+    // Delete existing manufacturers
+    await db.delete(dbFlangesContractManufacturers).where(eq(dbFlangesContractManufacturers.contractId, data.id));
+
+    // Insert new manufacturers
+    if (data.allowedManufacturers.length > 0) {
+      const mToInsert = data.allowedManufacturers.map((m: any, i: number) => ({
+        id: `${data.id}-M${i}-${Math.floor(Math.random() * 10000)}`,
+        contractId: data.id,
+        region: m.region,
+        manufacturerName: m.manufacturerId,
+        incoterm: m.incoterm,
+        freightCost: Number(m.freightCost) || 0,
+        moq: Number(m.moq) || 0,
+        transitTimeWeeks: Number(m.transitTimeWeeks) || Number(m.transitTime) || 0,
+        routeType: m.routes ? JSON.stringify(m.routes) : null
+      }));
+      await db.insert(dbFlangesContractManufacturers).values(mToInsert);
     }
   }
 

@@ -98,36 +98,60 @@ export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handl
 });
 
 export const getTowerManufacturers = createServerFn({ method: "GET" }).handler(async () => {
-  const data = await db
-    .select({
-      name: dbMasterSchedule.towerManufacturer,
-      country: dbMasterSchedule.towerManufacturerCountry,
-      region: dbMasterSchedule.towerManufacturerRegion,
-    })
-    .from(dbMasterSchedule)
-    .where(isNotNull(dbMasterSchedule.towerManufacturer));
-
-  const unique = new Map<string, { id: string, name: string, country: string, region: string }>();
-  
-  for (const row of data) {
-    if (!row.name || row.name === "Sin Asignar" || row.name.trim() === "-") continue;
+  // Master Catalog requested by Procurement (Decoupled from Master Schedule)
+  const masterCatalog = [
+    // Germany, Denmark & Poland
+    { name: "SIAG Germany", country: "DE", region: "Europe" },
+    { name: "KGW", country: "DE", region: "Europe" },
+    { name: "WELCON", country: "DK", region: "Europe" },
+    { name: "BALTIC OPERATOR", country: "PL", region: "Europe" },
+    { name: "SMB", country: "DE", region: "Europe" },
+    { name: "WINDAR Poland", country: "PL", region: "Europe" },
     
-    // Sanitize country and region to avoid "-" or "xx" values showing up in the UI
-    const isInvalid = (val: string | null) => !val || val.trim() === "" || val.trim() === "-" || val.toLowerCase() === "xx" || val.toLowerCase() === "null";
+    // Spain & Portugal
+    { name: "EIFFAGE", country: "ES", region: "Europe" },
+    { name: "WINDAR AVILES", country: "ES", region: "Europe" },
+    { name: "CSWIND Portugal ONSHORE", country: "PT", region: "Europe" },
+    { name: "CSWIND Portugal OFFSHORE", country: "PT", region: "Europe" },
+    { name: "HAIZEA TECNO ARANDA", country: "ES", region: "Europe" },
+    { name: "HAIZEA BILBAO OFFSHORE", country: "ES", region: "Europe" },
+    { name: "MARTIFER", country: "PT", region: "Europe" },
     
-    const country = isInvalid(row.country) ? "XX" : row.country!.trim();
-    const region = isInvalid(row.region) ? "Global" : row.region!.trim();
+    // Italy & Greece
+    { name: "Pugliese", country: "IT", region: "Europe" },
+    { name: "Emek", country: "GR", region: "Europe" },
+    { name: "Siag Czech Republic", country: "CZ", region: "Europe" },
+    
+    // Turkey
+    { name: "CSWind Turkey", country: "TR", region: "Turkey" },
+    { name: "Cimtas Gemlik", country: "TR", region: "Turkey" },
+    { name: "Cimtas Golcok", country: "TR", region: "Turkey" },
+    { name: "Gesbey", country: "TR", region: "Turkey" },
+    { name: "Ates Celik", country: "TR", region: "Turkey" },
+    
+    // APAC
+    { name: "CSWind Vietnam", country: "VN", region: "Asia" },
+    { name: "Kenertec", country: "ID", region: "Asia" },
+    { name: "Dongkuk", country: "KR", region: "Asia" },
+    
+    // China
+    { name: "CSWind China", country: "CN", region: "Asia" },
+    { name: "TSP", country: "CN", region: "Asia" },
+    { name: "ChengXi", country: "CN", region: "Asia" },
+    { name: "Dajin", country: "CN", region: "Asia" },
+    
+    // North America
+    { name: "GRI USA", country: "US", region: "US" },
+    { name: "CSWIND USA", country: "US", region: "US" },
+    { name: "Arcosa Tulsa", country: "US", region: "US" },
+    { name: "Arcosa Newton", country: "US", region: "US" },
+    { name: "Marmen", country: "CA", region: "Canada" },
+    { name: "Windar Mexico", country: "MX", region: "LATAM" }
+  ];
 
-    const key = `${row.name}-${country}`;
-    if (!unique.has(key)) {
-      unique.set(key, {
-        id: key,
-        name: row.name,
-        country: country,
-        region: region
-      });
-    }
-  }
-
-  return Array.from(unique.values());
+  return masterCatalog.map(m => ({
+    id: `${m.name}-${m.country}`,
+    ...m
+  }));
 });
+
