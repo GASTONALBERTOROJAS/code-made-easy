@@ -69,7 +69,7 @@ export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handl
       towerType: row.fullTower || "Generic", // Keeping for backwards compatibility
       towers: aggregatedTowers,
       numTowers: calculatedWTG > 0 ? calculatedWTG : (Number(row.wtgTotal) || 0),
-      status: ((row.projectStatus?.toLowerCase() === "sig") ? "approved" : (row.projectStatus?.toLowerCase() as any)) || "cao",
+      status: ((row.projectStatus?.toLowerCase().replace(/[-\s]+/g, '_') === "sig") ? "approved" : (row.projectStatus?.toLowerCase().replace(/[-\s]+/g, '_') as any)) || "cao",
       deliveryDate: "2026-12-01",
       contractAssignments: [],
       supplier1Name: supplier1[0] as string,

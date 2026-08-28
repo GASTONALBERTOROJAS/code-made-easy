@@ -356,8 +356,8 @@ function ProjectsPage() {
                         <div className="font-mono text-[13px] font-medium text-foreground">{p.doorFramesRequiredSets ?? p.flangesRequiredSets} sets</div>
                       </td>
                       <td className="px-4 py-5">
-                        <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold tracking-wide border ${PROJECT_STATUS_COLORS[p.status]}`}>
-                          {PROJECT_STATUS_LABELS[p.status]}
+                        <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold tracking-wide border ${PROJECT_STATUS_COLORS[p.status] || 'bg-muted/10 text-muted-foreground border-muted-foreground/30'}`}>
+                          {PROJECT_STATUS_LABELS[p.status] || p.status?.toUpperCase() || 'UNKNOWN'}
                         </span>
                       </td>
                       <td className="px-4 py-5">
