@@ -456,16 +456,16 @@ function ProjectsPage() {
               };
 
               return (
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-250px)] relative">
                 <table className="w-full text-[13px]">
-                  <thead className="bg-muted/10 border-b border-muted/30">
-                    <tr className="text-left text-[11.5px] uppercase tracking-wider text-muted-foreground">
-                      <th rowSpan={2} className="px-6 py-4 font-bold border-r border-muted/30 align-bottom">Tower Manufacturer</th>
+                  <thead className="bg-muted/10 border-b border-muted/30 sticky top-0 z-20 shadow-sm">
+                    <tr className="text-left text-[11.5px] uppercase tracking-wider text-muted-foreground bg-muted/10">
+                      <th rowSpan={2} className="px-6 py-4 font-bold border-r border-muted/30 align-bottom sticky left-0 bg-muted/10 z-30">Tower Manufacturer</th>
                       {masterSchedule.scheduleByYear.map(([year, months]) => (
                         <th 
                           key={year} 
                           colSpan={expandedYears[year] ? months.length : 1}
-                          className="px-4 py-2 font-bold text-center border-l border-muted/30 cursor-pointer hover:bg-muted/20 transition-colors group"
+                          className="px-4 py-2 font-bold text-center border-l border-muted/30 cursor-pointer hover:bg-muted/20 transition-colors group bg-muted/10"
                           onClick={() => toggleYear(year)}
                         >
                           <div className="flex items-center justify-center gap-1.5 text-foreground group-hover:text-primary transition-colors">
@@ -475,14 +475,14 @@ function ProjectsPage() {
                         </th>
                       ))}
                     </tr>
-                    <tr className="text-left text-[10px] uppercase tracking-wider text-muted-foreground bg-muted/5">
+                    <tr className="text-left text-[10px] uppercase tracking-wider text-muted-foreground bg-muted/10">
                       {masterSchedule.scheduleByYear.map(([year, months]) => {
                         if (expandedYears[year]) {
                           return months.map(m => (
-                            <th key={m} className="px-4 py-2 font-semibold text-right border-l border-muted/30 border-t">{formatMonth(m).split(' ')[0]}</th>
+                            <th key={m} className="px-4 py-2 font-semibold text-right border-l border-muted/30 border-t bg-muted/10">{formatMonth(m).split(' ')[0]}</th>
                           ));
                         } else {
-                          return <th key={`summary-${year}`} className="px-4 py-2 font-semibold text-right border-l border-muted/30 border-t">Total</th>;
+                          return <th key={`summary-${year}`} className="px-4 py-2 font-semibold text-right border-l border-muted/30 border-t bg-muted/10">Total</th>;
                         }
                       })}
                     </tr>
