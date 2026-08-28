@@ -92,16 +92,27 @@ function ContractBar({ contract, projects }: { contract: Contract, projects: Pro
   const fmt = (v: number) => new Intl.NumberFormat("en-US").format(Math.round(v));
 
   return (
-    <div className="w-full min-w-[250px] max-w-[280px]">
-      <div className="h-3 w-full bg-muted/30 overflow-hidden rounded-full flex shadow-inner">
-        <div className="h-full bg-success border-r border-background/20" style={{ width: `${pctConsumed}%` }} title={`${t("flanges.contracts.tooltip.consumed")}: ${fmt(consumed)}${unit}`} />
-        <div className="h-full bg-warning border-r border-background/20" style={{ width: `${pctPending}%` }} title={`${t("flanges.contracts.tooltip.pending")}: ${fmt(pending)}${unit}`} />
-        <div className="h-full bg-muted-foreground/15" style={{ width: `${pctRemaining}%` }} title={`${t("flanges.contracts.tooltip.remaining")}: ${fmt(remaining)}${unit}`} />
+    <div className="w-full min-w-[250px] max-w-[290px]">
+      {/* Bar - taller and more visible */}
+      <div className="h-2.5 w-full bg-muted/40 overflow-hidden rounded-full flex shadow-inner">
+        <div className="h-full bg-success" style={{ width: `${pctConsumed}%` }} title={`${t("flanges.contracts.tooltip.consumed")}: ${fmt(consumed)}${unit}`} />
+        <div className="h-full bg-warning" style={{ width: `${pctPending}%` }} title={`${t("flanges.contracts.tooltip.pending")}: ${fmt(pending)}${unit}`} />
+        <div className="h-full bg-muted-foreground/20" style={{ width: `${pctRemaining}%` }} title={`${t("flanges.contracts.tooltip.remaining")}: ${fmt(remaining)}${unit}`} />
       </div>
-      <div className="flex justify-between text-[11.5px] mt-2 text-muted-foreground font-medium px-1">
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-success shadow-sm inline-block" />{fmt(consumed)}{unit}</span>
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-warning shadow-sm inline-block" />{fmt(pending)}{unit}</span>
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-muted-foreground/30 shadow-sm inline-block" />{fmt(remaining)}{unit}</span>
+      {/* Color-coded value chips */}
+      <div className="flex items-center gap-2 mt-2.5 flex-wrap">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-success/10 text-success text-[11px] font-semibold">
+          <span className="h-1.5 w-1.5 rounded-full bg-success inline-block" />
+          {fmt(consumed)}<span className="font-normal opacity-70 ml-0.5">{unit}</span>
+        </span>
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-warning/10 text-warning text-[11px] font-semibold">
+          <span className="h-1.5 w-1.5 rounded-full bg-warning inline-block" />
+          {fmt(pending)}<span className="font-normal opacity-70 ml-0.5">{unit}</span>
+        </span>
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-muted/50 text-muted-foreground text-[11px] font-semibold">
+          <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/40 inline-block" />
+          {fmt(remaining)}<span className="font-normal opacity-70 ml-0.5">{unit}</span>
+        </span>
       </div>
     </div>
   );
@@ -1477,13 +1488,16 @@ function ContractsList() {
               </tr>
             </thead>
             <tbody className="divide-y divide-muted/20">
-              {filtered.map((c) => (
+              {filtered.map((c, rowIdx) => (
                 <tr 
                   key={c.id} 
                   onClick={() => navigate({ to: '/flanges/contracts/$id', params: { id: c.id } })}
-                  className="hover:bg-muted/10 transition-colors group cursor-pointer"
+                  className={cn(
+                    "hover:bg-primary/5 transition-colors group cursor-pointer",
+                    rowIdx % 2 === 0 ? "bg-white" : "bg-muted/30"
+                  )}
                 >
-                  <td className="px-6 py-4" onClick={(e) => e.stopPropagation()}>
+                  <td className="px-6 py-5" onClick={(e) => e.stopPropagation()}>
                     <div className="flex items-center gap-3">
                       <DropdownMenu>
                         <DropdownMenuTrigger className="outline-none">
@@ -1543,15 +1557,24 @@ function ContractsList() {
                       )}
                     </div>
                   </td>
-                  <td className="px-4 py-4">
-                    <div className="w-[280px]">
+                  <td className="px-4 py-5">
+                    <div className="w-[290px]">
                       <ContractBar contract={c} projects={projects} />
                     </div>
                   </td>
-                  <td className="px-4 py-4">
-                    <span className="font-mono bg-muted/30 px-2 py-1.5 rounded text-[12px] font-semibold tracking-tight">{c.contractName || c.id}</span>
+                  <td className="px-4 py-5">
+                    <div className="flex flex-col gap-1.5">
+                      <span className="font-mono text-[12.5px] font-bold text-foreground tracking-tight leading-none">
+                        {(c.contractName || c.id).split('-').slice(0, -1).join('-')}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-muted/60 text-[10px] font-bold text-muted-foreground tracking-wider">
+                          {(c.contractName || c.id).split('-').slice(-1)[0]}
+                        </span>
+                      </div>
+                    </div>
                   </td>
-                  <td className="px-4 py-4">
+                  <td className="px-4 py-5">
                     <div className="flex flex-col gap-1">
                       <span className="font-semibold text-foreground text-[14px]">{c.supplierName}</span>
                       <Badge variant="outline" className={cn(
@@ -1562,15 +1585,15 @@ function ContractsList() {
                       </Badge>
                     </div>
                   </td>
-                  <td className="px-4 py-4 text-[13px] text-muted-foreground font-medium">
+                  <td className="px-4 py-5 text-[13px] text-muted-foreground font-medium">
                     {Object.keys(REGIONS).find(r => REGIONS[r].includes(c.supplierCountry)) || "N/A"}
                   </td>
-                  <td className="px-4 py-4">
+                  <td className="px-4 py-5">
                     <div className="flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
                       <Globe2 className="h-3.5 w-3.5 opacity-70" /> {COUNTRY_NAMES[c.supplierCountry] || c.supplierCountry}
                     </div>
                   </td>
-                  <td className="px-4 py-4" onClick={(e) => e.stopPropagation()}>
+                  <td className="px-4 py-5" onClick={(e) => e.stopPropagation()}>
                     <div className="flex flex-wrap gap-1.5 max-w-[220px]">
                       {c.allowedManufacturers.slice(0, 2).map(m => {
                         const tm = manufacturers.find(x => x.id === m.manufacturerId);
@@ -1633,10 +1656,10 @@ function ContractsList() {
                       )}
                     </div>
                   </td>
-                  <td className="px-4 py-4 text-muted-foreground text-[12.5px] font-medium whitespace-nowrap">
+                  <td className="px-4 py-5 text-muted-foreground text-[12.5px] font-medium whitespace-nowrap">
                     {c.incoterm || <span className="text-primary font-semibold italic text-[11px] bg-primary/5 px-2 py-0.5 rounded-full">Múltiple</span>}
                   </td>
-                  <td className="px-4 py-4 text-muted-foreground text-[12.5px] font-medium whitespace-nowrap">
+                  <td className="px-4 py-5 text-muted-foreground text-[12.5px] font-medium whitespace-nowrap">
                     <div className="flex items-center gap-1.5">
                       <Calendar className="h-3.5 w-3.5 text-muted-foreground/70" /> 
                       {c.validUntil.includes('/') ? `${c.validUntil.split('/')[0]}/${c.validUntil.split('/')[1]}/${c.validUntil.split('/')[2]?.slice(-2) || ''}` : `${c.validUntil.split('-')[2]}/${c.validUntil.split('-')[1]}/${c.validUntil.split('-')[0]?.slice(-2) || ''}`}
