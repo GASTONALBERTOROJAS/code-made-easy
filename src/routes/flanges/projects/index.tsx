@@ -274,24 +274,31 @@ function ProjectsPage() {
               <table className="w-full text-[13.5px]">
                 <thead className="bg-muted/10 border-b border-muted/30">
                   <tr className="text-left text-[11.5px] uppercase tracking-wider text-muted-foreground">
-                    <th className="px-6 py-4 font-semibold">{t("projects.table.project" as never)}</th>
-                    <th className="px-4 py-4 font-semibold">{t("projects.table.destination" as never)}</th>
-                    <th className="px-4 py-4 font-semibold">{t("projects.table.towers" as never)}</th>
-                    <th className="px-4 py-4 font-semibold">Prov. 1</th>
-                    <th className="px-4 py-4 font-semibold">Cant. 1</th>
-                    <th className="px-4 py-4 font-semibold">Prov. 2</th>
-                    <th className="px-4 py-4 font-semibold">Cant. 2</th>
-                    <th className="px-4 py-4 font-semibold text-right">Flanges Req.</th>
-                    <th className="px-4 py-4 font-semibold text-right">Door Frames Req.</th>
-                    <th className="px-4 py-4 font-semibold">{t("projects.table.status" as never)}</th>
-                    <th className="px-4 py-4 font-semibold">{t("projects.table.contracts" as never)}</th>
-                    <th className="px-6 py-4 font-semibold text-right">{t("projects.table.actions" as never)}</th>
+                    <th className="px-6 py-4 font-bold">{t("projects.table.project" as never)}</th>
+                    <th className="px-4 py-4 font-bold">{t("projects.table.destination" as never)}</th>
+                    <th className="px-4 py-4 font-bold">{t("projects.table.towers" as never)}</th>
+                    <th className="px-4 py-4 font-bold">Prov. 1</th>
+                    <th className="px-4 py-4 font-bold">Cant. 1</th>
+                    <th className="px-4 py-4 font-bold">Prov. 2</th>
+                    <th className="px-4 py-4 font-bold">Cant. 2</th>
+                    <th className="px-4 py-4 font-bold text-right">Flanges Req.</th>
+                    <th className="px-4 py-4 font-bold text-right">Door Frames Req.</th>
+                    <th className="px-4 py-4 font-bold">{t("projects.table.status" as never)}</th>
+                    <th className="px-4 py-4 font-bold">{t("projects.table.contracts" as never)}</th>
+                    <th className="px-6 py-4 font-bold text-right">{t("projects.table.actions" as never)}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-muted/20">
-                  {filtered.map((p) => (
-                    <tr key={p.id} onClick={() => navigate({ to: '/flanges/projects/$id', params: { id: p.id } })} className="hover:bg-muted/5 transition-colors group cursor-pointer">
-                      <td className="px-6 py-4">
+                  {filtered.map((p, rowIdx) => (
+                    <tr 
+                      key={p.id} 
+                      onClick={() => navigate({ to: '/flanges/projects/$id', params: { id: p.id } })} 
+                      className={cn(
+                        "hover:bg-primary/5 transition-colors group cursor-pointer",
+                        rowIdx % 2 === 0 ? "bg-white" : "bg-muted/30"
+                      )}
+                    >
+                      <td className="px-6 py-5">
                         <div className="font-semibold text-[14px] text-foreground flex items-center gap-2">
                           {p.name}
                           {p.spotRequired && (
@@ -309,51 +316,51 @@ function ProjectsPage() {
                           <span className="font-mono bg-muted/30 px-1.5 py-0.5 rounded text-[11px]">{p.id}</span> · {p.customer}
                         </div>
                       </td>
-                      <td className="px-4 py-4">
+                      <td className="px-4 py-5">
                         <div className="flex items-center gap-1.5 text-muted-foreground">
                           <MapPin className="h-4 w-4" />
                           <span className="font-medium text-foreground">{COUNTRY_NAMES[p.destination] || p.destination}</span>
                         </div>
                       </td>
-                      <td className="px-4 py-4">
+                      <td className="px-4 py-5">
                         <div className="font-medium">{p.numTowers}x</div>
                         <div className="text-[11px] text-muted-foreground">{p.towerType}</div>
                       </td>
-                      <td className="px-4 py-4">
-                        <div className="text-[12.5px] text-foreground font-semibold">{p.supplier1Name === '-' ? 'Sin Asignar' : p.supplier1Name}</div>
+                      <td className="px-4 py-5">
+                        <div className="text-[12.5px] text-foreground font-medium">{p.supplier1Name === '-' ? 'Sin Asignar' : p.supplier1Name}</div>
                       </td>
-                      <td className="px-4 py-4">
+                      <td className="px-4 py-5">
                         {(p.supplier1Count ?? 0) > 0 ? (
                           <div className="text-[11px] font-mono text-muted-foreground bg-muted/20 px-2 py-1 rounded inline-block">
                             {p.supplier1Count}x
                           </div>
                         ) : <span className="text-foreground font-bold">-</span>}
                       </td>
-                      <td className="px-4 py-4">
-                        <div className="text-[12.5px] text-foreground font-semibold">
+                      <td className="px-4 py-5">
+                        <div className="text-[12.5px] text-foreground font-medium">
                           {p.supplier2Name === '-' ? <span className="text-foreground font-bold">-</span> : p.supplier2Name}
                         </div>
                       </td>
-                      <td className="px-4 py-4">
+                      <td className="px-4 py-5">
                         {(p.supplier2Count ?? 0) > 0 ? (
                           <div className="text-[11px] font-mono text-muted-foreground bg-muted/20 px-2 py-1 rounded inline-block">
                             {p.supplier2Count}x
                           </div>
                         ) : <span className="text-foreground font-bold">-</span>}
                       </td>
-                      <td className="px-4 py-4 text-right">
+                      <td className="px-4 py-5 text-right">
                         <div className="font-mono font-medium text-[13px]">{fmt(p.flangesRequiredT)}t</div>
                         <div className="font-mono text-[11px] text-muted-foreground">{p.flangesRequiredSets} sets</div>
                       </td>
-                      <td className="px-4 py-4 text-right">
+                      <td className="px-4 py-5 text-right">
                         <div className="font-mono text-[13px] font-medium text-foreground">{p.doorFramesRequiredSets ?? p.flangesRequiredSets} sets</div>
                       </td>
-                      <td className="px-4 py-4">
+                      <td className="px-4 py-5">
                         <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold tracking-wide border ${PROJECT_STATUS_COLORS[p.status]}`}>
                           {PROJECT_STATUS_LABELS[p.status]}
                         </span>
                       </td>
-                      <td className="px-4 py-4">
+                      <td className="px-4 py-5">
                         {p.contractAssignments.length > 0 ? (
                           <div className="flex flex-wrap gap-1.5">
                             {p.contractAssignments.map(a => (
@@ -366,7 +373,7 @@ function ProjectsPage() {
                           <span className="text-[11.5px] text-muted-foreground italic bg-muted/20 px-2 py-1 rounded">{t("projects.table.unassigned" as never)}</span>
                         )}
                       </td>
-                      <td className="px-6 py-4 text-right">
+                      <td className="px-6 py-5 text-right">
                         <Link to="/flanges/projects/$id" params={{ id: p.id }}>
                           <Button variant="ghost" size="sm" className="h-8 px-3 text-[12px] font-medium rounded-lg transition-colors bg-primary/5 text-primary hover:bg-primary/10">
                             {t("projects.table.manage" as never)}
