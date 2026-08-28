@@ -460,7 +460,7 @@ function ProjectsPage() {
                 <table className="w-full text-[13px]">
                   <thead className="bg-muted/10 border-b border-muted/30 sticky top-0 z-20 shadow-sm">
                     <tr className="text-left text-[11.5px] uppercase tracking-wider text-muted-foreground bg-muted/10">
-                      <th rowSpan={2} className="px-6 py-4 font-bold border-r border-muted/30 align-bottom sticky left-0 bg-muted/10 z-30">Tower Manufacturer</th>
+                      <th rowSpan={2} className="px-6 py-4 font-bold border-r border-muted/30 align-middle sticky left-0 bg-muted/10 z-30">Tower Manufacturer</th>
                       {masterSchedule.scheduleByYear.map(([year, months]) => (
                         <th 
                           key={year} 
@@ -479,10 +479,16 @@ function ProjectsPage() {
                       {masterSchedule.scheduleByYear.map(([year, months]) => {
                         if (expandedYears[year]) {
                           return months.map(m => (
-                            <th key={m} className="px-4 py-2 font-semibold text-right border-l border-muted/30 border-t bg-muted/10">{formatMonth(m).split(' ')[0]}</th>
+                            <th key={m} className="px-4 py-2 font-semibold text-center border-l border-muted/30 border-t bg-muted/10">
+                              {formatMonth(m).split(' ')[0].substring(0, 3)} {year}
+                            </th>
                           ));
                         } else {
-                          return <th key={`summary-${year}`} className="px-4 py-2 font-semibold text-right border-l border-muted/30 border-t bg-muted/10">Total</th>;
+                          return (
+                            <th key={`summary-${year}`} className="px-4 py-2 font-semibold text-center border-l border-muted/30 border-t bg-muted/10">
+                              Total {year}
+                            </th>
+                          );
                         }
                       })}
                     </tr>
