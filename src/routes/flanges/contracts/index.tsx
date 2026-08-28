@@ -92,7 +92,7 @@ function ContractBar({ contract, projects }: { contract: Contract, projects: Pro
   const fmt = (v: number) => new Intl.NumberFormat("en-US").format(Math.round(v));
 
   return (
-    <div className="w-full min-w-[250px] max-w-[290px]">
+    <div className="w-full min-w-[200px] max-w-[240px]">
       {/* Bar - taller and more visible */}
       <div className="h-2.5 w-full bg-muted/40 overflow-hidden rounded-full flex shadow-inner">
         <div className="h-full bg-success" style={{ width: `${pctConsumed}%` }} title={`${t("flanges.contracts.tooltip.consumed")}: ${fmt(consumed)}${unit}`} />
@@ -1558,7 +1558,7 @@ function ContractsList() {
                     </div>
                   </td>
                   <td className="px-4 py-5">
-                    <div className="w-[290px]">
+                    <div className="w-[240px]">
                       <ContractBar contract={c} projects={projects} />
                     </div>
                   </td>
