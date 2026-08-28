@@ -1528,20 +1528,66 @@ function ContractsList() {
                       <Globe2 className="h-3.5 w-3.5 opacity-70" /> {COUNTRY_NAMES[c.supplierCountry] || c.supplierCountry}
                     </div>
                   </td>
-                  <td className="px-4 py-4">
-                    <div className="flex flex-wrap gap-1.5 max-w-[200px]">
-                      {c.allowedManufacturers.slice(0, 3).map(m => {
+                  <td className="px-4 py-4" onClick={(e) => e.stopPropagation()}>
+                    <div className="flex flex-wrap gap-1.5 max-w-[220px]">
+                      {c.allowedManufacturers.slice(0, 2).map(m => {
                         const tm = manufacturers.find(x => x.id === m.manufacturerId);
                         return (
-                        <Badge key={m.manufacturerId} variant="secondary" className="font-medium bg-muted/40 text-foreground border-border/50 text-[10.5px] px-2 h-5 flex items-center gap-1 hover:bg-muted/60 transition-colors">
-                          <Factory className="w-2.5 h-2.5 text-muted-foreground" />
-                          {tm ? tm.name : m.manufacturerId}
-                        </Badge>
-                      )})}
-                      {c.allowedManufacturers.length > 3 && (
-                        <Badge variant="secondary" className="font-medium bg-muted/40 text-foreground border-border/50 text-[10.5px] px-2 h-5 flex items-center gap-1 hover:bg-muted/60 transition-colors">
-                          +{c.allowedManufacturers.length - 3}
-                        </Badge>
+                          <Badge key={m.manufacturerId} variant="secondary" className="font-medium bg-muted/40 text-foreground border-border/50 text-[10.5px] px-2 h-5 flex items-center gap-1 hover:bg-muted/60 transition-colors max-w-[180px] truncate">
+                            <Factory className="w-2.5 h-2.5 text-muted-foreground shrink-0" />
+                            <span className="truncate">{tm ? tm.name : m.manufacturerId}</span>
+                          </Badge>
+                        );
+                      })}
+                      {c.allowedManufacturers.length > 2 && (
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <Badge
+                              variant="secondary"
+                              className="font-bold bg-primary/10 text-primary border-primary/20 text-[10.5px] px-2 h-5 flex items-center gap-1 cursor-pointer hover:bg-primary/20 transition-colors select-none"
+                            >
+                              +{c.allowedManufacturers.length - 2} más
+                            </Badge>
+                          </PopoverTrigger>
+                          <PopoverContent
+                            className="w-72 p-0 shadow-xl border border-border/80 rounded-xl overflow-hidden"
+                            align="start"
+                            side="bottom"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <div className="px-4 py-2.5 bg-muted/30 border-b border-border/60">
+                              <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest">
+                                Todos los fabricantes ({c.allowedManufacturers.length})
+                              </p>
+                            </div>
+                            <div className="max-h-64 overflow-y-auto divide-y divide-border/40">
+                              {c.allowedManufacturers.map((m, idx) => {
+                                const tm = manufacturers.find(x => x.id === m.manufacturerId);
+                                return (
+                                  <div key={m.manufacturerId} className={cn(
+                                    "flex items-center justify-between px-4 py-2.5 text-[12px] hover:bg-muted/20 transition-colors",
+                                    idx < 2 ? "bg-primary/5" : ""
+                                  )}>
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <Factory className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                                      <span className="font-medium truncate">{tm ? tm.name : m.manufacturerId}</span>
+                                    </div>
+                                    <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                                      {m.incoterm && (
+                                        <Badge variant="outline" className="text-[9px] font-bold px-1.5 h-4 bg-background">
+                                          {m.incoterm}
+                                        </Badge>
+                                      )}
+                                      {tm?.country && (
+                                        <span className="text-[10px] text-muted-foreground font-medium">{COUNTRY_NAMES[tm.country] || tm.country}</span>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </PopoverContent>
+                        </Popover>
                       )}
                     </div>
                   </td>
