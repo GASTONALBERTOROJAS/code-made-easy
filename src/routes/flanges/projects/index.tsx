@@ -4,7 +4,7 @@ import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Search, FolderKanban, AlertTriangle, CalendarDays, MapPin, Check, Factory } from "lucide-react";
+import { Search, FolderKanban, AlertTriangle, CalendarDays, MapPin, Check, Factory, ChevronRight, ChevronDown } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem } from "@/components/ui/command";
@@ -33,6 +33,11 @@ function ProjectsPage() {
   const projects = Route.useLoaderData() as unknown as Project[];
   const [q, setQ] = useState<string[]>([]);
   const [filterStatus, setFilterStatus] = useState<string>("all");
+  const [expandedYears, setExpandedYears] = useState<Record<string, boolean>>({});
+
+  const toggleYear = (year: string) => {
+    setExpandedYears(prev => ({ ...prev, [year]: !prev[year] }));
+  };
 
   const searchOptions = useMemo(() => {
     const options = new Set<string>();
@@ -104,7 +109,18 @@ function ProjectsPage() {
     });
 
     const months = Array.from(allMonths).sort();
-    return { data, months };
+    
+    // Group by year
+    const byYear: Record<string, string[]> = {};
+    months.forEach(m => {
+      const year = m.split('-')[0];
+      if (!byYear[year]) byYear[year] = [];
+      byYear[year].push(m);
+    });
+    
+    const scheduleByYear = Object.entries(byYear).sort(([a], [b]) => a.localeCompare(b));
+
+    return { data, months, scheduleByYear };
   }, [filtered]);
 
   const krAlerts = useMemo(() => {
@@ -405,22 +421,77 @@ function ProjectsPage() {
               </h3>
               <p className="text-[13px] text-muted-foreground mt-1">{t("projects.schedule.subtitle" as never)}</p>
             </div>
-            {masterSchedule.months.length > 0 ? (
+            {masterSchedule.months.length > 0 ? (() => {
+              const totalColumns = 1 + masterSchedule.scheduleByYear.reduce((sum, [year, months]) => sum + (expandedYears[year] ? months.length : 1), 0);
+              
+              const renderCell = (val: { total: number, uncovered: number }, key: string) => {
+                const covered = val.total - val.uncovered;
+                const coveredPct = val.total > 0 ? (covered / val.total) * 100 : 0;
+                const uncoveredPct = val.total > 0 ? (val.uncovered / val.total) * 100 : 0;
+                return (
+                  <td key={key} className="px-4 py-5 text-right font-mono text-[13px] min-w-[120px] align-middle border-l border-muted/30 transition-all">
+                    {val.total > 0 ? (
+                      <div className="flex flex-col gap-2 w-full mt-1">
+                        <div className="flex w-full h-2 rounded-full overflow-hidden bg-muted/40 shadow-inner">
+                          {coveredPct > 0 && <div className="h-full bg-emerald-500" style={{ width: `${coveredPct}%` }} title={`Cubierto: ${fmt(Math.round(covered))}t`} />}
+                          {uncoveredPct > 0 && <div className="h-full bg-danger" style={{ width: `${uncoveredPct}%` }} title={`Descubierto: ${fmt(Math.round(val.uncovered))}t`} />}
+                        </div>
+                        <div className="flex items-center justify-between w-full text-[10.5px] font-semibold tracking-tight">
+                          {covered > 0 ? (
+                            <span className="text-emerald-600 bg-emerald-500/10 px-1.5 py-0.5 rounded" title="Volumen Cubierto">{fmt(Math.round(covered))}t</span>
+                          ) : <span />}
+                          
+                          {val.uncovered > 0 ? (
+                            <span className="text-danger bg-danger/10 px-1.5 py-0.5 rounded" title="Volumen Descubierto">{fmt(Math.round(val.uncovered))}t</span>
+                          ) : <span />}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="text-center opacity-30">
+                        <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground inline-block mx-auto" />
+                      </div>
+                    )}
+                  </td>
+                );
+              };
+
+              return (
               <div className="overflow-x-auto">
                 <table className="w-full text-[13px]">
                   <thead className="bg-muted/10 border-b border-muted/30">
                     <tr className="text-left text-[11.5px] uppercase tracking-wider text-muted-foreground">
-                      <th className="px-6 py-4 font-bold border-r border-muted/30">Tower Manufacturer</th>
-                      {masterSchedule.months.map(m => (
-                        <th key={m} className="px-4 py-4 font-bold text-right">{formatMonth(m)}</th>
+                      <th rowSpan={2} className="px-6 py-4 font-bold border-r border-muted/30 align-bottom">Tower Manufacturer</th>
+                      {masterSchedule.scheduleByYear.map(([year, months]) => (
+                        <th 
+                          key={year} 
+                          colSpan={expandedYears[year] ? months.length : 1}
+                          className="px-4 py-2 font-bold text-center border-l border-muted/30 cursor-pointer hover:bg-muted/20 transition-colors group"
+                          onClick={() => toggleYear(year)}
+                        >
+                          <div className="flex items-center justify-center gap-1.5 text-foreground group-hover:text-primary transition-colors">
+                            {expandedYears[year] ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                            {year}
+                          </div>
+                        </th>
                       ))}
+                    </tr>
+                    <tr className="text-left text-[10px] uppercase tracking-wider text-muted-foreground bg-muted/5">
+                      {masterSchedule.scheduleByYear.map(([year, months]) => {
+                        if (expandedYears[year]) {
+                          return months.map(m => (
+                            <th key={m} className="px-4 py-2 font-semibold text-right border-l border-muted/30 border-t">{formatMonth(m).split(' ')[0]}</th>
+                          ));
+                        } else {
+                          return <th key={`summary-${year}`} className="px-4 py-2 font-semibold text-right border-l border-muted/30 border-t">Total</th>;
+                        }
+                      })}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-muted/20">
                     {Object.entries(masterSchedule.data).map(([region, countriesData]) => (
                       <Fragment key={region}>
                         <tr className="bg-muted/20 border-b border-muted/30">
-                          <td colSpan={masterSchedule.months.length + 1} className="px-6 py-3 font-bold text-[11px] uppercase tracking-widest text-foreground">
+                          <td colSpan={totalColumns} className="px-6 py-3 font-bold text-[11px] uppercase tracking-widest text-foreground">
                             {region}
                           </td>
                         </tr>
@@ -432,45 +503,25 @@ function ProjectsPage() {
                               rowIdx % 2 === 0 ? "bg-white" : "bg-muted/30"
                             )}
                           >
-                            <td className="px-6 py-5 pl-10 font-semibold text-[13.5px] border-r border-muted/30 flex items-center gap-3">
+                            <td className="px-6 py-5 pl-10 font-semibold text-[13.5px] border-r border-muted/30 flex items-center gap-3 sticky left-0 z-10" style={{ backgroundColor: rowIdx % 2 === 0 ? 'white' : 'var(--muted-30, #f8fafc)' }}>
                               <div className="bg-white p-1.5 rounded-md shadow-sm border border-muted/30">
                                 <Factory className="h-4 w-4 text-primary" />
                               </div>
-                              <span className="text-foreground">{mName.replace(/-/g, ' - ')}</span>
+                              <span className="text-foreground whitespace-nowrap">{mName.replace(/-/g, ' - ')}</span>
                             </td>
-                            {masterSchedule.months.map(m => {
-                              const val = monthsData[m] || { total: 0, uncovered: 0 };
-                              const covered = val.total - val.uncovered;
-                              const coveredPct = val.total > 0 ? (covered / val.total) * 100 : 0;
-                              const uncoveredPct = val.total > 0 ? (val.uncovered / val.total) * 100 : 0;
-
-                              return (
-                                <td key={m} className="px-4 py-5 text-right font-mono text-[13px] min-w-[120px] align-middle">
-                                  {val.total > 0 ? (
-                                    <div className="flex flex-col gap-2 w-full mt-1">
-                                      {/* Bar */}
-                                      <div className="flex w-full h-2 rounded-full overflow-hidden bg-muted/40 shadow-inner">
-                                        {coveredPct > 0 && <div className="h-full bg-emerald-500" style={{ width: `${coveredPct}%` }} title={`Cubierto: ${fmt(Math.round(covered))}t`} />}
-                                        {uncoveredPct > 0 && <div className="h-full bg-danger" style={{ width: `${uncoveredPct}%` }} title={`Descubierto: ${fmt(Math.round(val.uncovered))}t`} />}
-                                      </div>
-                                      {/* Values */}
-                                      <div className="flex items-center justify-between w-full text-[10.5px] font-semibold tracking-tight">
-                                        {covered > 0 ? (
-                                          <span className="text-emerald-600 bg-emerald-500/10 px-1.5 py-0.5 rounded" title="Volumen Cubierto">{fmt(Math.round(covered))}t</span>
-                                        ) : <span />}
-                                        
-                                        {val.uncovered > 0 ? (
-                                          <span className="text-danger bg-danger/10 px-1.5 py-0.5 rounded" title="Volumen Descubierto">{fmt(Math.round(val.uncovered))}t</span>
-                                        ) : <span />}
-                                      </div>
-                                    </div>
-                                  ) : (
-                                    <div className="text-center opacity-30">
-                                      <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground inline-block mx-auto" />
-                                    </div>
-                                  )}
-                                </td>
-                              );
+                            {masterSchedule.scheduleByYear.map(([year, months]) => {
+                              if (expandedYears[year]) {
+                                return months.map(m => {
+                                  const val = monthsData[m] || { total: 0, uncovered: 0 };
+                                  return renderCell(val, m);
+                                });
+                              } else {
+                                const yearTotal = months.reduce((acc, m) => {
+                                  const v = monthsData[m] || { total: 0, uncovered: 0 };
+                                  return { total: acc.total + v.total, uncovered: acc.uncovered + v.uncovered };
+                                }, { total: 0, uncovered: 0 });
+                                return renderCell(yearTotal, `summary-${year}-${mName}`);
+                              }
                             })}
                           </tr>
                         ))}
@@ -479,7 +530,8 @@ function ProjectsPage() {
                   </tbody>
                 </table>
               </div>
-            ) : (
+              );
+            })() : (
               <div className="p-16 text-center text-muted-foreground">
                 <CalendarDays className="h-10 w-10 text-muted-foreground/30 mx-auto mb-4" />
                 No hay datos de planificación mensual para los proyectos actuales.
