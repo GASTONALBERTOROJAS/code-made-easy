@@ -73,7 +73,7 @@ export type Contract = {
   paymentTerms?: string;
   incoterm?: string;
   surcharges: Surcharge[];
-  allowedManufacturers: { manufacturerId: string; incoterm?: string; freightCost?: number; moqT?: number; transitTimeWeeks?: number; }[];
+  allowedManufacturers: { manufacturerId: string; incoterm?: string; freightCost?: number; freightCosts?: { minDiameter: number; maxDiameter: number; cost: number; }[]; moqT?: number; transitTimeWeeks?: number; }[];
   plateConditions?: PlateConditions;
   flangeSpecs?: FlangeSpecs;
   diameterGroups?: any;

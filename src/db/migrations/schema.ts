@@ -177,6 +177,14 @@ export const dbFlangesContractManufacturers = schema03Entrega.table("db_flanges_
 	transitTimeWeeks: bigint("transit_time_weeks", { mode: "number" }),
 });
 
+export const dbFlangesContractFreightCosts = schema03Entrega.table("db_flanges_freight_costs", {
+	id: text("id").primaryKey(), // UUID
+	manufacturerId: text("manufacturer_id").references(() => dbFlangesContractManufacturers.id, { onDelete: "cascade" }),
+	minDiameter: real("min_diameter"),
+	maxDiameter: real("max_diameter"),
+	cost: real("cost"),
+});
+
 export const dbFlangesContractGrades = schema03Entrega.table("db_flanges_contract_grades", {
 	id: text("id").primaryKey(), // UUID
 	contractId: text("contract_id").references(() => dbFlangesContracts.id, { onDelete: "cascade" }),

@@ -573,17 +573,17 @@ function ContractDetail() {
               <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-gradient-to-br from-muted/20 to-white">
                 <h3 className="text-[15px] font-semibold mb-5 flex items-center gap-2"><Activity className="h-4.5 w-4.5 text-primary" /> {t("flanges.contracts.details.balance.title")}</h3>
                 <div className="space-y-4">
-                  <div className="flex justify-between text-[13px]"><span className="text-muted-foreground font-medium">{t("flanges.contracts.details.balance.consumed")}</span><span className="font-semibold">{fmt(totalConsumed)}t <span className="text-muted-foreground font-normal ml-1">({fmt(totalConsumedSets)} sets)</span></span></div>
-                  <div className="flex justify-between text-[13px]"><span className="text-muted-foreground font-medium">Forecast (Master Schedule)</span><span className="font-semibold text-primary">{fmt(predictedFutureVolume)}t <span className="text-primary/70 font-normal ml-1">({fmt(predictedFutureVolumeSets)} sets)</span></span></div>
+                  <div className="flex justify-between text-[13px]"><span className="text-muted-foreground font-medium">{t("flanges.contracts.details.balance.consumed")}</span><span className="font-semibold">{fmt(totalConsumed)}kg</span></div>
+                  <div className="flex justify-between text-[13px]"><span className="text-muted-foreground font-medium">Forecast (Master Schedule)</span><span className="font-semibold text-primary">{fmt(predictedFutureVolume)}kg</span></div>
                   <div className="flex justify-between text-[13px] items-center">
                     <span className="text-muted-foreground font-medium">{t("flanges.contracts.details.balance.target")}</span>
                     {isEditingProjects ? (
                       <div className="flex items-center gap-1">
                         <Input type="number" min="0" value={draftVolume} onChange={e => setDraftVolume(e.target.value)} className="h-7 text-[12px] w-20 text-right px-2" />
-                        <span className="text-muted-foreground font-medium">t</span>
+                        <span className="text-muted-foreground font-medium">kg</span>
                       </div>
                     ) : (
-                      <span className="font-semibold">{fmt(contract?.targetVolumeKg || 0)}t</span>
+                      <span className="font-semibold">{fmt(contract?.targetVolumeKg || 0)}kg</span>
                     )}
                   </div>
                   <div className="h-2.5 w-full bg-muted/40 overflow-hidden rounded-full shadow-inner">
@@ -593,8 +593,7 @@ function ContractDetail() {
                   <div className="pt-4 border-t border-muted/30">
                     <p className="text-[13px] text-muted-foreground font-medium">{t("flanges.contracts.details.balance.available")}</p>
                     <div className="flex items-baseline gap-3 mt-1">
-                      <p className={`text-3xl font-light ${percentageUsed > 90 ? "text-danger" : "text-success"}`}>{fmt(remaining)}<span className="text-sm font-normal ml-1">t</span></p>
-                      {contractTargetSets > 0 && <p className="text-lg text-muted-foreground font-medium">{fmt(remainingSets)} sets</p>}
+                      <p className={`text-3xl font-light ${percentageUsed > 90 ? "text-danger" : "text-success"}`}>{fmt(remaining)}<span className="text-sm font-normal ml-1">kg</span></p>
                     </div>
                   </div>
                 </div>
@@ -766,7 +765,21 @@ function ContractDetail() {
                                 <span className="font-semibold text-[12px] text-primary-dark">{m.manufacturerId}</span>
                                 <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 mt-2 text-[10.5px]">
                                   {m.incoterm && <div className="text-muted-foreground flex justify-between"><span>Incoterm:</span> <strong className="text-foreground">{m.incoterm}</strong></div>}
-                                  {m.freightCost && <div className="text-muted-foreground flex justify-between"><span>Cost:</span> <strong className="text-foreground">{m.freightCost}€/kg</strong></div>}
+                                  {m.freightCosts && m.freightCosts.length > 0 ? (
+                                    <div className="col-span-2 border-t border-border/50 pt-2 mt-1">
+                                      <span className="text-[11px] text-muted-foreground font-semibold mb-1 block">Freight Costs:</span>
+                                      <div className="flex flex-col gap-1">
+                                        {m.freightCosts.map((fc: any, i: number) => (
+                                          <div key={i} className="flex justify-between items-center text-[11px]">
+                                            <span className="text-muted-foreground">{fc.minDiameter}-{fc.maxDiameter}m</span>
+                                            <strong className="text-foreground">{fc.cost}€/kg</strong>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  ) : m.freightCost ? (
+                                    <div className="text-muted-foreground flex justify-between"><span>Cost:</span> <strong className="text-foreground">{m.freightCost}€/kg</strong></div>
+                                  ) : null}
                                   {m.moq && <div className="text-muted-foreground flex justify-between"><span>Min Qty:</span> <strong className="text-foreground">{m.moq}t</strong></div>}
                                   {m.routes && m.routes.length > 0 && (
                                     <div className="mt-3 border-t border-border/50 pt-2">
@@ -1159,8 +1172,8 @@ function ContractDetail() {
               <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
                 <h3 className="text-[14px] font-semibold mb-4">{t("flanges.contracts.details.forecast.projection")}</h3>
                 <div className="space-y-4">
-                  <div><p className="text-[12px] text-muted-foreground">{t("flanges.contracts.details.forecast.final_demand")}</p><p className={`text-xl font-bold ${finalPredictedVolume > contract.targetVolumeKg ? "text-danger" : ""}`}>{fmt(finalPredictedVolume)}<span className="text-sm font-normal text-muted-foreground"> / {fmt(contract.targetVolumeKg)} t</span></p></div>
-                  <div><p className="text-[12px] text-muted-foreground">{t("flanges.contracts.details.forecast.projected_balance")}</p><p className="text-xl font-bold">{fmt(contract.targetVolumeKg - finalPredictedVolume)}<span className="text-sm font-normal text-muted-foreground"> t</span></p></div>
+                  <div><p className="text-[12px] text-muted-foreground">{t("flanges.contracts.details.forecast.final_demand")}</p><p className={`text-xl font-bold ${finalPredictedVolume > contract.targetVolumeKg ? "text-danger" : ""}`}>{fmt(finalPredictedVolume)}<span className="text-sm font-normal text-muted-foreground"> / {fmt(contract.targetVolumeKg)} kg</span></p></div>
+                  <div><p className="text-[12px] text-muted-foreground">{t("flanges.contracts.details.forecast.projected_balance")}</p><p className="text-xl font-bold">{fmt(contract.targetVolumeKg - finalPredictedVolume)}<span className="text-sm font-normal text-muted-foreground"> kg</span></p></div>
                   <div><p className="text-[12px] text-muted-foreground">{t("flanges.contracts.details.forecast.depletion")}</p><p className="text-xl font-bold">{depletionDate}</p></div>
                   <div className="pt-3 border-t border-border">
                     <p className="text-[12px] text-muted-foreground mb-1">{t("flanges.contracts.details.forecast.end_date")}</p>

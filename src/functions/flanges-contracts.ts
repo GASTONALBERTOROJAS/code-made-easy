@@ -9,7 +9,8 @@ import {
   dbFlangesContractQuotas,
   dbFlangesContractSurcharges,
   dbFlangesContractHistory,
-  dbFlangesAllocationRules
+  dbFlangesAllocationRules,
+  dbFlangesContractFreightCosts
 } from "@/db/migrations/schema";
 import { eq } from "drizzle-orm";
 
@@ -24,6 +25,7 @@ export const getFlangesContracts = createServerFn({ method: "GET" }).handler(asy
   const quotas = await db.select().from(dbFlangesContractQuotas);
   const allSurcharges = await db.select().from(dbFlangesContractSurcharges);
   const allHistory = await db.select().from(dbFlangesContractHistory);
+  const allFreightCosts = await db.select().from(dbFlangesContractFreightCosts);
   
   // Reconstruct nested structure
   return contracts.map(c => ({
@@ -60,6 +62,11 @@ export const getFlangesContracts = createServerFn({ method: "GET" }).handler(asy
       region: m.region || "",
       incoterm: m.incoterm || "",
       freightCost: m.freightCost?.toString() || "",
+      freightCosts: allFreightCosts.filter(fc => fc.manufacturerId === m.id).map(fc => ({
+        minDiameter: Number(fc.minDiameter) || 0,
+        maxDiameter: Number(fc.maxDiameter) || 0,
+        cost: Number(fc.cost) || 0,
+      })),
       moq: m.moq?.toString() || "",
       transitTime: m.transitTimeWeeks?.toString() || "",
       routes: m.routeType ? JSON.parse(m.routeType) : []
@@ -143,6 +150,20 @@ export const createFlangesContract = createServerFn({ method: "POST" }).handler(
       routeType: m.routes ? JSON.stringify(m.routes) : null
     }));
     await db.insert(dbFlangesContractManufacturers).values(mToInsert);
+    
+    const fcToInsert = data.allowedManufacturers.flatMap((m: any, i: number) => {
+      if (!m.freightCosts) return [];
+      return m.freightCosts.map((fc: any, j: number) => ({
+        id: `${id}-M${i}-FC${j}`,
+        manufacturerId: `${id}-M${i}`,
+        minDiameter: Number(fc.minDiameter) || 0,
+        maxDiameter: Number(fc.maxDiameter) || 0,
+        cost: Number(fc.cost) || 0,
+      }));
+    });
+    if (fcToInsert.length > 0) {
+      await db.insert(dbFlangesContractFreightCosts).values(fcToInsert);
+    }
   }
 
   // 4. Insert steel grades
