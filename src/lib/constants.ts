@@ -42,6 +42,7 @@ export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
   approved: "Aprobado",
   sourcing_rejected: "Sourcing Rechazado",
   delivered: "Entregado",
+  fo: "Firm Order",
 };
 
 export const PROJECT_STATUS_COLORS: Record<ProjectStatus, string> = {
@@ -51,6 +52,7 @@ export const PROJECT_STATUS_COLORS: Record<ProjectStatus, string> = {
   approved: "bg-success/10 text-success border-success/30",
   sourcing_rejected: "bg-danger/10 text-danger border-danger/30",
   delivered: "bg-muted text-muted-foreground border-border",
+  fo: "bg-blue-600/10 text-blue-600 border-blue-600/30",
 };
 
 export const MOCK_NOTIFICATIONS: any[] = [];

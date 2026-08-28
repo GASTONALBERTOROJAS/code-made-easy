@@ -277,12 +277,8 @@ function ProjectsPage() {
                     <th className="px-6 py-4 font-bold">{t("projects.table.project" as never)}</th>
                     <th className="px-4 py-4 font-bold">{t("projects.table.destination" as never)}</th>
                     <th className="px-4 py-4 font-bold">{t("projects.table.towers" as never)}</th>
-                    <th className="px-4 py-4 font-bold">Prov. 1</th>
-                    <th className="px-4 py-4 font-bold">Cant. 1</th>
-                    <th className="px-4 py-4 font-bold">Prov. 2</th>
-                    <th className="px-4 py-4 font-bold">Cant. 2</th>
-                    <th className="px-4 py-4 font-bold text-right">Flanges Req.</th>
-                    <th className="px-4 py-4 font-bold text-right">Door Frames Req.</th>
+                    <th className="px-4 py-4 font-bold">Tower Suppliers</th>
+                    <th className="px-4 py-4 font-bold text-right">Requirements</th>
                     <th className="px-4 py-4 font-bold">{t("projects.table.status" as never)}</th>
                     <th className="px-4 py-4 font-bold">{t("projects.table.contracts" as never)}</th>
                     <th className="px-6 py-4 font-bold text-right">{t("projects.table.actions" as never)}</th>
@@ -327,33 +323,35 @@ function ProjectsPage() {
                         <div className="text-[11px] text-muted-foreground">{p.towerType}</div>
                       </td>
                       <td className="px-4 py-5">
-                        <div className="text-[12.5px] text-foreground font-medium">{p.supplier1Name === '-' ? 'Sin Asignar' : p.supplier1Name}</div>
-                      </td>
-                      <td className="px-4 py-5">
-                        {(p.supplier1Count ?? 0) > 0 ? (
-                          <div className="text-[11px] font-mono text-muted-foreground bg-muted/20 px-2 py-1 rounded inline-block">
-                            {p.supplier1Count}x
-                          </div>
-                        ) : <span className="text-foreground font-bold">-</span>}
-                      </td>
-                      <td className="px-4 py-5">
-                        <div className="text-[12.5px] text-foreground font-medium">
-                          {p.supplier2Name === '-' ? <span className="text-foreground font-bold">-</span> : p.supplier2Name}
+                        <div className="flex flex-col gap-1.5">
+                           {(p.supplier1Count ?? 0) > 0 && (
+                             <div className="flex items-center gap-2">
+                               <span className="text-[12.5px] font-medium text-foreground">{p.supplier1Name}</span>
+                               <span className="text-[10px] font-mono font-semibold text-muted-foreground bg-muted/20 px-1.5 py-0.5 rounded">{p.supplier1Count}x</span>
+                             </div>
+                           )}
+                           {(p.supplier2Count ?? 0) > 0 && (
+                             <div className="flex items-center gap-2">
+                               <span className="text-[12.5px] font-medium text-foreground">{p.supplier2Name}</span>
+                               <span className="text-[10px] font-mono font-semibold text-muted-foreground bg-muted/20 px-1.5 py-0.5 rounded">{p.supplier2Count}x</span>
+                             </div>
+                           )}
+                           {((p.supplier1Count ?? 0) === 0 && (p.supplier2Count ?? 0) === 0) && (
+                             <span className="text-muted-foreground italic text-[12px]">Sin Asignar</span>
+                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-5">
-                        {(p.supplier2Count ?? 0) > 0 ? (
-                          <div className="text-[11px] font-mono text-muted-foreground bg-muted/20 px-2 py-1 rounded inline-block">
-                            {p.supplier2Count}x
+                      <td className="px-4 py-5 text-right">
+                        <div className="flex flex-col gap-1.5 items-end">
+                          <div className="flex items-center gap-1.5">
+                             <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground/70">Flanges</span>
+                             <Badge variant="outline" className="font-mono text-[11.5px] bg-primary/5 text-primary border-primary/20 py-0 px-2 rounded-md">{fmt(p.flangesRequiredT)}t <span className="opacity-60 ml-1 font-sans font-normal text-[10px]">({p.flangesRequiredSets} sets)</span></Badge>
                           </div>
-                        ) : <span className="text-foreground font-bold">-</span>}
-                      </td>
-                      <td className="px-4 py-5 text-right">
-                        <div className="font-mono font-medium text-[13px]">{fmt(p.flangesRequiredT)}t</div>
-                        <div className="font-mono text-[11px] text-muted-foreground">{p.flangesRequiredSets} sets</div>
-                      </td>
-                      <td className="px-4 py-5 text-right">
-                        <div className="font-mono text-[13px] font-medium text-foreground">{p.doorFramesRequiredSets ?? p.flangesRequiredSets} sets</div>
+                          <div className="flex items-center gap-1.5">
+                             <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground/70">Frames</span>
+                             <Badge variant="outline" className="font-mono text-[11.5px] bg-chart-4/10 text-chart-4 border-chart-4/20 py-0 px-2 rounded-md">{p.doorFramesRequiredSets ?? p.flangesRequiredSets} <span className="opacity-60 ml-1 font-sans font-normal text-[10px]">sets</span></Badge>
+                          </div>
+                        </div>
                       </td>
                       <td className="px-4 py-5">
                         <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold tracking-wide border ${PROJECT_STATUS_COLORS[p.status] || 'bg-muted/10 text-muted-foreground border-muted-foreground/30'}`}>
@@ -383,7 +381,7 @@ function ProjectsPage() {
                     </tr>
                   ))}
                   {filtered.length === 0 && (
-                    <tr><td colSpan={11} className="px-5 py-10 text-center text-muted-foreground">{t("projects.table.empty" as never)}</td></tr>
+                    <tr><td colSpan={8} className="px-5 py-10 text-center text-muted-foreground">{t("projects.table.empty" as never)}</td></tr>
                   )}
                 </tbody>
               </table>

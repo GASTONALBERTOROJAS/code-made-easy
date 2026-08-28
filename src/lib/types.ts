@@ -116,7 +116,7 @@ export type AllocationRule = {
   prioritizedContractIds: string[];
 };
 
-export type ProjectStatus = "draft" | "pre_release" | "pre_approved" | "approved" | "delivered" | "cao" | "sourcing_rejected";
+export type ProjectStatus = "draft" | "pre_release" | "pre_approved" | "approved" | "delivered" | "cao" | "sourcing_rejected" | "fo";
 
 export type Project = {
   id: string;
