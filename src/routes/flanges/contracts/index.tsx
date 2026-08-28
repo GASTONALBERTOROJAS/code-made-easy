@@ -101,15 +101,15 @@ function ContractBar({ contract, projects }: { contract: Contract, projects: Pro
       </div>
       {/* Color-coded value chips */}
       <div className="flex items-center gap-2 mt-2.5 flex-wrap">
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-success/10 text-success text-[11px] font-semibold">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-success/10 text-success text-[11px] font-medium">
           <span className="h-1.5 w-1.5 rounded-full bg-success inline-block" />
           {fmt(consumed)}<span className="font-normal opacity-70 ml-0.5">{unit}</span>
         </span>
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-warning/10 text-warning text-[11px] font-semibold">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-warning/10 text-warning text-[11px] font-medium">
           <span className="h-1.5 w-1.5 rounded-full bg-warning inline-block" />
           {fmt(pending)}<span className="font-normal opacity-70 ml-0.5">{unit}</span>
         </span>
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-muted/50 text-muted-foreground text-[11px] font-semibold">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-muted/50 text-muted-foreground text-[11px] font-medium">
           <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/40 inline-block" />
           {fmt(remaining)}<span className="font-normal opacity-70 ml-0.5">{unit}</span>
         </span>
@@ -1564,11 +1564,11 @@ function ContractsList() {
                   </td>
                   <td className="px-4 py-5">
                     <div className="flex flex-col gap-1.5">
-                      <span className="font-mono text-[12.5px] font-bold text-foreground tracking-tight leading-none">
+                      <span className="font-mono text-[12.5px] font-medium text-foreground tracking-tight leading-none">
                         {(c.contractName || c.id).split('-').slice(0, -1).join('-')}
                       </span>
                       <div className="flex items-center gap-1.5">
-                        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-muted/60 text-[10px] font-bold text-muted-foreground tracking-wider">
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-muted/60 text-[10px] font-medium text-muted-foreground tracking-wider">
                           {(c.contractName || c.id).split('-').slice(-1)[0]}
                         </span>
                       </div>
@@ -1576,7 +1576,7 @@ function ContractsList() {
                   </td>
                   <td className="px-4 py-5">
                     <div className="flex flex-col gap-1">
-                      <span className="font-semibold text-foreground text-[14px]">{c.supplierName}</span>
+                      <span className="font-medium text-foreground text-[14px]">{c.supplierName}</span>
                       <Badge variant="outline" className={cn(
                         "w-fit text-[9px] uppercase tracking-wider",
                         c.componentType === "door_frames" ? "bg-chart-2/10 text-chart-2 border-chart-2/20" : "bg-chart-4/10 text-chart-4 border-chart-4/20"
