@@ -1476,15 +1476,15 @@ function ContractsList() {
           <table className="w-full text-[13.5px]">
             <thead className="bg-muted/10 border-b border-muted/30">
               <tr className="text-left text-[11.5px] uppercase tracking-wider text-muted-foreground">
-                <th className="px-6 py-4 font-semibold">Estado</th>
-                <th className="px-4 py-4 font-semibold">Volumen</th>
-                <th className="px-4 py-4 font-semibold">Contrato</th>
-                <th className="px-4 py-4 font-semibold">Proveedor</th>
-                <th className="px-4 py-4 font-semibold">Región</th>
-                <th className="px-4 py-4 font-semibold">País</th>
-                <th className="px-4 py-4 font-semibold">Fabricantes Destino</th>
-                <th className="px-4 py-4 font-semibold">Incoterm</th>
-                <th className="px-4 py-4 font-semibold">Vigencia</th>
+                <th className="px-6 py-4 font-bold">Estado</th>
+                <th className="px-4 py-4 font-bold">Volumen</th>
+                <th className="px-4 py-4 font-bold">Contrato</th>
+                <th className="px-4 py-4 font-bold">Proveedor</th>
+                <th className="px-4 py-4 font-bold">Región</th>
+                <th className="px-4 py-4 font-bold">País</th>
+                <th className="px-4 py-4 font-bold">Fabricantes Destino</th>
+                <th className="px-4 py-4 font-bold">Incoterm</th>
+                <th className="px-4 py-4 font-bold">Vigencia</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-muted/20">
@@ -1576,7 +1576,7 @@ function ContractsList() {
                   </td>
                   <td className="px-4 py-5">
                     <div className="flex flex-col gap-1">
-                      <span className="font-medium text-foreground text-[14px]">{c.supplierName}</span>
+                      <span className="text-foreground text-[14px]">{c.supplierName}</span>
                       <Badge variant="outline" className={cn(
                         "w-fit text-[9px] uppercase tracking-wider",
                         c.componentType === "door_frames" ? "bg-chart-2/10 text-chart-2 border-chart-2/20" : "bg-chart-4/10 text-chart-4 border-chart-4/20"
