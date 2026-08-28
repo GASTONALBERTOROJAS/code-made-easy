@@ -131,6 +131,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   const { t } = useI18n();
   const INTERNALS_CATEGORIES = ["Access & Safety", "Electrical", "Lighting", "Lifting", "HVAC", "Bolting", "General"];
   const [open, setOpen] = useState(false);
+  const [activeStep, setActiveStep] = useState(0);
+  const steps = ["general", "pricing", "logistics"];
   const [supplier, setSupplier] = useState("");
   const [country, setCountry] = useState("");
   const [countryOpen, setCountryOpen] = useState(false);
@@ -415,86 +417,115 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
           <Plus className="w-4 h-4" /> {t("internals.contracts.new.btn" as any)}
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[950px] max-h-[90vh] h-[90vh] overflow-hidden p-0 flex flex-col">
-        <div className="p-6 pb-4 border-b border-border shrink-0">
-          <DialogTitle className="text-xl">{t("internals.contracts.new.title" as any)}</DialogTitle>
-          <DialogDescription className="text-muted-foreground mt-1.5">{t("internals.contracts.new.subtitle" as any)}</DialogDescription>
+      <DialogContent 
+        className="sm:max-w-[950px] max-h-[90vh] h-[90vh] overflow-hidden p-0 flex flex-col"
+        onInteractOutside={(e) => e.preventDefault()}
+        onEscapeKeyDown={(e) => e.preventDefault()}
+      >
+        <div className="px-8 pt-6 pb-4 shrink-0">
+          <div className="flex gap-2 mb-6 w-full">
+            {steps.map((step, idx) => (
+              <div 
+                key={step} 
+                className={cn(
+                  "h-1.5 flex-1 rounded-full transition-all duration-300",
+                  idx <= activeStep ? "bg-primary" : "bg-muted/50"
+                )} 
+              />
+            ))}
+          </div>
+          <DialogTitle className="text-2xl font-bold tracking-tight">{t("internals.contracts.new.title" as any)}</DialogTitle>
+          <DialogDescription className="text-muted-foreground mt-1 text-[14px]">{t("internals.contracts.new.subtitle" as any)}</DialogDescription>
         </div>
 
-        <Tabs defaultValue="general" className="w-full flex flex-col md:flex-row flex-1 overflow-hidden">
-          <TabsList className="flex flex-row md:flex-col justify-start h-auto bg-muted/20 md:w-[240px] p-4 border-b md:border-b-0 md:border-r border-border gap-2 overflow-x-auto shrink-0 rounded-none">
-            <TabsTrigger value="general" className="justify-start data-[state=active]:bg-primary/10 data-[state=active]:text-primary w-full text-left py-2.5 px-3 rounded-md transition-colors">{t("internals.contracts.new.tab.general" as any)}</TabsTrigger>
-            <TabsTrigger value="pricing" className="justify-start data-[state=active]:bg-primary/10 data-[state=active]:text-primary w-full text-left py-2.5 px-3 rounded-md transition-colors">{t("internals.contracts.new.tab.pricing" as any)}</TabsTrigger>
-            <TabsTrigger value="logistics" className="justify-start data-[state=active]:bg-primary/10 data-[state=active]:text-primary w-full text-left py-2.5 px-3 rounded-md transition-colors">{t("internals.contracts.new.tab.logistics" as any)}</TabsTrigger>
-          </TabsList>
+        <Tabs value={steps[activeStep]} onValueChange={(v) => setActiveStep(steps.indexOf(v))} className="w-full flex flex-col flex-1 overflow-hidden">
+          <div className="flex-1 overflow-y-auto px-8 py-4 bg-background">
+            <TabsContent value="general" className="m-0 space-y-8 max-w-3xl">
+              {/* SUPPLIER INFORMATION */}
+              <div className="space-y-5">
+                <h3 className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest border-b border-border/60 pb-2">Supplier Information</h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
+                  <div className="grid gap-1.5 md:col-span-2">
+                    <Label className="text-[14px] font-bold text-foreground">{t("internals.contracts.new.supplier" as any)} <span className="text-danger">*</span></Label>
+                    <select
+                      value={supplier}
+                      onChange={e => {
+                        const val = e.target.value;
+                        setSupplier(val);
+                        const s = suppliersDb.find(x => x.name === val);
+                        if (s && s.contacts && s.contacts.length > 0) {
+                          setCountry(s.contacts[0].country);
+                        } else {
+                          setCountry("");
+                        }
+                      }}
+                      className="h-10 rounded-md border border-input bg-background px-3 text-[13px] focus:ring-1 focus:ring-primary/30"
+                    >
+                      <option value="">{t("internals.contracts.new.supplierPlaceholder" as any)}</option>
+                      {suppliersDb.map(s => (
+                        <option key={s.id} value={s.name}>{s.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="grid gap-1.5 md:col-span-2">
+                    <Label className="text-[14px] font-bold text-foreground">{t("internals.contracts.new.country" as any)} <span className="text-danger">*</span></Label>
+                    <select
+                      value={country}
+                      onChange={e => setCountry(e.target.value)}
+                      className="w-full h-10 rounded-md border border-input bg-background px-3 text-[13px] font-normal disabled:opacity-50 disabled:cursor-not-allowed focus:ring-1 focus:ring-primary/30"
+                      disabled={!supplier || allowedCountries.length <= 1}
+                    >
+                      {!supplier && <option value="">{t("internals.contracts.new.countryPlaceholder" as any)}</option>}
+                      {allowedCountries.map(code => (
+                        <option key={code} value={code}>{COUNTRY_NAMES[code] || code}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
 
-          <div className="flex-1 overflow-y-auto p-6 bg-background">
-            <TabsContent value="general" className="m-0 space-y-6">
-              <div className="flex flex-col gap-5">
-                <div className="grid gap-2">
-                  <Label className="text-[13px] font-semibold">{t("internals.contracts.new.supplier" as any)} <span className="text-danger">*</span></Label>
-                  <select
-                    value={supplier}
-                    onChange={e => {
-                      const val = e.target.value;
-                      setSupplier(val);
-                      const s = suppliersDb.find(x => x.name === val);
-                      if (s && s.contacts && s.contacts.length > 0) {
-                        setCountry(s.contacts[0].country);
-                      } else {
-                        setCountry("");
-                      }
-                    }}
-                    className="h-10 rounded-md border border-border bg-background px-3 text-[13px]"
-                  >
-                    <option value="">{t("internals.contracts.new.supplierPlaceholder" as any)}</option>
-                    {suppliersDb.map(s => (
-                      <option key={s.id} value={s.name}>{s.name}</option>
-                    ))}
-                  </select>
+              {/* CONTRACT DETAILS */}
+              <div className="space-y-5">
+                <h3 className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest border-b border-border/60 pb-2">Contract Details</h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
+                  <div className="grid gap-1.5">
+                    <Label className="text-[14px] font-bold text-foreground">{t("internals.contracts.new.validFrom" as any)} <span className="text-danger">*</span></Label>
+                    <div className="relative">
+                      <Input type="text" placeholder="DD/MM/YYYY" value={validFrom} onChange={e => setValidFrom(e.target.value)} className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30 pl-3 pr-10" />
+                      <Calendar className="w-4 h-4 text-muted-foreground absolute right-3 top-3" />
+                    </div>
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label className="text-[14px] font-bold text-foreground">{t("internals.contracts.new.validUntil" as any)} <span className="text-danger">*</span></Label>
+                    <div className="relative">
+                      <Input type="text" placeholder="DD/MM/YYYY" value={validUntil} onChange={e => setValidUntil(e.target.value)} className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30 pl-3 pr-10" />
+                      <Calendar className="w-4 h-4 text-muted-foreground absolute right-3 top-3" />
+                    </div>
+                  </div>
+                  <div className="grid gap-1.5 md:col-span-2">
+                    <Label className="text-[14px] font-bold text-foreground">{t("internals.contracts.new.paymentTerms" as any)} <span className="text-danger">*</span></Label>
+                    <div className="relative max-w-[calc(50%-12px)]">
+                      <select value={paymentTerms} onChange={e => setPaymentTerms(e.target.value)} className="w-full h-10 rounded-md border border-input bg-background px-3 text-[13px] font-normal focus:ring-1 focus:ring-primary/30">
+                        <option value="">{t("internals.contracts.new.paymentTermsPlaceholder" as any)}</option>
+                        {PAYMENT_TERMS.map(pt => <option key={pt} value={pt}>{pt}</option>)}
+                      </select>
+                    </div>
+                  </div>
                 </div>
-                <div className="grid gap-2">
-                  <Label className="text-[13px] font-semibold">{t("internals.contracts.new.country" as any)} <span className="text-danger">*</span></Label>
-                  <select
-                    value={country}
-                    onChange={e => setCountry(e.target.value)}
-                    className="w-full h-10 rounded-md border border-border bg-background px-3 text-[13px] font-normal disabled:opacity-50 disabled:cursor-not-allowed"
-                    disabled={!supplier || allowedCountries.length <= 1}
-                  >
-                    {!supplier && <option value="">{t("internals.contracts.new.countryPlaceholder" as any)}</option>}
-                    {allowedCountries.map(code => (
-                      <option key={code} value={code}>{COUNTRY_NAMES[code] || code}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="grid gap-2">
-                  <Label className="text-[13px] font-semibold">{t("internals.contracts.new.validFrom" as any)} <span className="text-danger">*</span></Label>
-                  <Input type="text" placeholder="DD/MM/YYYY" value={validFrom} onChange={e => setValidFrom(e.target.value)} className="h-10 text-[13px]" />
-                </div>
-                <div className="grid gap-2">
-                  <Label className="text-[13px] font-semibold">{t("internals.contracts.new.validUntil" as any)} <span className="text-danger">*</span></Label>
-                  <Input type="text" placeholder="DD/MM/YYYY" value={validUntil} onChange={e => setValidUntil(e.target.value)} className="h-10 text-[13px]" />
-                </div>
-                <div className="grid gap-2">
-                  <Label className="text-[13px] font-semibold">{t("internals.contracts.new.paymentTerms" as any)} <span className="text-danger">*</span></Label>
-                  <select value={paymentTerms} onChange={e => setPaymentTerms(e.target.value)} className="w-full h-10 rounded-md border border-border bg-background px-3 text-[13px] font-normal">
-                    <option value="">{t("internals.contracts.new.paymentTermsPlaceholder" as any)}</option>
-                    {PAYMENT_TERMS.map(pt => <option key={pt} value={pt}>{pt}</option>)}
-                  </select>
-                </div>
-                <div className="grid gap-2">
-                  <Label className="text-[13px] font-semibold">{t("internals.contracts.new.notes" as any)}</Label>
-                  <textarea maxLength={1000} value={additionalConditions} onChange={e => setAdditionalConditions(e.target.value)} placeholder={t("internals.contracts.new.notesPlaceholder" as any)} className="w-full h-24 p-3 rounded-md border border-border bg-background resize-none text-[13px] font-normal" />
-                </div>
+              </div>
+
+              <div className="pt-2">
+                <Label className="text-[14px] font-bold text-foreground mb-3 block">{t("internals.contracts.new.notes" as any)}</Label>
+                <textarea maxLength={1000} value={additionalConditions} onChange={e => setAdditionalConditions(e.target.value)} placeholder={t("internals.contracts.new.notesPlaceholder" as any)} className="w-full h-28 p-4 rounded-xl border border-input bg-background resize-none text-[13px] shadow-sm leading-relaxed focus:ring-1 focus:ring-primary/30 outline-none" />
               </div>
             </TabsContent>
 
-            <TabsContent value="pricing" className="m-0 space-y-6">
+            <TabsContent value="pricing" className="m-0 space-y-6 max-w-4xl">
               <div>
                 <div className="flex items-center justify-between mb-4">
                   <div className="space-y-0.5">
-                    <Label className="text-[15px] font-bold text-primary">{t("internals.contracts.new.pricing" as any)} <span className="text-danger">*</span></Label>
-                    <p className="text-[13px] text-muted-foreground">{t("internals.contracts.new.pricingDesc" as any)}</p>
+                    <Label className="text-[14px] font-bold text-foreground">{t("internals.contracts.new.pricing" as any)} <span className="text-danger">*</span></Label>
+                    <p className="text-[12px] text-muted-foreground">{t("internals.contracts.new.pricingDesc" as any)}</p>
                   </div>
                   <Button type="button" variant="outline" onClick={addComponentGroup} className="h-9 text-[13px] px-4 bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm border-0">
                     <Plus className="w-4 h-4 mr-2" /> Add Component
@@ -507,7 +538,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                       <div className="flex items-center justify-between mb-4 pb-4 border-b border-border/40">
                         <div className="flex items-center gap-4 flex-1 mr-4">
                           <div className="grid gap-1.5 flex-1 max-w-[250px]">
-                            <Label className="text-[12px] font-bold text-primary uppercase tracking-wide">Component Category</Label>
+                            <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Component Category</Label>
                             <select 
                               value={group.componentCategory} 
                               onChange={e => updateGroupDetails(group.id, "componentCategory", e.target.value)}
@@ -518,7 +549,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                             </select>
                           </div>
                           <div className="grid gap-1.5 flex-1">
-                            <Label className="text-[12px] font-bold text-primary uppercase tracking-wide">Component Name</Label>
+                            <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Component Name</Label>
                             <select
                               value={group.componentName}
                               onChange={e => {
@@ -628,7 +659,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
               <div className="bg-muted/5 p-5 rounded-xl border border-border/80">
                 <div className="grid gap-2">
                   <div className="flex items-center justify-between">
-                    <Label className="text-[14px] font-semibold text-primary">{t("internals.contracts.new.logistics.incotermGeneral" as any)} {isGlobalIncoterm && <span className="text-danger">*</span>}</Label>
+                    <Label className="text-[14px] font-bold text-foreground">{t("internals.contracts.new.logistics.incotermGeneral" as any)} {isGlobalIncoterm && <span className="text-danger">*</span>}</Label>
                     <div className="flex items-center space-x-2">
                       <Checkbox id="global-incoterm" checked={isGlobalIncoterm} onCheckedChange={(checked) => setIsGlobalIncoterm(checked as boolean)} />
                       <label htmlFor="global-incoterm" className="text-[12px] font-medium leading-none cursor-pointer">{t("internals.contracts.new.logistics.defineGlobally" as any)}</label>
@@ -646,7 +677,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
               </div>
               
               <div>
-                <Label className="text-[15px] font-bold text-primary block mb-4">{t("internals.contracts.new.logistics.allowedManufacturers" as any)} <span className="text-danger">*</span></Label>
+                <Label className="text-[14px] font-bold text-foreground block mb-4">{t("internals.contracts.new.logistics.allowedManufacturers" as any)} <span className="text-danger">*</span></Label>
                 <div className="space-y-4">
                   <select onChange={e => { addRegion(e.target.value); e.target.value = ""; }} className="w-full h-10 rounded-lg border border-border bg-muted/10 px-4 text-[13px] font-medium shadow-sm">
                     <option value="">{t("internals.contracts.new.addRegion" as any)}</option>
@@ -658,7 +689,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                     return (
                     <div key={r} className="p-5 bg-muted/5 rounded-xl border border-border/80 shadow-sm">
                       <div className="flex justify-between items-center mb-4">
-                        <span className="text-[15px] font-bold text-primary flex items-center gap-2"><MapPin className="w-4 h-4" /> {r}</span>
+                        <span className="text-[14px] font-bold text-foreground flex items-center gap-2"><MapPin className="w-4 h-4" /> {r}</span>
                         <button onClick={() => removeRegion(r)} className="text-[12px] text-danger font-semibold hover:underline flex items-center gap-1"><Trash2 className="w-3.5 h-3.5" /> {t("common.delete")}</button>
                       </div>
                       <div className="flex flex-col gap-3">
@@ -834,11 +865,26 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
           </div>
         </Tabs>
 
-        <DialogFooter className="p-4 px-6 border-t border-border shrink-0 bg-muted/10">
-          <Button variant="outline" onClick={() => setOpen(false)} disabled={isSaving} className="h-10 px-6 text-[13px] font-medium">{t("common.cancel")}</Button>
-          <Button onClick={handleSave} className="h-10 px-8 text-[13px] font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm gap-2" disabled={isSaving}>
-            <Check className="w-4 h-4" /> {isSaving ? "Guardando..." : t("internals.contracts.new.save" as any)}
+        <DialogFooter className="p-4 px-6 border-t border-border shrink-0 bg-muted/10 flex items-center justify-between">
+          <Button variant="ghost" onClick={() => {
+            if (activeStep > 0) {
+              setActiveStep(activeStep - 1);
+            } else {
+              setOpen(false);
+            }
+          }} disabled={isSaving} className="h-10 px-6 text-[13px] font-medium text-muted-foreground hover:text-foreground">
+            {activeStep > 0 ? "Back" : t("common.cancel")}
           </Button>
+
+          {activeStep < steps.length - 1 ? (
+            <Button onClick={() => setActiveStep(activeStep + 1)} className="h-10 px-8 text-[13px] font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm">
+              Next Step
+            </Button>
+          ) : (
+            <Button onClick={handleSave} className="h-10 px-8 text-[13px] font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm gap-2" disabled={isSaving}>
+              <Check className="w-4 h-4" /> {isSaving ? "Guardando..." : t("internals.contracts.new.save" as any)}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -1004,7 +1050,7 @@ function ContractsList() {
         <div className="px-6 py-5 border-b border-muted/50 flex flex-wrap items-center gap-3">
           <div className="relative w-[280px]">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar contrato o proveedor..." className="pl-9 h-10 text-[13.5px] bg-muted/20 border-0 shadow-none focus-visible:ring-1 focus-visible:ring-primary/30 rounded-xl" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("internals.contracts.searchPlaceholder" as any)} className="pl-9 h-10 text-[13.5px] bg-muted/20 border-0 shadow-none focus-visible:ring-1 focus-visible:ring-primary/30 rounded-xl" />
           </div>
           <div className="flex flex-wrap items-center gap-2 ml-auto">
             {hasFilters ? (
@@ -1055,15 +1101,15 @@ function ContractsList() {
           <table className="w-full text-[13.5px]">
             <thead className="bg-muted/10 border-b border-muted/30">
               <tr className="text-left text-[11.5px] uppercase tracking-wider text-muted-foreground">
-                <th className="px-6 py-4 font-semibold">Estado</th>
-                <th className="px-4 py-4 font-semibold">Volumen</th>
-                <th className="px-4 py-4 font-semibold">Contrato</th>
-                <th className="px-4 py-4 font-semibold">Proveedor</th>
-                <th className="px-4 py-4 font-semibold">Región</th>
-                <th className="px-4 py-4 font-semibold">País</th>
-                <th className="px-4 py-4 font-semibold">Fabricantes Destino</th>
-                <th className="px-4 py-4 font-semibold">Incoterm</th>
-                <th className="px-4 py-4 font-semibold">Vigencia</th>
+                <th className="px-6 py-4 font-semibold">{t("internals.contracts.table.state" as any)}</th>
+                <th className="px-4 py-4 font-semibold">{t("internals.contracts.table.volume" as any)}</th>
+                <th className="px-4 py-4 font-semibold">{t("internals.contracts.table.contract" as any)}</th>
+                <th className="px-4 py-4 font-semibold">{t("internals.contracts.table.supplier" as any)}</th>
+                <th className="px-4 py-4 font-semibold">{t("internals.contracts.table.region" as any)}</th>
+                <th className="px-4 py-4 font-semibold">{t("internals.contracts.table.country" as any)}</th>
+                <th className="px-4 py-4 font-semibold">{t("internals.contracts.table.destination" as any)}</th>
+                <th className="px-4 py-4 font-semibold">{t("internals.contracts.table.incoterm" as any)}</th>
+                <th className="px-4 py-4 font-semibold">{t("internals.contracts.table.validity" as any)}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-muted/20">
@@ -1139,7 +1185,7 @@ function ContractsList() {
                     </div>
                   </td>
                   <td className="px-4 py-4 text-muted-foreground text-[12.5px] font-medium whitespace-nowrap">
-                    {c.incoterm || <span className="text-primary font-semibold italic text-[11px] bg-primary/5 px-2 py-0.5 rounded-full">Múltiple</span>}
+                    {c.incoterm || <span className="text-primary font-semibold italic text-[11px] bg-primary/5 px-2 py-0.5 rounded-full">{t("internals.contracts.table.multiple" as any)}</span>}
                   </td>
                   <td className="px-4 py-4 text-muted-foreground text-[12.5px] font-medium whitespace-nowrap">
                     <div className="flex items-center gap-1.5">
@@ -1150,7 +1196,7 @@ function ContractsList() {
                 </tr>
               ))}
               {filtered.length === 0 && (
-                <tr><td colSpan={8} className="px-6 py-12 text-center text-muted-foreground">No se encontraron contratos</td></tr>
+                <tr><td colSpan={8} className="px-6 py-12 text-center text-muted-foreground">{t("internals.contracts.table.empty" as any)}</td></tr>
               )}
             </tbody>
           </table>
