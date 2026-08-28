@@ -77,7 +77,15 @@ function ProjectsPage() {
     
     filtered.forEach(p => {
       const mName = p.supplier1Name && p.supplier1Name !== "-" ? p.supplier1Name : "Unassigned";
-      const region = "Global"; // Simplify to Global since we don't have regions attached to suppliers in DB yet
+      
+      let region = "Global";
+      if (mName !== "Unassigned") {
+        const parts = mName.split("-");
+        const countryName = parts.length > 1 ? parts[parts.length - 1].trim() : "";
+        const countryCode = Object.keys(COUNTRY_NAMES).find(code => COUNTRY_NAMES[code].toLowerCase() === countryName.toLowerCase()) || countryName;
+        const foundRegion = Object.keys(REGIONS).find(reg => REGIONS[reg].includes(countryCode));
+        if (foundRegion) region = foundRegion;
+      }
 
       if (!data[region]) data[region] = {};
       if (!data[region][mName]) data[region][mName] = {};
