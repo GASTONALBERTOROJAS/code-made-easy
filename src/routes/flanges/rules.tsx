@@ -14,12 +14,6 @@ import { getFlangesContracts, getFlangesAllocationRules, saveFlangesAllocationRu
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 
-const getFlagEmoji = (countryCode: string) => {
-  if (!countryCode || countryCode.length !== 2) return "🌍";
-  const codePoints = countryCode.toUpperCase().split('').map(char => 127397 + char.charCodeAt(0));
-  return String.fromCodePoint(...codePoints);
-};
-
 export const Route = createFileRoute("/flanges/rules")({
   loader: async () => {
     const [manufacturers, contracts, dbRules] = await Promise.all([
@@ -207,12 +201,10 @@ function RulesPage() {
                         data-expanded={isExpanded}
                       >
                         <div className="flex items-center gap-3">
-                          <span className="text-xl leading-none">{getFlagEmoji(countryCode)}</span>
                           <h4 className="font-bold text-foreground text-[15px]">{COUNTRY_NAMES[countryCode] || countryCode}</h4>
                           <Badge variant="secondary" className="bg-primary/10 text-primary hover:bg-primary/20 transition-colors ml-2">
                             {mList.length} {mList.length === 1 ? "Supplier" : "Suppliers"}
                           </Badge>
-                          <span className="text-muted-foreground text-[11px] font-mono ml-1">{countryCode}</span>
                         </div>
                         <ChevronDown className={`h-5 w-5 text-muted-foreground transition-transform duration-300 ${isExpanded ? "rotate-180" : ""}`} />
                       </button>
