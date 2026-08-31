@@ -144,28 +144,43 @@ function RuleBuilderCard({
   };
 
   const handleUpdateAction = (index: number, field: string, value: any) => {
-    if (field === "contractId" && rule.conditions.marketType && rule.conditions.marketType !== "any" && rule.conditions.projectCountry?.length) {
+    let newMarketType = rule.conditions.marketType;
+
+    if (field === "contractId" && rule.conditions.projectCountry?.length) {
       const selectedContract = contracts.find(c => c.id === value);
       const pCountry = rule.conditions.projectCountry[0];
       
       if (selectedContract) {
         const sCountry = selectedContract.supplierCountry;
+        const derivedMarketType = sCountry === pCountry ? "domestic" : "export";
         
-        if (rule.conditions.marketType === "domestic" && sCountry !== pCountry) {
-          toast.error(`Conflicto de Mercado: El proveedor ${selectedContract.supplierName} es de ${COUNTRY_NAMES[sCountry] || sCountry}. Para el mercado "Doméstico" debe coincidir con el país de la regla (${COUNTRY_NAMES[pCountry] || pCountry}).`);
-          return; // Block selection
-        }
-        
-        if (rule.conditions.marketType === "export" && sCountry === pCountry) {
-          toast.error(`Conflicto de Mercado: El proveedor ${selectedContract.supplierName} es de ${COUNTRY_NAMES[sCountry] || sCountry}. Para "Exportación", el proveedor no puede estar en el mismo país que dicta la regla.`);
-          return; // Block selection
+        if (!rule.conditions.marketType || rule.conditions.marketType === "any") {
+          // Autocompletar el tipo de mercado si estaba en "Cualquier Mercado"
+          newMarketType = derivedMarketType;
+          toast.info(`Mercado detectado automáticamente: ${derivedMarketType === 'domestic' ? 'Doméstico' : 'Exportación'}`);
+        } else {
+          // Validar si el mercado ya estaba fijado
+          if (rule.conditions.marketType === "domestic" && sCountry !== pCountry) {
+            toast.error(`Conflicto: El proveedor ${selectedContract.supplierName} es de ${COUNTRY_NAMES[sCountry] || sCountry}. Para el mercado "Doméstico" debe coincidir con el país de la regla (${COUNTRY_NAMES[pCountry] || pCountry}).`);
+            return; // Block selection
+          }
+          
+          if (rule.conditions.marketType === "export" && sCountry === pCountry) {
+            toast.error(`Conflicto: El proveedor ${selectedContract.supplierName} es de ${COUNTRY_NAMES[sCountry] || sCountry}. Para "Exportación", el proveedor no puede estar en el mismo país que dicta la regla.`);
+            return; // Block selection
+          }
         }
       }
     }
 
     const newActions = [...rule.actions];
     newActions[index] = { ...newActions[index], [field]: value };
-    onUpdate({ ...rule, actions: newActions });
+    
+    if (newMarketType !== rule.conditions.marketType) {
+      onUpdate({ ...rule, conditions: { ...rule.conditions, marketType: newMarketType }, actions: newActions });
+    } else {
+      onUpdate({ ...rule, actions: newActions });
+    }
   };
 
   const handleRemoveAction = (index: number) => {
