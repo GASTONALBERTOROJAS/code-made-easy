@@ -84,22 +84,22 @@ function RulesPage() {
       <div className="space-y-6 w-full pb-12">
         <div className="flex justify-between items-center bg-white p-6 rounded-2xl shadow-[var(--shadow-card)]">
           <div>
-            <h2 className="text-xl font-bold text-foreground">Gestión de Estrategias</h2>
+            <h2 className="text-xl font-bold text-foreground">{t("flanges.rules.title" as never)}</h2>
             <p className="text-muted-foreground mt-1 text-sm">
-              Define prioridades y cupos máximos de proveedores para cada escenario de proyecto.
+              {t("flanges.rules.subtitle" as never)}
             </p>
           </div>
           <Button onClick={handleAddRule} className="gap-2">
             <Plus className="h-4 w-4" />
-            Crear Nueva Regla
+            {t("flanges.rules.create" as never)}
           </Button>
         </div>
 
         {rules.length === 0 ? (
           <div className="text-center py-12 bg-white/50 rounded-2xl border border-dashed border-border/60">
             <Target className="h-12 w-12 text-muted-foreground/30 mx-auto mb-4" />
-            <h3 className="text-lg font-medium text-foreground">No hay reglas definidas</h3>
-            <p className="text-muted-foreground text-sm">Crea tu primera regla de asignación para automatizar las decisiones de compra.</p>
+            <h3 className="text-lg font-medium text-foreground">{t("flanges.rules.emptyTitle" as never)}</h3>
+            <p className="text-muted-foreground text-sm">{t("flanges.rules.emptyDesc" as never)}</p>
           </div>
         ) : (
           <div className="space-y-6">
@@ -136,6 +136,7 @@ function RuleBuilderCard({
   onSave: () => void,
   isSaving: boolean
 }) {
+  const { t } = useI18n();
   const handleAddAction = () => {
     onUpdate({
       ...rule,
@@ -163,20 +164,20 @@ function RuleBuilderCard({
             value={rule.name} 
             onChange={(e) => onUpdate({ ...rule, name: e.target.value })}
             className="font-bold text-lg bg-transparent border-transparent hover:border-input focus:bg-white max-w-[300px]"
-            placeholder="Nombre de la regla (ej. Alemania 2027)"
+            placeholder={t("flanges.rules.namePlaceholder" as never)}
           />
-          {!rule.isActive && <Badge variant="secondary">Inactiva</Badge>}
+          {!rule.isActive && <Badge variant="secondary">{t("flanges.rules.inactive" as never)}</Badge>}
         </div>
         <div className="flex items-center gap-2">
           <Button variant="ghost" size="sm" onClick={() => onUpdate({ ...rule, isActive: !rule.isActive })}>
-            {rule.isActive ? "Desactivar" : "Activar"}
+            {rule.isActive ? t("flanges.rules.deactivate" as never) : t("flanges.rules.activate" as never)}
           </Button>
           <Button variant="outline" size="sm" onClick={onRemove} className="text-red-500 hover:bg-red-50 hover:text-red-600 border-red-200">
             <Trash2 className="h-4 w-4" />
           </Button>
           <Button size="sm" onClick={onSave} disabled={isSaving} className="gap-2">
             <Save className="h-4 w-4" />
-            Guardar
+            {t("common.save" as never)}
           </Button>
         </div>
       </div>
@@ -187,21 +188,21 @@ function RuleBuilderCard({
         <div className="space-y-6">
           <div className="flex items-center gap-2 border-b pb-3">
             <MapPin className="h-5 w-5 text-blue-600" />
-            <h3 className="font-semibold text-lg text-foreground">Condiciones</h3>
+            <h3 className="font-semibold text-lg text-foreground">{t("flanges.rules.conditions" as never)}</h3>
           </div>
           
           <div className="space-y-5">
             <div className="space-y-2">
-              <Label className="text-[12px] font-bold text-slate-500 uppercase">País del Proyecto</Label>
+              <Label className="text-[12px] font-bold text-slate-500 uppercase">{t("flanges.rules.projectCountry" as never)}</Label>
               <Select 
                 value={rule.conditions.projectCountry?.[0] || "ALL"} 
                 onValueChange={(val) => onUpdate({ ...rule, conditions: { ...rule.conditions, projectCountry: val === "ALL" ? undefined : [val] } })}
               >
                 <SelectTrigger className="h-12 px-3 text-sm">
-                  <SelectValue placeholder="Cualquier País" />
+                  <SelectValue placeholder={t("flanges.rules.anyCountry" as never)} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="ALL">Cualquier País (Global)</SelectItem>
+                  <SelectItem value="ALL">{t("flanges.rules.anyCountryGlobal" as never)}</SelectItem>
                   {Object.entries(COUNTRY_NAMES).map(([code, name]) => (
                     <SelectItem key={code} value={code}>{name}</SelectItem>
                   ))}
@@ -210,31 +211,31 @@ function RuleBuilderCard({
             </div>
 
             <div className="space-y-2">
-              <Label className="text-[12px] font-bold text-slate-500 uppercase">Tipo de Mercado</Label>
+              <Label className="text-[12px] font-bold text-slate-500 uppercase">{t("flanges.rules.marketType" as never)}</Label>
               <Select 
                 value={rule.conditions.marketType || "any"} 
                 onValueChange={(val: any) => onUpdate({ ...rule, conditions: { ...rule.conditions, marketType: val } })}
               >
                 <SelectTrigger className="h-12 px-3 text-sm">
-                  <SelectValue placeholder="Cualquier Mercado" />
+                  <SelectValue placeholder={t("flanges.rules.anyMarket" as never)} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="any">Cualquier Mercado</SelectItem>
-                  <SelectItem value="domestic">Doméstico (Local)</SelectItem>
-                  <SelectItem value="export">Exportación</SelectItem>
+                  <SelectItem value="any">{t("flanges.rules.anyMarket" as never)}</SelectItem>
+                  <SelectItem value="domestic">{t("flanges.rules.domestic" as never)}</SelectItem>
+                  <SelectItem value="export">{t("flanges.rules.export" as never)}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
             <div className="space-y-2">
               <Label className="text-[12px] font-bold text-slate-500 uppercase flex items-center gap-1">
-                <AlertTriangle className="h-3 w-3" /> Excepción por Diámetro
+                <AlertTriangle className="h-3 w-3" /> {t("flanges.rules.diameterEx" as never)}
               </Label>
               <div className="flex gap-3">
                 <Input 
                   type="number" 
                   step="0.1" 
-                  placeholder="Min Ø" 
+                  placeholder={t("flanges.rules.minDiameter" as never)} 
                   className="h-12 px-3 text-sm"
                   value={rule.conditions.minDiameter || ""} 
                   onChange={(e) => onUpdate({ ...rule, conditions: { ...rule.conditions, minDiameter: e.target.value ? Number(e.target.value) : undefined } })}
@@ -242,7 +243,7 @@ function RuleBuilderCard({
                 <Input 
                   type="number" 
                   step="0.1" 
-                  placeholder="Max Ø (ej. 5.6)" 
+                  placeholder={t("flanges.rules.maxDiameter" as never)} 
                   className="h-12 px-3 text-sm"
                   value={rule.conditions.maxDiameter || ""} 
                   onChange={(e) => onUpdate({ ...rule, conditions: { ...rule.conditions, maxDiameter: e.target.value ? Number(e.target.value) : undefined } })}
@@ -257,16 +258,16 @@ function RuleBuilderCard({
           <div className="flex items-center justify-between border-b pb-3">
             <div className="flex items-center gap-2">
               <Target className="h-5 w-5 text-blue-600" />
-              <h3 className="font-semibold text-lg text-foreground">Acciones & Cupos</h3>
+              <h3 className="font-semibold text-lg text-foreground">{t("flanges.rules.actions" as never)}</h3>
             </div>
             <Button variant="outline" size="sm" onClick={handleAddAction} className="h-9 text-xs">
-              <Plus className="h-4 w-4 mr-1" /> Añadir Prioridad
+              <Plus className="h-4 w-4 mr-1" /> {t("flanges.rules.addPriority" as never)}
             </Button>
           </div>
 
           <div className="space-y-4">
             {rule.actions.length === 0 ? (
-              <p className="text-sm text-muted-foreground italic text-center py-6 bg-slate-50 rounded-xl border border-dashed border-slate-200">Añade proveedores para definir cómo se repartirá la demanda si se cumplen las condiciones.</p>
+              <p className="text-sm text-muted-foreground italic text-center py-6 bg-slate-50 rounded-xl border border-dashed border-slate-200">{t("flanges.rules.actionsEmpty" as never)}</p>
             ) : (
               rule.actions.map((action, actionIndex) => (
                 <div key={actionIndex} className="flex gap-4 items-start bg-slate-50 p-5 rounded-xl border border-slate-200 relative group w-full">
@@ -278,13 +279,13 @@ function RuleBuilderCard({
                   {/* Right Column: Stacked Fields */}
                   <div className="flex-1 flex flex-col gap-4">
                     <div className="space-y-1.5 pr-8">
-                      <Label className="text-[12px] font-bold text-slate-500 uppercase">Proveedor Asignado</Label>
+                      <Label className="text-[12px] font-bold text-slate-500 uppercase">{t("flanges.rules.assignedSupplier" as never)}</Label>
                       <Select 
                         value={action.contractId} 
                         onValueChange={(val) => handleUpdateAction(actionIndex, "contractId", val)}
                       >
                         <SelectTrigger className="bg-white text-sm h-12 w-full px-3">
-                          <SelectValue placeholder="Seleccionar Proveedor" />
+                          <SelectValue placeholder={t("flanges.rules.selectSupplier" as never)} />
                         </SelectTrigger>
                         <SelectContent>
                           {contracts.filter(c => {
@@ -303,21 +304,21 @@ function RuleBuilderCard({
 
                     <div className="flex flex-col gap-4 pr-8">
                       <div className="space-y-1.5">
-                         <Label className="text-[12px] font-bold text-slate-500 uppercase">País de Origen</Label>
-                         <div className="w-full bg-slate-100/70 border border-slate-200 rounded-md h-12 flex items-center px-3 text-sm text-muted-foreground font-medium truncate" title="País de Origen">
+                         <Label className="text-[12px] font-bold text-slate-500 uppercase">{t("flanges.rules.countryOfOrigin" as never)}</Label>
+                         <div className="w-full bg-slate-100/70 border border-slate-200 rounded-md h-12 flex items-center px-3 text-sm text-muted-foreground font-medium truncate" title={t("flanges.rules.countryOfOrigin" as never)}>
                             {(() => {
                               const c = contracts.find(c => c.id === action.contractId);
-                              return c ? (COUNTRY_NAMES[c.supplierCountry] || c.supplierCountry) : "País";
+                              return c ? (COUNTRY_NAMES[c.supplierCountry] || c.supplierCountry) : t("flanges.rules.country" as never);
                             })()}
                          </div>
                       </div>
                       
                       <div className="space-y-1.5">
-                         <Label className="text-[12px] font-bold text-slate-500 uppercase">Cupo (Sets)</Label>
+                         <Label className="text-[12px] font-bold text-slate-500 uppercase">{t("flanges.rules.quota" as never)}</Label>
                          <div className="relative">
                             <Input 
                               type="number"
-                              placeholder="Cupo Máximo"
+                              placeholder={t("flanges.rules.maxQuota" as never)}
                               value={action.quotaSets || ""}
                               onChange={(e) => handleUpdateAction(actionIndex, "quotaSets", e.target.value ? Number(e.target.value) : undefined)}
                               className="bg-white text-sm h-12 w-full px-3"
@@ -338,7 +339,7 @@ function RuleBuilderCard({
           {rule.actions.length > 0 && !rule.actions.some(a => !a.quotaSets) && (
             <div className="p-4 bg-amber-50 text-amber-800 text-sm rounded-xl border border-amber-200 mt-2 flex items-start gap-3">
               <AlertTriangle className="h-5 w-5 mt-0.5 shrink-0" />
-              <p>Has definido cupos exactos para todas las prioridades. Si un proyecto requiere más sets que la suma de todos estos cupos, el exceso quedará sin asignar. (Considera dejar el último proveedor con el Cupo vacío para que absorba "el resto").</p>
+              <p>{t("flanges.rules.warningQuotas" as never)}</p>
             </div>
           )}
         </div>
