@@ -10,7 +10,9 @@ import {
   dbFlangesContractSurcharges,
   dbFlangesContractHistory,
   dbFlangesAllocationRules,
-  dbFlangesContractFreightCosts
+  dbFlangesContractFreightCosts,
+  dbAdvancedAllocationRules,
+  dbAdvancedAllocationActions
 } from "@/db/migrations/schema";
 import { eq } from "drizzle-orm";
 
@@ -406,5 +408,69 @@ export const addContractNegotiation = createServerFn({ method: "POST" }).handler
     description: data.description,
     outcome: data.outcome
   });
+  return { success: true };
+});
+
+export const getAdvancedAllocationRules = createServerFn({ method: "GET" }).handler(async () => {
+  const rules = await db.select().from(dbAdvancedAllocationRules);
+  const actions = await db.select().from(dbAdvancedAllocationActions);
+
+  return rules.map(r => ({
+    id: r.id,
+    name: r.name,
+    isActive: r.isActive,
+    conditions: {
+      projectCountry: r.projectCountry ? JSON.parse(r.projectCountry) : undefined,
+      marketType: r.marketType as any,
+      minDiameter: r.minDiameter || undefined,
+      maxDiameter: r.maxDiameter || undefined
+    },
+    actions: actions.filter(a => a.ruleId === r.id).sort((a, b) => a.priority - b.priority).map(a => ({
+      contractId: a.contractId,
+      priority: a.priority,
+      quotaSets: a.quotaSets || undefined
+    }))
+  }));
+});
+
+export const saveAdvancedAllocationRule = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+  const ruleId = data.id || `AR-${Math.random().toString(36).substr(2, 9)}`;
+  
+  const existing = await db.select().from(dbAdvancedAllocationRules).where(eq(dbAdvancedAllocationRules.id, ruleId));
+  
+  const ruleData = {
+    id: ruleId,
+    name: data.name,
+    projectCountry: data.conditions?.projectCountry ? JSON.stringify(data.conditions.projectCountry) : null,
+    marketType: data.conditions?.marketType || "any",
+    minDiameter: data.conditions?.minDiameter || null,
+    maxDiameter: data.conditions?.maxDiameter || null,
+    isActive: data.isActive !== undefined ? data.isActive : true
+  };
+
+  if (existing.length > 0) {
+    await db.update(dbAdvancedAllocationRules).set(ruleData).where(eq(dbAdvancedAllocationRules.id, ruleId));
+    await db.delete(dbAdvancedAllocationActions).where(eq(dbAdvancedAllocationActions.ruleId, ruleId));
+  } else {
+    await db.insert(dbAdvancedAllocationRules).values(ruleData);
+  }
+
+  if (data.actions && data.actions.length > 0) {
+    const actionsToInsert = data.actions.map((a: any, i: number) => ({
+      id: `${ruleId}-A${i}-${Math.random().toString(36).substr(2, 5)}`,
+      ruleId: ruleId,
+      contractId: a.contractId,
+      priority: a.priority || (i + 1),
+      quotaSets: a.quotaSets || null
+    }));
+    await db.insert(dbAdvancedAllocationActions).values(actionsToInsert);
+  }
+  
+  return { success: true, id: ruleId };
+});
+
+export const deleteAdvancedAllocationRule = createServerFn({ method: "POST" }).handler(async ({ data }: { data: { id: string } }) => {
+  await db.delete(dbAdvancedAllocationActions).where(eq(dbAdvancedAllocationActions.ruleId, data.id));
+  await db.delete(dbAdvancedAllocationRules).where(eq(dbAdvancedAllocationRules.id, data.id));
   return { success: true };
 });
