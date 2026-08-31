@@ -181,22 +181,23 @@ function RuleBuilderCard({
         </div>
       </div>
 
-      <div className="p-6 grid grid-cols-1 lg:grid-cols-12 gap-8">
+      <div className="p-6 grid grid-cols-1 lg:grid-cols-2 gap-8">
         
-        <div className="lg:col-span-4 space-y-6">
-          <div className="flex items-center gap-2 border-b pb-2">
-            <MapPin className="h-4 w-4 text-primary" />
-            <h3 className="font-semibold text-foreground">Condiciones (IF)</h3>
+        {/* CONDICIONES (IF) */}
+        <div className="space-y-6">
+          <div className="flex items-center gap-2 border-b pb-3">
+            <MapPin className="h-5 w-5 text-blue-600" />
+            <h3 className="font-semibold text-lg text-foreground">Condiciones (IF)</h3>
           </div>
           
-          <div className="space-y-4">
+          <div className="space-y-5">
             <div className="space-y-2">
-              <Label className="text-xs text-muted-foreground font-semibold uppercase">País del Proyecto</Label>
+              <Label className="text-[12px] font-bold text-slate-500 uppercase">País del Proyecto</Label>
               <Select 
                 value={rule.conditions.projectCountry?.[0] || "ALL"} 
                 onValueChange={(val) => onUpdate({ ...rule, conditions: { ...rule.conditions, projectCountry: val === "ALL" ? undefined : [val] } })}
               >
-                <SelectTrigger>
+                <SelectTrigger className="h-12 px-3 text-sm">
                   <SelectValue placeholder="Cualquier País" />
                 </SelectTrigger>
                 <SelectContent>
@@ -209,12 +210,12 @@ function RuleBuilderCard({
             </div>
 
             <div className="space-y-2">
-              <Label className="text-xs text-muted-foreground font-semibold uppercase">Tipo de Mercado</Label>
+              <Label className="text-[12px] font-bold text-slate-500 uppercase">Tipo de Mercado</Label>
               <Select 
                 value={rule.conditions.marketType || "any"} 
                 onValueChange={(val: any) => onUpdate({ ...rule, conditions: { ...rule.conditions, marketType: val } })}
               >
-                <SelectTrigger>
+                <SelectTrigger className="h-12 px-3 text-sm">
                   <SelectValue placeholder="Cualquier Mercado" />
                 </SelectTrigger>
                 <SelectContent>
@@ -226,14 +227,15 @@ function RuleBuilderCard({
             </div>
 
             <div className="space-y-2">
-              <Label className="text-xs text-muted-foreground font-semibold uppercase text-amber-600 flex items-center gap-1">
+              <Label className="text-[12px] font-bold text-slate-500 uppercase flex items-center gap-1">
                 <AlertTriangle className="h-3 w-3" /> Excepción por Diámetro
               </Label>
-              <div className="flex gap-2">
+              <div className="flex gap-3">
                 <Input 
                   type="number" 
                   step="0.1" 
                   placeholder="Min Ø" 
+                  className="h-12 px-3 text-sm"
                   value={rule.conditions.minDiameter || ""} 
                   onChange={(e) => onUpdate({ ...rule, conditions: { ...rule.conditions, minDiameter: e.target.value ? Number(e.target.value) : undefined } })}
                 />
@@ -241,6 +243,7 @@ function RuleBuilderCard({
                   type="number" 
                   step="0.1" 
                   placeholder="Max Ø (ej. 5.6)" 
+                  className="h-12 px-3 text-sm"
                   value={rule.conditions.maxDiameter || ""} 
                   onChange={(e) => onUpdate({ ...rule, conditions: { ...rule.conditions, maxDiameter: e.target.value ? Number(e.target.value) : undefined } })}
                 />
@@ -249,37 +252,38 @@ function RuleBuilderCard({
           </div>
         </div>
 
-        <div className="lg:col-span-8 space-y-6">
-          <div className="flex items-center justify-between border-b pb-2">
+        {/* ACCIONES (THEN) */}
+        <div className="space-y-6">
+          <div className="flex items-center justify-between border-b pb-3">
             <div className="flex items-center gap-2">
-              <Target className="h-4 w-4 text-emerald-500" />
-              <h3 className="font-semibold text-foreground">Acciones & Cupos (THEN)</h3>
+              <Target className="h-5 w-5 text-blue-600" />
+              <h3 className="font-semibold text-lg text-foreground">Acciones & Cupos (THEN)</h3>
             </div>
-            <Button variant="outline" size="sm" onClick={handleAddAction} className="h-7 text-xs">
-              <Plus className="h-3 w-3 mr-1" /> Añadir Prioridad
+            <Button variant="outline" size="sm" onClick={handleAddAction} className="h-9 text-xs">
+              <Plus className="h-4 w-4 mr-1" /> Añadir Prioridad
             </Button>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-4">
             {rule.actions.length === 0 ? (
-              <p className="text-sm text-muted-foreground italic text-center py-4 bg-slate-50 rounded-lg">Añade proveedores para definir cómo se repartirá la demanda si se cumplen las condiciones.</p>
+              <p className="text-sm text-muted-foreground italic text-center py-6 bg-slate-50 rounded-xl border border-dashed border-slate-200">Añade proveedores para definir cómo se repartirá la demanda si se cumplen las condiciones.</p>
             ) : (
               rule.actions.map((action, actionIndex) => (
-                <div key={actionIndex} className="flex gap-4 items-start relative group max-w-[400px] pb-6">
+                <div key={actionIndex} className="flex gap-4 items-start bg-slate-50 p-5 rounded-xl border border-slate-200 relative group w-full">
                   {/* Left Column: Priority Badge */}
-                  <div className="bg-primary text-primary-foreground h-7 w-7 rounded-full flex items-center justify-center text-sm font-bold shrink-0 mt-1 shadow-sm">
+                  <div className="bg-blue-600 text-white h-8 w-8 rounded-full flex items-center justify-center text-sm font-bold shrink-0 shadow-sm mt-0.5">
                     {action.priority}
                   </div>
                   
                   {/* Right Column: Stacked Fields */}
-                  <div className="flex-1 flex flex-col gap-3">
+                  <div className="flex-1 flex flex-col gap-4">
                     <div className="space-y-1.5 pr-8">
-                      <Label className="text-[10px] uppercase text-muted-foreground font-semibold tracking-wider">Proveedor Asignado</Label>
+                      <Label className="text-[12px] font-bold text-slate-500 uppercase">Proveedor Asignado</Label>
                       <Select 
                         value={action.contractId} 
                         onValueChange={(val) => handleUpdateAction(actionIndex, "contractId", val)}
                       >
-                        <SelectTrigger className="bg-white text-xs h-9 w-full">
+                        <SelectTrigger className="bg-white text-sm h-12 w-full px-3">
                           <SelectValue placeholder="Seleccionar Proveedor" />
                         </SelectTrigger>
                         <SelectContent>
@@ -291,16 +295,16 @@ function RuleBuilderCard({
                             if (mType === "export") return c.supplierCountry !== pCountry;
                             return true;
                           }).map(c => (
-                            <SelectItem key={c.id} value={c.id} className="text-xs">{c.supplierName} ({c.contractName})</SelectItem>
+                            <SelectItem key={c.id} value={c.id} className="text-sm">{c.supplierName} ({c.contractName})</SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
                     </div>
 
-                    <div className="flex flex-col gap-3 pr-8">
+                    <div className="flex flex-col gap-4 pr-8">
                       <div className="space-y-1.5">
-                         <Label className="text-[10px] uppercase text-muted-foreground font-semibold tracking-wider">País de Origen</Label>
-                         <div className="w-full bg-slate-100/50 border border-slate-200 rounded-md h-9 flex items-center px-3 text-xs text-muted-foreground font-medium truncate" title="País de Origen">
+                         <Label className="text-[12px] font-bold text-slate-500 uppercase">País de Origen</Label>
+                         <div className="w-full bg-slate-100/70 border border-slate-200 rounded-md h-12 flex items-center px-3 text-sm text-muted-foreground font-medium truncate" title="País de Origen">
                             {(() => {
                               const c = contracts.find(c => c.id === action.contractId);
                               return c ? (COUNTRY_NAMES[c.supplierCountry] || c.supplierCountry) : "País";
@@ -309,25 +313,25 @@ function RuleBuilderCard({
                       </div>
                       
                       <div className="space-y-1.5">
-                         <Label className="text-[10px] uppercase text-muted-foreground font-semibold tracking-wider">Cupo (Sets)</Label>
+                         <Label className="text-[12px] font-bold text-slate-500 uppercase">Cupo (Sets)</Label>
                          <div className="relative">
                             <Input 
                               type="number"
                               placeholder="Cupo Máximo"
                               value={action.quotaSets || ""}
                               onChange={(e) => handleUpdateAction(actionIndex, "quotaSets", e.target.value ? Number(e.target.value) : undefined)}
-                              className="bg-white pr-14 text-xs h-9 w-full"
+                              className="bg-white pr-16 text-sm h-12 w-full px-3"
                             />
                             {(!action.quotaSets || action.quotaSets <= 0) && (
-                              <span className="absolute right-3 top-2.5 text-[10px] uppercase font-bold text-muted-foreground pointer-events-none">Resto</span>
+                              <span className="absolute right-4 top-4 text-[11px] uppercase font-bold text-muted-foreground pointer-events-none">Resto</span>
                             )}
                          </div>
                       </div>
                     </div>
                   </div>
 
-                  <Button variant="ghost" size="icon" onClick={() => handleRemoveAction(actionIndex)} className="absolute top-0 right-0 text-muted-foreground hover:text-red-500 hover:bg-red-50 h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <Trash2 className="h-4 w-4" />
+                  <Button variant="ghost" size="icon" onClick={() => handleRemoveAction(actionIndex)} className="absolute top-3 right-3 text-muted-foreground hover:text-red-600 hover:bg-red-50 h-9 w-9 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <Trash2 className="h-5 w-5" />
                   </Button>
                 </div>
               ))
@@ -335,8 +339,8 @@ function RuleBuilderCard({
           </div>
           
           {rule.actions.length > 0 && !rule.actions.some(a => !a.quotaSets) && (
-            <div className="p-3 bg-amber-50 text-amber-800 text-sm rounded-lg border border-amber-200 mt-2 flex items-start gap-2">
-              <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
+            <div className="p-4 bg-amber-50 text-amber-800 text-sm rounded-xl border border-amber-200 mt-2 flex items-start gap-3">
+              <AlertTriangle className="h-5 w-5 mt-0.5 shrink-0" />
               <p>Has definido cupos exactos para todas las prioridades. Si un proyecto requiere más sets que la suma de todos estos cupos, el exceso quedará sin asignar. (Considera dejar el último proveedor con el Cupo vacío para que absorba "el resto").</p>
             </div>
           )}
