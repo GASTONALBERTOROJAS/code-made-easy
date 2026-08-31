@@ -1,4 +1,4 @@
-﻿import { useState, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
@@ -707,12 +707,27 @@ function ContractDetail() {
                                                       return { ...prev, [r]: newMfrs };
                                                     });
                                                   }} className="h-6 w-full text-right pr-4 rounded border border-border text-[11px] bg-background" />
-                                                  <span className="absolute right-1 top-1.5 text-[9px] text-muted-foreground">â‚¬</span>
+                                                  <span className="absolute right-1 top-1.5 text-[9px] text-muted-foreground">{am.freightCurrency === "USD" ? "$" : am.freightCurrency === "CNY" ? "¥" : "€"}</span>
                                                 </div>
                                               </div>
                                             );
                                           })}
                                         </div>
+                                      </div>
+                                      <div className="flex items-center justify-between">
+                                        <span className="text-muted-foreground">Currency:</span>
+                                        <select value={am.freightCurrency || "EUR"} onChange={e => {
+                                          const v = e.target.value;
+                                          setDraftAllowedMfrs(prev => {
+                                            const newMfrs = [...prev[r]];
+                                            newMfrs[amIndex] = { ...newMfrs[amIndex], freightCurrency: v };
+                                            return { ...prev, [r]: newMfrs };
+                                          });
+                                        }} className="h-6 w-16 rounded border border-border text-[11px] px-1 bg-background">
+                                          <option value="EUR">EUR</option>
+                                          <option value="USD">USD</option>
+                                          <option value="CNY">CNY</option>
+                                        </select>
                                       </div>
                                       <div className="flex items-center justify-between">
                                         <span className="text-muted-foreground">Min Qty:</span>
@@ -740,7 +755,7 @@ function ContractDetail() {
                                             </select>
                                             <input type="text" value={rt.description} onChange={e => updateRouteInMfr(r, amIndex, rt.id, "description", e.target.value)} placeholder={t("flanges.contracts.logistics.details_short")} className="h-6 text-[10px] px-1.5 border border-border rounded w-full" />
                                             <input type="text" value={rt.weeks} onChange={e => updateRouteInMfr(r, amIndex, rt.id, "weeks", e.target.value)} placeholder={t("flanges.contracts.logistics.weeks_short")} className="h-6 text-[10px] px-1.5 border border-border rounded w-full text-center" />
-                                            <button onClick={() => removeRouteFromMfr(r, amIndex, rt.id)} className="text-danger p-1 hover:bg-danger/10 rounded flex items-center justify-center">âœ•</button>
+                                            <button onClick={() => removeRouteFromMfr(r, amIndex, rt.id)} className="text-danger p-1 hover:bg-danger/10 rounded flex items-center justify-center">×</button>
                                           </div>
                                         ))}
                                         <button onClick={() => addRouteToMfr(r, amIndex)} className="text-[10px] px-2 py-1 border border-border rounded hover:bg-muted transition-colors">{t("flanges.contracts.logistics.add")}</button>
@@ -789,7 +804,7 @@ function ContractDetail() {
                         <div key={region} className="mb-4">
                           <p className="text-[12px] font-bold text-primary-dark mb-2">{region}</p>
                           <div className="flex flex-col gap-2">
-                            {mfrs.map(m => (
+                            {mfrs.map((m: any) => (
                               <div key={m.manufacturerId} className="p-2.5 rounded-lg border border-primary/20 bg-white shadow-sm">
                                 <span className="font-semibold text-[12px] text-primary-dark">{m.manufacturerId}</span>
                                 <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 mt-2 text-[10.5px]">
@@ -801,13 +816,13 @@ function ContractDetail() {
                                         {m.freightCosts.map((fc: any, i: number) => (
                                           <div key={i} className="flex justify-between items-center text-[11px]">
                                             <span className="text-muted-foreground">{fc.minDiameter}-{fc.maxDiameter}m</span>
-                                            <strong className="text-foreground">{fc.cost}â‚¬/kg</strong>
+                                            <strong className="text-foreground">{fc.cost} {m.freightCurrency || "EUR"}/kg</strong>
                                           </div>
                                         ))}
                                       </div>
                                     </div>
                                   ) : m.freightCost ? (
-                                    <div className="text-muted-foreground flex justify-between"><span>Cost:</span> <strong className="text-foreground">{m.freightCost}â‚¬/kg</strong></div>
+                                    <div className="text-muted-foreground flex justify-between"><span>Cost:</span> <strong className="text-foreground">{m.freightCost} {m.freightCurrency || "EUR"}/kg</strong></div>
                                   ) : null}
                                   {m.moq && <div className="text-muted-foreground flex justify-between"><span>Min Qty:</span> <strong className="text-foreground">{m.moq}t</strong></div>}
                                   {m.routes && m.routes.length > 0 && (
@@ -1318,4 +1333,5 @@ function ContractDetail() {
     </PageShell>
   );
 }
+
 

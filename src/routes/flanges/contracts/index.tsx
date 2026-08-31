@@ -1,4 +1,4 @@
-﻿import { useState, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { PageShell } from "@/components/page-shell";
@@ -661,7 +661,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                         {diameterGroups.length > 1 ? (
                           <button type="button" onClick={() => removeDiameterGroup(group.id)} className="text-muted-foreground hover:text-foreground p-1 hover:bg-muted rounded-md transition-colors">
                             <span className="sr-only">Close</span>
-                            <span aria-hidden="true" className="text-lg leading-none">âœ•</span>
+                            <span aria-hidden="true" className="text-lg leading-none">✕</span>
                           </button>
                         ) : <div className="w-6 h-6" />}
                       </div>
@@ -737,7 +737,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                       className="h-10 w-full pr-6 text-[13px] font-medium border-input focus:ring-1 focus:ring-primary/30" 
                                       autoFocus 
                                     />
-                                    <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground text-[12px] font-bold" onClick={() => updateGroupItem(group.id, item.id, "type", "Base Price")}>âœ•</button>
+                                    <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground text-[12px] font-bold" onClick={() => updateGroupItem(group.id, item.id, "type", "Base Price")}>✕</button>
                                   </div>
                                 )}
                               </div>
@@ -752,7 +752,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                 ) : (
                                   <div className="relative">
                                     <Input maxLength={3} value={item.currency === "Other" ? "" : item.currency} onChange={e => updateGroupItem(group.id, item.id, "currency", e.target.value.replace(/[^A-Za-z]/g, '').toUpperCase())} placeholder="XXX" className="h-10 pr-6 text-[13px] uppercase font-bold tracking-widest border-input focus:ring-1 focus:ring-primary/30" autoFocus />
-                                    <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground text-[12px] font-bold" onClick={() => updateGroupItem(group.id, item.id, "currency", "EUR")}>âœ•</button>
+                                    <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground text-[12px] font-bold" onClick={() => updateGroupItem(group.id, item.id, "currency", "EUR")}>✕</button>
                                   </div>
                                 )}
                               </div>
@@ -991,7 +991,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                 </select>
                                 <Input type="text" value={rt.description} onChange={e => updateRouteInDraft(r, rt.id, "description", e.target.value)} placeholder="Frankfurt -> Valencia" className="h-8 text-[12px] w-full bg-transparent border-0 focus-visible:ring-0 px-2 shadow-none" />
                                 <Input type="text" value={rt.weeks} onChange={e => updateRouteInDraft(r, rt.id, "weeks", e.target.value)} placeholder={t("flanges.contracts.logistics.weeks")} className="h-8 text-[12px] w-full bg-transparent border-0 focus-visible:ring-0 text-center shadow-none" />
-                                <Button variant="ghost" onClick={() => removeRouteFromDraft(r, rt.id)} className="h-8 w-8 p-0 shrink-0 text-muted-foreground hover:text-foreground"><span aria-hidden="true" className="text-sm">âœ•</span></Button>
+                                <Button variant="ghost" onClick={() => removeRouteFromDraft(r, rt.id)} className="h-8 w-8 p-0 shrink-0 text-muted-foreground hover:text-foreground"><span aria-hidden="true" className="text-sm">✕</span></Button>
                               </div>
                             ))}
                           </div>
@@ -1023,7 +1023,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                   className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30 pr-12" 
                                 />
                                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-muted-foreground font-medium">
-                                  {derivedComponentType === "door_frames" ? "â‚¬/Set" : "â‚¬/kg"}
+                                  {derivedComponentType === "door_frames" ? "" : ""}
                                 </span>
                               </div>
                             </div>
@@ -1069,7 +1069,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                           if (!group || !cost) return null;
                                           return (
                                             <span key={gId} className="text-muted-foreground font-semibold bg-muted px-2 py-1 rounded-md text-[11px]">
-                                              {group.minDiameter}-{group.maxDiameter}m: {cost} {derivedComponentType === "door_frames" ? "â‚¬/Set" : "â‚¬/kg"}
+                                              {group.minDiameter}-{group.maxDiameter}m: {cost} {derivedComponentType === "door_frames" ? `${m.freightCurrency || "EUR"}/Set` : `${m.freightCurrency || "EUR"}/kg`}
                                             </span>
                                           );
                                         })}
@@ -1693,4 +1693,5 @@ function ContractsList() {
     </PageShell>
   );
 }
+
 
