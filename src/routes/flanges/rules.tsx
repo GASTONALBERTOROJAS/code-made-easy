@@ -145,7 +145,6 @@ function RulesPage() {
   return (
     <PageShell
       title={t("nav.flanges.rules" as never)}
-      subtitle={t("flanges.rules.desc" as never)}
     >
       <div className="space-y-6 w-full">
         <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white">

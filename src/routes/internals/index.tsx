@@ -446,10 +446,10 @@ function InternalsDashboard() {
         (tab === "towers" || tab === "overview") && (
           <>
             <Button variant="outline" className="h-9 gap-1.5 border-border text-[13px] hover:bg-muted" onClick={() => setCatalogOpen(true)}>
-              <BookOpen className="h-4 w-4" strokeWidth={1.75} /> Catálogo de Componentes
+              <BookOpen className="h-4 w-4" strokeWidth={1.75} /> {t("internals.actions.catalog")}
             </Button>
             <Button variant="outline" className="h-9 gap-1.5 border-border text-[13px] hover:bg-muted" onClick={fetchHistory}>
-              <History className="h-4 w-4" strokeWidth={1.75} /> Historial
+              <History className="h-4 w-4" strokeWidth={1.75} /> {t("internals.actions.history")}
             </Button>
             {tab === "towers" && (
               <>
@@ -458,7 +458,7 @@ function InternalsDashboard() {
                 </Button>
                 <input type="file" ref={fileRef} className="hidden" accept=".xlsx,.xls" onChange={handleImport} />
                 <Button className="h-9 gap-1.5 bg-primary hover:bg-primary-dark text-[13px]" onClick={() => fileRef.current?.click()} disabled={isImporting}>
-                  <PackageCheck className="h-4 w-4" strokeWidth={1.75} /> {isImporting ? "Importing..." : "Import BOM"}
+                  <PackageCheck className="h-4 w-4" strokeWidth={1.75} /> {isImporting ? t("internals.actions.importing") : t("internals.actions.import")}
                 </Button>
               </>
             )}
@@ -729,13 +729,13 @@ function InternalsDashboard() {
                 {/* 1. KPIs Estratégicos */}
                 <div className="grid grid-cols-2 lg:grid-cols-6 gap-3 mb-6">
                   <Kpi
-                    label="Proyectos (Demanda)"
+                    label={t("internals.dashboard.projects")}
                     value={totalDemandProjects}
                     hint={
                       <div className="flex flex-col gap-1.5 w-full mt-1.5">
                         <div className="flex justify-between text-[10.5px] font-medium px-0.5">
-                          <span className="text-success">{projectsSecured} Cubiertos</span>
-                          <span className="text-danger">{projectsWithoutSupplier} Sin Asignar</span>
+                          <span className="text-success">{projectsSecured} {t("internals.dashboard.projects.covered")}</span>
+                          <span className="text-danger">{projectsWithoutSupplier} {t("internals.dashboard.projects.unassigned")}</span>
                         </div>
                         <div className="h-1.5 w-full bg-danger/20 rounded-full overflow-hidden flex">
                           <div 
@@ -749,20 +749,20 @@ function InternalsDashboard() {
                     accent={projectsWithoutSupplier > 0 ? "var(--color-danger)" : "var(--color-success)"}
                   />
                   <Kpi
-                    label="Towers & BOM"
+                    label={t("internals.dashboard.towers")}
                     value={totalTowers}
-                    hint={towersWithoutBom > 0 ? `${towersWithoutBom} sin configurar` : "Todas configuradas"}
+                    hint={towersWithoutBom > 0 ? t("internals.dashboard.towers.unconfigured").replace("{{count}}", towersWithoutBom.toString()) : t("internals.dashboard.towers.allConfigured")}
                     icon={Layers3}
                     accent={towersWithoutBom > 0 ? "var(--color-warning)" : "var(--color-success)"}
                   />
                   <Kpi
-                    label="Componentes Internos"
+                    label={t("internals.dashboard.components")}
                     value={totalComponents}
                     hint={
                       <div className="flex flex-col gap-1.5 w-full mt-1.5">
                         <div className="flex justify-between text-[10.5px] font-medium px-0.5">
-                          <span className="text-primary">{componentsToFactory} a Fábrica</span>
-                          <span className="text-info">{componentsToSite} a Parque</span>
+                          <span className="text-primary">{componentsToFactory} {t("internals.dashboard.components.factory")}</span>
+                          <span className="text-info">{componentsToSite} {t("internals.dashboard.components.site")}</span>
                         </div>
                         <div className="h-1.5 w-full bg-info/20 rounded-full overflow-hidden flex">
                           <div 
@@ -776,23 +776,23 @@ function InternalsDashboard() {
                     accent="var(--color-primary)"
                   />
                   <Kpi
-                    label="Proveedores"
+                    label={t("internals.dashboard.suppliers")}
                     value={totalSuppliers}
-                    hint={`En ${uniqueSupplierCountries} países`}
+                    hint={t("internals.dashboard.suppliers.countries").replace("{{count}}", uniqueSupplierCountries.toString())}
                     icon={Globe2}
                     accent="var(--color-primary)"
                   />
                   <Kpi
-                    label="Contratos Activos"
+                    label={t("internals.dashboard.contracts")}
                     value={activeContractsCount}
-                    hint={`Con ${activeContractSuppliersCount} proveedores distintos`}
+                    hint={t("internals.dashboard.contracts.suppliers").replace("{{count}}", activeContractSuppliersCount.toString())}
                     icon={FileText}
                     accent="var(--color-info)"
                   />
                   <Kpi
-                    label="Reglas de Asignación"
+                    label={t("internals.dashboard.rules")}
                     value={totalRules}
-                    hint="Operando en el motor"
+                    hint={t("internals.dashboard.rules.operating")}
                     icon={Wrench}
                     accent="var(--color-chart-5)"
                   />
@@ -805,16 +805,16 @@ function InternalsDashboard() {
                       <div>
                         <h3 className="text-[15px] font-medium text-foreground flex items-center gap-2">
                           <TrendingDown className="h-4 w-4 text-muted-foreground" />
-                          Demanda en el Tiempo (Order Intake)
+                          {t("internals.dashboard.chart.demand")}
                         </h3>
-                        <p className="text-[12px] text-muted-foreground mt-0.5">Volumen de proyectos dividido por cobertura de suministro.</p>
+                        <p className="text-[12px] text-muted-foreground mt-0.5">{t("internals.dashboard.chart.demand.sub")}</p>
                       </div>
                       <select 
                         value={chartYear} 
                         onChange={(e) => setChartYear(e.target.value)}
                         className="text-[12px] border border-border bg-background rounded-md px-2 py-1 outline-none focus:ring-1 focus:ring-ring text-foreground"
                       >
-                        <option value="All">Todos los Años</option>
+                        <option value="All">{t("internals.dashboard.chart.demand.allYears")}</option>
                         {availableYears.map(y => (
                           <option key={y as string} value={y as string}>{y}</option>
                         ))}
@@ -854,9 +854,9 @@ function InternalsDashboard() {
                     <div className="mb-4">
                       <h3 className="text-[15px] font-medium text-foreground flex items-center gap-2">
                         <AlertTriangle className="h-4 w-4 text-muted-foreground" />
-                        Riesgo de Suministro (Sourcing)
+                        {t("internals.dashboard.chart.sourcing")}
                       </h3>
-                      <p className="text-[12px] text-muted-foreground mt-0.5">Distribución de proyectos según cantidad de proveedores asignados.</p>
+                      <p className="text-[12px] text-muted-foreground mt-0.5">{t("internals.dashboard.chart.sourcing.sub")}</p>
                     </div>
                     <div className="h-[300px]">
                       <ResponsiveContainer width="100%" height="100%">
@@ -888,9 +888,9 @@ function InternalsDashboard() {
                       <div>
                         <h3 className="text-[15px] font-medium text-foreground flex items-center gap-2">
                           <Tag className="h-4 w-4 text-muted-foreground" />
-                          Top 5 Contratos por Volumen Económico (CAPEX)
+                          {t("internals.dashboard.chart.capex")}
                         </h3>
-                        <p className="text-[12px] text-muted-foreground mt-0.5">Presupuesto comprometido basado en el volumen de suministro objetivo.</p>
+                        <p className="text-[12px] text-muted-foreground mt-0.5">{t("internals.dashboard.chart.capex.sub")}</p>
                       </div>
                     </div>
                     <div className="h-[300px]">
@@ -1569,7 +1569,7 @@ function TowersPanel({ catalog }: { catalog: any[] }) {
             {selected.components.length === 0 ? (
               <p className="text-[12px] text-warning flex items-center gap-1.5 mt-1 font-medium">
                 <AlertTriangle className="h-3.5 w-3.5" strokeWidth={2} />
-                BOM Pendiente: Asigna los componentes para esta torre
+                {t("internals.towers.pendingBom")}
               </p>
             ) : (
               <p className="text-[12px] text-muted-foreground mt-0.5">{selected.components.length} {t("internals.towers.components").toLowerCase()}</p>
@@ -1577,10 +1577,10 @@ function TowersPanel({ catalog }: { catalog: any[] }) {
           </div>
           <div className="flex items-center gap-2">
             <Badge variant="secondary" className="bg-info-bg text-info font-normal text-[11px] mr-2">
-              {selected.components.reduce((a, c) => a + c.qty, 0)} unidades
+              {selected.components.reduce((a, c) => a + c.qty, 0)} {t("internals.towers.units")}
             </Badge>
             <Button variant="ghost" size="sm" className="h-7 text-[11.5px] px-2 text-muted-foreground hover:text-foreground" onClick={() => setEditDialogOpen(true)}>
-              <Edit2 className="h-3 w-3 mr-1.5" /> Manage BOM
+              <Edit2 className="h-3 w-3 mr-1.5" /> {t("internals.towers.manageBom")}
             </Button>
           </div>
         </div>
@@ -1599,10 +1599,10 @@ function TowersPanel({ catalog }: { catalog: any[] }) {
                   <td colSpan={3} className="px-5 py-12 text-center border-t border-border">
                     <div className="inline-flex flex-col items-center justify-center text-muted-foreground">
                       <AlertTriangle className="h-8 w-8 mb-3 text-warning/80" strokeWidth={1.5} />
-                      <p className="text-[14px] font-medium text-foreground">Sin componentes asignados</p>
-                      <p className="text-[13px] mt-1 max-w-[320px]">Esta torre es nueva o no tiene BOM configurado. Utiliza el botón "Manage BOM" o importa un archivo de Excel para añadir los componentes.</p>
+                      <p className="text-[14px] font-medium text-foreground">{t("internals.towers.emptyTitle")}</p>
+                      <p className="text-[13px] mt-1 max-w-[320px]">{t("internals.towers.emptyDesc")}</p>
                       <Button variant="outline" size="sm" className="mt-5 text-[12px] h-8" onClick={() => setEditDialogOpen(true)}>
-                        Añadir Manualmente
+                        {t("internals.towers.addManual")}
                       </Button>
                     </div>
                   </td>
