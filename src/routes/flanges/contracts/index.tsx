@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+﻿import { useState, useMemo } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { PageShell } from "@/components/page-shell";
@@ -163,8 +163,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   const [productionTime, setProductionTime] = useState("");
   const [validFrom, setValidFrom] = useState("");
   const [validUntil, setValidUntil] = useState("");
-  const [allowedManufacturersMap, setAllowedManufacturersMap] = useState<Record<string, { id: string, incoterm: string, freightCosts: Record<string, string>, moq: string, paymentTerms: string, routes: { id: string, mode: string, description: string, weeks: string }[] }[]>>({});
-  const [manufacturerDrafts, setManufacturerDrafts] = useState<Record<string, { id: string, incoterm: string, freightCosts: Record<string, string>, moq: string, paymentTerms: string, routes: { id: string, mode: string, description: string, weeks: string }[] }>>({});
+  const [allowedManufacturersMap, setAllowedManufacturersMap] = useState<Record<string, { id: string, incoterm: string, freightCosts: Record<string, string>, freightCurrency: string, moq: string, paymentTerms: string, routes: { id: string, mode: string, description: string, weeks: string }[] }[]>>({});
+  const [manufacturerDrafts, setManufacturerDrafts] = useState<Record<string, { id: string, incoterm: string, freightCosts: Record<string, string>, freightCurrency: string, moq: string, paymentTerms: string, routes: { id: string, mode: string, description: string, weeks: string }[] }>>({});
   
   const matchedSupplier = suppliersDb?.find(s => s.name === supplier);
   const derivedComponentType = matchedSupplier?.componentType || "flanges";
@@ -172,12 +172,12 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   const addRegion = (r: string) => {
     if (!r || allowedManufacturersMap[r]) return;
     setAllowedManufacturersMap(prev => ({ ...prev, [r]: [] }));
-    setManufacturerDrafts(prev => ({ ...prev, [r]: { id: "", incoterm: "", freightCosts: {}, moq: "", paymentTerms: "", routes: [] } }));
+    setManufacturerDrafts(prev => ({ ...prev, [r]: { id: "", incoterm: "", freightCosts: {}, freightCurrency: "EUR", moq: "", paymentTerms: "", routes: [] } }));
   };
   
   const addRouteToDraft = (r: string) => {
     setManufacturerDrafts(prev => {
-      const draft = prev[r] || { id: "", incoterm: "", freightCosts: {}, moq: "", paymentTerms: "", routes: [] };
+      const draft = prev[r] || { id: "", incoterm: "", freightCosts: {}, freightCurrency: "EUR", moq: "", paymentTerms: "", routes: [] };
       return { ...prev, [r]: { ...draft, routes: [...(draft.routes || []), { id: crypto.randomUUID(), mode: "Sea", description: "", weeks: "" }] } };
     });
   };
@@ -198,9 +198,9 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     });
   };
 
-  const updateManufacturerDraft = (r: string, field: "id" | "incoterm" | "moq" | "paymentTerms" | "routes" | "countryFilter", val: string) => {
+  const updateManufacturerDraft = (r: string, field: "id" | "incoterm" | "moq" | "paymentTerms" | "routes" | "countryFilter" | "freightCurrency", val: string) => {
     setManufacturerDrafts(prev => {
-      const draft = prev[r] || { id: "", incoterm: "", freightCosts: {}, moq: "", paymentTerms: "", routes: [] };
+      const draft = prev[r] || { id: "", incoterm: "", freightCosts: {}, freightCurrency: "EUR", moq: "", paymentTerms: "", routes: [] };
       const updated = { ...draft, [field]: val };
       if (field === "incoterm" && ["DAP", "DDP", "CPT", "CIP", "CIF", "CFR"].includes(val)) {
         updated.freightCosts = {};
@@ -211,7 +211,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
 
   const updateDraftFreightCost = (r: string, groupId: string, val: string) => {
     setManufacturerDrafts(prev => {
-      const draft = prev[r] || { id: "", incoterm: "", freightCosts: {}, moq: "", paymentTerms: "", routes: [] };
+      const draft = prev[r] || { id: "", incoterm: "", freightCosts: {}, freightCurrency: "EUR", moq: "", paymentTerms: "", routes: [] };
       return { ...prev, [r]: { ...draft, freightCosts: { ...draft.freightCosts, [groupId]: val } } };
     });
   };
@@ -222,7 +222,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     if (!isGlobalIncoterm && !draft.incoterm) return;
     if (allowedManufacturersMap[r]?.some(m => m.id === draft.id)) return;
     setAllowedManufacturersMap(prev => ({ ...prev, [r]: [...prev[r], { ...draft }] }));
-    setManufacturerDrafts(prev => ({ ...prev, [r]: { id: "", incoterm: "", freightCosts: {}, moq: "", paymentTerms: "", routes: [] } }));
+    setManufacturerDrafts(prev => ({ ...prev, [r]: { id: "", incoterm: "", freightCosts: {}, freightCurrency: "EUR", moq: "", paymentTerms: "", routes: [] } }));
   };
   
   const removeManufacturer = (r: string, id: string) => {
@@ -661,7 +661,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                         {diameterGroups.length > 1 ? (
                           <button type="button" onClick={() => removeDiameterGroup(group.id)} className="text-muted-foreground hover:text-foreground p-1 hover:bg-muted rounded-md transition-colors">
                             <span className="sr-only">Close</span>
-                            <span aria-hidden="true" className="text-lg leading-none">✕</span>
+                            <span aria-hidden="true" className="text-lg leading-none">âœ•</span>
                           </button>
                         ) : <div className="w-6 h-6" />}
                       </div>
@@ -669,7 +669,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                       {/* Min-Max inputs */}
                       <div className="flex items-center gap-4 mb-6 max-w-sm">
                         <Input type="number" min="0" step="0.1" value={group.minDiameter} onChange={e => updateGroupRange(group.id, "minDiameter", e.target.value)} placeholder="0" className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30 bg-background" />
-                        <span className="text-muted-foreground font-light">—</span>
+                        <span className="text-muted-foreground font-light">â€”</span>
                         <Input type="number" min="0" step="0.1" value={group.maxDiameter} onChange={e => updateGroupRange(group.id, "maxDiameter", e.target.value)} placeholder="5" className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30 bg-background" />
                       </div>
 
@@ -737,7 +737,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                       className="h-10 w-full pr-6 text-[13px] font-medium border-input focus:ring-1 focus:ring-primary/30" 
                                       autoFocus 
                                     />
-                                    <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground text-[12px] font-bold" onClick={() => updateGroupItem(group.id, item.id, "type", "Base Price")}>✕</button>
+                                    <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground text-[12px] font-bold" onClick={() => updateGroupItem(group.id, item.id, "type", "Base Price")}>âœ•</button>
                                   </div>
                                 )}
                               </div>
@@ -752,7 +752,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                 ) : (
                                   <div className="relative">
                                     <Input maxLength={3} value={item.currency === "Other" ? "" : item.currency} onChange={e => updateGroupItem(group.id, item.id, "currency", e.target.value.replace(/[^A-Za-z]/g, '').toUpperCase())} placeholder="XXX" className="h-10 pr-6 text-[13px] uppercase font-bold tracking-widest border-input focus:ring-1 focus:ring-primary/30" autoFocus />
-                                    <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground text-[12px] font-bold" onClick={() => updateGroupItem(group.id, item.id, "currency", "EUR")}>✕</button>
+                                    <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground text-[12px] font-bold" onClick={() => updateGroupItem(group.id, item.id, "currency", "EUR")}>âœ•</button>
                                   </div>
                                 )}
                               </div>
@@ -919,7 +919,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                         </DropdownMenuItem>
                       ))}
                       {Object.keys(REGIONS).filter(r => !allowedManufacturersMap[r]).length === 0 && (
-                        <DropdownMenuItem disabled className="text-[13px]">No hay más regiones disponibles</DropdownMenuItem>
+                        <DropdownMenuItem disabled className="text-[13px]">No hay mÃ¡s regiones disponibles</DropdownMenuItem>
                       )}
                     </DropdownMenuContent>
                   </DropdownMenu>
@@ -927,7 +927,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
 
                 <div className="space-y-5">
                   {Object.entries(allowedManufacturersMap).map(([r, manufacturers]) => {
-                    const draft = manufacturerDrafts[r] || { id: "", incoterm: "", freightCosts: {}, moq: "", paymentTerms: "", routes: [] };
+                    const draft = manufacturerDrafts[r] || { id: "", incoterm: "", freightCosts: {}, freightCurrency: "EUR", moq: "", paymentTerms: "", routes: [] };
                     const regionManufacturers = manufacturersDb.filter(m => m.region === r);
                     return (
                     <div key={r} className="bg-background border border-border rounded-xl p-5 shadow-sm">
@@ -940,7 +940,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                       </div>
                       
                       <div className="flex flex-col gap-6">
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                           <div className="grid gap-1.5">
                             <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Country <span className="text-danger">*</span></Label>
                             <select value={draft.countryFilter} onChange={e => updateManufacturerDraft(r, "countryFilter", e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-[13px] focus:ring-1 focus:ring-primary/30">
@@ -960,6 +960,15 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                           <div className="grid gap-1.5">
                             <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Min Qty {derivedComponentType === "door_frames" ? "(Sets)" : "(T)"} <span className="text-danger">*</span></Label>
                             <Input type="number" min="0" value={draft.moq} onChange={e => updateManufacturerDraft(r, "moq", e.target.value)} placeholder="0" className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30" />
+                          </div>
+                          
+                          <div className="grid gap-1.5">
+                            <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Freight Currency <span className="text-danger">*</span></Label>
+                            <select value={draft.freightCurrency} onChange={e => updateManufacturerDraft(r, "freightCurrency", e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-[13px] focus:ring-1 focus:ring-primary/30">
+                              <option value="EUR">EUR (€)</option>
+                              <option value="USD">USD ($)</option>
+                              <option value="CNY">RMB (¥)</option>
+                            </select>
                           </div>
                         </div>
 
@@ -982,7 +991,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                 </select>
                                 <Input type="text" value={rt.description} onChange={e => updateRouteInDraft(r, rt.id, "description", e.target.value)} placeholder="Frankfurt -> Valencia" className="h-8 text-[12px] w-full bg-transparent border-0 focus-visible:ring-0 px-2 shadow-none" />
                                 <Input type="text" value={rt.weeks} onChange={e => updateRouteInDraft(r, rt.id, "weeks", e.target.value)} placeholder={t("flanges.contracts.logistics.weeks")} className="h-8 text-[12px] w-full bg-transparent border-0 focus-visible:ring-0 text-center shadow-none" />
-                                <Button variant="ghost" onClick={() => removeRouteFromDraft(r, rt.id)} className="h-8 w-8 p-0 shrink-0 text-muted-foreground hover:text-foreground"><span aria-hidden="true" className="text-sm">✕</span></Button>
+                                <Button variant="ghost" onClick={() => removeRouteFromDraft(r, rt.id)} className="h-8 w-8 p-0 shrink-0 text-muted-foreground hover:text-foreground"><span aria-hidden="true" className="text-sm">âœ•</span></Button>
                               </div>
                             ))}
                           </div>
@@ -1014,7 +1023,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                   className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30 pr-12" 
                                 />
                                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-muted-foreground font-medium">
-                                  {derivedComponentType === "door_frames" ? "€/Set" : "€/kg"}
+                                  {derivedComponentType === "door_frames" ? "â‚¬/Set" : "â‚¬/kg"}
                                 </span>
                               </div>
                             </div>
@@ -1060,7 +1069,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                           if (!group || !cost) return null;
                                           return (
                                             <span key={gId} className="text-muted-foreground font-semibold bg-muted px-2 py-1 rounded-md text-[11px]">
-                                              {group.minDiameter}-{group.maxDiameter}m: {cost} {derivedComponentType === "door_frames" ? "€/Set" : "€/kg"}
+                                              {group.minDiameter}-{group.maxDiameter}m: {cost} {derivedComponentType === "door_frames" ? "â‚¬/Set" : "â‚¬/kg"}
                                             </span>
                                           );
                                         })}
@@ -1074,7 +1083,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                         <div className="flex flex-col gap-1 mt-1">
                                           {m.routes.map((rt: any, i: number) => (
                                             <span key={i} className="text-muted-foreground text-[11px]">
-                                              {rt.mode === "Sea" ? "🚢" : rt.mode === "Road" ? "🚛" : rt.mode === "Train" ? "🚂" : "✈️"} {rt.description ? `${rt.description}: ` : ''}<strong className="text-foreground">{rt.weeks} wks</strong>
+                                              {rt.mode === "Sea" ? "ðŸš¢" : rt.mode === "Road" ? "ðŸš›" : rt.mode === "Train" ? "ðŸš‚" : "âœˆï¸"} {rt.description ? `${rt.description}: ` : ''}<strong className="text-foreground">{rt.weeks} wks</strong>
                                             </span>
                                           ))}
                                         </div>
@@ -1106,7 +1115,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                       {g}
                       <button onClick={() => toggleSteelGrade(g)} className="h-5 w-5 rounded-full hover:bg-primary/20 flex items-center justify-center transition-colors">
                         <span className="sr-only">{t("common.delete")}</span>
-                        ×
+                        Ã—
                       </button>
                     </Badge>
                   ))}
@@ -1480,8 +1489,8 @@ function ContractsList() {
                 <th className="px-4 py-4 font-bold">Volumen</th>
                 <th className="px-4 py-4 font-bold">Contrato</th>
                 <th className="px-4 py-4 font-bold">Proveedor</th>
-                <th className="px-4 py-4 font-bold">Región</th>
-                <th className="px-4 py-4 font-bold">País</th>
+                <th className="px-4 py-4 font-bold">RegiÃ³n</th>
+                <th className="px-4 py-4 font-bold">PaÃ­s</th>
                 <th className="px-4 py-4 font-bold">Fabricantes Destino</th>
                 <th className="px-4 py-4 font-bold">Incoterm</th>
                 <th className="px-4 py-4 font-bold">Vigencia</th>
@@ -1551,7 +1560,7 @@ function ContractsList() {
                           <RotateCcw className="h-3.5 w-3.5" />
                         </Button>
                       ) : (
-                        <Button onClick={(e) => { e.stopPropagation(); if(window.confirm("¿Estás seguro de que deseas eliminar este contrato?")) updateStatus(c.id, "Eliminado"); }} variant="outline" size="sm" className="h-6 w-7 p-0 text-muted-foreground hover:text-danger hover:bg-danger/10 hover:border-danger/20 transition-all shadow-sm rounded bg-white ml-1" title="Eliminar Contrato">
+                        <Button onClick={(e) => { e.stopPropagation(); if(window.confirm("Â¿EstÃ¡s seguro de que deseas eliminar este contrato?")) updateStatus(c.id, "Eliminado"); }} variant="outline" size="sm" className="h-6 w-7 p-0 text-muted-foreground hover:text-danger hover:bg-danger/10 hover:border-danger/20 transition-all shadow-sm rounded bg-white ml-1" title="Eliminar Contrato">
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
                       )}
@@ -1611,7 +1620,7 @@ function ContractsList() {
                               variant="secondary"
                               className="font-bold bg-primary/10 text-primary border-primary/20 text-[10.5px] px-2 h-5 flex items-center gap-1 cursor-pointer hover:bg-primary/20 transition-colors select-none"
                             >
-                              +{c.allowedManufacturers.length - 2} más
+                              +{c.allowedManufacturers.length - 2} mÃ¡s
                             </Badge>
                           </PopoverTrigger>
                           <PopoverContent
@@ -1657,7 +1666,7 @@ function ContractsList() {
                     </div>
                   </td>
                   <td className="px-4 py-5 text-muted-foreground text-[12.5px] font-medium whitespace-nowrap">
-                    {c.incoterm || <span className="text-primary font-semibold italic text-[11px] bg-primary/5 px-2 py-0.5 rounded-full">Múltiple</span>}
+                    {c.incoterm || <span className="text-primary font-semibold italic text-[11px] bg-primary/5 px-2 py-0.5 rounded-full">MÃºltiple</span>}
                   </td>
                   <td className="px-4 py-5 text-muted-foreground text-[12.5px] font-medium whitespace-nowrap">
                     <div className="flex items-center gap-1.5">
@@ -1684,3 +1693,4 @@ function ContractsList() {
     </PageShell>
   );
 }
+

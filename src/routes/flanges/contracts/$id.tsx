@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+﻿import { useState, useMemo } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
@@ -108,7 +108,7 @@ function AddSurchargeDialog({ onAdd, availableCurrencies }: { onAdd: (s: any) =>
               </select>
             </div>
             <div className="grid gap-2">
-              <Label className="text-[12px]">{surchargeType === "custom" ? t("flanges.contracts.details.dialog.surcharge.desc") : "Condición"}</Label>
+              <Label className="text-[12px]">{surchargeType === "custom" ? t("flanges.contracts.details.dialog.surcharge.desc") : "CondiciÃ³n"}</Label>
               <Input value={condition} onChange={e => setCondition(e.target.value)} placeholder={surchargeType === "custom" ? "Ej. Z-Testing" : "Ej. > 40mm"} className="h-9 text-[13px]" />
             </div>
           </div>
@@ -437,7 +437,7 @@ function ContractDetail() {
   return (
     <PageShell
       title={contract?.supplierName}
-      subtitle={`${contract?.id} · ${COUNTRY_NAMES[contract?.supplierCountry] || contract?.supplierCountry}`}
+      subtitle={`${contract?.id} Â· ${COUNTRY_NAMES[contract?.supplierCountry] || contract?.supplierCountry}`}
       actions={
         <div className="flex gap-2">
           <Link to="/flanges/contracts"><Button variant="outline" className="h-9 gap-1.5 text-[13px]"><ArrowLeft className="h-4 w-4" /> {t("flanges.contracts.details.back")}</Button></Link>
@@ -484,7 +484,7 @@ function ContractDetail() {
                   <p className="text-[13px] text-muted-foreground mt-1">{t("flanges.contracts.details.projects.subtitle")}</p>
                 </div>
                 
-                {/* Visualización: Desglose de Proyectos Asignados */}
+                {/* VisualizaciÃ³n: Desglose de Proyectos Asignados */}
                 <div className="px-6 py-6 border-b border-muted/20 bg-muted/5">
                   <p className="text-[12px] font-semibold text-muted-foreground mb-3 uppercase tracking-wider">{t("flanges.contracts.details.projects.breakdown")}</p>
                   <div className="h-8 w-full bg-muted/30 rounded-full flex overflow-hidden shadow-inner relative">
@@ -544,7 +544,7 @@ function ContractDetail() {
                           <tr key={p.id} className="hover:bg-muted/5 transition-colors">
                             <td className="px-6 py-4">
                               <div className="font-semibold text-[14px] text-foreground">{p.name}</div>
-                              <div className="text-[12px] text-muted-foreground mt-0.5">{p.id} · {p.customer}</div>
+                              <div className="text-[12px] text-muted-foreground mt-0.5">{p.id} Â· {p.customer}</div>
                             </td>
                             <td className="px-4 py-4">
                               <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold tracking-wide border ${(PROJECT_STATUS_COLORS as any)[p.status]}`}>
@@ -707,7 +707,7 @@ function ContractDetail() {
                                                       return { ...prev, [r]: newMfrs };
                                                     });
                                                   }} className="h-6 w-full text-right pr-4 rounded border border-border text-[11px] bg-background" />
-                                                  <span className="absolute right-1 top-1.5 text-[9px] text-muted-foreground">€</span>
+                                                  <span className="absolute right-1 top-1.5 text-[9px] text-muted-foreground">â‚¬</span>
                                                 </div>
                                               </div>
                                             );
@@ -740,7 +740,7 @@ function ContractDetail() {
                                             </select>
                                             <input type="text" value={rt.description} onChange={e => updateRouteInMfr(r, amIndex, rt.id, "description", e.target.value)} placeholder={t("flanges.contracts.logistics.details_short")} className="h-6 text-[10px] px-1.5 border border-border rounded w-full" />
                                             <input type="text" value={rt.weeks} onChange={e => updateRouteInMfr(r, amIndex, rt.id, "weeks", e.target.value)} placeholder={t("flanges.contracts.logistics.weeks_short")} className="h-6 text-[10px] px-1.5 border border-border rounded w-full text-center" />
-                                            <button onClick={() => removeRouteFromMfr(r, amIndex, rt.id)} className="text-danger p-1 hover:bg-danger/10 rounded flex items-center justify-center">✕</button>
+                                            <button onClick={() => removeRouteFromMfr(r, amIndex, rt.id)} className="text-danger p-1 hover:bg-danger/10 rounded flex items-center justify-center">âœ•</button>
                                           </div>
                                         ))}
                                         <button onClick={() => addRouteToMfr(r, amIndex)} className="text-[10px] px-2 py-1 border border-border rounded hover:bg-muted transition-colors">{t("flanges.contracts.logistics.add")}</button>
@@ -801,13 +801,13 @@ function ContractDetail() {
                                         {m.freightCosts.map((fc: any, i: number) => (
                                           <div key={i} className="flex justify-between items-center text-[11px]">
                                             <span className="text-muted-foreground">{fc.minDiameter}-{fc.maxDiameter}m</span>
-                                            <strong className="text-foreground">{fc.cost}€/kg</strong>
+                                            <strong className="text-foreground">{fc.cost}â‚¬/kg</strong>
                                           </div>
                                         ))}
                                       </div>
                                     </div>
                                   ) : m.freightCost ? (
-                                    <div className="text-muted-foreground flex justify-between"><span>Cost:</span> <strong className="text-foreground">{m.freightCost}€/kg</strong></div>
+                                    <div className="text-muted-foreground flex justify-between"><span>Cost:</span> <strong className="text-foreground">{m.freightCost}â‚¬/kg</strong></div>
                                   ) : null}
                                   {m.moq && <div className="text-muted-foreground flex justify-between"><span>Min Qty:</span> <strong className="text-foreground">{m.moq}t</strong></div>}
                                   {m.routes && m.routes.length > 0 && (
@@ -817,7 +817,7 @@ function ContractDetail() {
                                         {m.routes.map((rt: any, i: number) => (
                                           <div key={i} className="flex justify-between items-center text-[11px]">
                                             <span className="text-muted-foreground flex items-center gap-1.5">
-                                              {rt.mode === "Sea" ? "🚢" : rt.mode === "Road" ? "🚛" : rt.mode === "Train" ? "🚂" : "✈️"} {rt.description || rt.mode}
+                                              {rt.mode === "Sea" ? "ðŸš¢" : rt.mode === "Road" ? "ðŸš›" : rt.mode === "Train" ? "ðŸš‚" : "âœˆï¸"} {rt.description || rt.mode}
                                             </span>
                                             <strong className="text-foreground">{rt.weeks || rt.transitTimeWeeks} {t("flanges.contracts.logistics.weeks_short")}</strong>
                                           </div>
@@ -855,11 +855,11 @@ function ContractDetail() {
                   {isEditingDetails ? (
                     <div className="flex items-center gap-1 mt-1">
                       <Input type="text" placeholder="DD/MM/YYYY" value={draftValidFrom} onChange={e => setDraftValidFrom(e.target.value)} className="h-7 w-24 text-[11px] px-2" />
-                      <span className="text-muted-foreground">→</span>
+                      <span className="text-muted-foreground">â†’</span>
                       <Input type="text" placeholder="DD/MM/YYYY" value={draftValidUntil} onChange={e => setDraftValidUntil(e.target.value)} className="h-7 w-24 text-[11px] px-2" />
                     </div>
                   ) : (
-                    <p className="mt-1 font-medium text-[13px]">{contract.validFrom.includes("-") ? `${contract.validFrom.split("-")[2]}/${contract.validFrom.split("-")[1]}/${contract.validFrom.split("-")[0]}` : contract.validFrom} → {contract.validUntil.includes("-") ? `${contract.validUntil.split("-")[2]}/${contract.validUntil.split("-")[1]}/${contract.validUntil.split("-")[0]}` : contract.validUntil}</p>
+                    <p className="mt-1 font-medium text-[13px]">{contract.validFrom.includes("-") ? `${contract.validFrom.split("-")[2]}/${contract.validFrom.split("-")[1]}/${contract.validFrom.split("-")[0]}` : contract.validFrom} â†’ {contract.validUntil.includes("-") ? `${contract.validUntil.split("-")[2]}/${contract.validUntil.split("-")[1]}/${contract.validUntil.split("-")[0]}` : contract.validUntil}</p>
                   )}
                 </div>
                 
@@ -905,7 +905,7 @@ function ContractDetail() {
                         />
                         <div className="flex flex-wrap gap-1">
                           {draftSteelGrades.map((g: string) => (
-                            <Badge key={g} variant="secondary" className="text-[10px] py-0.5">{g}<button onClick={() => setDraftSteelGrades(draftSteelGrades.filter((x: string) => x !== g))} className="ml-1 leading-none hover:text-danger">×</button></Badge>
+                            <Badge key={g} variant="secondary" className="text-[10px] py-0.5">{g}<button onClick={() => setDraftSteelGrades(draftSteelGrades.filter((x: string) => x !== g))} className="ml-1 leading-none hover:text-danger">Ã—</button></Badge>
                           ))}
                         </div>
                       </div>
@@ -1065,7 +1065,7 @@ function ContractDetail() {
                           : "2026-01";
                         setDraftQuotas([...draftQuotas, { month: nextMonth, maxTonnage: 1000, consumed: 0, regionScope: "Global" }]);
                       }} className="h-7 text-[11px] px-3">
-                        <Plus className="w-3 h-3 mr-1" /> Añadir Cuota
+                        <Plus className="w-3 h-3 mr-1" /> AÃ±adir Cuota
                       </Button>
                     )}
                   </div>
@@ -1095,7 +1095,7 @@ function ContractDetail() {
                             <option value="CA">CA</option>
                           </select>
                           <div className="relative">
-                            <Label className="absolute -top-2 left-3 bg-muted/5 px-1 text-[10px] text-muted-foreground uppercase font-bold tracking-wide">Volumen Máx</Label>
+                            <Label className="absolute -top-2 left-3 bg-muted/5 px-1 text-[10px] text-muted-foreground uppercase font-bold tracking-wide">Volumen MÃ¡x</Label>
                             <Input type="number" min="0" value={q.maxTonnage} onChange={e => {
                               const nq = [...draftQuotas];
                               nq[idx].maxTonnage = e.target.value;
@@ -1241,19 +1241,19 @@ function ContractDetail() {
               
               <Dialog open={isAddNoteOpen} onOpenChange={setIsAddNoteOpen}>
                 <DialogTrigger asChild>
-                  <Button variant="outline" size="sm" className="h-8 text-[12px]"><Plus className="h-3 w-3 mr-1" /> Añadir Nota</Button>
+                  <Button variant="outline" size="sm" className="h-8 text-[12px]"><Plus className="h-3 w-3 mr-1" /> AÃ±adir Nota</Button>
                 </DialogTrigger>
                 <DialogContent className="sm:max-w-[425px]">
                   <DialogHeader>
-                    <DialogTitle>Añadir Nuevo Evento</DialogTitle>
+                    <DialogTitle>AÃ±adir Nuevo Evento</DialogTitle>
                     <DialogDescription>
-                      Registra una nueva negociación, reunión o hito para este contrato.
+                      Registra una nueva negociaciÃ³n, reuniÃ³n o hito para este contrato.
                     </DialogDescription>
                   </DialogHeader>
                   <div className="grid gap-4 py-4">
                     <div className="space-y-2">
-                      <Label htmlFor="desc" className="text-[12px]">Descripción del hito</Label>
-                      <Input id="desc" value={newNoteDesc} onChange={(e) => setNewNoteDesc(e.target.value)} placeholder="Ej. Revisión de precios Q4..." className="h-8 text-[13px]" />
+                      <Label htmlFor="desc" className="text-[12px]">DescripciÃ³n del hito</Label>
+                      <Input id="desc" value={newNoteDesc} onChange={(e) => setNewNoteDesc(e.target.value)} placeholder="Ej. RevisiÃ³n de precios Q4..." className="h-8 text-[13px]" />
                     </div>
                     <div className="space-y-2">
                       <Label className="text-[12px]">Estado / Resultado</Label>
@@ -1306,7 +1306,7 @@ function ContractDetail() {
                       <p className="text-[13px] font-medium">{n.description}</p>
                       <span className={`px-1.5 py-0.5 rounded text-[9px] font-medium uppercase ${n.outcome === "approved" ? "bg-success/10 text-success" : n.outcome === "rejected" ? "bg-danger/10 text-danger" : "bg-warning/10 text-warning"}`}>{n.outcome === "approved" ? t("flanges.contracts.details.history.approved") : n.outcome === "rejected" ? t("flanges.contracts.details.history.rejected") : t("flanges.contracts.details.history.pending")}</span>
                     </div>
-                    <p className="text-[11px] text-muted-foreground mt-1">{n.date} · {t("flanges.contracts.details.general.year")} {n.year}</p>
+                    <p className="text-[11px] text-muted-foreground mt-1">{n.date} Â· {t("flanges.contracts.details.general.year")} {n.year}</p>
                   </div>
                 </div>
               ))}
@@ -1318,3 +1318,4 @@ function ContractDetail() {
     </PageShell>
   );
 }
+
