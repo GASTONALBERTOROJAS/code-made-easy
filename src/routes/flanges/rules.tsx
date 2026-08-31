@@ -144,6 +144,25 @@ function RuleBuilderCard({
   };
 
   const handleUpdateAction = (index: number, field: string, value: any) => {
+    if (field === "contractId" && rule.conditions.marketType && rule.conditions.marketType !== "any" && rule.conditions.projectCountry?.length) {
+      const selectedContract = contracts.find(c => c.id === value);
+      const pCountry = rule.conditions.projectCountry[0];
+      
+      if (selectedContract) {
+        const sCountry = selectedContract.supplierCountry;
+        
+        if (rule.conditions.marketType === "domestic" && sCountry !== pCountry) {
+          toast.error(`Conflicto de Mercado: El proveedor ${selectedContract.supplierName} es de ${COUNTRY_NAMES[sCountry] || sCountry}. Para el mercado "Doméstico" debe coincidir con el país de la regla (${COUNTRY_NAMES[pCountry] || pCountry}).`);
+          return; // Block selection
+        }
+        
+        if (rule.conditions.marketType === "export" && sCountry === pCountry) {
+          toast.error(`Conflicto de Mercado: El proveedor ${selectedContract.supplierName} es de ${COUNTRY_NAMES[sCountry] || sCountry}. Para "Exportación", el proveedor no puede estar en el mismo país que dicta la regla.`);
+          return; // Block selection
+        }
+      }
+    }
+
     const newActions = [...rule.actions];
     newActions[index] = { ...newActions[index], [field]: value };
     onUpdate({ ...rule, actions: newActions });
@@ -212,7 +231,27 @@ function RuleBuilderCard({
               <Label className="text-xs text-muted-foreground font-semibold uppercase">Tipo de Mercado</Label>
               <Select 
                 value={rule.conditions.marketType || "any"} 
-                onValueChange={(val: any) => onUpdate({ ...rule, conditions: { ...rule.conditions, marketType: val } })}
+                onValueChange={(val: any) => {
+                  if (val !== "any" && rule.conditions.projectCountry?.length) {
+                    const pCountry = rule.conditions.projectCountry[0];
+                    // Check existing actions
+                    for (const action of rule.actions) {
+                      const contract = contracts.find(c => c.id === action.contractId);
+                      if (contract) {
+                        const sCountry = contract.supplierCountry;
+                        if (val === "domestic" && sCountry !== pCountry) {
+                          toast.error(`No puedes cambiar a Doméstico: Ya tienes a ${contract.supplierName} (${COUNTRY_NAMES[sCountry] || sCountry}) en la lista.`);
+                          return;
+                        }
+                        if (val === "export" && sCountry === pCountry) {
+                          toast.error(`No puedes cambiar a Exportación: Ya tienes a ${contract.supplierName} (${COUNTRY_NAMES[sCountry] || sCountry}) en la lista.`);
+                          return;
+                        }
+                      }
+                    }
+                  }
+                  onUpdate({ ...rule, conditions: { ...rule.conditions, marketType: val } });
+                }}
               >
                 <SelectTrigger>
                   <SelectValue placeholder="Cualquier Mercado" />
