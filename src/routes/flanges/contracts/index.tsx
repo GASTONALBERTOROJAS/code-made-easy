@@ -964,10 +964,15 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                           
                           <div className="grid gap-1.5">
                             <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Freight Currency <span className="text-danger">*</span></Label>
-                            <select value={draft.freightCurrency} onChange={e => updateManufacturerDraft(r, "freightCurrency", e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-[13px] focus:ring-1 focus:ring-primary/30">
+                            <select 
+                              value={draft.freightCurrency} 
+                              onChange={e => updateManufacturerDraft(r, "freightCurrency", e.target.value)} 
+                              className="h-10 rounded-md border border-input bg-background px-3 text-[13px] focus:ring-1 focus:ring-primary/30"
+                            >
                               <option value="EUR">EUR (€)</option>
                               <option value="USD">USD ($)</option>
-                              <option value="CNY">RMB (¥)</option>
+                              <option value="RMB">RMB (¥)</option>
+                              <option value="CNY">Yuan (¥)</option>
                             </select>
                           </div>
                         </div>

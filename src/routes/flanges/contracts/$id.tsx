@@ -707,7 +707,7 @@ function ContractDetail() {
                                                       return { ...prev, [r]: newMfrs };
                                                     });
                                                   }} className="h-6 w-full text-right pr-4 rounded border border-border text-[11px] bg-background" />
-                                                  <span className="absolute right-1 top-1.5 text-[9px] text-muted-foreground">{am.freightCurrency === "USD" ? "$" : am.freightCurrency === "CNY" ? "¥" : "€"}</span>
+                                                  <span className="absolute right-1 top-1.5 text-[9px] text-muted-foreground">{(am.freightCurrency === "USD") ? "$" : (am.freightCurrency === "CNY" || am.freightCurrency === "RMB") ? "¥" : "€"}</span>
                                                 </div>
                                               </div>
                                             );
@@ -726,7 +726,8 @@ function ContractDetail() {
                                         }} className="h-6 w-16 rounded border border-border text-[11px] px-1 bg-background">
                                           <option value="EUR">EUR</option>
                                           <option value="USD">USD</option>
-                                          <option value="CNY">CNY</option>
+                                          <option value="RMB">RMB</option>
+                                          <option value="CNY">Yuan</option>
                                         </select>
                                       </div>
                                       <div className="flex items-center justify-between">
