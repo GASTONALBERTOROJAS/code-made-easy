@@ -265,7 +265,7 @@ function RuleBuilderCard({
               <p className="text-sm text-muted-foreground italic text-center py-4 bg-slate-50 rounded-lg">Añade proveedores para definir cómo se repartirá la demanda si se cumplen las condiciones.</p>
             ) : (
               rule.actions.map((action, actionIndex) => (
-                <div key={actionIndex} className="flex gap-4 items-start bg-slate-50 p-4 rounded-xl border border-slate-200 relative group">
+                <div key={actionIndex} className="flex gap-4 items-start bg-slate-50 p-4 rounded-xl border border-slate-200 relative group max-w-[400px]">
                   {/* Left Column: Priority Badge */}
                   <div className="bg-primary text-primary-foreground h-7 w-7 rounded-full flex items-center justify-center text-sm font-bold shrink-0 mt-1 shadow-sm">
                     {action.priority}
