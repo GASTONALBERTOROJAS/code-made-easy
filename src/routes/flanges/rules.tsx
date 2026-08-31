@@ -181,7 +181,7 @@ function RuleBuilderCard({
         </div>
       </div>
 
-      <div className="p-6 grid grid-cols-1 lg:grid-cols-2 gap-8">
+      <div className="p-6 flex flex-col gap-10 max-w-4xl">
         
         {/* CONDICIONES (IF) */}
         <div className="space-y-6">
