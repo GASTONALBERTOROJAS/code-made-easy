@@ -265,58 +265,68 @@ function RuleBuilderCard({
               <p className="text-sm text-muted-foreground italic text-center py-4 bg-slate-50 rounded-lg">Añade proveedores para definir cómo se repartirá la demanda si se cumplen las condiciones.</p>
             ) : (
               rule.actions.map((action, actionIndex) => (
-                <div key={actionIndex} className="flex gap-3 items-center bg-slate-50 p-3 rounded-xl border border-slate-100 relative group">
-                  <div className="bg-primary text-primary-foreground h-6 w-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0">
+                <div key={actionIndex} className="flex gap-4 items-start bg-slate-50 p-4 rounded-xl border border-slate-200 relative group">
+                  {/* Left Column: Priority Badge */}
+                  <div className="bg-primary text-primary-foreground h-7 w-7 rounded-full flex items-center justify-center text-sm font-bold shrink-0 mt-1 shadow-sm">
                     {action.priority}
                   </div>
                   
-                  <div className="w-[320px] shrink-0">
-                    <Select 
-                      value={action.contractId} 
-                      onValueChange={(val) => handleUpdateAction(actionIndex, "contractId", val)}
-                    >
-                      <SelectTrigger className="bg-white text-[11px] h-9">
-                        <SelectValue placeholder="Seleccionar Proveedor" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {contracts.filter(c => {
-                          const pCountry = rule.conditions.projectCountry?.[0];
-                          const mType = rule.conditions.marketType;
-                          if (!pCountry || !mType || mType === "any") return true;
-                          if (mType === "domestic") return c.supplierCountry === pCountry;
-                          if (mType === "export") return c.supplierCountry !== pCountry;
-                          return true;
-                        }).map(c => (
-                          <SelectItem key={c.id} value={c.id} className="text-[11px]">{c.supplierName} ({c.contractName})</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
+                  {/* Right Column: Stacked Fields */}
+                  <div className="flex-1 flex flex-col gap-3">
+                    <div className="space-y-1.5 pr-8">
+                      <Label className="text-[10px] uppercase text-muted-foreground font-semibold tracking-wider">Proveedor Asignado</Label>
+                      <Select 
+                        value={action.contractId} 
+                        onValueChange={(val) => handleUpdateAction(actionIndex, "contractId", val)}
+                      >
+                        <SelectTrigger className="bg-white text-xs h-9 w-full">
+                          <SelectValue placeholder="Seleccionar Proveedor" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {contracts.filter(c => {
+                            const pCountry = rule.conditions.projectCountry?.[0];
+                            const mType = rule.conditions.marketType;
+                            if (!pCountry || !mType || mType === "any") return true;
+                            if (mType === "domestic") return c.supplierCountry === pCountry;
+                            if (mType === "export") return c.supplierCountry !== pCountry;
+                            return true;
+                          }).map(c => (
+                            <SelectItem key={c.id} value={c.id} className="text-xs">{c.supplierName} ({c.contractName})</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
 
-                  {/* Country Display Field */}
-                  <div className="w-[110px] bg-white border border-input rounded-md h-9 flex items-center justify-center px-2 text-[11px] text-muted-foreground font-medium truncate" title="País de Origen">
-                    {(() => {
-                      const c = contracts.find(c => c.id === action.contractId);
-                      return c ? (COUNTRY_NAMES[c.supplierCountry] || c.supplierCountry) : "País";
-                    })()}
-                  </div>
-
-                  <div className="w-[140px]">
-                    <div className="relative">
-                      <Input 
-                        type="number"
-                        placeholder="Cupo (Sets)"
-                        value={action.quotaSets || ""}
-                        onChange={(e) => handleUpdateAction(actionIndex, "quotaSets", e.target.value ? Number(e.target.value) : undefined)}
-                        className="bg-white pr-14 text-[11px] h-9"
-                      />
-                      {(!action.quotaSets || action.quotaSets <= 0) && (
-                        <span className="absolute right-3 top-2.5 text-[10px] uppercase font-bold text-muted-foreground pointer-events-none">Resto</span>
-                      )}
+                    <div className="grid grid-cols-2 gap-3 pr-8">
+                      <div className="space-y-1.5">
+                         <Label className="text-[10px] uppercase text-muted-foreground font-semibold tracking-wider">País de Origen</Label>
+                         <div className="w-full bg-slate-100/50 border border-slate-200 rounded-md h-9 flex items-center px-3 text-xs text-muted-foreground font-medium truncate" title="País de Origen">
+                            {(() => {
+                              const c = contracts.find(c => c.id === action.contractId);
+                              return c ? (COUNTRY_NAMES[c.supplierCountry] || c.supplierCountry) : "País";
+                            })()}
+                         </div>
+                      </div>
+                      
+                      <div className="space-y-1.5">
+                         <Label className="text-[10px] uppercase text-muted-foreground font-semibold tracking-wider">Cupo (Sets)</Label>
+                         <div className="relative">
+                            <Input 
+                              type="number"
+                              placeholder="Cupo Máximo"
+                              value={action.quotaSets || ""}
+                              onChange={(e) => handleUpdateAction(actionIndex, "quotaSets", e.target.value ? Number(e.target.value) : undefined)}
+                              className="bg-white pr-14 text-xs h-9 w-full"
+                            />
+                            {(!action.quotaSets || action.quotaSets <= 0) && (
+                              <span className="absolute right-3 top-2.5 text-[10px] uppercase font-bold text-muted-foreground pointer-events-none">Resto</span>
+                            )}
+                         </div>
+                      </div>
                     </div>
                   </div>
 
-                  <Button variant="ghost" size="icon" onClick={() => handleRemoveAction(actionIndex)} className="text-muted-foreground hover:text-red-500 hover:bg-red-50 h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <Button variant="ghost" size="icon" onClick={() => handleRemoveAction(actionIndex)} className="absolute top-3 right-3 text-muted-foreground hover:text-red-500 hover:bg-red-50 h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity">
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 </div>
