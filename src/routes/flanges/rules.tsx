@@ -144,58 +144,9 @@ function RuleBuilderCard({
   };
 
   const handleUpdateAction = (index: number, field: string, value: any) => {
-    let newMarketType = rule.conditions.marketType;
-
-    if (field === "contractId" && rule.conditions.projectCountry?.length) {
-      const selectedContract = contracts.find(c => c.id === value);
-      const pCountry = rule.conditions.projectCountry[0];
-      
-      if (selectedContract) {
-        const sCountry = selectedContract.supplierCountry;
-        const derivedMarketType = sCountry === pCountry ? "domestic" : "export";
-        
-        if (!rule.conditions.marketType || rule.conditions.marketType === "any") {
-          // Autocompletar el tipo de mercado si estaba en "Cualquier Mercado"
-          newMarketType = derivedMarketType;
-          toast.info(`Mercado detectado automáticamente: ${derivedMarketType === 'domestic' ? 'Doméstico' : 'Exportación'}`);
-        } else if (rule.conditions.marketType !== derivedMarketType) {
-          // Intentar auto-cambiar el mercado si no hay conflicto con otros proveedores en la misma regla
-          let canAutoFlip = true;
-          for (let i = 0; i < rule.actions.length; i++) {
-            if (i === index) continue; // Ignorar el que estamos cambiando
-            const otherContract = contracts.find(c => c.id === rule.actions[i].contractId);
-            if (otherContract) {
-              const otherDerived = otherContract.supplierCountry === pCountry ? "domestic" : "export";
-              if (otherDerived !== derivedMarketType) {
-                canAutoFlip = false;
-                break;
-              }
-            }
-          }
-
-          if (canAutoFlip) {
-            newMarketType = derivedMarketType;
-            toast.info(`Mercado actualizado automáticamente a: ${derivedMarketType === 'domestic' ? 'Doméstico' : 'Exportación'}`);
-          } else {
-            if (rule.conditions.marketType === "domestic") {
-              toast.error(`Conflicto: El proveedor ${selectedContract.supplierName} es de ${COUNTRY_NAMES[sCountry] || sCountry}. Para el mercado "Doméstico" debe coincidir con el país de la regla (${COUNTRY_NAMES[pCountry] || pCountry}). No se puede autocompletar porque hay otros proveedores en la lista.`);
-            } else {
-              toast.error(`Conflicto: El proveedor ${selectedContract.supplierName} es de ${COUNTRY_NAMES[sCountry] || sCountry}. Para "Exportación", el proveedor no puede estar en el mismo país que dicta la regla. No se puede autocompletar porque hay otros proveedores en la lista.`);
-            }
-            return; // Block selection
-          }
-        }
-      }
-    }
-
     const newActions = [...rule.actions];
     newActions[index] = { ...newActions[index], [field]: value };
-    
-    if (newMarketType !== rule.conditions.marketType) {
-      onUpdate({ ...rule, conditions: { ...rule.conditions, marketType: newMarketType }, actions: newActions });
-    } else {
-      onUpdate({ ...rule, actions: newActions });
-    }
+    onUpdate({ ...rule, actions: newActions });
   };
 
   const handleRemoveAction = (index: number) => {
@@ -261,27 +212,7 @@ function RuleBuilderCard({
               <Label className="text-xs text-muted-foreground font-semibold uppercase">Tipo de Mercado</Label>
               <Select 
                 value={rule.conditions.marketType || "any"} 
-                onValueChange={(val: any) => {
-                  if (val !== "any" && rule.conditions.projectCountry?.length) {
-                    const pCountry = rule.conditions.projectCountry[0];
-                    // Check existing actions
-                    for (const action of rule.actions) {
-                      const contract = contracts.find(c => c.id === action.contractId);
-                      if (contract) {
-                        const sCountry = contract.supplierCountry;
-                        if (val === "domestic" && sCountry !== pCountry) {
-                          toast.error(`No puedes cambiar a Doméstico: Ya tienes a ${contract.supplierName} (${COUNTRY_NAMES[sCountry] || sCountry}) en la lista.`);
-                          return;
-                        }
-                        if (val === "export" && sCountry === pCountry) {
-                          toast.error(`No puedes cambiar a Exportación: Ya tienes a ${contract.supplierName} (${COUNTRY_NAMES[sCountry] || sCountry}) en la lista.`);
-                          return;
-                        }
-                      }
-                    }
-                  }
-                  onUpdate({ ...rule, conditions: { ...rule.conditions, marketType: val } });
-                }}
+                onValueChange={(val: any) => onUpdate({ ...rule, conditions: { ...rule.conditions, marketType: val } })}
               >
                 <SelectTrigger>
                   <SelectValue placeholder="Cualquier Mercado" />
