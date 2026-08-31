@@ -297,7 +297,7 @@ function RuleBuilderCard({
                       </Select>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3 pr-8">
+                    <div className="flex flex-col gap-3 pr-8">
                       <div className="space-y-1.5">
                          <Label className="text-[10px] uppercase text-muted-foreground font-semibold tracking-wider">País de Origen</Label>
                          <div className="w-full bg-slate-100/50 border border-slate-200 rounded-md h-9 flex items-center px-3 text-xs text-muted-foreground font-medium truncate" title="País de Origen">
