@@ -83,7 +83,12 @@ function RulesPage() {
     <PageShell title={t("nav.flanges.rules" as never)}>
       <div className="space-y-6 w-full pb-12">
         <div className="flex justify-between items-center bg-white p-6 rounded-2xl shadow-[var(--shadow-card)]">
-          <h2 className="text-xl font-bold text-foreground">Estrategias</h2>
+          <div>
+            <h2 className="text-xl font-bold text-foreground">Gestión de Estrategias</h2>
+            <p className="text-muted-foreground mt-1 text-sm">
+              Define prioridades y cupos máximos de proveedores para cada escenario de proyecto.
+            </p>
+          </div>
           <Button onClick={handleAddRule} className="gap-2">
             <Plus className="h-4 w-4" />
             Crear Nueva Regla
