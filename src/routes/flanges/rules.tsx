@@ -275,7 +275,7 @@ function RuleBuilderCard({
                       value={action.contractId} 
                       onValueChange={(val) => handleUpdateAction(actionIndex, "contractId", val)}
                     >
-                      <SelectTrigger className="bg-white">
+                      <SelectTrigger className="bg-white text-xs h-9">
                         <SelectValue placeholder="Seleccionar Proveedor" />
                       </SelectTrigger>
                       <SelectContent>
@@ -287,23 +287,31 @@ function RuleBuilderCard({
                           if (mType === "export") return c.supplierCountry !== pCountry;
                           return true;
                         }).map(c => (
-                          <SelectItem key={c.id} value={c.id}>{c.supplierName} ({c.contractName})</SelectItem>
+                          <SelectItem key={c.id} value={c.id} className="text-xs">{c.supplierName} ({c.contractName})</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
                   </div>
 
-                  <div className="w-[140px]">
+                  {/* Country Display Field */}
+                  <div className="w-[110px] bg-white border border-input rounded-md h-9 flex items-center justify-center px-2 text-[11px] text-muted-foreground font-medium truncate" title="País de Origen">
+                    {(() => {
+                      const c = contracts.find(c => c.id === action.contractId);
+                      return c ? (COUNTRY_NAMES[c.supplierCountry] || c.supplierCountry) : "País";
+                    })()}
+                  </div>
+
+                  <div className="w-[120px]">
                     <div className="relative">
                       <Input 
                         type="number"
                         placeholder="Cupo (Sets)"
                         value={action.quotaSets || ""}
                         onChange={(e) => handleUpdateAction(actionIndex, "quotaSets", e.target.value ? Number(e.target.value) : undefined)}
-                        className="bg-white pr-12"
+                        className="bg-white pr-12 text-xs h-9"
                       />
                       {(!action.quotaSets || action.quotaSets <= 0) && (
-                        <span className="absolute right-3 top-2 text-xs text-muted-foreground pointer-events-none">Resto</span>
+                        <span className="absolute right-3 top-2.5 text-[10px] uppercase font-bold text-muted-foreground pointer-events-none">Resto</span>
                       )}
                     </div>
                   </div>
