@@ -320,11 +320,8 @@ function RuleBuilderCard({
                               placeholder="Cupo Máximo"
                               value={action.quotaSets || ""}
                               onChange={(e) => handleUpdateAction(actionIndex, "quotaSets", e.target.value ? Number(e.target.value) : undefined)}
-                              className="bg-white pr-16 text-sm h-12 w-full px-3"
+                              className="bg-white text-sm h-12 w-full px-3"
                             />
-                            {(!action.quotaSets || action.quotaSets <= 0) && (
-                              <span className="absolute right-4 top-4 text-[11px] uppercase font-bold text-muted-foreground pointer-events-none">Resto</span>
-                            )}
                          </div>
                       </div>
                     </div>
