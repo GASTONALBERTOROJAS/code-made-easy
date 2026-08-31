@@ -187,7 +187,7 @@ function RuleBuilderCard({
         <div className="space-y-6">
           <div className="flex items-center gap-2 border-b pb-3">
             <MapPin className="h-5 w-5 text-blue-600" />
-            <h3 className="font-semibold text-lg text-foreground">Condiciones (IF)</h3>
+            <h3 className="font-semibold text-lg text-foreground">Condiciones</h3>
           </div>
           
           <div className="space-y-5">
@@ -257,7 +257,7 @@ function RuleBuilderCard({
           <div className="flex items-center justify-between border-b pb-3">
             <div className="flex items-center gap-2">
               <Target className="h-5 w-5 text-blue-600" />
-              <h3 className="font-semibold text-lg text-foreground">Acciones & Cupos (THEN)</h3>
+              <h3 className="font-semibold text-lg text-foreground">Acciones & Cupos</h3>
             </div>
             <Button variant="outline" size="sm" onClick={handleAddAction} className="h-9 text-xs">
               <Plus className="h-4 w-4 mr-1" /> Añadir Prioridad
