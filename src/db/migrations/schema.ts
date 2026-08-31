@@ -244,6 +244,24 @@ export const dbFlangesAllocationRules = schema03Entrega.table("db_flanges_alloca
 	priority: bigint("priority", { mode: "number" }),
 });
 
+export const dbAdvancedAllocationRules = schema03Entrega.table("db_advanced_allocation_rules", {
+	id: text("id").primaryKey(),
+	name: text("name").notNull(),
+	projectCountry: text("project_country"),
+	marketType: text("market_type"),
+	minDiameter: real("min_diameter"),
+	maxDiameter: real("max_diameter"),
+	isActive: integer("is_active", { mode: "boolean" }).default(true),
+});
+
+export const dbAdvancedAllocationActions = schema03Entrega.table("db_advanced_allocation_actions", {
+	id: text("id").primaryKey(),
+	ruleId: text("rule_id").references(() => dbAdvancedAllocationRules.id, { onDelete: "cascade" }),
+	contractId: text("contract_id").notNull(),
+	priority: bigint("priority", { mode: "number" }).notNull(),
+	quotaSets: bigint("quota_sets", { mode: "number" }),
+});
+
 
 // --- INTERNALS TABLES ---
 export const dbInternalsTowers = schema03Entrega.table("db_internals_towers", {

@@ -116,6 +116,27 @@ export type AllocationRule = {
   prioritizedContractIds: string[];
 };
 
+export type FlangeRuleCondition = {
+  projectCountry?: string[]; // Países donde aplica la regla (vacío = aplica a todos)
+  marketType?: "domestic" | "export" | "any";
+  minDiameter?: number;
+  maxDiameter?: number; // Ej: 5.6
+};
+
+export type FlangeRuleAction = {
+  contractId: string; // El proveedor asignado
+  priority: number;   // 1, 2, 3...
+  quotaSets?: number; // El cupo máximo de sets que este proveedor puede recibir por proyecto (undefined = infinito)
+};
+
+export type AdvancedAllocationRule = {
+  id: string;
+  name: string; // Título dado por el usuario (Ej: "Estrategia Alemania")
+  conditions: FlangeRuleCondition;
+  actions: FlangeRuleAction[];
+  isActive: boolean;
+};
+
 export type ProjectStatus = "draft" | "pre_release" | "pre_approved" | "approved" | "delivered" | "cao" | "sourcing_rejected" | "fo";
 
 export type Project = {
