@@ -153,6 +153,12 @@ function AddSurchargeDialog({ onAdd, availableCurrencies }: { onAdd: (s: any) =>
 // ============================================================
 // Main Component
 // ============================================================
+const diameterGroups = [
+  { id: "4-5", minDiameter: 4.0, maxDiameter: 5.0 },
+  { id: "5-6", minDiameter: 5.0, maxDiameter: 6.0 },
+  { id: "6+", minDiameter: 6.0, maxDiameter: 10.0 }
+];
+
 function ContractDetail() {
   const { t } = useI18n();
   const { id } = Route.useParams();
@@ -671,18 +677,41 @@ function ContractDetail() {
                                       }} className="text-[10px] text-danger hover:underline">Eliminar</button>
                                     </div>
                                     <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-[11px]">
-                                      <div className="flex items-center justify-between">
-                                        <span className="text-muted-foreground">Cost:</span>
-                                        <div className="relative w-16">
-                                          <input type="number" value={am.freightCost || ""} onChange={e => {
-                                            const v = e.target.value ? Number(e.target.value) : undefined;
-                                            setDraftAllowedMfrs(prev => {
-                                              const newMfrs = [...prev[r]];
-                                              newMfrs[amIndex] = { ...newMfrs[amIndex], freightCost: v };
-                                              return { ...prev, [r]: newMfrs };
-                                            });
-                                          }} className="h-6 w-full text-right pr-4 rounded border border-border text-[11px] bg-background" />
-                                          <span className="absolute right-1 top-1.5 text-[9px] text-muted-foreground">€</span>
+                                      <div className="col-span-2 mt-1 mb-1">
+                                        <span className="text-[11px] text-muted-foreground block mb-2 font-semibold">Freight Costs:</span>
+                                        <div className="grid grid-cols-2 gap-x-4 gap-y-2">
+                                          {diameterGroups.map(g => {
+                                            const currentCosts = am.freightCosts || [];
+                                            const currentCostObj = currentCosts.find((fc: any) => fc.minDiameter === g.minDiameter && fc.maxDiameter === g.maxDiameter);
+                                            const costValue = currentCostObj ? currentCostObj.cost : "";
+                                            
+                                            return (
+                                              <div key={g.id} className="flex items-center justify-between">
+                                                <span className="text-[10px] text-muted-foreground">{g.minDiameter}-{g.maxDiameter}m</span>
+                                                <div className="relative w-16">
+                                                  <input type="number" min="0" value={costValue} onChange={e => {
+                                                    const v = e.target.value ? Number(e.target.value) : undefined;
+                                                    setDraftAllowedMfrs(prev => {
+                                                      const newMfrs = [...prev[r]];
+                                                      const costs = [...(newMfrs[amIndex].freightCosts || [])];
+                                                      const existingIdx = costs.findIndex(fc => fc.minDiameter === g.minDiameter && fc.maxDiameter === g.maxDiameter);
+                                                      
+                                                      if (v === undefined) {
+                                                        if (existingIdx >= 0) costs.splice(existingIdx, 1);
+                                                      } else {
+                                                        if (existingIdx >= 0) costs[existingIdx].cost = v;
+                                                        else costs.push({ minDiameter: g.minDiameter, maxDiameter: g.maxDiameter, cost: v });
+                                                      }
+                                                      
+                                                      newMfrs[amIndex] = { ...newMfrs[amIndex], freightCosts: costs };
+                                                      return { ...prev, [r]: newMfrs };
+                                                    });
+                                                  }} className="h-6 w-full text-right pr-4 rounded border border-border text-[11px] bg-background" />
+                                                  <span className="absolute right-1 top-1.5 text-[9px] text-muted-foreground">€</span>
+                                                </div>
+                                              </div>
+                                            );
+                                          })}
                                         </div>
                                       </div>
                                       <div className="flex items-center justify-between">
