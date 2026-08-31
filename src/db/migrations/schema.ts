@@ -251,7 +251,7 @@ export const dbAdvancedAllocationRules = schema03Entrega.table("db_advanced_allo
 	marketType: text("market_type"),
 	minDiameter: real("min_diameter"),
 	maxDiameter: real("max_diameter"),
-	isActive: integer("is_active", { mode: "boolean" }).default(true),
+	isActive: boolean("is_active").default(true),
 });
 
 export const dbAdvancedAllocationActions = schema03Entrega.table("db_advanced_allocation_actions", {
