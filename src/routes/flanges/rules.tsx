@@ -279,7 +279,14 @@ function RuleBuilderCard({
                         <SelectValue placeholder="Seleccionar Proveedor" />
                       </SelectTrigger>
                       <SelectContent>
-                        {contracts.map(c => (
+                        {contracts.filter(c => {
+                          const pCountry = rule.conditions.projectCountry?.[0];
+                          const mType = rule.conditions.marketType;
+                          if (!pCountry || !mType || mType === "any") return true;
+                          if (mType === "domestic") return c.supplierCountry === pCountry;
+                          if (mType === "export") return c.supplierCountry !== pCountry;
+                          return true;
+                        }).map(c => (
                           <SelectItem key={c.id} value={c.id}>{c.supplierName} ({c.contractName})</SelectItem>
                         ))}
                       </SelectContent>
