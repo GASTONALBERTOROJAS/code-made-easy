@@ -270,12 +270,12 @@ function RuleBuilderCard({
                     {action.priority}
                   </div>
                   
-                  <div className="flex-1">
+                  <div className="w-[320px] shrink-0">
                     <Select 
                       value={action.contractId} 
                       onValueChange={(val) => handleUpdateAction(actionIndex, "contractId", val)}
                     >
-                      <SelectTrigger className="bg-white text-xs h-9">
+                      <SelectTrigger className="bg-white text-[11px] h-9">
                         <SelectValue placeholder="Seleccionar Proveedor" />
                       </SelectTrigger>
                       <SelectContent>
@@ -287,7 +287,7 @@ function RuleBuilderCard({
                           if (mType === "export") return c.supplierCountry !== pCountry;
                           return true;
                         }).map(c => (
-                          <SelectItem key={c.id} value={c.id} className="text-xs">{c.supplierName} ({c.contractName})</SelectItem>
+                          <SelectItem key={c.id} value={c.id} className="text-[11px]">{c.supplierName} ({c.contractName})</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
@@ -301,14 +301,14 @@ function RuleBuilderCard({
                     })()}
                   </div>
 
-                  <div className="w-[120px]">
+                  <div className="w-[140px]">
                     <div className="relative">
                       <Input 
                         type="number"
                         placeholder="Cupo (Sets)"
                         value={action.quotaSets || ""}
                         onChange={(e) => handleUpdateAction(actionIndex, "quotaSets", e.target.value ? Number(e.target.value) : undefined)}
-                        className="bg-white pr-12 text-xs h-9"
+                        className="bg-white pr-14 text-[11px] h-9"
                       />
                       {(!action.quotaSets || action.quotaSets <= 0) && (
                         <span className="absolute right-3 top-2.5 text-[10px] uppercase font-bold text-muted-foreground pointer-events-none">Resto</span>
