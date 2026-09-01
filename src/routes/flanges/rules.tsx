@@ -9,18 +9,20 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Plus, Trash2, Save, MapPin, Target, AlertTriangle } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { type AdvancedAllocationRule } from "@/lib/types";
+import { type AdvancedAllocationRule, type TowerManufacturer } from "@/lib/types";
 import { getFlangesContracts, getAdvancedAllocationRules, saveAdvancedAllocationRule, deleteAdvancedAllocationRule } from "@/functions/flanges-contracts";
+import { getTowerManufacturers } from "@/functions/projects";
 import { toast } from "sonner";
 import { COUNTRY_NAMES } from "@/lib/constants";
 
 export const Route = createFileRoute("/flanges/rules")({
   loader: async () => {
-    const [contracts, dbRules] = await Promise.all([
+    const [contracts, dbRules, towerManufacturers] = await Promise.all([
       getFlangesContracts(),
-      getAdvancedAllocationRules()
+      getAdvancedAllocationRules(),
+      getTowerManufacturers().catch(() => [])
     ]);
-    return { contracts, dbRules };
+    return { contracts, dbRules, towerManufacturers };
   },
   component: RulesPage,
 });
@@ -28,7 +30,7 @@ export const Route = createFileRoute("/flanges/rules")({
 function RulesPage() {
   const { t } = useI18n();
   const router = useRouter();
-  const { contracts, dbRules } = Route.useLoaderData();
+  const { contracts, dbRules, towerManufacturers } = Route.useLoaderData();
   const [rules, setRules] = useState<AdvancedAllocationRule[]>(dbRules);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -108,6 +110,7 @@ function RulesPage() {
                 key={rule.id || index} 
                 rule={rule} 
                 contracts={activeContracts}
+                towerManufacturers={towerManufacturers}
                 onUpdate={(updated) => handleUpdateRule(index, updated)}
                 onRemove={() => handleRemoveRule(index)}
                 onSave={() => handleSaveRule(rule)}
@@ -124,6 +127,7 @@ function RulesPage() {
 function RuleBuilderCard({ 
   rule, 
   contracts, 
+  towerManufacturers,
   onUpdate, 
   onRemove, 
   onSave, 
@@ -131,6 +135,7 @@ function RuleBuilderCard({
 }: { 
   rule: AdvancedAllocationRule, 
   contracts: any[], 
+  towerManufacturers: TowerManufacturer[],
   onUpdate: (r: AdvancedAllocationRule) => void,
   onRemove: () => void,
   onSave: () => void,
@@ -142,6 +147,23 @@ function RuleBuilderCard({
       ...rule,
       actions: [...rule.actions, { contractId: "", priority: rule.actions.length + 1 }]
     });
+  };
+
+  const handleConditionChange = (field: string, value: any) => {
+    const newConditions = { ...rule.conditions, [field]: value };
+
+    if (newConditions.projectCountry?.[0] && newConditions.towerManufacturerId) {
+      const projCountry = newConditions.projectCountry[0];
+      const manufacturer = towerManufacturers.find(m => m.id === newConditions.towerManufacturerId);
+      
+      if (manufacturer && manufacturer.country) {
+        newConditions.marketType = projCountry === manufacturer.country ? "domestic" : "export";
+      }
+    } else {
+      newConditions.marketType = "any";
+    }
+
+    onUpdate({ ...rule, conditions: newConditions });
   };
 
   const handleUpdateAction = (index: number, field: string, value: any) => {
@@ -175,7 +197,7 @@ function RuleBuilderCard({
           <Button variant="outline" size="sm" onClick={onRemove} className="text-red-500 hover:bg-red-50 hover:text-red-600 border-red-200">
             <Trash2 className="h-4 w-4" />
           </Button>
-          <Button size="sm" onClick={onSave} disabled={isSaving} className="gap-2">
+          <Button size="sm" onClick={onSave} disabled={isSaving || !rule.conditions.towerManufacturerId} className="gap-2">
             <Save className="h-4 w-4" />
             {t("common.save" as never)}
           </Button>
@@ -196,7 +218,7 @@ function RuleBuilderCard({
               <Label className="text-[12px] font-bold text-slate-500 uppercase">{t("flanges.rules.projectCountry" as never)}</Label>
               <Select 
                 value={rule.conditions.projectCountry?.[0] || "ALL"} 
-                onValueChange={(val) => onUpdate({ ...rule, conditions: { ...rule.conditions, projectCountry: val === "ALL" ? undefined : [val] } })}
+                onValueChange={(val) => handleConditionChange("projectCountry", val === "ALL" ? undefined : [val])}
               >
                 <SelectTrigger className="h-12 px-3 text-sm">
                   <SelectValue placeholder={t("flanges.rules.anyCountry" as never)} />
@@ -211,10 +233,35 @@ function RuleBuilderCard({
             </div>
 
             <div className="space-y-2">
-              <Label className="text-[12px] font-bold text-slate-500 uppercase">{t("flanges.rules.marketType" as never)}</Label>
+              <Label className="text-[12px] font-bold text-slate-500 uppercase">{t("global.projects.mfr" as never)} <span className="text-red-500">*</span></Label>
+              <div className="flex gap-2 items-center">
+                <Select 
+                  value={rule.conditions.towerManufacturerId || ""} 
+                  onValueChange={(val) => handleConditionChange("towerManufacturerId", val)}
+                >
+                  <SelectTrigger className="h-12 px-3 text-sm flex-1">
+                    <SelectValue placeholder={t("global.projects.mfr" as never)} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {towerManufacturers.map((m) => (
+                      <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {rule.conditions.towerManufacturerId && (
+                  <div className="text-xs text-muted-foreground whitespace-nowrap bg-slate-100 px-3 py-2 rounded-md border border-slate-200">
+                    {towerManufacturers.find(m => m.id === rule.conditions.towerManufacturerId)?.country || "-"}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label className="text-[12px] font-bold text-slate-500 uppercase">{t("flanges.rules.marketType" as never)} (Auto)</Label>
               <Select 
                 value={rule.conditions.marketType || "any"} 
-                onValueChange={(val: any) => onUpdate({ ...rule, conditions: { ...rule.conditions, marketType: val } })}
+                onValueChange={() => {}}
+                disabled
               >
                 <SelectTrigger className="h-12 px-3 text-sm">
                   <SelectValue placeholder={t("flanges.rules.anyMarket" as never)} />

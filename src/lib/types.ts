@@ -118,6 +118,7 @@ export type AllocationRule = {
 
 export type FlangeRuleCondition = {
   projectCountry?: string[]; // Países donde aplica la regla (vacío = aplica a todos)
+  towerManufacturerId?: string; // Fábrica de torres destino
   marketType?: "domestic" | "export" | "any";
   minDiameter?: number;
   maxDiameter?: number; // Ej: 5.6
