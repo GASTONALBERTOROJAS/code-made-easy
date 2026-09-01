@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import {
   Search, Save, Plus, Trash2, CheckCircle2, AlertCircle,
-  Weight, Grid3X3, TrendingUp, DoorOpen, ShieldAlert,
+  Weight, Grid3X3, TrendingUp, DoorOpen, ShieldAlert, X,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { getTowerBOMs, saveTowerBOM, deleteTowerBOM } from "@/functions/master-data";
@@ -89,6 +89,15 @@ function TowerCatalogPage() {
       ...prev,
       [id]: { ...current, [field]: value, dirty: true },
     }));
+  };
+
+  // Reverts a row back to the last saved values from DB
+  const handleCancelEdit = (bom: BOMEntry) => {
+    setEditState(prev => {
+      const next = { ...prev };
+      delete next[bom.id];
+      return next;
+    });
   };
 
   // Called when user clicks Save → validates then opens confirmation dialog
@@ -473,19 +482,31 @@ function TowerCatalogPage() {
 
                       {/* Actions */}
                       <td className="px-4 py-2.5 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {edit.dirty && (
-                            <Button
-                              id={`save-${bom.id}`}
-                              size="sm"
-                              className="h-7 px-3 text-xs gap-1"
-                              disabled={edit.saving}
-                              onClick={() => handleSaveClick(bom)}
-                            >
-                              <Save className="h-3 w-3" />
-                              {edit.saving ? "..." : t("flanges.catalog.saveRow" as never)}
-                            </Button>
-                          )}
+                         <div className="flex items-center justify-end gap-1.5">
+                           {edit.dirty && (
+                             <>
+                               <Button
+                                 id={`save-${bom.id}`}
+                                 size="sm"
+                                 className="h-7 px-3 text-xs gap-1"
+                                 disabled={edit.saving}
+                                 onClick={() => handleSaveClick(bom)}
+                               >
+                                 <Save className="h-3 w-3" />
+                                 {edit.saving ? "..." : t("flanges.catalog.saveRow" as never)}
+                               </Button>
+                               <Button
+                                 id={`cancel-edit-${bom.id}`}
+                                 size="sm"
+                                 variant="ghost"
+                                 className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground hover:bg-slate-100 transition-all"
+                                 title="Cancelar edición"
+                                 onClick={() => handleCancelEdit(bom)}
+                               >
+                                 <X className="h-3.5 w-3.5" />
+                               </Button>
+                             </>
+                           )}
                           <Button
                             id={`delete-${bom.id}`}
                             size="sm"
