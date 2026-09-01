@@ -203,7 +203,7 @@ function RuleBuilderCard({
           <Input 
             value={rule.name} 
             onChange={(e) => onUpdate({ ...rule, name: e.target.value })}
-            className="font-bold text-lg bg-transparent border-transparent hover:border-input focus:bg-white max-w-[300px]"
+            className="font-bold text-xl bg-white border-slate-200 shadow-sm hover:border-blue-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 max-w-[400px] h-12 px-4 transition-all"
             placeholder={t("flanges.rules.namePlaceholder" as never)}
           />
           {!rule.isActive && <Badge variant="secondary">{t("flanges.rules.inactive" as never)}</Badge>}
