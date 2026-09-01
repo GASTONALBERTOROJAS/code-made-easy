@@ -5,19 +5,20 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
+} from "@/components/ui/dialog";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
   Search, Save, Plus, Trash2, CheckCircle2, AlertCircle,
-  Weight, Grid3X3, TrendingUp, DoorOpen, ShieldAlert, X,
+  Weight, Grid3X3, TrendingUp, DoorOpen, ShieldAlert, X, Wind,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { getTowerBOMs, saveTowerBOM, deleteTowerBOM } from "@/functions/master-data";
@@ -31,6 +32,40 @@ export const Route = createFileRoute("/flanges/catalog")({
   component: TowerCatalogPage,
 });
 
+// ── Tower name builder options ────────────────────────────────────────────────
+const NACELLE_OPTIONS = [
+  "N80/2500", "N117/2400", "N117/3000", "N117/3600",
+  "N131/3000", "N131/3600", "N131/3900",
+  "N133/4800",
+  "N149/4.0-4.5", "N149/4800", "N149/5.X",
+  "N155/4800",
+  "N163/5.X", "N163/6.X",
+  "N175/6.X",
+];
+
+const WIND_CLASS_OPTIONS = [
+  "IECS", "IECIIA", "IECIIB", "IECIIIA", "IECIIIB", "IECIA",
+  "DIBTS",
+];
+
+// Tower construction type: TS = steel, TCS = concrete-steel hybrid
+const TOWER_STRUCTURE_OPTIONS = [
+  { value: "TS", label: "Steel (TS)" },
+  { value: "TCS", label: "Concrete-Steel (TCS)" },
+];
+
+// TiT = Tower in Tower (steel), TiN = Tower in Nacelle (hybrid), TAT = Tower Above Tower
+const MATERIAL_TYPE_OPTIONS = [
+  { value: "TiT", label: "TiT — Steel" },
+  { value: "TiN", label: "TiN — Hybrid" },
+  { value: "TAT", label: "TAT" },
+];
+
+const FREQUENCY_OPTIONS = ["50HZ", "60HZ"];
+
+const VARIANT_OPTIONS = ["NCV", "CCV"];
+
+// ── Types ─────────────────────────────────────────────────────────────────────
 type BOMEntry = {
   id: string;
   towerType: string;
@@ -47,20 +82,57 @@ type EditState = {
   saving: boolean;
 };
 
-// Dialog state for both save & delete confirmations
 type ConfirmState =
   | { type: "save"; bom: BOMEntry }
   | { type: "delete"; bom: BOMEntry }
   | null;
 
+type NewTowerForm = {
+  nacelle: string;
+  windClass: string;
+  towerStructure: string;  // TS or TCS
+  towerCode: string;       // e.g. 118-03
+  materialType: string;    // TiT, TiN, TAT
+  frequency: string;
+  variant: string;
+  flangesWeightKg: string;
+  doorFrameWeightKg: string;
+};
+
+const EMPTY_FORM: NewTowerForm = {
+  nacelle: "",
+  windClass: "",
+  towerStructure: "TS",
+  towerCode: "",
+  materialType: "TiN",
+  frequency: "50HZ",
+  variant: "NCV",
+  flangesWeightKg: "",
+  doorFrameWeightKg: "",
+};
+
+/** Compose the full tower name from structured fields */
+function composeTowerName(f: NewTowerForm): string {
+  const parts = ["Tower"];
+  if (f.nacelle) parts.push(f.nacelle);
+  if (f.windClass) parts.push(f.windClass);
+  if (f.towerCode) parts.push(`${f.towerStructure}${f.towerCode}`);
+  if (f.materialType) parts.push(f.materialType);
+  if (f.frequency) parts.push(f.frequency);
+  if (f.variant) parts.push(f.variant);
+  return parts.join(" ");
+}
+
+// ── Component ─────────────────────────────────────────────────────────────────
 function TowerCatalogPage() {
   const { t } = useI18n();
   const { boms: initialBoms } = Route.useLoaderData();
   const [boms, setBoms] = useState<BOMEntry[]>(initialBoms as BOMEntry[]);
   const [search, setSearch] = useState("");
   const [editState, setEditState] = useState<Record<string, EditState>>({});
-  const [isAdding, setIsAdding] = useState(false);
-  const [newTower, setNewTower] = useState({ towerType: "", flangesWeightKg: "", doorFrameWeightKg: "" });
+  const [showAddDialog, setShowAddDialog] = useState(false);
+  const [newForm, setNewForm] = useState<NewTowerForm>(EMPTY_FORM);
+  const [addingSaving, setAddingSaving] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmState>(null);
 
   const fmt = (v: number | null) => v !== null ? new Intl.NumberFormat("en-US").format(Math.round(v)) : "—";
@@ -75,6 +147,10 @@ function TowerCatalogPage() {
     ? configured.reduce((acc, b) => acc + (b.flangesWeightKg || 0), 0) / configured.length
     : 0;
 
+  const previewName = composeTowerName(newForm);
+  const isFormValid = newForm.nacelle && newForm.windClass && newForm.towerCode.trim();
+
+  // ── Edit handlers ─────────────────────────────────────────────────────────
   const getEdit = (id: string, bom: BOMEntry): EditState =>
     editState[id] ?? {
       flangesWeightKg: bom.flangesWeightKg !== null ? String(bom.flangesWeightKg) : "",
@@ -85,22 +161,13 @@ function TowerCatalogPage() {
 
   const handleEdit = (id: string, field: "flangesWeightKg" | "doorFrameWeightKg", value: string, bom: BOMEntry) => {
     const current = getEdit(id, bom);
-    setEditState(prev => ({
-      ...prev,
-      [id]: { ...current, [field]: value, dirty: true },
-    }));
+    setEditState(prev => ({ ...prev, [id]: { ...current, [field]: value, dirty: true } }));
   };
 
-  // Reverts a row back to the last saved values from DB
   const handleCancelEdit = (bom: BOMEntry) => {
-    setEditState(prev => {
-      const next = { ...prev };
-      delete next[bom.id];
-      return next;
-    });
+    setEditState(prev => { const next = { ...prev }; delete next[bom.id]; return next; });
   };
 
-  // Called when user clicks Save → validates then opens confirmation dialog
   const handleSaveClick = (bom: BOMEntry) => {
     const state = getEdit(bom.id, bom);
     const flangesVal = parseFloat(state.flangesWeightKg);
@@ -113,21 +180,18 @@ function TowerCatalogPage() {
     setConfirm({ type: "save", bom });
   };
 
-  // Called when user confirms Save in dialog
   const handleSaveConfirm = async () => {
     if (!confirm || confirm.type !== "save") return;
     const bom = confirm.bom;
     const state = getEdit(bom.id, bom);
     const flangesKg = parseFloat(state.flangesWeightKg) || null;
     const doorKg = parseFloat(state.doorFrameWeightKg) || null;
-
     setConfirm(null);
     setEditState(prev => ({ ...prev, [bom.id]: { ...state, saving: true } }));
     try {
       await saveTowerBOM({ data: { id: bom.id, towerType: bom.towerType, flangesWeightKg: flangesKg, doorFrameWeightKg: doorKg } });
       setBoms(prev => prev.map(b => b.id === bom.id
-        ? { ...b, flangesWeightKg: flangesKg, doorFrameWeightKg: doorKg, updatedAt: new Date().toISOString() }
-        : b
+        ? { ...b, flangesWeightKg: flangesKg, doorFrameWeightKg: doorKg, updatedAt: new Date().toISOString() } : b
       ));
       setEditState(prev => ({ ...prev, [bom.id]: { ...state, dirty: false, saving: false } }));
       toast.success(`${bom.towerType} guardado correctamente`);
@@ -137,12 +201,8 @@ function TowerCatalogPage() {
     }
   };
 
-  // Called when user clicks Delete → opens confirmation dialog
-  const handleDeleteClick = (bom: BOMEntry) => {
-    setConfirm({ type: "delete", bom });
-  };
+  const handleDeleteClick = (bom: BOMEntry) => setConfirm({ type: "delete", bom });
 
-  // Called when user confirms Delete in dialog
   const handleDeleteConfirm = async () => {
     if (!confirm || confirm.type !== "delete") return;
     const { bom } = confirm;
@@ -156,28 +216,34 @@ function TowerCatalogPage() {
     }
   };
 
+  // ── Add new tower ─────────────────────────────────────────────────────────
   const handleAddNew = async () => {
-    if (!newTower.towerType.trim()) {
-      toast.error("El nombre de la torre es obligatorio");
+    if (!isFormValid) return;
+    const towerType = previewName;
+    const flangesKg = parseFloat(newForm.flangesWeightKg) || null;
+    const doorKg = parseFloat(newForm.doorFrameWeightKg) || null;
+    if ((newForm.flangesWeightKg && flangesKg! < 0) || (newForm.doorFrameWeightKg && doorKg! < 0)) {
+      toast.error("Los pesos no pueden ser negativos");
       return;
     }
-    const flangesKg = parseFloat(newTower.flangesWeightKg) || null;
-    const doorKg = parseFloat(newTower.doorFrameWeightKg) || null;
+    setAddingSaving(true);
     try {
-      const res = await saveTowerBOM({ data: { towerType: newTower.towerType.trim(), flangesWeightKg: flangesKg, doorFrameWeightKg: doorKg } }) as any;
+      const res = await saveTowerBOM({ data: { towerType, flangesWeightKg: flangesKg, doorFrameWeightKg: doorKg } }) as any;
       setBoms(prev => [
         ...prev,
-        { id: res.id, towerType: newTower.towerType.trim(), flangesWeightKg: flangesKg, doorFrameWeightKg: doorKg, mappedFromKey: null, updatedAt: new Date().toISOString() }
+        { id: res.id, towerType, flangesWeightKg: flangesKg, doorFrameWeightKg: doorKg, mappedFromKey: null, updatedAt: new Date().toISOString() }
       ].sort((a, b) => a.towerType.localeCompare(b.towerType)));
-      setNewTower({ towerType: "", flangesWeightKg: "", doorFrameWeightKg: "" });
-      setIsAdding(false);
-      toast.success(`${newTower.towerType} agregada al catálogo`);
+      setNewForm(EMPTY_FORM);
+      setShowAddDialog(false);
+      toast.success(`${towerType} agregada al catálogo`);
     } catch {
       toast.error("Error al agregar la torre");
+    } finally {
+      setAddingSaving(false);
     }
   };
 
-  // Derived info for the confirmation dialog
+  // ── Confirm dialog derived values ─────────────────────────────────────────
   const confirmBom = confirm?.bom;
   const confirmEdit = confirmBom ? getEdit(confirmBom.id, confirmBom) : null;
   const confirmOldFlanges = confirmBom?.flangesWeightKg !== null ? fmt(confirmBom?.flangesWeightKg ?? null) : "—";
@@ -188,6 +254,197 @@ function TowerCatalogPage() {
   return (
     <PageShell title={t("flanges.catalog.title" as never)}>
       <div className="grid gap-6">
+
+        {/* ── Add Tower Dialog ── */}
+        <Dialog open={showAddDialog} onOpenChange={(open) => { if (!open) { setNewForm(EMPTY_FORM); } setShowAddDialog(open); }}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Wind className="h-5 w-5 text-primary" />
+                Agregar Torre al Catálogo
+              </DialogTitle>
+              <DialogDescription>
+                Selecciona los atributos para componer el nombre completo de la torre.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="grid gap-4 py-2">
+              {/* Live preview */}
+              <div className="rounded-lg border border-primary/20 bg-primary/5 px-4 py-3">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-primary mb-1">Vista previa del nombre</p>
+                <p className={`font-mono text-sm font-semibold leading-snug ${isFormValid ? "text-foreground" : "text-muted-foreground italic"}`}>
+                  {isFormValid ? previewName : "Completa los campos requeridos (*)..."}
+                </p>
+              </div>
+
+              {/* Row 1: Nacelle + Wind Class */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Nacelle *
+                  </Label>
+                  <Select value={newForm.nacelle} onValueChange={v => setNewForm(p => ({ ...p, nacelle: v }))}>
+                    <SelectTrigger id="new-nacelle" className="h-9 text-xs">
+                      <SelectValue placeholder="Seleccionar..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {NACELLE_OPTIONS.map(o => (
+                        <SelectItem key={o} value={o} className="text-xs font-mono">{o}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Clase de Viento *
+                  </Label>
+                  <Select value={newForm.windClass} onValueChange={v => setNewForm(p => ({ ...p, windClass: v }))}>
+                    <SelectTrigger id="new-wind-class" className="h-9 text-xs">
+                      <SelectValue placeholder="Seleccionar..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {WIND_CLASS_OPTIONS.map(o => (
+                        <SelectItem key={o} value={o} className="text-xs font-mono">{o}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              {/* Row 2: Tower Structure + Tower Code */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Estructura de Torre *
+                  </Label>
+                  <Select value={newForm.towerStructure} onValueChange={v => setNewForm(p => ({ ...p, towerStructure: v }))}>
+                    <SelectTrigger id="new-tower-structure" className="h-9 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {TOWER_STRUCTURE_OPTIONS.map(o => (
+                        <SelectItem key={o.value} value={o.value} className="text-xs">{o.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Código de Torre * <span className="normal-case font-normal">(ej. 118-03)</span>
+                  </Label>
+                  <Input
+                    id="new-tower-code"
+                    value={newForm.towerCode}
+                    onChange={e => setNewForm(p => ({ ...p, towerCode: e.target.value.toUpperCase() }))}
+                    placeholder="118-03"
+                    className="h-9 text-xs font-mono"
+                  />
+                </div>
+              </div>
+
+              {/* Row 3: Material Type + Frequency + Variant */}
+              <div className="grid grid-cols-3 gap-3">
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Tipo Material
+                  </Label>
+                  <Select value={newForm.materialType} onValueChange={v => setNewForm(p => ({ ...p, materialType: v }))}>
+                    <SelectTrigger id="new-material-type" className="h-9 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {MATERIAL_TYPE_OPTIONS.map(o => (
+                        <SelectItem key={o.value} value={o.value} className="text-xs">{o.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Frecuencia
+                  </Label>
+                  <Select value={newForm.frequency} onValueChange={v => setNewForm(p => ({ ...p, frequency: v }))}>
+                    <SelectTrigger id="new-frequency" className="h-9 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {FREQUENCY_OPTIONS.map(o => (
+                        <SelectItem key={o} value={o} className="text-xs font-mono">{o}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Variante
+                  </Label>
+                  <Select value={newForm.variant} onValueChange={v => setNewForm(p => ({ ...p, variant: v }))}>
+                    <SelectTrigger id="new-variant" className="h-9 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {VARIANT_OPTIONS.map(o => (
+                        <SelectItem key={o} value={o} className="text-xs font-mono">{o}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              {/* Divider */}
+              <div className="border-t border-border/50 pt-1">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-3">
+                  Pesos iniciales (opcionales)
+                </p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                      <Weight className="h-3 w-3" /> Bridas (KG)
+                    </Label>
+                    <Input
+                      id="new-flanges-kg-dialog"
+                      type="number"
+                      min="0"
+                      value={newForm.flangesWeightKg}
+                      onChange={e => setNewForm(p => ({ ...p, flangesWeightKg: e.target.value }))}
+                      placeholder="ej. 27981"
+                      className="h-9 text-xs font-mono"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                      <DoorOpen className="h-3 w-3" /> Marco Puerta (KG)
+                    </Label>
+                    <Input
+                      id="new-door-kg-dialog"
+                      type="number"
+                      min="0"
+                      value={newForm.doorFrameWeightKg}
+                      onChange={e => setNewForm(p => ({ ...p, doorFrameWeightKg: e.target.value }))}
+                      placeholder="ej. 850"
+                      className="h-9 text-xs font-mono"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <DialogFooter className="gap-2">
+              <Button id="btn-dialog-cancel" variant="ghost" onClick={() => { setNewForm(EMPTY_FORM); setShowAddDialog(false); }}>
+                Cancelar
+              </Button>
+              <Button
+                id="btn-dialog-save"
+                disabled={!isFormValid || addingSaving}
+                onClick={handleAddNew}
+                className="gap-2"
+              >
+                <Plus className="h-4 w-4" />
+                {addingSaving ? "Guardando..." : "Agregar Torre"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         {/* ── Confirmation Dialog ── */}
         <AlertDialog open={confirm !== null} onOpenChange={(open) => { if (!open) setConfirm(null); }}>
@@ -227,13 +484,10 @@ function TowerCatalogPage() {
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                   <AlertDialogCancel id="btn-cancel-save-confirm">Cancelar</AlertDialogCancel>
-                  <AlertDialogAction id="btn-confirm-save" onClick={handleSaveConfirm}>
-                    Sí, guardar cambio
-                  </AlertDialogAction>
+                  <AlertDialogAction id="btn-confirm-save" onClick={handleSaveConfirm}>Sí, guardar cambio</AlertDialogAction>
                 </AlertDialogFooter>
               </>
             )}
-
             {confirm?.type === "delete" && (
               <>
                 <AlertDialogHeader>
@@ -257,11 +511,7 @@ function TowerCatalogPage() {
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                   <AlertDialogCancel id="btn-cancel-delete-confirm">Cancelar</AlertDialogCancel>
-                  <AlertDialogAction
-                    id="btn-confirm-delete"
-                    onClick={handleDeleteConfirm}
-                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                  >
+                  <AlertDialogAction id="btn-confirm-delete" onClick={handleDeleteConfirm} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
                     Sí, eliminar
                   </AlertDialogAction>
                 </AlertDialogFooter>
@@ -312,12 +562,7 @@ function TowerCatalogPage() {
                 className="pl-9 h-9"
               />
             </div>
-            <Button
-              id="btn-add-tower"
-              size="sm"
-              className="gap-2"
-              onClick={() => setIsAdding(true)}
-            >
+            <Button id="btn-add-tower" size="sm" className="gap-2" onClick={() => setShowAddDialog(true)}>
               <Plus className="h-4 w-4" />
               {t("flanges.catalog.addTower" as never)}
             </Button>
@@ -340,63 +585,11 @@ function TowerCatalogPage() {
                   <th className="text-left px-4 py-3 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
                     {t("flanges.catalog.lastUpdated" as never)}
                   </th>
-                  <th className="text-right px-4 py-3 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-                    Acciones
-                  </th>
+                  <th className="text-right px-4 py-3 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Acciones</th>
                 </tr>
               </thead>
               <tbody>
-                {/* Add new row */}
-                {isAdding && (
-                  <tr className="border-b border-primary/20 bg-primary/5">
-                    <td className="px-4 py-2.5">
-                      <Input
-                        id="new-tower-type"
-                        autoFocus
-                        value={newTower.towerType}
-                        onChange={e => setNewTower(p => ({ ...p, towerType: e.target.value }))}
-                        placeholder="ej. Tower N163/6.X IECS TS170-00..."
-                        className="h-8 text-xs font-mono bg-white"
-                      />
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <Input
-                        id="new-flanges-kg"
-                        type="number"
-                        min="0"
-                        value={newTower.flangesWeightKg}
-                        onChange={e => setNewTower(p => ({ ...p, flangesWeightKg: e.target.value }))}
-                        placeholder="KG"
-                        className="h-8 w-32 text-xs bg-white"
-                      />
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <Input
-                        id="new-door-kg"
-                        type="number"
-                        min="0"
-                        value={newTower.doorFrameWeightKg}
-                        onChange={e => setNewTower(p => ({ ...p, doorFrameWeightKg: e.target.value }))}
-                        placeholder="KG"
-                        className="h-8 w-32 text-xs bg-white"
-                      />
-                    </td>
-                    <td className="px-4 py-2.5 text-xs text-muted-foreground">Ahora</td>
-                    <td className="px-4 py-2.5 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <Button id="btn-confirm-add" size="sm" className="h-7 px-3 text-xs" onClick={handleAddNew}>
-                          <Save className="h-3 w-3 mr-1" />Guardar
-                        </Button>
-                        <Button id="btn-cancel-add" size="sm" variant="ghost" className="h-7 px-3 text-xs" onClick={() => setIsAdding(false)}>
-                          Cancelar
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                )}
-
-                {/* Empty state */}
-                {filtered.length === 0 && !isAdding && (
+                {filtered.length === 0 && (
                   <tr>
                     <td colSpan={5} className="px-4 py-12 text-center text-muted-foreground text-sm">
                       <Search className="h-8 w-8 mx-auto mb-2 opacity-30" />
@@ -405,17 +598,11 @@ function TowerCatalogPage() {
                   </tr>
                 )}
 
-                {/* Existing rows */}
                 {filtered.map((bom) => {
                   const edit = getEdit(bom.id, bom);
                   const isPending = bom.flangesWeightKg === null;
-
                   return (
-                    <tr
-                      key={bom.id}
-                      className={`border-b border-border/30 transition-colors group hover:bg-slate-50/60 ${isPending ? "bg-amber-50/30" : ""}`}
-                    >
-                      {/* Tower Type */}
+                    <tr key={bom.id} className={`border-b border-border/30 transition-colors group hover:bg-slate-50/60 ${isPending ? "bg-amber-50/30" : ""}`}>
                       <td className="px-4 py-2.5">
                         <div className="flex items-center gap-2">
                           {isPending
@@ -430,14 +617,11 @@ function TowerCatalogPage() {
                           )}
                         </div>
                       </td>
-
-                      {/* Flanges KG */}
                       <td className="px-4 py-2.5">
                         <div className="flex items-center gap-1.5">
                           <Input
                             id={`flanges-kg-${bom.id}`}
-                            type="number"
-                            min="0"
+                            type="number" min="0"
                             value={edit.flangesWeightKg}
                             onChange={e => handleEdit(bom.id, "flangesWeightKg", e.target.value, bom)}
                             placeholder="—"
@@ -446,19 +630,14 @@ function TowerCatalogPage() {
                               ${isPending ? "placeholder-amber-400" : ""}
                             `}
                           />
-                          {!edit.dirty && !isPending && (
-                            <span className="text-xs text-muted-foreground">kg</span>
-                          )}
+                          {!edit.dirty && !isPending && <span className="text-xs text-muted-foreground">kg</span>}
                         </div>
                       </td>
-
-                      {/* Door Frame KG */}
                       <td className="px-4 py-2.5">
                         <div className="flex items-center gap-1.5">
                           <Input
                             id={`door-kg-${bom.id}`}
-                            type="number"
-                            min="0"
+                            type="number" min="0"
                             value={edit.doorFrameWeightKg}
                             onChange={e => handleEdit(bom.id, "doorFrameWeightKg", e.target.value, bom)}
                             placeholder="—"
@@ -466,54 +645,29 @@ function TowerCatalogPage() {
                               ${edit.dirty ? "border-primary bg-white ring-1 ring-primary/20" : "border-transparent bg-transparent hover:border-border hover:bg-white"}
                             `}
                           />
-                          {!edit.dirty && bom.doorFrameWeightKg !== null && (
-                            <span className="text-xs text-muted-foreground">kg</span>
-                          )}
+                          {!edit.dirty && bom.doorFrameWeightKg !== null && <span className="text-xs text-muted-foreground">kg</span>}
                         </div>
                       </td>
-
-                      {/* Last Updated */}
                       <td className="px-4 py-2.5">
                         {bom.updatedAt
                           ? <span className="text-xs text-muted-foreground">{new Date(bom.updatedAt).toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" })}</span>
                           : <span className="text-xs text-muted-foreground/50">—</span>
                         }
                       </td>
-
-                      {/* Actions */}
                       <td className="px-4 py-2.5 text-right">
-                         <div className="flex items-center justify-end gap-1.5">
-                           {edit.dirty && (
-                             <>
-                               <Button
-                                 id={`save-${bom.id}`}
-                                 size="sm"
-                                 className="h-7 px-3 text-xs gap-1"
-                                 disabled={edit.saving}
-                                 onClick={() => handleSaveClick(bom)}
-                               >
-                                 <Save className="h-3 w-3" />
-                                 {edit.saving ? "..." : t("flanges.catalog.saveRow" as never)}
-                               </Button>
-                               <Button
-                                 id={`cancel-edit-${bom.id}`}
-                                 size="sm"
-                                 variant="ghost"
-                                 className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground hover:bg-slate-100 transition-all"
-                                 title="Cancelar edición"
-                                 onClick={() => handleCancelEdit(bom)}
-                               >
-                                 <X className="h-3.5 w-3.5" />
-                               </Button>
-                             </>
-                           )}
-                          <Button
-                            id={`delete-${bom.id}`}
-                            size="sm"
-                            variant="ghost"
-                            className="h-7 w-7 p-0 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-destructive hover:bg-destructive/10 transition-all"
-                            onClick={() => handleDeleteClick(bom)}
-                          >
+                        <div className="flex items-center justify-end gap-1.5">
+                          {edit.dirty && (
+                            <>
+                              <Button id={`save-${bom.id}`} size="sm" className="h-7 px-3 text-xs gap-1" disabled={edit.saving} onClick={() => handleSaveClick(bom)}>
+                                <Save className="h-3 w-3" />
+                                {edit.saving ? "..." : t("flanges.catalog.saveRow" as never)}
+                              </Button>
+                              <Button id={`cancel-edit-${bom.id}`} size="sm" variant="ghost" className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground hover:bg-slate-100" title="Cancelar edición" onClick={() => handleCancelEdit(bom)}>
+                                <X className="h-3.5 w-3.5" />
+                              </Button>
+                            </>
+                          )}
+                          <Button id={`delete-${bom.id}`} size="sm" variant="ghost" className="h-7 w-7 p-0 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-destructive hover:bg-destructive/10 transition-all" onClick={() => handleDeleteClick(bom)}>
                             <Trash2 className="h-3.5 w-3.5" />
                           </Button>
                         </div>
