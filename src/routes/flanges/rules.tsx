@@ -241,8 +241,8 @@ function RuleBuilderCard({
           <div className="flex items-center gap-2 border-b pb-3">
             <MapPin className="h-5 w-5 text-blue-600" />
             <div>
-              <h3 className="font-semibold text-lg text-foreground uppercase tracking-wide">MATCH PROJECTS IN MASTER SCHEDULE</h3>
-              <p className="text-xs text-muted-foreground mt-1">This section acts as a manual filter. Any future project in the Master Schedule that matches these criteria will fall into this allocation rule.</p>
+              <h3 className="font-semibold text-lg text-foreground tracking-wide">{t("flanges.rules.conditionsTitle" as never)}</h3>
+              <p className="text-xs text-muted-foreground mt-1">{t("flanges.rules.conditionsDesc" as never)}</p>
             </div>
           </div>
           
