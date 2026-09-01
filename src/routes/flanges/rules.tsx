@@ -397,7 +397,7 @@ function RuleBuilderCard({
                             <div className="space-y-1">
                               <Label className="text-[10px] font-bold text-slate-500 uppercase">{t("flanges.rules.assignedSupplier" as never)}</Label>
                               <Select 
-                                value={action.contractId} 
+                                value={action.contractId || undefined} 
                                 onValueChange={(val) => handleUpdateSupplier(regionIndex, actionIndex, "contractId", val)}
                               >
                                 <SelectTrigger className="bg-slate-50 text-xs h-9 w-full px-2 border-slate-200">
