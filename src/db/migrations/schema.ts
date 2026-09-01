@@ -568,3 +568,13 @@ export const dbConversionRfqAuditLog = schema03Entrega.table("db_conversion_rfq_
   userName: text("user_name").default("System"), // Could be mapped to a real user later
   timestamp: timestamp("timestamp", { mode: "string" }).defaultNow(),
 });
+
+// Master Data: Tower BOM (Bill of Materials) for Flanges and Door Frames
+export const dbTowerBOM = schema03Entrega.table("db_tower_bom", {
+  id: text("id").primaryKey(), // UUID
+  towerType: text("tower_type").notNull().unique(), // Corresponds exactly to db_master_schedule.fullTower
+  flangesWeightKg: real("flanges_weight_kg"), // Nullable initially until user configures it
+  doorFrameWeightKg: real("door_frame_weight_kg"), // Nullable initially
+  mappedFromKey: text("mapped_from_key"), // To track which short key it was mapped from (e.g. "TCS164-00")
+  updatedAt: timestamp("updated_at", { mode: "string" }).defaultNow(),
+});
