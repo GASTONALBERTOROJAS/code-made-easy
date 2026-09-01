@@ -163,71 +163,32 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   const [productionTime, setProductionTime] = useState("");
   const [validFrom, setValidFrom] = useState("");
   const [validUntil, setValidUntil] = useState("");
-  const [allowedManufacturersMap, setAllowedManufacturersMap] = useState<Record<string, { id: string, incoterm: string, freightCosts: Record<string, string>, freightCurrency: string, moq: string, paymentTerms: string, routes: { id: string, mode: string, description: string, weeks: string }[] }[]>>({});
-  const [manufacturerDrafts, setManufacturerDrafts] = useState<Record<string, { id: string, incoterm: string, freightCosts: Record<string, string>, freightCurrency: string, moq: string, paymentTerms: string, routes: { id: string, mode: string, description: string, weeks: string }[] }>>({});
-  
+  const [draftRegionalMatrix, setDraftRegionalMatrix] = useState<Record<string, {
+    currency: string;
+    d5_exw?: number | "";
+    d5_dap?: number | "";
+    d5_56_exw?: number | "";
+    d5_56_dap?: number | "";
+    d_gt56_exw?: number | "";
+    d_gt56_dap?: number | "";
+    transitTimeWeeks?: number | "";
+  }>>({});
+
   const matchedSupplier = suppliersDb?.find(s => s.name === supplier);
   const derivedComponentType = matchedSupplier?.componentType || "flanges";
-  
+
+
   const addRegion = (r: string) => {
-    if (!r || allowedManufacturersMap[r]) return;
-    setAllowedManufacturersMap(prev => ({ ...prev, [r]: [] }));
-    setManufacturerDrafts(prev => ({ ...prev, [r]: { id: "", incoterm: "", freightCosts: {}, freightCurrency: "EUR", moq: "", paymentTerms: "", routes: [] } }));
+    if (!r || draftRegionalMatrix[r]) return;
+    setDraftRegionalMatrix(prev => ({ ...prev, [r]: { currency: "EUR" } }));
   };
   
-  const addRouteToDraft = (r: string) => {
-    setManufacturerDrafts(prev => {
-      const draft = prev[r] || { id: "", incoterm: "", freightCosts: {}, freightCurrency: "EUR", moq: "", paymentTerms: "", routes: [] };
-      return { ...prev, [r]: { ...draft, routes: [...(draft.routes || []), { id: crypto.randomUUID(), mode: "Sea", description: "", weeks: "" }] } };
-    });
+  const removeRegion = (r: string) => {
+    const next = { ...draftRegionalMatrix };
+    delete next[r];
+    setDraftRegionalMatrix(next);
   };
 
-  const updateRouteInDraft = (r: string, routeId: string, field: "mode" | "description" | "weeks", val: string) => {
-    setManufacturerDrafts(prev => {
-      const draft = prev[r];
-      if (!draft) return prev;
-      return { ...prev, [r]: { ...draft, routes: draft.routes.map(rt => rt.id === routeId ? { ...rt, [field]: val } : rt) } };
-    });
-  };
-
-  const removeRouteFromDraft = (r: string, routeId: string) => {
-    setManufacturerDrafts(prev => {
-      const draft = prev[r];
-      if (!draft) return prev;
-      return { ...prev, [r]: { ...draft, routes: draft.routes.filter(rt => rt.id !== routeId) } };
-    });
-  };
-
-  const updateManufacturerDraft = (r: string, field: "id" | "incoterm" | "moq" | "paymentTerms" | "routes" | "countryFilter" | "freightCurrency", val: string) => {
-    setManufacturerDrafts(prev => {
-      const draft = prev[r] || { id: "", incoterm: "", freightCosts: {}, freightCurrency: "EUR", moq: "", paymentTerms: "", routes: [] };
-      const updated = { ...draft, [field]: val };
-      if (field === "incoterm" && ["DAP", "DDP", "CPT", "CIP", "CIF", "CFR"].includes(val)) {
-        updated.freightCosts = {};
-      }
-      return { ...prev, [r]: updated };
-    });
-  };
-
-  const updateDraftFreightCost = (r: string, groupId: string, val: string) => {
-    setManufacturerDrafts(prev => {
-      const draft = prev[r] || { id: "", incoterm: "", freightCosts: {}, freightCurrency: "EUR", moq: "", paymentTerms: "", routes: [] };
-      return { ...prev, [r]: { ...draft, freightCosts: { ...draft.freightCosts, [groupId]: val } } };
-    });
-  };
-
-  const addManufacturer = (r: string) => {
-    const draft = manufacturerDrafts[r];
-    if (!draft || !draft.id || !draft.paymentTerms) return;
-    if (!isGlobalIncoterm && !draft.incoterm) return;
-    if (allowedManufacturersMap[r]?.some(m => m.id === draft.id)) return;
-    setAllowedManufacturersMap(prev => ({ ...prev, [r]: [...prev[r], { ...draft }] }));
-    setManufacturerDrafts(prev => ({ ...prev, [r]: { id: "", incoterm: "", freightCosts: {}, freightCurrency: "EUR", moq: "", paymentTerms: "", routes: [] } }));
-  };
-  
-  const removeManufacturer = (r: string, id: string) => {
-    setAllowedManufacturersMap(prev => ({ ...prev, [r]: prev[r].filter(x => x.id !== id) }));
-  };
 
   const preventInvalidNumberKeys = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (['e', 'E', '+', '-'].includes(e.key)) {
@@ -235,15 +196,6 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     }
   };
   
-  const removeRegion = (r: string) => {
-    const next = { ...allowedManufacturersMap };
-    delete next[r];
-    setAllowedManufacturersMap(next);
-    
-    const nextDrafts = { ...manufacturerDrafts };
-    delete nextDrafts[r];
-    setManufacturerDrafts(nextDrafts);
-  };
   const [incoterm, setIncoterm] = useState("");
   const [isGlobalIncoterm, setIsGlobalIncoterm] = useState(true);
     const [flangeTypes, setSteelGrades] = useState<string[]>([]);
@@ -357,8 +309,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     if (!validUntil) missingFields.push("Valid Until");
     if (flangeTypes.length === 0) missingFields.push("Flange Types (Grades)");
     if (!isGlobalIncoterm && !incoterm) missingFields.push("Global Incoterm");
-    if (!Object.values(allowedManufacturersMap).some(manufacturers => manufacturers.length > 0)) {
-      missingFields.push("Logistics & Allocation (At least one manufacturer must be added)");
+    if (!Object.keys(draftRegionalMatrix).length) {
+      missingFields.push("Logistics & Allocation (At least one region must be added)");
     }
     if (diameterGroups.length === 0) {
       missingFields.push("Pricing (At least one diameter group is required)");
@@ -422,23 +374,42 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       ...(isGlobalIncoterm ? { globalIncoterm: incoterm || "FCA" } : {}),
       surcharges: [],
       notes: additionalConditions || undefined,
-      allowedManufacturers: Object.entries(allowedManufacturersMap).flatMap(([region, mfs]) => mfs.map(m => {
-        const mappedFreightCosts = Object.entries(m.freightCosts || {}).map(([gId, cost]) => {
-          const group = diameterGroups.find(g => g.id === gId);
-          return group ? { minDiameter: Number(group.minDiameter) || 0, maxDiameter: Number(group.maxDiameter) || 0, cost: parseFloat(cost) || 0 } : null;
-        }).filter(Boolean);
+      allowedManufacturers: Object.entries(draftRegionalMatrix).flatMap(([region, pricing]) => {
+        const factoriesInRegion = manufacturersDb.filter((m: any) => (m.region || "Global") === region);
+        return factoriesInRegion.map(m => {
+          const freightCosts = [];
+          let freightCost = 0;
+          
+          if (pricing.d5_dap !== "" && pricing.d5_dap !== undefined) {
+            const dap = Number(pricing.d5_dap);
+            const exw = Number(pricing.d5_exw) || 0;
+            const cost = dap - exw;
+            freightCosts.push({ minDiameter: 0, maxDiameter: 5, cost, exwCost: exw, dapCost: dap });
+            freightCost = cost;
+          }
+          if (pricing.d5_56_dap !== "" && pricing.d5_56_dap !== undefined) {
+            const dap = Number(pricing.d5_56_dap);
+            const exw = Number(pricing.d5_56_exw) || 0;
+            freightCosts.push({ minDiameter: 5, maxDiameter: 5.6, cost: dap - exw, exwCost: exw, dapCost: dap });
+          }
+          if (pricing.d_gt56_dap !== "" && pricing.d_gt56_dap !== undefined) {
+            const dap = Number(pricing.d_gt56_dap);
+            const exw = Number(pricing.d_gt56_exw) || 0;
+            freightCosts.push({ minDiameter: 5.6, maxDiameter: 10, cost: dap - exw, exwCost: exw, dapCost: dap });
+          }
 
-        return {
-          region,
-          manufacturerId: m.id,
-          moq: m.moq ? parseFloat(m.moq) : undefined,
-          transitTimeWeeks: m.routes?.length > 0 ? parseFloat(m.routes[0].weeks) : undefined,
-          routes: m.routes,
-          freightCosts: mappedFreightCosts,
-          paymentTerms: m.paymentTerms,
-          ...(isGlobalIncoterm ? {} : { incoterm: m.incoterm || "FCA" })
-        };
-      })),
+          return {
+            region,
+            manufacturerId: m.id,
+            transitTimeWeeks: pricing.transitTimeWeeks ? Number(pricing.transitTimeWeeks) : undefined,
+            routes: pricing.transitTimeWeeks ? [{ id: "rt1", mode: "Sea", weeks: pricing.transitTimeWeeks }] : [],
+            freightCost,
+            freightCosts,
+            freightCurrency: pricing.currency,
+            ...(isGlobalIncoterm ? {} : { incoterm: pricing.incoterm || "FCA" })
+          };
+        });
+      }),
       flangeTypes: flangeTypes.length > 0 ? flangeTypes : ["S355M"],
       monthlyQuotas: hasQuotas ? monthlyQuotas.map(q => ({
         month: q.month,
@@ -884,7 +855,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                           className="h-10 rounded-md border border-input bg-background px-2 text-[13px] focus:ring-1 focus:ring-primary/30"
                         >
                           <option value="Global">Global</option>
-                          {Object.keys(allowedManufacturersMap).map(r => (
+                          {Object.keys(draftRegionalMatrix).map(r => (
                             <option key={r} value={r}>{r}</option>
                           ))}
                         </select>
@@ -913,196 +884,97 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-[200px]">
-                      {Object.keys(REGIONS).filter(r => !allowedManufacturersMap[r]).map(r => (
+                      {Object.keys(REGIONS).filter(r => !draftRegionalMatrix[r]).map(r => (
                         <DropdownMenuItem key={r} onClick={() => addRegion(r)} className="cursor-pointer text-[13px]">
                           {r}
                         </DropdownMenuItem>
                       ))}
-                      {Object.keys(REGIONS).filter(r => !allowedManufacturersMap[r]).length === 0 && (
-                        <DropdownMenuItem disabled className="text-[13px]">No hay mÃ¡s regiones disponibles</DropdownMenuItem>
+                      {Object.keys(REGIONS).filter(r => !draftRegionalMatrix[r]).length === 0 && (
+                        <DropdownMenuItem disabled className="text-[13px]">{t("common.noMoreRegions")}</DropdownMenuItem>
                       )}
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
-
                 <div className="space-y-5">
-                  {Object.entries(allowedManufacturersMap).map(([r, manufacturers]) => {
-                    const draft = manufacturerDrafts[r] || { id: "", incoterm: "", freightCosts: {}, freightCurrency: "EUR", moq: "", paymentTerms: "", routes: [] };
-                    const regionManufacturers = manufacturersDb.filter(m => m.region === r);
-                    return (
-                    <div key={r} className="bg-background border border-border rounded-xl p-5 shadow-sm">
-                      {/* Region Header */}
-                      <div className="flex justify-between items-center mb-6">
-                        <span className="text-[15px] font-bold text-foreground flex items-center gap-2"><Globe2 className="w-4 h-4 text-primary" /> {r}</span>
-                        <button onClick={() => removeRegion(r)} className="text-muted-foreground hover:text-foreground p-1 hover:bg-muted rounded-md transition-colors">
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                      
-                      <div className="flex flex-col gap-6">
-                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                          <div className="grid gap-1.5">
-                            <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Country <span className="text-danger">*</span></Label>
-                            <select value={draft.countryFilter} onChange={e => updateManufacturerDraft(r, "countryFilter", e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-[13px] focus:ring-1 focus:ring-primary/30">
-                              <option value="">Select country</option>
-                              {Array.from(new Set(regionManufacturers.map(m => m.country))).sort().map(c => <option key={c} value={c}>{COUNTRY_NAMES[c] || c}</option>)}
-                            </select>
-                          </div>
-                          
-                          <div className="grid gap-1.5">
-                            <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Manufacturer <span className="text-danger">*</span></Label>
-                            <select value={draft.id} onChange={e => updateManufacturerDraft(r, "id", e.target.value)} disabled={!draft.countryFilter} className="h-10 w-full rounded-md border border-input bg-background px-3 text-[13px] focus:ring-1 focus:ring-primary/30">
-                              <option value="">{draft.countryFilter ? "Select Manufacturer" : "Select country first"}</option>
-                              {regionManufacturers.filter(m => m.country === draft.countryFilter && !manufacturers.some(x => x.id === m.id)).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-                            </select>
-                          </div>
-
-                          <div className="grid gap-1.5">
-                            <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Min Qty {derivedComponentType === "door_frames" ? "(Sets)" : "(T)"} <span className="text-danger">*</span></Label>
-                            <Input type="number" min="0" value={draft.moq} onChange={e => updateManufacturerDraft(r, "moq", e.target.value)} placeholder="0" className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30" />
-                          </div>
-                          
-                          <div className="grid gap-1.5">
-                            <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Freight Currency <span className="text-danger">*</span></Label>
-                            <select 
-                              value={draft.freightCurrency} 
-                              onChange={e => updateManufacturerDraft(r, "freightCurrency", e.target.value)} 
-                              className="h-10 rounded-md border border-input bg-background px-3 text-[13px] focus:ring-1 focus:ring-primary/30"
-                            >
-                              <option value="EUR">EUR (€)</option>
-                              <option value="USD">USD ($)</option>
-                              <option value="RMB">RMB (¥)</option>
-                              <option value="CNY">Yuan (¥)</option>
-                            </select>
-                          </div>
-                        </div>
-
-                        <div>
-                          <div className="flex items-center justify-between mb-3">
-                            <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">{t("flanges.contracts.logistics.title")}</Label>
-                            <Button type="button" onClick={() => addRouteToDraft(r)} variant="outline" className="h-8 text-[12px] px-3 bg-background shadow-sm hover:bg-muted transition-colors">
-                              <Plus className="w-3.5 h-3.5 mr-1.5" /> Add route
-                            </Button>
-                          </div>
-                          
-                          <div className="space-y-2">
-                            {draft.routes && draft.routes.map(rt => (
-                              <div key={rt.id} className="grid grid-cols-[100px_1fr_110px_40px] gap-2 items-center bg-background rounded-md border border-input p-1">
-                                <select value={rt.mode} onChange={e => updateRouteInDraft(r, rt.id, "mode", e.target.value)} className="h-8 rounded-md border-0 bg-transparent px-2 text-[12px] w-full focus:ring-0">
-                                  <option value="Sea">{t("flanges.contracts.logistics.mode.sea")}</option>
-                                  <option value="Road">{t("flanges.contracts.logistics.mode.road")}</option>
-                                  <option value="Train">{t("flanges.contracts.logistics.mode.train")}</option>
-                                  <option value="Air">{t("flanges.contracts.logistics.mode.air")}</option>
-                                </select>
-                                <Input type="text" value={rt.description} onChange={e => updateRouteInDraft(r, rt.id, "description", e.target.value)} placeholder="Frankfurt -> Valencia" className="h-8 text-[12px] w-full bg-transparent border-0 focus-visible:ring-0 px-2 shadow-none" />
-                                <Input type="text" value={rt.weeks} onChange={e => updateRouteInDraft(r, rt.id, "weeks", e.target.value)} placeholder={t("flanges.contracts.logistics.weeks")} className="h-8 text-[12px] w-full bg-transparent border-0 focus-visible:ring-0 text-center shadow-none" />
-                                <Button variant="ghost" onClick={() => removeRouteFromDraft(r, rt.id)} className="h-8 w-8 p-0 shrink-0 text-muted-foreground hover:text-foreground"><span aria-hidden="true" className="text-sm">✕</span></Button>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-
-                        {!isGlobalIncoterm && (
-                          <div className="grid gap-1.5 max-w-sm">
-                            <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Incoterm</Label>
-                            <select value={draft.incoterm} onChange={e => updateManufacturerDraft(r, "incoterm", e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-[13px] focus:ring-1 focus:ring-primary/30">
-                              <option value="">Select...</option>
-                              {INCOTERMS.map(i => <option key={i} value={i}>{i}</option>)}
-                            </select>
-                          </div>
-                        )}
-
-                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 items-end">
-                          {diameterGroups.map(g => (
-                            <div key={g.id} className="grid gap-1.5 relative">
-                              <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-                                Cost {g.minDiameter}-{g.maxDiameter}M <span className="text-danger">*</span>
-                              </Label>
-                              <div className="relative">
-                                <Input 
-                                  type="number" 
-                                  min="0" 
-                                  value={draft.freightCosts?.[g.id] || ""} 
-                                  onChange={e => updateDraftFreightCost(r, g.id, e.target.value)} 
-                                  placeholder="0" 
-                                  className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30 pr-12" 
-                                />
-                                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-muted-foreground font-medium">
-                                  {derivedComponentType === "door_frames" ? "" : ""}
-                                </span>
-                              </div>
-                            </div>
-                          ))}
-
-                          <div className="grid gap-1.5">
-                            <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Payment term <span className="text-danger">*</span></Label>
-                            <select 
-                              value={draft.paymentTerms} 
-                              onChange={e => updateManufacturerDraft(r, "paymentTerms", e.target.value)} 
-                              className="h-10 rounded-md border border-input bg-background px-3 text-[13px] focus:ring-1 focus:ring-primary/30"
-                            >
-                              <option value="">Select term...</option>
-                              {PAYMENT_TERMS.map(pt => <option key={pt} value={pt}>{pt}</option>)}
-                            </select>
-                          </div>
-                        </div>
-
-                        <div className="flex justify-end pt-2">
-                          <Button variant="secondary" type="button" onClick={() => addManufacturer(r)} disabled={!draft.id || !draft.paymentTerms} className="h-10 px-6 text-[13px] font-bold bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm transition-colors">
-                            {t("common.add" as any) || "Add"}
-                          </Button>
+                  {Object.entries(draftRegionalMatrix).map(([r, pricing]) => (
+                    <div key={r} className="p-4 bg-white rounded-xl border border-primary/20 shadow-sm">
+                      <div className="flex justify-between items-center mb-4">
+                        <span className="text-[14px] font-bold text-primary-dark flex items-center gap-2"><Globe2 className="h-4 w-4" /> {r}</span>
+                        <div className="flex items-center gap-3">
+                          <select value={pricing.currency} onChange={e => {
+                            setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], currency: e.target.value } }));
+                          }} className="h-7 text-[11px] rounded border border-input bg-transparent px-2">
+                            <option value="EUR">EUR (€)</option>
+                            <option value="USD">USD ($)</option>
+                            <option value="RMB">RMB (¥)</option>
+                            <option value="CNY">Yuan (¥)</option>
+                          </select>
+                          <button onClick={() => removeRegion(r)} className="text-[11px] text-danger hover:underline">{t("common.delete") || "Remove"}</button>
                         </div>
                       </div>
-                        {manufacturers.length > 0 && (
-                          <div className="mt-4 flex flex-col gap-2">
-                            {manufacturers.map(m => {
-                              const tm = manufacturersDb.find(x => x.id === m.id);
-                              return (
-                              <div key={m.id} className="flex items-center justify-between bg-background border border-border rounded-lg p-3 px-4 text-[13px] shadow-sm">
-                                <div className="flex items-center gap-3">
-                                  <div className="bg-primary/10 p-1.5 rounded-md"><Factory className="w-4 h-4 text-primary" /></div>
-                                  <span className="font-bold text-[14px]">{tm ? tm.name : m.id}</span>
-                                </div>
-                                <div className="flex items-center gap-5">
-                                  <Badge variant="secondary" className="font-bold text-[11px] h-6 px-2">{m.paymentTerms}</Badge>
-                                  <div className="flex items-center gap-2">
-                                    {(!isGlobalIncoterm && m.incoterm) && <Badge variant="secondary" className="font-bold text-[11px] h-6 px-2">{m.incoterm}</Badge>}
-                                    {m.freightCosts && Object.keys(m.freightCosts).length > 0 && (
-                                      <div className="flex gap-2">
-                                        {Object.entries(m.freightCosts).map(([gId, cost]) => {
-                                          const group = diameterGroups.find(g => g.id === gId);
-                                          if (!group || !cost) return null;
-                                          return (
-                                            <span key={gId} className="text-muted-foreground font-semibold bg-muted px-2 py-1 rounded-md text-[11px]">
-                                              {group.minDiameter}-{group.maxDiameter}m: {cost} {derivedComponentType === "door_frames" ? `${m.freightCurrency || "EUR"}/Set` : `${m.freightCurrency || "EUR"}/kg`}
-                                            </span>
-                                          );
-                                        })}
-                                      </div>
-                                    )}
-                                  </div>
-                                  {(m.moq || (m.routes && m.routes.length > 0)) && (
-                                    <div className="flex items-center gap-4 border-l border-border pl-5">
-                                      {m.moq && <span className="text-muted-foreground"><span className="text-foreground/70 font-semibold">MOQ:</span> {m.moq}{derivedComponentType === "door_frames" ? " Sets" : "t"}</span>}
-                                      {m.routes && m.routes.length > 0 && (
-                                        <div className="flex flex-col gap-1 mt-1">
-                                          {m.routes.map((rt: any, i: number) => (
-                                            <span key={i} className="text-muted-foreground text-[11px]">
-                                              {rt.mode === "Sea" ? "ðŸš¢" : rt.mode === "Road" ? "ðŸš›" : rt.mode === "Train" ? "ðŸš‚" : "âœˆï¸"} {rt.description ? `${rt.description}: ` : ''}<strong className="text-foreground">{rt.weeks} wks</strong>
-                                            </span>
-                                          ))}
-                                        </div>
-                                      )}
-                                    </div>
-                                  )}
-                                  <button onClick={() => removeManufacturer(r, m.id)} className="text-danger ml-3 p-1.5 hover:bg-danger/10 rounded-md transition-colors"><Trash2 className="w-4 h-4" /></button>
-                                </div>
-                              </div>
-                            )})}
-                          </div>
-                        )}
+
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-[11px] border-collapse mb-4">
+                          <thead>
+                            <tr className="border-b border-border text-muted-foreground text-left">
+                              <th className="font-semibold pb-2 w-1/3">Diameter</th>
+                              <th className="font-semibold pb-2">EXW Rate/kg</th>
+                              <th className="font-semibold pb-2">DAP Rate/kg</th>
+                              <th className="font-semibold pb-2 text-right">Freight</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {/* D <= 5m */}
+                            <tr className="border-b border-border/50">
+                              <td className="py-2 font-medium">D &lt;= 5m</td>
+                              <td className="py-2 pr-2">
+                                <Input type="number" min="0" step="0.01" value={pricing.d5_exw ?? ""} onChange={e => setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], d5_exw: e.target.value } }))} className="h-7 text-[11px]" />
+                              </td>
+                              <td className="py-2 pr-2">
+                                <Input type="number" min="0" step="0.01" value={pricing.d5_dap ?? ""} onChange={e => setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], d5_dap: e.target.value } }))} className="h-7 text-[11px]" />
+                              </td>
+                              <td className="py-2 text-right font-medium text-primary">
+                                {(pricing.d5_dap !== "" && pricing.d5_exw !== "") ? (Number(pricing.d5_dap) - Number(pricing.d5_exw)).toFixed(2) : "-"}
+                              </td>
+                            </tr>
+                            {/* 5 < D <= 5.6m */}
+                            <tr className="border-b border-border/50">
+                              <td className="py-2 font-medium">5m &lt; D &lt;= 5.6m</td>
+                              <td className="py-2 pr-2">
+                                <Input type="number" min="0" step="0.01" value={pricing.d5_56_exw ?? ""} onChange={e => setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], d5_56_exw: e.target.value } }))} className="h-7 text-[11px]" />
+                              </td>
+                              <td className="py-2 pr-2">
+                                <Input type="number" min="0" step="0.01" value={pricing.d5_56_dap ?? ""} onChange={e => setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], d5_56_dap: e.target.value } }))} className="h-7 text-[11px]" />
+                              </td>
+                              <td className="py-2 text-right font-medium text-primary">
+                                {(pricing.d5_56_dap !== "" && pricing.d5_56_exw !== "") ? (Number(pricing.d5_56_dap) - Number(pricing.d5_56_exw)).toFixed(2) : "-"}
+                              </td>
+                            </tr>
+                            {/* D > 5.6m */}
+                            <tr>
+                              <td className="py-2 font-medium">D &gt; 5.6m</td>
+                              <td className="py-2 pr-2">
+                                <Input type="number" min="0" step="0.01" value={pricing.d_gt56_exw ?? ""} onChange={e => setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], d_gt56_exw: e.target.value } }))} className="h-7 text-[11px]" />
+                              </td>
+                              <td className="py-2 pr-2">
+                                <Input type="number" min="0" step="0.01" value={pricing.d_gt56_dap ?? ""} onChange={e => setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], d_gt56_dap: e.target.value } }))} className="h-7 text-[11px]" />
+                              </td>
+                              <td className="py-2 text-right font-medium text-primary">
+                                {(pricing.d_gt56_dap !== "" && pricing.d_gt56_exw !== "") ? (Number(pricing.d_gt56_dap) - Number(pricing.d_gt56_exw)).toFixed(2) : "-"}
+                              </td>
+                            </tr>
+                          </tbody>
+                        </table>
                       </div>
-                  )})}
+
+                      <div className="grid grid-cols-2 gap-4 mt-2 bg-muted/20 p-3 rounded-lg border border-border">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] text-muted-foreground font-semibold">Transit Time (Weeks):</span>
+                          <Input type="number" min="0" value={pricing.transitTimeWeeks ?? ""} onChange={e => setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], transitTimeWeeks: e.target.value } }))} className="h-7 w-20 text-[11px] text-right" />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             </TabsContent>
@@ -1490,15 +1362,15 @@ function ContractsList() {
           <table className="w-full text-[13.5px]">
             <thead className="bg-muted/10 border-b border-muted/30">
               <tr className="text-left text-[11.5px] uppercase tracking-wider text-muted-foreground">
-                <th className="px-6 py-4 font-bold">Estado</th>
-                <th className="px-4 py-4 font-bold">Volumen</th>
-                <th className="px-4 py-4 font-bold">Contrato</th>
-                <th className="px-4 py-4 font-bold">Proveedor</th>
-                <th className="px-4 py-4 font-bold">RegiÃ³n</th>
-                <th className="px-4 py-4 font-bold">PaÃ­s</th>
-                <th className="px-4 py-4 font-bold">Fabricantes Destino</th>
-                <th className="px-4 py-4 font-bold">Incoterm</th>
-                <th className="px-4 py-4 font-bold">Vigencia</th>
+                <th className="px-6 py-4 font-bold">{t("flanges.contracts.list.table.status")}</th>
+                <th className="px-4 py-4 font-bold">{t("flanges.contracts.list.table.volume")}</th>
+                <th className="px-4 py-4 font-bold">{t("flanges.contracts.list.table.contract")}</th>
+                <th className="px-4 py-4 font-bold">{t("flanges.contracts.list.table.supplier")}</th>
+                <th className="px-4 py-4 font-bold">{t("flanges.contracts.list.table.region")}</th>
+                <th className="px-4 py-4 font-bold">{t("flanges.contracts.list.table.country")}</th>
+                <th className="px-4 py-4 font-bold">{t("flanges.contracts.list.table.destination")}</th>
+                <th className="px-4 py-4 font-bold">{t("flanges.contracts.list.table.incoterm")}</th>
+                <th className="px-4 py-4 font-bold">{t("flanges.contracts.list.table.validity")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-muted/20">
@@ -1565,7 +1437,7 @@ function ContractsList() {
                           <RotateCcw className="h-3.5 w-3.5" />
                         </Button>
                       ) : (
-                        <Button onClick={(e) => { e.stopPropagation(); if(window.confirm("Â¿EstÃ¡s seguro de que deseas eliminar este contrato?")) updateStatus(c.id, "Eliminado"); }} variant="outline" size="sm" className="h-6 w-7 p-0 text-muted-foreground hover:text-danger hover:bg-danger/10 hover:border-danger/20 transition-all shadow-sm rounded bg-white ml-1" title="Eliminar Contrato">
+                        <Button onClick={(e) => { e.stopPropagation(); if(window.confirm(t("common.confirmDelete"))) updateStatus(c.id, "Eliminado"); }} variant="outline" size="sm" className="h-6 w-7 p-0 text-muted-foreground hover:text-danger hover:bg-danger/10 hover:border-danger/20 transition-all shadow-sm rounded bg-white ml-1" title="Eliminar Contrato">
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
                       )}
@@ -1625,7 +1497,7 @@ function ContractsList() {
                               variant="secondary"
                               className="font-bold bg-primary/10 text-primary border-primary/20 text-[10.5px] px-2 h-5 flex items-center gap-1 cursor-pointer hover:bg-primary/20 transition-colors select-none"
                             >
-                              +{c.allowedManufacturers.length - 2} mÃ¡s
+                              +{c.allowedManufacturers.length - 2} {t("common.more")}
                             </Badge>
                           </PopoverTrigger>
                           <PopoverContent
@@ -1671,7 +1543,7 @@ function ContractsList() {
                     </div>
                   </td>
                   <td className="px-4 py-5 text-muted-foreground text-[12.5px] font-medium whitespace-nowrap">
-                    {c.incoterm || <span className="text-primary font-semibold italic text-[11px] bg-primary/5 px-2 py-0.5 rounded-full">MÃºltiple</span>}
+                    {c.incoterm || <span className="text-primary font-semibold italic text-[11px] bg-primary/5 px-2 py-0.5 rounded-full">{t("common.multiple")}</span>}
                   </td>
                   <td className="px-4 py-5 text-muted-foreground text-[12.5px] font-medium whitespace-nowrap">
                     <div className="flex items-center gap-1.5">
