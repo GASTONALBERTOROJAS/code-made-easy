@@ -248,11 +248,15 @@ function RuleBuilderCard({
                     ))}
                   </SelectContent>
                 </Select>
-                {rule.conditions.towerManufacturerId && (
-                  <div className="text-xs text-muted-foreground whitespace-nowrap bg-slate-100 px-3 py-2 rounded-md border border-slate-200">
-                    {towerManufacturers.find(m => m.id === rule.conditions.towerManufacturerId)?.country || "-"}
-                  </div>
-                )}
+                {rule.conditions.towerManufacturerId && (() => {
+                  const countryCode = towerManufacturers.find(m => m.id === rule.conditions.towerManufacturerId)?.country;
+                  const countryName = countryCode ? (COUNTRY_NAMES as Record<string, string>)[countryCode] || countryCode : "-";
+                  return (
+                    <div className="text-xs text-muted-foreground whitespace-nowrap bg-slate-100 px-3 py-2 rounded-md border border-slate-200">
+                      {countryName}
+                    </div>
+                  );
+                })()}
               </div>
             </div>
 
