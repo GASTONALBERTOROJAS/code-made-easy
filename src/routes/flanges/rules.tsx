@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Trash2, Save, MapPin, Target, AlertTriangle } from "lucide-react";
+import { Plus, Trash2, Save, MapPin, Target, AlertTriangle, Globe2 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { type AdvancedAllocationRule, type TowerManufacturer } from "@/lib/types";
 import { getFlangesContracts, getAdvancedAllocationRules, saveAdvancedAllocationRule, deleteAdvancedAllocationRule } from "@/functions/flanges-contracts";
@@ -20,7 +20,7 @@ export const Route = createFileRoute("/flanges/rules")({
     const [contracts, dbRules, towerManufacturers] = await Promise.all([
       getFlangesContracts(),
       getAdvancedAllocationRules(),
-      getTowerManufacturers().catch(() => [])
+      getTowerManufacturers().catch(() => []) as Promise<TowerManufacturer[]>
     ]);
     return { contracts, dbRules, towerManufacturers };
   },
@@ -31,7 +31,7 @@ function RulesPage() {
   const { t } = useI18n();
   const router = useRouter();
   const { contracts, dbRules, towerManufacturers } = Route.useLoaderData();
-  const [rules, setRules] = useState<AdvancedAllocationRule[]>(dbRules);
+  const [rules, setRules] = useState<AdvancedAllocationRule[]>(dbRules.map(r => ({ ...r, isActive: r.isActive ?? true })) as AdvancedAllocationRule[]);
   const [isSaving, setIsSaving] = useState(false);
 
   const handleAddRule = () => {
@@ -142,6 +142,23 @@ function RuleBuilderCard({
   isSaving: boolean
 }) {
   const { t } = useI18n();
+
+  const handleConditionChange = (field: string, value: any) => {
+    const newConditions = { ...rule.conditions, [field]: value };
+
+    if (newConditions.projectCountry?.[0] && newConditions.towerManufacturerId) {
+      const projCountry = newConditions.projectCountry[0];
+      const manufacturer = towerManufacturers.find(m => m.id === newConditions.towerManufacturerId);
+      
+      if (manufacturer && manufacturer.country) {
+        newConditions.marketType = projCountry === manufacturer.country ? "domestic" : "export";
+      }
+    } else {
+      newConditions.marketType = "any";
+    }
+
+    onUpdate({ ...rule, conditions: newConditions });
+  };
   const handleAddRegion = () => {
     onUpdate({
       ...rule,
