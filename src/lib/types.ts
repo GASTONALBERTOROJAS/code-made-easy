@@ -138,6 +138,7 @@ export type FlangeRuleRegionAction = {
 export type AdvancedAllocationRule = {
   id: string;
   name: string; // Título dado por el usuario (Ej: "Estrategia Alemania")
+  isNameCustom?: boolean;
   conditions: FlangeRuleCondition;
   actions: FlangeRuleRegionAction[];
   isActive: boolean;

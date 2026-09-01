@@ -37,7 +37,7 @@ function RulesPage() {
   const handleAddRule = () => {
     const newRule: AdvancedAllocationRule = {
       id: "",
-      name: "Nueva Estrategia",
+      name: "",
       isActive: true,
       conditions: { marketType: "any" },
       actions: []
@@ -155,18 +155,26 @@ function RuleBuilderCard({
         newConditions.marketType = projCountry === manufacturer.country ? "domestic" : "export";
       }
       
-      const cName = (COUNTRY_NAMES as Record<string, string>)[projCountry] || projCountry;
-      autoName = `[${manufacturer?.name || "???"}] ${cName} Strategy`;
+      if (!rule.isNameCustom) {
+        const cName = (COUNTRY_NAMES as Record<string, string>)[projCountry] || projCountry;
+        autoName = `[${manufacturer?.name || "???"}] ${cName} Strategy`;
+      }
     } else if (newConditions.towerManufacturerId) {
       newConditions.marketType = "any";
-      autoName = `[${manufacturer?.name || "???"}] Global Strategy`;
+      if (!rule.isNameCustom) {
+        autoName = `[${manufacturer?.name || "???"}] Global Strategy`;
+      }
     } else if (newConditions.projectCountry?.[0]) {
       newConditions.marketType = "any";
-      const cName = (COUNTRY_NAMES as Record<string, string>)[newConditions.projectCountry[0]] || newConditions.projectCountry[0];
-      autoName = `[Global] ${cName} Strategy`;
+      if (!rule.isNameCustom) {
+        const cName = (COUNTRY_NAMES as Record<string, string>)[newConditions.projectCountry[0]] || newConditions.projectCountry[0];
+        autoName = `[Global] ${cName} Strategy`;
+      }
     } else {
       newConditions.marketType = "any";
-      autoName = "Nueva Estrategia";
+      if (!rule.isNameCustom) {
+        autoName = "";
+      }
     }
 
     onUpdate({ ...rule, conditions: newConditions, name: autoName });
@@ -214,7 +222,10 @@ function RuleBuilderCard({
         <div className="flex items-center gap-3 flex-1">
           <Input 
             value={rule.name} 
-            onChange={(e) => onUpdate({ ...rule, name: e.target.value })}
+            onChange={(e) => {
+              const val = e.target.value;
+              onUpdate({ ...rule, name: val, isNameCustom: val.trim().length > 0 });
+            }}
             className="font-bold text-xl bg-white border-slate-200 shadow-sm hover:border-blue-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 max-w-[400px] h-12 px-4 transition-all"
             placeholder={t("flanges.rules.namePlaceholder" as never)}
           />
