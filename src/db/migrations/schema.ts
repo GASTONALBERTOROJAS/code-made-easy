@@ -257,6 +257,7 @@ export const dbAdvancedAllocationRules = schema03Entrega.table("db_advanced_allo
 export const dbAdvancedAllocationActions = schema03Entrega.table("db_advanced_allocation_actions", {
 	id: text("id").primaryKey(),
 	ruleId: text("rule_id").references(() => dbAdvancedAllocationRules.id, { onDelete: "cascade" }),
+	region: text("region"),
 	contractId: text("contract_id").notNull(),
 	priority: bigint("priority", { mode: "number" }).notNull(),
 	quotaSets: bigint("quota_sets", { mode: "number" }),

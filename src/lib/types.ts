@@ -130,11 +130,16 @@ export type FlangeRuleAction = {
   quotaSets?: number; // El cupo máximo de sets que este proveedor puede recibir por proyecto (undefined = infinito)
 };
 
+export type FlangeRuleRegionAction = {
+  region: string;
+  suppliers: FlangeRuleAction[];
+};
+
 export type AdvancedAllocationRule = {
   id: string;
   name: string; // Título dado por el usuario (Ej: "Estrategia Alemania")
   conditions: FlangeRuleCondition;
-  actions: FlangeRuleAction[];
+  actions: FlangeRuleRegionAction[];
   isActive: boolean;
 };
 

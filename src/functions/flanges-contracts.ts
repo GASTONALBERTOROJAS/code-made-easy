@@ -425,10 +425,20 @@ export const getAdvancedAllocationRules = createServerFn({ method: "GET" }).hand
       minDiameter: r.minDiameter || undefined,
       maxDiameter: r.maxDiameter || undefined
     },
-    actions: actions.filter(a => a.ruleId === r.id).sort((a, b) => a.priority - b.priority).map(a => ({
-      contractId: a.contractId,
-      priority: a.priority,
-      quotaSets: a.quotaSets || undefined
+    actions: Object.entries(
+      actions.filter(a => a.ruleId === r.id).reduce((acc: any, a: any) => {
+        const reg = a.region || "Global";
+        if (!acc[reg]) acc[reg] = [];
+        acc[reg].push(a);
+        return acc;
+      }, {})
+    ).map(([reg, sups]: [string, any]) => ({
+      region: reg,
+      suppliers: sups.sort((a: any, b: any) => a.priority - b.priority).map((s: any) => ({
+        contractId: s.contractId,
+        priority: s.priority,
+        quotaSets: s.quotaSets || undefined
+      }))
     }))
   }));
 });
@@ -456,14 +466,19 @@ export const saveAdvancedAllocationRule = createServerFn({ method: "POST" }).han
   }
 
   if (data.actions && data.actions.length > 0) {
-    const actionsToInsert = data.actions.map((a: any, i: number) => ({
-      id: `${ruleId}-A${i}-${Math.random().toString(36).substr(2, 5)}`,
-      ruleId: ruleId,
-      contractId: a.contractId,
-      priority: a.priority || (i + 1),
-      quotaSets: a.quotaSets || null
-    }));
-    await db.insert(dbAdvancedAllocationActions).values(actionsToInsert);
+    const actionsToInsert = data.actions.flatMap((ra: any) => 
+      (ra.suppliers || []).map((a: any, i: number) => ({
+        id: `${ruleId}-A${Math.random().toString(36).substr(2, 5)}`,
+        ruleId: ruleId,
+        region: ra.region || "Global",
+        contractId: a.contractId,
+        priority: a.priority || (i + 1),
+        quotaSets: a.quotaSets || null
+      }))
+    );
+    if (actionsToInsert.length > 0) {
+      await db.insert(dbAdvancedAllocationActions).values(actionsToInsert);
+    }
   }
   
   return { success: true, id: ruleId };

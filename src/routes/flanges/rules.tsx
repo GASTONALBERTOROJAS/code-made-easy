@@ -142,40 +142,41 @@ function RuleBuilderCard({
   isSaving: boolean
 }) {
   const { t } = useI18n();
-  const handleAddAction = () => {
+  const handleAddRegion = () => {
     onUpdate({
       ...rule,
-      actions: [...rule.actions, { contractId: "", priority: rule.actions.length + 1 }]
+      actions: [...rule.actions, { region: "Europe", suppliers: [] }]
     });
   };
 
-  const handleConditionChange = (field: string, value: any) => {
-    const newConditions = { ...rule.conditions, [field]: value };
-
-    if (newConditions.projectCountry?.[0] && newConditions.towerManufacturerId) {
-      const projCountry = newConditions.projectCountry[0];
-      const manufacturer = towerManufacturers.find(m => m.id === newConditions.towerManufacturerId);
-      
-      if (manufacturer && manufacturer.country) {
-        newConditions.marketType = projCountry === manufacturer.country ? "domestic" : "export";
-      }
-    } else {
-      newConditions.marketType = "any";
-    }
-
-    onUpdate({ ...rule, conditions: newConditions });
-  };
-
-  const handleUpdateAction = (index: number, field: string, value: any) => {
+  const handleUpdateRegion = (regionIndex: number, region: string) => {
     const newActions = [...rule.actions];
-    newActions[index] = { ...newActions[index], [field]: value };
+    newActions[regionIndex] = { ...newActions[regionIndex], region };
     onUpdate({ ...rule, actions: newActions });
   };
 
-  const handleRemoveAction = (index: number) => {
-    const newActions = rule.actions.filter((_, i) => i !== index);
-    const reordered = newActions.map((a, i) => ({ ...a, priority: i + 1 }));
-    onUpdate({ ...rule, actions: reordered });
+  const handleRemoveRegion = (regionIndex: number) => {
+    const newActions = rule.actions.filter((_, i) => i !== regionIndex);
+    onUpdate({ ...rule, actions: newActions });
+  };
+
+  const handleAddSupplier = (regionIndex: number) => {
+    const newActions = [...rule.actions];
+    newActions[regionIndex].suppliers.push({ contractId: "", priority: newActions[regionIndex].suppliers.length + 1 });
+    onUpdate({ ...rule, actions: newActions });
+  };
+
+  const handleUpdateSupplier = (regionIndex: number, supplierIndex: number, field: string, value: any) => {
+    const newActions = [...rule.actions];
+    newActions[regionIndex].suppliers[supplierIndex] = { ...newActions[regionIndex].suppliers[supplierIndex], [field]: value };
+    onUpdate({ ...rule, actions: newActions });
+  };
+
+  const handleRemoveSupplier = (regionIndex: number, supplierIndex: number) => {
+    const newActions = [...rule.actions];
+    newActions[regionIndex].suppliers = newActions[regionIndex].suppliers.filter((_, i) => i !== supplierIndex);
+    newActions[regionIndex].suppliers = newActions[regionIndex].suppliers.map((s, i) => ({ ...s, priority: i + 1 }));
+    onUpdate({ ...rule, actions: newActions });
   };
 
   return (
@@ -210,7 +211,10 @@ function RuleBuilderCard({
         <div className="space-y-6">
           <div className="flex items-center gap-2 border-b pb-3">
             <MapPin className="h-5 w-5 text-blue-600" />
-            <h3 className="font-semibold text-lg text-foreground">{t("flanges.rules.conditions" as never)}</h3>
+            <div>
+              <h3 className="font-semibold text-lg text-foreground uppercase tracking-wide">MATCH PROJECTS IN MASTER SCHEDULE</h3>
+              <p className="text-xs text-muted-foreground mt-1">This section acts as a manual filter. Any future project in the Master Schedule that matches these criteria will fall into this allocation rule.</p>
+            </div>
           </div>
           
           <div className="space-y-5">
@@ -309,87 +313,121 @@ function RuleBuilderCard({
           <div className="flex items-center justify-between border-b pb-3">
             <div className="flex items-center gap-2">
               <Target className="h-5 w-5 text-blue-600" />
-              <h3 className="font-semibold text-lg text-foreground">{t("flanges.rules.actions" as never)}</h3>
+              <h3 className="font-semibold text-lg text-foreground uppercase tracking-wide">Actions & Quotas by Region</h3>
             </div>
-            <Button variant="outline" size="sm" onClick={handleAddAction} className="h-9 text-xs">
-              <Plus className="h-4 w-4 mr-1" /> {t("flanges.rules.addPriority" as never)}
+            <Button variant="outline" size="sm" onClick={handleAddRegion} className="h-9 text-xs">
+              <Globe2 className="h-4 w-4 mr-1" /> Add Region Block
             </Button>
           </div>
 
-          <div className="space-y-4">
+          <div className="space-y-6">
             {rule.actions.length === 0 ? (
-              <p className="text-sm text-muted-foreground italic text-center py-6 bg-slate-50 rounded-xl border border-dashed border-slate-200">{t("flanges.rules.actionsEmpty" as never)}</p>
+              <p className="text-sm text-muted-foreground italic text-center py-6 bg-slate-50 rounded-xl border border-dashed border-slate-200">No regions or suppliers added yet. Add a region block to start allocating quotas.</p>
             ) : (
-              rule.actions.map((action, actionIndex) => (
-                <div key={actionIndex} className="flex gap-4 items-start bg-slate-50 p-5 rounded-xl border border-slate-200 relative group w-full">
-                  {/* Left Column: Priority Badge */}
-                  <div className="bg-blue-600 text-white h-8 w-8 rounded-full flex items-center justify-center text-sm font-bold shrink-0 shadow-sm mt-0.5">
-                    {action.priority}
+              rule.actions.map((regionAction, regionIndex) => (
+                <div key={regionIndex} className="bg-slate-50 border border-slate-200 rounded-xl overflow-hidden shadow-sm relative group">
+                  {/* Header: Region Selection */}
+                  <div className="bg-slate-100/80 border-b border-slate-200 p-4 flex items-center gap-4">
+                    <Globe2 className="h-5 w-5 text-slate-500" />
+                    <Select value={regionAction.region} onValueChange={(val) => handleUpdateRegion(regionIndex, val)}>
+                      <SelectTrigger className="w-[200px] h-9 text-sm bg-white font-semibold shadow-sm">
+                        <SelectValue placeholder="Select Region" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Global">Global</SelectItem>
+                        <SelectItem value="Europe">Europe</SelectItem>
+                        <SelectItem value="Asia">Asia</SelectItem>
+                        <SelectItem value="North America">North America</SelectItem>
+                        <SelectItem value="South America">South America</SelectItem>
+                        <SelectItem value="Africa">Africa</SelectItem>
+                        <SelectItem value="Oceania">Oceania</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Button variant="ghost" size="sm" onClick={() => handleAddSupplier(regionIndex)} className="ml-auto text-xs h-8">
+                      <Plus className="h-3.5 w-3.5 mr-1" /> Add Supplier to Region
+                    </Button>
+                    <Button variant="ghost" size="icon" onClick={() => handleRemoveRegion(regionIndex)} className="h-8 w-8 text-muted-foreground hover:text-red-600 hover:bg-red-50">
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
                   </div>
                   
-                  {/* Right Column: Stacked Fields */}
-                  <div className="flex-1 flex flex-col gap-4">
-                    <div className="space-y-1.5 pr-8">
-                      <Label className="text-[12px] font-bold text-slate-500 uppercase">{t("flanges.rules.assignedSupplier" as never)}</Label>
-                      <Select 
-                        value={action.contractId} 
-                        onValueChange={(val) => handleUpdateAction(actionIndex, "contractId", val)}
-                      >
-                        <SelectTrigger className="bg-white text-sm h-12 w-full px-3">
-                          <SelectValue placeholder={t("flanges.rules.selectSupplier" as never)} />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {contracts.filter(c => {
-                            const pCountry = rule.conditions.projectCountry?.[0];
-                            const mType = rule.conditions.marketType;
-                            if (!pCountry || !mType || mType === "any") return true;
-                            if (mType === "domestic") return c.supplierCountry === pCountry;
-                            if (mType === "export") return c.supplierCountry !== pCountry;
-                            return true;
-                          }).map(c => (
-                            <SelectItem key={c.id} value={c.id} className="text-sm">{c.supplierName} ({c.contractName})</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
+                  {/* Body: Suppliers List */}
+                  <div className="p-4 space-y-3">
+                    {regionAction.suppliers.length === 0 ? (
+                       <p className="text-xs text-muted-foreground italic pl-2">No suppliers assigned to this region yet.</p>
+                    ) : (
+                      regionAction.suppliers.map((action, actionIndex) => (
+                        <div key={actionIndex} className="flex gap-4 items-center bg-white p-3 rounded-lg border border-slate-200 relative group/sup w-full shadow-sm">
+                          {/* Left Column: Priority Badge */}
+                          <div className="bg-blue-600 text-white h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 shadow-sm">
+                            {action.priority}
+                          </div>
+                          
+                          {/* Columns: Supplier, Country, Quota */}
+                          <div className="flex-1 grid grid-cols-3 gap-4 pr-6">
+                            <div className="space-y-1">
+                              <Label className="text-[10px] font-bold text-slate-500 uppercase">{t("flanges.rules.assignedSupplier" as never)}</Label>
+                              <Select 
+                                value={action.contractId} 
+                                onValueChange={(val) => handleUpdateSupplier(regionIndex, actionIndex, "contractId", val)}
+                              >
+                                <SelectTrigger className="bg-slate-50 text-xs h-9 w-full px-2 border-slate-200">
+                                  <SelectValue placeholder={t("flanges.rules.selectSupplier" as never)} />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {contracts.filter(c => {
+                                    const pCountry = rule.conditions.projectCountry?.[0];
+                                    const mType = rule.conditions.marketType;
+                                    if (!pCountry || !mType || mType === "any") return true;
+                                    if (mType === "domestic") return c.supplierCountry === pCountry;
+                                    if (mType === "export") return c.supplierCountry !== pCountry;
+                                    return true;
+                                  }).map(c => (
+                                    <SelectItem key={c.id} value={c.id} className="text-xs">{c.supplierName} ({c.contractName})</SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            </div>
 
-                    <div className="flex flex-col gap-4 pr-8">
-                      <div className="space-y-1.5">
-                         <Label className="text-[12px] font-bold text-slate-500 uppercase">{t("flanges.rules.countryOfOrigin" as never)}</Label>
-                         <div className="w-full bg-slate-100/70 border border-slate-200 rounded-md h-12 flex items-center px-3 text-sm text-muted-foreground font-medium truncate" title={t("flanges.rules.countryOfOrigin" as never)}>
-                            {(() => {
-                              const c = contracts.find(c => c.id === action.contractId);
-                              return c ? (COUNTRY_NAMES[c.supplierCountry] || c.supplierCountry) : t("flanges.rules.country" as never);
-                            })()}
-                         </div>
-                      </div>
-                      
-                      <div className="space-y-1.5">
-                         <Label className="text-[12px] font-bold text-slate-500 uppercase">{t("flanges.rules.quota" as never)}</Label>
-                         <div className="relative">
-                            <Input 
-                              type="number"
-                              placeholder={t("flanges.rules.maxQuota" as never)}
-                              value={action.quotaSets || ""}
-                              onChange={(e) => handleUpdateAction(actionIndex, "quotaSets", e.target.value ? Number(e.target.value) : undefined)}
-                              className="bg-white text-sm h-12 w-full px-3"
-                            />
-                         </div>
-                      </div>
-                    </div>
+                            <div className="space-y-1">
+                               <Label className="text-[10px] font-bold text-slate-500 uppercase">{t("flanges.rules.countryOfOrigin" as never)}</Label>
+                               <div className="w-full bg-slate-100 border border-slate-200 rounded-md h-9 flex items-center px-2 text-xs text-muted-foreground font-medium truncate" title={t("flanges.rules.countryOfOrigin" as never)}>
+                                  {(() => {
+                                    const c = contracts.find(c => c.id === action.contractId);
+                                    return c ? (COUNTRY_NAMES[c.supplierCountry] || c.supplierCountry) : "-";
+                                  })()}
+                               </div>
+                            </div>
+                            
+                            <div className="space-y-1">
+                               <Label className="text-[10px] font-bold text-slate-500 uppercase">{t("flanges.rules.quota" as never)}</Label>
+                               <div className="relative">
+                                  <Input 
+                                    type="number"
+                                    placeholder={t("flanges.rules.maxQuota" as never)}
+                                    value={action.quotaSets || ""}
+                                    onChange={(e) => handleUpdateSupplier(regionIndex, actionIndex, "quotaSets", e.target.value ? Number(e.target.value) : undefined)}
+                                    className="bg-slate-50 text-xs h-9 w-full px-2 border-slate-200"
+                                  />
+                               </div>
+                            </div>
+                          </div>
+
+                          <Button variant="ghost" size="icon" onClick={() => handleRemoveSupplier(regionIndex, actionIndex)} className="absolute top-1/2 -translate-y-1/2 right-2 text-muted-foreground hover:text-red-600 hover:bg-red-50 h-7 w-7 opacity-0 group-hover/sup:opacity-100 transition-opacity">
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      ))
+                    )}
                   </div>
-
-                  <Button variant="ghost" size="icon" onClick={() => handleRemoveAction(actionIndex)} className="absolute top-3 right-3 text-muted-foreground hover:text-red-600 hover:bg-red-50 h-9 w-9 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <Trash2 className="h-5 w-5" />
-                  </Button>
                 </div>
               ))
             )}
           </div>
           
-          {rule.actions.length > 0 && !rule.actions.some(a => !a.quotaSets) && (
-            <div className="p-4 bg-amber-50 text-amber-800 text-sm rounded-xl border border-amber-200 mt-2 flex items-start gap-3">
-              <AlertTriangle className="h-5 w-5 mt-0.5 shrink-0" />
+          {rule.actions.length > 0 && !rule.actions.flatMap(a => a.suppliers).some(s => !s.quotaSets) && (
+            <div className="p-3 bg-amber-50 text-amber-800 text-xs rounded-lg border border-amber-200 mt-2 flex items-start gap-2">
+              <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
               <p>{t("flanges.rules.warningQuotas" as never)}</p>
             </div>
           )}
