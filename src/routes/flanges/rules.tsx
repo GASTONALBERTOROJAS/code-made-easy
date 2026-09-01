@@ -145,19 +145,31 @@ function RuleBuilderCard({
 
   const handleConditionChange = (field: string, value: any) => {
     const newConditions = { ...rule.conditions, [field]: value };
+    let autoName = rule.name;
+    const manufacturer = towerManufacturers.find(m => m.id === newConditions.towerManufacturerId);
 
     if (newConditions.projectCountry?.[0] && newConditions.towerManufacturerId) {
       const projCountry = newConditions.projectCountry[0];
-      const manufacturer = towerManufacturers.find(m => m.id === newConditions.towerManufacturerId);
       
       if (manufacturer && manufacturer.country) {
         newConditions.marketType = projCountry === manufacturer.country ? "domestic" : "export";
       }
+      
+      const cName = (COUNTRY_NAMES as Record<string, string>)[projCountry] || projCountry;
+      autoName = `[${manufacturer?.name || "???"}] ${cName} Strategy`;
+    } else if (newConditions.towerManufacturerId) {
+      newConditions.marketType = "any";
+      autoName = `[${manufacturer?.name || "???"}] Global Strategy`;
+    } else if (newConditions.projectCountry?.[0]) {
+      newConditions.marketType = "any";
+      const cName = (COUNTRY_NAMES as Record<string, string>)[newConditions.projectCountry[0]] || newConditions.projectCountry[0];
+      autoName = `[Global] ${cName} Strategy`;
     } else {
       newConditions.marketType = "any";
+      autoName = "Nueva Estrategia";
     }
 
-    onUpdate({ ...rule, conditions: newConditions });
+    onUpdate({ ...rule, conditions: newConditions, name: autoName });
   };
   const handleAddRegion = () => {
     onUpdate({
