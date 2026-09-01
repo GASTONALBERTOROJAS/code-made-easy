@@ -91,8 +91,16 @@ function TowerCatalogPage() {
     }));
   };
 
-  // Called when user clicks Save → opens confirmation dialog
+  // Called when user clicks Save → validates then opens confirmation dialog
   const handleSaveClick = (bom: BOMEntry) => {
+    const state = getEdit(bom.id, bom);
+    const flangesVal = parseFloat(state.flangesWeightKg);
+    const doorVal = parseFloat(state.doorFrameWeightKg);
+    if ((state.flangesWeightKg !== "" && (isNaN(flangesVal) || flangesVal < 0)) ||
+        (state.doorFrameWeightKg !== "" && (isNaN(doorVal) || doorVal < 0))) {
+      toast.error("Los pesos no pueden ser negativos");
+      return;
+    }
     setConfirm({ type: "save", bom });
   };
 
@@ -346,6 +354,7 @@ function TowerCatalogPage() {
                       <Input
                         id="new-flanges-kg"
                         type="number"
+                        min="0"
                         value={newTower.flangesWeightKg}
                         onChange={e => setNewTower(p => ({ ...p, flangesWeightKg: e.target.value }))}
                         placeholder="KG"
@@ -356,6 +365,7 @@ function TowerCatalogPage() {
                       <Input
                         id="new-door-kg"
                         type="number"
+                        min="0"
                         value={newTower.doorFrameWeightKg}
                         onChange={e => setNewTower(p => ({ ...p, doorFrameWeightKg: e.target.value }))}
                         placeholder="KG"
@@ -418,6 +428,7 @@ function TowerCatalogPage() {
                           <Input
                             id={`flanges-kg-${bom.id}`}
                             type="number"
+                            min="0"
                             value={edit.flangesWeightKg}
                             onChange={e => handleEdit(bom.id, "flangesWeightKg", e.target.value, bom)}
                             placeholder="—"
@@ -438,6 +449,7 @@ function TowerCatalogPage() {
                           <Input
                             id={`door-kg-${bom.id}`}
                             type="number"
+                            min="0"
                             value={edit.doorFrameWeightKg}
                             onChange={e => handleEdit(bom.id, "doorFrameWeightKg", e.target.value, bom)}
                             placeholder="—"
