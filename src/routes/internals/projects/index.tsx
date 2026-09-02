@@ -721,11 +721,6 @@ function InternalsProjectsDashboard() {
                   <th className="px-4 py-3 font-semibold min-w-[170px]">
                     {t("internals.projects.table.contracts")}
                   </th>
-
-                  {/* Sticky Right Column: Actions */}
-                  <th className="sticky right-0 z-40 bg-muted/95 px-4 py-3 font-bold text-right border-l border-border/40 shadow-[-2px_0_5px_-2px_rgba(0,0,0,0.06)] min-w-[95px]">
-                    {t("internals.projects.table.actions")}
-                  </th>
                 </tr>
               </thead>
 
@@ -927,28 +922,12 @@ function InternalsProjectsDashboard() {
                             )}
                           </div>
                         </td>
-
-                        {/* Sticky Right: Manage Action Button */}
-                        <td 
-                          className="sticky right-0 z-20 bg-card group-hover:bg-muted/30 transition-colors px-4 py-2.5 text-right border-l border-border/40 shadow-[-2px_0_5px_-2px_rgba(0,0,0,0.06)]"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <Link to={`/internals/projects/${p.id}` as any}>
-                            <Button 
-                              variant="ghost" 
-                              size="sm" 
-                              className="h-7 px-2.5 text-[11.5px] font-semibold rounded-md bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground transition-all shadow-xs"
-                            >
-                              {t("internals.projects.table.manage")}
-                            </Button>
-                          </Link>
-                        </td>
                       </tr>
 
                       {/* 4. EXPANDED QUICK-PREVIEW DRAWER ROW */}
                       {isExpanded && (
                         <tr className="bg-muted/15 border-t border-b border-primary/20">
-                          <td colSpan={10} className="p-4 pl-8 bg-muted/10">
+                          <td colSpan={9} className="p-4 pl-8 bg-muted/10">
                             <div className="flex flex-col gap-3">
                               {/* Master Schedule Header Banner */}
                               <div className="flex items-center justify-between border-b border-border/50 pb-2">
