@@ -911,7 +911,7 @@ function InternalsProjectsDashboard() {
                               </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-muted-foreground bg-muted/30 px-1.5 py-0.5 rounded border border-border/40 w-fit">
-                                {t("internals.projects.coverage.none")} ({requiredSets} pendientes)
+                                {t("internals.projects.coverage.none")}
                               </span>
                             )}
 
