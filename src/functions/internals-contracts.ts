@@ -255,6 +255,7 @@ export const getInternalsDemandProjects = createServerFn({ method: "GET" }).hand
 
         const matchingContracts = contracts.filter(c => 
           c.status === "active" && 
+          c.paymentTerms && c.paymentTerms !== "Pendiente de asignacion" && c.paymentTerms !== "Pending assignment" &&
           c.allowedManufacturers.some(m => m.manufacturerId.toLowerCase() === mName.toLowerCase())
         );
 
@@ -312,6 +313,7 @@ export const updateContractBaseInfo = createServerFn({ method: "POST" }).inputVa
     validFrom: data.validFrom,
     validUntil: data.validUntil,
     globalIncoterm: data.globalIncoterm,
+    paymentTerms: data.paymentTerms,
     additionalConditions: data.additionalConditions,
   }).where(eq(dbInternalsContracts.id, data.id));
   return { success: true };

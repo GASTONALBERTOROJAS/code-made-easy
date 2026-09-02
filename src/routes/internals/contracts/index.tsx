@@ -122,13 +122,13 @@ const PREDEFINED_CONDITIONS = [
 
 const AVAILABLE_STEEL_GRADES = ["S355M", "S355ML", "S420M", "S460M", "S500M", "S355J2+N", "S355NL"];
 const INCOTERMS = ["EXW", "FCA", "CPT", "CIP", "DAP", "DPU", "DDP", "FAS", "FOB", "CFR", "CIF"];
-const PAYMENT_TERMS = ["Net 30 days", "Net 45 days", "Net 60 days", "EOM + 30 days", "EOM + 45 days", "EOM + 60 days", "120 Days after arrival", "Advance Payment", "LC at sight"];
+const PAYMENT_TERMS = ["Net 30 days", "Net 45 days", "Net 60 days", "EOM + 30 days", "EOM + 45 days", "EOM + 60 days", "120 Days after arrival", "Advance Payment", "LC at sight", "Pendiente de asignacion"];
 
 // ============================================================
 // New Contract Dialog
 // ============================================================
 function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb = [], catalogDb = [] }: { onAdd: (c: Contract) => void, contracts: Contract[], manufacturersDb?: { id: string, name: string, country: string, region: string }[], suppliersDb?: any[], catalogDb?: any[] }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const INTERNALS_CATEGORIES = ["Access & Safety", "Electrical", "Lighting", "Lifting", "HVAC", "Bolting", "General"];
   const [open, setOpen] = useState(false);
   const [activeStep, setActiveStep] = useState(0);
@@ -507,7 +507,11 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                     <div className="relative max-w-[calc(50%-12px)]">
                       <select value={paymentTerms} onChange={e => setPaymentTerms(e.target.value)} className="w-full h-10 rounded-md border border-input bg-background px-3 text-[13px] font-normal focus:ring-1 focus:ring-primary/30">
                         <option value="">{t("internals.contracts.new.paymentTermsPlaceholder" as any)}</option>
-                        {PAYMENT_TERMS.map(pt => <option key={pt} value={pt}>{pt}</option>)}
+                        {PAYMENT_TERMS.map(pt => (
+                          <option key={pt} value={pt}>
+                            {pt === "Pendiente de asignacion" ? (lang === "en" ? "Pending assignment" : "Pendiente de asignación") : pt}
+                          </option>
+                        ))}
                       </select>
                     </div>
                   </div>
@@ -1154,7 +1158,14 @@ function ContractsList() {
                     </div>
                   </td>
                   <td className="px-4 py-4">
-                    <span className="font-mono bg-muted/30 px-2 py-1.5 rounded text-[12px] font-semibold tracking-tight">{c.contractName || c.id}</span>
+                    <div className="flex flex-col gap-1 items-start">
+                      <span className="font-mono bg-muted/30 px-2 py-1.5 rounded text-[12px] font-semibold tracking-tight">{c.contractName || c.id}</span>
+                      {(c.paymentTerms === "Pendiente de asignacion" || c.paymentTerms === "Pending assignment") && (
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-600 border border-amber-500/30 whitespace-nowrap">
+                          ⚠️ {t("internals.contracts.badge.pendingPayment" as any)}
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="px-4 py-4">
                     <div className="font-semibold text-foreground text-[14px]">{c.supplierName}</div>

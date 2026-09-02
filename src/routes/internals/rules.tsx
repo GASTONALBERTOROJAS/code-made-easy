@@ -209,15 +209,32 @@ function RulesPage() {
                                   </DropdownMenuTrigger>
                                   <DropdownMenuContent align="end" className="w-[240px]">
                                     {availableContracts.length > 0 ? (
-                                      availableContracts.map(c => (
-                                        <DropdownMenuItem key={c.id} onClick={() => handleAddContract(rule.id, c.id)} className="flex flex-col items-start gap-1 p-2 cursor-pointer">
-                                          <div className="flex items-center justify-between w-full">
-                                            <span className="font-semibold">{c.supplierName}</span>
-                                            <span className="text-[10px] text-muted-foreground font-semibold bg-muted/50 px-1.5 py-0.5 rounded uppercase tracking-wider">{c.supplierCountry || "-"}</span>
-                                          </div>
-                                          <span className="text-[11px] text-muted-foreground">{t("internals.rules.volume" as never)} {new Intl.NumberFormat("en-US").format(c.targetVolumeKg)}t</span>
-                                        </DropdownMenuItem>
-                                      ))
+                                      availableContracts.map(c => {
+                                        const isBlocked = c.paymentTerms === "Pendiente de asignacion" || c.paymentTerms === "Pending assignment";
+                                        return (
+                                          <DropdownMenuItem 
+                                            key={c.id} 
+                                            disabled={isBlocked}
+                                            onClick={() => {
+                                              if (!isBlocked) handleAddContract(rule.id, c.id);
+                                            }} 
+                                            className={`flex flex-col items-start gap-1 p-2 ${isBlocked ? 'opacity-50 cursor-not-allowed bg-muted/20' : 'cursor-pointer'}`}
+                                          >
+                                            <div className="flex items-center justify-between w-full">
+                                              <span className="font-semibold">{c.supplierName}</span>
+                                              <span className="text-[10px] text-muted-foreground font-semibold bg-muted/50 px-1.5 py-0.5 rounded uppercase tracking-wider">{c.supplierCountry || "-"}</span>
+                                            </div>
+                                            <div className="flex items-center justify-between w-full text-[11px]">
+                                              <span className="text-muted-foreground">{t("internals.rules.volume" as never)} {new Intl.NumberFormat("en-US").format(c.targetVolumeKg)}t</span>
+                                              {isBlocked && (
+                                                <span className="text-amber-600 font-semibold text-[10px]">
+                                                  ⚠️ {t("internals.rules.pendingPaymentBadge" as any) || "Pending payment"}
+                                                </span>
+                                              )}
+                                            </div>
+                                          </DropdownMenuItem>
+                                        );
+                                      })
                                     ) : (
                                       <div className="p-2 text-xs text-muted-foreground text-center">
                                         No more contracts available
@@ -252,8 +269,9 @@ function RulesPage() {
                                     {rule.allocations.map((alloc) => {
                                       const contractId = alloc.contractId;
                                       const contract = contracts.find(c => c.id === contractId);
+                                      const isPendingPayment = contract?.paymentTerms === "Pendiente de asignacion" || contract?.paymentTerms === "Pending assignment";
                                       return (
-                                        <div key={contractId} className={`relative flex flex-col gap-2 w-[280px] bg-white border ${isInvalid ? 'border-destructive/30 shadow-[0_0_10px_rgba(239,68,68,0.1)]' : 'border-border/50 shadow-sm'} rounded-lg p-3 hover:border-primary/30 transition-all group`}>
+                                        <div key={contractId} className={`relative flex flex-col gap-2 w-[280px] bg-white border ${isPendingPayment ? 'border-amber-400 bg-amber-50/20 shadow-sm' : isInvalid ? 'border-destructive/30 shadow-[0_0_10px_rgba(239,68,68,0.1)]' : 'border-border/50 shadow-sm'} rounded-lg p-3 hover:border-primary/30 transition-all group`}>
                                           
                                           {/* Controls Overlay */}
                                           <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-0.5 bg-white shadow-sm border border-muted/30 rounded-md p-0.5 z-10">
@@ -264,6 +282,11 @@ function RulesPage() {
 
                                           <div className="flex items-center justify-between gap-2">
                                             <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">{contract?.supplierCountry || "-"}</span>
+                                            {isPendingPayment && (
+                                              <span className="text-[9.5px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded border border-amber-300">
+                                                ⚠️ {t("internals.rules.pendingPaymentBadge" as any) || "Pending payment"}
+                                              </span>
+                                            )}
                                           </div>
                                           <p className="font-semibold text-[13px] text-foreground mt-0.5 truncate pr-6" title={contract?.supplierName}>{contract?.supplierName || t("internals.rules.unknown" as never)}</p>
                                           

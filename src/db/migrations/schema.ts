@@ -183,6 +183,8 @@ export const dbFlangesContractFreightCosts = schema03Entrega.table("db_flanges_f
 	minDiameter: real("min_diameter"),
 	maxDiameter: real("max_diameter"),
 	cost: real("cost"),
+	dapCost: real("dap_cost"),
+	exwCost: real("exw_cost"),
 });
 
 export const dbFlangesContractGrades = schema03Entrega.table("db_flanges_contract_grades", {

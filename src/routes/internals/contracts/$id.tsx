@@ -64,6 +64,19 @@ const PREDEFINED_CONDITIONS = [
   "Custom..."
 ];
 
+const PAYMENT_TERMS = [
+  "Net 30 days",
+  "Net 45 days",
+  "Net 60 days",
+  "EOM + 30 days",
+  "EOM + 45 days",
+  "EOM + 60 days",
+  "120 Days after arrival",
+  "Advance Payment",
+  "LC at sight",
+  "Pendiente de asignacion"
+];
+
 function AddSurchargeDialog({ onAdd, availableCurrencies }: { onAdd: (s: any) => void, availableCurrencies: string[] }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -154,7 +167,7 @@ function AddSurchargeDialog({ onAdd, availableCurrencies }: { onAdd: (s: any) =>
 // Main Component
 // ============================================================
 function ContractDetail() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { id } = Route.useParams();
   const { contracts, projects, manufacturers: loaderManufacturers } = Route.useLoaderData();
   const baseContract = contracts.find((c: any) => c.id === id);
@@ -182,6 +195,7 @@ function ContractDetail() {
   const [draftValidFrom, setDraftValidFrom] = useState(contract?.validFrom || "");
   const [draftValidUntil, setDraftValidUntil] = useState(contract?.validUntil || "");
   const [draftLeadTime, setDraftLeadTime] = useState(String(contract?.productionTimeWeeks || ""));
+  const [draftPaymentTerms, setDraftPaymentTerms] = useState(contract?.paymentTerms || "Pendiente de asignacion");
   
   const [draftSteelGrades, setDraftSteelGrades] = useState<string[]>(contract?.towerModels || []);
   const [draftCurrencies, setDraftCurrencies] = useState<any[]>(contract?.currencies || []);
@@ -234,6 +248,7 @@ function ContractDetail() {
     setDraftValidFrom(contract.validFrom.includes("-") ? `${contract.validFrom.split("-")[2]}/${contract.validFrom.split("-")[1]}/${contract.validFrom.split("-")[0]}` : contract.validFrom);
     setDraftValidUntil(contract.validUntil.includes("-") ? `${contract.validUntil.split("-")[2]}/${contract.validUntil.split("-")[1]}/${contract.validUntil.split("-")[0]}` : contract.validUntil);
     setDraftLeadTime(String(contract.productionTimeWeeks));
+    setDraftPaymentTerms(contract.paymentTerms || "Pendiente de asignacion");
     
     setDraftSteelGrades(contract.towerModels || []);
     setDraftCurrencies(contract.currencies || []);
@@ -247,6 +262,7 @@ function ContractDetail() {
       productionTimeWeeks: Number(draftLeadTime) || 25,
       validFrom: formatForSave(draftValidFrom) || contract.validFrom,
       validUntil: formatForSave(draftValidUntil) || contract.validUntil,
+      paymentTerms: draftPaymentTerms,
       towerModels: draftSteelGrades,
       currencies: draftCurrencies.map(c => ({
         currency: c.currency,
@@ -323,7 +339,7 @@ function ContractDetail() {
       if (p.status === "delivered" || p.status === "sourcing_rejected") return;
       
       const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
-      if (!assignment || !p.exworksSchedule || p.internalsRequiredT === 0) return;
+      if (!assignment || !p.exworksSchedule || !p.internalsRequiredT) return;
       
       const contractShare = assignment.tonnageAssigned / p.internalsRequiredT;
       
@@ -415,6 +431,20 @@ function ContractDetail() {
         </div>
       }
     >
+      {(contract.paymentTerms === "Pendiente de asignacion" || contract.paymentTerms === "Pending assignment") && (
+        <div className="mb-6 p-4 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-950 dark:text-amber-100 flex items-start gap-3 shadow-sm">
+          <AlertTriangle className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+          <div className="flex-1">
+            <h4 className="font-semibold text-[14px] text-amber-900 dark:text-amber-200 flex items-center gap-2">
+              {t("internals.contracts.banner.pendingTitle" as any)}
+            </h4>
+            <p className="text-[13px] text-amber-800 dark:text-amber-300 mt-1 leading-relaxed">
+              {t("internals.contracts.banner.pendingDesc" as any)}
+            </p>
+          </div>
+        </div>
+      )}
+
       <Tabs value={currentTab} onValueChange={setCurrentTab} className="w-full">
         <TabsList className="mb-6 bg-muted/20 p-1.5 rounded-xl">
           <TabsTrigger value="projects" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><FolderKanban className="h-3.5 w-3.5" /> {t("internals.contracts.details.tab.projects" as any)}</TabsTrigger>
@@ -733,7 +763,7 @@ function ContractDetail() {
             {/* General */}
             <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
               <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><Factory className="h-4 w-4 text-muted-foreground" /> {t("internals.contracts.details.general.title" as any)}</h3>
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-y-4 gap-x-6">
+              <div className="grid grid-cols-2 md:grid-cols-6 gap-y-4 gap-x-6">
                 <div><p className="text-[12px] text-muted-foreground">{t("internals.contracts.details.general.status" as any)}</p><Badge variant={contract.status === "active" ? "default" : "outline"} className="mt-1 uppercase text-[10px]">{t(`internals.contracts.status.${contract.status}` as any)}</Badge></div>
                 <div><p className="text-[12px] text-muted-foreground">{t("internals.contracts.details.general.year" as any)}</p><p className="mt-1 font-medium">{contract.year}</p></div>
                 
@@ -763,6 +793,33 @@ function ContractDetail() {
                 </div>
 
                 <div>
+                  <p className="text-[12px] text-muted-foreground flex items-center gap-1">
+                    {t("internals.contracts.details.general.paymentTerms" as any) || "Payment Terms"}
+                  </p>
+                  {isEditingDetails ? (
+                    <select
+                      value={draftPaymentTerms}
+                      onChange={e => setDraftPaymentTerms(e.target.value)}
+                      className="w-full h-7 rounded border border-input bg-background px-2 text-[11px] font-normal focus:ring-1 focus:ring-primary/30 mt-1"
+                    >
+                      {PAYMENT_TERMS.map(pt => (
+                        <option key={pt} value={pt}>
+                          {pt === "Pendiente de asignacion" ? (lang === "en" ? "Pending assignment" : "Pendiente de asignación") : pt}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    (contract.paymentTerms === "Pendiente de asignacion" || contract.paymentTerms === "Pending assignment") ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 mt-1">
+                        <AlertTriangle className="h-3 w-3" /> {lang === "en" ? "Pending" : "Pendiente"}
+                      </span>
+                    ) : (
+                      <p className="mt-1 font-medium text-[13px]">{contract.paymentTerms || "N/A"}</p>
+                    )
+                  )}
+                </div>
+
+                <div>
                   <p className="text-[12px] text-muted-foreground flex items-center gap-1"><Coins className="h-3 w-3" /> {t("internals.contracts.details.currencies.title" as any)}</p>
                   <div className="flex flex-wrap gap-1 mt-1">
                     {[...new Set(((isEditingDetails ? draftCurrencies : contract.currencies) || []).map((c: any) => c.currency))].map((cur, i) => (
@@ -771,7 +828,7 @@ function ContractDetail() {
                   </div>
                 </div>
 
-                <div className="col-span-2 md:col-span-5 pt-4 border-t border-muted/20">
+                <div className="col-span-2 md:col-span-6 pt-4 border-t border-muted/20">
                   <div className="bg-muted/10 p-3 rounded-lg border border-border">
                     <p className="text-[11px] text-muted-foreground mb-1.5">{t("internals.contracts.details.general.grades" as any)}</p>
                     {isEditingDetails ? (

@@ -88,6 +88,18 @@ export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handl
       spotRequired: false,
       volumeShortfall: false,
       shortfallTonnage: 0,
+      offerId: row.offerId || null,
+      projectId: row.projectId || null,
+      msIndex: row.msIndex || null,
+      orderIntakeDate: row.orderIntakeDate || null,
+      installationStartDate: row.installationStartDate || null,
+      acInstallationStart: row.acInstallationStart || null,
+      instHybridTower: row.instHybridTower || null,
+      substComplDate: row.substComplDate || null,
+      milestone: row.milestone || null,
+      itemCode: row.itemCode || null,
+      towerManufacturerCountry: row.towerManufacturerCountry || null,
+      towerManufacturerRegion: row.towerManufacturerRegion || null,
     };
   }).sort((a, b) => {
     // Sort chronologically by Order Intake Date (which is mapped to exworksSchedule[0].month)

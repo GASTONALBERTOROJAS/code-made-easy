@@ -234,7 +234,7 @@ function ContractDetail() {
         mmap[id] = {
           regionName: region,
           countries: am.countries || [],
-          routes: am.routes || [],
+          routes: am.routes ? JSON.parse(JSON.stringify(am.routes)) : [],
           pricingBlocks: [],
         };
       }
@@ -248,9 +248,9 @@ function ContractDetail() {
           const fc1 = am.freightCosts.find((fc: any) => fc.maxDiameter === 5);
           const fc2 = am.freightCosts.find((fc: any) => fc.maxDiameter === 5.6);
           const fc3 = am.freightCosts.find((fc: any) => fc.minDiameter === 5.6);
-          if (fc1) { d5_dap = fc1.cost; d5_exw = fc1.exwCost || ""; }
-          if (fc2) { d5_56_dap = fc2.cost; d5_56_exw = fc2.exwCost || ""; }
-          if (fc3) { d_gt56_dap = fc3.cost; d_gt56_exw = fc3.exwCost || ""; }
+          if (fc1) { d5_dap = fc1.dapCost || fc1.cost; d5_exw = fc1.exwCost || ""; }
+          if (fc2) { d5_56_dap = fc2.dapCost || fc2.cost; d5_56_exw = fc2.exwCost || ""; }
+          if (fc3) { d_gt56_dap = fc3.dapCost || fc3.cost; d_gt56_exw = fc3.exwCost || ""; }
         } else if (am.freightCost) {
           d5_dap = am.freightCost;
         }

@@ -61,8 +61,18 @@ export const addTowerToCatalog = createServerFn({ method: "POST" }).inputValidat
       height: data.height,
     });
 
-    if (data.components && data.components.length > 0) {
-      const componentsToInsert = data.components.map((c) => ({
+    const rawComps = data.components ? [...data.components] : [];
+    if (!rawComps.some((c) => c.name.trim().toUpperCase() === "ANCHOR CAGE")) {
+      rawComps.unshift({
+        name: "ANCHOR CAGE",
+        category: "General",
+        qty: 1,
+        unit: "Set",
+      });
+    }
+
+    if (rawComps.length > 0) {
+      const componentsToInsert = rawComps.map((c) => ({
         id: crypto.randomUUID(),
         towerId,
         name: c.name,
@@ -94,8 +104,18 @@ export const updateTowerInCatalog = createServerFn({ method: "POST" }).inputVali
     // Delete existing components and re-insert
     await db.delete(dbInternalsTowerComponents).where(eq(dbInternalsTowerComponents.towerId, id));
 
-    if (towerData.components && towerData.components.length > 0) {
-      const componentsToInsert = towerData.components.map((c) => ({
+    const rawComps = towerData.components ? [...towerData.components] : [];
+    if (!rawComps.some((c) => c.name.trim().toUpperCase() === "ANCHOR CAGE")) {
+      rawComps.unshift({
+        name: "ANCHOR CAGE",
+        category: "General",
+        qty: 1,
+        unit: "Set",
+      });
+    }
+
+    if (rawComps.length > 0) {
+      const componentsToInsert = rawComps.map((c) => ({
         id: crypto.randomUUID(),
         towerId: id,
         name: c.name,
@@ -194,12 +214,13 @@ export const getComponentCatalog = createServerFn({ method: "GET" })
 
 export const addComponentToCatalog = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: { name: string; category: string; defaultUnit: string; destination?: string } }) => {
     try {
+      const isAnchorCage = data.name.trim().toUpperCase() === "ANCHOR CAGE";
       await db.insert(dbInternalsComponentCatalog).values({
         id: crypto.randomUUID(),
         name: data.name,
         category: data.category,
         defaultUnit: data.defaultUnit,
-        destination: data.destination || "Fábrica",
+        destination: isAnchorCage ? "Parque" : (data.destination || "Fábrica"),
       });
       return { success: true };
     } catch (err: any) {
@@ -212,13 +233,14 @@ export const updateComponentInCatalog = createServerFn({ method: "POST" }).input
       const oldComp = await db.select().from(dbInternalsComponentCatalog).where(eq(dbInternalsComponentCatalog.id, data.id)).limit(1);
       if (!oldComp.length) throw new Error("Component not found in catalog");
       const oldName = oldComp[0].name;
+      const isAnchorCage = data.name.trim().toUpperCase() === "ANCHOR CAGE";
 
       await db.update(dbInternalsComponentCatalog)
         .set({
           name: data.name,
           category: data.category,
           defaultUnit: data.defaultUnit,
-          destination: data.destination || "Fábrica"
+          destination: isAnchorCage ? "Parque" : (data.destination || "Fábrica")
         })
         .where(eq(dbInternalsComponentCatalog.id, data.id));
 
@@ -246,6 +268,10 @@ export const updateComponentInCatalog = createServerFn({ method: "POST" }).input
 
 export const deleteComponentFromCatalog = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: { id: string } }) => {
     try {
+      const comp = await db.select().from(dbInternalsComponentCatalog).where(eq(dbInternalsComponentCatalog.id, data.id)).limit(1);
+      if (comp.length && comp[0].name.trim().toUpperCase() === "ANCHOR CAGE") {
+        return { success: false, error: "ANCHOR CAGE is mandatory for all towers and cannot be deleted." };
+      }
       await db.delete(dbInternalsComponentCatalog).where(eq(dbInternalsComponentCatalog.id, data.id));
       return { success: true };
     } catch (err: any) {

@@ -68,6 +68,8 @@ export const getFlangesContracts = createServerFn({ method: "GET" }).handler(asy
         minDiameter: Number(fc.minDiameter) || 0,
         maxDiameter: Number(fc.maxDiameter) || 0,
         cost: Number(fc.cost) || 0,
+        dapCost: Number((fc as any).dapCost) || 0,
+        exwCost: Number((fc as any).exwCost) || 0,
       })),
       moq: m.moq?.toString() || "",
       transitTime: m.transitTimeWeeks?.toString() || "",
@@ -371,6 +373,26 @@ export const updateContractBaseInfo = createServerFn({ method: "POST" }).handler
         routeType: m.routes ? JSON.stringify(m.routes) : null
       }));
       await db.insert(dbFlangesContractManufacturers).values(mToInsert);
+      
+      const allFc: any[] = [];
+      data.allowedManufacturers.forEach((m: any, i: number) => {
+        if (m.freightCosts && Array.isArray(m.freightCosts)) {
+          m.freightCosts.forEach((fc: any, j: number) => {
+            allFc.push({
+              id: `${data.id}-FC-${i}-${j}-${Math.floor(Math.random() * 10000)}`,
+              manufacturerId: mToInsert[i].id,
+              minDiameter: Number(fc.minDiameter) || 0,
+              maxDiameter: Number(fc.maxDiameter) || 0,
+              cost: Number(fc.cost) || 0,
+              dapCost: Number(fc.dapCost) || 0,
+              exwCost: Number(fc.exwCost) || 0,
+            });
+          });
+        }
+      });
+      if (allFc.length > 0) {
+        await db.insert(dbFlangesContractFreightCosts).values(allFc);
+      }
     }
   }
 

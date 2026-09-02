@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { ArrowLeft, MapPin, Factory, CalendarDays, Package, Box, AlertTriangle } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/internals/projects/$id")({
   loader: async ({ params }) => {
@@ -22,6 +23,7 @@ export const Route = createFileRoute("/internals/projects/$id")({
 
 function InternalsProjectDetail() {
   const { project, towersCatalog } = Route.useLoaderData();
+  const { t, lang } = useI18n();
 
   const bom = useMemo(() => {
     const towersToProcess = project.towers && project.towers.length > 0 
@@ -168,21 +170,40 @@ function InternalsProjectDetail() {
                     <TableRow>
                       <TableHead>Component Name</TableHead>
                       <TableHead>Category</TableHead>
+                      <TableHead>{t("internals.towers.destination")}</TableHead>
                       <TableHead className="text-right">Qty Per Tower</TableHead>
                       <TableHead className="text-right font-bold text-primary">Total Project Demand</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {bom.components.map((c, i) => (
-                      <TableRow key={i}>
-                        <TableCell className="font-medium">{c.name}</TableCell>
-                        <TableCell>
-                          <Badge variant="secondary" className="font-normal">{c.category}</Badge>
-                        </TableCell>
-                        <TableCell className="text-right text-muted-foreground">{c.qty}</TableCell>
-                        <TableCell className="text-right font-bold">{c.totalQty.toLocaleString()}</TableCell>
-                      </TableRow>
-                    ))}
+                    {bom.components.map((c, i) => {
+                      const isAnchorCage = c.name.trim().toUpperCase() === "ANCHOR CAGE";
+                      const destination = isAnchorCage ? "Parque" : (c.destination || "Fábrica");
+                      return (
+                        <TableRow key={i} className={isAnchorCage ? "bg-primary/[0.02]" : ""}>
+                          <TableCell className="font-medium">
+                            <div className="flex items-center gap-2">
+                              <span>{c.name}</span>
+                              {isAnchorCage && (
+                                <Badge variant="outline" className="text-[10px] text-primary border-primary/30 font-semibold">
+                                  {t("internals.towers.mandatory")}
+                                </Badge>
+                              )}
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant="secondary" className="font-normal">{c.category}</Badge>
+                          </TableCell>
+                          <TableCell>
+                            <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10.5px] font-medium ${destination === 'Parque' ? 'bg-primary-tint text-primary font-semibold border border-primary/20' : 'bg-muted text-muted-foreground'}`}>
+                              {destination === "Parque" ? `📍 ${t("internals.towers.destination.site")}` : t("internals.towers.destination.factory")}
+                            </span>
+                          </TableCell>
+                          <TableCell className="text-right text-muted-foreground">{c.qty}</TableCell>
+                          <TableCell className="text-right font-bold">{c.totalQty.toLocaleString()}</TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </Card>

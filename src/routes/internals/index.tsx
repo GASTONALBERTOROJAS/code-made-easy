@@ -484,8 +484,8 @@ function InternalsDashboard() {
                 {standardUnits.map(u => <option key={u} value={u}>{u}</option>)}
              </select>
              <select value={newCatDestination} onChange={e => setNewCatDestination(e.target.value)} className="h-8 rounded-md border border-input bg-background px-2 text-[12px] w-[110px]">
-                <option value="Fábrica">Fábrica</option>
-                <option value="Parque">Parque</option>
+                <option value="Fábrica">{t("internals.towers.destination.factory")}</option>
+                <option value="Parque">{t("internals.towers.destination.site")}</option>
              </select>
              <Button size="sm" className="h-8 text-[12px]" onClick={handleAddCatalog}>Añadir</Button>
           </div>
@@ -496,7 +496,7 @@ function InternalsDashboard() {
                   <th className="px-4 py-2 font-semibold">Nombre</th>
                   <th className="px-4 py-2 font-semibold">Categoría</th>
                   <th className="px-4 py-2 font-semibold text-center">Und. Defecto</th>
-                  <th className="px-4 py-2 font-semibold text-center">Destino</th>
+                  <th className="px-4 py-2 font-semibold text-center">{t("internals.towers.destination")}</th>
                   <th className="px-4 py-2 font-semibold w-10"></th>
                 </tr>
               </thead>
@@ -519,9 +519,14 @@ function InternalsDashboard() {
                           </select>
                         </td>
                         <td className="px-4 py-2">
-                          <select value={editingCatData.destination} onChange={e => setEditingCatData(prev => ({ ...prev, destination: e.target.value }))} className="h-8 rounded-md border border-input bg-background px-2 text-[12px] w-full">
-                            <option value="Fábrica">Fábrica</option>
-                            <option value="Parque">Parque</option>
+                          <select 
+                            value={editingCatData.name.trim().toUpperCase() === "ANCHOR CAGE" ? "Parque" : editingCatData.destination} 
+                            disabled={editingCatData.name.trim().toUpperCase() === "ANCHOR CAGE"}
+                            onChange={e => setEditingCatData(prev => ({ ...prev, destination: e.target.value }))} 
+                            className={`h-8 rounded-md border border-input bg-background px-2 text-[12px] w-full ${editingCatData.name.trim().toUpperCase() === "ANCHOR CAGE" ? "cursor-not-allowed bg-muted/50 font-semibold" : ""}`}
+                          >
+                            <option value="Fábrica">{t("internals.towers.destination.factory")}</option>
+                            <option value="Parque">{t("internals.towers.destination.site")}</option>
                           </select>
                         </td>
                         <td className="px-4 py-2 text-right">
@@ -537,12 +542,21 @@ function InternalsDashboard() {
                       </>
                     ) : (
                       <>
-                        <td className="px-4 py-2 font-medium text-foreground">{c.name}</td>
+                        <td className="px-4 py-2 font-medium text-foreground">
+                          <div className="flex items-center gap-2">
+                            <span>{c.name}</span>
+                            {c.name.trim().toUpperCase() === "ANCHOR CAGE" && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-primary/10 text-primary border border-primary/20">
+                                {t("internals.towers.mandatory")}
+                              </span>
+                            )}
+                          </div>
+                        </td>
                         <td className="px-4 py-2 text-muted-foreground">{c.category}</td>
                         <td className="px-4 py-2 text-center text-muted-foreground font-mono">{c.defaultUnit}</td>
                         <td className="px-4 py-2 text-center">
                           <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium ${c.destination === 'Parque' ? 'bg-primary-tint text-primary' : 'bg-muted text-muted-foreground'}`}>
-                            {c.destination || "Fábrica"}
+                            {c.destination === 'Parque' ? t("internals.towers.destination.site") : t("internals.towers.destination.factory")}
                           </span>
                         </td>
                         <td className="px-4 py-2 text-right">
@@ -550,9 +564,11 @@ function InternalsDashboard() {
                             <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-primary" onClick={() => { setEditingCatId(c.id); setEditingCatData({ name: c.name, category: c.category, defaultUnit: c.defaultUnit, destination: c.destination || "Fábrica" }); }}>
                               <Edit2 className="h-3.5 w-3.5" />
                             </Button>
-                            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-danger" onClick={() => handleDeleteCatalog(c.id)}>
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </Button>
+                            {c.name.trim().toUpperCase() !== "ANCHOR CAGE" && (
+                              <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-danger" onClick={() => handleDeleteCatalog(c.id)}>
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
                           </div>
                         </td>
                       </>
@@ -1341,19 +1357,24 @@ function TowerFormDialog({
   tower: Tower;
   catalog: any[];
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [model, setModel] = useState(tower?.model || "");
   const [platform, setPlatform] = useState(tower?.platform || "");
   const [height, setHeight] = useState(tower?.height || "");
-  const [components, setComponents] = useState<{ name: string; category: string; qty: number; unit: string }[]>(
-    (tower?.components as any) || []
-  );
+  const [components, setComponents] = useState<{ name: string; category: string; qty: number; unit: string }[]>(() => {
+    const raw = (tower?.components as any) || [];
+    if (!raw.some((c: any) => c.name.trim().toUpperCase() === "ANCHOR CAGE")) {
+      return [{ name: "ANCHOR CAGE", category: "General", qty: 1, unit: "Set" }, ...raw];
+    }
+    return raw;
+  });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const addComponentRow = () => {
     setComponents([...components, { name: "", category: "General", qty: 1, unit: "Set" }]);
   };
   const removeComponentRow = (index: number) => {
+    if (components[index]?.name?.trim().toUpperCase() === "ANCHOR CAGE") return;
     const newC = [...components];
     newC.splice(index, 1);
     setComponents(newC);
@@ -1375,11 +1396,20 @@ function TowerFormDialog({
     e.preventDefault();
     if (!tower.model) return;
     setIsSubmitting(true);
+    let compsToSave = components.filter((c) => c.name.trim() !== "");
+    if (!compsToSave.some((c) => c.name.trim().toUpperCase() === "ANCHOR CAGE")) {
+      compsToSave.unshift({
+        name: "ANCHOR CAGE",
+        category: "General",
+        qty: 1,
+        unit: "Set",
+      });
+    }
     await onSave({
       model: tower.model,
       platform: tower.platform,
       height: tower.height,
-      components: components.filter((c) => c.name.trim() !== ""),
+      components: compsToSave,
     });
     setIsSubmitting(false);
   };
@@ -1414,47 +1444,57 @@ function TowerFormDialog({
               </Button>
             </div>
             <div className="space-y-2">
-              {components.map((c, i) => (
-                <div key={i} className="flex items-center gap-2">
-                  <select
-                    value={c.name}
-                    onChange={(e) => updateComponent(i, "name", e.target.value)}
-                    className="flex-1 h-8 rounded-md border border-input bg-background px-2 text-[12px]"
-                    required
-                  >
-                    <option value="" disabled>Select component...</option>
-                    {catalog.map(cat => (
-                      <option key={cat.id} value={cat.name}>{cat.name}</option>
-                    ))}
-                  </select>
-                  <select
-                    value={c.category}
-                    onChange={(e) => updateComponent(i, "category", e.target.value)}
-                    className="h-8 rounded-md border border-input bg-transparent px-2 text-[12px] w-[140px]"
-                  >
-                    {categories.map((cat) => (
-                      <option key={cat} value={cat}>{cat}</option>
-                    ))}
-                  </select>
-                  <Input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={c.qty}
-                    onChange={(e) => updateComponent(i, "qty", Number(e.target.value))}
-                    className="w-20 h-8 text-[12px]"
-                  />
-                  <Input
-                    placeholder="Unit"
-                    value={c.unit}
-                    onChange={(e) => updateComponent(i, "unit", e.target.value)}
-                    className="w-16 h-8 text-[12px]"
-                  />
-                  <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-danger" onClick={() => removeComponentRow(i)}>
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-              ))}
+              {components.map((c, i) => {
+                const isAnchorCage = c.name.trim().toUpperCase() === "ANCHOR CAGE";
+                return (
+                  <div key={i} className={`flex items-center gap-2 ${isAnchorCage ? "bg-primary/[0.04] p-1.5 rounded-md border border-primary/20" : ""}`}>
+                    <select
+                      value={c.name}
+                      disabled={isAnchorCage}
+                      onChange={(e) => updateComponent(i, "name", e.target.value)}
+                      className={`flex-1 h-8 rounded-md border border-input bg-background px-2 text-[12px] ${isAnchorCage ? "font-semibold bg-muted/40 cursor-not-allowed text-foreground" : ""}`}
+                      required
+                    >
+                      <option value="" disabled>Select component...</option>
+                      {catalog.map(cat => (
+                        <option key={cat.id} value={cat.name}>{cat.name}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={c.category}
+                      onChange={(e) => updateComponent(i, "category", e.target.value)}
+                      className="h-8 rounded-md border border-input bg-transparent px-2 text-[12px] w-[140px]"
+                    >
+                      {categories.map((cat) => (
+                        <option key={cat} value={cat}>{cat}</option>
+                      ))}
+                    </select>
+                    <Input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={c.qty}
+                      onChange={(e) => updateComponent(i, "qty", Number(e.target.value))}
+                      className="w-20 h-8 text-[12px]"
+                    />
+                    <Input
+                      placeholder="Unit"
+                      value={c.unit}
+                      onChange={(e) => updateComponent(i, "unit", e.target.value)}
+                      className="w-16 h-8 text-[12px]"
+                    />
+                    {isAnchorCage ? (
+                      <span className="inline-flex items-center justify-center px-2 h-8 rounded-md text-[10px] font-bold bg-primary/10 text-primary border border-primary/20 shrink-0 select-none">
+                        {t("internals.towers.mandatory")}
+                      </span>
+                    ) : (
+                      <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-danger" onClick={() => removeComponentRow(i)}>
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                  </div>
+                );
+              })}
               {components.length === 0 && (
                 <div className="text-[12px] text-muted-foreground text-center py-4 border rounded-md border-dashed">No components added.</div>
               )}
@@ -1478,7 +1518,7 @@ function TowerFormDialog({
 function TowersPanel({ catalog }: { catalog: any[] }) {
   const router = useRouter();
   const { towers } = Route.useLoaderData();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [q, setQ] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(towers[0]?.id || null);
   const filtered = useMemo(() => {
@@ -1590,13 +1630,14 @@ function TowersPanel({ catalog }: { catalog: any[] }) {
               <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
                 <th className="px-5 py-2.5 font-semibold">Component</th>
                 <th className="px-3 py-2.5 font-semibold">{t("internals.towers.category")}</th>
+                <th className="px-3 py-2.5 font-semibold">{t("internals.towers.destination")}</th>
                 <th className="px-5 py-2.5 font-semibold text-right">{t("internals.towers.qty")}</th>
               </tr>
             </thead>
             <tbody>
               {selected.components.length === 0 ? (
                 <tr>
-                  <td colSpan={3} className="px-5 py-12 text-center border-t border-border">
+                  <td colSpan={4} className="px-5 py-12 text-center border-t border-border">
                     <div className="inline-flex flex-col items-center justify-center text-muted-foreground">
                       <AlertTriangle className="h-8 w-8 mb-3 text-warning/80" strokeWidth={1.5} />
                       <p className="text-[14px] font-medium text-foreground">{t("internals.towers.emptyTitle")}</p>
@@ -1608,15 +1649,34 @@ function TowersPanel({ catalog }: { catalog: any[] }) {
                   </td>
                 </tr>
               ) : (
-                selected.components.map((c, i) => (
-                  <tr key={i} className="border-t border-border hover:bg-muted/30">
-                    <td className="px-5 py-3 text-foreground">{c.name}</td>
-                    <td className="px-3 py-3 text-muted-foreground">{c.category}</td>
-                    <td className="px-5 py-3 text-right font-mono text-foreground">
-                      {c.qty} <span className="text-[11px] text-muted-foreground ml-1">{c.unit}</span>
-                    </td>
-                  </tr>
-                ))
+                selected.components.map((c, i) => {
+                  const isAnchorCage = c.name.trim().toUpperCase() === "ANCHOR CAGE";
+                  const catEntry = catalog.find(cat => cat.name?.trim().toUpperCase() === c.name?.trim().toUpperCase());
+                  const destination = isAnchorCage ? "Parque" : (catEntry?.destination || "Fábrica");
+                  return (
+                    <tr key={i} className={`border-t border-border hover:bg-muted/30 ${isAnchorCage ? "bg-primary/[0.02]" : ""}`}>
+                      <td className="px-5 py-3 text-foreground">
+                        <div className="flex items-center gap-2">
+                          <span className={isAnchorCage ? "font-semibold" : ""}>{c.name}</span>
+                          {isAnchorCage && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-primary/10 text-primary border border-primary/20">
+                              {t("internals.towers.mandatory")}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-3 py-3 text-muted-foreground">{c.category}</td>
+                      <td className="px-3 py-3">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium ${destination === 'Parque' ? 'bg-primary-tint text-primary font-semibold border border-primary/20' : 'bg-muted text-muted-foreground'}`}>
+                          {destination === "Parque" ? `📍 ${t("internals.towers.destination.site")}` : t("internals.towers.destination.factory")}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3 text-right font-mono text-foreground">
+                        {c.qty} <span className="text-[11px] text-muted-foreground ml-1">{c.unit}</span>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
