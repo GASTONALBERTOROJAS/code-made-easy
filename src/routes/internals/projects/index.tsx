@@ -925,17 +925,6 @@ function InternalsProjectsDashboard() {
                                 ))}
                               </div>
                             )}
-
-                            {/* 32-Week Rule Breach Warning Chip */}
-                            {orderIntakeWeeks?.isBreached && (
-                              <span 
-                                className="inline-flex items-center gap-1 text-[9.5px] font-bold text-red-600 bg-red-500/10 px-1.5 py-0.5 rounded border border-red-500/30 w-fit"
-                                title={lang === "es" ? `Incumple regla de 32 semanas: Lleva ${orderIntakeWeeks.diffWeeks} semanas pendiente desde Order Intake Date` : `Breaches 32-week rule: ${orderIntakeWeeks.diffWeeks} weeks pending since Order Intake Date`}
-                              >
-                                <AlertCircle className="h-3 w-3 text-red-600 shrink-0" />
-                                {lang === "es" ? `Alerta: >32 sem pendiente (${orderIntakeWeeks.diffWeeks} sem)` : `Alert: >32w pending (${orderIntakeWeeks.diffWeeks}w)`}
-                              </span>
-                            )}
                           </div>
                         </td>
 
