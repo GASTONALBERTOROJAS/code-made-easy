@@ -185,15 +185,16 @@ function ContractDetail() {
   const [draftRegionalMatrix, setDraftRegionalMatrix] = useState<Record<string, {
     regionName: string;
     countries?: string[];
-    currency: string;
-    d5_exw?: number | "";
-    d5_dap?: number | "";
-    d5_56_exw?: number | "";
-    d5_56_dap?: number | "";
-    d_gt56_exw?: number | "";
-    d_gt56_dap?: number | "";
-    transitTimeSuez?: number | "";
-    transitTimeCape?: number | "";
+    routes?: any[];
+    pricingBlocks: Array<{
+      currency: string;
+      d5_exw?: number | "";
+      d5_dap?: number | "";
+      d5_56_exw?: number | "";
+      d5_56_dap?: number | "";
+      d_gt56_exw?: number | "";
+      d_gt56_dap?: number | "";
+    }>;
   }>>({});
 
   // Details Draft
@@ -218,37 +219,48 @@ function ContractDetail() {
     setDraftSupplier(contract.supplierName);
     setDraftCountry(COUNTRY_NAMES[contract.supplierCountry] || contract.supplierCountry);
     setDraftVolume(String(contract.targetVolumeKg));
+    // Group allowedManufacturers by region+countries, collecting pricingBlocks per currency
     const mmap: Record<string, any> = {};
-    const seenMatrices = new Set();
+    const matrixMap = new Map<string, string>(); // matrixKey -> id
     contract.allowedManufacturers.forEach((am: any) => {
       const region = am.region || "Global";
       const countriesKey = [...(am.countries || [])].sort().join(",");
       const matrixKey = `${region}-${countriesKey}`;
-      
-      if (!seenMatrices.has(matrixKey)) {
-        seenMatrices.add(matrixKey);
-        const id = Math.random().toString(36).substr(2,9);
-        let d5_exw = "", d5_dap = "", d5_56_exw = "", d5_56_dap = "", d_gt56_exw = "", d_gt56_dap = "";
-        
+      const currency = am.freightCurrency || contract.primaryCurrency || "EUR";
+
+      if (!matrixMap.has(matrixKey)) {
+        const id = Math.random().toString(36).substr(2, 9);
+        matrixMap.set(matrixKey, id);
+        mmap[id] = {
+          regionName: region,
+          countries: am.countries || [],
+          routes: am.routes || [],
+          pricingBlocks: [],
+        };
+      }
+
+      const id = matrixMap.get(matrixKey)!;
+      // Check if a block for this currency already exists
+      const existingBlock = mmap[id].pricingBlocks.find((b: any) => b.currency === currency);
+      if (!existingBlock) {
+        let d5_exw: any = "", d5_dap: any = "", d5_56_exw: any = "", d5_56_dap: any = "", d_gt56_exw: any = "", d_gt56_dap: any = "";
         if (am.freightCosts && am.freightCosts.length > 0) {
-          const fc1 = am.freightCosts.find((fc:any) => fc.maxDiameter === 5);
-          const fc2 = am.freightCosts.find((fc:any) => fc.maxDiameter === 5.6);
-          const fc3 = am.freightCosts.find((fc:any) => fc.minDiameter === 5.6);
+          const fc1 = am.freightCosts.find((fc: any) => fc.maxDiameter === 5);
+          const fc2 = am.freightCosts.find((fc: any) => fc.maxDiameter === 5.6);
+          const fc3 = am.freightCosts.find((fc: any) => fc.minDiameter === 5.6);
           if (fc1) { d5_dap = fc1.cost; d5_exw = fc1.exwCost || ""; }
           if (fc2) { d5_56_dap = fc2.cost; d5_56_exw = fc2.exwCost || ""; }
           if (fc3) { d_gt56_dap = fc3.cost; d_gt56_exw = fc3.exwCost || ""; }
         } else if (am.freightCost) {
           d5_dap = am.freightCost;
         }
-
-        mmap[id] = {
-          regionName: region,
-          countries: am.countries || [],
-          currency: am.freightCurrency || contract.primaryCurrency || "EUR",
-          d5_exw, d5_dap, d5_56_exw, d5_56_dap, d_gt56_exw, d_gt56_dap,
-          transitTimeSuez: am.routes?.find((r: any) => r.id === "rt-suez" || r.name?.includes("Suez"))?.weeks || am.transitTimeWeeks || am.routes?.[0]?.weeks || "",
-          transitTimeCape: am.routes?.find((r: any) => r.id === "rt-cape" || r.name?.includes("Cape"))?.weeks || ""
-        };
+        mmap[id].pricingBlocks.push({ currency, d5_exw, d5_dap, d5_56_exw, d5_56_dap, d_gt56_exw, d_gt56_dap });
+      }
+    });
+    // Ensure every region has at least one pricing block
+    Object.values(mmap).forEach((entry: any) => {
+      if (entry.pricingBlocks.length === 0) {
+        entry.pricingBlocks.push({ currency: contract.primaryCurrency || "EUR", d5_exw: "", d5_dap: "", d5_56_exw: "", d5_56_dap: "", d_gt56_exw: "", d_gt56_dap: "" });
       }
     });
     setDraftRegionalMatrix(mmap);
@@ -263,41 +275,37 @@ function ContractDetail() {
       targetVolumeKg: parseInt(draftVolume) || 50000,
       allowedManufacturers: Object.entries(draftRegionalMatrix).flatMap(([id, pricing]) => {
         const factoriesInRegion = loaderManufacturers.filter((m: any) => (m.region || "Global") === pricing.regionName);
-        return factoriesInRegion.map(m => {
-          const freightCosts = [];
-          let freightCost = 0;
-          
-          if (pricing.d5_dap !== "" && pricing.d5_dap !== undefined) {
-            const dap = Number(pricing.d5_dap);
-            const exw = Number(pricing.d5_exw) || 0;
-            const cost = dap - exw;
-            freightCosts.push({ minDiameter: 0, maxDiameter: 5, cost, exwCost: exw, dapCost: dap });
-            freightCost = cost;
-          }
-          if (pricing.d5_56_dap !== "" && pricing.d5_56_dap !== undefined) {
-            const dap = Number(pricing.d5_56_dap);
-            const exw = Number(pricing.d5_56_exw) || 0;
-            freightCosts.push({ minDiameter: 5, maxDiameter: 5.6, cost: dap - exw, exwCost: exw, dapCost: dap });
-          }
-          if (pricing.d_gt56_dap !== "" && pricing.d_gt56_dap !== undefined) {
-            const dap = Number(pricing.d_gt56_dap);
-            const exw = Number(pricing.d_gt56_exw) || 0;
-            freightCosts.push({ minDiameter: 5.6, maxDiameter: 10, cost: dap - exw, exwCost: exw, dapCost: dap });
-          }
-
-          return {
-            manufacturerId: m.id,
-            region: pricing.regionName,
-            countries: pricing.countries,
-            freightCurrency: pricing.currency,
-            transitTimeWeeks: pricing.transitTimeSuez ? Number(pricing.transitTimeSuez) : undefined,
-            routes: [
-              ...(pricing.transitTimeSuez ? [{ id: "rt-suez", mode: "Sea" as any, name: "Suez Canal", weeks: pricing.transitTimeSuez }] : []),
-              ...(pricing.transitTimeCape ? [{ id: "rt-cape", mode: "Sea" as any, name: "Cape of Good Hope", weeks: pricing.transitTimeCape }] : [])
-            ],
-            freightCost, // used by conversion engine
-            freightCosts
-          };
+        // Each pricingBlock becomes a separate manufacturer entry (one per currency)
+        return pricing.pricingBlocks.flatMap((block: any) => {
+          return factoriesInRegion.map((m: any) => {
+            const freightCosts: any[] = [];
+            let freightCost = 0;
+            if (block.d5_dap !== "" && block.d5_dap !== undefined) {
+              const dap = Number(block.d5_dap);
+              const exw = Number(block.d5_exw) || 0;
+              freightCosts.push({ minDiameter: 0, maxDiameter: 5, cost: dap - exw, exwCost: exw, dapCost: dap });
+              freightCost = dap - exw;
+            }
+            if (block.d5_56_dap !== "" && block.d5_56_dap !== undefined) {
+              const dap = Number(block.d5_56_dap);
+              const exw = Number(block.d5_56_exw) || 0;
+              freightCosts.push({ minDiameter: 5, maxDiameter: 5.6, cost: dap - exw, exwCost: exw, dapCost: dap });
+            }
+            if (block.d_gt56_dap !== "" && block.d_gt56_dap !== undefined) {
+              const dap = Number(block.d_gt56_dap);
+              const exw = Number(block.d_gt56_exw) || 0;
+              freightCosts.push({ minDiameter: 5.6, maxDiameter: 10, cost: dap - exw, exwCost: exw, dapCost: dap });
+            }
+            return {
+              manufacturerId: m.id,
+              region: pricing.regionName,
+              countries: pricing.countries,
+              freightCurrency: block.currency,
+              routes: pricing.routes || [],
+              freightCost,
+              freightCosts,
+            };
+          });
         });
       })
     };
@@ -664,37 +672,42 @@ function ContractDetail() {
                   <h4 className="text-[11px] font-semibold text-primary mb-3 uppercase tracking-wider flex items-center gap-1.5">
                     <CheckCircle className="h-3.5 w-3.5" /> {t("flanges.contracts.details.regions.allowed")}
                   </h4>
-                  
-                  {isEditingProjects ? (
+                                 {isEditingProjects ? (
                     <div className="space-y-4">
-                      <select onChange={e => { 
+                      {/* Add region selector */}
+                      <select onChange={e => {
                         const val = e.target.value;
                         if (!val) return;
-                        const id = Math.random().toString(36).substr(2,9);
-                        setDraftRegionalMatrix(prev => ({ 
-                          ...prev, 
-                          [id]: { regionName: val, countries: [], currency: contract?.primaryCurrency || "EUR" } 
+                        const id = Math.random().toString(36).substr(2, 9);
+                        setDraftRegionalMatrix(prev => ({
+                          ...prev,
+                          [id]: {
+                            regionName: val,
+                            countries: [],
+                            routes: [],
+                            pricingBlocks: [{ currency: contract?.primaryCurrency || "EUR", d5_exw: "", d5_dap: "", d5_56_exw: "", d5_56_dap: "", d_gt56_exw: "", d_gt56_dap: "" }],
+                          },
                         }));
-                        e.target.value = ""; 
+                        e.target.value = "";
                       }} className="w-full h-9 rounded-md border border-border bg-white px-3 text-[12px] text-muted-foreground shadow-sm">
                         <option value="">{t("flanges.contracts.new.addRegion")}</option>
                         {Array.from(new Set(loaderManufacturers.map((m: any) => m.region || "Global"))).map((r: any) => <option key={r} value={r}>{r}</option>)}
                       </select>
-                      
+
                       <div className="space-y-4">
                         {Object.entries(draftRegionalMatrix).map(([r, pricing]) => (
                           <div key={r} className="p-4 bg-white rounded-xl border border-primary/20 shadow-sm">
+                            {/* Region header: name + countries + delete */}
                             <div className="flex justify-between items-start mb-4">
                               <div>
                                 <span className="text-[14px] font-bold text-primary-dark flex items-center gap-2"><Globe2 className="h-4 w-4" /> {pricing.regionName}</span>
                                 <div className="mt-2 flex items-center gap-2">
                                   <span className="text-[11px] text-muted-foreground font-medium uppercase tracking-wider">Countries:</span>
                                   <div className="flex flex-wrap gap-1 items-center">
-                                    {(pricing.countries || []).map(c => (
+                                    {(pricing.countries || []).map((c: string) => (
                                       <Badge key={c} variant="secondary" className="text-[10px] py-0 px-1.5 flex gap-1 items-center bg-muted/40 text-muted-foreground">
-                                        {c} <button onClick={() => {
-                                          setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], countries: prev[r].countries!.filter(x => x !== c) } }));
-                                        }} className="hover:text-danger ml-0.5"><X className="h-2 w-2"/></button>
+                                        {c}
+                                        <button onClick={() => setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], countries: prev[r].countries!.filter(x => x !== c) } }))} className="hover:text-danger ml-0.5"><X className="h-2 w-2" /></button>
                                       </Badge>
                                     ))}
                                     <select className="h-6 text-[11px] bg-transparent border-0 outline-none text-primary cursor-pointer font-medium px-1" value="" onChange={e => {
@@ -707,124 +720,173 @@ function ContractDetail() {
                                       }
                                     }}>
                                       <option value="" disabled>+ Add country</option>
-                                      {Object.values(COUNTRY_NAMES).filter(c => !(pricing.countries || []).includes(c)).map(c => <option key={c} value={c}>{c}</option>)}
+                                      {Object.values(COUNTRY_NAMES).filter((c: any) => !(pricing.countries || []).includes(c)).map((c: any) => <option key={c} value={c}>{c}</option>)}
                                     </select>
                                   </div>
                                 </div>
                               </div>
-                              <div className="flex items-center gap-3">
-                                <select value={pricing.currency} onChange={e => {
-                                  setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], currency: e.target.value } }));
-                                }} className="h-7 text-[11px] rounded border border-input bg-transparent px-2">
-                                  <option value="EUR">EUR (€)</option>
-                                  <option value="USD">USD ($)</option>
-                                  <option value="RMB">RMB (¥)</option>
-                                  <option value="CNY">Yuan (¥)</option>
-                                </select>
-                                <button onClick={() => {
-                                  const next = { ...draftRegionalMatrix };
-                                  delete next[r];
-                                  setDraftRegionalMatrix(next);
-                                }} className="text-[11px] text-danger hover:underline">{t("common.delete") || "Remove"}</button>
-                              </div>
+                              <button onClick={() => {
+                                const next = { ...draftRegionalMatrix };
+                                delete next[r];
+                                setDraftRegionalMatrix(next);
+                              }} className="text-[11px] text-danger hover:underline">{t("common.delete") || "Remove"}</button>
                             </div>
 
-                            <div className="overflow-x-auto">
-                              <table className="w-full text-[11px] border-collapse mb-4">
-                                <thead>
-                                  <tr className="border-b border-border text-muted-foreground text-left">
-                                    <th className="font-semibold pb-2 w-1/3">Diameter</th>
-                                    <th className="font-semibold pb-2">EXW Rate/kg</th>
-                                    <th className="font-semibold pb-2">DAP Rate/kg</th>
-                                    <th className="font-semibold pb-2 text-right">Freight</th>
-                                  </tr>
-                                </thead>
-                                <tbody>
-                                  {/* D <= 5m */}
-                                  <tr className="border-b border-border/50">
-                                    <td className="py-2 font-medium">D &lt;= 5m</td>
-                                    <td className="py-2 pr-2">
-                                      <Input type="number" min="0" step="0.01" value={pricing.d5_exw ?? ""} onChange={e => setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], d5_exw: e.target.value } }))} className="h-7 text-[11px]" />
-                                    </td>
-                                    <td className="py-2 pr-2">
-                                      <Input type="number" min="0" step="0.01" value={pricing.d5_dap ?? ""} onChange={e => setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], d5_dap: e.target.value } }))} className="h-7 text-[11px]" />
-                                    </td>
-                                    <td className="py-2 text-right font-medium text-primary">
-                                      {(pricing.d5_dap != null && pricing.d5_dap !== "" && pricing.d5_exw != null && pricing.d5_exw !== "") ? (Number(pricing.d5_dap) - Number(pricing.d5_exw)).toFixed(2) : "-"}
-                                    </td>
-                                  </tr>
-                                  {/* 5 < D <= 5.6m */}
-                                  <tr className="border-b border-border/50">
-                                    <td className="py-2 font-medium">5m &lt; D &lt;= 5.6m</td>
-                                    <td className="py-2 pr-2">
-                                      <Input type="number" min="0" step="0.01" value={pricing.d5_56_exw ?? ""} onChange={e => setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], d5_56_exw: e.target.value } }))} className="h-7 text-[11px]" />
-                                    </td>
-                                    <td className="py-2 pr-2">
-                                      <Input type="number" min="0" step="0.01" value={pricing.d5_56_dap ?? ""} onChange={e => setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], d5_56_dap: e.target.value } }))} className="h-7 text-[11px]" />
-                                    </td>
-                                    <td className="py-2 text-right font-medium text-primary">
-                                      {(pricing.d5_56_dap != null && pricing.d5_56_dap !== "" && pricing.d5_56_exw != null && pricing.d5_56_exw !== "") ? (Number(pricing.d5_56_dap) - Number(pricing.d5_56_exw)).toFixed(2) : "-"}
-                                    </td>
-                                  </tr>
-                                  {/* D > 5.6m */}
-                                  <tr>
-                                    <td className="py-2 font-medium">D &gt; 5.6m</td>
-                                    <td className="py-2 pr-2">
-                                      <Input type="number" min="0" step="0.01" value={pricing.d_gt56_exw ?? ""} onChange={e => setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], d_gt56_exw: e.target.value } }))} className="h-7 text-[11px]" />
-                                    </td>
-                                    <td className="py-2 pr-2">
-                                      <Input type="number" min="0" step="0.01" value={pricing.d_gt56_dap ?? ""} onChange={e => setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], d_gt56_dap: e.target.value } }))} className="h-7 text-[11px]" />
-                                    </td>
-                                    <td className="py-2 text-right font-medium text-primary">
-                                      {(pricing.d_gt56_dap != null && pricing.d_gt56_dap !== "" && pricing.d_gt56_exw != null && pricing.d_gt56_exw !== "") ? (Number(pricing.d_gt56_dap) - Number(pricing.d_gt56_exw)).toFixed(2) : "-"}
-                                    </td>
-                                  </tr>
-                                </tbody>
-                              </table>
-                            </div>
+                            {/* Pricing blocks — one per currency */}
+                            <div className="space-y-3">
+                              {(pricing.pricingBlocks || []).map((block: any, bIdx: number) => (
+                                <div key={bIdx} className="rounded-lg border border-border bg-muted/10 overflow-hidden">
+                                  {/* Block header: currency + delete block */}
+                                  <div className="flex items-center justify-between px-3 py-2 bg-muted/20 border-b border-border">
+                                    <select
+                                      value={block.currency}
+                                      onChange={e => {
+                                        setDraftRegionalMatrix(prev => {
+                                          const blocks = [...prev[r].pricingBlocks];
+                                          blocks[bIdx] = { ...blocks[bIdx], currency: e.target.value };
+                                          return { ...prev, [r]: { ...prev[r], pricingBlocks: blocks } };
+                                        });
+                                      }}
+                                      className="h-6 text-[11px] font-semibold rounded border border-input bg-white px-2 text-primary"
+                                    >
+                                      <option value="EUR">EUR (€)</option>
+                                      <option value="USD">USD ($)</option>
+                                      <option value="RMB">RMB (¥)</option>
+                                      <option value="CNY">Yuan (¥)</option>
+                                    </select>
+                                    {pricing.pricingBlocks.length > 1 && (
+                                      <button
+                                        onClick={() => {
+                                          setDraftRegionalMatrix(prev => {
+                                            const blocks = prev[r].pricingBlocks.filter((_: any, i: number) => i !== bIdx);
+                                            return { ...prev, [r]: { ...prev[r], pricingBlocks: blocks } };
+                                          });
+                                        }}
+                                        className="text-[10px] text-danger hover:underline flex items-center gap-0.5"
+                                      >
+                                        <X className="h-3 w-3" /> Remove
+                                      </button>
+                                    )}
+                                  </div>
 
-                            <div className="mt-2 bg-muted/20 p-3 rounded-lg border border-border flex justify-start">
-                              <div className="flex flex-col gap-2 w-full max-w-[320px]">
-                                  {(pricing.routes || []).map((rt: any, idx: number) => (
-                                    <div key={rt.id} className="flex items-center gap-1 bg-background rounded-md border border-input shadow-sm p-1 hover:border-primary/40 transition-colors group focus-within:border-primary/50 focus-within:ring-1 focus-within:ring-primary/20">
-                                      <select value={rt.mode || "Sea"} onChange={e => {
-                                        const newRoutes = [...(pricing.routes || [])];
-                                        newRoutes[idx].mode = e.target.value;
-                                        setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], routes: newRoutes } }));
-                                      }} className="h-7 w-[55px] text-[11px] bg-transparent border-0 outline-none cursor-pointer px-1 text-muted-foreground font-medium appearance-none">
-                                        <option value="Sea">Sea</option>
-                                        <option value="Train">Train</option>
-                                        <option value="Road">Road</option>
-                                        <option value="Air">Air</option>
-                                      </select>
-                                      <div className="h-5 w-px bg-border mx-0.5" />
-                                      <Input placeholder="Route name..." value={rt.name} onChange={e => {
-                                        const newRoutes = [...(pricing.routes || [])];
-                                        newRoutes[idx].name = e.target.value;
-                                        setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], routes: newRoutes } }));
-                                      }} className="flex-1 h-7 min-w-[90px] text-[11px] px-2 border-0 shadow-none focus-visible:ring-0 bg-transparent placeholder:text-muted-foreground/60" />
-                                      <div className="h-5 w-px bg-border mx-0.5" />
-                                      <Input type="number" min="0" placeholder="Wks" value={rt.weeks ?? ""} onChange={e => {
-                                        const newRoutes = [...(pricing.routes || [])];
-                                        newRoutes[idx].weeks = e.target.value;
-                                        setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], routes: newRoutes } }));
-                                      }} className="h-7 w-[46px] text-[11px] text-center px-1 border-0 shadow-none focus-visible:ring-0 bg-transparent placeholder:text-muted-foreground/60" />
-                                      <button onClick={() => {
-                                        const newRoutes = [...(pricing.routes || [])];
-                                        newRoutes.splice(idx, 1);
-                                        setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], routes: newRoutes } }));
-                                      }} className="text-muted-foreground hover:text-danger hover:bg-danger/10 p-1.5 rounded transition-all opacity-50 group-hover:opacity-100 focus:opacity-100 outline-none"><X className="h-3 w-3" /></button>
-                                    </div>
-                                  ))}
-                                  <button onClick={() => {
-                                    const newRoutes = [...(pricing.routes || []), { id: Math.random().toString(36).substr(2,9), name: "", weeks: "", mode: "Sea" }];
-                                    setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], routes: newRoutes } }));
-                                  }} className="text-[11px] font-medium text-primary flex items-center justify-center border border-dashed border-primary/30 rounded-md py-1.5 bg-primary/5 hover:bg-primary/15 hover:border-primary/50 transition-all mt-1">
-                                    <Plus className="h-3 w-3 mr-1.5" /> Add Transit Route
-                                  </button>
+                                  {/* Price table */}
+                                  <div className="overflow-x-auto p-3">
+                                    <table className="w-full text-[11px] border-collapse">
+                                      <thead>
+                                        <tr className="border-b border-border text-muted-foreground text-left">
+                                          <th className="font-semibold pb-2 w-1/3">Diameter</th>
+                                          <th className="font-semibold pb-2">EXW Rate/kg</th>
+                                          <th className="font-semibold pb-2">DAP Rate/kg</th>
+                                          <th className="font-semibold pb-2 text-right">Freight</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody>
+                                        {[
+                                          { label: "D <= 5m", exwKey: "d5_exw", dapKey: "d5_dap" },
+                                          { label: "5m < D <= 5.6m", exwKey: "d5_56_exw", dapKey: "d5_56_dap" },
+                                          { label: "D > 5.6m", exwKey: "d_gt56_exw", dapKey: "d_gt56_dap" },
+                                        ].map((row, rowIdx, arr) => (
+                                          <tr key={row.label} className={rowIdx < arr.length - 1 ? "border-b border-border/50" : ""}>
+                                            <td className="py-2 font-medium">{row.label}</td>
+                                            <td className="py-2 pr-2">
+                                              <Input
+                                                type="number" min="0" step="0.01"
+                                                value={block[row.exwKey] ?? ""}
+                                                onChange={e => setDraftRegionalMatrix(prev => {
+                                                  const blocks = [...prev[r].pricingBlocks];
+                                                  blocks[bIdx] = { ...blocks[bIdx], [row.exwKey]: e.target.value };
+                                                  return { ...prev, [r]: { ...prev[r], pricingBlocks: blocks } };
+                                                })}
+                                                className="h-7 text-[11px]"
+                                              />
+                                            </td>
+                                            <td className="py-2 pr-2">
+                                              <Input
+                                                type="number" min="0" step="0.01"
+                                                value={block[row.dapKey] ?? ""}
+                                                onChange={e => setDraftRegionalMatrix(prev => {
+                                                  const blocks = [...prev[r].pricingBlocks];
+                                                  blocks[bIdx] = { ...blocks[bIdx], [row.dapKey]: e.target.value };
+                                                  return { ...prev, [r]: { ...prev[r], pricingBlocks: blocks } };
+                                                })}
+                                                className="h-7 text-[11px]"
+                                              />
+                                            </td>
+                                            <td className="py-2 text-right font-medium text-primary">
+                                              {(block[row.dapKey] != null && block[row.dapKey] !== "" && block[row.exwKey] != null && block[row.exwKey] !== "")
+                                                ? (Number(block[row.dapKey]) - Number(block[row.exwKey])).toFixed(2)
+                                                : "-"}
+                                            </td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </div>
                                 </div>
+                              ))}
+
+                              {/* Add currency block */}
+                              <button
+                                onClick={() => {
+                                  const usedCurrencies = (pricing.pricingBlocks || []).map((b: any) => b.currency);
+                                  const available = ["EUR", "USD", "RMB", "CNY"].find(c => !usedCurrencies.includes(c)) || "EUR";
+                                  setDraftRegionalMatrix(prev => ({
+                                    ...prev,
+                                    [r]: {
+                                      ...prev[r],
+                                      pricingBlocks: [...prev[r].pricingBlocks, { currency: available, d5_exw: "", d5_dap: "", d5_56_exw: "", d5_56_dap: "", d_gt56_exw: "", d_gt56_dap: "" }],
+                                    },
+                                  }));
+                                }}
+                                className="w-full text-[11px] font-medium text-primary flex items-center justify-center border border-dashed border-primary/30 rounded-md py-1.5 bg-primary/5 hover:bg-primary/15 hover:border-primary/50 transition-all"
+                              >
+                                <Plus className="h-3 w-3 mr-1.5" /> Add Currency
+                              </button>
+                            </div>
+
+                            {/* Transit routes */}
+                            <div className="mt-3 bg-muted/20 p-3 rounded-lg border border-border">
+                              <div className="flex flex-col gap-2 w-full max-w-[320px]">
+                                {(pricing.routes || []).map((rt: any, idx: number) => (
+                                  <div key={rt.id} className="flex items-center gap-1 bg-background rounded-md border border-input shadow-sm p-1 hover:border-primary/40 transition-colors group focus-within:border-primary/50 focus-within:ring-1 focus-within:ring-primary/20">
+                                    <select value={rt.mode || "Sea"} onChange={e => {
+                                      const newRoutes = [...(pricing.routes || [])];
+                                      newRoutes[idx].mode = e.target.value;
+                                      setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], routes: newRoutes } }));
+                                    }} className="h-7 w-[55px] text-[11px] bg-transparent border-0 outline-none cursor-pointer px-1 text-muted-foreground font-medium appearance-none">
+                                      <option value="Sea">Sea</option>
+                                      <option value="Train">Train</option>
+                                      <option value="Road">Road</option>
+                                      <option value="Air">Air</option>
+                                    </select>
+                                    <div className="h-5 w-px bg-border mx-0.5" />
+                                    <Input placeholder="Route name..." value={rt.name} onChange={e => {
+                                      const newRoutes = [...(pricing.routes || [])];
+                                      newRoutes[idx].name = e.target.value;
+                                      setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], routes: newRoutes } }));
+                                    }} className="flex-1 h-7 min-w-[90px] text-[11px] px-2 border-0 shadow-none focus-visible:ring-0 bg-transparent placeholder:text-muted-foreground/60" />
+                                    <div className="h-5 w-px bg-border mx-0.5" />
+                                    <Input type="number" min="0" placeholder="Wks" value={rt.weeks ?? ""} onChange={e => {
+                                      const newRoutes = [...(pricing.routes || [])];
+                                      newRoutes[idx].weeks = e.target.value;
+                                      setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], routes: newRoutes } }));
+                                    }} className="h-7 w-[46px] text-[11px] text-center px-1 border-0 shadow-none focus-visible:ring-0 bg-transparent placeholder:text-muted-foreground/60" />
+                                    <button onClick={() => {
+                                      const newRoutes = [...(pricing.routes || [])];
+                                      newRoutes.splice(idx, 1);
+                                      setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], routes: newRoutes } }));
+                                    }} className="text-muted-foreground hover:text-danger hover:bg-danger/10 p-1.5 rounded transition-all opacity-50 group-hover:opacity-100 focus:opacity-100 outline-none"><X className="h-3 w-3" /></button>
+                                  </div>
+                                ))}
+                                <button onClick={() => {
+                                  const newRoutes = [...(pricing.routes || []), { id: Math.random().toString(36).substr(2, 9), name: "", weeks: "", mode: "Sea" }];
+                                  setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], routes: newRoutes } }));
+                                }} className="text-[11px] font-medium text-primary flex items-center justify-center border border-dashed border-primary/30 rounded-md py-1.5 bg-primary/5 hover:bg-primary/15 hover:border-primary/50 transition-all mt-1">
+                                  <Plus className="h-3 w-3 mr-1.5" /> Add Transit Route
+                                </button>
                               </div>
                             </div>
+                          </div>
                         ))}
                       </div>
                     </div>
