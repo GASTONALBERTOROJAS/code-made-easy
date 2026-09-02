@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
@@ -18,11 +18,13 @@ import {
 } from "@/components/ui/alert-dialog";
 import {
   Search, Save, Plus, Trash2, CheckCircle2, AlertCircle,
-  Weight, Grid3X3, TrendingUp, DoorOpen, ShieldAlert, X, Wind,
+  Weight, Grid3X3, TrendingUp, DoorOpen, ShieldAlert, X, Wind, ChevronDown,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { getTowerBOMs, saveTowerBOM, deleteTowerBOM } from "@/functions/master-data";
 import { toast } from "sonner";
+
+const CUSTOM_NACELLES_KEY = "vega_custom_nacelles";
 
 export const Route = createFileRoute("/flanges/catalog")({
   loader: async () => {
@@ -42,6 +44,185 @@ const NACELLE_OPTIONS = [
   "N163/5.X", "N163/6.X",
   "N175/6.X",
 ];
+
+// ── NacelleCombobox ───────────────────────────────────────────────────────────
+// Custom dropdown that lets users add/delete their own nacelle options.
+// Predefined options are read-only; custom ones show an × delete button.
+function NacelleCombobox({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [customNacelles, setCustomNacelles] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem(CUSTOM_NACELLES_KEY) || "[]"); }
+    catch { return []; }
+  });
+  const [addingNew, setAddingNew] = useState(false);
+  const [newValue, setNewValue] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  // Close on outside click
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false); setAddingNew(false); setNewValue("");
+      }
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  // Focus input when addingNew opens
+  useEffect(() => {
+    if (addingNew) setTimeout(() => inputRef.current?.focus(), 50);
+  }, [addingNew]);
+
+  const persist = (list: string[]) => {
+    setCustomNacelles(list);
+    localStorage.setItem(CUSTOM_NACELLES_KEY, JSON.stringify(list));
+  };
+
+  const handleAddCustom = () => {
+    const trimmed = newValue.trim().toUpperCase();
+    if (!trimmed) return;
+    if ([...NACELLE_OPTIONS, ...customNacelles].includes(trimmed)) {
+      toast.error("Ese modelo ya existe en la lista");
+      return;
+    }
+    persist([...customNacelles, trimmed]);
+    onChange(trimmed);
+    setNewValue(""); setAddingNew(false); setOpen(false);
+  };
+
+  const handleDelete = (nacelle: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const updated = customNacelles.filter(n => n !== nacelle);
+    persist(updated);
+    if (value === nacelle) onChange("");
+  };
+
+  const allOptions = [...NACELLE_OPTIONS, ...customNacelles];
+
+  return (
+    <div ref={containerRef} className="relative">
+      {/* Trigger */}
+      <button
+        id="nacelle-combobox-trigger"
+        type="button"
+        onClick={() => setOpen(p => !p)}
+        className={`flex h-9 w-full items-center justify-between rounded-md border px-3 py-2 text-xs ring-offset-background
+          focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2
+          ${open ? "border-primary ring-1 ring-primary/20" : "border-input bg-background hover:bg-accent/30"}
+          ${!value ? "text-muted-foreground" : "text-foreground font-mono font-medium"}
+        `}
+      >
+        <span>{value || "Seleccionar..."}</span>
+        <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+
+      {/* Dropdown */}
+      {open && (
+        <div className="absolute z-50 mt-1 w-full min-w-[200px] rounded-lg border border-border bg-white shadow-lg overflow-hidden">
+          <div className="max-h-56 overflow-y-auto py-1">
+
+            {/* Predefined (read-only) */}
+            {NACELLE_OPTIONS.map(opt => (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => { onChange(opt); setOpen(false); }}
+                className={`flex w-full items-center justify-between px-3 py-1.5 text-xs font-mono text-left hover:bg-primary/10 transition-colors
+                  ${value === opt ? "bg-primary/10 font-semibold text-primary" : "text-foreground"}`}
+              >
+                <span>{opt}</span>
+                {value === opt && <CheckCircle2 className="h-3 w-3 text-primary shrink-0" />}
+              </button>
+            ))}
+
+            {/* Separator + custom items */}
+            {customNacelles.length > 0 && (
+              <>
+                <div className="border-t border-border/60 my-1 mx-2" />
+                <p className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Personalizados</p>
+                {customNacelles.map(opt => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => { onChange(opt); setOpen(false); }}
+                    className={`group flex w-full items-center justify-between px-3 py-1.5 text-xs font-mono text-left hover:bg-primary/10 transition-colors
+                      ${value === opt ? "bg-primary/10 font-semibold text-primary" : "text-foreground"}`}
+                  >
+                    <span>{opt}</span>
+                    <span className="flex items-center gap-1">
+                      {value === opt && <CheckCircle2 className="h-3 w-3 text-primary" />}
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        onClick={(e) => handleDelete(opt, e as any)}
+                        className="ml-1 flex h-4 w-4 items-center justify-center rounded-full text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-destructive/20 hover:text-destructive transition-all"
+                        title={`Eliminar ${opt}`}
+                      >
+                        <X className="h-2.5 w-2.5" />
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </>
+            )}
+          </div>
+
+          {/* Add new section */}
+          <div className="border-t border-border/60">
+            {!addingNew ? (
+              <button
+                type="button"
+                onClick={() => setAddingNew(true)}
+                className="flex w-full items-center gap-2 px-3 py-2 text-xs text-primary hover:bg-primary/5 transition-colors"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Agregar nacelle personalizado...
+              </button>
+            ) : (
+              <div className="flex items-center gap-1.5 p-2">
+                <Input
+                  ref={inputRef}
+                  value={newValue}
+                  onChange={e => setNewValue(e.target.value)}
+                  onKeyDown={e => { if (e.key === "Enter") handleAddCustom(); if (e.key === "Escape") { setAddingNew(false); setNewValue(""); } }}
+                  placeholder="ej. N189/7.X"
+                  className="h-7 text-xs font-mono flex-1"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-7 px-2 text-xs"
+                  onClick={handleAddCustom}
+                  disabled={!newValue.trim()}
+                >
+                  <Plus className="h-3 w-3" />
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 w-7 p-0"
+                  onClick={() => { setAddingNew(false); setNewValue(""); }}
+                >
+                  <X className="h-3 w-3" />
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 const WIND_CLASS_OPTIONS = [
   "IECS", "IECIIA", "IECIIB", "IECIIIA", "IECIIIB", "IECIA",
@@ -283,16 +464,10 @@ function TowerCatalogPage() {
                   <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                     Nacelle *
                   </Label>
-                  <Select value={newForm.nacelle} onValueChange={v => setNewForm(p => ({ ...p, nacelle: v }))}>
-                    <SelectTrigger id="new-nacelle" className="h-9 text-xs">
-                      <SelectValue placeholder="Seleccionar..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {NACELLE_OPTIONS.map(o => (
-                        <SelectItem key={o} value={o} className="text-xs font-mono">{o}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <NacelleCombobox
+                    value={newForm.nacelle}
+                    onChange={v => setNewForm(p => ({ ...p, nacelle: v }))}
+                  />
                 </div>
                 <div className="space-y-1.5">
                   <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
