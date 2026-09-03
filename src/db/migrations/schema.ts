@@ -408,6 +408,23 @@ export const dbInternalsAllocationRules = schema03Entrega.table("db_internals_al
 	percentage: bigint("percentage", { mode: "number" }),
 });
 
+export const dbInternalsSettings = schema03Entrega.table("db_internals_settings", {
+	key: text("key").primaryKey(),
+	value: text("value").notNull(),
+	updatedAt: date("updated_at").defaultNow(),
+});
+
+export const dbInternalsProjectAssignments = schema03Entrega.table("db_internals_project_assignments", {
+	id: text("id").primaryKey(), // UUID
+	projectId: text("project_id").notNull(),
+	contractId: text("contract_id").references(() => dbInternalsContracts.id, { onDelete: "cascade" }),
+	towerModel: text("tower_model"),
+	setsAssigned: bigint("sets_assigned", { mode: "number" }).notNull(),
+	status: text("status").notNull().default("validated"), // 'draft' | 'validated'
+	source: text("source").notNull().default("manual"), // 'manual' | 'auto'
+	createdAt: date("created_at").defaultNow(),
+});
+
 // --- CONVERSION TABLES ---
 export const dbConversionManufacturers = schema03Entrega.table("db_conversion_manufacturers", {
 	id: text("id").primaryKey(), // UUID

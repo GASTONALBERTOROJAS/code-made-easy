@@ -9,9 +9,11 @@ import {
   dbInternalsContractQuotas,
   dbInternalsContractSurcharges,
   dbInternalsContractHistory,
-  dbInternalsAllocationRules
+  dbInternalsAllocationRules,
+  dbInternalsSettings,
+  dbInternalsProjectAssignments
 } from "@/db/migrations/schema";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 export const getInternalsContracts = createServerFn({ method: "GET" }).handler(async () => {
   try {
     // Fetch all contracts
@@ -213,9 +215,140 @@ export const saveInternalsAllocationRules = createServerFn({ method: "POST" }).i
 });
 
 
+export const getInternalsSettings = createServerFn({ method: "GET" }).handler(async () => {
+  try {
+    const settingsRows = await db.select().from(dbInternalsSettings);
+    const settingsMap: Record<string, string> = {};
+    settingsRows.forEach(s => {
+      if (s.key) settingsMap[s.key] = s.value;
+    });
+    return {
+      autoAllocationEnabled: settingsMap["auto_allocation_enabled"] === "true",
+      raw: settingsMap
+    };
+  } catch (err) {
+    console.error("Error reading internals settings:", err);
+    return { autoAllocationEnabled: false, raw: {} };
+  }
+});
+
+export const saveInternalsSetting = createServerFn({ method: "POST" })
+  .inputValidator((d: any) => d as { key: string; value: string })
+  .handler(async ({ data }: { data: { key: string; value: string } }) => {
+    try {
+      await db
+        .insert(dbInternalsSettings)
+        .values({
+          key: data.key,
+          value: data.value,
+        })
+        .onConflictDoUpdate({
+          target: dbInternalsSettings.key,
+          set: { value: data.value },
+        });
+      return { success: true };
+    } catch (err) {
+      console.error("Error saving internals setting:", err);
+      throw err;
+    }
+  });
+
+export const saveProjectAssignment = createServerFn({ method: "POST" })
+  .inputValidator((d: any) => d as { 
+    projectId: string; 
+    contractId: string; 
+    towerModel?: string; 
+    setsAssigned: number;
+    source?: "manual" | "auto";
+    status?: "draft" | "validated";
+  })
+  .handler(async ({ data }) => {
+    const id = `PA-${data.projectId}-${data.contractId}-${(data.towerModel || "ALL").replace(/[^a-zA-Z0-9]/g, "_")}`;
+    await db
+      .insert(dbInternalsProjectAssignments)
+      .values({
+        id,
+        projectId: data.projectId,
+        contractId: data.contractId,
+        towerModel: data.towerModel || null,
+        setsAssigned: data.setsAssigned,
+        source: data.source || "manual",
+        status: data.status || "validated",
+      })
+      .onConflictDoUpdate({
+        target: dbInternalsProjectAssignments.id,
+        set: {
+          setsAssigned: data.setsAssigned,
+          source: data.source || "manual",
+          status: data.status || "validated",
+        }
+      });
+    return { success: true, id };
+  });
+
+export const removeProjectAssignment = createServerFn({ method: "POST" })
+  .inputValidator((d: any) => d as { projectId: string; contractId: string; towerModel?: string })
+  .handler(async ({ data }) => {
+    if (data.towerModel) {
+      await db.delete(dbInternalsProjectAssignments).where(
+        and(
+          eq(dbInternalsProjectAssignments.projectId, data.projectId),
+          eq(dbInternalsProjectAssignments.contractId, data.contractId),
+          eq(dbInternalsProjectAssignments.towerModel, data.towerModel)
+        )
+      );
+    } else {
+      await db.delete(dbInternalsProjectAssignments).where(
+        and(
+          eq(dbInternalsProjectAssignments.projectId, data.projectId),
+          eq(dbInternalsProjectAssignments.contractId, data.contractId)
+        )
+      );
+    }
+    return { success: true };
+  });
+
+export const validateProjectAssignments = createServerFn({ method: "POST" })
+  .inputValidator((d: any) => d as { projectId: string; contractId?: string; towerModel?: string })
+  .handler(async ({ data }) => {
+    if (data.contractId && data.towerModel) {
+      await db.update(dbInternalsProjectAssignments)
+        .set({ status: "validated" })
+        .where(
+          and(
+            eq(dbInternalsProjectAssignments.projectId, data.projectId),
+            eq(dbInternalsProjectAssignments.contractId, data.contractId),
+            eq(dbInternalsProjectAssignments.towerModel, data.towerModel)
+          )
+        );
+    } else if (data.contractId) {
+      await db.update(dbInternalsProjectAssignments)
+        .set({ status: "validated" })
+        .where(
+          and(
+            eq(dbInternalsProjectAssignments.projectId, data.projectId),
+            eq(dbInternalsProjectAssignments.contractId, data.contractId)
+          )
+        );
+    } else {
+      await db.update(dbInternalsProjectAssignments)
+        .set({ status: "validated" })
+        .where(
+          and(
+            eq(dbInternalsProjectAssignments.projectId, data.projectId),
+            eq(dbInternalsProjectAssignments.status, "draft")
+          )
+        );
+    }
+    return { success: true };
+  });
+
 export const getInternalsDemandProjects = createServerFn({ method: "GET" }).handler(async () => {
-  const projects = await getMasterScheduleProjects();
-  const contracts = await getInternalsContracts();
+  const [projects, contracts] = await Promise.all([
+    getMasterScheduleProjects(),
+    getInternalsContracts()
+  ]);
+
   let rules: any[] = [];
   try {
     rules = await db.select().from(dbInternalsAllocationRules);
@@ -223,86 +356,120 @@ export const getInternalsDemandProjects = createServerFn({ method: "GET" }).hand
     console.error("Database query failed for rules in demand projects:", error);
   }
 
+  let autoAllocationEnabled = false;
+  try {
+    const setting = await db.select().from(dbInternalsSettings).where(eq(dbInternalsSettings.key, "auto_allocation_enabled"));
+    if (setting.length > 0) {
+      autoAllocationEnabled = setting[0].value === "true";
+    }
+  } catch (err) {
+    console.error("Error reading auto_allocation_enabled setting:", err);
+  }
+
+  let savedAssignments: any[] = [];
+  try {
+    savedAssignments = await db.select().from(dbInternalsProjectAssignments);
+  } catch (err) {
+    console.error("Error fetching saved assignments:", err);
+  }
+
   const augmentedProjects = projects.map(p => {
-    // Assume each tower requires 1 set of internals by default, 
-    // unless we need specific mapping logic later.
-    // For now, if there are towers, we just use numTowers.
     let internalsRequiredSets = p.numTowers;
     if (p.towers && p.towers.length > 0) {
       internalsRequiredSets = p.towers.reduce((sum: number, t: any) => sum + (t.count || 0), 0);
     }
+
+    // Attach saved manual/validated assignments from DB
+    const projectSaved = savedAssignments.filter(sa => sa.projectId === p.id || sa.projectId === p.projectId || sa.projectId === p.projectKey);
+    const initialAssignments = projectSaved.map(sa => {
+      const contract = contracts.find(c => c.id === sa.contractId);
+      return {
+        id: sa.id,
+        contractId: sa.contractId,
+        contractName: contract?.contractName || sa.contractId,
+        towerModel: sa.towerModel || undefined,
+        setsAssigned: Number(sa.setsAssigned) || 0,
+        status: (sa.status || "validated") as "draft" | "validated",
+        source: (sa.source || "manual") as "manual" | "auto",
+      };
+    });
     
     return {
       ...p,
       internalsRequiredSets,
-      contractAssignments: [] as { contractId: string, contractName?: string, setsAssigned: number }[]
+      contractAssignments: initialAssignments
     };
   });
 
-  // Assignment logic
-  for (const project of augmentedProjects) {
-    let remainingSets = project.internalsRequiredSets;
+  // Only run automatic allocation if the master toggle is ENABLED
+  if (autoAllocationEnabled) {
+    for (const project of augmentedProjects) {
+      // RULE: Manual assignments take 100% priority and cannot be overwritten!
+      const manualOrValidatedAssigned = project.contractAssignments
+        .filter(a => a.source === "manual" || a.status === "validated")
+        .reduce((sum, a) => sum + (Number(a.setsAssigned) || 0), 0);
 
-    // We allocate sets instead of tonnage
-    for (const exw of project.exworksSchedule) {
-      let monthRemainingSets = Math.ceil(project.internalsRequiredSets * (exw.tonnage / Math.max(1, project.steelRequiredT || 1)));
-      if (monthRemainingSets > remainingSets) monthRemainingSets = remainingSets;
+      let remainingSets = Math.max(0, project.internalsRequiredSets - manualOrValidatedAssigned);
+      if (remainingSets <= 0) continue; // Project already 100% covered manually
 
-      const manufacturers = [project.supplier1Name, project.supplier2Name].filter(m => m && m !== "-");
+      for (const exw of project.exworksSchedule) {
+        let monthRemainingSets = Math.ceil(project.internalsRequiredSets * (exw.tonnage / Math.max(1, project.steelRequiredT || 1)));
+        if (monthRemainingSets > remainingSets) monthRemainingSets = remainingSets;
 
-      for (const mName of manufacturers) {
-        if (monthRemainingSets <= 0) break;
+        const manufacturers = [project.supplier1Name, project.supplier2Name].filter(m => m && m !== "-");
 
-        const matchingContracts = contracts.filter(c => 
-          c.status === "active" && 
-          c.paymentTerms && c.paymentTerms !== "Pendiente de asignacion" && c.paymentTerms !== "Pending assignment" &&
-          c.allowedManufacturers.some(m => m.manufacturerId.toLowerCase() === mName.toLowerCase())
-        );
-
-        const mRules = rules.filter(r => r.towerManufacturerId.toLowerCase() === mName.toLowerCase());
-        
-        matchingContracts.sort((a, b) => {
-          const ruleA = mRules.find(r => r.contractId === a.id);
-          const ruleB = mRules.find(r => r.contractId === b.id);
-          const targetPctA = ruleA ? (ruleA.percentage || 0) : 0;
-          const targetPctB = ruleB ? (ruleB.percentage || 0) : 0;
-          
-          // To assign without splitting projects, we should see who is most behind their target.
-          // Since this is a simple mock, we just sort by highest percentage target first.
-          // In a real system, you'd track total allocated vs target quota.
-          return targetPctB - targetPctA;
-        });
-
-        for (const contract of matchingContracts) {
+        for (const mName of manufacturers) {
           if (monthRemainingSets <= 0) break;
-          
-          const targetSets = contract.targetVolumeSets || 9999;
-          const consumedSets = contract.consumedVolumeSets || 0;
-          // @ts-ignore
-          const currentAllocated = contract.allocatedVolumeSets || 0;
-          const contractAvailable = targetSets - consumedSets - currentAllocated;
-          if (contractAvailable <= 0) continue;
 
-          const assigned = Math.min(monthRemainingSets, contractAvailable);
+          const matchingContracts = contracts.filter(c => 
+            c.status === "active" && 
+            c.paymentTerms && c.paymentTerms !== "Pendiente de asignacion" && c.paymentTerms !== "Pending assignment" &&
+            c.allowedManufacturers.some(m => m.manufacturerId.toLowerCase() === mName.toLowerCase())
+          );
+
+          const mRules = rules.filter(r => r.towerManufacturerId.toLowerCase() === mName.toLowerCase());
           
-          if (assigned > 0) {
-            project.contractAssignments.push({
-              contractId: contract.id,
-              contractName: contract.contractName,
-              setsAssigned: assigned
-            });
+          matchingContracts.sort((a, b) => {
+            const ruleA = mRules.find(r => r.contractId === a.id);
+            const ruleB = mRules.find(r => r.contractId === b.id);
+            const targetPctA = ruleA ? (ruleA.percentage || 0) : 0;
+            const targetPctB = ruleB ? (ruleB.percentage || 0) : 0;
+            return targetPctB - targetPctA;
+          });
+
+          for (const contract of matchingContracts) {
+            if (monthRemainingSets <= 0) break;
             
+            const targetSets = contract.targetVolumeSets || 9999;
+            const consumedSets = contract.consumedVolumeSets || 0;
             // @ts-ignore
-            contract.allocatedVolumeSets = currentAllocated + assigned;
-            monthRemainingSets -= assigned;
-            remainingSets -= assigned;
+            const currentAllocated = contract.allocatedVolumeSets || 0;
+            const contractAvailable = targetSets - consumedSets - currentAllocated;
+            if (contractAvailable <= 0) continue;
+
+            const assigned = Math.min(monthRemainingSets, contractAvailable);
+            
+            if (assigned > 0) {
+              project.contractAssignments.push({
+                contractId: contract.id,
+                contractName: contract.contractName,
+                setsAssigned: assigned,
+                status: "draft", // Propuesta automática pendiente de validación
+                source: "auto",
+              });
+              
+              // @ts-ignore
+              contract.allocatedVolumeSets = currentAllocated + assigned;
+              monthRemainingSets -= assigned;
+              remainingSets -= assigned;
+            }
           }
         }
       }
     }
   }
 
-  return { projects: augmentedProjects, contracts };
+  return { projects: augmentedProjects, contracts, autoAllocationEnabled };
 });
 
 // Update Contract Endpoints

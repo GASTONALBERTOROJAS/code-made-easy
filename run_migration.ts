@@ -34,6 +34,33 @@ async function run() {
       END $$;
     `);
 
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS "03_entrega"."db_internals_settings" (
+        "key" text PRIMARY KEY NOT NULL,
+        "value" text NOT NULL,
+        "updated_at" date DEFAULT now()
+      );
+    `);
+
+    await db.execute(sql`
+      INSERT INTO "03_entrega"."db_internals_settings" ("key", "value")
+      VALUES ('auto_allocation_enabled', 'false')
+      ON CONFLICT ("key") DO NOTHING;
+    `);
+
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS "03_entrega"."db_internals_project_assignments" (
+        "id" text PRIMARY KEY NOT NULL,
+        "project_id" text NOT NULL,
+        "contract_id" text NOT NULL,
+        "tower_model" text,
+        "sets_assigned" bigint NOT NULL,
+        "status" text NOT NULL DEFAULT 'validated',
+        "source" text NOT NULL DEFAULT 'manual',
+        "created_at" date DEFAULT now()
+      );
+    `);
+
     console.log("Migration successful!");
   } catch (err) {
     console.error("Migration failed:", err);

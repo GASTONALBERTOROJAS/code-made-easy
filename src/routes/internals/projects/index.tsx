@@ -30,10 +30,16 @@ import {
   Package,
   X
 } from "lucide-react";
-import { getInternalsDemandProjects } from "@/functions/internals-contracts";
+import { 
+  getInternalsDemandProjects, 
+  saveProjectAssignment, 
+  removeProjectAssignment, 
+  validateProjectAssignments 
+} from "@/functions/internals-contracts";
 import { getTowersCatalog } from "@/functions/internals-catalog";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/internals/projects/")({
   loader: async () => {
@@ -44,7 +50,8 @@ export const Route = createFileRoute("/internals/projects/")({
     return { 
       projects: demandData.projects, 
       contracts: demandData.contracts || [], 
-      towersCatalog 
+      towersCatalog,
+      autoAllocationEnabled: demandData.autoAllocationEnabled || false
     };
   },
   component: InternalsProjectsDashboard,
@@ -144,7 +151,7 @@ function getProjectComponents(project: any, towersCatalog: any[]) {
 }
 
 function InternalsProjectsDashboard() {
-  const { projects: initialProjects, contracts, towersCatalog } = Route.useLoaderData();
+  const { projects: initialProjects, contracts, towersCatalog, autoAllocationEnabled } = Route.useLoaderData();
   const { t, lang } = useI18n();
 
   const [projects, setProjects] = useState(initialProjects);
@@ -152,10 +159,11 @@ function InternalsProjectsDashboard() {
   const [selectedModelByProject, setSelectedModelByProject] = useState<Record<string, string>>({});
   const [assignmentQtyByProject, setAssignmentQtyByProject] = useState<Record<string, number>>({});
 
-  const assignContractToProject = (projectId: string, contractId: string, model: string | undefined, setsToAssign: number) => {
+  const assignContractToProject = async (projectId: string, contractId: string, model: string | undefined, setsToAssign: number) => {
     const selectedContract = contracts.find((c: any) => c.id === contractId);
     if (!selectedContract) return;
 
+    // Optimistic UI update
     setProjects((prev: any[]) => prev.map((p: any) => {
       if (p.id !== projectId) return p;
       const existing = (p.contractAssignments || []).find((a: any) => 
@@ -165,7 +173,7 @@ function InternalsProjectsDashboard() {
       if (existing) {
         newAssignments = p.contractAssignments.map((a: any) => 
           (a.contractId === contractId && (a.towerModel || "") === (model || ""))
-            ? { ...a, setsAssigned: a.setsAssigned + setsToAssign } 
+            ? { ...a, setsAssigned: a.setsAssigned + setsToAssign, status: "validated", source: "manual" } 
             : a
         );
       } else {
@@ -175,7 +183,9 @@ function InternalsProjectsDashboard() {
             contractId, 
             contractName: selectedContract.contractName || selectedContract.id, 
             towerModel: model || undefined,
-            setsAssigned: setsToAssign 
+            setsAssigned: setsToAssign,
+            status: "validated",
+            source: "manual"
           }
         ];
       }
@@ -184,9 +194,28 @@ function InternalsProjectsDashboard() {
         contractAssignments: newAssignments
       };
     }));
+
+    // Persist to database
+    try {
+      await saveProjectAssignment({
+        data: {
+          projectId,
+          contractId,
+          towerModel: model || undefined,
+          setsAssigned: setsToAssign,
+          source: "manual",
+          status: "validated"
+        }
+      });
+      toast.success(lang === "es" ? "Asignación manual guardada" : "Manual assignment saved");
+    } catch (err) {
+      console.error("Error saving project assignment:", err);
+      toast.error(lang === "es" ? "Error al guardar asignación" : "Error saving assignment");
+    }
   };
 
-  const removeContractAssignment = (projectId: string, contractId: string, model?: string) => {
+  const removeContractAssignment = async (projectId: string, contractId: string, model?: string) => {
+    // Optimistic UI update
     setProjects((prev: any[]) => prev.map((p: any) => {
       if (p.id !== projectId) return p;
       return {
@@ -196,6 +225,66 @@ function InternalsProjectsDashboard() {
         )
       };
     }));
+
+    // Persist deletion
+    try {
+      await removeProjectAssignment({
+        data: { projectId, contractId, towerModel: model }
+      });
+      toast.info(lang === "es" ? "Asignación eliminada" : "Assignment removed");
+    } catch (err) {
+      console.error("Error removing assignment:", err);
+    }
+  };
+
+  const validateAssignment = async (projectId: string, contractId: string, model?: string) => {
+    // Optimistic UI update
+    setProjects((prev: any[]) => prev.map((p: any) => {
+      if (p.id !== projectId) return p;
+      return {
+        ...p,
+        contractAssignments: (p.contractAssignments || []).map((a: any) => {
+          if (a.contractId === contractId && (a.towerModel || "") === (model || "")) {
+            return { ...a, status: "validated" };
+          }
+          return a;
+        })
+      };
+    }));
+
+    try {
+      await validateProjectAssignments({
+        data: { projectId, contractId, towerModel: model }
+      });
+      toast.success(lang === "es" ? "Propuesta validada correctamente" : "Proposal validated successfully");
+    } catch (err) {
+      console.error("Error validating assignment:", err);
+      toast.error(lang === "es" ? "Error al validar la propuesta" : "Error validating proposal");
+    }
+  };
+
+  const validateAllAssignments = async (projectId: string) => {
+    // Optimistic UI update
+    setProjects((prev: any[]) => prev.map((p: any) => {
+      if (p.id !== projectId) return p;
+      return {
+        ...p,
+        contractAssignments: (p.contractAssignments || []).map((a: any) => ({
+          ...a,
+          status: "validated"
+        }))
+      };
+    }));
+
+    try {
+      await validateProjectAssignments({
+        data: { projectId }
+      });
+      toast.success(lang === "es" ? "Todas las propuestas han sido validadas" : "All proposals validated successfully");
+    } catch (err) {
+      console.error("Error validating all assignments:", err);
+      toast.error(lang === "es" ? "Error al validar propuestas" : "Error validating proposals");
+    }
   };
 
   const [q, setQ] = useState("");
@@ -595,6 +684,25 @@ function InternalsProjectsDashboard() {
           </div>
 
           <div className="flex items-center gap-2">
+            {/* Mode indicator badge linking to Allocation Rules */}
+            <Link 
+              to="/internals/rules"
+              className={cn(
+                "h-9 px-2.5 rounded-md border text-[12px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer",
+                autoAllocationEnabled
+                  ? "bg-emerald-500/10 text-emerald-700 border-emerald-500/30 hover:bg-emerald-500/15"
+                  : "bg-muted/60 text-muted-foreground border-border/80 hover:bg-muted"
+              )}
+              title={lang === "es" ? "Haz clic para cambiar el modo en Reglas de Asignación" : "Click to manage in Allocation Rules"}
+            >
+              <span className={cn("h-2 w-2 rounded-full shrink-0", autoAllocationEnabled ? "bg-emerald-500 animate-pulse" : "bg-muted-foreground/60")} />
+              <span>
+                {autoAllocationEnabled 
+                  ? (lang === "es" ? "Modo: Automático" : "Mode: Automatic") 
+                  : (lang === "es" ? "Modo: Manual" : "Mode: Manual")}
+              </span>
+            </Link>
+
             {/* Export Excel / CSV Button */}
             <Button
               variant="outline"
@@ -913,11 +1021,25 @@ function InternalsProjectsDashboard() {
                             {/* Assigned Contract Badges */}
                             {p.contractAssignments && p.contractAssignments.length > 0 && (
                               <div className="flex flex-wrap gap-1">
-                                {p.contractAssignments.map((a: any, i: number) => (
-                                  <Badge key={i} variant="outline" className="text-[9.5px] bg-primary/5 text-primary border-primary/20 px-1.5 py-0 leading-tight">
-                                    {a.contractName || a.contractId} ({a.setsAssigned})
-                                  </Badge>
-                                ))}
+                                {p.contractAssignments.map((a: any, i: number) => {
+                                  const isDraft = a.status === "draft";
+                                  return (
+                                    <Badge 
+                                      key={i} 
+                                      variant="outline" 
+                                      className={cn(
+                                        "text-[9.5px] px-1.5 py-0 leading-tight",
+                                        isDraft
+                                          ? "bg-amber-500/10 text-amber-800 border-amber-500/30 border-dashed font-medium"
+                                          : "bg-primary/5 text-primary border-primary/20"
+                                      )}
+                                      title={isDraft ? (lang === "es" ? "Propuesta automática pendiente de validación" : "Auto proposal pending validation") : undefined}
+                                    >
+                                      {isDraft && <span className="font-semibold text-amber-800 mr-1">[Propuesta]</span>}
+                                      {a.contractName || a.contractId} ({a.setsAssigned})
+                                    </Badge>
+                                  );
+                                })}
                               </div>
                             )}
                           </div>
@@ -1091,26 +1213,82 @@ function InternalsProjectsDashboard() {
 
                                         {/* Assigned Contract Badges */}
                                         {p.contractAssignments && p.contractAssignments.length > 0 ? (
-                                          <div className="flex flex-wrap gap-1 max-h-[80px] overflow-y-auto pr-0.5 scrollbar-thin mb-2">
-                                            {p.contractAssignments.map((a: any, i: number) => (
-                                              <Badge key={i} variant="outline" className="text-[9.5px] bg-card border-border px-1.5 py-0.5 flex items-center gap-1 shadow-2xs">
-                                                {a.towerModel && (
-                                                  <span className="font-bold text-primary mr-0.5">[{a.towerModel}]</span>
-                                                )}
-                                                <span>{a.contractName || a.contractId}: <strong>{a.setsAssigned}</strong> sets</span>
-                                                <button
+                                          <div className="space-y-1.5 mb-2">
+                                            <div className="flex flex-wrap gap-1 max-h-[85px] overflow-y-auto pr-0.5 scrollbar-thin">
+                                              {p.contractAssignments.map((a: any, i: number) => {
+                                                const isDraft = a.status === "draft";
+                                                return (
+                                                  <Badge 
+                                                    key={i} 
+                                                    variant="outline" 
+                                                    className={cn(
+                                                      "text-[9.5px] px-1.5 py-0.5 flex items-center gap-1.5 shadow-2xs transition-colors",
+                                                      isDraft 
+                                                        ? "bg-amber-500/10 text-amber-900 border-amber-500/30 border-dashed" 
+                                                        : "bg-card border-border"
+                                                    )}
+                                                  >
+                                                    {a.towerModel && (
+                                                      <span className="font-bold text-primary mr-0.5">[{a.towerModel}]</span>
+                                                    )}
+                                                    <span>
+                                                      {isDraft && <span className="font-semibold text-amber-700 mr-1">[Propuesta]</span>}
+                                                      {a.contractName || a.contractId}: <strong>{a.setsAssigned}</strong> sets
+                                                    </span>
+                                                    
+                                                    {/* Action buttons inside badge */}
+                                                    <div className="flex items-center gap-0.5 ml-1">
+                                                      {isDraft && (
+                                                        <button
+                                                          type="button"
+                                                          onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            validateAssignment(p.id, a.contractId, a.towerModel);
+                                                          }}
+                                                          className="text-amber-700 hover:text-emerald-700 hover:bg-emerald-500/10 rounded p-0.5 transition-colors cursor-pointer"
+                                                          title={lang === "es" ? "Validar propuesta de contrato" : "Validate contract proposal"}
+                                                        >
+                                                          <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                                                        </button>
+                                                      )}
+                                                      <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                          e.stopPropagation();
+                                                          removeContractAssignment(p.id, a.contractId, a.towerModel);
+                                                        }}
+                                                        className="text-muted-foreground hover:text-red-500 rounded p-0.5 transition-colors cursor-pointer"
+                                                        title={lang === "es" ? (isDraft ? "Descartar propuesta" : "Desasignar contrato") : (isDraft ? "Discard proposal" : "Unassign contract")}
+                                                      >
+                                                        <X className="h-2.5 w-2.5" />
+                                                      </button>
+                                                    </div>
+                                                  </Badge>
+                                                );
+                                              })}
+                                            </div>
+
+                                            {/* Batch Validate Button if there are draft proposals */}
+                                            {p.contractAssignments.some((a: any) => a.status === "draft") && (
+                                              <div className="flex items-center justify-between bg-amber-500/10 border border-amber-500/25 rounded px-2 py-1">
+                                                <span className="text-[10px] text-amber-800 font-medium">
+                                                  {lang === "es" ? "Hay propuestas pendientes de validación." : "Proposals pending validation."}
+                                                </span>
+                                                <Button
                                                   type="button"
+                                                  size="sm"
+                                                  variant="outline"
                                                   onClick={(e) => {
                                                     e.stopPropagation();
-                                                    removeContractAssignment(p.id, a.contractId, a.towerModel);
+                                                    validateAllAssignments(p.id);
                                                   }}
-                                                  className="text-muted-foreground hover:text-red-500 rounded-full p-0.5 transition-colors cursor-pointer"
-                                                  title={lang === "es" ? "Desasignar contrato" : "Unassign contract"}
+                                                  className="h-5 text-[10px] px-2 bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-500/40 font-semibold cursor-pointer"
                                                 >
-                                                  <X className="h-2.5 w-2.5" />
-                                                </button>
-                                              </Badge>
-                                            ))}
+                                                  <CheckCircle2 className="h-3 w-3 mr-1 text-emerald-600" />
+                                                  {lang === "es" ? "Validar Todo" : "Validate All"}
+                                                </Button>
+                                              </div>
+                                            )}
                                           </div>
                                         ) : (
                                           <p className="text-muted-foreground italic text-[11px] mb-2">

@@ -10,25 +10,28 @@ import { useI18n } from "@/lib/i18n";
 import { COUNTRY_NAMES } from "@/lib/constants";
 import { type AllocationRule } from "@/lib/types";
 import { getTowerManufacturers } from "@/functions/projects";
-import { getInternalsContracts, getInternalsAllocationRules, saveInternalsAllocationRules } from "@/functions/internals-contracts";
+import { getInternalsContracts, getInternalsAllocationRules, saveInternalsAllocationRules, getInternalsSettings, saveInternalsSetting } from "@/functions/internals-contracts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Switch } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/internals/rules")({
   loader: async () => {
-    const [manufacturers, contracts, dbRules] = await Promise.all([
+    const [manufacturers, contracts, dbRules, settings] = await Promise.all([
       getTowerManufacturers(),
       getInternalsContracts(),
-      getInternalsAllocationRules()
+      getInternalsAllocationRules(),
+      getInternalsSettings()
     ]);
-    return { manufacturers, contracts, dbRules };
+    return { manufacturers, contracts, dbRules, settings };
   },
   component: RulesPage,
 });
 
 function RulesPage() {
-  const { t } = useI18n();
-  const { manufacturers, contracts, dbRules } = Route.useLoaderData();
+  const { t, lang } = useI18n();
+  const { manufacturers, contracts, dbRules, settings } = Route.useLoaderData();
 
   type RuleState = {
     id: string;
@@ -43,6 +46,27 @@ function RulesPage() {
     });
   });
   
+  const [autoAllocationEnabled, setAutoAllocationEnabled] = useState(settings?.autoAllocationEnabled || false);
+  const [isTogglingSetting, setIsTogglingSetting] = useState(false);
+
+  const handleToggleAutoAllocation = async (checked: boolean) => {
+    setAutoAllocationEnabled(checked);
+    setIsTogglingSetting(true);
+    try {
+      await saveInternalsSetting({ data: { key: "auto_allocation_enabled", value: String(checked) } });
+      toast.success(
+        checked 
+          ? (lang === "es" ? "Motor automático activado. Las propuestas se generarán en Proyectos." : "Auto-allocation engine enabled.") 
+          : (lang === "es" ? "Motor automático desactivado. Modo manual activo." : "Auto-allocation engine disabled. Manual mode active.")
+      );
+    } catch (err) {
+      setAutoAllocationEnabled(!checked);
+      toast.error(lang === "es" ? "Error al actualizar la configuración" : "Error updating setting");
+    } finally {
+      setIsTogglingSetting(false);
+    }
+  };
+
   const [isSaving, setIsSaving] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
 
@@ -138,7 +162,7 @@ function RulesPage() {
     >
       <div className="space-y-6 w-full">
         <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white">
-          <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center justify-between mb-4">
             <h3 className="text-[16px] font-semibold text-foreground flex items-center gap-2">
               <Earth className="h-5 w-5 text-primary" />
               {t("internals.rules.title" as never)}
@@ -150,6 +174,52 @@ function RulesPage() {
               </Button>
             )}
           </div>
+
+          {/* Master Auto-Allocation Toggle Banner */}
+          <div className="mb-6 p-4 rounded-xl border border-border/80 bg-muted/20 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-2xs">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-[14px] text-foreground">
+                  {lang === "es" ? "Motor de Asignación Automática de Contratos" : "Automatic Contract Allocation Engine"}
+                </span>
+                <Badge 
+                  variant="outline" 
+                  className={cn(
+                    "text-[10px] px-2 py-0.5 font-semibold",
+                    autoAllocationEnabled 
+                      ? "bg-emerald-500/10 text-emerald-700 border-emerald-500/30" 
+                      : "bg-muted text-muted-foreground border-border/60"
+                  )}
+                >
+                  {autoAllocationEnabled 
+                    ? (lang === "es" ? "Modo Automático Activo" : "Auto Mode Active") 
+                    : (lang === "es" ? "Modo Manual (Desactivado)" : "Manual Mode (Inactive)")}
+                </Badge>
+              </div>
+              <p className="text-[12.5px] text-muted-foreground max-w-3xl leading-relaxed">
+                {autoAllocationEnabled
+                  ? (lang === "es"
+                      ? "El motor reparte automáticamente cuotas entre contratos activos. En la ventana de Demand / Projects las asignaciones se muestran como propuestas pendientes de validación."
+                      : "The engine automatically allocates quotas among active contracts. In the Demand / Projects view, allocations appear as proposals pending validation.")
+                  : (lang === "es"
+                      ? "Las reglas automáticas están pausadas. Los proyectos permanecen sin contratos asignados automáticamente y el equipo de compras asigna manualmente por torre."
+                      : "Automatic rules are paused. Projects remain without automatically assigned contracts, allowing procurement to assign manually by tower.")
+                }
+              </p>
+            </div>
+
+            <div className="flex items-center gap-3 shrink-0 self-end md:self-center">
+              <span className="text-[12px] font-medium text-foreground">
+                {autoAllocationEnabled ? (lang === "es" ? "Activado" : "Enabled") : (lang === "es" ? "Desactivado" : "Disabled")}
+              </span>
+              <Switch 
+                checked={autoAllocationEnabled}
+                disabled={isTogglingSetting}
+                onCheckedChange={handleToggleAutoAllocation}
+              />
+            </div>
+          </div>
+
           <p className="text-[13px] text-muted-foreground mb-6 max-w-5xl leading-relaxed">
             {t("internals.rules.desc" as never)}
             <br/><br/>
