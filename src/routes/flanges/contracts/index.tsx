@@ -136,28 +136,19 @@ const FLANGE_CONDITIONS = [
 const FLANGE_DIAMETER_OPTIONS = [
   {
     key: "d_le_5" as const,
-    labelKey: "flanges.contracts.pricing.range.d_le_5",
-    descKey: "flanges.contracts.pricing.range.d_le_5_desc",
-    defaultLabel: "D <= 5M",
-    defaultDesc: "Diámetros estándar hasta 5.0m",
+    label: "D <= 5m",
     minDiameter: "0",
     maxDiameter: "5",
   },
   {
     key: "d_5_56" as const,
-    labelKey: "flanges.contracts.pricing.range.d_5_56",
-    descKey: "flanges.contracts.pricing.range.d_5_56_desc",
-    defaultLabel: "5M < D <= 5.6M",
-    defaultDesc: "Diámetros grandes de 5.0m a 5.6m",
+    label: "5m < D <= 5.6m",
     minDiameter: "5",
     maxDiameter: "5.6",
   },
   {
     key: "d_gt_56" as const,
-    labelKey: "flanges.contracts.pricing.range.d_gt_56",
-    descKey: "flanges.contracts.pricing.range.d_gt_56_desc",
-    defaultLabel: "D > 5.6M",
-    defaultDesc: "Diámetros especiales mayores a 5.6m",
+    label: "D > 5.6m",
     minDiameter: "5.6",
     maxDiameter: "99",
   },
@@ -288,13 +279,6 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   };
 
   const addDiameterGroup = () => {
-    if (derivedComponentType === "door_frames") {
-      setDiameterGroups(prev => [
-        ...prev, 
-        { id: crypto.randomUUID(), minDiameter: "5", maxDiameter: "10", items: [{ id: crypto.randomUUID(), currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }] }
-      ]);
-      return;
-    }
     const nextOpt = FLANGE_DIAMETER_OPTIONS.find(o => !diameterGroups.some(g => g.rangeKey === o.key));
     if (nextOpt) {
       addSpecificDiameterRange(nextOpt.key);
@@ -302,9 +286,45 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   };
 
   const removeDiameterGroup = (groupId: string) => {
-    if (diameterGroups.length > 1) {
-      setDiameterGroups(diameterGroups.filter(g => g.id !== groupId));
+    setDiameterGroups(prev => prev.filter(g => g.id !== groupId));
+  };
+
+  const handleNextStep = () => {
+    if (activeStep === 0) {
+      if (!supplier.trim()) {
+        toast.error(t("flanges.contracts.new.missingFieldsTitle"), {
+          description: "Por favor selecciona un proveedor antes de continuar."
+        });
+        return;
+      }
+      if (!validFrom || !validUntil) {
+        toast.error(t("flanges.contracts.new.missingFieldsTitle"), {
+          description: "Por favor indica el periodo de validez del contrato."
+        });
+        return;
+      }
     }
+
+    if (activeStep === 1) {
+      if (diameterGroups.length === 0) {
+        toast.error(t("flanges.contracts.new.missingFieldsTitle"), {
+          description: t("flanges.contracts.pricing.atLeastOneRequired" as never) || "Debes añadir al menos un rango de diámetro para poder continuar."
+        });
+        return;
+      }
+
+      const hasEmptyPrice = diameterGroups.some(g => 
+        g.items.length === 0 || g.items.some(item => !item.basePrice || !item.conditions)
+      );
+      if (hasEmptyPrice) {
+        toast.error(t("flanges.contracts.new.missingFieldsTitle"), {
+          description: "Todos los rangos añadidos deben tener su precio y condición asignados."
+        });
+        return;
+      }
+    }
+
+    setActiveStep(prev => prev + 1);
   };
 
   const addGroupItem = (groupId: string) => {
@@ -556,7 +576,20 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
           <DialogDescription className="text-muted-foreground mt-1 text-[14px]">{t("flanges.contracts.new.subtitle")}</DialogDescription>
         </div>
 
-        <Tabs value={steps[activeStep]} onValueChange={(v) => setActiveStep(steps.indexOf(v))} className="w-full flex flex-col flex-1 overflow-hidden">
+        <Tabs 
+          value={steps[activeStep]} 
+          onValueChange={(v) => {
+            const targetIdx = steps.indexOf(v);
+            if (targetIdx > 1 && diameterGroups.length === 0) {
+              toast.error(t("flanges.contracts.new.missingFieldsTitle"), {
+                description: t("flanges.contracts.pricing.atLeastOneRequired" as never) || "Debes añadir al menos un rango de diámetro para poder continuar."
+              });
+              return;
+            }
+            setActiveStep(targetIdx);
+          }} 
+          className="w-full flex flex-col flex-1 overflow-hidden"
+        >
           <div className="flex-1 overflow-y-auto px-8 py-4 bg-background">
             <TabsContent value="general" className="m-0 space-y-8 max-w-3xl">
               
@@ -686,22 +719,14 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                 <div className="flex items-center justify-between border-b border-border/60 pb-3">
                   <div className="flex items-center gap-2">
                     <h3 className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest">
-                      {derivedComponentType === "door_frames" 
-                        ? "Quantity Ranges" 
-                        : (t("flanges.contracts.pricing.diameterRanges" as never) || "Diameter Ranges")}
+                      {t("flanges.contracts.pricing.diameterRanges" as never) || "Diameter Ranges"}
                     </h3>
-                    {derivedComponentType !== "door_frames" && (
-                      <Badge variant="outline" className="text-[10px] text-muted-foreground">
-                        {diameterGroups.length}/3
-                      </Badge>
-                    )}
+                    <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                      {diameterGroups.length}/3
+                    </Badge>
                   </div>
 
-                  {derivedComponentType === "door_frames" ? (
-                    <Button type="button" variant="outline" onClick={addDiameterGroup} className="h-8 text-[12px] px-3 bg-background shadow-sm hover:bg-muted transition-colors cursor-pointer">
-                      <Plus className="w-3.5 h-3.5 mr-1.5" /> Add quantity range
-                    </Button>
-                  ) : diameterGroups.length >= 3 ? (
+                  {diameterGroups.length >= 3 ? (
                     <Button type="button" variant="outline" disabled className="h-8 text-[12px] px-3 opacity-60">
                       <Check className="w-3.5 h-3.5 mr-1.5 text-emerald-600" />
                       {t("flanges.contracts.pricing.allRangesAdded" as never) || "All ranges added (3/3)"}
@@ -715,29 +740,24 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                           <ChevronDown className="w-3 h-3 ml-1.5 opacity-60" />
                         </Button>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-64">
+                      <DropdownMenuContent align="end" className="w-56">
                         {FLANGE_DIAMETER_OPTIONS.map((opt) => {
                           const isAdded = diameterGroups.some(g => g.rangeKey === opt.key);
-                          const label = t(opt.labelKey as never) || opt.defaultLabel;
-                          const desc = t(opt.descKey as never) || opt.defaultDesc;
                           return (
                             <DropdownMenuItem
                               key={opt.key}
                               disabled={isAdded}
                               onClick={() => addSpecificDiameterRange(opt.key)}
-                              className="flex flex-col items-start gap-0.5 py-2 cursor-pointer"
+                              className="flex items-center justify-between py-2 cursor-pointer"
                             >
-                              <div className="flex items-center justify-between w-full">
-                                <span className={cn("font-semibold text-[13px]", isAdded && "text-muted-foreground")}>
-                                  {label}
+                              <span className={cn("font-semibold text-[13px]", isAdded && "text-muted-foreground")}>
+                                {opt.label}
+                              </span>
+                              {isAdded && (
+                                <span className="text-[10px] text-muted-foreground italic">
+                                  {t("flanges.contracts.pricing.alreadyAdded" as never) || "(Ya añadido)"}
                                 </span>
-                                {isAdded && (
-                                  <span className="text-[10px] text-muted-foreground italic">
-                                    {t("flanges.contracts.pricing.alreadyAdded" as never) || "(Ya añadido)"}
-                                  </span>
-                                )}
-                              </div>
-                              <span className="text-[11px] text-muted-foreground">{desc}</span>
+                              )}
                             </DropdownMenuItem>
                           );
                         })}
@@ -747,51 +767,46 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                 </div>
                 
                 <div className="space-y-5">
+                  {diameterGroups.length === 0 && (
+                    <div className="text-center py-12 px-6 border-2 border-dashed border-border/80 rounded-xl bg-muted/20 space-y-3">
+                      <div className="w-10 h-10 rounded-full bg-amber-500/10 text-amber-600 flex items-center justify-center mx-auto text-lg font-bold">
+                        !
+                      </div>
+                      <div className="space-y-1">
+                        <p className="text-sm font-semibold text-foreground">
+                          {t("flanges.contracts.pricing.noRangesTitle" as never) || "No hay rangos de diámetro añadidos"}
+                        </p>
+                        <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                          {t("flanges.contracts.pricing.noRangesDesc" as never) || "Debes añadir al menos un rango de diámetro usando el botón superior antes de continuar al siguiente paso."}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
                   {diameterGroups.map((group) => {
                     const option = FLANGE_DIAMETER_OPTIONS.find(o => o.key === group.rangeKey || (o.minDiameter === group.minDiameter && o.maxDiameter === group.maxDiameter));
                     const rangeLabel = option 
-                      ? (t(option.labelKey as never) || option.defaultLabel)
-                      : (derivedComponentType === "door_frames" 
-                          ? `Quantity range ${group.minDiameter || "0"} - ${group.maxDiameter || "5"} Sets`
-                          : `Diameter range ${group.minDiameter || "0"} - ${group.maxDiameter || "5"} M`);
-                    const rangeDesc = option ? (t(option.descKey as never) || option.defaultDesc) : null;
+                      ? option.label 
+                      : (group.minDiameter === "5" && group.maxDiameter === "5.6" ? "5m < D <= 5.6m" : Number(group.minDiameter) >= 5.6 ? "D > 5.6m" : "D <= 5m");
 
                     return (
                       <div key={group.id} className="bg-background border border-border rounded-xl p-5 shadow-sm">
                         
                         {/* Card Header */}
                         <div className="flex items-center justify-between mb-4">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <Badge variant="outline" className="text-[13px] font-bold px-2.5 py-1 bg-primary/5 text-primary border-primary/20">
-                              {rangeLabel}
-                            </Badge>
-                            {rangeDesc && (
-                              <span className="text-[12px] text-muted-foreground font-normal">
-                                — {rangeDesc}
-                              </span>
-                            )}
-                          </div>
-                          {diameterGroups.length > 1 ? (
-                            <button 
-                              type="button" 
-                              onClick={() => removeDiameterGroup(group.id)} 
-                              className="text-muted-foreground hover:text-red-500 p-1 hover:bg-muted rounded-md transition-colors cursor-pointer"
-                              title={t("flanges.contracts.pricing.removeRange" as never) || "Eliminar este rango"}
-                            >
-                              <span className="sr-only">Close</span>
-                              <span aria-hidden="true" className="text-lg leading-none">✕</span>
-                            </button>
-                          ) : <div className="w-6 h-6" />}
+                          <Badge variant="outline" className="text-[13px] font-bold px-3 py-1 bg-primary/5 text-primary border-primary/20">
+                            {rangeLabel}
+                          </Badge>
+                          <button 
+                            type="button" 
+                            onClick={() => removeDiameterGroup(group.id)} 
+                            className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 p-1.5 rounded-md transition-colors cursor-pointer"
+                            title={t("flanges.contracts.pricing.removeRange" as never) || "Eliminar este rango"}
+                          >
+                            <span className="sr-only">Close</span>
+                            <span aria-hidden="true" className="text-lg leading-none">✕</span>
+                          </button>
                         </div>
-
-                        {/* Door frames keep manual quantity inputs; Flanges use the fixed standard option */}
-                        {derivedComponentType === "door_frames" ? (
-                          <div className="flex items-center gap-4 mb-6 max-w-sm">
-                            <Input type="number" min="0" step="1" value={group.minDiameter} onChange={e => updateGroupRange(group.id, "minDiameter", e.target.value)} placeholder="0" className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30 bg-background" />
-                            <span className="text-muted-foreground font-light">-</span>
-                            <Input type="number" min="0" step="1" value={group.maxDiameter} onChange={e => updateGroupRange(group.id, "maxDiameter", e.target.value)} placeholder="5" className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30 bg-background" />
-                          </div>
-                        ) : null}
 
                         <div className="border-t border-border/40 my-4"></div>
 
@@ -1506,7 +1521,12 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
           </Button>
           
           {activeStep < steps.length - 1 ? (
-            <Button onClick={() => setActiveStep(activeStep + 1)} className="h-10 px-8 text-[13px] font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm">
+            <Button 
+              type="button"
+              onClick={handleNextStep} 
+              disabled={activeStep === 1 && diameterGroups.length === 0}
+              className="h-10 px-8 text-[13px] font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            >
               {t("flanges.contracts.wizard.nextStep")}
             </Button>
           ) : (
