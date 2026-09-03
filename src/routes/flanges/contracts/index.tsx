@@ -879,19 +879,16 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                 )}
                               </div>
                               <div>
-                                {["EUR", "USD", "CNY"].includes(item.currency) ? (
-                                  <select value={item.currency} onChange={e => updateGroupItem(group.id, item.id, "currency", e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-[13px] font-medium focus:ring-1 focus:ring-primary/30">
-                                    <option value="EUR">EUR</option>
-                                    <option value="USD">USD</option>
-                                    <option value="CNY">CNY</option>
-                                    <option value="Other">{t("flanges.contracts.new.cond.custom")}</option>
-                                  </select>
-                                ) : (
-                                  <div className="relative">
-                                    <Input maxLength={3} value={item.currency === "Other" ? "" : item.currency} onChange={e => updateGroupItem(group.id, item.id, "currency", e.target.value.replace(/[^A-Za-z]/g, '').toUpperCase())} placeholder="XXX" className="h-10 pr-6 text-[13px] uppercase font-bold tracking-widest border-input focus:ring-1 focus:ring-primary/30" autoFocus />
-                                    <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground text-[12px] font-bold" onClick={() => updateGroupItem(group.id, item.id, "currency", "EUR")}>✕</button>
-                                  </div>
-                                )}
+                                <select 
+                                  value={item.currency || "EUR"} 
+                                  onChange={e => updateGroupItem(group.id, item.id, "currency", e.target.value)} 
+                                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-[13px] font-medium focus:ring-1 focus:ring-primary/30 cursor-pointer"
+                                >
+                                  <option value="EUR">€/kg</option>
+                                  <option value="USD">$/kg</option>
+                                  <option value="CNY">¥/kg</option>
+                                  <option value="INR">₹/kg</option>
+                                </select>
                               </div>
                               <div>
                                 <Input type="number" step="any" value={item.basePrice} onChange={e => updateGroupItem(group.id, item.id, "basePrice", e.target.value.replace(',', '.'))} placeholder="0.00" className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30" />
