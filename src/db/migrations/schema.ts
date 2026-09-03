@@ -250,6 +250,7 @@ export const dbAdvancedAllocationRules = schema03Entrega.table("db_advanced_allo
 	id: text("id").primaryKey(),
 	name: text("name").notNull(),
 	projectCountry: text("project_country"),
+	towerManufacturers: text("tower_manufacturers"),
 	marketType: text("market_type"),
 	minDiameter: real("min_diameter"),
 	maxDiameter: real("max_diameter"),
@@ -263,6 +264,7 @@ export const dbAdvancedAllocationActions = schema03Entrega.table("db_advanced_al
 	contractId: text("contract_id").notNull(),
 	priority: bigint("priority", { mode: "number" }).notNull(),
 	quotaSets: bigint("quota_sets", { mode: "number" }),
+	leadTimeWeeks: bigint("lead_time_weeks", { mode: "number" }),
 });
 
 

@@ -5,7 +5,7 @@ import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Search, Plus, Globe2, Euro, DollarSign, Filter, Calendar, ChevronDown, FilterX, Check, ChevronsUpDown, Factory, MapPin, Trash2, Copy, RotateCcw, X } from "lucide-react";
+import { Search, Plus, Globe2, Euro, DollarSign, Filter, Calendar, ChevronDown, FilterX, Check, ChevronsUpDown, Factory, Building2, MapPin, Trash2, Copy, RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Label } from "@/components/ui/label";
@@ -44,7 +44,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs";
-import { REGIONS, COUNTRY_NAMES } from "@/lib/constants";
+import { REGIONS, COUNTRY_NAMES, incotermIncludesFreight, isManufacturerInRegion } from "@/lib/constants";
 import { getEffectiveStatus, type Contract, type MonthlyQuota } from "@/lib/types";
 import { getMasterScheduleProjects } from "@/functions/projects";
 import { type Project } from "@/lib/types";
@@ -133,6 +133,36 @@ const FLANGE_CONDITIONS = [
   "Custom..."
 ];
 
+const FLANGE_DIAMETER_OPTIONS = [
+  {
+    key: "d_le_5" as const,
+    labelKey: "flanges.contracts.pricing.range.d_le_5",
+    descKey: "flanges.contracts.pricing.range.d_le_5_desc",
+    defaultLabel: "D <= 5M",
+    defaultDesc: "Diámetros estándar hasta 5.0m",
+    minDiameter: "0",
+    maxDiameter: "5",
+  },
+  {
+    key: "d_5_56" as const,
+    labelKey: "flanges.contracts.pricing.range.d_5_56",
+    descKey: "flanges.contracts.pricing.range.d_5_56_desc",
+    defaultLabel: "5M < D <= 5.6M",
+    defaultDesc: "Diámetros grandes de 5.0m a 5.6m",
+    minDiameter: "5",
+    maxDiameter: "5.6",
+  },
+  {
+    key: "d_gt_56" as const,
+    labelKey: "flanges.contracts.pricing.range.d_gt_56",
+    descKey: "flanges.contracts.pricing.range.d_gt_56_desc",
+    defaultLabel: "D > 5.6M",
+    defaultDesc: "Diámetros especiales mayores a 5.6m",
+    minDiameter: "5.6",
+    maxDiameter: "99",
+  },
+] as const;
+
 const DOOR_FRAME_CONDITIONS = [
   "Base Price",
   "Coating / Painting",
@@ -167,13 +197,10 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     regionName: string;
     countries?: string[];
     currency: string;
-    d5_exw?: number | "";
-    d5_dap?: number | "";
-    d5_56_exw?: number | "";
-    d5_56_dap?: number | "";
-    d_gt56_exw?: number | "";
-    d_gt56_dap?: number | "";
-    routes?: { id: string; name: string; weeks: number | ""; mode: string }[];
+    excludedMfrs?: string[];
+    selectedMfrs?: string[];
+    mfrRoutes?: Record<string, { id: string; name: string; weeks: number | ""; mode: string; cost?: number | "" }[]>;
+    routes?: { id: string; name: string; weeks: number | ""; mode: string; cost?: number | "" }[];
   }>>({});
 
   const matchedSupplier = suppliersDb?.find(s => s.name === supplier);
@@ -183,7 +210,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   const addRegion = (r: string) => {
     if (!r) return;
     const id = Math.random().toString(36).substr(2,9);
-    setDraftRegionalMatrix(prev => ({ ...prev, [id]: { regionName: r, countries: [], currency: "EUR", routes: [{ id: Math.random().toString(36).substr(2,9), name: "", weeks: "", mode: "Sea" }] } }));
+    setDraftRegionalMatrix(prev => ({ ...prev, [id]: { regionName: r, countries: [], currency: "EUR", selectedMfrs: [], mfrRoutes: {}, routes: [] } }));
   };
   
   const removeRegion = (r: string) => {
@@ -199,8 +226,9 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     }
   };
   
-  const [incoterm, setIncoterm] = useState("");
-  const [isGlobalIncoterm, setIsGlobalIncoterm] = useState(true);
+  const [incoterm, setIncoterm] = useState("FCA");
+  const [incotermScope, setIncotermScope] = useState<"global" | "region" | "manufacturer">("global");
+  const isGlobalIncoterm = incotermScope === "global";
     const [flangeTypes, setSteelGrades] = useState<string[]>([]);
   const [newGradeInput, setNewGradeInput] = useState("");
     const [currencies, setCurrencies] = useState([{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "", minDiameter: 0, maxDiameter: 5 }]);
@@ -228,15 +256,49 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   };
   const [additionalConditions, setAdditionalConditions] = useState("");
 
-  const [diameterGroups, setDiameterGroups] = useState([{
+  const [diameterGroups, setDiameterGroups] = useState<{
+    id: string;
+    rangeKey?: string;
+    minDiameter: string;
+    maxDiameter: string;
+    items: { id: string; currency: string; basePrice: string; type: string; conditions: string; incoterm: string; }[];
+  }[]>([{
     id: crypto.randomUUID(),
+    rangeKey: "d_le_5",
     minDiameter: "0",
     maxDiameter: "5",
     items: [{ id: crypto.randomUUID(), currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }]
   }]);
 
+  const addSpecificDiameterRange = (optionKey: "d_le_5" | "d_5_56" | "d_gt_56") => {
+    const opt = FLANGE_DIAMETER_OPTIONS.find(o => o.key === optionKey);
+    if (!opt) return;
+    if (diameterGroups.some(g => g.rangeKey === optionKey)) return;
+
+    setDiameterGroups(prev => [
+      ...prev,
+      {
+        id: crypto.randomUUID(),
+        rangeKey: opt.key,
+        minDiameter: opt.minDiameter,
+        maxDiameter: opt.maxDiameter,
+        items: [{ id: crypto.randomUUID(), currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }]
+      }
+    ]);
+  };
+
   const addDiameterGroup = () => {
-    setDiameterGroups([...diameterGroups, { id: crypto.randomUUID(), minDiameter: "5", maxDiameter: "10", items: [{ id: crypto.randomUUID(), currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }] }]);
+    if (derivedComponentType === "door_frames") {
+      setDiameterGroups(prev => [
+        ...prev, 
+        { id: crypto.randomUUID(), minDiameter: "5", maxDiameter: "10", items: [{ id: crypto.randomUUID(), currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }] }
+      ]);
+      return;
+    }
+    const nextOpt = FLANGE_DIAMETER_OPTIONS.find(o => !diameterGroups.some(g => g.rangeKey === o.key));
+    if (nextOpt) {
+      addSpecificDiameterRange(nextOpt.key);
+    }
   };
 
   const removeDiameterGroup = (groupId: string) => {
@@ -311,7 +373,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     if (!validFrom) missingFields.push("Valid From");
     if (!validUntil) missingFields.push("Valid Until");
     if (flangeTypes.length === 0) missingFields.push("Flange Types (Grades)");
-    if (!isGlobalIncoterm && !incoterm) missingFields.push("Global Incoterm");
+    if (incotermScope === "global" && !incoterm) missingFields.push("Global Incoterm");
     if (!Object.keys(draftRegionalMatrix).length) {
       missingFields.push("Logistics & Allocation (At least one region must be added)");
     }
@@ -374,48 +436,49 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       validUntil: formatDateForSave(validUntil) || "2027-06-30",
       productionTimeWeeks: parseInt(productionTime) || 4,
       orderCutOffDate: orderCutOff || undefined,
-      ...(isGlobalIncoterm ? { globalIncoterm: incoterm || "FCA" } : {}),
+      ...(incotermScope === "global" ? { globalIncoterm: incoterm || "FCA", incoterm: incoterm || "FCA" } : {}),
+      incotermScope: incotermScope,
       surcharges: [],
       notes: additionalConditions || undefined,
       allowedManufacturers: Object.entries(draftRegionalMatrix).flatMap(([region, pricing]) => {
-        const factoriesInRegion = manufacturersDb.filter((m: any) => (m.region || "Global") === region);
-        return factoriesInRegion.map(m => {
-          const freightCosts = [];
-          let freightCost = 0;
-          
-          if (pricing.d5_dap !== "" && pricing.d5_dap !== undefined) {
-            const dap = Number(pricing.d5_dap);
-            const exw = Number(pricing.d5_exw) || 0;
-            const cost = dap - exw;
-            freightCosts.push({ minDiameter: 0, maxDiameter: 5, cost, exwCost: exw, dapCost: dap });
-            freightCost = cost;
-          }
-          if (pricing.d5_56_dap !== "" && pricing.d5_56_dap !== undefined) {
-            const dap = Number(pricing.d5_56_dap);
-            const exw = Number(pricing.d5_56_exw) || 0;
-            freightCosts.push({ minDiameter: 5, maxDiameter: 5.6, cost: dap - exw, exwCost: exw, dapCost: dap });
-          }
-          if (pricing.d_gt56_dap !== "" && pricing.d_gt56_dap !== undefined) {
-            const dap = Number(pricing.d_gt56_dap);
-            const exw = Number(pricing.d_gt56_exw) || 0;
-            freightCosts.push({ minDiameter: 5.6, maxDiameter: 10, cost: dap - exw, exwCost: exw, dapCost: dap });
-          }
+        const allFactoriesInRegion = (manufacturersDb || []).filter((m: any) => isManufacturerInRegion(m, pricing.regionName));
+        const selected = pricing.selectedMfrs !== undefined 
+          ? pricing.selectedMfrs 
+          : allFactoriesInRegion.filter((m: any) => !pricing.excludedMfrs?.includes(m.name)).map((m: any) => m.name);
+        const keptFactories = allFactoriesInRegion.filter((m: any) => selected.includes(m.name));
+
+        return keptFactories.map(m => {
+          const mfrKey = m.name;
+          const mRoutes = pricing.mfrRoutes?.[mfrKey] || pricing.routes || [];
+          const validRoutes = mRoutes.filter((rt: any) => rt.name && rt.weeks !== "").map((rt: any) => ({
+            id: rt.id,
+            name: rt.name,
+            mode: rt.mode as any,
+            weeks: Number(rt.weeks),
+            cost: rt.cost !== "" && rt.cost !== undefined ? Number(rt.cost) : undefined,
+            currency: rt.currency || "EUR",
+          }));
+          const firstTransit = validRoutes[0]?.weeks || (mRoutes[0]?.weeks ? Number(mRoutes[0].weeks) : undefined);
+          const firstCost = validRoutes[0]?.cost || 0;
+          const firstCurrency = validRoutes[0]?.currency || "EUR";
+          const cName = (COUNTRY_NAMES as Record<string, string>)[m.country?.toUpperCase()] || m.country;
+
+          const effMfrIncoterm = incotermScope === "manufacturer"
+            ? (pricing.mfrIncoterms?.[m.name] || pricing.incoterm || incoterm || "FCA")
+            : incotermScope === "region"
+              ? (pricing.incoterm || incoterm || "FCA")
+              : (incoterm || "FCA");
 
           return {
             region: pricing.regionName,
-            countries: pricing.countries,
-            manufacturerId: m.id,
-            transitTimeWeeks: undefined,
-            routes: (pricing.routes || []).filter(rt => rt.name && rt.weeks !== "").map(rt => ({
-              id: rt.id,
-              name: rt.name,
-              mode: rt.mode as any,
-              weeks: Number(rt.weeks)
-            })),
-            freightCost,
-            freightCosts,
-            freightCurrency: pricing.currency,
-            ...(isGlobalIncoterm ? {} : { incoterm: pricing.incoterm || "FCA" })
+            countries: [cName],
+            manufacturerId: m.name,
+            transitTimeWeeks: firstTransit,
+            routes: validRoutes,
+            freightCost: firstCost,
+            freightCosts: firstCost > 0 ? [{ minDiameter: 0, maxDiameter: 10, cost: firstCost, dapCost: firstCost, exwCost: 0 }] : [],
+            freightCurrency: firstCurrency,
+            incoterm: effMfrIncoterm,
           };
         });
       }),
@@ -438,14 +501,14 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       newContract.id = res.id;
       onAdd(newContract);
       setOpen(false);
-      setSupplier(""); setCountry(""); setVolume(""); setIncoterm("FCA"); setIsGlobalIncoterm(true);
-      setDiameterGroups([{ id: crypto.randomUUID(), minDiameter: "0", maxDiameter: "5", items: [{ id: crypto.randomUUID(), currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }] }]);
+      setSupplier(""); setCountry(""); setVolume(""); setIncoterm("FCA"); setIncotermScope("global");
+      setDiameterGroups([{ id: crypto.randomUUID(), rangeKey: "d_le_5", minDiameter: "0", maxDiameter: "5", items: [{ id: crypto.randomUUID(), currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }] }]);
       setHasQuotas(false); setMonthlyQuotas([]);
       setAllowedManufacturersMap({}); setAdditionalConditions(""); setProductionTime("4");
       setSteelGrades([]); setNewGradeInput("");
     } catch (e: any) {
       console.error("Save Contract Error:", e);
-      toast.error(e?.message || "Error al guardar el contrato en la base de datos.");
+      toast.error(e?.message || t("flanges.contracts.wizard.errorSaving"));
     } finally {
       setIsSaving(false);
     }
@@ -499,7 +562,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
               
               {/* SUPPLIER INFORMATION */}
               <div className="space-y-5">
-                <h3 className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest border-b border-border/60 pb-2">Supplier Information</h3>
+                <h3 className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest border-b border-border/60 pb-2">{t("flanges.contracts.new.supplierInfo")}</h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
                   <div className="grid gap-1.5 md:col-span-2">
                     <Label className="text-[14px] font-bold text-foreground">
@@ -519,12 +582,12 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                       }}
                       className="h-10 rounded-md border border-input bg-background px-3 text-[13px] focus:ring-1 focus:ring-primary/30"
                     >
-                      <option value="">Search or select supplier</option>
+                      <option value="">{t("flanges.contracts.new.supplierSearchPlaceholder")}</option>
                       {suppliersDb.map(s => (
                         <option key={s.id} value={s.name}>{s.name}</option>
                       ))}
                     </select>
-                    <p className="text-[12px] text-muted-foreground">Start typing to search existing suppliers</p>
+                    <p className="text-[12px] text-muted-foreground">{t("flanges.contracts.new.supplierTypeHelp")}</p>
                   </div>
 
                   <div className="grid gap-1.5">
@@ -621,48 +684,127 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
 
                 {/* Sub-Header Section */}
                 <div className="flex items-center justify-between border-b border-border/60 pb-3">
-                  <h3 className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest">
-                    Diameter Ranges
-                  </h3>
-                  <Button type="button" variant="outline" onClick={addDiameterGroup} className="h-8 text-[12px] px-3 bg-background shadow-sm hover:bg-muted transition-colors">
-                    <Plus className="w-3.5 h-3.5 mr-1.5" /> {derivedComponentType === "door_frames" ? "Add quantity range" : "Add diameter range"}
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest">
+                      {derivedComponentType === "door_frames" 
+                        ? "Quantity Ranges" 
+                        : (t("flanges.contracts.pricing.diameterRanges" as never) || "Diameter Ranges")}
+                    </h3>
+                    {derivedComponentType !== "door_frames" && (
+                      <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                        {diameterGroups.length}/3
+                      </Badge>
+                    )}
+                  </div>
+
+                  {derivedComponentType === "door_frames" ? (
+                    <Button type="button" variant="outline" onClick={addDiameterGroup} className="h-8 text-[12px] px-3 bg-background shadow-sm hover:bg-muted transition-colors cursor-pointer">
+                      <Plus className="w-3.5 h-3.5 mr-1.5" /> Add quantity range
+                    </Button>
+                  ) : diameterGroups.length >= 3 ? (
+                    <Button type="button" variant="outline" disabled className="h-8 text-[12px] px-3 opacity-60">
+                      <Check className="w-3.5 h-3.5 mr-1.5 text-emerald-600" />
+                      {t("flanges.contracts.pricing.allRangesAdded" as never) || "All ranges added (3/3)"}
+                    </Button>
+                  ) : (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button type="button" variant="outline" className="h-8 text-[12px] px-3 bg-background shadow-sm hover:bg-muted transition-colors cursor-pointer">
+                          <Plus className="w-3.5 h-3.5 mr-1.5" /> 
+                          {t("flanges.contracts.pricing.addRange" as never) || "Add diameter range"}
+                          <ChevronDown className="w-3 h-3 ml-1.5 opacity-60" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-64">
+                        {FLANGE_DIAMETER_OPTIONS.map((opt) => {
+                          const isAdded = diameterGroups.some(g => g.rangeKey === opt.key);
+                          const label = t(opt.labelKey as never) || opt.defaultLabel;
+                          const desc = t(opt.descKey as never) || opt.defaultDesc;
+                          return (
+                            <DropdownMenuItem
+                              key={opt.key}
+                              disabled={isAdded}
+                              onClick={() => addSpecificDiameterRange(opt.key)}
+                              className="flex flex-col items-start gap-0.5 py-2 cursor-pointer"
+                            >
+                              <div className="flex items-center justify-between w-full">
+                                <span className={cn("font-semibold text-[13px]", isAdded && "text-muted-foreground")}>
+                                  {label}
+                                </span>
+                                {isAdded && (
+                                  <span className="text-[10px] text-muted-foreground italic">
+                                    {t("flanges.contracts.pricing.alreadyAdded" as never) || "(Ya añadido)"}
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-[11px] text-muted-foreground">{desc}</span>
+                            </DropdownMenuItem>
+                          );
+                        })}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
                 </div>
                 
                 <div className="space-y-5">
-                  {diameterGroups.map((group) => (
-                    <div key={group.id} className="bg-background border border-border rounded-xl p-5 shadow-sm">
-                      
-                      {/* Card Header */}
-                      <div className="flex items-center justify-between mb-4">
-                        <Label className="text-[14px] font-bold text-foreground">
-                          {derivedComponentType === "door_frames" ? "Quantity range" : "Diameter range"} {group.minDiameter || "0"} - {group.maxDiameter || "5"} {derivedComponentType === "door_frames" ? "Sets" : "M"}
-                        </Label>
-                        {diameterGroups.length > 1 ? (
-                          <button type="button" onClick={() => removeDiameterGroup(group.id)} className="text-muted-foreground hover:text-foreground p-1 hover:bg-muted rounded-md transition-colors">
-                            <span className="sr-only">Close</span>
-                            <span aria-hidden="true" className="text-lg leading-none">✕</span>
-                          </button>
-                        ) : <div className="w-6 h-6" />}
-                      </div>
+                  {diameterGroups.map((group) => {
+                    const option = FLANGE_DIAMETER_OPTIONS.find(o => o.key === group.rangeKey || (o.minDiameter === group.minDiameter && o.maxDiameter === group.maxDiameter));
+                    const rangeLabel = option 
+                      ? (t(option.labelKey as never) || option.defaultLabel)
+                      : (derivedComponentType === "door_frames" 
+                          ? `Quantity range ${group.minDiameter || "0"} - ${group.maxDiameter || "5"} Sets`
+                          : `Diameter range ${group.minDiameter || "0"} - ${group.maxDiameter || "5"} M`);
+                    const rangeDesc = option ? (t(option.descKey as never) || option.defaultDesc) : null;
 
-                      {/* Min-Max inputs */}
-                      <div className="flex items-center gap-4 mb-6 max-w-sm">
-                        <Input type="number" min="0" step="0.1" value={group.minDiameter} onChange={e => updateGroupRange(group.id, "minDiameter", e.target.value)} placeholder="0" className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30 bg-background" />
-                        <span className="text-muted-foreground font-light">â€”</span>
-                        <Input type="number" min="0" step="0.1" value={group.maxDiameter} onChange={e => updateGroupRange(group.id, "maxDiameter", e.target.value)} placeholder="5" className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30 bg-background" />
-                      </div>
-
-                      <div className="border-t border-border/40 my-6"></div>
-
-                      {/* Pricing Rules */}
-                      <div className="space-y-4">
-                        <div className="flex items-center justify-between mb-2">
-                          <Label className="text-[13px] font-bold text-foreground">Pricing Rules</Label>
-                          <Button type="button" variant="outline" onClick={() => addGroupItem(group.id)} className="h-8 text-[12px] px-3 bg-background shadow-sm hover:bg-muted transition-colors">
-                            <Plus className="w-3.5 h-3.5 mr-1.5" /> Add row
-                          </Button>
+                    return (
+                      <div key={group.id} className="bg-background border border-border rounded-xl p-5 shadow-sm">
+                        
+                        {/* Card Header */}
+                        <div className="flex items-center justify-between mb-4">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <Badge variant="outline" className="text-[13px] font-bold px-2.5 py-1 bg-primary/5 text-primary border-primary/20">
+                              {rangeLabel}
+                            </Badge>
+                            {rangeDesc && (
+                              <span className="text-[12px] text-muted-foreground font-normal">
+                                — {rangeDesc}
+                              </span>
+                            )}
+                          </div>
+                          {diameterGroups.length > 1 ? (
+                            <button 
+                              type="button" 
+                              onClick={() => removeDiameterGroup(group.id)} 
+                              className="text-muted-foreground hover:text-red-500 p-1 hover:bg-muted rounded-md transition-colors cursor-pointer"
+                              title={t("flanges.contracts.pricing.removeRange" as never) || "Eliminar este rango"}
+                            >
+                              <span className="sr-only">Close</span>
+                              <span aria-hidden="true" className="text-lg leading-none">✕</span>
+                            </button>
+                          ) : <div className="w-6 h-6" />}
                         </div>
+
+                        {/* Door frames keep manual quantity inputs; Flanges use the fixed standard option */}
+                        {derivedComponentType === "door_frames" ? (
+                          <div className="flex items-center gap-4 mb-6 max-w-sm">
+                            <Input type="number" min="0" step="1" value={group.minDiameter} onChange={e => updateGroupRange(group.id, "minDiameter", e.target.value)} placeholder="0" className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30 bg-background" />
+                            <span className="text-muted-foreground font-light">-</span>
+                            <Input type="number" min="0" step="1" value={group.maxDiameter} onChange={e => updateGroupRange(group.id, "maxDiameter", e.target.value)} placeholder="5" className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30 bg-background" />
+                          </div>
+                        ) : null}
+
+                        <div className="border-t border-border/40 my-4"></div>
+
+                        {/* Pricing Rules */}
+                        <div className="space-y-4">
+                          <div className="flex items-center justify-between mb-2">
+                            <Label className="text-[13px] font-bold text-foreground">
+                              {t("flanges.contracts.pricing.pricingRules" as never) || "Pricing Rules"}
+                            </Label>
+                            <Button type="button" variant="outline" onClick={() => addGroupItem(group.id)} className="h-8 text-[12px] px-3 bg-background shadow-sm hover:bg-muted transition-colors">
+                              <Plus className="w-3.5 h-3.5 mr-1.5" /> {t("flanges.contracts.pricing.addRow" as never) || "Add row"}
+                            </Button>
+                          </div>
                         
                         {/* Table Headers */}
                         <div className="hidden md:grid grid-cols-[160px_90px_120px_1fr_40px] gap-3 px-1 pb-2 border-b border-border/40 mb-3">
@@ -795,7 +937,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                         </div>
                       </div>
                     </div>
-                  ))}
+                  );
+                })}
                 </div>
               </div>
             </TabsContent>
@@ -812,24 +955,95 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                   Incoterm & Volume Restrictions
                 </h3>
                 
-                <div className="space-y-4 max-w-sm">
-                  <div className="space-y-1.5">
-                    <Label className="text-[13px] font-bold text-foreground">General incoterm <span className="text-danger">*</span></Label>
-                    <select value={incoterm} onChange={e => setIncoterm(e.target.value)} disabled={!isGlobalIncoterm} className="h-10 w-full rounded-md border border-input bg-background px-3 text-[13px] focus:ring-1 focus:ring-primary/30">
-                      <option value="">Select incoterm</option>
-                      {INCOTERMS.map(i => <option key={i} value={i}>{i}</option>)}
-                    </select>
+                <div className="space-y-4 max-w-xl">
+                  {/* Scope Selector: 3 options */}
+                  <div className="space-y-2">
+                    <Label className="text-[13px] font-bold text-foreground">{t("flanges.contracts.new.incotermScope")}</Label>
+                    <div className="grid grid-cols-3 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setIncotermScope("global")}
+                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          incotermScope === "global" 
+                            ? "border-primary bg-primary/5 text-primary-dark ring-1 ring-primary/30 shadow-xs" 
+                            : "border-slate-200 hover:border-slate-300 bg-white text-slate-700"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-[12px] font-bold">{t("flanges.contracts.new.scopeGlobal")}</span>
+                          {incotermScope === "global" && <span className="w-2 h-2 rounded-full bg-primary shrink-0" />}
+                        </div>
+                        <p className="text-[10px] text-muted-foreground mt-1 leading-snug">{t("flanges.contracts.new.scopeGlobalDesc")}</p>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setIncotermScope("region")}
+                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          incotermScope === "region" 
+                            ? "border-primary bg-primary/5 text-primary-dark ring-1 ring-primary/30 shadow-xs" 
+                            : "border-slate-200 hover:border-slate-300 bg-white text-slate-700"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-[12px] font-bold">{t("flanges.contracts.new.scopeRegion")}</span>
+                          {incotermScope === "region" && <span className="w-2 h-2 rounded-full bg-primary shrink-0" />}
+                        </div>
+                        <p className="text-[10px] text-muted-foreground mt-1 leading-snug">{t("flanges.contracts.new.scopeRegionDesc")}</p>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setIncotermScope("manufacturer")}
+                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          incotermScope === "manufacturer" 
+                            ? "border-primary bg-primary/5 text-primary-dark ring-1 ring-primary/30 shadow-xs" 
+                            : "border-slate-200 hover:border-slate-300 bg-white text-slate-700"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-[12px] font-bold">{t("flanges.contracts.new.scopeManufacturer")}</span>
+                          {incotermScope === "manufacturer" && <span className="w-2 h-2 rounded-full bg-primary shrink-0" />}
+                        </div>
+                        <p className="text-[10px] text-muted-foreground mt-1 leading-snug">{t("flanges.contracts.new.scopeManufacturerDesc")}</p>
+                      </button>
+                    </div>
                   </div>
-                  
-                  <div className="flex items-center space-x-2 pt-1">
-                    <Checkbox id="global-incoterm" checked={isGlobalIncoterm} onCheckedChange={(checked) => setIsGlobalIncoterm(checked as boolean)} />
-                    <label htmlFor="global-incoterm" className="text-[13px] font-bold leading-none cursor-pointer">Define globally for all regions</label>
-                  </div>
-                  
-                  <div className="flex items-center space-x-2 pt-1">
+
+                  {/* Incoterm field when Global, or notification for regional/mfr */}
+                  {incotermScope === "global" ? (
+                    <div className="space-y-1.5 max-w-sm pt-1">
+                      <Label className="text-[13px] font-bold text-foreground">General Incoterm <span className="text-danger">*</span></Label>
+                      <select value={incoterm} onChange={e => setIncoterm(e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-[13px] focus:ring-1 focus:ring-primary/30">
+                        <option value="">{t("flanges.contracts.new.selectIncoterm")}</option>
+                        {INCOTERMS.map(i => <option key={i} value={i}>{i}</option>)}
+                      </select>
+                      {incoterm && (
+                        <p className="text-[11px] font-medium pt-0.5">
+                          {incotermIncludesFreight(incoterm) ? (
+                            <span className="text-emerald-700 font-semibold">✓ {t("flanges.contracts.logistics.incotermIncludesFreight").replace("{incoterm}", incoterm)}</span>
+                          ) : (
+                            <span className="text-amber-700 font-semibold">⚠ {t("flanges.contracts.logistics.incotermExcludesFreight").replace("{incoterm}", incoterm)}</span>
+                          )}
+                        </p>
+                      )}
+                    </div>
+                  ) : incotermScope === "region" ? (
+                    <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl text-[11.5px] text-slate-600 flex items-center gap-2">
+                      <span className="text-base">ℹ️</span>
+                      <span>{t("flanges.contracts.new.scopeRegionDesc")}. Aparecerá un selector en la cabecera de cada región.</span>
+                    </div>
+                  ) : (
+                    <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl text-[11.5px] text-slate-600 flex items-center gap-2">
+                      <span className="text-base">ℹ️</span>
+                      <span>{t("flanges.contracts.new.scopeManufacturerDesc")}. Aparecerá un selector junto a cada fabricante en la lista.</span>
+                    </div>
+                  )}
+
+                  <div className="flex items-center space-x-2 pt-2 border-t border-border/40">
                     <Checkbox id="hasQuotas" checked={hasQuotas} onCheckedChange={(checked) => setHasQuotas(checked as boolean)} />
                     <label htmlFor="hasQuotas" className="text-[13px] font-bold leading-none cursor-pointer">
-                      Enable monthly volume restrictions
+                      {t("flanges.contracts.new.enableQuotas")}
                     </label>
                   </div>
                 </div>
@@ -839,19 +1053,19 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                 <div className="space-y-5">
                   <div className="flex items-center justify-between border-b border-border/60 pb-3">
                     <h3 className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest">
-                      Monthly Quotas
+                      {t("flanges.contracts.new.quotasTitle")}
                     </h3>
                     <Button type="button" variant="outline" onClick={addQuota} className="h-8 text-[12px] px-3 bg-background shadow-sm hover:bg-muted transition-colors">
-                      <Plus className="w-3.5 h-3.5 mr-1.5" /> Add month
+                      <Plus className="w-3.5 h-3.5 mr-1.5" /> {t("flanges.contracts.new.addMonth")}
                     </Button>
                   </div>
 
                   <div className="space-y-3">
                     {/* Headers */}
                     <div className="hidden md:grid grid-cols-[160px_140px_1fr_40px] gap-3 px-1 pb-2 border-b border-border/40">
-                      <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Month</div>
-                      <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Scope</div>
-                      <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Max Tonnage</div>
+                      <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">{t("flanges.contracts.new.monthCol")}</div>
+                      <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">{t("flanges.contracts.new.scopeCol")}</div>
+                      <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">{t("flanges.contracts.new.maxTonnageCol")}</div>
                       <div className="w-10"></div>
                     </div>
 
@@ -877,14 +1091,14 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                     )}
                   </div>
                   
-                  <p className="text-[11px] text-muted-foreground">Define maximum monthly volumes to control production capacity</p>
+                  <p className="text-[11px] text-muted-foreground">{t("flanges.contracts.new.quotasDesc")}</p>
                 </div>
               )}
 
               <div className="space-y-5">
                 <div className="flex items-center justify-between border-b border-border/60 pb-3">
                   <h3 className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest">
-                    Allowed Tower Manufacturers
+                    {t("flanges.contracts.new.allowedMfrsTitle")}
                   </h3>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -904,142 +1118,338 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                 <div className="space-y-5">
                   {Object.entries(draftRegionalMatrix).map(([r, pricing]) => (
                     <div key={r} className="p-4 bg-white rounded-xl border border-primary/20 shadow-sm">
-                      <div className="flex justify-between items-start mb-4">
-                        <div>
-                          <span className="text-[14px] font-bold text-primary-dark flex items-center gap-2"><Globe2 className="h-4 w-4" /> {pricing.regionName}</span>
-                          <div className="mt-2 flex items-center gap-2">
-                            <span className="text-[11px] text-muted-foreground font-medium uppercase tracking-wider">Countries:</span>
-                            <div className="flex flex-wrap gap-1 items-center">
-                              {(pricing.countries || []).map(c => (
-                                <Badge key={c} variant="secondary" className="text-[10px] py-0 px-1.5 flex gap-1 items-center bg-muted/40 text-muted-foreground">
-                                  {c} <button onClick={() => {
-                                    setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], countries: prev[r].countries!.filter(x => x !== c) } }));
-                                  }} className="hover:text-danger ml-0.5"><X className="h-2 w-2"/></button>
-                                </Badge>
-                              ))}
-                              <select className="h-6 text-[11px] bg-transparent border-0 outline-none text-primary cursor-pointer font-medium px-1" value="" onChange={e => {
-                                if (e.target.value) {
-                                  setDraftRegionalMatrix(prev => {
-                                    const arr = [...(prev[r].countries || [])];
-                                    if (!arr.includes(e.target.value)) arr.push(e.target.value);
-                                    return { ...prev, [r]: { ...prev[r], countries: arr } };
-                                  });
-                                }
-                              }}>
-                                <option value="" disabled>+ Add country</option>
-                                {Object.values(COUNTRY_NAMES).filter(c => !(pricing.countries || []).includes(c)).map(c => <option key={c} value={c}>{c}</option>)}
+                      <div className="flex justify-between items-center mb-4">
+                        <div className="flex items-center gap-2">
+                          <Globe2 className="h-4 w-4 text-primary" />
+                          <span className="text-[14px] font-bold text-primary-dark">{pricing.regionName}</span>
+                          {incotermScope === "region" && (
+                            <div className="flex items-center gap-1.5 ml-2 bg-slate-50 border border-slate-200/90 rounded-md px-2 py-0.5 shadow-2xs">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{t("flanges.contracts.logistics.regionalIncoterm")}:</span>
+                              <select 
+                                value={pricing.incoterm || incoterm || "FCA"}
+                                onChange={e => {
+                                  const val = e.target.value;
+                                  setDraftRegionalMatrix(prev => ({
+                                    ...prev,
+                                    [r]: { ...prev[r], incoterm: val }
+                                  }));
+                                }}
+                                className="text-[11.5px] font-bold text-primary-dark bg-transparent border-0 p-0 focus:ring-0 cursor-pointer"
+                              >
+                                {INCOTERMS.map(i => <option key={i} value={i}>{i}</option>)}
                               </select>
                             </div>
-                          </div>
+                          )}
                         </div>
-                        <div className="flex items-center gap-3">
-                          <select value={pricing.currency} onChange={e => {
-                            setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], currency: e.target.value } }));
-                          }} className="h-7 text-[11px] rounded border border-input bg-transparent px-2">
-                            <option value="EUR">EUR (€)</option>
-                            <option value="USD">USD ($)</option>
-                            <option value="RMB">RMB (¥)</option>
-                            <option value="CNY">Yuan (¥)</option>
-                          </select>
-                          <button onClick={() => removeRegion(r)} className="text-[11px] text-danger hover:underline">{t("common.delete") || "Remove"}</button>
-                        </div>
+                        <button onClick={() => removeRegion(r)} className="text-[11px] text-danger hover:underline font-medium">{t("common.delete") || "Remove"}</button>
                       </div>
 
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-[11px] border-collapse mb-4">
-                          <thead>
-                            <tr className="border-b border-border text-muted-foreground text-left">
-                              <th className="font-semibold pb-2 w-1/3">Diameter</th>
-                              <th className="font-semibold pb-2">EXW Rate/kg</th>
-                              <th className="font-semibold pb-2">DAP Rate/kg</th>
-                              <th className="font-semibold pb-2 text-right">Freight</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {/* D <= 5m */}
-                            <tr className="border-b border-border/50">
-                              <td className="py-2 font-medium">D &lt;= 5m</td>
-                              <td className="py-2 pr-2">
-                                <Input type="number" min="0" step="0.01" value={pricing.d5_exw ?? ""} onChange={e => setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], d5_exw: e.target.value } }))} className="h-7 text-[11px]" />
-                              </td>
-                              <td className="py-2 pr-2">
-                                <Input type="number" min="0" step="0.01" value={pricing.d5_dap ?? ""} onChange={e => setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], d5_dap: e.target.value } }))} className="h-7 text-[11px]" />
-                              </td>
-                              <td className="py-2 text-right font-medium text-primary">
-                                {(pricing.d5_dap != null && pricing.d5_dap !== "" && pricing.d5_exw != null && pricing.d5_exw !== "") ? (Number(pricing.d5_dap) - Number(pricing.d5_exw)).toFixed(2) : "-"}
-                              </td>
-                            </tr>
-                            {/* 5 < D <= 5.6m */}
-                            <tr className="border-b border-border/50">
-                              <td className="py-2 font-medium">5m &lt; D &lt;= 5.6m</td>
-                              <td className="py-2 pr-2">
-                                <Input type="number" min="0" step="0.01" value={pricing.d5_56_exw ?? ""} onChange={e => setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], d5_56_exw: e.target.value } }))} className="h-7 text-[11px]" />
-                              </td>
-                              <td className="py-2 pr-2">
-                                <Input type="number" min="0" step="0.01" value={pricing.d5_56_dap ?? ""} onChange={e => setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], d5_56_dap: e.target.value } }))} className="h-7 text-[11px]" />
-                              </td>
-                              <td className="py-2 text-right font-medium text-primary">
-                                {(pricing.d5_56_dap != null && pricing.d5_56_dap !== "" && pricing.d5_56_exw != null && pricing.d5_56_exw !== "") ? (Number(pricing.d5_56_dap) - Number(pricing.d5_56_exw)).toFixed(2) : "-"}
-                              </td>
-                            </tr>
-                            {/* D > 5.6m */}
-                            <tr>
-                              <td className="py-2 font-medium">D &gt; 5.6m</td>
-                              <td className="py-2 pr-2">
-                                <Input type="number" min="0" step="0.01" value={pricing.d_gt56_exw ?? ""} onChange={e => setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], d_gt56_exw: e.target.value } }))} className="h-7 text-[11px]" />
-                              </td>
-                              <td className="py-2 pr-2">
-                                <Input type="number" min="0" step="0.01" value={pricing.d_gt56_dap ?? ""} onChange={e => setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], d_gt56_dap: e.target.value } }))} className="h-7 text-[11px]" />
-                              </td>
-                              <td className="py-2 text-right font-medium text-primary">
-                                {(pricing.d_gt56_dap != null && pricing.d_gt56_dap !== "" && pricing.d_gt56_exw != null && pricing.d_gt56_exw !== "") ? (Number(pricing.d_gt56_dap) - Number(pricing.d_gt56_exw)).toFixed(2) : "-"}
-                              </td>
-                            </tr>
-                          </tbody>
-                        </table>
-                      </div>
+                      {/* Tower Manufacturers & Transit Routes */}
+                      <div className="mt-2 pt-3 border-t border-border/60">
+                        {(() => {
+                          const allFactoriesInRegion = (manufacturersDb || []).filter((m: any) => isManufacturerInRegion(m, pricing.regionName));
+                          const selected = pricing.selectedMfrs !== undefined 
+                            ? pricing.selectedMfrs 
+                            : (pricing.excludedMfrs ? allFactoriesInRegion.filter((m: any) => !pricing.excludedMfrs?.includes(m.name)).map((m: any) => m.name) : []);
+                          const visibleFactories = allFactoriesInRegion.filter((m: any) => selected.includes(m.name));
+                          const availableToAdd = allFactoriesInRegion.filter((m: any) => !selected.includes(m.name));
 
-                      <div className="mt-2 bg-muted/20 p-3 rounded-lg border border-border flex justify-start">
-                        <div className="flex flex-col gap-2 w-full max-w-[320px]">
-                            {(pricing.routes || []).map((rt, idx) => (
-                              <div key={rt.id} className="flex items-center gap-1 bg-background rounded-md border border-input shadow-sm p-1 hover:border-primary/40 transition-colors group focus-within:border-primary/50 focus-within:ring-1 focus-within:ring-primary/20">
-                                <select value={rt.mode || "Sea"} onChange={e => {
-                                  const newRoutes = [...(pricing.routes || [])];
-                                  newRoutes[idx].mode = e.target.value;
-                                  setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], routes: newRoutes } }));
-                                }} className="h-7 w-[55px] text-[11px] bg-transparent border-0 outline-none cursor-pointer px-1 text-muted-foreground font-medium appearance-none">
-                                  <option value="Sea">Sea</option>
-                                  <option value="Train">Train</option>
-                                  <option value="Road">Road</option>
-                                  <option value="Air">Air</option>
-                                </select>
-                                <div className="h-5 w-px bg-border mx-0.5" />
-                                <Input placeholder="Route name..." value={rt.name} onChange={e => {
-                                  const newRoutes = [...(pricing.routes || [])];
-                                  newRoutes[idx].name = e.target.value;
-                                  setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], routes: newRoutes } }));
-                                }} className="flex-1 h-7 min-w-[90px] text-[11px] px-2 border-0 shadow-none focus-visible:ring-0 bg-transparent placeholder:text-muted-foreground/60" />
-                                <div className="h-5 w-px bg-border mx-0.5" />
-                                <Input type="number" min="0" placeholder="Wks" value={rt.weeks ?? ""} onChange={e => {
-                                  const newRoutes = [...(pricing.routes || [])];
-                                  newRoutes[idx].weeks = e.target.value;
-                                  setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], routes: newRoutes } }));
-                                }} className="h-7 w-[46px] text-[11px] text-center px-1 border-0 shadow-none focus-visible:ring-0 bg-transparent placeholder:text-muted-foreground/60" />
-                                <button onClick={() => {
-                                  const newRoutes = [...(pricing.routes || [])];
-                                  newRoutes.splice(idx, 1);
-                                  setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], routes: newRoutes } }));
-                                }} className="text-muted-foreground hover:text-danger hover:bg-danger/10 p-1.5 rounded transition-all opacity-50 group-hover:opacity-100 focus:opacity-100 outline-none"><X className="h-3 w-3" /></button>
+                          return (
+                            <>
+                              <div className="flex items-center justify-between mb-3">
+                                <h4 className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest flex items-center gap-1.5">
+                                  <Building2 className="w-3.5 h-3.5 text-primary" /> {t("flanges.contracts.logistics.mfrsTitle")} ({visibleFactories.length})
+                                </h4>
+                                {availableToAdd.length > 0 && (
+                                  <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                      <Button variant="outline" size="sm" className="h-7 text-[11.5px] px-2.5 text-primary border-primary/30 hover:bg-primary/5 font-medium shadow-xs">
+                                        <Plus className="h-3.5 w-3.5 mr-1" /> {t("flanges.contracts.logistics.addMfr")} ({availableToAdd.length})
+                                      </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end" className="w-[280px] max-h-[280px] overflow-y-auto">
+                                      {availableToAdd.map((m: any) => {
+                                        const countryName = (COUNTRY_NAMES as Record<string, string>)[m.country?.toUpperCase()] || m.country;
+                                        return (
+                                          <DropdownMenuItem 
+                                            key={m.name}
+                                            onClick={() => {
+                                              setDraftRegionalMatrix(prev => ({
+                                                ...prev,
+                                                [r]: {
+                                                  ...prev[r],
+                                                  selectedMfrs: [...selected, m.name]
+                                                }
+                                              }));
+                                            }}
+                                            className="cursor-pointer text-[12px] flex justify-between items-center py-1.5"
+                                          >
+                                            <span className="font-medium truncate">{m.name}</span>
+                                            <span className="text-[10px] text-muted-foreground ml-2 shrink-0 bg-slate-100 px-1.5 py-0.5 rounded">{countryName}</span>
+                                          </DropdownMenuItem>
+                                        );
+                                      })}
+                                    </DropdownMenuContent>
+                                  </DropdownMenu>
+                                )}
                               </div>
-                            ))}
-                            <button onClick={() => {
-                              const newRoutes = [...(pricing.routes || []), { id: Math.random().toString(36).substr(2,9), name: "", weeks: "", mode: "Sea" }];
-                              setDraftRegionalMatrix(prev => ({ ...prev, [r]: { ...prev[r], routes: newRoutes } }));
-                            }} className="text-[11px] font-medium text-primary flex items-center justify-center border border-dashed border-primary/30 rounded-md py-1.5 bg-primary/5 hover:bg-primary/15 hover:border-primary/50 transition-all mt-1">
-                              <Plus className="h-3 w-3 mr-1.5" /> Add Transit Route
-                            </button>
-                          </div>
-                        </div>
+
+                              {visibleFactories.length === 0 ? (
+                                <div className="p-6 bg-slate-50/60 rounded-xl border border-dashed border-slate-200 text-center">
+                                  <Building2 className="w-7 h-7 text-slate-300 mx-auto mb-2" />
+                                  <p className="text-[12px] font-medium text-slate-700">
+                                    {t("flanges.contracts.logistics.emptyMfrsTitle")} {pricing.regionName}
+                                  </p>
+                                  <p className="text-[11px] text-muted-foreground mt-0.5">
+                                    {t("flanges.contracts.logistics.emptyMfrsDesc")}
+                                  </p>
+                                </div>
+                              ) : (
+                                <div className="space-y-3">
+                                  {visibleFactories.map((m: any) => {
+                                    const mfrKey = m.name;
+                                    const routes = pricing.mfrRoutes?.[mfrKey] || [];
+                                    const countryCode = m.country?.toUpperCase();
+                                    const countryName = (COUNTRY_NAMES as Record<string, string>)[countryCode] || m.country;
+
+                                    return (
+                                      <div key={m.name} className="p-3.5 bg-slate-50/80 rounded-xl border border-slate-200/80 hover:border-primary/30 transition-all">
+                                        <div className="flex items-center justify-between mb-2.5">
+                                          <div className="flex items-center gap-2">
+                                            <span className="font-bold text-[13px] text-primary-dark">{m.name}</span>
+                                            <Badge variant="secondary" className="text-[10px] py-0 px-1.5 bg-white border border-slate-200 text-slate-700 font-medium">
+                                              {countryName}
+                                            </Badge>
+                                            {incotermScope === "manufacturer" && (
+                                              <div className="flex items-center gap-1.5 bg-white border border-slate-200/90 rounded-md px-2 py-0.5 shadow-2xs">
+                                                <span className="text-[9.5px] font-bold uppercase tracking-wider text-muted-foreground">{t("flanges.contracts.logistics.mfrIncoterm")}:</span>
+                                                <select 
+                                                  value={pricing.mfrIncoterms?.[mfrKey] || pricing.incoterm || incoterm || "FCA"}
+                                                  onChange={e => {
+                                                    const val = e.target.value;
+                                                    setDraftRegionalMatrix(prev => ({
+                                                      ...prev,
+                                                      [r]: {
+                                                        ...prev[r],
+                                                        mfrIncoterms: {
+                                                          ...(prev[r].mfrIncoterms || {}),
+                                                          [mfrKey]: val
+                                                        }
+                                                      }
+                                                    }));
+                                                  }}
+                                                  className="text-[11px] font-bold text-primary-dark bg-transparent border-0 p-0 focus:ring-0 cursor-pointer"
+                                                >
+                                                  {INCOTERMS.map(i => <option key={i} value={i}>{i}</option>)}
+                                                </select>
+                                              </div>
+                                            )}
+                                          </div>
+                                          <div className="flex items-center gap-2">
+                                            <button 
+                                              onClick={() => {
+                                                const currentRoutes = pricing.mfrRoutes?.[mfrKey] || [];
+                                                const updated = [...currentRoutes, { id: Math.random().toString(36).substr(2, 9), name: "", weeks: "", mode: "Sea", cost: "" }];
+                                                setDraftRegionalMatrix(prev => ({
+                                                  ...prev,
+                                                  [r]: {
+                                                    ...prev[r],
+                                                    mfrRoutes: {
+                                                      ...(prev[r].mfrRoutes || {}),
+                                                      [mfrKey]: updated
+                                                    }
+                                                  }
+                                                }));
+                                              }}
+                                              className="text-[11px] font-semibold text-primary hover:text-primary-dark flex items-center gap-1 hover:underline mr-1"
+                                            >
+                                              <Plus className="h-3 w-3" /> {t("flanges.contracts.logistics.add")}
+                                            </button>
+                                            <button
+                                              onClick={() => {
+                                                setDraftRegionalMatrix(prev => ({
+                                                  ...prev,
+                                                  [r]: {
+                                                    ...prev[r],
+                                                    selectedMfrs: selected.filter((name: string) => name !== m.name)
+                                                  }
+                                                }));
+                                              }}
+                                              className="text-slate-400 hover:text-red-600 hover:bg-red-50 p-1.5 rounded-md transition-colors"
+                                              title={t("flanges.contracts.logistics.removeMfrTitle")}
+                                            >
+                                              <X className="h-4 w-4" />
+                                            </button>
+                                          </div>
+                                        </div>
+
+                                        {routes.length === 0 ? (
+                                          <p className="text-[11px] text-muted-foreground italic pl-1 py-0.5">
+                                            {t("flanges.contracts.logistics.emptyRoutes")}
+                                          </p>
+                                        ) : (
+                                          <div className="flex flex-col gap-2">
+                                            {routes.map((rt: any, idx: number) => {
+                                              const transitWeeks = Number(rt.weeks) || 0;
+                                              const fabWeeks = Number(productionTime) || 0;
+                                              const totalLeadTime = fabWeeks + transitWeeks;
+
+                                              return (
+                                                <div key={rt.id} className="flex items-center gap-2 bg-white rounded-lg border border-slate-200 shadow-sm px-2 py-1.5 hover:border-primary/40 transition-colors">
+                                                  {/* Mode */}
+                                                  <select 
+                                                    value={rt.mode || "Sea"} 
+                                                    onChange={e => {
+                                                      const currentRoutes = [...(pricing.mfrRoutes?.[mfrKey] || [])];
+                                                      currentRoutes[idx].mode = e.target.value;
+                                                      setDraftRegionalMatrix(prev => ({
+                                                        ...prev,
+                                                        [r]: { ...prev[r], mfrRoutes: { ...(prev[r].mfrRoutes || {}), [mfrKey]: currentRoutes } }
+                                                      }));
+                                                    }}
+                                                    className="h-7 w-[64px] shrink-0 text-[11.5px] bg-transparent border-0 outline-none cursor-pointer px-1 text-slate-700 font-semibold"
+                                                  >
+                                                    <option value="Sea">Sea</option>
+                                                    <option value="Road">Road</option>
+                                                    <option value="Train">Train</option>
+                                                    <option value="Air">Air</option>
+                                                  </select>
+
+                                                  <div className="h-4 w-px bg-slate-200 shrink-0" />
+
+                                                  {/* Route Name: Flex-1 to naturally fill space */}
+                                                  <Input 
+                                                    placeholder={t("flanges.contracts.logistics.routeNamePlaceholder")}
+                                                    value={rt.name}
+                                                    onChange={e => {
+                                                      const currentRoutes = [...(pricing.mfrRoutes?.[mfrKey] || [])];
+                                                      currentRoutes[idx].name = e.target.value;
+                                                      setDraftRegionalMatrix(prev => ({
+                                                        ...prev,
+                                                        [r]: { ...prev[r], mfrRoutes: { ...(prev[r].mfrRoutes || {}), [mfrKey]: currentRoutes } }
+                                                      }));
+                                                    }}
+                                                    className="flex-1 min-w-[140px] h-7 text-[12px] px-2 border-0 shadow-none focus-visible:ring-0 placeholder:text-muted-foreground/45"
+                                                  />
+
+                                                  <div className="h-4 w-px bg-slate-200 shrink-0" />
+
+                                                  {/* Transit Time: Clean segmented box */}
+                                                  <div className="flex items-center rounded-md border border-slate-200 bg-slate-50/70 h-7 px-1.5 shrink-0" title={t("flanges.contracts.logistics.transitTimeTitle")}>
+                                                    <Input 
+                                                      type="number"
+                                                      min="0"
+                                                      placeholder="0"
+                                                      value={rt.weeks ?? ""}
+                                                      onChange={e => {
+                                                        const currentRoutes = [...(pricing.mfrRoutes?.[mfrKey] || [])];
+                                                        currentRoutes[idx].weeks = e.target.value;
+                                                        setDraftRegionalMatrix(prev => ({
+                                                          ...prev,
+                                                          [r]: { ...prev[r], mfrRoutes: { ...(prev[r].mfrRoutes || {}), [mfrKey]: currentRoutes } }
+                                                        }));
+                                                      }}
+                                                      className="h-full w-8 text-[11.5px] font-semibold text-center bg-transparent border-0 p-0 shadow-none focus-visible:ring-0"
+                                                    />
+                                                    <span className="text-[10px] text-muted-foreground font-medium pl-0.5">{t("flanges.contracts.logistics.weeksUnit")}</span>
+                                                  </div>
+
+                                                  {/* Freight Cost or Included Badge */}
+                                                  {(() => {
+                                                    const effIncoterm = (
+                                                      incotermScope === "manufacturer"
+                                                        ? (pricing.mfrIncoterms?.[mfrKey] || pricing.incoterm || incoterm || "FCA")
+                                                        : incotermScope === "region"
+                                                          ? (pricing.incoterm || incoterm || "FCA")
+                                                          : (incoterm || "FCA")
+                                                    );
+                                                    const hasFreight = incotermIncludesFreight(effIncoterm);
+
+                                                    if (!hasFreight) {
+                                                      return (
+                                                        <div className="flex items-center rounded-md border border-slate-200 bg-slate-50/70 h-7 px-1.5 shrink-0" title={t("flanges.contracts.logistics.freightCostTitle")}>
+                                                          <Input 
+                                                            type="number"
+                                                            min="0"
+                                                            step="0.01"
+                                                            placeholder="0.00"
+                                                            value={rt.cost ?? ""}
+                                                            onChange={e => {
+                                                              const currentRoutes = [...(pricing.mfrRoutes?.[mfrKey] || [])];
+                                                              currentRoutes[idx].cost = e.target.value;
+                                                              setDraftRegionalMatrix(prev => ({
+                                                                ...prev,
+                                                                [r]: { ...prev[r], mfrRoutes: { ...(prev[r].mfrRoutes || {}), [mfrKey]: currentRoutes } }
+                                                              }));
+                                                            }}
+                                                            className="h-full w-12 text-[11.5px] font-semibold text-right bg-transparent border-0 p-0 shadow-none focus-visible:ring-0"
+                                                          />
+                                                          <select
+                                                            value={rt.currency || "EUR"}
+                                                            onChange={e => {
+                                                              const currentRoutes = [...(pricing.mfrRoutes?.[mfrKey] || [])];
+                                                              currentRoutes[idx].currency = e.target.value;
+                                                              setDraftRegionalMatrix(prev => ({
+                                                                ...prev,
+                                                                [r]: { ...prev[r], mfrRoutes: { ...(prev[r].mfrRoutes || {}), [mfrKey]: currentRoutes } }
+                                                              }));
+                                                            }}
+                                                            className="h-full bg-transparent border-0 text-[10.5px] font-semibold text-slate-600 pl-1 pr-0.5 cursor-pointer outline-none hover:text-primary transition-colors"
+                                                            title={t("flanges.contracts.logistics.freightCurrencyTitle")}
+                                                          >
+                                                            <option value="EUR">€/kg</option>
+                                                            <option value="USD">$/kg</option>
+                                                            <option value="CNY">¥/kg</option>
+                                                            <option value="INR">₹/kg</option>
+                                                          </select>
+                                                        </div>
+                                                      );
+                                                    } else {
+                                                      return (
+                                                        <span className="h-6 text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/80 px-2 rounded-md shrink-0 flex items-center gap-1" title={`${t("flanges.contracts.logistics.freightIncTooltip")} ${effIncoterm}`}>
+                                                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />
+                                                          {t("flanges.contracts.logistics.freightInc")} ({effIncoterm})
+                                                        </span>
+                                                      );
+                                                    }
+                                                  })()}
+
+                                                  {/* Total Lead Time */}
+                                                  {fabWeeks > 0 && transitWeeks > 0 && (
+                                                    <span className="h-6 text-[10.5px] font-semibold text-blue-700 bg-blue-50/90 px-2 rounded-md border border-blue-200/80 shrink-0 flex items-center whitespace-nowrap" title={`${t("flanges.contracts.logistics.fabTimeShort")} (${fabWeeks}w) + ${t("flanges.contracts.logistics.transTimeShort")} (${transitWeeks}w)`}>
+                                                      {t("flanges.contracts.logistics.totalLT")}: {totalLeadTime} {t("flanges.contracts.logistics.weeksUnit")}
+                                                    </span>
+                                                  )}
+
+                                                  {/* Delete button */}
+                                                  <button 
+                                                    onClick={() => {
+                                                      const currentRoutes = [...(pricing.mfrRoutes?.[mfrKey] || [])];
+                                                      currentRoutes.splice(idx, 1);
+                                                      setDraftRegionalMatrix(prev => ({
+                                                        ...prev,
+                                                        [r]: { ...prev[r], mfrRoutes: { ...(prev[r].mfrRoutes || {}), [mfrKey]: currentRoutes } }
+                                                      }));
+                                                    }}
+                                                    className="text-muted-foreground hover:text-red-600 hover:bg-red-50 p-1 rounded transition-colors shrink-0"
+                                                    title={t("flanges.contracts.logistics.removeRouteTitle")}
+                                                  >
+                                                    <X className="h-3.5 w-3.5" />
+                                                  </button>
+                                                </div>
+                                              );
+                                            })}
+                                          </div>
+                                        )}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </>
+                          );
+                        })()}
+                      </div>
                       </div>
                   ))}
                 </div>
@@ -1059,7 +1469,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                       {g}
                       <button onClick={() => toggleSteelGrade(g)} className="h-5 w-5 rounded-full hover:bg-primary/20 flex items-center justify-center transition-colors">
                         <span className="sr-only">{t("common.delete")}</span>
-                        Ã—
+                        ×
                       </button>
                     </Badge>
                   ))}
@@ -1092,16 +1502,16 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
               setOpen(false);
             }
           }} disabled={isSaving} className="h-10 px-6 text-[13px] font-medium text-muted-foreground hover:text-foreground">
-            {activeStep > 0 ? "Back" : t("common.cancel")}
+            {activeStep > 0 ? t("flanges.contracts.wizard.back") : t("common.cancel")}
           </Button>
           
           {activeStep < steps.length - 1 ? (
             <Button onClick={() => setActiveStep(activeStep + 1)} className="h-10 px-8 text-[13px] font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm">
-              Next Step
+              {t("flanges.contracts.wizard.nextStep")}
             </Button>
           ) : (
             <Button onClick={handleSave} className="h-10 px-8 text-[13px] font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm gap-2" disabled={isSaving}>
-              <Check className="w-4 h-4" /> {isSaving ? "Guardando..." : t("flanges.contracts.new.save")}
+              <Check className="w-4 h-4" /> {isSaving ? t("common.saving") : t("flanges.contracts.new.save")}
             </Button>
           )}
         </DialogFooter>
@@ -1212,9 +1622,9 @@ function ContractsList() {
         await updateContractBaseInfo({ data: { ...original, status: newStatus } });
       }
       setContracts(contracts.map(c => c.id === id ? { ...c, status: newStatus } : c));
-      toast.success(newStatus === "Eliminado" ? t("flanges.contracts.list.toast.deleted") : "Estado actualizado");
+      toast.success(newStatus === "Eliminado" ? t("flanges.contracts.list.toast.deleted") : t("flanges.contracts.toast.statusUpdated"));
     } catch (e) {
-      toast.error("Error al actualizar el estado");
+      toast.error(t("flanges.contracts.toast.statusError"));
     }
   };
 
@@ -1238,13 +1648,13 @@ function ContractsList() {
     };
 
     try {
-      const toastId = toast.loading("Duplicando contrato...");
+      const toastId = toast.loading(t("flanges.contracts.toast.cloning"));
       const res = await createFlangesContract({ data: cloned });
       cloned.id = res.id;
       setContracts([cloned, ...contracts]);
-      toast.success("Contrato duplicado correctamente", { id: toastId });
+      toast.success(t("flanges.contracts.toast.cloneSuccess"), { id: toastId });
     } catch (err: any) {
-      toast.error(err.message || "Error al duplicar el contrato");
+      toast.error(err.message || t("flanges.contracts.toast.cloneError"));
     }
   };
 
@@ -1312,7 +1722,7 @@ function ContractsList() {
           </div>
           <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest pr-10">{t("flanges.contracts.kpi.active")}</p>
           <p className="mt-3 text-4xl font-bold text-foreground tracking-tight">{activeCount}</p>
-          <p className="mt-1.5 text-[12px] text-muted-foreground font-medium">contracts active</p>
+          <p className="mt-1.5 text-[12px] text-muted-foreground font-medium">{t("flanges.contracts.kpi.contractsActive")}</p>
         </Card>
 
         {/* Card 2: Flanges Available */}
@@ -1321,12 +1731,12 @@ function ContractsList() {
           <div className="absolute top-4 right-4 h-9 w-9 rounded-xl bg-success/15 flex items-center justify-center">
             <svg className="w-4.5 h-4.5 text-success" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
           </div>
-          <p className="text-[11px] font-bold text-success uppercase tracking-widest pr-10">Flanges Available</p>
+          <p className="text-[11px] font-bold text-success uppercase tracking-widest pr-10">{t("flanges.contracts.kpi.flangesAvailable")}</p>
           <p className="mt-3 text-4xl font-bold text-success tracking-tight">
             {new Intl.NumberFormat("en-US").format(totalVolumeTons - totalConsumedTons)}<span className="text-[15px] font-medium text-success/60 ml-1.5">t</span>
           </p>
           <p className="mt-1.5 text-[12px] text-success/70 font-medium">
-            of {new Intl.NumberFormat("en-US").format(totalVolumeTons)} t total
+            {t("flanges.contracts.kpi.ofTotal")} {new Intl.NumberFormat("en-US").format(totalVolumeTons)} t {t("flanges.contracts.kpi.totalLabel")}
           </p>
         </Card>
 
@@ -1336,12 +1746,12 @@ function ContractsList() {
           <div className="absolute top-4 right-4 h-9 w-9 rounded-xl bg-chart-4/10 flex items-center justify-center">
             <svg className="w-4.5 h-4.5 text-chart-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
           </div>
-          <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest pr-10">Flanges Volume</p>
+          <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest pr-10">{t("flanges.contracts.kpi.flangesVolume")}</p>
           <p className="mt-3 text-4xl font-bold text-foreground tracking-tight">
             {new Intl.NumberFormat("en-US").format(totalVolumeTons)}<span className="text-[15px] font-medium text-muted-foreground ml-1.5">t</span>
           </p>
           <p className="mt-1.5 text-[12px] text-muted-foreground font-medium">
-            {new Intl.NumberFormat("en-US").format(totalConsumedTons)} t consumed
+            {new Intl.NumberFormat("en-US").format(totalConsumedTons)} t {t("flanges.contracts.kpi.consumedLabel")}
           </p>
         </Card>
 
@@ -1351,15 +1761,15 @@ function ContractsList() {
           <div className="absolute top-4 right-4 h-9 w-9 rounded-xl bg-chart-2/10 flex items-center justify-center">
             <svg className="w-4.5 h-4.5 text-chart-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
           </div>
-          <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest pr-10">Door Frames</p>
+          <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest pr-10">{t("flanges.contracts.kpi.doorFrames")}</p>
           <div className="mt-3 flex flex-col gap-1.5">
             <div className="flex items-baseline gap-1.5">
               <span className="text-3xl font-bold text-foreground tracking-tight">{new Intl.NumberFormat("en-US").format(totalVolumeSets)}</span>
-              <span className="text-[12px] font-medium text-muted-foreground">sets total</span>
+              <span className="text-[12px] font-medium text-muted-foreground">{t("flanges.contracts.kpi.setsTotal")}</span>
             </div>
             <div className="flex items-baseline gap-1.5">
               <span className="text-xl font-bold text-success">{new Intl.NumberFormat("en-US").format(totalVolumeSets - totalConsumedSets)}</span>
-              <span className="text-[11px] font-medium text-success/70">sets available</span>
+              <span className="text-[11px] font-medium text-success/70">{t("flanges.contracts.kpi.setsAvailable")}</span>
             </div>
           </div>
         </Card>
@@ -1389,7 +1799,7 @@ function ContractsList() {
                   setFilterRegions([]);
                 }}
                 className="h-9 flex items-center justify-center rounded-xl border-0 bg-destructive/10 px-3 text-[13px] font-medium text-destructive hover:bg-destructive/20 focus:ring-1 focus:ring-destructive/30 outline-none cursor-pointer transition-colors mr-1"
-                title="Limpiar filtros"
+                title={t("flanges.contracts.filter.clear")}
               >
                 <FilterX className="h-4 w-4" />
               </button>
@@ -1482,7 +1892,7 @@ function ContractsList() {
                       </DropdownMenu>
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
-                          <Button onClick={(e) => { e.stopPropagation(); }} variant="outline" size="sm" className="h-6 w-7 p-0 text-muted-foreground hover:text-primary hover:bg-primary/10 hover:border-primary/20 transition-all shadow-sm rounded bg-white" title="Duplicar Contrato">
+                          <Button onClick={(e) => { e.stopPropagation(); }} variant="outline" size="sm" className="h-6 w-7 p-0 text-muted-foreground hover:text-primary hover:bg-primary/10 hover:border-primary/20 transition-all shadow-sm rounded bg-white" title={t("flanges.contracts.clone.button")}>
                             <Copy className="h-3.5 w-3.5" />
                           </Button>
                         </AlertDialogTrigger>
@@ -1500,11 +1910,11 @@ function ContractsList() {
                         </AlertDialogContent>
                       </AlertDialog>
                       {c.status === "Eliminado" ? (
-                        <Button onClick={(e) => { e.stopPropagation(); updateStatus(c.id, "active"); }} variant="outline" size="sm" className="h-6 w-7 p-0 text-muted-foreground hover:text-success hover:bg-success/10 hover:border-success/20 transition-all shadow-sm rounded bg-white ml-1" title="Restaurar Contrato">
+                        <Button onClick={(e) => { e.stopPropagation(); updateStatus(c.id, "active"); }} variant="outline" size="sm" className="h-6 w-7 p-0 text-muted-foreground hover:text-success hover:bg-success/10 hover:border-success/20 transition-all shadow-sm rounded bg-white ml-1" title={t("flanges.contracts.list.restore")}>
                           <RotateCcw className="h-3.5 w-3.5" />
                         </Button>
                       ) : (
-                        <Button onClick={(e) => { e.stopPropagation(); if(window.confirm(t("common.confirmDelete"))) updateStatus(c.id, "Eliminado"); }} variant="outline" size="sm" className="h-6 w-7 p-0 text-muted-foreground hover:text-danger hover:bg-danger/10 hover:border-danger/20 transition-all shadow-sm rounded bg-white ml-1" title="Eliminar Contrato">
+                        <Button onClick={(e) => { e.stopPropagation(); if(window.confirm(t("common.confirmDelete"))) updateStatus(c.id, "Eliminado"); }} variant="outline" size="sm" className="h-6 w-7 p-0 text-muted-foreground hover:text-danger hover:bg-danger/10 hover:border-danger/20 transition-all shadow-sm rounded bg-white ml-1" title={t("flanges.contracts.list.delete")}>
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
                       )}
@@ -1575,7 +1985,7 @@ function ContractsList() {
                           >
                             <div className="px-4 py-2.5 bg-muted/30 border-b border-border/60">
                               <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest">
-                                Todos los fabricantes ({c.allowedManufacturers.length})
+                                {t("flanges.contracts.list.allManufacturers")} ({c.allowedManufacturers.length})
                               </p>
                             </div>
                             <div className="max-h-64 overflow-y-auto divide-y divide-border/40">
@@ -1621,7 +2031,7 @@ function ContractsList() {
                 </tr>
               ))}
               {filtered.length === 0 && (
-                <tr><td colSpan={8} className="px-6 py-12 text-center text-muted-foreground">No se encontraron contratos</td></tr>
+                <tr><td colSpan={9} className="px-6 py-12 text-center text-muted-foreground">{t("flanges.contracts.list.noContracts")}</td></tr>
               )}
             </tbody>
           </table>
