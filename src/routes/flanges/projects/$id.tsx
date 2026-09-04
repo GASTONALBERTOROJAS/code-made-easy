@@ -65,24 +65,34 @@ function ProjectDetail() {
       return { price: "0.00", currency: "EUR", tierLabel: null };
     }
     const consumedSets = c.consumedVolumeSets || 0;
-    const tier1 = c.currencies.find((cur: any) => cur.thresholdSets !== null && cur.thresholdSets !== undefined && Number(cur.thresholdSets) > 0);
-    if (tier1) {
-      const threshold = Number(tier1.thresholdSets);
-      if (consumedSets < threshold) {
-        return {
-          price: tier1.basePrice,
-          currency: tier1.currency || "EUR",
-          tierLabel: `Tier 1 (≤ ${threshold} sets)`
-        };
-      } else {
-        const tier2 = c.currencies.find((cur: any) => cur.tierLabel?.includes("Tier 2") || (cur.type === "Base Price" && !cur.thresholdSets));
-        return {
-          price: tier2?.basePrice || tier1.basePrice,
-          currency: tier2?.currency || tier1.currency || "EUR",
-          tierLabel: `Tier 2 (> ${threshold} sets)`
-        };
+    const basePriceTiers = (c.currencies || []).filter((cur: any) => 
+      cur.type === "Base Price" && (cur.thresholdSets !== undefined || cur.tierLabel?.includes("Tier"))
+    );
+    const boundedTiers = basePriceTiers
+      .filter((cur: any) => cur.thresholdSets !== null && cur.thresholdSets !== undefined && Number(cur.thresholdSets) > 0)
+      .sort((a: any, b: any) => Number(a.thresholdSets) - Number(b.thresholdSets));
+    const finalTier = basePriceTiers.find((cur: any) => !cur.thresholdSets || cur.thresholdSets === null);
+
+    if (boundedTiers.length > 0) {
+      for (let i = 0; i < boundedTiers.length; i++) {
+        const threshold = Number(boundedTiers[i].thresholdSets);
+        if (consumedSets < threshold) {
+          return {
+            price: boundedTiers[i].basePrice,
+            currency: boundedTiers[i].currency || "EUR",
+            tierLabel: boundedTiers[i].tierLabel || `Tier ${i + 1} (≤ ${threshold} sets)`
+          };
+        }
       }
+      const activeTier = finalTier || boundedTiers[boundedTiers.length - 1];
+      const maxThreshold = Number(boundedTiers[boundedTiers.length - 1].thresholdSets);
+      return {
+        price: activeTier?.basePrice || boundedTiers[0].basePrice,
+        currency: activeTier?.currency || boundedTiers[0].currency || "EUR",
+        tierLabel: activeTier?.tierLabel || `Tier ${boundedTiers.length + 1} (> ${maxThreshold} sets)`
+      };
     }
+
     const base = c.currencies.find((cur: any) => cur.type === "Base Price") || c.currencies[0];
     return {
       price: base?.basePrice || "0.00",

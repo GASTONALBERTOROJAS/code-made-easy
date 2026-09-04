@@ -339,9 +339,82 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
         });
         return;
       }
+
+      // Check strictly ascending thresholds for tiered groups
+      for (const g of diameterGroups) {
+        if (g.isTiered) {
+          const baseTiers = g.items.filter(i => i.type === "Base Price");
+          const bounded = baseTiers.filter(i => i.thresholdSets !== undefined && i.thresholdSets !== null);
+          for (let b = 1; b < bounded.length; b++) {
+            const prevT = Number(bounded[b - 1].thresholdSets);
+            const curT = Number(bounded[b].thresholdSets);
+            if (curT <= prevT) {
+              toast.error("Límites de tramos inconsistentes", {
+                description: `El límite de ${bounded[b].tierLabel || `Tramo ${b + 1}`} (${curT} sets) debe ser estrictamente mayor que el anterior (${prevT} sets).`
+              });
+              return;
+            }
+          }
+        }
+      }
     }
 
     setActiveStep(prev => prev + 1);
+  };
+
+  const recalibrateTiers = (items: {
+    id: string;
+    currency: string;
+    basePrice: string;
+    type: string;
+    conditions: string;
+    incoterm: string;
+    thresholdSets?: number | string;
+    tierLabel?: string;
+  }[]) => {
+    const baseTiers = items.filter(i => i.type === "Base Price");
+    const otherItems = items.filter(i => i.type !== "Base Price");
+    const n = baseTiers.length;
+    if (n < 2) return items;
+
+    const calibrated = baseTiers.map((item, idx) => {
+      if (idx === 0) {
+        const t = Number(item.thresholdSets) > 0 ? Number(item.thresholdSets) : 100;
+        return {
+          ...item,
+          thresholdSets: t,
+          tierLabel: `Tier 1 (≤ ${t} sets)`,
+          conditions: (!item.conditions || item.conditions.startsWith("Initial") || item.conditions.startsWith("Tier 1") || item.conditions === "Base Price") 
+            ? `Initial ${t} sets` 
+            : item.conditions
+        };
+      } else if (idx === n - 1) {
+        const prevT = Number(baseTiers[idx - 1]?.thresholdSets) || (idx * 100);
+        return {
+          ...item,
+          thresholdSets: undefined,
+          tierLabel: `Tier ${idx + 1} (> ${prevT} sets)`,
+          conditions: (!item.conditions || item.conditions.startsWith("Remaining") || item.conditions.startsWith("Tier ")) 
+            ? `Remaining volume (> ${prevT} sets)` 
+            : item.conditions
+        };
+      } else {
+        const prevT = Number(baseTiers[idx - 1]?.thresholdSets) || (idx * 100);
+        const curT = item.thresholdSets && Number(item.thresholdSets) > prevT 
+          ? Number(item.thresholdSets) 
+          : prevT + 100;
+        return {
+          ...item,
+          thresholdSets: curT,
+          tierLabel: `Tier ${idx + 1} (${prevT} - ${curT} sets)`,
+          conditions: (!item.conditions || item.conditions.startsWith("Volume") || item.conditions.startsWith("Tier ")) 
+            ? `Volume ${prevT} - ${curT} sets` 
+            : item.conditions
+        };
+      }
+    });
+
+    return [...calibrated, ...otherItems];
   };
 
   const toggleGroupTiered = (groupId: string) => {
@@ -399,29 +472,72 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     }));
   };
 
-  const updateTierThreshold = (groupId: string, newThreshold: number) => {
+  const addTierToGroup = (groupId: string) => {
     setDiameterGroups(prev => prev.map(g => {
       if (g.id !== groupId) return g;
+      const baseTiers = g.items.filter(i => i.type === "Base Price");
+      const otherItems = g.items.filter(i => i.type !== "Base Price");
+      const n = baseTiers.length;
+      const baseCur = baseTiers[0]?.currency || "EUR";
+
+      const lastThreshold = Number(baseTiers[n - 2 >= 0 ? n - 2 : 0]?.thresholdSets) || 100;
+      const nextThreshold = lastThreshold + 100;
+
+      const updatedPrevFinal = {
+        ...baseTiers[n - 1],
+        thresholdSets: nextThreshold,
+        tierLabel: `Tier ${n} (${lastThreshold} - ${nextThreshold} sets)`,
+        conditions: `Volume ${lastThreshold} - ${nextThreshold} sets`
+      };
+
+      const newFinalTier = {
+        id: crypto.randomUUID(),
+        currency: baseCur,
+        basePrice: "",
+        type: "Base Price",
+        conditions: `Remaining volume (> ${nextThreshold} sets)`,
+        incoterm: "",
+        thresholdSets: undefined,
+        tierLabel: `Tier ${n + 1} (> ${nextThreshold} sets)`
+      };
+
+      const newBaseTiers = [...baseTiers.slice(0, n - 1), updatedPrevFinal, newFinalTier];
       return {
         ...g,
-        items: g.items.map(item => {
-          if (item.type === "Base Price" && (item.tierLabel?.includes("Tier 1") || item.thresholdSets !== undefined)) {
-            return {
-              ...item,
-              thresholdSets: newThreshold,
-              tierLabel: `Tier 1 (≤ ${newThreshold} sets)`,
-              conditions: item.conditions.startsWith("Initial") ? `Initial ${newThreshold} sets` : item.conditions
-            };
-          }
-          if (item.type === "Base Price" && item.tierLabel?.includes("Tier 2")) {
-            return {
-              ...item,
-              tierLabel: `Tier 2 (> ${newThreshold} sets)`,
-              conditions: item.conditions.startsWith("Remaining") ? `Remaining volume (> ${newThreshold} sets)` : item.conditions
-            };
-          }
-          return item;
-        })
+        items: recalibrateTiers([...newBaseTiers, ...otherItems])
+      };
+    }));
+  };
+
+  const removeTierFromGroup = (groupId: string, tierId: string) => {
+    setDiameterGroups(prev => prev.map(g => {
+      if (g.id !== groupId) return g;
+      const baseTiers = g.items.filter(i => i.type === "Base Price");
+      if (baseTiers.length <= 2) return g;
+      const otherItems = g.items.filter(i => i.type !== "Base Price");
+      const remainingBaseTiers = baseTiers.filter(i => i.id !== tierId);
+      return {
+        ...g,
+        items: recalibrateTiers([...remainingBaseTiers, ...otherItems])
+      };
+    }));
+  };
+
+  const updateTierThreshold = (groupId: string, tierIndex: number, newThreshold: number) => {
+    setDiameterGroups(prev => prev.map(g => {
+      if (g.id !== groupId) return g;
+      const baseTiers = [...g.items.filter(i => i.type === "Base Price")];
+      const otherItems = g.items.filter(i => i.type !== "Base Price");
+      if (tierIndex >= baseTiers.length) return g;
+
+      baseTiers[tierIndex] = {
+        ...baseTiers[tierIndex],
+        thresholdSets: newThreshold
+      };
+
+      return {
+        ...g,
+        items: recalibrateTiers([...baseTiers, ...otherItems])
       };
     }));
   };
@@ -433,6 +549,15 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   const updateGroupItem = (groupId: string, itemId: string, field: string, value: any) => {
     setDiameterGroups(diameterGroups.map(g => {
       if (g.id === groupId) {
+        if (field === "currency" && g.isTiered) {
+          const targetItem = g.items.find(i => i.id === itemId);
+          if (targetItem?.type === "Base Price") {
+            return {
+              ...g,
+              items: g.items.map(item => item.type === "Base Price" ? { ...item, currency: value } : item)
+            };
+          }
+        }
         return {
           ...g,
           items: g.items.map(item => {
@@ -474,7 +599,6 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
         
     flangeTypes.length > 0 &&
     (!isGlobalIncoterm || incoterm) &&
-    Object.values(allowedManufacturersMap).some(manufacturers => manufacturers.length > 0) &&
     diameterGroups.length > 0 &&
     diameterGroups.every(g => g.minDiameter !== "" && g.maxDiameter !== "" && g.items.length > 0 && g.items.every(item => item.basePrice && item.conditions))
   );
@@ -625,7 +749,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       setSupplier(""); setCountry(""); setVolume(""); setIncoterm("FCA"); setIncotermScope("global");
       setDiameterGroups([{ id: crypto.randomUUID(), rangeKey: "d_le_5", minDiameter: "0", maxDiameter: "5", items: [{ id: crypto.randomUUID(), currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }] }]);
       setHasQuotas(false); setMonthlyQuotas([]);
-      setAllowedManufacturersMap({}); setAdditionalConditions(""); setProductionTime("4");
+      setAdditionalConditions(""); setProductionTime("4");
       setSteelGrades([]); setNewGradeInput("");
     } catch (e: any) {
       console.error("Save Contract Error:", e);
@@ -891,8 +1015,6 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                       : (group.minDiameter === "5" && group.maxDiameter === "5.6" ? "5m < D <= 5.6m" : Number(group.minDiameter) >= 5.6 ? "D > 5.6m" : "D <= 5m");
 
                     const tierItems = group.isTiered ? group.items.filter(i => i.type === "Base Price") : [];
-                    const tier1 = tierItems[0];
-                    const tier2 = tierItems[1];
                     const regularItems = group.isTiered ? group.items.filter(i => i.type !== "Base Price") : group.items;
 
                     return (
@@ -907,7 +1029,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                             {group.isTiered && (
                               <Badge variant="secondary" className="text-[11px] bg-primary/10 text-primary border border-primary/20 flex items-center gap-1 font-semibold">
                                 <Layers className="w-3 h-3 text-primary" />
-                                {t("flanges.contracts.pricing.volumeTiers" as never) || "Tramos de Volumen"} (2)
+                                {t("flanges.contracts.pricing.volumeTiers" as never) || "Tramos de Volumen"} ({tierItems.length})
                               </Badge>
                             )}
                           </div>
@@ -938,9 +1060,9 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                         <div className="border-t border-border/40 my-4"></div>
 
                         {/* Volume Tiers Block if isTiered */}
-                        {group.isTiered && tier1 && tier2 && (
+                        {group.isTiered && tierItems.length >= 2 && (
                           <div className="rounded-xl border-2 border-primary/20 bg-primary/[0.02] p-4 space-y-4 mb-4">
-                            <div className="flex items-center justify-between pb-2 border-b border-primary/10">
+                            <div className="flex flex-wrap items-center justify-between pb-2 border-b border-primary/10 gap-2">
                               <div className="flex items-center gap-2">
                                 <div className="w-7 h-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
                                   <Layers className="w-4 h-4" />
@@ -954,131 +1076,137 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                   </p>
                                 </div>
                               </div>
-                              <Badge variant="outline" className="text-[11px] font-semibold text-primary border-primary/30 bg-primary/10">
-                                2 Tramos Activos
-                              </Badge>
+                              <div className="flex items-center gap-2">
+                                <Badge variant="outline" className="text-[11px] font-semibold text-primary border-primary/30 bg-primary/10">
+                                  {tierItems.length} {tierItems.length === 1 ? "Tramo" : "Tramos"}
+                                </Badge>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => addTierToGroup(group.id)}
+                                  className="h-7 text-[11px] font-semibold text-primary border-primary/40 hover:bg-primary/10 cursor-pointer shadow-2xs"
+                                >
+                                  <Plus className="w-3.5 h-3.5 mr-1" />
+                                  {t("flanges.contracts.pricing.addAnotherTier" as never) || "+ Añadir Otro Tramo"}
+                                </Button>
+                              </div>
                             </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                              {/* Tier 1 Box */}
-                              <div className="bg-background rounded-lg border border-border p-3.5 space-y-3 relative shadow-xs">
-                                <div className="flex items-center justify-between">
-                                  <Badge className="bg-primary text-primary-foreground font-bold text-[11px] px-2 py-0.5">
-                                    {t("flanges.contracts.pricing.tier1" as never) || "Tramo 1 (Volumen Inicial)"}
-                                  </Badge>
-                                  <span className="text-[10px] text-muted-foreground font-medium">Primer tramo</span>
-                                </div>
+                            <div className={cn(
+                              "grid gap-4",
+                              tierItems.length === 2 ? "grid-cols-1 md:grid-cols-2" : "grid-cols-1 md:grid-cols-2 lg:grid-cols-3"
+                            )}>
+                              {tierItems.map((tier, idx) => {
+                                const isFirst = idx === 0;
+                                const isLast = idx === tierItems.length - 1;
+                                const prevThreshold = idx > 0 ? Number(tierItems[idx - 1].thresholdSets) || 0 : 0;
 
-                                <div className="grid grid-cols-2 gap-2.5">
-                                  <div>
-                                    <Label className="text-[11px] font-bold text-muted-foreground block mb-1">
-                                      {t("flanges.contracts.pricing.thresholdSets" as never) || "Límite Sets"} <span className="text-danger">*</span>
-                                    </Label>
-                                    <div className="relative">
-                                      <Input 
-                                        type="number" 
-                                        min="1"
-                                        value={tier1.thresholdSets || ""} 
-                                        onChange={e => updateTierThreshold(group.id, Number(e.target.value))}
-                                        placeholder="100" 
-                                        className="h-9 text-[13px] font-semibold pr-11" 
-                                      />
-                                      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-medium text-muted-foreground">sets</span>
-                                    </div>
-                                  </div>
-                                  <div>
-                                    <Label className="text-[11px] font-bold text-muted-foreground block mb-1">
-                                      {t("flanges.contracts.new.cond.col.cost") || "Precio Base"} <span className="text-danger">*</span>
-                                    </Label>
-                                    <div className="flex items-center gap-1">
-                                      <select 
-                                        value={tier1.currency || "EUR"} 
-                                        onChange={e => {
-                                          updateGroupItem(group.id, tier1.id, "currency", e.target.value);
-                                          if (tier2) updateGroupItem(group.id, tier2.id, "currency", e.target.value);
-                                        }} 
-                                        className="h-9 w-18 rounded-md border border-input bg-background px-1 text-[12px] font-medium focus:ring-1 focus:ring-primary/30 cursor-pointer"
-                                      >
-                                        <option value="EUR">€/kg</option>
-                                        <option value="USD">$/kg</option>
-                                        <option value="CNY">¥/kg</option>
-                                        <option value="INR">₹/kg</option>
-                                      </select>
-                                      <Input 
-                                        type="number" 
-                                        step="any" 
-                                        value={tier1.basePrice} 
-                                        onChange={e => updateGroupItem(group.id, tier1.id, "basePrice", e.target.value.replace(',', '.'))} 
-                                        placeholder="0.00" 
-                                        className="h-9 text-[13px] font-semibold flex-1" 
-                                      />
-                                    </div>
-                                  </div>
-                                </div>
-
-                                <div>
-                                  <Label className="text-[11px] font-bold text-muted-foreground block mb-1">
-                                    {t("flanges.contracts.new.cond.col.condition") || "Condición / Detalle"}
-                                  </Label>
-                                  <Input 
-                                    value={tier1.conditions} 
-                                    onChange={e => updateGroupItem(group.id, tier1.id, "conditions", e.target.value)} 
-                                    placeholder="e.g. Initial 100 sets" 
-                                    className="h-8 text-[12px]" 
-                                  />
-                                </div>
-                              </div>
-
-                              {/* Tier 2 Box */}
-                              <div className="bg-background rounded-lg border border-border p-3.5 space-y-3 relative shadow-xs">
-                                <div className="flex items-center justify-between">
-                                  <Badge variant="outline" className="border-primary/40 text-primary font-bold text-[11px] px-2 py-0.5 bg-primary/5">
-                                    {t("flanges.contracts.pricing.tier2" as never) || "Tramo 2 (Resto del Volumen)"}
-                                  </Badge>
-                                  <span className="text-[10px] text-muted-foreground font-medium">Volumen restante</span>
-                                </div>
-
-                                <div className="grid grid-cols-2 gap-2.5">
-                                  <div>
-                                    <Label className="text-[11px] font-bold text-muted-foreground block mb-1">
-                                      Límite Sets
-                                    </Label>
-                                    <div className="h-9 rounded-md border border-muted bg-muted/20 px-3 flex items-center text-[12px] font-semibold text-muted-foreground">
-                                      &gt; {tier1.thresholdSets || 100} sets
-                                    </div>
-                                  </div>
-                                  <div>
-                                    <Label className="text-[11px] font-bold text-muted-foreground block mb-1">
-                                      {t("flanges.contracts.new.cond.col.cost") || "Precio Base"} <span className="text-danger">*</span>
-                                    </Label>
-                                    <div className="flex items-center gap-1">
-                                      <div className="h-9 w-18 rounded-md border border-muted bg-muted/20 px-1 flex items-center justify-center text-[12px] font-medium text-muted-foreground">
-                                        {tier1.currency === "USD" ? "$/kg" : tier1.currency === "CNY" ? "¥/kg" : tier1.currency === "INR" ? "₹/kg" : "€/kg"}
+                                return (
+                                  <div key={tier.id} className="bg-background rounded-lg border border-border p-3.5 space-y-3 relative shadow-xs">
+                                    <div className="flex items-center justify-between">
+                                      <div className="flex items-center gap-1.5">
+                                        {isFirst ? (
+                                          <Badge className="bg-primary text-primary-foreground font-bold text-[11px] px-2 py-0.5">
+                                            Tramo 1 (Inicial)
+                                          </Badge>
+                                        ) : isLast ? (
+                                          <Badge variant="outline" className="border-primary/40 text-primary font-bold text-[11px] px-2 py-0.5 bg-primary/5">
+                                            Tramo {idx + 1} (Resto Volumen)
+                                          </Badge>
+                                        ) : (
+                                          <Badge variant="secondary" className="font-bold text-[11px] px-2 py-0.5 border border-border/80 text-foreground">
+                                            Tramo {idx + 1} (Intermedio)
+                                          </Badge>
+                                        )}
                                       </div>
+                                      <div className="flex items-center gap-1">
+                                        <span className="text-[10px] text-muted-foreground font-medium">
+                                          {isFirst ? `0 - ${tier.thresholdSets || 100} sets` : isLast ? `> ${prevThreshold} sets` : `${prevThreshold} - ${tier.thresholdSets || 0} sets`}
+                                        </span>
+                                        {tierItems.length > 2 && (
+                                          <button
+                                            type="button"
+                                            onClick={() => removeTierFromGroup(group.id, tier.id)}
+                                            className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 p-1 rounded-sm transition-colors cursor-pointer ml-1"
+                                            title="Eliminar este tramo"
+                                          >
+                                            <Trash2 className="w-3.5 h-3.5" />
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-2.5">
+                                      <div>
+                                        <Label className="text-[11px] font-bold text-muted-foreground block mb-1">
+                                          Límite Sets {!isLast && <span className="text-danger">*</span>}
+                                        </Label>
+                                        {!isLast ? (
+                                          <div className="relative">
+                                            <Input 
+                                              type="number" 
+                                              min={prevThreshold + 1}
+                                              value={tier.thresholdSets || ""} 
+                                              onChange={e => updateTierThreshold(group.id, idx, Number(e.target.value))}
+                                              placeholder={(prevThreshold + 100).toString()} 
+                                              className="h-9 text-[13px] font-semibold pr-11" 
+                                            />
+                                            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-medium text-muted-foreground">sets</span>
+                                          </div>
+                                        ) : (
+                                          <div className="h-9 rounded-md border border-muted bg-muted/20 px-3 flex items-center text-[12px] font-semibold text-muted-foreground">
+                                            &gt; {prevThreshold} sets
+                                          </div>
+                                        )}
+                                      </div>
+                                      <div>
+                                        <Label className="text-[11px] font-bold text-muted-foreground block mb-1">
+                                          {t("flanges.contracts.new.cond.col.cost") || "Precio Base"} <span className="text-danger">*</span>
+                                        </Label>
+                                        <div className="flex items-center gap-1">
+                                          {isFirst ? (
+                                            <select 
+                                              value={tier.currency || "EUR"} 
+                                              onChange={e => updateGroupItem(group.id, tier.id, "currency", e.target.value)} 
+                                              className="h-9 w-18 rounded-md border border-input bg-background px-1 text-[12px] font-medium focus:ring-1 focus:ring-primary/30 cursor-pointer"
+                                            >
+                                              <option value="EUR">€/kg</option>
+                                              <option value="USD">$/kg</option>
+                                              <option value="CNY">¥/kg</option>
+                                              <option value="INR">₹/kg</option>
+                                            </select>
+                                          ) : (
+                                            <div className="h-9 w-18 rounded-md border border-muted bg-muted/20 px-1 flex items-center justify-center text-[12px] font-medium text-muted-foreground">
+                                              {tier.currency === "USD" ? "$/kg" : tier.currency === "CNY" ? "¥/kg" : tier.currency === "INR" ? "₹/kg" : "€/kg"}
+                                            </div>
+                                          )}
+                                          <Input 
+                                            type="number" 
+                                            step="any" 
+                                            value={tier.basePrice} 
+                                            onChange={e => updateGroupItem(group.id, tier.id, "basePrice", e.target.value.replace(',', '.'))} 
+                                            placeholder="0.00" 
+                                            className="h-9 text-[13px] font-semibold flex-1" 
+                                          />
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    <div>
+                                      <Label className="text-[11px] font-bold text-muted-foreground block mb-1">
+                                        {t("flanges.contracts.new.cond.col.condition") || "Condición / Detalle"}
+                                      </Label>
                                       <Input 
-                                        type="number" 
-                                        step="any" 
-                                        value={tier2.basePrice} 
-                                        onChange={e => updateGroupItem(group.id, tier2.id, "basePrice", e.target.value.replace(',', '.'))} 
-                                        placeholder="0.00" 
-                                        className="h-9 text-[13px] font-semibold flex-1" 
+                                        value={tier.conditions} 
+                                        onChange={e => updateGroupItem(group.id, tier.id, "conditions", e.target.value)} 
+                                        placeholder={`Tramo ${idx + 1}`} 
+                                        className="h-8 text-[12px]" 
                                       />
                                     </div>
                                   </div>
-                                </div>
-
-                                <div>
-                                  <Label className="text-[11px] font-bold text-muted-foreground block mb-1">
-                                    {t("flanges.contracts.new.cond.col.condition") || "Condición / Detalle"}
-                                  </Label>
-                                  <Input 
-                                    value={tier2.conditions} 
-                                    onChange={e => updateGroupItem(group.id, tier2.id, "conditions", e.target.value)} 
-                                    placeholder="e.g. Remaining volume (> 100 sets)" 
-                                    className="h-8 text-[12px]" 
-                                  />
-                                </div>
-                              </div>
+                                );
+                              })}
                             </div>
                           </div>
                         )}

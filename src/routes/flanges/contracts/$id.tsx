@@ -1370,15 +1370,44 @@ function ContractDetail() {
                         type="button" 
                         variant="outline" 
                         onClick={() => {
-                          setDraftCurrencies([
-                            ...draftCurrencies,
-                            { currency: "EUR", basePrice: "", type: "Base Price", conditions: "Initial 100 sets", thresholdSets: 100, tierLabel: "Tier 1 (≤ 100 sets)" },
-                            { currency: "EUR", basePrice: "", type: "Base Price", conditions: "Remaining volume (> 100 sets)", thresholdSets: undefined, tierLabel: "Tier 2 (> 100 sets)" }
-                          ]);
+                          const existingBaseTiers = draftCurrencies.filter((c: any) => c.type === "Base Price" && (c.thresholdSets || c.tierLabel?.includes("Tier")));
+                          if (existingBaseTiers.length === 0) {
+                            setDraftCurrencies([
+                              ...draftCurrencies,
+                              { currency: "EUR", basePrice: "", type: "Base Price", conditions: "Initial 100 sets", thresholdSets: 100, tierLabel: "Tier 1 (≤ 100 sets)" },
+                              { currency: "EUR", basePrice: "", type: "Base Price", conditions: "Remaining volume (> 100 sets)", thresholdSets: undefined, tierLabel: "Tier 2 (> 100 sets)" }
+                            ]);
+                          } else {
+                            const boundedTiers = existingBaseTiers.filter((c: any) => c.thresholdSets !== null && c.thresholdSets !== undefined && Number(c.thresholdSets) > 0);
+                            const lastT = boundedTiers.length > 0 ? Number(boundedTiers[boundedTiers.length - 1].thresholdSets) : 100;
+                            const nextT = lastT + 100;
+                            const n = existingBaseTiers.length;
+                            const baseCur = existingBaseTiers[0]?.currency || "EUR";
+
+                            const finalTierIndex = draftCurrencies.findIndex((c: any) => c.type === "Base Price" && (!c.thresholdSets || c.thresholdSets === null));
+                            if (finalTierIndex !== -1) {
+                              const updated = [...draftCurrencies];
+                              updated[finalTierIndex] = {
+                                ...updated[finalTierIndex],
+                                thresholdSets: nextT,
+                                tierLabel: `Tier ${n} (${lastT} - ${nextT} sets)`,
+                                conditions: `Volume ${lastT} - ${nextT} sets`
+                              };
+                              updated.push({
+                                currency: baseCur,
+                                basePrice: "",
+                                type: "Base Price",
+                                conditions: `Remaining volume (> ${nextT} sets)`,
+                                thresholdSets: undefined,
+                                tierLabel: `Tier ${n + 1} (> ${nextT} sets)`
+                              });
+                              setDraftCurrencies(updated);
+                            }
+                          }
                         }} 
                         className="h-7 text-[11px] px-2.5 text-primary border-primary/30 hover:bg-primary/5 cursor-pointer"
                       >
-                        <Layers className="w-3 h-3 mr-1" /> Add Volume Tiers
+                        <Layers className="w-3 h-3 mr-1" /> + Add Volume Tier
                       </Button>
                       <Button type="button" variant="outline" onClick={() => setDraftCurrencies([...draftCurrencies, { currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price" }])} className="h-7 text-[11px] px-3 cursor-pointer">
                         <Plus className="w-3 h-3 mr-1" /> Add Condition
@@ -1390,16 +1419,33 @@ function ContractDetail() {
                 {/* Volume Tier Consumption Tracker */}
                 {!isEditingDetails && (() => {
                   const totalSets = dynamicConsumedSets || contract.consumedVolumeSets || 0;
-                  const tieredPrices = (contract.currencies || []).filter((c: any) => c.thresholdSets !== null && c.thresholdSets !== undefined && Number(c.thresholdSets) > 0);
-                  const tier1 = tieredPrices[0];
-                  const tier2 = (contract.currencies || []).find((c: any) => c.tierLabel?.includes("Tier 2") || (c.type === "Base Price" && !c.thresholdSets && tier1));
-                  const threshold = tier1 ? Number(tier1.thresholdSets) : 0;
+                  const allBaseTiers = (contract.currencies || []).filter((c: any) => 
+                    c.type === "Base Price" && (c.thresholdSets !== undefined || c.tierLabel?.includes("Tier"))
+                  );
+                  const boundedTiers = allBaseTiers
+                    .filter((c: any) => c.thresholdSets !== null && c.thresholdSets !== undefined && Number(c.thresholdSets) > 0)
+                    .sort((a: any, b: any) => Number(a.thresholdSets) - Number(b.thresholdSets));
+                  const finalTier = allBaseTiers.find((c: any) => !c.thresholdSets || c.thresholdSets === null);
 
-                  if (!threshold) return null;
+                  if (boundedTiers.length === 0) return null;
 
-                  const isT1Active = totalSets < threshold;
-                  const isT2Active = totalSets >= threshold;
-                  const progressPct = Math.min(100, Math.round((totalSets / threshold) * 100));
+                  const allTiers = [...boundedTiers, ...(finalTier ? [finalTier] : [])];
+
+                  let activeTierIndex = allTiers.length - 1;
+                  for (let i = 0; i < boundedTiers.length; i++) {
+                    if (totalSets < Number(boundedTiers[i].thresholdSets)) {
+                      activeTierIndex = i;
+                      break;
+                    }
+                  }
+
+                  const activeTier = allTiers[activeTierIndex];
+                  const isFinalActive = activeTierIndex === allTiers.length - 1;
+                  const maxThreshold = Number(boundedTiers[boundedTiers.length - 1].thresholdSets);
+                  const progressPct = Math.min(100, Math.round((totalSets / maxThreshold) * 100));
+
+                  const nextThreshold = !isFinalActive ? Number(boundedTiers[activeTierIndex].thresholdSets) : 0;
+                  const remainingSets = !isFinalActive ? nextThreshold - totalSets : 0;
 
                   return (
                     <div className="mb-5 p-4 rounded-xl border border-primary/20 bg-linear-to-r from-primary/[0.03] to-muted/20 space-y-3">
@@ -1409,34 +1455,31 @@ function ContractDetail() {
                             <Layers className="w-4 h-4" />
                           </div>
                           <div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
                               <h4 className="text-[13px] font-bold text-foreground">
                                 {t("flanges.contracts.pricing.consumedTracker") || "Progreso de Consumo por Tramos"}
                               </h4>
-                              {isT1Active ? (
-                                <Badge className="bg-emerald-600 hover:bg-emerald-600 text-white font-bold text-[10px] px-2 py-0.5 animate-pulse">
-                                  ● {t("flanges.contracts.pricing.tier1") || "Tramo 1 Activo"} ({tier1.basePrice} {tier1.currency}/kg)
-                                </Badge>
-                              ) : isT2Active ? (
-                                <Badge className="bg-blue-600 hover:bg-blue-600 text-white font-bold text-[10px] px-2 py-0.5">
-                                  ● {t("flanges.contracts.pricing.tier2") || "Tramo 2 Activo"} ({tier2?.basePrice || tier1.basePrice} {tier2?.currency || tier1.currency}/kg)
-                                </Badge>
-                              ) : null}
+                              <Badge className="bg-emerald-600 hover:bg-emerald-600 text-white font-bold text-[10px] px-2 py-0.5">
+                                ● Tramo {activeTierIndex + 1} Activo ({activeTier?.basePrice} {activeTier?.currency}/kg)
+                              </Badge>
+                              <Badge variant="outline" className="text-[10px] text-muted-foreground border-border font-medium">
+                                {allTiers.length} Tramos Configurados
+                              </Badge>
                             </div>
                             <p className="text-[11px] text-muted-foreground mt-0.5">
-                              Cambio de precio automático tras consumir los primeros {threshold} sets
+                              {!isFinalActive 
+                                ? `${remainingSets} sets restantes para cambiar a Tramo ${activeTierIndex + 2} (límite ${nextThreshold} sets)`
+                                : `Último tramo activo (${totalSets - maxThreshold} sets consumidos en este tramo)`}
                             </p>
                           </div>
                         </div>
 
                         <div className="text-right">
                           <span className="font-mono text-[14px] font-bold text-foreground">
-                            {totalSets} <span className="text-[12px] font-normal text-muted-foreground">/ {threshold} sets</span>
+                            {totalSets} <span className="text-[12px] font-normal text-muted-foreground">/ {maxThreshold} sets</span>
                           </span>
                           <p className="text-[11px] text-muted-foreground font-medium">
-                            {isT1Active 
-                              ? `${threshold - totalSets} sets restantes para cambiar a Tramo 2`
-                              : `Tramo 1 completado (${totalSets - threshold} sets en Tramo 2)`}
+                            {progressPct}% del volumen escalonado alcanzado
                           </p>
                         </div>
                       </div>
@@ -1445,14 +1488,25 @@ function ContractDetail() {
                       <div className="space-y-1">
                         <div className="h-2.5 w-full bg-muted/60 rounded-full overflow-hidden flex border border-border/50">
                           <div 
-                            className={`h-full transition-all duration-500 rounded-full ${isT2Active ? "bg-emerald-500" : "bg-primary"}`} 
+                            className={`h-full transition-all duration-500 rounded-full ${isFinalActive ? "bg-emerald-500" : "bg-primary"}`} 
                             style={{ width: `${progressPct}%` }}
                           />
                         </div>
-                        <div className="flex justify-between text-[10px] text-muted-foreground font-mono">
-                          <span>0 sets (Inicio Tramo 1)</span>
-                          <span className="font-semibold text-primary">{threshold} sets (Límite Tramo 1)</span>
-                          <span>&gt; {threshold} sets (Tramo 2)</span>
+                        <div className="flex justify-between text-[10px] text-muted-foreground font-mono flex-wrap gap-1">
+                          <span>0 sets</span>
+                          {boundedTiers.map((bt: any, bIdx: number) => (
+                            <span 
+                              key={bIdx} 
+                              className={bIdx === activeTierIndex ? "font-bold text-primary" : ""}
+                            >
+                              {bt.thresholdSets} sets (Límite T{bIdx + 1})
+                            </span>
+                          ))}
+                          {finalTier && (
+                            <span className={isFinalActive ? "font-bold text-emerald-600" : ""}>
+                              &gt; {maxThreshold} sets (T{allTiers.length})
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1539,11 +1593,33 @@ function ContractDetail() {
                     ) : (
                       (contract.currencies || []).map((cur: any, i: number) => {
                         const totalSets = dynamicConsumedSets || contract.consumedVolumeSets || 0;
-                        const isT1 = cur.thresholdSets !== null && cur.thresholdSets !== undefined && Number(cur.thresholdSets) > 0;
-                        const isT2 = cur.tierLabel?.includes("Tier 2") || (cur.type === "Base Price" && !cur.thresholdSets && (contract.currencies || []).some((x: any) => x.thresholdSets > 0));
-                        const tThreshold = isT1 ? Number(cur.thresholdSets) : 0;
-                        const isT1Active = isT1 && totalSets < tThreshold;
-                        const isT2Active = isT2 && totalSets >= (cur.minSets || tThreshold || 100);
+                        const allBaseTiers = (contract.currencies || []).filter((c: any) => 
+                          c.type === "Base Price" && (c.thresholdSets !== undefined || c.tierLabel?.includes("Tier"))
+                        );
+                        const boundedTiers = allBaseTiers
+                          .filter((c: any) => c.thresholdSets !== null && c.thresholdSets !== undefined && Number(c.thresholdSets) > 0)
+                          .sort((a: any, b: any) => Number(a.thresholdSets) - Number(b.thresholdSets));
+                        const finalTier = allBaseTiers.find((c: any) => !c.thresholdSets || c.thresholdSets === null);
+                        const allTiers = [...boundedTiers, ...(finalTier ? [finalTier] : [])];
+
+                        let activeTierIndex = allTiers.length - 1;
+                        for (let t = 0; t < boundedTiers.length; t++) {
+                          if (totalSets < Number(boundedTiers[t].thresholdSets)) {
+                            activeTierIndex = t;
+                            break;
+                          }
+                        }
+
+                        const tierIndex = allTiers.findIndex((t: any) => 
+                          (cur.id && t.id === cur.id) || 
+                          (cur.thresholdSets && t.thresholdSets === cur.thresholdSets) || 
+                          (!cur.thresholdSets && !t.thresholdSets && cur.type === "Base Price")
+                        );
+
+                        const isTier = tierIndex !== -1 && allTiers.length > 1;
+                        const isTierActive = isTier && tierIndex === activeTierIndex;
+                        const isTierCompleted = isTier && tierIndex < activeTierIndex;
+                        const isTierPending = isTier && tierIndex > activeTierIndex;
 
                         const typeLabel = cur.tierLabel || (cur.type === "Base Price" ? t("flanges.contracts.new.cond.base") :
                                           cur.type === "Thickness" ? t("flanges.contracts.new.cond.thickness") :
@@ -1552,25 +1628,20 @@ function ContractDetail() {
                                           cur.type === "Custom..." ? t("flanges.contracts.new.cond.custom") :
                                           cur.type || t("flanges.contracts.new.cond.base"));
                         return (
-                          <tr key={i} className={isT1Active || isT2Active ? "bg-primary/[0.03]" : ""}>
+                          <tr key={i} className={isTierActive ? "bg-primary/[0.04]" : ""}>
                             <td className="px-4 py-3">
                               <div className="flex items-center gap-1.5 flex-wrap">
-                                <Badge variant="outline" className={`text-[10px] uppercase font-bold ${isT1Active || isT2Active ? "border-primary/40 text-primary bg-primary/5" : "text-foreground"}`}>
+                                <Badge variant="outline" className={`text-[10px] uppercase font-bold ${isTierActive ? "border-primary/40 text-primary bg-primary/5" : "text-foreground"}`}>
                                   {typeLabel}
                                 </Badge>
-                                {isT1 && (
-                                  isT1Active ? (
-                                    <Badge className="bg-emerald-600 text-white text-[9px] px-1.5 py-0">Activo</Badge>
-                                  ) : (
-                                    <Badge variant="secondary" className="text-muted-foreground text-[9px] px-1.5 py-0">Completado ✓</Badge>
-                                  )
+                                {isTierActive && (
+                                  <Badge className="bg-emerald-600 text-white text-[9px] px-1.5 py-0">Activo</Badge>
                                 )}
-                                {isT2 && (
-                                  isT2Active ? (
-                                    <Badge className="bg-blue-600 text-white text-[9px] px-1.5 py-0">Activo</Badge>
-                                  ) : (
-                                    <Badge variant="outline" className="text-muted-foreground text-[9px] px-1.5 py-0">Pendiente</Badge>
-                                  )
+                                {isTierCompleted && (
+                                  <Badge variant="secondary" className="text-muted-foreground text-[9px] px-1.5 py-0">Completado ✓</Badge>
+                                )}
+                                {isTierPending && (
+                                  <Badge variant="outline" className="text-muted-foreground text-[9px] px-1.5 py-0">Pendiente</Badge>
                                 )}
                               </div>
                             </td>
