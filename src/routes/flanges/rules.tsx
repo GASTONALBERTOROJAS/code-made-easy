@@ -7,7 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Trash2, Save, MapPin, Target, AlertTriangle, Globe2 } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Plus, Trash2, Save, MapPin, Target, AlertTriangle, Globe2, ChevronDown, Clock } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { type AdvancedAllocationRule, type TowerManufacturer } from "@/lib/types";
 import { getFlangesContracts, getAdvancedAllocationRules, saveAdvancedAllocationRule, deleteAdvancedAllocationRule } from "@/functions/flanges-contracts";
@@ -65,6 +67,12 @@ function RulesPage() {
   };
 
   const handleSaveRule = async (rule: AdvancedAllocationRule) => {
+    const mfrs = rule.conditions.towerManufacturerIds || (rule.conditions.towerManufacturerId ? [rule.conditions.towerManufacturerId] : []);
+    if (mfrs.length === 0) {
+      toast.error("Debes seleccionar al menos un fabricante de torres");
+      return;
+    }
+
     try {
       setIsSaving(true);
       const res = await saveAdvancedAllocationRule({ data: rule });
@@ -142,33 +150,68 @@ function RuleBuilderCard({
   isSaving: boolean
 }) {
   const { t } = useI18n();
+  const [countrySearch, setCountrySearch] = useState("");
+  const [mfrSearch, setMfrSearch] = useState("");
+
+  const getComputedLeadTime = (contractId: string, region: string) => {
+    const c = contracts.find(ct => ct.id === contractId);
+    if (!c) return { total: 0, fab: 0, transit: 0 };
+    const fab = Number(c.productionTimeWeeks) || 0;
+    
+    const matchMfr = c.allowedManufacturers?.find((m: any) => 
+      m.region?.toLowerCase() === region?.toLowerCase()
+    ) || c.allowedManufacturers?.[0];
+
+    let transit = 0;
+    if (matchMfr?.routes && matchMfr.routes.length > 0) {
+      transit = Number(matchMfr.routes[0].weeks) || Number(matchMfr.transitTime) || 0;
+    } else if (matchMfr?.transitTime) {
+      transit = Number(matchMfr.transitTime) || 0;
+    }
+    
+    return {
+      total: fab + transit,
+      fab,
+      transit
+    };
+  };
 
   const handleConditionChange = (field: string, value: any) => {
     const newConditions = { ...rule.conditions, [field]: value };
     let autoName = rule.name;
-    const manufacturer = towerManufacturers.find(m => m.id === newConditions.towerManufacturerId);
+    const mfrIds = newConditions.towerManufacturerIds || (newConditions.towerManufacturerId ? [newConditions.towerManufacturerId] : []);
+    const firstMfr = towerManufacturers.find(m => mfrIds.includes(m.id));
 
-    if (newConditions.projectCountry?.[0] && newConditions.towerManufacturerId) {
-      const projCountry = newConditions.projectCountry[0];
-      
-      if (manufacturer && manufacturer.country) {
-        newConditions.marketType = projCountry === manufacturer.country ? "domestic" : "export";
+    if (newConditions.projectCountry && newConditions.projectCountry.length > 0 && mfrIds.length > 0) {
+      if (newConditions.projectCountry.length === 1 && mfrIds.length === 1) {
+        const projCountry = newConditions.projectCountry[0];
+        if (firstMfr && firstMfr.country) {
+          newConditions.marketType = projCountry === firstMfr.country ? "domestic" : "export";
+        }
+      } else {
+        newConditions.marketType = "any";
       }
       
       if (!rule.isNameCustom) {
-        const cName = (COUNTRY_NAMES as Record<string, string>)[projCountry] || projCountry;
-        autoName = `[${manufacturer?.name || "???"}] ${cName} Strategy`;
+        const firstCountry = newConditions.projectCountry[0];
+        const cName = (COUNTRY_NAMES as Record<string, string>)[firstCountry] || firstCountry;
+        const extraC = newConditions.projectCountry.length > 1 ? ` (+${newConditions.projectCountry.length - 1})` : "";
+        const mfrLabel = mfrIds.length === 1 ? (firstMfr?.name || "???") : `${firstMfr?.name || "???"} (+${mfrIds.length - 1})`;
+        autoName = `[${mfrLabel}] ${cName}${extraC} Strategy`;
       }
-    } else if (newConditions.towerManufacturerId) {
+    } else if (mfrIds.length > 0) {
       newConditions.marketType = "any";
       if (!rule.isNameCustom) {
-        autoName = `[${manufacturer?.name || "???"}] Global Strategy`;
+        const mfrLabel = mfrIds.length === 1 ? (firstMfr?.name || "???") : `${firstMfr?.name || "???"} (+${mfrIds.length - 1})`;
+        autoName = `[${mfrLabel}] Global Strategy`;
       }
-    } else if (newConditions.projectCountry?.[0]) {
+    } else if (newConditions.projectCountry && newConditions.projectCountry.length > 0) {
       newConditions.marketType = "any";
       if (!rule.isNameCustom) {
-        const cName = (COUNTRY_NAMES as Record<string, string>)[newConditions.projectCountry[0]] || newConditions.projectCountry[0];
-        autoName = `[Global] ${cName} Strategy`;
+        const firstCountry = newConditions.projectCountry[0];
+        const cName = (COUNTRY_NAMES as Record<string, string>)[firstCountry] || firstCountry;
+        const extra = newConditions.projectCountry.length > 1 ? ` (+${newConditions.projectCountry.length - 1})` : "";
+        autoName = `[Global] ${cName}${extra} Strategy`;
       }
     } else {
       newConditions.marketType = "any";
@@ -179,6 +222,7 @@ function RuleBuilderCard({
 
     onUpdate({ ...rule, conditions: newConditions, name: autoName });
   };
+
   const handleAddRegion = () => {
     onUpdate({
       ...rule,
@@ -197,23 +241,50 @@ function RuleBuilderCard({
     onUpdate({ ...rule, actions: newActions });
   };
 
-  const handleAddSupplier = (regionIndex: number) => {
+  const handleToggleSupplier = (regionIndex: number, contractId: string, checked: boolean) => {
     const newActions = [...rule.actions];
-    newActions[regionIndex].suppliers.push({ contractId: "", priority: newActions[regionIndex].suppliers.length + 1 });
+    const currentSuppliers = [...newActions[regionIndex].suppliers];
+    
+    if (checked) {
+      const nextPriority = currentSuppliers.length + 1;
+      const computed = getComputedLeadTime(contractId, newActions[regionIndex].region);
+      currentSuppliers.push({
+        contractId,
+        priority: nextPriority,
+        quotaSets: undefined,
+        leadTimeWeeks: computed.total > 0 ? computed.total : undefined
+      });
+    } else {
+      const filtered = currentSuppliers.filter(s => s.contractId !== contractId);
+      currentSuppliers.length = 0;
+      currentSuppliers.push(...filtered.map((s, i) => ({ ...s, priority: i + 1 })));
+    }
+    
+    newActions[regionIndex].suppliers = currentSuppliers;
     onUpdate({ ...rule, actions: newActions });
   };
 
-  const handleUpdateSupplier = (regionIndex: number, supplierIndex: number, field: string, value: any) => {
+  const handleUpdateSupplierField = (regionIndex: number, contractId: string, field: string, value: any) => {
     const newActions = [...rule.actions];
-    newActions[regionIndex].suppliers[supplierIndex] = { ...newActions[regionIndex].suppliers[supplierIndex], [field]: value };
-    onUpdate({ ...rule, actions: newActions });
+    const currentSuppliers = [...newActions[regionIndex].suppliers];
+    const idx = currentSuppliers.findIndex(s => s.contractId === contractId);
+    if (idx >= 0) {
+      currentSuppliers[idx] = { ...currentSuppliers[idx], [field]: value };
+      newActions[regionIndex].suppliers = currentSuppliers;
+      onUpdate({ ...rule, actions: newActions });
+    }
   };
 
-  const handleRemoveSupplier = (regionIndex: number, supplierIndex: number) => {
+  const handlePriorityChange = (regionIndex: number, contractId: string, newPriority: number) => {
     const newActions = [...rule.actions];
-    newActions[regionIndex].suppliers = newActions[regionIndex].suppliers.filter((_, i) => i !== supplierIndex);
-    newActions[regionIndex].suppliers = newActions[regionIndex].suppliers.map((s, i) => ({ ...s, priority: i + 1 }));
-    onUpdate({ ...rule, actions: newActions });
+    const currentSuppliers = [...newActions[regionIndex].suppliers];
+    const idx = currentSuppliers.findIndex(s => s.contractId === contractId);
+    if (idx >= 0) {
+      currentSuppliers[idx].priority = newPriority;
+      currentSuppliers.sort((a, b) => a.priority - b.priority);
+      newActions[regionIndex].suppliers = currentSuppliers.map((s, i) => ({ ...s, priority: i + 1 }));
+      onUpdate({ ...rule, actions: newActions });
+    }
   };
 
   return (
@@ -260,48 +331,134 @@ function RuleBuilderCard({
           <div className="space-y-5">
             <div className="space-y-2">
               <Label className="text-[12px] font-bold text-slate-500 uppercase">{t("flanges.rules.projectCountry" as never)}</Label>
-              <Select 
-                value={rule.conditions.projectCountry?.[0] || "ALL"} 
-                onValueChange={(val) => handleConditionChange("projectCountry", val === "ALL" ? undefined : [val])}
-              >
-                <SelectTrigger className="h-12 px-3 text-sm">
-                  <SelectValue placeholder={t("flanges.rules.anyCountry" as never)} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="ALL">{t("flanges.rules.anyCountryGlobal" as never)}</SelectItem>
-                  {Object.entries(COUNTRY_NAMES).map(([code, name]) => (
-                    <SelectItem key={code} value={code}>{name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" className="w-full h-12 justify-between px-3 text-sm font-normal bg-white hover:bg-slate-50 border-slate-200">
+                    <span className="truncate">
+                      {!rule.conditions.projectCountry || rule.conditions.projectCountry.length === 0 
+                        ? t("flanges.rules.anyCountryGlobal" as never)
+                        : rule.conditions.projectCountry.map(c => (COUNTRY_NAMES as Record<string, string>)[c] || c).join(", ")}
+                    </span>
+                    <ChevronDown className="h-4 w-4 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[300px] p-2" align="start">
+                  <div className="px-2 pb-2">
+                    <Input 
+                      placeholder="Search country..." 
+                      value={countrySearch}
+                      onChange={(e) => setCountrySearch(e.target.value)}
+                      className="h-8 text-sm"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1 max-h-[250px] overflow-y-auto pr-1">
+                    {!countrySearch && (
+                      <>
+                        <label className="flex items-center gap-2 px-2 py-1.5 hover:bg-slate-100 rounded-md cursor-pointer">
+                          <Checkbox 
+                            checked={!rule.conditions.projectCountry || rule.conditions.projectCountry.length === 0} 
+                            onCheckedChange={() => handleConditionChange("projectCountry", undefined)}
+                          />
+                          <span className="text-sm font-medium">{t("flanges.rules.anyCountryGlobal" as never)}</span>
+                        </label>
+                        <div className="h-px bg-slate-100 my-1"></div>
+                      </>
+                    )}
+                    {Object.entries(COUNTRY_NAMES)
+                      .filter(([code, name]) => name.toLowerCase().includes(countrySearch.toLowerCase()))
+                      .map(([code, name]) => {
+                      const isSelected = rule.conditions.projectCountry?.includes(code) || false;
+                      return (
+                        <label key={code} className="flex items-center gap-2 px-2 py-1.5 hover:bg-slate-100 rounded-md cursor-pointer">
+                          <Checkbox 
+                            checked={isSelected}
+                            onCheckedChange={(checked) => {
+                              const current = rule.conditions.projectCountry || [];
+                              if (checked) {
+                                handleConditionChange("projectCountry", [...current, code]);
+                              } else {
+                                const next = current.filter(c => c !== code);
+                                handleConditionChange("projectCountry", next.length > 0 ? next : undefined);
+                              }
+                            }}
+                          />
+                          <span className="text-sm">{name}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </PopoverContent>
+              </Popover>
             </div>
 
             <div className="space-y-2">
-              <Label className="text-[12px] font-bold text-slate-500 uppercase">{t("global.projects.mfr" as never)} <span className="text-red-500">*</span></Label>
-              <div className="flex gap-2 items-center">
-                <Select 
-                  value={rule.conditions.towerManufacturerId || ""} 
-                  onValueChange={(val) => handleConditionChange("towerManufacturerId", val)}
-                >
-                  <SelectTrigger className="h-12 px-3 text-sm flex-1">
-                    <SelectValue placeholder={t("global.projects.mfr" as never)} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {towerManufacturers.map((m) => (
-                      <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {rule.conditions.towerManufacturerId && (() => {
-                  const countryCode = towerManufacturers.find(m => m.id === rule.conditions.towerManufacturerId)?.country;
-                  const countryName = countryCode ? (COUNTRY_NAMES as Record<string, string>)[countryCode] || countryCode : "-";
-                  return (
-                    <div className="text-xs text-muted-foreground whitespace-nowrap bg-slate-100 px-3 py-2 rounded-md border border-slate-200">
-                      {countryName}
-                    </div>
-                  );
-                })()}
+              <div className="flex items-center justify-between">
+                <Label className="text-[12px] font-bold text-slate-500 uppercase flex items-center gap-1">
+                  {t("global.projects.mfr" as never)} <span className="text-red-500">*</span>
+                </Label>
+                {(!rule.conditions.towerManufacturerIds || rule.conditions.towerManufacturerIds.length === 0) && !rule.conditions.towerManufacturerId && (
+                  <span className="text-[10px] font-semibold text-red-500">Mínimo 1 requerido</span>
+                )}
               </div>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" className={`w-full h-12 justify-between px-3 text-sm font-normal bg-white hover:bg-slate-50 border-slate-200 ${(!rule.conditions.towerManufacturerIds || rule.conditions.towerManufacturerIds.length === 0) && !rule.conditions.towerManufacturerId ? 'border-red-300 ring-1 ring-red-200' : ''}`}>
+                    <span className="truncate">
+                      {(() => {
+                        const current = rule.conditions.towerManufacturerIds || (rule.conditions.towerManufacturerId ? [rule.conditions.towerManufacturerId] : []);
+                        if (current.length === 0) return "Seleccionar torrero(s)...";
+                        return current.map(id => towerManufacturers.find(m => m.id === id)?.name || id).join(", ");
+                      })()}
+                    </span>
+                    <ChevronDown className="h-4 w-4 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[320px] p-2" align="start">
+                  <div className="px-2 pb-2">
+                    <Input 
+                      placeholder="Buscar fabricante..." 
+                      value={mfrSearch}
+                      onChange={(e) => setMfrSearch(e.target.value)}
+                      className="h-8 text-sm"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1 max-h-[250px] overflow-y-auto pr-1">
+                    {towerManufacturers
+                      .filter(m => m.name.toLowerCase().includes(mfrSearch.toLowerCase()))
+                      .map((m) => {
+                        const current = rule.conditions.towerManufacturerIds || (rule.conditions.towerManufacturerId ? [rule.conditions.towerManufacturerId] : []);
+                        const isSelected = current.includes(m.id);
+                        const countryCode = m.country;
+                        const countryName = countryCode ? (COUNTRY_NAMES as Record<string, string>)[countryCode] || countryCode : "";
+                        return (
+                          <label key={m.id} className="flex items-center justify-between px-2 py-1.5 hover:bg-slate-100 rounded-md cursor-pointer text-sm">
+                            <div className="flex items-center gap-2">
+                              <Checkbox 
+                                checked={isSelected}
+                                onCheckedChange={(checked) => {
+                                  let next: string[];
+                                  if (checked) {
+                                    next = [...current, m.id];
+                                  } else {
+                                    next = current.filter(id => id !== m.id);
+                                  }
+                                  handleConditionChange("towerManufacturerIds", next);
+                                  handleConditionChange("towerManufacturerId", next[0] || undefined);
+                                }}
+                              />
+                              <span className="font-medium">{m.name}</span>
+                            </div>
+                            {countryName && (
+                              <span className="text-[11px] text-muted-foreground bg-slate-200/60 px-1.5 py-0.5 rounded">
+                                {countryName}
+                              </span>
+                            )}
+                          </label>
+                        );
+                      })}
+                  </div>
+                </PopoverContent>
+              </Popover>
             </div>
 
             <div className="space-y-2">
@@ -367,98 +524,166 @@ function RuleBuilderCard({
               rule.actions.map((regionAction, regionIndex) => (
                 <div key={regionIndex} className="bg-slate-50 border border-slate-200 rounded-xl overflow-hidden shadow-sm relative group">
                   {/* Header: Region Selection */}
-                  <div className="bg-slate-100/80 border-b border-slate-200 p-4 flex items-center gap-4">
-                    <Globe2 className="h-5 w-5 text-slate-500" />
-                    <Select value={regionAction.region} onValueChange={(val) => handleUpdateRegion(regionIndex, val)}>
-                      <SelectTrigger className="w-[200px] h-9 text-sm bg-white font-semibold shadow-sm">
-                        <SelectValue placeholder="Select Region" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="Global">Global</SelectItem>
-                        <SelectItem value="Europe">Europe</SelectItem>
-                        <SelectItem value="Asia">Asia</SelectItem>
-                        <SelectItem value="North America">North America</SelectItem>
-                        <SelectItem value="South America">South America</SelectItem>
-                        <SelectItem value="Africa">Africa</SelectItem>
-                        <SelectItem value="Oceania">Oceania</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <Button variant="ghost" size="sm" onClick={() => handleAddSupplier(regionIndex)} className="ml-auto text-xs h-8">
-                      <Plus className="h-3.5 w-3.5 mr-1" /> Add Supplier to Region
-                    </Button>
+                  {/* Header: Region Selection */}
+                  <div className="bg-slate-100/80 border-b border-slate-200 p-4 flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <Globe2 className="h-5 w-5 text-slate-500" />
+                      <Select value={regionAction.region} onValueChange={(val) => handleUpdateRegion(regionIndex, val)}>
+                        <SelectTrigger className="w-[180px] h-9 text-sm bg-white font-semibold shadow-sm">
+                          <SelectValue placeholder="Select Region" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Global">Global</SelectItem>
+                          <SelectItem value="Europe">Europe</SelectItem>
+                          <SelectItem value="Asia">Asia</SelectItem>
+                          <SelectItem value="North America">North America</SelectItem>
+                          <SelectItem value="South America">South America</SelectItem>
+                          <SelectItem value="Africa">Africa</SelectItem>
+                          <SelectItem value="Oceania">Oceania</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <span className="text-xs text-muted-foreground bg-white px-2.5 py-1 rounded-full border border-slate-200 font-medium">
+                        {regionAction.suppliers.length} de {contracts.length} proveedores asignados
+                      </span>
+                    </div>
                     <Button variant="ghost" size="icon" onClick={() => handleRemoveRegion(regionIndex)} className="h-8 w-8 text-muted-foreground hover:text-red-600 hover:bg-red-50">
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
                   
-                  {/* Body: Suppliers List */}
-                  <div className="p-4 space-y-3">
-                    {regionAction.suppliers.length === 0 ? (
-                       <p className="text-xs text-muted-foreground italic pl-2">No suppliers assigned to this region yet.</p>
-                    ) : (
-                      regionAction.suppliers.map((action, actionIndex) => (
-                        <div key={actionIndex} className="flex gap-4 items-center bg-white p-3 rounded-lg border border-slate-200 relative group/sup w-full shadow-sm">
-                          {/* Left Column: Priority Badge */}
-                          <div className="bg-blue-600 text-white h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 shadow-sm">
-                            {action.priority}
-                          </div>
-                          
-                          {/* Columns: Supplier, Country, Quota */}
-                          <div className="flex-1 grid grid-cols-3 gap-4 pr-6">
-                            <div className="space-y-1">
-                              <Label className="text-[10px] font-bold text-slate-500 uppercase">{t("flanges.rules.assignedSupplier" as never)}</Label>
-                              <Select 
-                                value={action.contractId || undefined} 
-                                onValueChange={(val) => handleUpdateSupplier(regionIndex, actionIndex, "contractId", val)}
-                              >
-                                <SelectTrigger className="bg-slate-50 text-xs h-9 w-full px-2 border-slate-200">
-                                  <SelectValue placeholder={t("flanges.rules.selectSupplier" as never)} />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {contracts.filter(c => {
-                                    const pCountry = rule.conditions.projectCountry?.[0];
-                                    const mType = rule.conditions.marketType;
-                                    if (!pCountry || !mType || mType === "any") return true;
-                                    if (mType === "domestic") return c.supplierCountry === pCountry;
-                                    if (mType === "export") return c.supplierCountry !== pCountry;
-                                    return true;
-                                  }).map(c => (
-                                    <SelectItem key={c.id} value={c.id} className="text-xs">{c.supplierName} ({c.contractName})</SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
+                  {/* Body: Regional Supplier Checklist */}
+                  <div className="p-4 space-y-2.5">
+                    {(() => {
+                      const availableContracts = contracts.filter(c => {
+                        const pCountry = rule.conditions.projectCountry?.[0];
+                        const mType = rule.conditions.marketType;
+                        if (!pCountry || !mType || mType === "any") return true;
+                        if (mType === "domestic") return c.supplierCountry === pCountry;
+                        if (mType === "export") return c.supplierCountry !== pCountry;
+                        return true;
+                      });
+
+                      const sorted = [...availableContracts].sort((a, b) => {
+                        const actionA = regionAction.suppliers.find(s => s.contractId === a.id);
+                        const actionB = regionAction.suppliers.find(s => s.contractId === b.id);
+                        if (actionA && !actionB) return -1;
+                        if (!actionA && actionB) return 1;
+                        if (actionA && actionB) return actionA.priority - actionB.priority;
+                        return a.supplierName.localeCompare(b.supplierName);
+                      });
+
+                      if (sorted.length === 0) {
+                        return <p className="text-xs text-muted-foreground italic pl-2">No hay proveedores disponibles para esta combinación.</p>;
+                      }
+
+                      return sorted.map((c) => {
+                        const action = regionAction.suppliers.find(s => s.contractId === c.id);
+                        const isSelected = !!action;
+                        const computed = getComputedLeadTime(c.id, regionAction.region);
+
+                        return (
+                          <div 
+                            key={c.id}
+                            className={`flex gap-3 items-center p-3 rounded-xl border transition-all ${
+                              isSelected 
+                                ? "bg-white border-blue-200 shadow-sm ring-1 ring-blue-100/70" 
+                                : "bg-slate-50/70 border-slate-200 opacity-60 hover:opacity-100"
+                            }`}
+                          >
+                            {/* Checkbox and Priority */}
+                            <div className="flex items-center gap-2 shrink-0">
+                              <Checkbox 
+                                checked={isSelected}
+                                onCheckedChange={(checked) => handleToggleSupplier(regionIndex, c.id, !!checked)}
+                                className="h-5 w-5 rounded border-slate-300 data-[state=checked]:bg-blue-600"
+                              />
+                              {isSelected ? (
+                                <div className="flex items-center gap-1">
+                                  <span className="text-[10px] font-bold text-slate-400">#</span>
+                                  <Input 
+                                    type="number" 
+                                    min="1"
+                                    max={regionAction.suppliers.length}
+                                    value={action.priority} 
+                                    onChange={(e) => handlePriorityChange(regionIndex, c.id, Number(e.target.value) || 1)}
+                                    className="w-10 h-7 text-xs text-center font-bold text-blue-700 bg-blue-50 border-blue-200 p-0"
+                                    title="Prioridad de asignación (1º, 2º, 3º...)"
+                                  />
+                                </div>
+                              ) : (
+                                <div className="w-10 h-7 flex items-center justify-center text-xs text-slate-300 font-semibold">-</div>
+                              )}
                             </div>
 
-                            <div className="space-y-1">
-                               <Label className="text-[10px] font-bold text-slate-500 uppercase">{t("flanges.rules.countryOfOrigin" as never)}</Label>
-                               <div className="w-full bg-slate-100 border border-slate-200 rounded-md h-9 flex items-center px-2 text-xs text-muted-foreground font-medium truncate" title={t("flanges.rules.countryOfOrigin" as never)}>
-                                  {(() => {
-                                    const c = contracts.find(c => c.id === action.contractId);
-                                    return c ? (COUNTRY_NAMES[c.supplierCountry] || c.supplierCountry) : "-";
-                                  })()}
-                               </div>
-                            </div>
-                            
-                            <div className="space-y-1">
-                               <Label className="text-[10px] font-bold text-slate-500 uppercase">{t("flanges.rules.quota" as never)}</Label>
-                               <div className="relative">
+                            {/* Columns: Supplier Info, Origin, Quota, Lead Time */}
+                            <div className="flex-1 grid grid-cols-4 gap-3 pr-2">
+                              {/* Col 1: Supplier Name */}
+                              <div className="space-y-0.5">
+                                <div className="flex items-center gap-1.5">
+                                  <span className={`text-xs font-bold ${isSelected ? "text-slate-900" : "text-slate-600"}`}>{c.supplierName}</span>
+                                  {isSelected && <Badge variant="secondary" className="text-[9px] py-0 px-1 bg-blue-50 text-blue-700 border-blue-100 font-semibold">Activo</Badge>}
+                                </div>
+                                <p className="text-[11px] text-muted-foreground truncate" title={c.contractName}>{c.contractName}</p>
+                              </div>
+
+                              {/* Col 2: Country of Origin */}
+                              <div className="space-y-1">
+                                <Label className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">{t("flanges.rules.countryOfOrigin" as never)}</Label>
+                                <div className="text-xs text-slate-700 font-medium">
+                                  {(COUNTRY_NAMES as Record<string, string>)[c.supplierCountry] || c.supplierCountry}
+                                </div>
+                              </div>
+
+                              {/* Col 3: Quota (sets) */}
+                              <div className="space-y-1">
+                                <Label className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">{t("flanges.rules.quota" as never)}</Label>
+                                {isSelected ? (
                                   <Input 
                                     type="number"
-                                    placeholder={t("flanges.rules.maxQuota" as never)}
-                                    value={action.quotaSets || ""}
-                                    onChange={(e) => handleUpdateSupplier(regionIndex, actionIndex, "quotaSets", e.target.value ? Number(e.target.value) : undefined)}
-                                    className="bg-slate-50 text-xs h-9 w-full px-2 border-slate-200"
+                                    placeholder="Sin límite (El resto)"
+                                    value={action.quotaSets ?? ""}
+                                    onChange={(e) => handleUpdateSupplierField(regionIndex, c.id, "quotaSets", e.target.value ? Number(e.target.value) : undefined)}
+                                    className="bg-slate-50 text-xs h-8 w-full px-2 border-slate-200 font-medium placeholder:italic placeholder:font-normal placeholder:text-[11px]"
                                   />
-                               </div>
+                                ) : (
+                                  <div className="text-[11px] text-slate-400 italic py-1">No asignado</div>
+                                )}
+                              </div>
+
+                              {/* Col 4: Lead Time (Weeks) */}
+                              <div className="space-y-1">
+                                <div className="flex justify-between items-center">
+                                  <Label className="text-[9px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                                    <Clock className="h-2.5 w-2.5 text-blue-600" /> Lead Time
+                                  </Label>
+                                  {computed.fab > 0 && isSelected && (
+                                    <span className="text-[9px] text-muted-foreground font-normal">
+                                      ({computed.fab}w+{computed.transit}w)
+                                    </span>
+                                  )}
+                                </div>
+                                {isSelected ? (
+                                  <div className="relative flex items-center">
+                                    <Input 
+                                      type="number"
+                                      placeholder={computed.total > 0 ? String(computed.total) : "ej. 17"}
+                                      value={action.leadTimeWeeks ?? (computed.total > 0 ? computed.total : "")}
+                                      onChange={(e) => handleUpdateSupplierField(regionIndex, c.id, "leadTimeWeeks", e.target.value ? Number(e.target.value) : undefined)}
+                                      className="bg-slate-50 text-xs h-8 w-full px-2 pr-9 border-slate-200 font-medium"
+                                    />
+                                    <span className="absolute right-2 text-[10px] text-muted-foreground pointer-events-none font-medium">sem</span>
+                                  </div>
+                                ) : (
+                                  <div className="text-[11px] text-slate-400 py-1">
+                                    {computed.total > 0 ? `${computed.total} sem` : "-"}
+                                  </div>
+                                )}
+                              </div>
                             </div>
                           </div>
-
-                          <Button variant="ghost" size="icon" onClick={() => handleRemoveSupplier(regionIndex, actionIndex)} className="absolute top-1/2 -translate-y-1/2 right-2 text-muted-foreground hover:text-red-600 hover:bg-red-50 h-7 w-7 opacity-0 group-hover/sup:opacity-100 transition-opacity">
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      ))
-                    )}
+                        );
+                      });
+                    })()}
                   </div>
                 </div>
               ))

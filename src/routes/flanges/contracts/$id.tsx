@@ -197,6 +197,11 @@ function ContractDetail() {
     regionName: string;
     countries?: string[];
     routes?: any[];
+    selectedMfrs?: string[];
+    excludedMfrs?: string[];
+    incoterm?: string;
+    mfrIncoterms?: Record<string, string>;
+    mfrRoutes?: Record<string, any[]>;
     pricingBlocks: Array<{
       currency: string;
       d5_exw?: number | "";
@@ -560,141 +565,153 @@ function ContractDetail() {
         </TabsList>
 
         {/* ===== TAB: Assigned Projects ===== */}
-        <TabsContent value="projects" className="mt-0">
-          <div className="grid gap-6 lg:grid-cols-3">
-            <div className="lg:col-span-2">
-              <Card className="p-0 border-0 rounded-2xl shadow-[var(--shadow-card)] bg-white overflow-hidden">
-                <div className="px-6 py-5 border-b border-muted/30">
-                  <h3 className="text-[16px] font-semibold flex items-center gap-2">
-                    <FolderKanban className="h-4.5 w-4.5 text-primary" /> {t("flanges.contracts.details.projects.title")}
-                  </h3>
-                  <p className="text-[13px] text-muted-foreground mt-1">{t("flanges.contracts.details.projects.subtitle")}</p>
-                </div>
-                
-                {/* Visualización: Desglose de Proyectos Asignados */}
-                <div className="px-6 py-6 border-b border-muted/20 bg-muted/5">
-                  <p className="text-[12px] font-semibold text-muted-foreground mb-3 uppercase tracking-wider">{t("flanges.contracts.details.projects.breakdown")}</p>
-                  <div className="h-8 w-full bg-muted/30 rounded-full flex overflow-hidden shadow-inner relative">
-                    {assignedProjects.map((p, idx) => {
-                      const assignment = p.contractAssignments.find(a => a.contractId === contract?.id);
-                      const tonnage = assignment?.tonnageAssigned || 0;
-                      const pct = (tonnage / (contract?.targetVolumeKg || 1)) * 100;
-                      if (pct === 0) return null;
-                      return (
-                        <div 
-                          key={p.id}
-                          className="h-full border-r border-white/20 transition-all hover:brightness-110 flex items-center justify-center overflow-hidden"
-                          style={{ width: `${pct}%`, backgroundColor: PROJECT_COLORS[idx % PROJECT_COLORS.length] }}
-                          title={`${p.name}: ${pct.toFixed(1)}% (${fmt(tonnage)}t)`}
-                        >
-                          {pct > 5 && <span className="text-[10px] font-bold text-white mix-blend-overlay">{pct.toFixed(1)}%</span>}
-                        </div>
-                      );
-                    })}
-                  </div>
-                  <div className="flex flex-wrap gap-4 mt-4">
-                    {assignedProjects.filter(p => {
-                       const assignment = p.contractAssignments.find(a => a.contractId === contract?.id);
-                       return (assignment?.tonnageAssigned || 0) > 0;
-                    }).map((p, idx) => {
-                      const assignment = p.contractAssignments.find(a => a.contractId === contract?.id);
-                      const tonnage = assignment?.tonnageAssigned || 0;
-                      return (
-                        <div key={p.id} className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
-                          <span className="h-3 w-3 rounded-full shadow-sm" style={{ backgroundColor: PROJECT_COLORS[idx % PROJECT_COLORS.length] }} />
-                          <span className="font-medium text-foreground">{p.name}</span>
-                          <span className="text-[11px]">({fmt(tonnage)}t)</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="overflow-x-auto">
-                  <table className="w-full text-[13.5px]">
-                    <thead className="bg-muted/10 border-b border-muted/30">
-                      <tr className="text-left text-[11.5px] uppercase tracking-wider text-muted-foreground">
-                        <th className="px-6 py-4 font-semibold">{t("flanges.contracts.details.projects.table.project")}</th>
-                        <th className="px-4 py-4 font-semibold">{t("flanges.contracts.details.projects.table.status")}</th>
-                        <th className="px-4 py-4 font-semibold">{t("flanges.contracts.details.projects.table.country")}</th>
-                        <th className="px-4 py-4 font-semibold text-right">{t("flanges.contracts.details.projects.table.tons")}</th>
-                        <th className="px-4 py-4 font-semibold text-right">{t("flanges.contracts.details.projects.table.pct")}</th>
-                        <th className="px-6 py-4 font-semibold">{t("flanges.contracts.details.projects.table.consumption")}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-muted/20">
-                      {assignedProjects.map(p => {
-                        const assignment = p.contractAssignments.find(a => a.contractId === contract?.id);
-                        const tonnage = assignment?.tonnageAssigned || 0;
-                        const pct = (tonnage / (contract?.targetVolumeKg || 1)) * 100;
-                        return (
-                          <tr key={p.id} className="hover:bg-muted/5 transition-colors">
-                            <td className="px-6 py-4">
-                              <div className="font-semibold text-[14px] text-foreground">{p.name}</div>
-                              <div className="text-[12px] text-muted-foreground mt-0.5">{p.id} · {p.customer}</div>
-                            </td>
-                            <td className="px-4 py-4">
-                              <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold tracking-wide border ${(PROJECT_STATUS_COLORS as any)[p.status]}`}>
-                                {PROJECT_STATUS_LABELS[p.status as keyof typeof PROJECT_STATUS_LABELS] || p.status}
-                              </span>
-                            </td>
-                            <td className="px-4 py-4 text-muted-foreground font-medium">{COUNTRY_NAMES[p.country] || p.country}</td>
-                            <td className="px-4 py-4 text-right font-medium font-mono">{fmt(tonnage)}t</td>
-                            <td className="px-4 py-4 text-right font-mono text-muted-foreground">{pct.toFixed(1)}%</td>
-                            <td className="px-6 py-4">
-                              <div className="w-full max-w-[100px]">
-                                <div className="h-2 w-full bg-muted/40 overflow-hidden rounded-full shadow-inner">
-                                  <div className="h-full bg-gradient-to-r from-primary to-primary-light rounded-full" style={{ width: `${Math.min(pct, 100)}%` }} />
-                                </div>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                      {assignedProjects.length === 0 && (
-                        <tr><td colSpan={6} className="p-8 text-center text-muted-foreground">{t("flanges.contracts.details.projects.table_empty")}</td></tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </Card>
+        <TabsContent value="projects" className="mt-0 space-y-6">
+          {/* 1. Top Section: Contract Balance & Target Volume */}
+          <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-gradient-to-br from-muted/20 to-white">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-[15px] font-semibold flex items-center gap-2">
+                <Activity className="h-4.5 w-4.5 text-primary" /> {t("flanges.contracts.details.balance.title")}
+              </h3>
+              <span className="text-[12px] font-medium text-muted-foreground">
+                {percentageUsed.toFixed(1)}{t("flanges.contracts.details.balance.pct_used")}
+              </span>
             </div>
 
-            {/* Sidebar: Balance + Regions */}
-            <div className="space-y-6">
-              {/* Balance */}
-              <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-gradient-to-br from-muted/20 to-white">
-                <h3 className="text-[15px] font-semibold mb-5 flex items-center gap-2"><Activity className="h-4.5 w-4.5 text-primary" /> {t("flanges.contracts.details.balance.title")}</h3>
-                <div className="space-y-4">
-                  <div className="flex justify-between text-[13px]"><span className="text-muted-foreground font-medium">{t("flanges.contracts.details.balance.consumed")}</span><span className="font-semibold">{fmt(totalConsumed)}kg</span></div>
-                  <div className="flex justify-between text-[13px]"><span className="text-muted-foreground font-medium">Forecast (Master Schedule)</span><span className="font-semibold text-primary">{fmt(predictedFutureVolume)}kg</span></div>
-                  <div className="flex justify-between text-[13px] items-center">
-                    <span className="text-muted-foreground font-medium">{t("flanges.contracts.details.balance.target")}</span>
-                    {isEditingProjects ? (
-                      <div className="flex items-center gap-1">
-                        <Input type="number" min="0" value={draftVolume} onChange={e => setDraftVolume(e.target.value)} className="h-7 text-[12px] w-20 text-right px-2" />
-                        <span className="text-muted-foreground font-medium">kg</span>
-                      </div>
-                    ) : (
-                      <span className="font-semibold">{fmt(contract?.targetVolumeKg || 0)}kg</span>
-                    )}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+              <div className="bg-white/80 border border-slate-200/80 p-3.5 rounded-xl shadow-2xs">
+                <span className="text-[11.5px] text-muted-foreground font-medium block mb-1">{t("flanges.contracts.details.balance.consumed")}</span>
+                <span className="text-[16px] font-bold text-foreground font-mono">{fmt(totalConsumed)} kg</span>
+              </div>
+              <div className="bg-white/80 border border-slate-200/80 p-3.5 rounded-xl shadow-2xs">
+                <span className="text-[11.5px] text-muted-foreground font-medium block mb-1">Forecast (Master Schedule)</span>
+                <span className="text-[16px] font-bold text-primary font-mono">{fmt(predictedFutureVolume)} kg</span>
+              </div>
+              <div className="bg-white/80 border border-slate-200/80 p-3.5 rounded-xl shadow-2xs">
+                <span className="text-[11.5px] text-muted-foreground font-medium block mb-1">{t("flanges.contracts.details.balance.target")}</span>
+                {isEditingProjects ? (
+                  <div className="flex items-center gap-1.5 mt-0.5">
+                    <Input type="number" min="0" value={draftVolume} onChange={e => setDraftVolume(e.target.value)} className="h-7 text-[12px] w-28 text-right px-2 font-mono" />
+                    <span className="text-[12px] text-muted-foreground font-medium">kg</span>
                   </div>
-                  <div className="h-2.5 w-full bg-muted/40 overflow-hidden rounded-full shadow-inner">
-                    <div className={`h-full rounded-full transition-all ${percentageUsed > 90 ? "bg-gradient-to-r from-danger to-danger/80" : percentageUsed > 75 ? "bg-gradient-to-r from-warning to-warning/80" : "bg-gradient-to-r from-primary to-primary-light"}`} style={{ width: `${percentageUsed}%` }} />
-                  </div>
-                  <p className="text-[12px] text-right text-muted-foreground font-medium">{percentageUsed.toFixed(1)}{t("flanges.contracts.details.balance.pct_used")}</p>
-                  <div className="pt-4 border-t border-muted/30">
-                    <p className="text-[13px] text-muted-foreground font-medium">{t("flanges.contracts.details.balance.available")}</p>
-                    <div className="flex items-baseline gap-3 mt-1">
-                      <p className={`text-3xl font-light ${percentageUsed > 90 ? "text-danger" : "text-success"}`}>{fmt(remaining)}<span className="text-sm font-normal ml-1">kg</span></p>
-                    </div>
-                  </div>
-                </div>
-              </Card>
+                ) : (
+                  <span className="text-[16px] font-bold text-foreground font-mono">{fmt(contract?.targetVolumeKg || 0)} kg</span>
+                )}
+              </div>
+              <div className="bg-white/80 border border-slate-200/80 p-3.5 rounded-xl shadow-2xs">
+                <span className="text-[11.5px] text-muted-foreground font-medium block mb-1">{t("flanges.contracts.details.balance.available")}</span>
+                <span className={`text-[18px] font-bold font-mono ${percentageUsed > 90 ? "text-danger" : "text-success"}`}>
+                  {fmt(remaining)} <span className="text-xs font-normal">kg</span>
+                </span>
+              </div>
+            </div>
 
-              {/* Manufacturers in use */}
-              <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white flex flex-col">
-                <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><Factory className="h-4.5 w-4.5 text-primary" /> {t("flanges.contracts.details.destinationMfrs")}</h3>
+            <div className="space-y-1.5">
+              <div className="h-2.5 w-full bg-muted/40 overflow-hidden rounded-full shadow-inner">
+                <div className={`h-full rounded-full transition-all ${percentageUsed > 90 ? "bg-gradient-to-r from-danger to-danger/80" : percentageUsed > 75 ? "bg-gradient-to-r from-warning to-warning/80" : "bg-gradient-to-r from-primary to-primary-light"}`} style={{ width: `${percentageUsed}%` }} />
+              </div>
+            </div>
+          </Card>
+
+          {/* 2. Middle Section: Projects linked to this contract (Full Width) */}
+          <Card className="p-0 border-0 rounded-2xl shadow-[var(--shadow-card)] bg-white overflow-hidden">
+            <div className="px-6 py-5 border-b border-muted/30">
+              <h3 className="text-[16px] font-semibold flex items-center gap-2">
+                <FolderKanban className="h-4.5 w-4.5 text-primary" /> {t("flanges.contracts.details.projects.title")}
+              </h3>
+              <p className="text-[13px] text-muted-foreground mt-1">{t("flanges.contracts.details.projects.subtitle")}</p>
+            </div>
+            
+            {/* Visualización: Desglose de Proyectos Asignados */}
+            <div className="px-6 py-6 border-b border-muted/20 bg-muted/5">
+              <p className="text-[12px] font-semibold text-muted-foreground mb-3 uppercase tracking-wider">{t("flanges.contracts.details.projects.breakdown")}</p>
+              <div className="h-8 w-full bg-muted/30 rounded-full flex overflow-hidden shadow-inner relative">
+                {assignedProjects.map((p, idx) => {
+                  const assignment = p.contractAssignments.find(a => a.contractId === contract?.id);
+                  const tonnage = assignment?.tonnageAssigned || 0;
+                  const pct = (tonnage / (contract?.targetVolumeKg || 1)) * 100;
+                  if (pct === 0) return null;
+                  return (
+                    <div 
+                      key={p.id}
+                      className="h-full border-r border-white/20 transition-all hover:brightness-110 flex items-center justify-center overflow-hidden"
+                      style={{ width: `${pct}%`, backgroundColor: PROJECT_COLORS[idx % PROJECT_COLORS.length] }}
+                      title={`${p.name}: ${pct.toFixed(1)}% (${fmt(tonnage)}t)`}
+                    >
+                      {pct > 5 && <span className="text-[10px] font-bold text-white mix-blend-overlay">{pct.toFixed(1)}%</span>}
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="flex flex-wrap gap-4 mt-4">
+                {assignedProjects.filter(p => {
+                   const assignment = p.contractAssignments.find(a => a.contractId === contract?.id);
+                   return (assignment?.tonnageAssigned || 0) > 0;
+                }).map((p, idx) => {
+                  const assignment = p.contractAssignments.find(a => a.contractId === contract?.id);
+                  const tonnage = assignment?.tonnageAssigned || 0;
+                  return (
+                    <div key={p.id} className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+                      <span className="h-3 w-3 rounded-full shadow-sm" style={{ backgroundColor: PROJECT_COLORS[idx % PROJECT_COLORS.length] }} />
+                      <span className="font-medium text-foreground">{p.name}</span>
+                      <span className="text-[11px]">({fmt(tonnage)}t)</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-[13.5px]">
+                <thead className="bg-muted/10 border-b border-muted/30">
+                  <tr className="text-left text-[11.5px] uppercase tracking-wider text-muted-foreground">
+                    <th className="px-6 py-4 font-semibold">{t("flanges.contracts.details.projects.table.project")}</th>
+                    <th className="px-4 py-4 font-semibold">{t("flanges.contracts.details.projects.table.status")}</th>
+                    <th className="px-4 py-4 font-semibold">{t("flanges.contracts.details.projects.table.country")}</th>
+                    <th className="px-4 py-4 font-semibold text-right">{t("flanges.contracts.details.projects.table.tons")}</th>
+                    <th className="px-4 py-4 font-semibold text-right">{t("flanges.contracts.details.projects.table.pct")}</th>
+                    <th className="px-6 py-4 font-semibold">{t("flanges.contracts.details.projects.table.consumption")}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-muted/20">
+                  {assignedProjects.map(p => {
+                    const assignment = p.contractAssignments.find(a => a.contractId === contract?.id);
+                    const tonnage = assignment?.tonnageAssigned || 0;
+                    const pct = (tonnage / (contract?.targetVolumeKg || 1)) * 100;
+                    return (
+                      <tr key={p.id} className="hover:bg-muted/5 transition-colors">
+                        <td className="px-6 py-4">
+                          <div className="font-semibold text-[14px] text-foreground">{p.name}</div>
+                          <div className="text-[12px] text-muted-foreground mt-0.5">{p.id} · {p.customer}</div>
+                        </td>
+                        <td className="px-4 py-4">
+                          <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold tracking-wide border ${(PROJECT_STATUS_COLORS as any)[p.status]}`}>
+                            {PROJECT_STATUS_LABELS[p.status as keyof typeof PROJECT_STATUS_LABELS] || p.status}
+                          </span>
+                        </td>
+                        <td className="px-4 py-4 text-muted-foreground font-medium">{COUNTRY_NAMES[p.country] || p.country}</td>
+                        <td className="px-4 py-4 text-right font-medium font-mono">{fmt(tonnage)}t</td>
+                        <td className="px-4 py-4 text-right font-mono text-muted-foreground">{pct.toFixed(1)}%</td>
+                        <td className="px-6 py-4">
+                          <div className="w-full max-w-[100px]">
+                            <div className="h-2 w-full bg-muted/40 overflow-hidden rounded-full shadow-inner">
+                              <div className="h-full bg-gradient-to-r from-primary to-primary-light rounded-full" style={{ width: `${Math.min(pct, 100)}%` }} />
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {assignedProjects.length === 0 && (
+                    <tr><td colSpan={6} className="p-8 text-center text-muted-foreground">{t("flanges.contracts.details.projects.table_empty")}</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+
+          {/* 3. Bottom Section: Manufacturers in use & Allowed Logistics (Full Width) */}
+          <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white flex flex-col">
+            <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><Factory className="h-4.5 w-4.5 text-primary" /> {t("flanges.contracts.details.destinationMfrs")}</h3>
                 
                 <div className="flex-1">
                   <h4 className="text-[11px] font-semibold text-muted-foreground mb-3 uppercase tracking-wider">{t("flanges.contracts.details.regions.in_use")}</h4>
@@ -816,7 +833,7 @@ function ContractDetail() {
                             selectedMfrs: [],
                             routes: [],
                             mfrRoutes: {},
-                            pricingBlocks: [{ currency: contract?.primaryCurrency || "EUR", d5_exw: "", d5_dap: "", d5_56_exw: "", d5_56_dap: "", d_gt56_exw: "", d_gt56_dap: "" }],
+                            pricingBlocks: [{ currency: (contract as any)?.primaryCurrency || "EUR", d5_exw: "", d5_dap: "", d5_56_exw: "", d5_56_dap: "", d_gt56_exw: "", d_gt56_dap: "" }],
                           },
                         }));
                         e.target.value = "";
@@ -1010,42 +1027,45 @@ function ContractDetail() {
                                                     const totalLeadTime = fabWeeks + transitWeeks;
 
                                                     return (
-                                                      <div key={rt.id} className="flex items-center gap-1.5 bg-white rounded-lg border border-slate-200 shadow-sm p-1.5 hover:border-primary/40 transition-all">
-                                                        {/* Mode */}
-                                                        <select 
-                                                          value={rt.mode || "Sea"} 
-                                                          onChange={e => {
-                                                            const currentRoutes = [...(pricing.mfrRoutes?.[mfrKey] || [])];
-                                                            currentRoutes[idx].mode = e.target.value;
-                                                            setDraftRegionalMatrix(prev => ({
-                                                              ...prev,
-                                                              [r]: { ...prev[r], mfrRoutes: { ...(prev[r].mfrRoutes || {}), [mfrKey]: currentRoutes } }
-                                                            }));
-                                                          }}
-                                                          className="h-7 w-[64px] shrink-0 text-[11.5px] bg-transparent border-0 outline-none cursor-pointer px-1 text-slate-700 font-semibold"
-                                                        >
-                                                          <option value="Sea">Sea</option>
-                                                          <option value="Road">Road</option>
-                                                          <option value="Train">Train</option>
-                                                          <option value="Air">Air</option>
-                                                        </select>
+                                                      <div key={rt.id} className="flex flex-col w-full gap-2 p-2 bg-white rounded-lg border border-slate-200 shadow-sm hover:border-primary/40 transition-all">
+                                                        <div className="flex items-center gap-2">
+                                                          <select 
+                                                            value={rt.mode || "Sea"} 
+                                                            onChange={e => {
+                                                              const currentRoutes = [...(pricing.mfrRoutes?.[mfrKey] || [])];
+                                                              currentRoutes[idx].mode = e.target.value;
+                                                              setDraftRegionalMatrix(prev => ({
+                                                                ...prev,
+                                                                [r]: { ...prev[r], mfrRoutes: { ...(prev[r].mfrRoutes || {}), [mfrKey]: currentRoutes } }
+                                                              }));
+                                                            }}
+                                                            className="h-7 w-[64px] shrink-0 text-[11.5px] bg-slate-50 border border-slate-200 rounded px-1 text-slate-700 font-semibold cursor-pointer outline-none"
+                                                          >
+                                                            <option value="Sea">Sea</option>
+                                                            <option value="Road">Road</option>
+                                                            <option value="Train">Train</option>
+                                                            <option value="Air">Air</option>
+                                                          </select>
 
-                                                        <div className="h-4 w-px bg-slate-200 shrink-0" />
+                                                          <div className="h-4 w-px bg-slate-200 shrink-0" />
 
-                                                        {/* Route Name: Flex-1 to naturally fill space */}
-                                                        <Input 
-                                                          placeholder={t("flanges.contracts.logistics.routeNamePlaceholder")}
-                                                          value={rt.name}
-                                                          onChange={e => {
-                                                            const currentRoutes = [...(pricing.mfrRoutes?.[mfrKey] || [])];
-                                                            currentRoutes[idx].name = e.target.value;
-                                                            setDraftRegionalMatrix(prev => ({
-                                                              ...prev,
-                                                              [r]: { ...prev[r], mfrRoutes: { ...(prev[r].mfrRoutes || {}), [mfrKey]: currentRoutes } }
-                                                            }));
-                                                          }}
-                                                          className="flex-1 min-w-[140px] h-7 text-[12px] px-2 border-0 shadow-none focus-visible:ring-0 placeholder:text-muted-foreground/45"
-                                                        />
+                                                          <Input 
+                                                            placeholder={t("flanges.contracts.logistics.routeNamePlaceholder")}
+                                                            value={rt.name}
+                                                            onChange={e => {
+                                                              const currentRoutes = [...(pricing.mfrRoutes?.[mfrKey] || [])];
+                                                              currentRoutes[idx].name = e.target.value;
+                                                              setDraftRegionalMatrix(prev => ({
+                                                                ...prev,
+                                                                [r]: { ...prev[r], mfrRoutes: { ...(prev[r].mfrRoutes || {}), [mfrKey]: currentRoutes } }
+                                                              }));
+                                                            }}
+                                                            className="flex-1 min-w-[140px] h-7 text-[12px] px-2 border-0 shadow-none focus-visible:ring-0 placeholder:text-muted-foreground/45"
+                                                          />
+                                                        </div>
+
+                                                        {/* Right Section: Transit + Freight + Total LT + Delete */}
+                                                        <div className="flex items-center gap-2 flex-wrap shrink-0">
 
                                                         <div className="h-4 w-px bg-slate-200 shrink-0" />
 
@@ -1100,7 +1120,7 @@ function ContractDetail() {
                                                                   className="h-full w-12 text-[11.5px] font-semibold text-right bg-transparent border-0 p-0 shadow-none focus-visible:ring-0"
                                                                 />
                                                                 <select
-                                                                  value={rt.currency || contract?.primaryCurrency || "EUR"}
+                                                                  value={rt.currency || (contract as any)?.primaryCurrency || "EUR"}
                                                                   onChange={e => {
                                                                     const currentRoutes = [...(pricing.mfrRoutes?.[mfrKey] || [])];
                                                                     currentRoutes[idx].currency = e.target.value;
@@ -1151,6 +1171,7 @@ function ContractDetail() {
                                                         >
                                                           <X className="h-3.5 w-3.5" />
                                                         </button>
+                                                        </div>
                                                       </div>
                                                     );
                                                   })}
@@ -1247,8 +1268,6 @@ function ContractDetail() {
                   )}
                 </div>
               </Card>
-            </div>
-          </div>
         </TabsContent>
 
         
@@ -1283,7 +1302,7 @@ function ContractDetail() {
                       <span className="text-[11px] text-muted-foreground">{t("flanges.contracts.details.general.days")}</span>
                     </div>
                   ) : (
-                    <p className="mt-1 font-medium text-[13px]">{contract.leadTimeDays} {t("flanges.contracts.details.general.days")}</p>
+                    <p className="mt-1 font-medium text-[13px]">{(contract as any)?.leadTimeDays} {t("flanges.contracts.details.general.days")}</p>
                   )}
                 </div>
 

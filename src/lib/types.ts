@@ -118,7 +118,8 @@ export type AllocationRule = {
 
 export type FlangeRuleCondition = {
   projectCountry?: string[]; // Países donde aplica la regla (vacío = aplica a todos)
-  towerManufacturerId?: string; // Fábrica de torres destino
+  towerManufacturerId?: string; // Compatibilidad individual
+  towerManufacturerIds?: string[]; // Fábricas de torres seleccionadas (múltiples)
   marketType?: "domestic" | "export" | "any";
   minDiameter?: number;
   maxDiameter?: number; // Ej: 5.6
@@ -128,6 +129,7 @@ export type FlangeRuleAction = {
   contractId: string; // El proveedor asignado
   priority: number;   // 1, 2, 3...
   quotaSets?: number; // El cupo máximo de sets que este proveedor puede recibir por proyecto (undefined = infinito)
+  leadTimeWeeks?: number; // Plazo total de entrega en semanas (fabricación + transporte)
 };
 
 export type FlangeRuleRegionAction = {

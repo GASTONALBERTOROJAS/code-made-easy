@@ -67,3 +67,40 @@ export const MOCK_MARKET_DATA = {
     { pair: "EUR/CNY", rate: 7.62, previousRate: 7.55, date: "2026-05-27", trend: "up" as const, changePct: 0.92 },
   ],
 };
+
+// ============================================================
+// INCOTERMS CLASSIFICATION
+// ============================================================
+export const INCOTERMS = ["EXW", "FCA", "CPT", "CIP", "DAP", "DPU", "DDP", "FAS", "FOB", "CFR", "CIF"] as const;
+export const INCOTERMS_WITH_FREIGHT = ["DAP", "DDP", "DPU", "CPT", "CIP", "CFR", "CIF"];
+export const incotermIncludesFreight = (incoterm?: string): boolean => {
+  if (!incoterm) return false;
+  return INCOTERMS_WITH_FREIGHT.includes(incoterm.trim().toUpperCase());
+};
+
+export const isManufacturerInRegion = (m: any, regionName?: string): boolean => {
+  if (!regionName || !m) return false;
+  const mReg = (m.region || "").trim().toLowerCase();
+  const mCountry = (m.country || "").trim().toLowerCase();
+  const rReg = regionName.trim().toLowerCase();
+
+  if (rReg === "global") return true;
+
+  // Turkey is strictly its own region - never include in Europe
+  if (rReg === "turkey" || rReg === "tur") {
+    return mReg === "turkey" || mReg === "tur" || mCountry === "turkey" || mCountry === "tr";
+  }
+
+  // If region is Europe, Turkey is explicitly excluded
+  if (rReg === "europe") {
+    if (mReg === "turkey" || mReg === "tur" || mCountry === "turkey" || mCountry === "tr") {
+      return false;
+    }
+    return mReg === "europe" || (REGIONS.Europe || []).map(c => COUNTRY_NAMES[c]?.toLowerCase()).includes(mCountry);
+  }
+
+  if (mReg === rReg) return true;
+  if (rReg === "asia" && (mReg === "china" || mReg === "india" || mReg === "apac")) return true;
+
+  return false;
+};

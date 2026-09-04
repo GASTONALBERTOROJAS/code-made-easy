@@ -437,32 +437,38 @@ export const getAdvancedAllocationRules = createServerFn({ method: "GET" }).hand
   const rules = await db.select().from(dbAdvancedAllocationRules);
   const actions = await db.select().from(dbAdvancedAllocationActions);
 
-  return rules.map(r => ({
-    id: r.id,
-    name: r.name,
-    isActive: r.isActive,
-    conditions: {
-      projectCountry: r.projectCountry ? JSON.parse(r.projectCountry) : undefined,
-      marketType: r.marketType as any,
-      minDiameter: r.minDiameter || undefined,
-      maxDiameter: r.maxDiameter || undefined
-    },
-    actions: Object.entries(
-      actions.filter(a => a.ruleId === r.id).reduce((acc: any, a: any) => {
-        const reg = a.region || "Global";
-        if (!acc[reg]) acc[reg] = [];
-        acc[reg].push(a);
-        return acc;
-      }, {})
-    ).map(([reg, sups]: [string, any]) => ({
-      region: reg,
-      suppliers: sups.sort((a: any, b: any) => a.priority - b.priority).map((s: any) => ({
-        contractId: s.contractId,
-        priority: s.priority,
-        quotaSets: s.quotaSets || undefined
+  return rules.map(r => {
+    const tMfrs = r.towerManufacturers ? JSON.parse(r.towerManufacturers) : undefined;
+    return {
+      id: r.id,
+      name: r.name,
+      isActive: r.isActive,
+      conditions: {
+        projectCountry: r.projectCountry ? JSON.parse(r.projectCountry) : undefined,
+        towerManufacturerIds: tMfrs,
+        towerManufacturerId: tMfrs && tMfrs.length > 0 ? tMfrs[0] : undefined,
+        marketType: r.marketType as any,
+        minDiameter: r.minDiameter || undefined,
+        maxDiameter: r.maxDiameter || undefined
+      },
+      actions: Object.entries(
+        actions.filter(a => a.ruleId === r.id).reduce((acc: any, a: any) => {
+          const reg = a.region || "Global";
+          if (!acc[reg]) acc[reg] = [];
+          acc[reg].push(a);
+          return acc;
+        }, {})
+      ).map(([reg, sups]: [string, any]) => ({
+        region: reg,
+        suppliers: sups.sort((a: any, b: any) => a.priority - b.priority).map((s: any) => ({
+          contractId: s.contractId,
+          priority: s.priority,
+          quotaSets: s.quotaSets || undefined,
+          leadTimeWeeks: s.leadTimeWeeks ? Number(s.leadTimeWeeks) : undefined
+        }))
       }))
-    }))
-  }));
+    };
+  });
 });
 
 export const saveAdvancedAllocationRule = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
@@ -470,10 +476,12 @@ export const saveAdvancedAllocationRule = createServerFn({ method: "POST" }).han
   
   const existing = await db.select().from(dbAdvancedAllocationRules).where(eq(dbAdvancedAllocationRules.id, ruleId));
   
+  const towerMfrs = data.conditions?.towerManufacturerIds || (data.conditions?.towerManufacturerId ? [data.conditions.towerManufacturerId] : null);
   const ruleData = {
     id: ruleId,
     name: data.name,
     projectCountry: data.conditions?.projectCountry ? JSON.stringify(data.conditions.projectCountry) : null,
+    towerManufacturers: towerMfrs ? JSON.stringify(towerMfrs) : null,
     marketType: data.conditions?.marketType || "any",
     minDiameter: data.conditions?.minDiameter || null,
     maxDiameter: data.conditions?.maxDiameter || null,
@@ -495,7 +503,8 @@ export const saveAdvancedAllocationRule = createServerFn({ method: "POST" }).han
         region: ra.region || "Global",
         contractId: a.contractId,
         priority: a.priority || (i + 1),
-        quotaSets: a.quotaSets || null
+        quotaSets: a.quotaSets || null,
+        leadTimeWeeks: a.leadTimeWeeks ? Number(a.leadTimeWeeks) : null
       }))
     );
     if (actionsToInsert.length > 0) {
