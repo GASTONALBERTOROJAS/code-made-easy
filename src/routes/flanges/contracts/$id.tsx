@@ -27,7 +27,7 @@ import {
 import {
   ArrowLeft, Edit, Factory, Building2, Calendar, Clock, DollarSign, Activity,
   Plus, Trash2, Globe2, TrendingUp, TrendingDown, AlertTriangle,
-  FolderKanban, BarChart3, History, Coins, MapPin, CheckCircle, X
+  FolderKanban, BarChart3, History, Coins, MapPin, CheckCircle, X, Layers
 } from "lucide-react";
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine,
@@ -383,7 +383,11 @@ function ContractDetail() {
         basePrice: parseFloat(c.basePrice) || 0,
         conditions: c.conditions || "Precio base",
         type: c.type || "Base Price",
-        incoterm: c.incoterm
+        incoterm: c.incoterm,
+        minDiameter: c.minDiameter !== undefined && c.minDiameter !== null ? Number(c.minDiameter) : undefined,
+        maxDiameter: c.maxDiameter !== undefined && c.maxDiameter !== null ? Number(c.maxDiameter) : undefined,
+        thresholdSets: c.thresholdSets !== undefined && c.thresholdSets !== null && c.thresholdSets !== "" ? Number(c.thresholdSets) : undefined,
+        tierLabel: c.tierLabel || undefined
       })),
       monthlyQuotas: draftQuotas.map(q => ({
         month: q.month,
@@ -1361,11 +1365,100 @@ function ContractDetail() {
                 <div className="flex items-center justify-between mb-4">
                   <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> {t("flanges.contracts.details.basePrices.title")}</h3>
                   {isEditingDetails && (
-                    <Button type="button" variant="outline" onClick={() => setDraftCurrencies([...draftCurrencies, { currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price" }])} className="h-7 text-[11px] px-3">
-                      <Plus className="w-3 h-3 mr-1" /> Add Condition
-                    </Button>
+                    <div className="flex items-center gap-1.5">
+                      <Button 
+                        type="button" 
+                        variant="outline" 
+                        onClick={() => {
+                          setDraftCurrencies([
+                            ...draftCurrencies,
+                            { currency: "EUR", basePrice: "", type: "Base Price", conditions: "Initial 100 sets", thresholdSets: 100, tierLabel: "Tier 1 (≤ 100 sets)" },
+                            { currency: "EUR", basePrice: "", type: "Base Price", conditions: "Remaining volume (> 100 sets)", thresholdSets: undefined, tierLabel: "Tier 2 (> 100 sets)" }
+                          ]);
+                        }} 
+                        className="h-7 text-[11px] px-2.5 text-primary border-primary/30 hover:bg-primary/5 cursor-pointer"
+                      >
+                        <Layers className="w-3 h-3 mr-1" /> Add Volume Tiers
+                      </Button>
+                      <Button type="button" variant="outline" onClick={() => setDraftCurrencies([...draftCurrencies, { currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price" }])} className="h-7 text-[11px] px-3 cursor-pointer">
+                        <Plus className="w-3 h-3 mr-1" /> Add Condition
+                      </Button>
+                    </div>
                   )}
                 </div>
+
+                {/* Volume Tier Consumption Tracker */}
+                {!isEditingDetails && (() => {
+                  const totalSets = dynamicConsumedSets || contract.consumedVolumeSets || 0;
+                  const tieredPrices = (contract.currencies || []).filter((c: any) => c.thresholdSets !== null && c.thresholdSets !== undefined && Number(c.thresholdSets) > 0);
+                  const tier1 = tieredPrices[0];
+                  const tier2 = (contract.currencies || []).find((c: any) => c.tierLabel?.includes("Tier 2") || (c.type === "Base Price" && !c.thresholdSets && tier1));
+                  const threshold = tier1 ? Number(tier1.thresholdSets) : 0;
+
+                  if (!threshold) return null;
+
+                  const isT1Active = totalSets < threshold;
+                  const isT2Active = totalSets >= threshold;
+                  const progressPct = Math.min(100, Math.round((totalSets / threshold) * 100));
+
+                  return (
+                    <div className="mb-5 p-4 rounded-xl border border-primary/20 bg-linear-to-r from-primary/[0.03] to-muted/20 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center font-bold">
+                            <Layers className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <h4 className="text-[13px] font-bold text-foreground">
+                                {t("flanges.contracts.pricing.consumedTracker") || "Progreso de Consumo por Tramos"}
+                              </h4>
+                              {isT1Active ? (
+                                <Badge className="bg-emerald-600 hover:bg-emerald-600 text-white font-bold text-[10px] px-2 py-0.5 animate-pulse">
+                                  ● {t("flanges.contracts.pricing.tier1") || "Tramo 1 Activo"} ({tier1.basePrice} {tier1.currency}/kg)
+                                </Badge>
+                              ) : isT2Active ? (
+                                <Badge className="bg-blue-600 hover:bg-blue-600 text-white font-bold text-[10px] px-2 py-0.5">
+                                  ● {t("flanges.contracts.pricing.tier2") || "Tramo 2 Activo"} ({tier2?.basePrice || tier1.basePrice} {tier2?.currency || tier1.currency}/kg)
+                                </Badge>
+                              ) : null}
+                            </div>
+                            <p className="text-[11px] text-muted-foreground mt-0.5">
+                              Cambio de precio automático tras consumir los primeros {threshold} sets
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="text-right">
+                          <span className="font-mono text-[14px] font-bold text-foreground">
+                            {totalSets} <span className="text-[12px] font-normal text-muted-foreground">/ {threshold} sets</span>
+                          </span>
+                          <p className="text-[11px] text-muted-foreground font-medium">
+                            {isT1Active 
+                              ? `${threshold - totalSets} sets restantes para cambiar a Tramo 2`
+                              : `Tramo 1 completado (${totalSets - threshold} sets en Tramo 2)`}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Visual progress bar */}
+                      <div className="space-y-1">
+                        <div className="h-2.5 w-full bg-muted/60 rounded-full overflow-hidden flex border border-border/50">
+                          <div 
+                            className={`h-full transition-all duration-500 rounded-full ${isT2Active ? "bg-emerald-500" : "bg-primary"}`} 
+                            style={{ width: `${progressPct}%` }}
+                          />
+                        </div>
+                        <div className="flex justify-between text-[10px] text-muted-foreground font-mono">
+                          <span>0 sets (Inicio Tramo 1)</span>
+                          <span className="font-semibold text-primary">{threshold} sets (Límite Tramo 1)</span>
+                          <span>&gt; {threshold} sets (Tramo 2)</span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 <table className="w-full text-[13px]">
                   <thead className="bg-muted/40">
                     <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
@@ -1380,21 +1473,47 @@ function ContractDetail() {
                       draftCurrencies.map((c: any, i: number) => (
                         <tr key={i} className="hover:bg-muted/5">
                           <td className="px-2 py-2">
-                            <select value={c.type} onChange={e => {
-                              const newCur = [...draftCurrencies];
-                              newCur[i].type = e.target.value;
-                              newCur[i].conditions = e.target.value !== "Custom..." ? e.target.value : "";
-                              setDraftCurrencies(newCur);
-                            }} className="h-7 w-full max-w-[120px] rounded-md border border-input bg-muted/10 px-1 text-[11px]">
-                              {["Base Price", "Thickness", "Weight", "Length", "Z-Testing", "Base Metal Surcharge", "Alloy Surcharge", "Quality Grade", "Custom..."].map(cond => <option key={cond} value={cond}>{cond}</option>)}
-                            </select>
+                            <div className="space-y-1">
+                              <select value={c.type} onChange={e => {
+                                const newCur = [...draftCurrencies];
+                                newCur[i].type = e.target.value;
+                                newCur[i].conditions = e.target.value !== "Custom..." ? e.target.value : "";
+                                setDraftCurrencies(newCur);
+                              }} className="h-7 w-full max-w-[120px] rounded-md border border-input bg-muted/10 px-1 text-[11px]">
+                                {["Base Price", "Thickness", "Weight", "Length", "Z-Testing", "Base Metal Surcharge", "Alloy Surcharge", "Quality Grade", "Custom..."].map(cond => <option key={cond} value={cond}>{cond}</option>)}
+                              </select>
+                              {c.tierLabel && (
+                                <span className="inline-block text-[10px] px-1.5 py-0.2 rounded bg-primary/10 text-primary font-medium">
+                                  {c.tierLabel}
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td className="px-2 py-2">
-                            <Input placeholder="Conditions" value={c.conditions} onChange={e => {
-                              const newCur = [...draftCurrencies];
-                              newCur[i].conditions = e.target.value;
-                              setDraftCurrencies(newCur);
-                            }} className="h-7 w-full text-[11px] px-2" />
+                            <div className="flex items-center gap-1.5">
+                              <Input placeholder="Conditions" value={c.conditions} onChange={e => {
+                                const newCur = [...draftCurrencies];
+                                newCur[i].conditions = e.target.value;
+                                setDraftCurrencies(newCur);
+                              }} className="h-7 w-full text-[11px] px-2" />
+                              {Boolean(c.thresholdSets) && (
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <span className="text-[10px] font-bold text-muted-foreground">Límite:</span>
+                                  <Input 
+                                    type="number" 
+                                    value={c.thresholdSets} 
+                                    onChange={e => {
+                                      const newCur = [...draftCurrencies];
+                                      newCur[i].thresholdSets = Number(e.target.value);
+                                      newCur[i].tierLabel = `Tier 1 (≤ ${e.target.value} sets)`;
+                                      setDraftCurrencies(newCur);
+                                    }} 
+                                    className="h-7 w-16 text-[11px] px-1.5 text-right font-semibold" 
+                                  />
+                                  <span className="text-[10px] text-muted-foreground">sets</span>
+                                </div>
+                              )}
+                            </div>
                           </td>
                           <td className="px-2 py-2">
                             <div className="flex items-center gap-1">
@@ -1408,7 +1527,7 @@ function ContractDetail() {
                                 newCur[i].currency = e.target.value;
                                 setDraftCurrencies(newCur);
                               }} className="h-7 w-16 rounded-md border border-input bg-white px-1 text-[11px]">
-                                <option value="EUR">EUR</option><option value="USD">USD</option><option value="CNY">CNY</option>
+                                <option value="EUR">EUR</option><option value="USD">USD</option><option value="CNY">CNY</option><option value="INR">INR</option>
                               </select>
                             </div>
                           </td>
@@ -1419,16 +1538,50 @@ function ContractDetail() {
                       ))
                     ) : (
                       (contract.currencies || []).map((cur: any, i: number) => {
-                        const typeLabel = cur.type === "Base Price" ? t("flanges.contracts.new.cond.base") :
+                        const totalSets = dynamicConsumedSets || contract.consumedVolumeSets || 0;
+                        const isT1 = cur.thresholdSets !== null && cur.thresholdSets !== undefined && Number(cur.thresholdSets) > 0;
+                        const isT2 = cur.tierLabel?.includes("Tier 2") || (cur.type === "Base Price" && !cur.thresholdSets && (contract.currencies || []).some((x: any) => x.thresholdSets > 0));
+                        const tThreshold = isT1 ? Number(cur.thresholdSets) : 0;
+                        const isT1Active = isT1 && totalSets < tThreshold;
+                        const isT2Active = isT2 && totalSets >= (cur.minSets || tThreshold || 100);
+
+                        const typeLabel = cur.tierLabel || (cur.type === "Base Price" ? t("flanges.contracts.new.cond.base") :
                                           cur.type === "Thickness" ? t("flanges.contracts.new.cond.thickness") :
                                           cur.type === "Weight" ? t("flanges.contracts.new.cond.weight") :
                                           cur.type === "Quality Grade" ? t("flanges.contracts.new.cond.quality") :
                                           cur.type === "Custom..." ? t("flanges.contracts.new.cond.custom") :
-                                          cur.type || t("flanges.contracts.new.cond.base");
+                                          cur.type || t("flanges.contracts.new.cond.base"));
                         return (
-                          <tr key={i}>
-                            <td className="px-4 py-3"><Badge variant="outline" className="text-[10px] uppercase font-bold text-foreground">{typeLabel}</Badge></td>
-                            <td className="px-4 py-3 font-medium uppercase text-[11px] tracking-wider text-muted-foreground">{cur.conditions}</td>
+                          <tr key={i} className={isT1Active || isT2Active ? "bg-primary/[0.03]" : ""}>
+                            <td className="px-4 py-3">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <Badge variant="outline" className={`text-[10px] uppercase font-bold ${isT1Active || isT2Active ? "border-primary/40 text-primary bg-primary/5" : "text-foreground"}`}>
+                                  {typeLabel}
+                                </Badge>
+                                {isT1 && (
+                                  isT1Active ? (
+                                    <Badge className="bg-emerald-600 text-white text-[9px] px-1.5 py-0">Activo</Badge>
+                                  ) : (
+                                    <Badge variant="secondary" className="text-muted-foreground text-[9px] px-1.5 py-0">Completado ✓</Badge>
+                                  )
+                                )}
+                                {isT2 && (
+                                  isT2Active ? (
+                                    <Badge className="bg-blue-600 text-white text-[9px] px-1.5 py-0">Activo</Badge>
+                                  ) : (
+                                    <Badge variant="outline" className="text-muted-foreground text-[9px] px-1.5 py-0">Pendiente</Badge>
+                                  )
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 font-medium uppercase text-[11px] tracking-wider text-muted-foreground">
+                              {cur.conditions}
+                              {cur.thresholdSets && (
+                                <span className="block text-[10px] normal-case text-muted-foreground font-mono mt-0.5">
+                                  Límite: {cur.thresholdSets} sets
+                                </span>
+                              )}
+                            </td>
                             <td className="px-4 py-3 font-mono text-[13px] font-semibold">{cur.basePrice} {cur.currency}/kg</td>
                           </tr>
                         );

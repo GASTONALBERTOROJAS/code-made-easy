@@ -53,11 +53,16 @@ export const getFlangesContracts = createServerFn({ method: "GET" }).handler(asy
     diameterClass: "Medium",
       flangeTypes: [], // Populated below
     currencies: prices.filter(p => p.contractId === c.id).map(p => ({
+      id: p.id,
       currency: p.currency || "EUR",
       basePrice: p.amount?.toString() || "0",
       type: p.type || "Base Price",
       conditions: p.conditions || "",
-      incoterm: p.incoterm || ""
+      incoterm: p.incoterm || "",
+      minDiameter: p.minDiameter !== null ? Number(p.minDiameter) : undefined,
+      maxDiameter: p.maxDiameter !== null ? Number(p.maxDiameter) : undefined,
+      thresholdSets: p.thresholdSets !== null ? Number(p.thresholdSets) : null,
+      tierLabel: p.tierLabel || ""
     })),
     allowedManufacturers: manufacturers.filter(m => m.contractId === c.id).map(m => ({
       manufacturerId: m.manufacturerName || "",
@@ -135,7 +140,9 @@ export const createFlangesContract = createServerFn({ method: "POST" }).handler(
       currency: p.currency,
       amount: Number(p.basePrice) || 0,
       conditions: p.conditions,
-      incoterm: p.incoterm
+      incoterm: p.incoterm,
+      thresholdSets: p.thresholdSets !== undefined && p.thresholdSets !== null && p.thresholdSets !== "" ? Number(p.thresholdSets) : null,
+      tierLabel: p.tierLabel || null
     }));
     await db.insert(dbFlangesContractPrices).values(pricesToInsert);
   }
@@ -393,6 +400,29 @@ export const updateContractBaseInfo = createServerFn({ method: "POST" }).handler
       if (allFc.length > 0) {
         await db.insert(dbFlangesContractFreightCosts).values(allFc);
       }
+    }
+  }
+
+  if (data.currencies && Array.isArray(data.currencies)) {
+    // Delete existing prices
+    await db.delete(dbFlangesContractPrices).where(eq(dbFlangesContractPrices.contractId, data.id));
+
+    // Insert new prices
+    if (data.currencies.length > 0) {
+      const pricesToInsert = data.currencies.map((p: any, i: number) => ({
+        id: `${data.id}-P${i}-${Math.floor(Math.random() * 10000)}`,
+        contractId: data.id,
+        type: p.type || "Base Price",
+        minDiameter: p.minDiameter !== undefined && p.minDiameter !== null ? Number(p.minDiameter) : 0,
+        maxDiameter: p.maxDiameter !== undefined && p.maxDiameter !== null ? Number(p.maxDiameter) : 0,
+        currency: p.currency || "EUR",
+        amount: Number(p.basePrice) || 0,
+        conditions: p.conditions || "",
+        incoterm: p.incoterm || null,
+        thresholdSets: p.thresholdSets !== undefined && p.thresholdSets !== null && p.thresholdSets !== "" ? Number(p.thresholdSets) : null,
+        tierLabel: p.tierLabel || null
+      }));
+      await db.insert(dbFlangesContractPrices).values(pricesToInsert);
     }
   }
 

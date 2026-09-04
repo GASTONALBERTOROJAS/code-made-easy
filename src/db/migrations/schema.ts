@@ -162,6 +162,8 @@ export const dbFlangesContractPrices = schema03Entrega.table("db_flanges_contrac
 	amount: real("amount"),
 	conditions: text("conditions"),
 	incoterm: text("incoterm"), // if specific
+	thresholdSets: real("threshold_sets"), // up to X sets for Tier 1, null for remaining/flat
+	tierLabel: text("tier_label"), // e.g. "Tier 1 (≤ 100 sets)", "Tier 2 (> 100 sets)" or "Base Price"
 });
 
 export const dbFlangesContractManufacturers = schema03Entrega.table("db_flanges_contract_manufacturers", {

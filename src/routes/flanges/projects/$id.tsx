@@ -60,6 +60,37 @@ function ProjectDetail() {
   const logisticsCostNum = Number(spotForm.logistica) || 0;
   const isPriceInvalid = spotForm.totalPrice !== "" && totalPriceNum <= logisticsCostNum;
 
+  const getActiveContractPriceInfo = (c: any) => {
+    if (!c || !c.currencies || c.currencies.length === 0) {
+      return { price: "0.00", currency: "EUR", tierLabel: null };
+    }
+    const consumedSets = c.consumedVolumeSets || 0;
+    const tier1 = c.currencies.find((cur: any) => cur.thresholdSets !== null && cur.thresholdSets !== undefined && Number(cur.thresholdSets) > 0);
+    if (tier1) {
+      const threshold = Number(tier1.thresholdSets);
+      if (consumedSets < threshold) {
+        return {
+          price: tier1.basePrice,
+          currency: tier1.currency || "EUR",
+          tierLabel: `Tier 1 (≤ ${threshold} sets)`
+        };
+      } else {
+        const tier2 = c.currencies.find((cur: any) => cur.tierLabel?.includes("Tier 2") || (cur.type === "Base Price" && !cur.thresholdSets));
+        return {
+          price: tier2?.basePrice || tier1.basePrice,
+          currency: tier2?.currency || tier1.currency || "EUR",
+          tierLabel: `Tier 2 (> ${threshold} sets)`
+        };
+      }
+    }
+    const base = c.currencies.find((cur: any) => cur.type === "Base Price") || c.currencies[0];
+    return {
+      price: base?.basePrice || "0.00",
+      currency: base?.currency || "EUR",
+      tierLabel: null
+    };
+  };
+
   // Handle assigning a contract
   const assignContract = (contractId: string, tonnage: number) => {
     const existing = project.contractAssignments.find(a => a.contractId === contractId);
@@ -444,7 +475,19 @@ function ProjectDetail() {
                           <span className={`font-mono px-1.5 py-0.5 rounded text-[10px] mr-1 ${isSpot ? "bg-danger/10 text-danger" : "bg-muted/30"}`}>
                             {a.contractId}
                           </span> 
-                          {isSpot ? t("flanges.projects.assignments.spotCondition") : `${t("flanges.projects.assignments.basePrice")} ${c?.currencies[0]?.basePrice}`}
+                          {isSpot ? t("flanges.projects.assignments.spotCondition") : (
+                            <span className="inline-flex items-center gap-1.5">
+                              <span>{t("flanges.projects.assignments.basePrice")}</span>
+                              <span className="font-semibold text-foreground">
+                                {getActiveContractPriceInfo(c).price} {getActiveContractPriceInfo(c).currency}/kg
+                              </span>
+                              {getActiveContractPriceInfo(c).tierLabel && (
+                                <span className="text-[10px] font-semibold bg-primary/10 text-primary px-1.5 py-0.2 rounded border border-primary/20">
+                                  {getActiveContractPriceInfo(c).tierLabel}
+                                </span>
+                              )}
+                            </span>
+                          )}
                         </p>
                       </div>
                     </div>
@@ -521,7 +564,14 @@ function ProjectDetail() {
                             <p className="text-[11px] text-muted-foreground/80 flex items-center gap-2">
                               <span>Validez: <span className="font-medium text-muted-foreground">{c.validUntil}</span></span>
                               <span>·</span>
-                              <span>Landed Cost: <span className="font-medium text-muted-foreground">{c.diameterGroups?.[0]?.items?.[0]?.basePrice} €/t</span></span>
+                              <span className="inline-flex items-center gap-1">
+                                <span>Landed Cost: <span className="font-medium text-muted-foreground">{getActiveContractPriceInfo(c).price} {getActiveContractPriceInfo(c).currency}/kg</span></span>
+                                {getActiveContractPriceInfo(c).tierLabel && (
+                                  <span className="text-[10px] font-semibold bg-primary/10 text-primary px-1.5 py-0.2 rounded border border-primary/20">
+                                    {getActiveContractPriceInfo(c).tierLabel}
+                                  </span>
+                                )}
+                              </span>
                             </p>
                           </div>
                         </div>

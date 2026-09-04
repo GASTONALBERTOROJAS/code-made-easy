@@ -61,6 +61,12 @@ async function run() {
       );
     `);
 
+    await db.execute(sql`
+      ALTER TABLE "03_entrega"."db_flanges_contract_prices" 
+      ADD COLUMN IF NOT EXISTS "threshold_sets" real,
+      ADD COLUMN IF NOT EXISTS "tier_label" text;
+    `);
+
     console.log("Migration successful!");
   } catch (err) {
     console.error("Migration failed:", err);
