@@ -1,18 +1,44 @@
-import { useState, useMemo, Fragment } from "react";
+import { useState, useMemo, useRef, Fragment } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Search, FolderKanban, AlertTriangle, CalendarDays, MapPin, Check, Factory, ChevronRight, ChevronDown } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem } from "@/components/ui/command";
+import { 
+  Search, 
+  FolderKanban, 
+  MapPin, 
+  ChevronLeft, 
+  ChevronRight, 
+  ChevronsLeft, 
+  ChevronsRight,
+  ChevronDown, 
+  Info, 
+  Download, 
+  ArrowUpDown, 
+  ArrowUp, 
+  ArrowDown, 
+  Building2, 
+  Wind, 
+  Layers, 
+  ShieldCheck, 
+  CalendarDays, 
+  ExternalLink, 
+  CheckCircle2, 
+  AlertCircle, 
+  AlertTriangle,
+  Package, 
+  Scale,
+  Factory,
+  Check,
+  X 
+} from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
-import { cn } from "@/lib/utils";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS, COUNTRY_NAMES, REGIONS } from "@/lib/constants";
 import { type Project, type ProjectStatus } from "@/lib/types";
@@ -21,59 +47,270 @@ import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/flanges/projects/")({
   loader: async () => {
-    const { projects } = await getFlangesDemandProjects();
-    return projects;
+    const res = await getFlangesDemandProjects();
+    const projects = Array.isArray(res) ? res : (res?.projects || []);
+    const contracts = Array.isArray(res) ? [] : (res?.contracts || []);
+    return { projects: projects as unknown as Project[], contracts };
   },
   component: ProjectsPage,
 });
 
+type SortField = "name" | "country" | "towerQty" | "flangesReqT" | "status";
+type SortDirection = "asc" | "desc";
+
+function formatDate(val?: string | null): string {
+  if (!val || val === "-") return "-";
+  const clean = val.split("T")[0].trim();
+  const parts = clean.split("-");
+  if (parts.length === 3 && parts[0].length === 4) {
+    const [year, month, day] = parts;
+    return `${day}/${month}/${year}`;
+  }
+  if (parts.length === 2 && parts[0].length === 4) {
+    const [year, month] = parts;
+    return `${month}/${year}`;
+  }
+  return val;
+}
+
+interface OrderIntakeWeeksInfo {
+  diffWeeks: number;
+  absWeeks: number;
+  isPast: boolean;
+  isBreached: boolean;
+}
+
+function getOrderIntakeWeeksInfo(dateStr: string | null | undefined, isPending: boolean): OrderIntakeWeeksInfo | null {
+  if (!dateStr || dateStr === "-") return null;
+  const target = new Date(dateStr);
+  if (isNaN(target.getTime())) return null;
+
+  const today = new Date();
+  const diffMs = today.getTime() - target.getTime();
+  const diffWeeks = Math.floor(diffMs / (1000 * 60 * 60 * 24 * 7));
+  const isPast = diffWeeks >= 0;
+  const absWeeks = Math.abs(diffWeeks);
+
+  // 32 weeks pending rule
+  const isBreached = isPending && isPast && diffWeeks > 32;
+
+  return {
+    diffWeeks,
+    absWeeks,
+    isPast,
+    isBreached,
+  };
+}
+
 function ProjectsPage() {
   const navigate = useNavigate();
   const { t, lang } = useI18n();
-  const projects = Route.useLoaderData() as unknown as Project[];
-  const [q, setQ] = useState<string[]>([]);
-  const [filterStatus, setFilterStatus] = useState<string>("all");
+  const loaderData = Route.useLoaderData();
+  const rawProjects: Project[] = Array.isArray(loaderData) ? loaderData : (loaderData?.projects || []);
+  const contracts: any[] = Array.isArray(loaderData) ? [] : (loaderData?.contracts || []);
+
+  const [projects] = useState<Project[]>(rawProjects);
+
+  // Filter states
+  const [q, setQ] = useState("");
+  const [assignmentFilter, setAssignmentFilter] = useState<"all" | "assigned" | "unassigned">("all");
+  const [countryFilter, setCountryFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+
+  // Sorting state
+  const [sortField, setSortField] = useState<SortField>("name");
+  const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
+
+  // Expandable row state (in-place drawer)
+  const [expandedProjectId, setExpandedProjectId] = useState<string | null>(null);
+
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number | "all">(25);
+
+  // Schedule matrix state
   const [expandedYears, setExpandedYears] = useState<Record<string, boolean>>({});
+
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+
+  const handleScrollLeft = () => {
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollBy({ left: -280, behavior: "smooth" });
+    }
+  };
+
+  const handleScrollRight = () => {
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollBy({ left: 280, behavior: "smooth" });
+    }
+  };
 
   const toggleYear = (year: string) => {
     setExpandedYears(prev => ({ ...prev, [year]: !prev[year] }));
   };
 
-  const searchOptions = useMemo(() => {
-    const options = new Set<string>();
-    projects.forEach(p => {
-      options.add(p.name);
-      options.add(p.customer);
-      options.add(p.id);
+  const handleSort = (field: SortField) => {
+    if (sortField === field) {
+      setSortDirection(prev => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortField(field);
+      setSortDirection("asc");
+    }
+  };
+
+  // Unique countries list
+  const uniqueCountries = useMemo(() => {
+    const set = new Set<string>();
+    projects.forEach((p: any) => {
+      const dest = p.destination || p.country;
+      if (dest && dest !== "Unknown") set.add(dest);
     });
-    return Array.from(options).sort();
+    return Array.from(set).sort();
   }, [projects]);
 
-  const filtered = useMemo(() => {
-    const res = projects.filter(p => {
-      let matchesSearch = true;
-      if (q.length > 0) {
-        matchesSearch = q.some(term => 
-          p.name === term || p.customer === term || p.id === term
-        );
-      }
-      if (!matchesSearch) return false;
-      if (filterStatus !== "all" && p.status !== filterStatus) return false;
-      return true;
+  // Executive KPI summary calculations
+  const kpis = useMemo(() => {
+    let totalWtgs = 0;
+    let totalFlangesReqT = 0;
+    let totalFlangesReqSets = 0;
+    let totalDoorFramesReqSets = 0;
+    let totalAssignedT = 0;
+
+    projects.forEach((p: any) => {
+      const wtg = (p.towers && p.towers.length > 0)
+        ? p.towers.reduce((sum: number, tw: any) => sum + (Number(tw.count) || 0), 0)
+        : (Number(p.numTowers) || Number(p.wtgTotal) || 1);
+      totalWtgs += wtg;
+
+      const reqT = Number(p.flangesRequiredT) || 0;
+      totalFlangesReqT += reqT;
+
+      const reqSets = Number(p.flangesRequiredSets) || wtg;
+      totalFlangesReqSets += reqSets;
+
+      const frameSets = Number(p.doorFramesRequiredSets ?? p.flangesRequiredSets) || wtg;
+      totalDoorFramesReqSets += frameSets;
+
+      const assignedT = (p.contractAssignments || []).reduce((sum: number, a: any) => sum + (Number(a.tonnageAssigned) || 0), 0);
+      totalAssignedT += assignedT;
     });
 
-    return res.sort((a, b) => {
-      // Priority 1: Volume Shortfall
-      if (a.volumeShortfall && !b.volumeShortfall) return -1;
-      if (!a.volumeShortfall && b.volumeShortfall) return 1;
-      
-      // Priority 2: Spot Required
-      if (a.spotRequired && !b.spotRequired) return -1;
-      if (!a.spotRequired && b.spotRequired) return 1;
-      
+    const coveragePct = totalFlangesReqT > 0 ? Math.round((totalAssignedT / totalFlangesReqT) * 100) : 0;
+
+    return {
+      totalProjects: projects.length,
+      totalWtgs,
+      totalFlangesReqT,
+      totalFlangesReqSets,
+      totalDoorFramesReqSets,
+      totalAssignedT,
+      coveragePct
+    };
+  }, [projects]);
+
+  // Filtered & sorted dataset
+  const filtered = useMemo(() => {
+    let result = [...projects];
+
+    if (assignmentFilter === "assigned") {
+      result = result.filter((p: any) => {
+        const assigned = (p.contractAssignments || []).reduce((sum: number, a: any) => sum + (Number(a.tonnageAssigned) || 0), 0);
+        return assigned > 0;
+      });
+    } else if (assignmentFilter === "unassigned") {
+      result = result.filter((p: any) => {
+        const assigned = (p.contractAssignments || []).reduce((sum: number, a: any) => sum + (Number(a.tonnageAssigned) || 0), 0);
+        return assigned === 0;
+      });
+    }
+
+    if (countryFilter !== "all") {
+      result = result.filter((p: any) => (p.destination === countryFilter || p.country === countryFilter));
+    }
+
+    if (statusFilter !== "all") {
+      result = result.filter((p: any) => {
+        const normStatus = (p.status || "").toLowerCase().replace(/[-\s]+/g, '_');
+        return normStatus === statusFilter.toLowerCase();
+      });
+    }
+
+    if (q) {
+      const lowerQ = q.toLowerCase();
+      result = result.filter((p: any) => 
+        p.name?.toLowerCase().includes(lowerQ) ||
+        p.projectName?.toLowerCase().includes(lowerQ) ||
+        p.id?.toLowerCase().includes(lowerQ) ||
+        p.customer?.toLowerCase().includes(lowerQ) ||
+        p.destination?.toLowerCase().includes(lowerQ) ||
+        p.country?.toLowerCase().includes(lowerQ) ||
+        p.supplier1Name?.toLowerCase().includes(lowerQ) ||
+        p.supplier2Name?.toLowerCase().includes(lowerQ) ||
+        p.towerType?.toLowerCase().includes(lowerQ)
+      );
+    }
+
+    // Apply sorting
+    result.sort((a: any, b: any) => {
+      let valA: any = "";
+      let valB: any = "";
+
+      switch (sortField) {
+        case "name":
+          valA = (a.name || a.projectName || a.id || "").toLowerCase();
+          valB = (b.name || b.projectName || b.id || "").toLowerCase();
+          break;
+        case "country":
+          valA = (COUNTRY_NAMES[a.destination || a.country] || a.destination || a.country || "").toLowerCase();
+          valB = (COUNTRY_NAMES[b.destination || b.country] || b.destination || b.country || "").toLowerCase();
+          break;
+        case "towerQty": {
+          const countA = (a.towers && a.towers.length > 0)
+            ? a.towers.reduce((sum: number, tw: any) => sum + (Number(tw.count) || 0), 0)
+            : (Number(a.numTowers) || 1);
+          const countB = (b.towers && b.towers.length > 0)
+            ? b.towers.reduce((sum: number, tw: any) => sum + (Number(tw.count) || 0), 0)
+            : (Number(b.numTowers) || 1);
+          valA = countA;
+          valB = countB;
+          break;
+        }
+        case "flangesReqT":
+          valA = Number(a.flangesRequiredT) || 0;
+          valB = Number(b.flangesRequiredT) || 0;
+          break;
+        case "status":
+          valA = (a.status || "").toLowerCase();
+          valB = (b.status || "").toLowerCase();
+          break;
+      }
+
+      if (valA < valB) return sortDirection === "asc" ? -1 : 1;
+      if (valA > valB) return sortDirection === "asc" ? 1 : -1;
       return 0;
     });
-  }, [q, filterStatus]);
+
+    return result;
+  }, [projects, q, assignmentFilter, countryFilter, statusFilter, sortField, sortDirection]);
+
+  // Reset page when filters change
+  useMemo(() => {
+    setCurrentPage(1);
+  }, [q, assignmentFilter, countryFilter, statusFilter, pageSize]);
+
+  // Paginated dataset
+  const totalItems = filtered.length;
+  const totalPages = pageSize === "all" ? 1 : Math.ceil(totalItems / (pageSize as number)) || 1;
+  const effectivePage = Math.min(currentPage, totalPages);
+
+  const paginatedProjects = useMemo(() => {
+    if (pageSize === "all") return filtered;
+    const start = (effectivePage - 1) * (pageSize as number);
+    return filtered.slice(start, start + (pageSize as number));
+  }, [filtered, effectivePage, pageSize]);
+
+  const fromItem = totalItems === 0 ? 0 : pageSize === "all" ? 1 : (effectivePage - 1) * (pageSize as number) + 1;
+  const toItem = pageSize === "all" ? totalItems : Math.min(effectivePage * (pageSize as number), totalItems);
 
   // Aggregation for Master Schedule (Region x Manufacturer x Month)
   const masterSchedule = useMemo(() => {
@@ -95,10 +332,11 @@ function ProjectsPage() {
       if (!data[region]) data[region] = {};
       if (!data[region][mName]) data[region][mName] = {};
       
-      const totalAssigned = p.contractAssignments.reduce((sum, a) => sum + a.tonnageAssigned, 0);
-      const uncoveredRatio = p.flangesRequiredT > 0 ? Math.max(0, (p.flangesRequiredT - totalAssigned) / p.flangesRequiredT) : 0;
+      const totalAssigned = (p.contractAssignments || []).reduce((sum: number, a: any) => sum + (Number(a.tonnageAssigned) || 0), 0);
+      const reqT = Number(p.flangesRequiredT) || 0;
+      const uncoveredRatio = reqT > 0 ? Math.max(0, (reqT - totalAssigned) / reqT) : 0;
 
-      p.exworksSchedule.forEach(exw => {
+      (p.exworksSchedule || []).forEach((exw: any) => {
         allMonths.add(exw.month);
         if (!data[region][mName][exw.month]) {
           data[region][mName][exw.month] = { total: 0, uncovered: 0 };
@@ -110,7 +348,6 @@ function ProjectsPage() {
 
     const months = Array.from(allMonths).sort();
     
-    // Group by year
     const byYear: Record<string, string[]> = {};
     months.forEach(m => {
       const year = m.split('-')[0];
@@ -123,20 +360,19 @@ function ProjectsPage() {
     return { data, months, scheduleByYear };
   }, [filtered]);
 
+  // South Korea alerts
   const krAlerts = useMemo(() => {
     const alerts: { supplier: string, projectName: string, projectId: string, deadline: string, deadlineDate: Date }[] = [];
     const now = new Date();
-    // For testing/mock purposes, since all projects are delivered in 2026, let's treat "now" as a specific date close to project deadlines if needed, 
-    // but the task just requires the logic. We will use the actual current date.
     
     filtered.forEach(p => {
-      p.contractAssignments.forEach(a => {
+      (p.contractAssignments || []).forEach((a: any) => {
         const cName = (a.contractName || "").toLowerCase();
         const isSamsung = cName.includes("samsung");
         const isPosco = cName.includes("posco");
         
         if (isSamsung || isPosco) {
-          p.exworksSchedule.forEach(exw => {
+          (p.exworksSchedule || []).forEach((exw: any) => {
             const [y, m] = exw.month.split('-');
             const exwMonth = new Date(parseInt(y), parseInt(m) - 1, 1);
             const targetMonth = new Date(exwMonth.getFullYear(), exwMonth.getMonth() - 2, 1);
@@ -156,7 +392,6 @@ function ProjectsPage() {
               }
             }
             
-            // Just for demonstration, we will show alerts that are in the future or recently passed.
             const diffDays = (deadlineDate.getTime() - now.getTime()) / (1000 * 3600 * 24);
             if (diffDays <= 90 && diffDays >= -30) {
               alerts.push({
@@ -172,7 +407,7 @@ function ProjectsPage() {
       });
     });
     
-    return alerts.sort((a, b) => a.deadlineDate.getTime() - b.deadlineDate.getTime()).slice(0, 5); // top 5
+    return alerts.sort((a, b) => a.deadlineDate.getTime() - b.deadlineDate.getTime()).slice(0, 5);
   }, [filtered]);
 
   const fmt = (v: number) => new Intl.NumberFormat("en-US").format(v);
@@ -184,13 +419,106 @@ function ProjectsPage() {
     return `${monthName.charAt(0).toUpperCase() + monthName.slice(1)} ${y}`;
   };
 
+  // CSV Export Handler
+  const handleExportCSV = () => {
+    const headers = [
+      "Project Name",
+      "Project ID",
+      "Customer",
+      "Destination Country",
+      "Tower Models",
+      "Total Towers",
+      "Supplier 1",
+      "Qty 1",
+      "Supplier 2",
+      "Qty 2",
+      "Flanges Required (t)",
+      "Flanges Required (sets)",
+      "Door Frames Required (sets)",
+      "Assigned Contracts",
+      "Assigned Tonnage (t)",
+      "Coverage %",
+      "Status",
+      "Alerts"
+    ];
+
+    const rows = filtered.map((p: any) => {
+      const towerModels = (p.towers && p.towers.length > 0)
+        ? p.towers.map((tw: any) => `${tw.count}x ${tw.model}`).join(" | ")
+        : `${p.numTowers || 1}x ${p.towerType || "Generic"}`;
+
+      const totalTowers = (p.towers && p.towers.length > 0)
+        ? p.towers.reduce((sum: number, tw: any) => sum + (Number(tw.count) || 0), 0)
+        : (Number(p.numTowers) || 1);
+
+      const contractsStr = (p.contractAssignments && p.contractAssignments.length > 0)
+        ? p.contractAssignments.map((a: any) => `${a.contractName || a.contractId} (${a.tonnageAssigned}t)`).join(" | ")
+        : "Sin contrato";
+
+      const assignedTonnage = (p.contractAssignments || []).reduce((sum: number, a: any) => sum + (Number(a.tonnageAssigned) || 0), 0);
+      const reqT = Number(p.flangesRequiredT) || 0;
+      const covPct = reqT > 0 ? Math.round((assignedTonnage / reqT) * 100) : 0;
+
+      const alerts: string[] = [];
+      if (p.spotRequired) alerts.push("SPOT Required");
+      if (p.volumeShortfall) alerts.push(`Volume Shortfall (${p.shortfallTonnage}t)`);
+
+      const countryName = COUNTRY_NAMES[p.destination || p.country] || p.destination || p.country || "Unknown";
+
+      return [
+        `"${p.name || p.projectName || p.id}"`,
+        `"${p.id}"`,
+        `"${p.customer || "-"}"`,
+        `"${countryName}"`,
+        `"${towerModels}"`,
+        totalTowers,
+        `"${p.supplier1Name || "-"}"`,
+        p.supplier1Count || 0,
+        `"${p.supplier2Name || "-"}"`,
+        p.supplier2Count || 0,
+        reqT,
+        p.flangesRequiredSets || 0,
+        p.doorFramesRequiredSets ?? p.flangesRequiredSets ?? 0,
+        `"${contractsStr}"`,
+        assignedTonnage,
+        covPct,
+        `"${p.status || "Pending"}"`,
+        `"${alerts.join(" | ") || "-"}"`
+      ].join(",");
+    });
+
+    const csvContent = [headers.join(","), ...rows].join("\n");
+    const blob = new Blob(["\uFEFF" + csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", `flanges_projects_demand_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    toast.success(lang === "es" ? "Exportación CSV completada" : "CSV export completed");
+  };
+
+  const renderSortIndicator = (field: SortField) => {
+    if (sortField !== field) {
+      return <ArrowUpDown className="h-3 w-3 text-muted-foreground/40 shrink-0" />;
+    }
+    return sortDirection === "asc" ? (
+      <ArrowUp className="h-3 w-3 text-primary shrink-0 font-bold" />
+    ) : (
+      <ArrowDown className="h-3 w-3 text-primary shrink-0 font-bold" />
+    );
+  };
+
   return (
     <PageShell 
-      title={t("projects.title" as never)} 
-      subtitle={t("projects.subtitle" as never)}
+      title={t("projects.title" as never) || "Demand / Projects"} 
+      subtitle={t("projects.subtitle" as never) || "Plan and monitor flanges and door frames requirements across wind farm projects"}
     >
+      {/* South Korea Nominations Alert Banner */}
       {krAlerts.length > 0 && (
-        <div className="mb-6 bg-warning/10 border border-warning/30 rounded-xl p-4 flex flex-col gap-2">
+        <div className="mb-4 bg-warning/10 border border-warning/30 rounded-xl p-4 flex flex-col gap-2">
           <div className="flex items-center gap-2 text-warning-foreground font-semibold">
             <AlertTriangle className="h-5 w-5 text-warning" />
             <span>Alertas de Nominación (KR Mills)</span>
@@ -212,214 +540,838 @@ function ProjectsPage() {
       )}
 
       <Tabs defaultValue="list" className="w-full">
-        <TabsList className="mb-6 bg-muted/20 p-1.5 rounded-xl">
-          <TabsTrigger value="list" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><FolderKanban className="h-3.5 w-3.5" /> {t("projects.tab.list" as never)}</TabsTrigger>
-          <TabsTrigger value="schedule" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><CalendarDays className="h-3.5 w-3.5" /> {t("projects.tab.schedule" as never)}</TabsTrigger>
+        <TabsList className="mb-4 bg-muted/20 p-1.5 rounded-xl">
+          <TabsTrigger value="list" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary">
+            <FolderKanban className="h-3.5 w-3.5" /> {t("projects.tab.list" as never) || "Demand / Projects"}
+          </TabsTrigger>
+          <TabsTrigger value="schedule" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary">
+            <CalendarDays className="h-3.5 w-3.5" /> {t("projects.tab.schedule" as never) || "Master Schedule Matrix"}
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="list" className="mt-0">
-          <Card className="p-0 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white overflow-hidden">
-            <div className="px-6 py-5 border-b border-muted/30 flex flex-wrap items-center justify-between gap-4">
-              <div className="relative w-[320px]">
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button variant="outline" className="w-full justify-start text-left font-normal bg-muted/20 border-0 shadow-none h-10 px-3 hover:bg-muted/30">
-                      <Search className="mr-2 h-4 w-4 text-muted-foreground shrink-0" />
-                      {q.length > 0 ? (
-                        <div className="flex gap-1 overflow-hidden">
-                          {q.map(term => <Badge variant="secondary" key={term} className="truncate max-w-[80px] text-[10px] py-0 font-medium">{term}</Badge>)}
-                        </div>
-                      ) : (
-                        <span className="text-muted-foreground text-[13.5px]">{t("projects.search.placeholder" as never)}</span>
+          <div className="flex flex-col gap-4">
+
+            {/* 1. EXECUTIVE KPI SUMMARY RIBBON */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {/* Total Projects */}
+              <Card className="p-3.5 border border-border/80 shadow-xs bg-card/80 backdrop-blur rounded-xl">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-[12px] font-medium text-muted-foreground">{t("internals.projects.kpi.totalProjects") || "Total Projects"}</p>
+                    <div className="flex items-baseline gap-1.5 mt-1">
+                      <span className="text-2xl font-bold tracking-tight text-foreground">{kpis.totalProjects}</span>
+                      {filtered.length !== projects.length && (
+                        <span className="text-[11.5px] text-muted-foreground">({filtered.length} filtrados)</span>
                       )}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-[320px] p-0" align="start">
-                    <Command>
-                      <CommandInput placeholder={t("projects.search.type" as never)} className="h-9 text-[13px]" />
-                      <CommandList>
-                        <CommandEmpty className="py-4 text-center text-sm text-muted-foreground">{t("projects.search.empty" as never)}</CommandEmpty>
-                        <CommandGroup>
-                          {searchOptions.map(opt => {
-                            const isSelected = q.includes(opt);
-                            return (
-                              <CommandItem
-                                key={opt}
-                                onSelect={() => {
-                                  if (isSelected) setQ(q.filter(v => v !== opt));
-                                  else setQ([...q, opt]);
-                                }}
-                                className="text-[13px]"
-                              >
-                                <div
-                                  className={cn(
-                                    "mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary",
-                                    isSelected
-                                      ? "bg-primary text-primary-foreground"
-                                      : "opacity-50 [&_svg]:invisible"
-                                  )}
-                                >
-                                  <Check className="h-4 w-4" />
-                                </div>
-                                {opt}
-                              </CommandItem>
-                            );
-                          })}
-                        </CommandGroup>
-                        {q.length > 0 && (
-                          <>
-                            <div className="h-px bg-border" />
-                            <CommandGroup>
-                              <CommandItem onSelect={() => setQ([])} className="justify-center text-center text-[12px] text-muted-foreground cursor-pointer">
-                                {t("projects.search.clear" as never)}
-                              </CommandItem>
-                            </CommandGroup>
-                          </>
+                    </div>
+                  </div>
+                  <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                    <Building2 className="h-5 w-5" />
+                  </div>
+                </div>
+              </Card>
+
+              {/* Total WTGs / Towers */}
+              <Card className="p-3.5 border border-border/80 shadow-xs bg-card/80 backdrop-blur rounded-xl">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-[12px] font-medium text-muted-foreground">{t("internals.projects.kpi.totalWtgs") || "Total Towers"}</p>
+                    <div className="flex items-baseline gap-1.5 mt-1">
+                      <span className="text-2xl font-bold tracking-tight text-foreground">{kpis.totalWtgs.toLocaleString()}</span>
+                      <span className="text-[11.5px] text-muted-foreground">torres</span>
+                    </div>
+                  </div>
+                  <div className="h-10 w-10 rounded-xl bg-blue-500/10 text-blue-600 flex items-center justify-center shrink-0">
+                    <Wind className="h-5 w-5" />
+                  </div>
+                </div>
+              </Card>
+
+              {/* Total Demand (Flanges Tonnage & Sets) */}
+              <Card className="p-3.5 border border-border/80 shadow-xs bg-card/80 backdrop-blur rounded-xl">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-[12px] font-medium text-muted-foreground">Demanda Total Bridas</p>
+                    <div className="flex items-baseline gap-2 mt-1">
+                      <span className="text-2xl font-bold tracking-tight text-foreground">{fmt(Math.round(kpis.totalFlangesReqT))}t</span>
+                      <span className="text-[11.5px] text-muted-foreground">({kpis.totalFlangesReqSets.toLocaleString()} sets)</span>
+                    </div>
+                  </div>
+                  <div className="h-10 w-10 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
+                    <Scale className="h-5 w-5" />
+                  </div>
+                </div>
+              </Card>
+
+              {/* Coverage Rate */}
+              <Card className="p-3.5 border border-border/80 shadow-xs bg-card/80 backdrop-blur rounded-xl">
+                <div className="flex items-center justify-between">
+                  <div className="flex-1 mr-2">
+                    <p className="text-[12px] font-medium text-muted-foreground">{t("internals.projects.kpi.coverageRate") || "Coverage Rate"}</p>
+                    <div className="flex items-baseline gap-2 mt-1">
+                      <span className="text-2xl font-bold tracking-tight text-foreground">{kpis.coveragePct}%</span>
+                      <span className="text-[11px] text-muted-foreground">
+                        {fmt(Math.round(kpis.totalAssignedT))}t / {fmt(Math.round(kpis.totalFlangesReqT))}t
+                      </span>
+                    </div>
+                    {/* Mini Progress Bar */}
+                    <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden mt-1.5">
+                      <div 
+                        className={cn(
+                          "h-full rounded-full transition-all duration-500",
+                          kpis.coveragePct >= 90 ? "bg-emerald-500" :
+                          kpis.coveragePct >= 50 ? "bg-amber-500" : "bg-red-500"
                         )}
-                      </CommandList>
-                    </Command>
-                  </PopoverContent>
-                </Popover>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-[12.5px] font-medium text-muted-foreground mr-2">{t("projects.filter.quick" as never)}</span>
-                <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} className="h-10 rounded-xl border-0 bg-muted/20 px-4 text-[13px] font-medium text-foreground focus:ring-1 focus:ring-primary/30 outline-none cursor-pointer">
-                  <option value="all">{t("projects.filter.all" as never)}</option>
+                        style={{ width: `${Math.min(100, kpis.coveragePct)}%` }}
+                      />
+                    </div>
+                  </div>
+                  <div className="h-10 w-10 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
+                    <ShieldCheck className="h-5 w-5" />
+                  </div>
+                </div>
+              </Card>
+            </div>
+
+            {/* 2. TOOLBAR, FILTERS, SEARCH & EXPORT */}
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-card p-3 rounded-xl border border-border shadow-xs">
+              <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[300px]">
+                {/* Search */}
+                <div className="relative w-full sm:w-[260px]">
+                  <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                  <Input 
+                    placeholder={lang === "es" ? "Buscar proyecto, ID, cliente..." : "Search project, ID, client..."} 
+                    value={q} 
+                    onChange={e => setQ(e.target.value)} 
+                    className="pl-9 h-9 text-[13px] bg-background" 
+                  />
+                </div>
+
+                {/* Assignment Filter */}
+                <select 
+                  value={assignmentFilter} 
+                  onChange={e => setAssignmentFilter(e.target.value as any)} 
+                  className="h-9 rounded-md border border-input bg-background px-3 py-1 text-[12.5px] shadow-xs focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
+                >
+                  <option value="all">{lang === "es" ? "Todos los proyectos" : "All projects"}</option>
+                  <option value="assigned">{lang === "es" ? "Con contrato asignado" : "Assigned contracts"}</option>
+                  <option value="unassigned">{lang === "es" ? "Sin contrato (Pendientes)" : "Unassigned (Pending)"}</option>
+                </select>
+
+                {/* Country Dropdown Filter */}
+                <select 
+                  value={countryFilter} 
+                  onChange={e => setCountryFilter(e.target.value)} 
+                  className="h-9 rounded-md border border-input bg-background px-3 py-1 text-[12.5px] shadow-xs focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer max-w-[170px]"
+                >
+                  <option value="all">{lang === "es" ? "Todos los países" : "All countries"}</option>
+                  {uniqueCountries.map(c => (
+                    <option key={c} value={c}>{COUNTRY_NAMES[c] || c}</option>
+                  ))}
+                </select>
+
+                {/* Status Filter */}
+                <select 
+                  value={statusFilter} 
+                  onChange={e => setStatusFilter(e.target.value)} 
+                  className="h-9 rounded-md border border-input bg-background px-3 py-1 text-[12.5px] shadow-xs focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
+                >
+                  <option value="all">{lang === "es" ? "Todos los estados" : "All statuses"}</option>
                   <option value="cao">CAO</option>
                   <option value="pre_release">Pre-Release</option>
-                  <option value="pre_approved">Pre-Aprobados</option>
-                  <option value="approved">Aprobados</option>
-                  <option value="sourcing_rejected">Rechazados (Sourcing)</option>
+                  <option value="pre_approved">Pre-Approved</option>
+                  <option value="approved">Approved</option>
+                  <option value="in_progress">In Progress</option>
+                  <option value="sourcing_rejected">Sourcing Rejected</option>
                 </select>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {/* Mode Indicator Linking to Allocation Rules */}
+                <Link 
+                  to="/flanges/rules"
+                  className="h-9 px-2.5 rounded-md border text-[12px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer bg-muted/60 text-muted-foreground border-border/80 hover:bg-muted"
+                  title={lang === "es" ? "Gestionar reglas de asignación" : "Manage allocation rules"}
+                >
+                  <span className="h-2 w-2 rounded-full shrink-0 bg-primary" />
+                  <span>{lang === "es" ? "Reglas de Asignación" : "Allocation Rules"}</span>
+                </Link>
+
+                {/* Export CSV Button */}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-9 text-[12.5px] gap-1.5 font-medium border-border/80 hover:bg-muted"
+                  onClick={handleExportCSV}
+                  title="Exportar CSV"
+                >
+                  <Download className="h-3.5 w-3.5 text-primary" />
+                  <span className="hidden sm:inline">Exportar CSV</span>
+                </Button>
+
+                {/* Quick Horizontal Scroll Buttons */}
+                <div className="flex items-center gap-1 border-l border-border pl-2">
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                    onClick={handleScrollLeft}
+                    title={lang === "es" ? "Desplazar a la izquierda" : "Scroll left"}
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                    onClick={handleScrollRight}
+                    title={lang === "es" ? "Desplazar a la derecha" : "Scroll right"}
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+
+                <div className="text-[12px] text-muted-foreground font-medium pl-1">
+                  <span className="font-semibold text-foreground">{filtered.length}</span> proyectos
+                </div>
+
+                {/* New Project Dialog */}
+                <NewProjectDialog projects={projects} />
               </div>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-[13.5px]">
-                <thead className="bg-muted/10 border-b border-muted/30">
-                  <tr className="text-left text-[11.5px] uppercase tracking-wider text-muted-foreground">
-                    <th className="px-6 py-4 font-bold">{t("projects.table.project" as never)}</th>
-                    <th className="px-4 py-4 font-bold">{t("projects.table.destination" as never)}</th>
-                    <th className="px-4 py-4 font-bold">{t("projects.table.towers" as never)}</th>
-                    <th className="px-4 py-4 font-bold">Tower Suppliers</th>
-                    <th className="px-4 py-4 font-bold text-right">Requirements</th>
-                    <th className="px-4 py-4 font-bold">{t("projects.table.status" as never)}</th>
-                    <th className="px-4 py-4 font-bold">{t("projects.table.contracts" as never)}</th>
-                    <th className="px-6 py-4 font-bold text-right">{t("projects.table.actions" as never)}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-muted/20">
-                  {filtered.map((p, rowIdx) => (
-                    <tr 
-                      key={p.id} 
-                      onClick={() => navigate({ to: '/flanges/projects/$id', params: { id: p.id } })} 
-                      className={cn(
-                        "hover:bg-primary/5 transition-colors group cursor-pointer",
-                        rowIdx % 2 === 0 ? "bg-white" : "bg-muted/30"
-                      )}
-                    >
-                      <td className="px-6 py-5">
-                        <div className="font-semibold text-[14px] text-foreground flex items-center gap-2">
-                          {p.name}
-                          {p.spotRequired && (
-                            <span className="flex items-center gap-1 text-[10px] uppercase font-bold bg-danger/10 text-danger px-1.5 py-0.5 rounded shadow-sm" title="Condiciones de la brida no compatibles con ningún contrato. Requiere negociación SPOT.">
-                              <AlertTriangle className="h-3.5 w-3.5" /> SPOT
-                            </span>
-                          )}
-                          {p.volumeShortfall && (
-                            <span className="flex items-center gap-1 text-[10px] uppercase font-black bg-orange-600 text-white px-2 py-0.5 rounded ring-2 ring-orange-600/40 animate-pulse shadow-md" title={`Volumen de contrato insuficiente. Faltan ${p.shortfallTonnage}t.`}>
-                              <AlertTriangle className="h-3.5 w-3.5" /> {t("flanges.projects.vol_insufficient" as any)}
-                            </span>
-                          )}
+            {/* 3. SCROLL-CONTAINED PROJECTS TABLE */}
+            <Card className="p-0 border border-border shadow-xs rounded-xl bg-card overflow-hidden flex flex-col">
+              <div 
+                ref={scrollContainerRef}
+                className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[380px] relative scrollbar-thin"
+              >
+                <table className="w-full text-[13px] border-collapse min-w-[1100px]">
+                  {/* Sticky Top Header with Sorting */}
+                  <thead className="sticky top-0 z-30 bg-muted/95 backdrop-blur shadow-xs border-b border-border/60">
+                    <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground select-none">
+                      {/* Sticky Left Column: Project Name */}
+                      <th 
+                        className="sticky left-0 z-40 bg-muted/95 px-4 py-3 font-bold border-r border-border/40 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)] min-w-[220px] cursor-pointer hover:text-foreground transition-colors"
+                        onClick={() => handleSort("name")}
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span>{t("projects.table.project" as never) || "Project"}</span>
+                          {renderSortIndicator("name")}
                         </div>
-                        <div className="text-[12px] text-muted-foreground mt-1">
-                          <span className="font-mono bg-muted/30 px-1.5 py-0.5 rounded text-[11px]">{p.id}</span> · {p.customer}
+                      </th>
+
+                      {/* Destination */}
+                      <th 
+                        className="px-3.5 py-3 font-semibold min-w-[140px] cursor-pointer hover:text-foreground transition-colors"
+                        onClick={() => handleSort("country")}
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span>{t("projects.table.destination" as never) || "Destination"}</span>
+                          {renderSortIndicator("country")}
                         </div>
-                      </td>
-                      <td className="px-4 py-5">
-                        <div className="flex items-center gap-1.5 text-muted-foreground">
-                          <MapPin className="h-4 w-4" />
-                          <span className="font-medium text-foreground">{COUNTRY_NAMES[p.destination] || p.destination}</span>
+                      </th>
+
+                      {/* Tower Model */}
+                      <th className="px-3 py-3 font-semibold min-w-[130px]">
+                        {t("projects.table.towers" as never) || "Tower Model"}
+                      </th>
+
+                      {/* Tower Quantity */}
+                      <th 
+                        className="px-3 py-3 font-semibold text-center min-w-[85px] cursor-pointer hover:text-foreground transition-colors"
+                        onClick={() => handleSort("towerQty")}
+                      >
+                        <div className="flex items-center justify-center gap-1">
+                          <span>Cant.</span>
+                          {renderSortIndicator("towerQty")}
                         </div>
-                      </td>
-                      <td className="px-4 py-5">
-                        <div className="font-medium">{p.numTowers}x</div>
-                        <div className="text-[11px] text-muted-foreground">{p.towerType}</div>
-                      </td>
-                      <td className="px-4 py-5">
-                        <div className="flex flex-col gap-1.5">
-                           {(p.supplier1Count ?? 0) > 0 && (
-                             <div className="flex items-center gap-2">
-                               <span className="text-[12.5px] font-medium text-foreground">{p.supplier1Name}</span>
-                               <span className="text-[10px] font-mono font-semibold text-muted-foreground bg-muted/20 px-1.5 py-0.5 rounded">{p.supplier1Count}x</span>
-                             </div>
-                           )}
-                           {(p.supplier2Count ?? 0) > 0 && (
-                             <div className="flex items-center gap-2">
-                               <span className="text-[12.5px] font-medium text-foreground">{p.supplier2Name}</span>
-                               <span className="text-[10px] font-mono font-semibold text-muted-foreground bg-muted/20 px-1.5 py-0.5 rounded">{p.supplier2Count}x</span>
-                             </div>
-                           )}
-                           {((p.supplier1Count ?? 0) === 0 && (p.supplier2Count ?? 0) === 0) && (
-                             <span className="text-muted-foreground italic text-[12px]">Sin Asignar</span>
-                           )}
+                      </th>
+
+                      {/* Tower Suppliers */}
+                      <th className="px-3.5 py-3 font-semibold min-w-[150px]">
+                        Fabricante Torre
+                      </th>
+
+                      {/* Supplier Quantity */}
+                      <th className="px-3 py-3 font-semibold text-center min-w-[85px]">
+                        Sets Torrero
+                      </th>
+
+                      {/* Requirements: Flanges & Frames */}
+                      <th 
+                        className="px-3.5 py-3 font-semibold text-right min-w-[140px] cursor-pointer hover:text-foreground transition-colors"
+                        onClick={() => handleSort("flangesReqT")}
+                      >
+                        <div className="inline-flex items-center justify-end gap-1" title="Demanda total de bridas en toneladas y juegos">
+                          <span>Requerimientos</span>
+                          <Info className="h-3.5 w-3.5 text-muted-foreground/80 cursor-help" />
+                          {renderSortIndicator("flangesReqT")}
                         </div>
-                      </td>
-                      <td className="px-4 py-5 text-right">
-                        <div className="flex flex-col gap-1.5 items-end">
-                          <div className="flex items-center gap-1.5">
-                             <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground/70">Flanges</span>
-                             <Badge variant="outline" className="font-mono text-[11.5px] bg-primary/5 text-primary border-primary/20 py-0 px-2 rounded-md">{fmt(p.flangesRequiredT)}t <span className="opacity-60 ml-1 font-sans font-normal text-[10px]">({p.flangesRequiredSets} sets)</span></Badge>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                             <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground/70">Frames</span>
-                             <Badge variant="outline" className="font-mono text-[11.5px] bg-chart-4/10 text-chart-4 border-chart-4/20 py-0 px-2 rounded-md">{p.doorFramesRequiredSets ?? p.flangesRequiredSets} <span className="opacity-60 ml-1 font-sans font-normal text-[10px]">sets</span></Badge>
-                          </div>
+                      </th>
+
+                      {/* Status */}
+                      <th 
+                        className="px-3 py-3 font-semibold min-w-[105px] cursor-pointer hover:text-foreground transition-colors"
+                        onClick={() => handleSort("status")}
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span>{t("projects.table.status" as never) || "Status"}</span>
+                          {renderSortIndicator("status")}
                         </div>
-                      </td>
-                      <td className="px-4 py-5">
-                        <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold tracking-wide border ${PROJECT_STATUS_COLORS[p.status] || 'bg-muted/10 text-muted-foreground border-muted-foreground/30'}`}>
-                          {PROJECT_STATUS_LABELS[p.status] || p.status?.toUpperCase() || 'UNKNOWN'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-5">
-                        {p.contractAssignments.length > 0 ? (
-                          <div className="flex flex-wrap gap-1.5">
-                            {p.contractAssignments.map(a => (
-                              <span key={a.contractId} className="px-2 py-1 rounded-md bg-muted/50 text-[11px] text-muted-foreground font-medium border border-border/50">
-                                {a.contractName || a.contractId}
-                              </span>
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="text-[11.5px] text-muted-foreground italic bg-muted/20 px-2 py-1 rounded">{t("projects.table.unassigned" as never)}</span>
-                        )}
-                      </td>
-                      <td className="px-6 py-5 text-right">
-                        <Link to="/flanges/projects/$id" params={{ id: p.id }}>
-                          <Button variant="ghost" size="sm" className="h-8 px-3 text-[12px] font-medium rounded-lg transition-colors bg-primary/5 text-primary hover:bg-primary/10">
-                            {t("projects.table.manage" as never)}
-                          </Button>
-                        </Link>
-                      </td>
+                      </th>
+
+                      {/* Contracts & Coverage Status */}
+                      <th className="px-4 py-3 font-semibold min-w-[180px]">
+                        {t("projects.table.contracts" as never) || "Contracts"}
+                      </th>
+
+                      {/* Actions */}
+                      <th className="px-4 py-3 font-semibold text-right min-w-[95px]">
+                        {t("projects.table.actions" as never) || "Actions"}
+                      </th>
                     </tr>
-                  ))}
-                  {filtered.length === 0 && (
-                    <tr><td colSpan={8} className="px-5 py-10 text-center text-muted-foreground">{t("projects.table.empty" as never)}</td></tr>
+                  </thead>
+
+                  <tbody className="divide-y divide-border/40">
+                    {paginatedProjects.map((p: any) => {
+                      const hasSupplier1 = p.supplier1Name && p.supplier1Name !== "-" && p.supplier1Name !== "Sin Asignar";
+                      const hasSupplier2 = p.supplier2Name && p.supplier2Name !== "-" && p.supplier2Name !== "Sin Asignar";
+
+                      const towerList: { model: string; count: number }[] = (p.towers && p.towers.length > 0)
+                        ? p.towers
+                        : [{ model: p.towerType || p.wtgType || "Generic", count: p.numTowers || p.wtgTotal || 1 }];
+
+                      const totalTowerCount = towerList.reduce((acc, tw) => acc + (Number(tw.count) || 0), 0);
+                      const hasMultipleTowerTypes = towerList.length > 1;
+
+                      // Coverage calculation
+                      const assignedTonnage = (p.contractAssignments || []).reduce((sum: number, a: any) => sum + (Number(a.tonnageAssigned) || 0), 0);
+                      const requiredTonnage = Number(p.flangesRequiredT) || 0;
+                      const isFullyCovered = assignedTonnage >= requiredTonnage && requiredTonnage > 0;
+                      const isPartiallyCovered = assignedTonnage > 0 && assignedTonnage < requiredTonnage;
+                      const coverageRatio = requiredTonnage > 0 ? Math.round((assignedTonnage / requiredTonnage) * 100) : 0;
+
+                      const isPending = requiredTonnage > assignedTonnage;
+                      const rawOrderIntake = p.orderIntakeDate || p.exworksSchedule?.[0]?.month;
+                      const orderIntakeWeeks = getOrderIntakeWeeksInfo(rawOrderIntake, isPending);
+
+                      const isExpanded = expandedProjectId === p.id;
+                      const countryName = COUNTRY_NAMES[p.destination || p.country] || p.destination || p.country || "Unknown";
+
+                      return (
+                        <Fragment key={p.id}>
+                          <tr 
+                            className={cn(
+                              "transition-colors group hover:bg-muted/20 cursor-pointer",
+                              isExpanded && "bg-primary/[0.03]"
+                            )}
+                            onClick={() => setExpandedProjectId(prev => prev === p.id ? null : p.id)}
+                          >
+                            {/* Sticky Left: Expand Chevron + Project Name and Key */}
+                            <td className="sticky left-0 z-20 bg-card group-hover:bg-muted/30 transition-colors px-4 py-2.5 border-r border-border/40 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]">
+                              <div className="flex items-center gap-2">
+                                <button 
+                                  type="button" 
+                                  className="text-muted-foreground hover:text-primary transition-transform"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setExpandedProjectId(prev => prev === p.id ? null : p.id);
+                                  }}
+                                >
+                                  <ChevronDown className={cn("h-4 w-4 transition-transform duration-200", !isExpanded && "-rotate-90")} />
+                                </button>
+                                <div className="min-w-0">
+                                  <div className="font-semibold text-[13.5px] text-foreground truncate max-w-[190px] flex items-center gap-1.5" title={p.name || p.projectName}>
+                                    <span className="truncate">{p.name || p.projectName || p.id}</span>
+                                    {p.spotRequired && (
+                                      <span className="flex items-center gap-0.5 text-[9px] uppercase font-bold bg-danger/10 text-danger px-1 py-0.2 rounded shrink-0 shadow-2xs" title="Requiere negociación SPOT">
+                                        <AlertTriangle className="h-3 w-3" /> SPOT
+                                      </span>
+                                    )}
+                                    {p.volumeShortfall && (
+                                      <span className="flex items-center gap-0.5 text-[9px] uppercase font-bold bg-orange-600 text-white px-1.5 py-0.2 rounded shrink-0 shadow-2xs" title={`Faltan ${fmt(p.shortfallTonnage)}t`}>
+                                        <AlertTriangle className="h-3 w-3" /> Déficit
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-[11px] text-muted-foreground mt-0.5 flex items-center gap-1.5">
+                                    <span className="font-mono bg-muted/40 px-1.5 py-0.5 rounded text-[10.5px] text-foreground/80 font-medium">
+                                      {p.id}
+                                    </span>
+                                    {p.customer && (
+                                      <span className="truncate max-w-[120px] text-[11px]">· {p.customer}</span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+
+                            {/* Destination / Country */}
+                            <td className="px-3.5 py-2.5">
+                              <div className="flex items-center gap-1.5 text-muted-foreground">
+                                <MapPin className="h-3.5 w-3.5 shrink-0 text-primary/70" />
+                                <span className="font-medium text-foreground text-[12.5px] truncate max-w-[130px]" title={countryName}>
+                                  {countryName}
+                                </span>
+                              </div>
+                            </td>
+
+                            {/* Tower Model */}
+                            <td className="px-3 py-2.5">
+                              <div className="flex flex-col gap-1">
+                                {towerList.map((tw, idx) => (
+                                  <div key={idx} className="text-[12.5px] font-medium text-foreground leading-5 truncate max-w-[140px]" title={tw.model}>
+                                    {tw.model}
+                                  </div>
+                                ))}
+                              </div>
+                            </td>
+
+                            {/* Tower Quantity */}
+                            <td className="px-3 py-2.5 text-center">
+                              <div className="flex flex-col items-center gap-1">
+                                {towerList.map((tw, idx) => (
+                                  <div key={idx} className="font-mono font-bold text-foreground text-[12.5px] leading-5">
+                                    {tw.count}x
+                                  </div>
+                                ))}
+                                {hasMultipleTowerTypes && (
+                                  <span className="text-[10px] font-semibold text-primary bg-primary/10 px-1 rounded border border-primary/20 leading-4" title="Total Torres">
+                                    Σ {totalTowerCount}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+
+                            {/* Tower Suppliers */}
+                            <td className="px-3.5 py-2.5">
+                              <div className="flex flex-col gap-1">
+                                {hasSupplier1 && (
+                                  <div className="text-[12.5px] font-medium text-foreground truncate max-w-[145px] leading-5" title={p.supplier1Name}>
+                                    {p.supplier1Name}
+                                  </div>
+                                )}
+                                {hasSupplier2 && (
+                                  <div className="text-[12.5px] font-medium text-foreground truncate max-w-[145px] leading-5" title={p.supplier2Name}>
+                                    {p.supplier2Name}
+                                  </div>
+                                )}
+                                {!hasSupplier1 && !hasSupplier2 && (
+                                  <span className="text-[11.5px] text-muted-foreground italic leading-5">
+                                    {lang === "es" ? "Sin asignar" : "Unassigned"}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+
+                            {/* Supplier Quantity */}
+                            <td className="px-3 py-2.5 text-center">
+                              <div className="flex flex-col items-center gap-1">
+                                {hasSupplier1 && (
+                                  <span className="font-mono text-[11.5px] font-bold text-primary bg-primary/10 px-1.5 py-0.5 rounded leading-4">
+                                    {p.supplier1Count}x
+                                  </span>
+                                )}
+                                {hasSupplier2 && (
+                                  <span className="font-mono text-[11.5px] font-bold text-primary bg-primary/10 px-1.5 py-0.5 rounded leading-4">
+                                    {p.supplier2Count}x
+                                  </span>
+                                )}
+                                {!hasSupplier1 && !hasSupplier2 && (
+                                  <span className="text-muted-foreground font-bold leading-5">-</span>
+                                )}
+                              </div>
+                            </td>
+
+                            {/* Requirements: Flanges Tonnage + Sets & Frames */}
+                            <td className="px-3.5 py-2.5 text-right">
+                              <div className="flex flex-col gap-1 items-end">
+                                <div className="font-mono font-semibold text-[13px] text-foreground">
+                                  <span className="bg-primary/5 px-1.5 py-0.5 rounded border border-primary/15 text-primary">
+                                    {fmt(p.flangesRequiredT)}t
+                                  </span>
+                                </div>
+                                <span className="text-[11px] text-muted-foreground">
+                                  {p.flangesRequiredSets} sets · {p.doorFramesRequiredSets ?? p.flangesRequiredSets} marcos
+                                </span>
+                              </div>
+                            </td>
+
+                            {/* Project Status */}
+                            <td className="px-3 py-2.5">
+                              <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold tracking-wide border ${(PROJECT_STATUS_COLORS as any)[p.status] || 'bg-muted/10 text-muted-foreground border-muted-foreground/30'}`}>
+                                {PROJECT_STATUS_LABELS[p.status as ProjectStatus] || p.status?.toUpperCase() || 'UNKNOWN'}
+                              </span>
+                            </td>
+
+                            {/* Contracts & Visual Coverage Indicator */}
+                            <td className="px-4 py-2.5">
+                              <div className="flex flex-col gap-1.5">
+                                {isFullyCovered ? (
+                                  <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-emerald-700 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20 w-fit">
+                                    <CheckCircle2 className="h-3 w-3" />
+                                    Cubierto 100% ({fmt(Math.round(assignedTonnage))}t)
+                                  </span>
+                                ) : isPartiallyCovered ? (
+                                  <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-amber-700 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20 w-fit">
+                                    <AlertCircle className="h-3 w-3" />
+                                    Parcial ({coverageRatio}% · {fmt(Math.round(assignedTonnage))}t/{fmt(Math.round(requiredTonnage))}t)
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-muted-foreground bg-muted/30 px-1.5 py-0.5 rounded border border-border/40 w-fit">
+                                    Sin asignar
+                                  </span>
+                                )}
+
+                                {/* Assigned Contract Badges */}
+                                {p.contractAssignments && p.contractAssignments.length > 0 && (
+                                  <div className="flex flex-wrap gap-1">
+                                    {p.contractAssignments.map((a: any, i: number) => (
+                                      <Badge 
+                                        key={i} 
+                                        variant="outline" 
+                                        className="text-[9.5px] px-1.5 py-0 leading-tight bg-primary/5 text-primary border-primary/20"
+                                      >
+                                        {a.contractName || a.contractId} ({fmt(Math.round(a.tonnageAssigned))}t)
+                                      </Badge>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            </td>
+
+                            {/* Actions Column */}
+                            <td className="px-4 py-2.5 text-right">
+                              <Link 
+                                to="/flanges/projects/$id" 
+                                params={{ id: p.id }}
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <Button 
+                                  variant="ghost" 
+                                  size="sm" 
+                                  className="h-7 px-2.5 text-[11.5px] font-medium rounded-lg transition-colors bg-primary/5 text-primary hover:bg-primary/10"
+                                >
+                                  {t("projects.table.manage" as never) || "Manage"}
+                                </Button>
+                              </Link>
+                            </td>
+                          </tr>
+
+                          {/* 4. EXPANDED QUICK-PREVIEW DRAWER ROW */}
+                          {isExpanded && (
+                            <tr className="bg-muted/15 border-t border-b border-primary/20">
+                              <td colSpan={10} className="p-4 pl-8 bg-muted/10">
+                                <div className="flex flex-col gap-3">
+                                  {/* Master Schedule Header Banner */}
+                                  <div className="flex items-center justify-between border-b border-border/50 pb-2">
+                                    <div className="flex items-center gap-2">
+                                      <span className="text-[12px] font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
+                                        <CalendarDays className="h-3.5 w-3.5 text-primary" /> Ficha Resumen de Cronograma
+                                      </span>
+                                      <span className="text-muted-foreground text-[11.5px]">|</span>
+                                      <span className="text-[12.5px] font-medium text-foreground">{p.name || p.projectName}</span>
+                                      {p.customer && (
+                                        <span className="text-[11.5px] text-muted-foreground">({p.customer})</span>
+                                      )}
+                                    </div>
+                                    <div className="text-[11px] text-muted-foreground font-mono">
+                                      Snapshot Index: <span className="font-bold text-foreground">{p.msIndex || "Latest"}</span>
+                                    </div>
+                                  </div>
+
+                                  {/* 4 Informational Cards */}
+                                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 text-[12.5px]">
+                                    
+                                    {/* 1. Identificadores MS */}
+                                    <div className="space-y-1.5 bg-card/60 p-3 rounded-lg border border-border/60">
+                                      <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold block mb-1">
+                                        Identificadores MS
+                                      </span>
+                                      <div className="space-y-1 text-[12px]">
+                                        <div className="flex justify-between items-center py-0.5 border-b border-border/30">
+                                          <span className="text-muted-foreground">Offer ID</span>
+                                          <span className="font-mono font-medium text-foreground">{p.offerId || "-"}</span>
+                                        </div>
+                                        <div className="flex justify-between items-center py-0.5 border-b border-border/30">
+                                          <span className="text-muted-foreground">Project ID / SAP</span>
+                                          <span className="font-mono font-medium text-foreground">{p.id}</span>
+                                        </div>
+                                        <div className="flex justify-between items-center py-0.5 border-b border-border/30">
+                                          <span className="text-muted-foreground">Cliente</span>
+                                          <span className="font-medium text-foreground truncate max-w-[120px]">{p.customer || "-"}</span>
+                                        </div>
+                                        <div className="flex justify-between items-center py-0.5">
+                                          <span className="text-muted-foreground">Hito Clave</span>
+                                          <span className="font-semibold text-primary">{p.milestone || "04_3_0 (Exworks)"}</span>
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    {/* 2. Hitos del Cronograma */}
+                                    <div className="space-y-1.5 bg-card/60 p-3 rounded-lg border border-border/60">
+                                      <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold flex items-center gap-1 mb-1">
+                                        <CalendarDays className="h-3.5 w-3.5 text-primary" />
+                                        Hitos del Cronograma
+                                      </span>
+                                      <div className="space-y-1 text-[12px]">
+                                        <div className="py-1 border-b border-border/30 space-y-1">
+                                          <div className="flex justify-between items-center">
+                                            <span className="text-muted-foreground">Order Intake</span>
+                                            <span className="font-medium text-foreground font-mono">{formatDate(p.orderIntakeDate || p.exworksSchedule?.[0]?.month)}</span>
+                                          </div>
+                                          {orderIntakeWeeks && (
+                                            <div className="flex justify-between items-center text-[11px] pt-0.5">
+                                              <span className="text-muted-foreground">Semanas transcurridas</span>
+                                              <span className={cn(
+                                                "font-mono font-semibold px-2 py-0.5 rounded text-[11px] border shadow-2xs",
+                                                orderIntakeWeeks.isBreached 
+                                                  ? "bg-red-500/10 text-red-600 border-red-500/30 font-bold" 
+                                                  : orderIntakeWeeks.isPast
+                                                    ? "bg-muted/50 text-foreground border-border/40"
+                                                    : "bg-blue-500/10 text-blue-600 border-blue-500/20"
+                                              )}
+                                              title={orderIntakeWeeks.isBreached ? "Supera el límite de 32 semanas pendiente" : undefined}
+                                              >
+                                                {orderIntakeWeeks.isPast 
+                                                  ? `${orderIntakeWeeks.diffWeeks} sem` 
+                                                  : `En ${orderIntakeWeeks.absWeeks} sem`
+                                                }
+                                              </span>
+                                            </div>
+                                          )}
+                                        </div>
+                                        <div className="flex justify-between items-center py-0.5 border-b border-border/30">
+                                          <span className="text-muted-foreground">Inicio Instalación</span>
+                                          <span className="font-medium text-foreground font-mono">{formatDate(p.installationStartDate)}</span>
+                                        </div>
+                                        <div className="flex justify-between items-center py-0.5 border-b border-border/30">
+                                          <span className="text-muted-foreground">Instalación AC</span>
+                                          <span className="font-medium text-foreground font-mono">{formatDate(p.acInstallationStart)}</span>
+                                        </div>
+                                        <div className="flex justify-between items-center py-0.5">
+                                          <span className="text-muted-foreground">Fin Sustancial</span>
+                                          <span className="font-medium text-foreground font-mono">{formatDate(p.substComplDate)}</span>
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    {/* 3. Especificaciones de Bridas & Marcos (BOM / Specs) */}
+                                    <div className="space-y-1.5 bg-card/60 p-3 rounded-lg border border-border/60">
+                                      <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold flex items-center gap-1 mb-1">
+                                        <Package className="h-3.5 w-3.5 text-primary" />
+                                        Demandas de Proyecto
+                                      </span>
+                                      <div className="space-y-1.5 text-[12px]">
+                                        <div className="flex justify-between items-center py-0.5 border-b border-border/30">
+                                          <span className="text-muted-foreground">Toneladas Bridas:</span>
+                                          <span className="font-mono font-bold text-foreground">{fmt(p.flangesRequiredT)} t</span>
+                                        </div>
+                                        <div className="flex justify-between items-center py-0.5 border-b border-border/30">
+                                          <span className="text-muted-foreground">Juegos de Bridas:</span>
+                                          <span className="font-mono font-bold text-foreground">{p.flangesRequiredSets} sets</span>
+                                        </div>
+                                        <div className="flex justify-between items-center py-0.5 border-b border-border/30">
+                                          <span className="text-muted-foreground">Marcos de Puerta:</span>
+                                          <span className="font-mono font-bold text-foreground">{p.doorFramesRequiredSets ?? p.flangesRequiredSets} sets</span>
+                                        </div>
+                                        <div className="flex justify-between items-center py-0.5">
+                                          <span className="text-muted-foreground">Torrero Principal:</span>
+                                          <span className="font-medium text-foreground truncate max-w-[130px]">{p.supplier1Name || "Sin Asignar"}</span>
+                                        </div>
+                                      </div>
+
+                                      {/* Alert indicators inside drawer */}
+                                      {(p.spotRequired || p.volumeShortfall) && (
+                                        <div className="mt-2 pt-2 border-t border-border/40">
+                                          {p.spotRequired && (
+                                            <div className="text-[10.5px] text-danger bg-danger/10 border border-danger/20 p-1.5 rounded flex items-center gap-1">
+                                              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                                              <span>Condiciones no cubiertas por contrato. Requiere negociación SPOT.</span>
+                                            </div>
+                                          )}
+                                          {p.volumeShortfall && (
+                                            <div className="text-[10.5px] text-orange-700 bg-orange-50 border border-orange-200 p-1.5 rounded flex items-center gap-1">
+                                              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                                              <span>Volumen de contrato insuficiente. Faltan <strong>{fmt(p.shortfallTonnage)}t</strong>.</span>
+                                            </div>
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+
+                                    {/* 4. Contratos Asignados & Acceso Rápido */}
+                                    <div className="space-y-2 bg-card/60 p-3 rounded-lg border border-border/60 flex flex-col justify-between">
+                                      <div>
+                                        <div className="mb-2">
+                                          <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold block">
+                                            Contratos Asignados
+                                          </span>
+                                        </div>
+
+                                        {p.contractAssignments && p.contractAssignments.length > 0 ? (
+                                          <div className="space-y-1.5 mb-3">
+                                            <div className="flex flex-wrap gap-1 max-h-[85px] overflow-y-auto pr-0.5 scrollbar-thin">
+                                              {p.contractAssignments.map((a: any, i: number) => (
+                                                <Badge 
+                                                  key={i} 
+                                                  variant="outline" 
+                                                  className="text-[10px] px-2 py-0.5 bg-card border-border shadow-2xs"
+                                                >
+                                                  <span className="font-semibold text-primary mr-1">{a.contractName || a.contractId}:</span>
+                                                  <strong>{fmt(Math.round(a.tonnageAssigned))}t</strong>
+                                                  {a.setsAssigned ? ` (${a.setsAssigned} sets)` : ""}
+                                                </Badge>
+                                              ))}
+                                            </div>
+                                          </div>
+                                        ) : (
+                                          <p className="text-muted-foreground italic text-[11px] mb-3">
+                                            No hay contratos asignados a este proyecto todavía.
+                                          </p>
+                                        )}
+                                      </div>
+
+                                      {/* Link to Full Project Details */}
+                                      <div className="pt-2 border-t border-border/40">
+                                        <Link 
+                                          to="/flanges/projects/$id" 
+                                          params={{ id: p.id }}
+                                          className="w-full"
+                                        >
+                                          <Button 
+                                            size="sm" 
+                                            variant="default" 
+                                            className="w-full h-8 text-[12px] font-semibold gap-1.5 shadow-2xs"
+                                          >
+                                            <ExternalLink className="h-3.5 w-3.5" />
+                                            <span>Gestionar Proyecto Completo</span>
+                                          </Button>
+                                        </Link>
+                                      </div>
+                                    </div>
+
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      );
+                    })}
+
+                    {filtered.length === 0 && (
+                      <tr>
+                        <td colSpan={10} className="px-6 py-14 text-center text-muted-foreground bg-muted/5">
+                          <FolderKanban className="h-9 w-9 mx-auto mb-3 opacity-25 text-muted-foreground" />
+                          <p className="text-[14px] font-medium text-foreground">
+                            {lang === "es" ? "No se encontraron proyectos" : "No projects match your search"}
+                          </p>
+                          <p className="text-[12px] text-muted-foreground mt-1">
+                            {lang === "es" ? "Intenta ajustar los filtros de búsqueda, país o asignación." : "Try adjusting your search, country, or assignment filters."}
+                          </p>
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* 5. BOTTOM PAGINATION & SUMMARY BAR */}
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-muted/10 border-t border-border/60 text-[12.5px] text-muted-foreground">
+                <div className="flex items-center gap-2">
+                  <span>Mostrando</span>
+                  <span className="font-semibold text-foreground">{fromItem} - {toItem}</span>
+                  <span>de</span>
+                  <span className="font-semibold text-foreground">{totalItems}</span>
+                  <span>proyectos</span>
+                </div>
+
+                <div className="flex items-center gap-4">
+                  {/* Rows Per Page Selector */}
+                  <div className="flex items-center gap-1.5">
+                    <span>Filas:</span>
+                    <select
+                      value={pageSize}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setPageSize(val === "all" ? "all" : Number(val));
+                      }}
+                      className="h-7 text-[12px] rounded-md border border-input bg-background px-2 py-0 text-foreground shadow-2xs focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
+                    >
+                      <option value={10}>10</option>
+                      <option value={25}>25</option>
+                      <option value={50}>50</option>
+                      <option value={100}>100</option>
+                      <option value="all">Todas</option>
+                    </select>
+                  </div>
+
+                  {/* Page Navigation Controls */}
+                  {pageSize !== "all" && (
+                    <div className="flex items-center gap-1">
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        className="h-7 w-7"
+                        disabled={effectivePage <= 1}
+                        onClick={() => setCurrentPage(1)}
+                        title="Primera página"
+                      >
+                        <ChevronsLeft className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        className="h-7 w-7"
+                        disabled={effectivePage <= 1}
+                        onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                        title="Página anterior"
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                      </Button>
+                      <span className="text-[12px] px-2 font-medium">
+                        Página <strong className="text-foreground">{effectivePage}</strong> de <strong className="text-foreground">{totalPages}</strong>
+                      </span>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        className="h-7 w-7"
+                        disabled={effectivePage >= totalPages}
+                        onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                        title="Página siguiente"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        className="h-7 w-7"
+                        disabled={effectivePage >= totalPages}
+                        onClick={() => setCurrentPage(totalPages)}
+                        title="Última página"
+                      >
+                        <ChevronsRight className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
                   )}
-                </tbody>
-              </table>
-            </div>
-          </Card>
+                </div>
+              </div>
+            </Card>
+
+          </div>
         </TabsContent>
 
+        {/* Master Schedule Tab (Preserved) */}
         <TabsContent value="schedule" className="mt-0">
           <Card className="p-0 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white overflow-hidden">
             <div className="px-6 py-5 border-b border-muted/30">
               <h3 className="text-[16px] font-semibold flex items-center gap-2">
-                <CalendarDays className="h-4.5 w-4.5 text-primary" /> {t("projects.schedule.title" as never)}
+                <CalendarDays className="h-4.5 w-4.5 text-primary" /> {t("projects.schedule.title" as never) || "Master Schedule Matrix"}
               </h3>
-              <p className="text-[13px] text-muted-foreground mt-1">{t("projects.schedule.subtitle" as never)}</p>
+              <p className="text-[13px] text-muted-foreground mt-1">{t("projects.schedule.subtitle" as never) || "Monthly distribution of flanges tonnage by tower manufacturer"}</p>
             </div>
             {masterSchedule.months.length > 0 ? (() => {
               const totalColumns = 1 + masterSchedule.scheduleByYear.reduce((sum, [year, months]) => sum + (expandedYears[year] ? months.length : 1), 0);
@@ -568,11 +1520,7 @@ function NewProjectDialog({ projects }: { projects: Project[] }) {
 
   const handleSave = () => {
     toast.error("Para guardar un proyecto, necesitamos crear la API POST a la base de datos.");
-    
     setOpen(false);
-
-    setOpen(false);
-    // Reset form
     setName("");
     setCustomer("");
     setProjectRegion("");
@@ -593,7 +1541,7 @@ function NewProjectDialog({ projects }: { projects: Project[] }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button className="bg-primary text-primary-foreground gap-2 h-10 px-4 shadow-sm font-medium">
+        <Button className="bg-primary text-primary-foreground gap-2 h-9 px-3.5 shadow-sm font-medium text-[12.5px] cursor-pointer">
           <Factory className="h-4 w-4" /> {t("topbar.new" as never) || "New Project"}
         </Button>
       </DialogTrigger>
@@ -652,12 +1600,12 @@ function NewProjectDialog({ projects }: { projects: Project[] }) {
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>Región del Torrero</Label>
-                      <Select value={manufRegion} onValueChange={setManufRegion}>
-                        <SelectTrigger><SelectValue placeholder="Región..." /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="Global">Global</SelectItem>
-                        </SelectContent>
-                      </Select>
+                  <Select value={manufRegion} onValueChange={setManufRegion}>
+                    <SelectTrigger><SelectValue placeholder="Región..." /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Global">Global</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="space-y-2">
                   <Label>País del Torrero</Label>
