@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, Fragment } from "react";
+import { useState, useEffect, useMemo, useRef, Fragment } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
@@ -40,9 +40,12 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS, COUNTRY_NAMES, REGIONS } from "@/lib/constants";
+import { PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS, COUNTRY_NAMES, REGIONS, incotermIncludesFreight } from "@/lib/constants";
 import { type Project, type ProjectStatus } from "@/lib/types";
 import { getFlangesDemandProjects, getFlangesContracts, getProjectAssignments, saveProjectAssignment, deleteProjectAssignment, updateCbamCost } from "@/functions/flanges-contracts";
+import { setProjectSpotStatus } from "@/functions/projects";
+import { getFlangesSuppliers } from "@/functions/flanges-suppliers";
+import { getTowerBOMs } from "@/functions/master-data";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/flanges/projects/")({
@@ -50,9 +53,13 @@ export const Route = createFileRoute("/flanges/projects/")({
     const res = await getFlangesDemandProjects();
     const projects = Array.isArray(res) ? res : (res?.projects || []);
     const contracts = Array.isArray(res) ? [] : (res?.contracts || []);
-    const allContracts = await getFlangesContracts();
-    const assignments = await getProjectAssignments();
-    return { projects: projects as unknown as Project[], contracts, allContracts, assignments };
+    const [allContracts, assignments, suppliers, towersCatalog] = await Promise.all([
+      getFlangesContracts(),
+      getProjectAssignments(),
+      getFlangesSuppliers(),
+      getTowerBOMs()
+    ]);
+    return { projects: projects as unknown as Project[], contracts, allContracts, assignments, suppliers, towersCatalog };
   },
   component: ProjectsPage,
 });
@@ -111,9 +118,15 @@ function ProjectsPage() {
   const rawProjects: Project[] = Array.isArray(loaderData) ? loaderData : (loaderData?.projects || []);
   const contracts: any[] = Array.isArray(loaderData) ? [] : (loaderData?.contracts || []);
   const allContracts: any[] = (loaderData as any)?.allContracts || [];
+  const suppliers: any[] = (loaderData as any)?.suppliers || [];
+  const towersCatalog: any[] = (loaderData as any)?.towersCatalog || [];
   const [assignments, setAssignments] = useState<any[]>((loaderData as any)?.assignments || []);
 
-  const [projects] = useState<Project[]>(rawProjects);
+  useEffect(() => {
+    setAssignments((loaderData as any)?.assignments || []);
+  }, [loaderData]);
+
+  const projects = rawProjects;
 
   // Filter states
   const [q, setQ] = useState("");
@@ -136,6 +149,20 @@ function ProjectsPage() {
     contractId: string;
     numTowers: number;
     open: boolean;
+    saving: boolean;
+  }>>({});
+
+  const [spotUI, setSpotUI] = useState<Record<string, {
+    action: "none" | "manual"; 
+    proveedor: string;
+    towerModel: string;
+    numTowers: number;
+    tonnage: string;
+    incoterm: string;
+    currency: string;
+    basePrice: string;
+    routes: { id: string; origin: string; destination: string; cost: string }[];
+    logistica: string;
     saving: boolean;
   }>>({});
 
@@ -754,8 +781,6 @@ function ProjectsPage() {
                   <span className="font-semibold text-foreground">{filtered.length}</span> proyectos
                 </div>
 
-                {/* New Project Dialog */}
-                <NewProjectDialog projects={projects} />
               </div>
             </div>
 
@@ -845,10 +870,7 @@ function ProjectsPage() {
                         {t("projects.table.contracts" as never) || "Contracts"}
                       </th>
 
-                      {/* Actions */}
-                      <th className="px-4 py-3 font-semibold text-right min-w-[95px]">
-                        {t("projects.table.actions" as never) || "Actions"}
-                      </th>
+
                     </tr>
                   </thead>
 
@@ -865,11 +887,30 @@ function ProjectsPage() {
                       const hasMultipleTowerTypes = towerList.length > 1;
 
                       // Coverage calculation
-                      const assignedTonnage = (p.contractAssignments || []).reduce((sum: number, a: any) => sum + (Number(a.tonnageAssigned) || 0), 0);
+                      const pAssignments = assignments.filter((a: any) => a.projectKey === p.id);
+                      
+                      let manualAssignedTonnage = 0;
+                      let assignedTowersCount = 0;
+                      for (const a of pAssignments) {
+                        const towerWeight = towersCatalog.find((t: any) => t.towerType?.toUpperCase() === a.towerModel?.toUpperCase())?.flangesWeightKg || 0;
+                        manualAssignedTonnage += (a.numTowersAssigned * (towerWeight / 1000));
+                        assignedTowersCount += Number(a.numTowersAssigned || 0);
+                      }
+                      
+                      const autoAssignedTonnage = (p.contractAssignments || []).reduce((sum: number, a: any) => sum + (Number(a.tonnageAssigned) || 0), 0);
+                      
+                      const assignedTonnage = Math.max(manualAssignedTonnage, autoAssignedTonnage);
                       const requiredTonnage = Number(p.flangesRequiredT) || 0;
-                      const isFullyCovered = assignedTonnage >= requiredTonnage && requiredTonnage > 0;
-                      const isPartiallyCovered = assignedTonnage > 0 && assignedTonnage < requiredTonnage;
-                      const coverageRatio = requiredTonnage > 0 ? Math.round((assignedTonnage / requiredTonnage) * 100) : 0;
+                      
+                      const isFullyCoveredByTowers = assignedTowersCount >= totalTowerCount && totalTowerCount > 0;
+                      const isFullyCovered = (assignedTonnage >= requiredTonnage && requiredTonnage > 0) || isFullyCoveredByTowers;
+                      
+                      const isPartiallyCovered = assignedTonnage > 0 && !isFullyCovered;
+                      const coverageRatio = requiredTonnage > 0 ? Math.round((Math.min(assignedTonnage, requiredTonnage) / requiredTonnage) * 100) : 0;
+
+                      const localSpotRequired = p.spotRequired && assignedTonnage === 0 && !isFullyCoveredByTowers;
+                      const localVolumeShortfall = !isFullyCovered && assignedTonnage > 0 && requiredTonnage > assignedTonnage;
+                      const localShortfallTonnage = Math.max(0, requiredTonnage - assignedTonnage);
 
                       const isPending = requiredTonnage > assignedTonnage;
                       const rawOrderIntake = p.orderIntakeDate || p.exworksSchedule?.[0]?.month;
@@ -1060,22 +1101,7 @@ function ProjectsPage() {
                               </div>
                             </td>
 
-                            {/* Actions Column */}
-                            <td className="px-4 py-2.5 text-right">
-                              <Link 
-                                to="/flanges/projects/$id" 
-                                params={{ id: p.id }}
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <Button 
-                                  variant="ghost" 
-                                  size="sm" 
-                                  className="h-7 px-2.5 text-[11.5px] font-medium rounded-lg transition-colors bg-primary/5 text-primary hover:bg-primary/10"
-                                >
-                                  {t("projects.table.manage" as never) || "Manage"}
-                                </Button>
-                              </Link>
-                            </td>
+
                           </tr>
 
                           {/* 4. EXPANDED QUICK-PREVIEW DRAWER ROW */}
@@ -1091,9 +1117,6 @@ function ProjectsPage() {
                                       </span>
                                       <span className="text-muted-foreground text-[11.5px]">|</span>
                                       <span className="text-[12.5px] font-medium text-foreground">{p.name || p.projectName}</span>
-                                      {p.customer && (
-                                        <span className="text-[11.5px] text-muted-foreground">({p.customer})</span>
-                                      )}
                                     </div>
                                     <div className="text-[11px] text-muted-foreground font-mono">
                                       Snapshot Index: <span className="font-bold text-foreground">{p.msIndex || "Latest"}</span>
@@ -1117,10 +1140,7 @@ function ProjectsPage() {
                                           <span className="text-muted-foreground">Project ID / SAP</span>
                                           <span className="font-mono font-medium text-foreground">{p.id}</span>
                                         </div>
-                                        <div className="flex justify-between items-center py-0.5 border-b border-border/30">
-                                          <span className="text-muted-foreground">Cliente</span>
-                                          <span className="font-medium text-foreground truncate max-w-[120px]">{p.customer || "-"}</span>
-                                        </div>
+
                                         <div className="flex justify-between items-center py-0.5">
                                           <span className="text-muted-foreground">Hito Clave</span>
                                           <span className="font-semibold text-primary">{p.milestone || "04_3_0 (Exworks)"}</span>
@@ -1202,18 +1222,372 @@ function ProjectsPage() {
                                       </div>
 
                                       {/* Alert indicators inside drawer */}
-                                      {(p.spotRequired || p.volumeShortfall) && (
+                                      {(localSpotRequired || localVolumeShortfall) && (
                                         <div className="mt-2 pt-2 border-t border-border/40">
-                                          {p.spotRequired && (
-                                            <div className="text-[10.5px] text-danger bg-danger/10 border border-danger/20 p-1.5 rounded flex items-center gap-1">
-                                              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                                              <span>Condiciones no cubiertas por contrato. Requiere negociación SPOT.</span>
+                                          {localSpotRequired && p.spotStatus !== "pending_conversion" && (
+                                            <div className="flex flex-col gap-2">
+                                              <div className="text-[10.5px] text-danger bg-danger/10 border border-danger/20 p-2 rounded flex flex-col gap-2">
+                                                <div className="flex items-center gap-1.5">
+                                                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                                                  <span>Sin contrato compatible. <strong>¿Requiere negociación SPOT?</strong></span>
+                                                </div>
+                                                <div className="flex gap-2 justify-end">
+                                                  <Button
+                                                    size="sm"
+                                                    variant="outline"
+                                                    className="h-6 text-[10px] bg-white text-danger border-danger/20 hover:bg-danger/10"
+                                                    onClick={() => {
+                                                      setSpotUI({
+                                                        ...spotUI,
+                                                        [p.id]: { action: "manual", proveedor: "", towerModel: "", numTowers: 0, tonnage: String(p.shortfallTonnage || p.flangesRequiredT), incoterm: "", currency: "EUR", basePrice: "", routes: [], logistica: "", saving: false }
+                                                      });
+                                                    }}
+                                                  >
+                                                    Añadir precios manualmente
+                                                  </Button>
+                                                  <Button
+                                                    size="sm"
+                                                    className="h-6 text-[10px] bg-danger hover:bg-danger/90"
+                                                    onClick={async () => {
+                                                      try {
+                                                        const s = {...spotUI}; delete s[p.id]; setSpotUI(s);
+                                                        await setProjectSpotStatus({ data: { projectKey: p.id, spotStatus: "pending_conversion" } });
+                                                        toast.success("Proyecto marcado para negociación en Conversión.");
+                                                        navigate({ to: ".", replace: true });
+                                                      } catch (e: any) {
+                                                        toast.error("Error al actualizar: " + e.message);
+                                                      }
+                                                    }}
+                                                  >
+                                                    Delegar a Conversión
+                                                  </Button>
+                                                </div>
+                                              </div>
                                             </div>
                                           )}
-                                          {p.volumeShortfall && (
+
+
+                                      {/* Spot Manual Form */}
+                                      {spotUI[p.id]?.action === "manual" && p.spotStatus !== "pending_conversion" && (() => {
+                                        const towerList = (p.towers && p.towers.length > 0 ? p.towers : [{ model: p.towerType, count: p.numTowers }]) as { model: string; count: number }[];
+                                        const normalizedTowerList = towerList.map(t => ({...t, model: t.model?.toUpperCase() || ""}));
+                                        const selectedTowerCat = towersCatalog.find((t: any) => t.towerType?.toUpperCase() === spotUI[p.id].towerModel?.toUpperCase());
+                                        const towerWeight = selectedTowerCat?.flangesWeightKg;
+                                        const calculatedTonnage = towerWeight ? (spotUI[p.id].numTowers || 0) * towerWeight : 0;
+                                        const currencySymbol = spotUI[p.id].currency === "USD" ? "$" : spotUI[p.id].currency === "CNY" ? "¥" : spotUI[p.id].currency === "INR" ? "₹" : "€";
+
+                                        return (
+                                          <div className="bg-muted/30 border border-border/50 rounded-md p-3 space-y-3 relative mt-1 shadow-sm">
+                                            <Button 
+                                              variant="ghost" 
+                                              size="icon" 
+                                              className="absolute top-1 right-1 h-5 w-5 rounded-full"
+                                              onClick={() => {
+                                                const s = {...spotUI}; delete s[p.id]; setSpotUI(s);
+                                              }}
+                                            >
+                                              <X className="h-3 w-3" />
+                                            </Button>
+                                            <h5 className="text-[11.5px] font-semibold text-foreground border-b border-border/60 pb-1.5">Asignación SPOT Manual</h5>
+                                            
+                                            <div className="flex flex-col gap-y-4 px-2 pb-1 mt-3">
+                                              
+
+                                                      
+                                                      {/* Proveedor */}
+                                                      <div>
+                                                        <label className="text-[10.5px] font-medium text-muted-foreground ml-1">Proveedor de Bridas <span className="text-danger">*</span></label>
+                                                        <Select value={spotUI[p.id].proveedor} onValueChange={(val) => setSpotUI({...spotUI, [p.id]: {...spotUI[p.id], proveedor: val}})}>
+                                                          <SelectTrigger className="h-7 text-[11px] focus:ring-1 focus:ring-primary/30">
+                                                            <SelectValue placeholder="Seleccionar..." />
+                                                          </SelectTrigger>
+                                                          <SelectContent>
+                                                            {suppliers.map((s: any) => (
+                                                              <SelectItem key={s.id} value={s.name}>{s.name}</SelectItem>
+                                                            ))}
+                                                          </SelectContent>
+                                                        </Select>
+                                                      </div>
+
+                                                      {/* Modelo de Torre */}
+                                                      <div>
+                                                        <label className="text-[10.5px] font-medium text-muted-foreground ml-1">Modelo de Torre <span className="text-danger">*</span></label>
+                                                        <Select value={spotUI[p.id].towerModel} onValueChange={(val) => setSpotUI({...spotUI, [p.id]: {...spotUI[p.id], towerModel: val}})}>
+                                                          <SelectTrigger className="h-7 text-[11px] focus:ring-1 focus:ring-primary/30">
+                                                            <SelectValue placeholder="Seleccionar..." />
+                                                          </SelectTrigger>
+                                                          <SelectContent>
+                                                            {normalizedTowerList.map((t: any) => (
+                                                              <SelectItem key={t.model} value={t.model}>{t.model}</SelectItem>
+                                                            ))}
+                                                          </SelectContent>
+                                                        </Select>
+                                                      </div>
+
+                                                      {/* Cantidad de Torres */}
+                                                      <div className="flex flex-col gap-y-4">
+                                                        <div>
+                                                          <label className="text-[10.5px] font-medium text-muted-foreground ml-1 flex items-center gap-1">
+                                                            Cant. Torres <span className="text-danger">*</span>
+                                                            {(() => {
+                                                              const tModel = spotUI[p.id].towerModel;
+                                                              if (!tModel) return null;
+                                                              const totalForModel = p.towers?.find((t: any) => t.model?.toUpperCase() === tModel.toUpperCase())?.count || p.numTowers || 0;
+                                                              const assignedForModel = assignments.filter((a: any) => a.projectKey === p.id && a.towerModel?.toUpperCase() === tModel.toUpperCase()).reduce((acc: number, curr: any) => acc + (curr.numTowersAssigned || 0), 0);
+                                                              const maxTowersAllowed = Math.max(0, totalForModel - assignedForModel);
+                                                              return <span className="text-[9px] text-muted-foreground/70 font-normal">(Max: {maxTowersAllowed})</span>;
+                                                            })()}
+                                                          </label>
+                                                          <Input 
+                                                            type="number" 
+                                                            min="0"
+                                                            className="h-7 text-[11px]" 
+                                                            placeholder="0"
+                                                            value={spotUI[p.id].numTowers || ""}
+                                                            onChange={(e) => {
+                                                              let val = parseInt(e.target.value);
+                                                              if (isNaN(val)) val = 0;
+                                                              if (val < 0) val = 0;
+                                                              
+                                                              const tModel = spotUI[p.id].towerModel;
+                                                              if (tModel) {
+                                                                const totalForModel = p.towers?.find((t: any) => t.model?.toUpperCase() === tModel.toUpperCase())?.count || p.numTowers || 0;
+                                                                const assignedForModel = assignments.filter((a: any) => a.projectKey === p.id && a.towerModel?.toUpperCase() === tModel.toUpperCase()).reduce((acc: number, curr: any) => acc + (curr.numTowersAssigned || 0), 0);
+                                                                const maxAllowed = Math.max(0, totalForModel - assignedForModel);
+                                                                if (val > maxAllowed) val = maxAllowed;
+                                                              }
+                                                              
+                                                              setSpotUI({...spotUI, [p.id]: {...spotUI[p.id], numTowers: val}});
+                                                            }}
+                                                          />
+                                                        </div>
+                                                        <div>
+                                                          <label className="text-[10.5px] font-medium text-muted-foreground ml-1">Peso total (kg)</label>
+                                                          <div className="h-7 text-[11px] flex items-center px-2 bg-muted/50 border border-border/50 rounded-md text-muted-foreground font-semibold">
+                                                            {towerWeight ? `${calculatedTonnage.toLocaleString()} kg` : <span className="text-danger italic text-[10px] whitespace-nowrap">No registrada en BOM</span>}
+                                                          </div>
+                                                        </div>
+                                                      </div>
+
+                                                      {/* Precio Base */}
+                                                      <div>
+                                                        <label className="text-[10.5px] font-medium text-muted-foreground ml-1">Precio Base <span className="text-danger">*</span></label>
+                                                        <div className="flex">
+                                                          <Select value={spotUI[p.id].currency || "EUR"} onValueChange={(val) => setSpotUI({...spotUI, [p.id]: {...spotUI[p.id], currency: val}})}>
+                                                            <SelectTrigger className="h-7 w-[70px] text-[11px] rounded-r-none border-r-0 focus:ring-1 focus:ring-primary/30">
+                                                              <SelectValue placeholder="Moneda" />
+                                                            </SelectTrigger>
+                                                            <SelectContent>
+                                                              <SelectItem value="EUR">€/kg</SelectItem>
+                                                              <SelectItem value="USD">$/kg</SelectItem>
+                                                              <SelectItem value="CNY">¥/kg</SelectItem>
+                                                              <SelectItem value="INR">₹/kg</SelectItem>
+                                                            </SelectContent>
+                                                          </Select>
+                                                          <Input 
+                                                            type="number" 
+                                                            className="h-7 text-[11px] rounded-l-none focus:ring-1 focus:ring-primary/30" 
+                                                            placeholder="0.00"
+                                                            value={spotUI[p.id].basePrice || ""}
+                                                            onChange={(e) => setSpotUI({...spotUI, [p.id]: {...spotUI[p.id], basePrice: e.target.value}})}
+                                                          />
+                                                        </div>
+                                                      </div>
+
+                                                      {/* Incoterm */}
+                                                      <div>
+                                                        <label className="text-[10.5px] font-medium text-muted-foreground ml-1">Incoterm <span className="text-danger">*</span></label>
+                                                        <Select 
+                                                          value={spotUI[p.id].incoterm} 
+                                                          onValueChange={(val) => {
+                                                            const needsFreight = !incotermIncludesFreight(val);
+                                                            setSpotUI({
+                                                              ...spotUI, 
+                                                              [p.id]: {
+                                                                ...spotUI[p.id], 
+                                                                incoterm: val, 
+                                                                routes: needsFreight ? (spotUI[p.id].routes?.length > 0 ? spotUI[p.id].routes : [{ id: Date.now().toString(), origin: "", destination: "", cost: "" }]) : []
+                                                              }
+                                                            });
+                                                          }}
+                                                        >
+                                                          <SelectTrigger className="h-7 text-[11px] focus:ring-1 focus:ring-primary/30">
+                                                            <SelectValue placeholder="Seleccionar..." />
+                                                          </SelectTrigger>
+                                                          <SelectContent>
+                                                            <SelectItem value="EXW">EXW</SelectItem>
+                                                            <SelectItem value="FCA">FCA</SelectItem>
+                                                            <SelectItem value="FAS">FAS</SelectItem>
+                                                            <SelectItem value="FOB">FOB</SelectItem>
+                                                            <SelectItem value="CPT">CPT</SelectItem>
+                                                            <SelectItem value="CIP">CIP</SelectItem>
+                                                            <SelectItem value="CFR">CFR</SelectItem>
+                                                            <SelectItem value="CIF">CIF</SelectItem>
+                                                            <SelectItem value="DAP">DAP</SelectItem>
+                                                            <SelectItem value="DPU">DPU</SelectItem>
+                                                            <SelectItem value="DDP">DDP</SelectItem>
+                                                          </SelectContent>
+                                                        </Select>
+                                                      </div>
+
+                                                      {/* Flete Condicional (Rutas) */}
+                                                      {!incotermIncludesFreight(spotUI[p.id].incoterm) && spotUI[p.id].incoterm && (
+                                                        <div className="space-y-3 mt-2 bg-background/50 p-3 rounded-md border border-border/50">
+                                                          <div className="flex justify-between items-center">
+                                                            <label className="text-[10.5px] font-medium text-muted-foreground ml-1">Rutas de Flete ({currencySymbol}/kg) <span className="text-danger">*</span></label>
+                                                            <Button 
+                                                              type="button" 
+                                                              variant="outline" 
+                                                              size="sm" 
+                                                              className="h-6 text-[10px] px-2"
+                                                              onClick={() => {
+                                                                const currentRoutes = spotUI[p.id].routes || [];
+                                                                setSpotUI({
+                                                                  ...spotUI, 
+                                                                  [p.id]: {
+                                                                    ...spotUI[p.id], 
+                                                                    routes: [...currentRoutes, { id: Date.now().toString(), origin: "", destination: "", cost: "" }]
+                                                                  }
+                                                                });
+                                                              }}
+                                                            >
+                                                              + Añadir Ruta
+                                                            </Button>
+                                                          </div>
+                                                          
+                                                          {(spotUI[p.id].routes || []).length === 0 ? (
+                                                            <div className="text-[10px] text-muted-foreground italic text-center py-2">
+                                                              El incoterm {spotUI[p.id].incoterm} requiere especificar al menos una ruta de flete.
+                                                            </div>
+                                                          ) : (
+                                                            <div className="space-y-2">
+                                                              {spotUI[p.id].routes.map((route, idx) => (
+                                                                <div key={route.id} className="flex items-center gap-2">
+                                                                  <Input 
+                                                                    placeholder="Origen (ej. Factory)" 
+                                                                    className="h-7 text-[11px]" 
+                                                                    value={route.origin}
+                                                                    onChange={(e) => {
+                                                                      const newRoutes = [...spotUI[p.id].routes];
+                                                                      newRoutes[idx].origin = e.target.value;
+                                                                      setSpotUI({...spotUI, [p.id]: {...spotUI[p.id], routes: newRoutes}});
+                                                                    }}
+                                                                  />
+                                                                  <Input 
+                                                                    placeholder="Destino (ej. Port)" 
+                                                                    className="h-7 text-[11px]" 
+                                                                    value={route.destination}
+                                                                    onChange={(e) => {
+                                                                      const newRoutes = [...spotUI[p.id].routes];
+                                                                      newRoutes[idx].destination = e.target.value;
+                                                                      setSpotUI({...spotUI, [p.id]: {...spotUI[p.id], routes: newRoutes}});
+                                                                    }}
+                                                                  />
+                                                                  <div className="relative flex items-center">
+                                                                    <span className="absolute left-2 text-[10px] text-muted-foreground">{currencySymbol}</span>
+                                                                    <Input 
+                                                                      type="number" 
+                                                                      placeholder="Coste..." 
+                                                                      className="h-7 text-[11px] pl-5 w-[90px]" 
+                                                                      value={route.cost}
+                                                                      onChange={(e) => {
+                                                                        const newRoutes = [...spotUI[p.id].routes];
+                                                                        newRoutes[idx].cost = e.target.value;
+                                                                        setSpotUI({...spotUI, [p.id]: {...spotUI[p.id], routes: newRoutes}});
+                                                                      }}
+                                                                    />
+                                                                  </div>
+                                                                  <Button 
+                                                                    variant="ghost" 
+                                                                    size="icon" 
+                                                                    className="h-7 w-7 text-danger hover:bg-danger/10 hover:text-danger"
+                                                                    onClick={() => {
+                                                                      const newRoutes = spotUI[p.id].routes.filter((_, i) => i !== idx);
+                                                                      setSpotUI({...spotUI, [p.id]: {...spotUI[p.id], routes: newRoutes}});
+                                                                    }}
+                                                                  >
+                                                                    <X className="h-3 w-3" />
+                                                                  </Button>
+                                                                </div>
+                                                              ))}
+                                                            </div>
+                                                          )}
+                                                        </div>
+                                                      )}
+
+                                                      {/* Save button */}
+                                                      <div className="flex justify-end mt-4 pt-3 border-t border-border/30">
+                                                        <Button 
+                                                          className="h-7 text-[11px] px-6"
+                                                          disabled={(() => {
+                                                            const needsFreight = !incotermIncludesFreight(spotUI[p.id].incoterm);
+                                                            const hasRoutes = spotUI[p.id].routes?.length > 0;
+                                                            const routesValid = !spotUI[p.id].routes?.some(r => !r.origin || !r.destination || !r.cost);
+                                                            return !spotUI[p.id].proveedor || !spotUI[p.id].incoterm || !spotUI[p.id].numTowers || !spotUI[p.id].towerModel || !spotUI[p.id].basePrice || (needsFreight && (!hasRoutes || !routesValid)) || spotUI[p.id].saving || !towerWeight;
+                                                          })()}
+                                                          onClick={async () => {
+                                                            const form = spotUI[p.id];
+                                                            setSpotUI({...spotUI, [p.id]: {...form, saving: true}});
+                                                            try {
+                                                              const newId = `SPOT-${form.proveedor.replace(/\s+/g, '-').toUpperCase()}-${Date.now().toString().slice(-4)}`;
+                                                              await saveProjectAssignment({
+                                                                data: {
+                                                                  projectKey: p.id,
+                                                                  towerModel: form.towerModel, 
+                                                                  towerManufacturer: form.proveedor, 
+                                                                  towerManufacturerCountry: "XX", 
+                                                                  contractId: newId,
+                                                                  numTowersAssigned: form.numTowers, 
+                                                                  supplierCountry: suppliers.find((s: any) => s.name === form.proveedor)?.country || "XX"
+                                                                }
+                                                              });
+                                                              await setProjectSpotStatus({ data: { projectKey: p.id, spotStatus: "manual_pricing" } });
+                                                              toast.success("Asignación SPOT guardada manualmente.");
+                                                              const s = {...spotUI}; delete s[p.id]; setSpotUI(s);
+                                                              navigate({ to: ".", replace: true });
+                                                            } catch (e: any) {
+                                                              toast.error("Error al guardar SPOT: " + e.message);
+                                                              setSpotUI({...spotUI, [p.id]: {...form, saving: false}});
+                                                            }
+                                                          }}
+                                                        >
+                                                          {spotUI[p.id].saving ? "Guardando..." : "Guardar Asignación SPOT"}
+                                                        </Button>
+                                                      </div>
+                                                    </div>
+                                                  </div>
+                                                );
+                                              })()}
+                                          {localSpotRequired && p.spotStatus === "pending_conversion" && (
+                                            <div className="flex flex-col gap-2 mb-2">
+                                              <div className="text-[10.5px] text-amber-900 bg-amber-50 border border-amber-200 p-2 rounded flex items-center justify-between">
+                                                <div className="flex items-center gap-1.5 font-medium">
+                                                  <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
+                                                  <span>En proceso de negociación por Conversión.</span>
+                                                </div>
+                                                <Button
+                                                  size="sm"
+                                                  variant="outline"
+                                                  className="h-6 text-[10px] bg-white text-muted-foreground hover:text-foreground border-border/50"
+                                                  onClick={async () => {
+                                                    try {
+                                                      await setProjectSpotStatus({ data: { projectKey: p.id, spotStatus: "pending" } });
+                                                      toast.success("Delegación cancelada.");
+                                                      navigate({ to: ".", replace: true });
+                                                    } catch (e: any) {
+                                                      toast.error("Error al cancelar: " + e.message);
+                                                    }
+                                                  }}
+                                                >
+                                                  Deshacer Delegación
+                                                </Button>
+                                              </div>
+                                            </div>
+                                          )}
+                                          {localVolumeShortfall && (
                                             <div className="text-[10.5px] text-orange-700 bg-orange-50 border border-orange-200 p-1.5 rounded flex items-center gap-1">
                                               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                                              <span>Volumen de contrato insuficiente. Faltan <strong>{fmt(p.shortfallTonnage)}t</strong>.</span>
+                                              <span>Volumen de contrato insuficiente. Faltan <strong>{fmt(localShortfallTonnage)}t</strong>.</span>
                                             </div>
                                           )}
                                         </div>
