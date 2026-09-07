@@ -5,6 +5,25 @@ async function run() {
   console.log("Running migration...");
   try {
     await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS "03_entrega"."db_flanges_project_assignments" (
+        "id" text PRIMARY KEY NOT NULL,
+        "project_key" text NOT NULL,
+        "tower_model" text NOT NULL,
+        "tower_manufacturer" text NOT NULL,
+        "tower_manufacturer_country" text,
+        "contract_id" text REFERENCES "03_entrega"."db_flanges_contracts"("id") ON DELETE CASCADE,
+        "num_towers_assigned" bigint NOT NULL,
+        "cbam_applies" boolean DEFAULT false,
+        "cbam_cost" real,
+        "created_at" timestamp DEFAULT now()
+      );
+    `);
+
+    await db.execute(sql`
+      ALTER TABLE "03_entrega"."db_advanced_allocation_rules" ADD COLUMN IF NOT EXISTS "country_groupings" text;
+    `);
+
+    await db.execute(sql`
       ALTER TABLE "03_entrega"."db_conversion_manufacturers" ADD COLUMN IF NOT EXISTS "notes" text;
     `);
     

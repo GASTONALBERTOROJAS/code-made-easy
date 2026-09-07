@@ -12,7 +12,8 @@ import {
   dbFlangesAllocationRules,
   dbFlangesContractFreightCosts,
   dbAdvancedAllocationRules,
-  dbAdvancedAllocationActions
+  dbAdvancedAllocationActions,
+  dbFlangesProjectAssignments
 } from "@/db/migrations/schema";
 import { eq } from "drizzle-orm";
 
@@ -475,6 +476,7 @@ export const getAdvancedAllocationRules = createServerFn({ method: "GET" }).hand
       isActive: r.isActive,
       conditions: {
         projectCountry: r.projectCountry ? JSON.parse(r.projectCountry) : undefined,
+        countryGroupings: r.countryGroupings ? JSON.parse(r.countryGroupings) : undefined,
         towerManufacturerIds: tMfrs,
         towerManufacturerId: tMfrs && tMfrs.length > 0 ? tMfrs[0] : undefined,
         marketType: r.marketType as any,
@@ -511,6 +513,7 @@ export const saveAdvancedAllocationRule = createServerFn({ method: "POST" }).han
     id: ruleId,
     name: data.name,
     projectCountry: data.conditions?.projectCountry ? JSON.stringify(data.conditions.projectCountry) : null,
+    countryGroupings: data.conditions?.countryGroupings ? JSON.stringify(data.conditions.countryGroupings) : null,
     towerManufacturers: towerMfrs ? JSON.stringify(towerMfrs) : null,
     marketType: data.conditions?.marketType || "any",
     minDiameter: data.conditions?.minDiameter || null,
@@ -550,3 +553,94 @@ export const deleteAdvancedAllocationRule = createServerFn({ method: "POST" }).h
   await db.delete(dbAdvancedAllocationRules).where(eq(dbAdvancedAllocationRules.id, data.id));
   return { success: true };
 });
+
+// ---- EU country list for CBAM calculation (ISO2 codes) ----
+const EU_COUNTRIES = new Set([
+  'AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE',
+  'IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE'
+]);
+
+// Full country name → ISO2 (covers values stored in Master Schedule DB)
+const COUNTRY_NAME_TO_ISO2: Record<string, string> = {
+  'Austria': 'AT', 'Belgium': 'BE', 'Bulgaria': 'BG', 'Croatia': 'HR',
+  'Cyprus': 'CY', 'Czech Republic': 'CZ', 'Czechia': 'CZ', 'Denmark': 'DK',
+  'Estonia': 'EE', 'Finland': 'FI', 'France': 'FR', 'Germany': 'DE',
+  'Greece': 'GR', 'Hungary': 'HU', 'Ireland': 'IE', 'Italy': 'IT',
+  'Latvia': 'LV', 'Lithuania': 'LT', 'Luxembourg': 'LU', 'Malta': 'MT',
+  'Netherlands': 'NL', 'Poland': 'PL', 'Portugal': 'PT', 'Romania': 'RO',
+  'Slovakia': 'SK', 'Slovenia': 'SI', 'Spain': 'ES', 'Sweden': 'SE',
+  // Non-EU common values
+  'China': 'CN', 'Turkey': 'TR', 'South Korea': 'KR', 'Korea': 'KR',
+  'Vietnam': 'VN', 'Indonesia': 'ID', 'United States': 'US', 'USA': 'US',
+  'Canada': 'CA', 'Mexico': 'MX', 'India': 'IN',
+};
+
+function toISO2(country: string): string {
+  if (!country) return '';
+  const trimmed = country.trim();
+  // Already ISO2
+  if (trimmed.length === 2) return trimmed.toUpperCase();
+  // Map full name to ISO2
+  return COUNTRY_NAME_TO_ISO2[trimmed] || trimmed.toUpperCase();
+}
+
+export const getProjectAssignments = createServerFn({ method: "GET" })
+  .handler(async () => {
+    const rows = await db.select().from(dbFlangesProjectAssignments);
+    return rows;
+  });
+
+export const saveProjectAssignment = createServerFn({ method: "POST" })
+  .inputValidator((d: {
+    id?: string;
+    projectKey: string;
+    towerModel: string;
+    towerManufacturer: string;
+    towerManufacturerCountry: string;
+    contractId: string;
+    numTowersAssigned: number;
+    supplierCountry: string;
+  }) => d)
+  .handler(async ({ data }) => {
+    const manufacturerISO2 = toISO2(data.towerManufacturerCountry);
+    const supplierISO2 = toISO2(data.supplierCountry);
+    const cbamApplies = !EU_COUNTRIES.has(supplierISO2) && EU_COUNTRIES.has(manufacturerISO2);
+    const id = data.id || crypto.randomUUID();
+
+    await db.delete(dbFlangesProjectAssignments).where(
+      eq(dbFlangesProjectAssignments.id, id)
+    );
+
+    await db.insert(dbFlangesProjectAssignments).values({
+      id,
+      projectKey: data.projectKey,
+      towerModel: data.towerModel,
+      towerManufacturer: data.towerManufacturer,
+      towerManufacturerCountry: data.towerManufacturerCountry,
+      contractId: data.contractId,
+      numTowersAssigned: data.numTowersAssigned,
+      cbamApplies,
+      cbamCost: null,
+    });
+
+    return { success: true, id, cbamApplies };
+  });
+
+export const deleteProjectAssignment = createServerFn({ method: "POST" })
+  .inputValidator((d: { id: string }) => d)
+  .handler(async ({ data }) => {
+    await db.delete(dbFlangesProjectAssignments).where(
+      eq(dbFlangesProjectAssignments.id, data.id)
+    );
+    return { success: true };
+  });
+
+export const updateCbamCost = createServerFn({ method: "POST" })
+  .inputValidator((d: { id: string; cbamCost: number | null }) => d)
+  .handler(async ({ data }) => {
+    await db
+      .update(dbFlangesProjectAssignments)
+      .set({ cbamCost: data.cbamCost })
+      .where(eq(dbFlangesProjectAssignments.id, data.id));
+    return { success: true };
+  });

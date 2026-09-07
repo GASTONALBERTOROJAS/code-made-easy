@@ -42,7 +42,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS, COUNTRY_NAMES, REGIONS } from "@/lib/constants";
 import { type Project, type ProjectStatus } from "@/lib/types";
-import { getFlangesDemandProjects } from "@/functions/flanges-contracts";
+import { getFlangesDemandProjects, getFlangesContracts, getProjectAssignments, saveProjectAssignment, deleteProjectAssignment, updateCbamCost } from "@/functions/flanges-contracts";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/flanges/projects/")({
@@ -50,7 +50,9 @@ export const Route = createFileRoute("/flanges/projects/")({
     const res = await getFlangesDemandProjects();
     const projects = Array.isArray(res) ? res : (res?.projects || []);
     const contracts = Array.isArray(res) ? [] : (res?.contracts || []);
-    return { projects: projects as unknown as Project[], contracts };
+    const allContracts = await getFlangesContracts();
+    const assignments = await getProjectAssignments();
+    return { projects: projects as unknown as Project[], contracts, allContracts, assignments };
   },
   component: ProjectsPage,
 });
@@ -108,6 +110,8 @@ function ProjectsPage() {
   const loaderData = Route.useLoaderData();
   const rawProjects: Project[] = Array.isArray(loaderData) ? loaderData : (loaderData?.projects || []);
   const contracts: any[] = Array.isArray(loaderData) ? [] : (loaderData?.contracts || []);
+  const allContracts: any[] = (loaderData as any)?.allContracts || [];
+  const [assignments, setAssignments] = useState<any[]>((loaderData as any)?.assignments || []);
 
   const [projects] = useState<Project[]>(rawProjects);
 
@@ -123,6 +127,20 @@ function ProjectsPage() {
 
   // Expandable row state (in-place drawer)
   const [expandedProjectId, setExpandedProjectId] = useState<string | null>(null);
+
+  // Assignment form state per project
+  const [assignForm, setAssignForm] = useState<Record<string, {
+    towerModel: string;
+    towerManufacturer: string;
+    towerManufacturerCountry: string;
+    contractId: string;
+    numTowers: number;
+    open: boolean;
+    saving: boolean;
+  }>>({});
+
+  // CBAM cost editing state
+  const [cbamEditing, setCbamEditing] = useState<Record<string, string>>({});
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
@@ -1202,56 +1220,315 @@ function ProjectsPage() {
                                       )}
                                     </div>
 
-                                    {/* 4. Contratos Asignados & Acceso Rápido */}
-                                    <div className="space-y-2 bg-card/60 p-3 rounded-lg border border-border/60 flex flex-col justify-between">
-                                      <div>
-                                        <div className="mb-2">
-                                          <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold block">
-                                            Contratos Asignados
-                                          </span>
-                                        </div>
+                                    {/* 4. Contratos Asignados — Manual Assignment */}
+                                    {(() => {
+                                      const pAssignments = assignments.filter((a: any) => a.projectKey === p.id);
+                                      const form = assignForm[p.id] || { towerModel: "", towerManufacturer: "", towerManufacturerCountry: "", contractId: "", numTowers: 1, open: false, saving: false };
 
-                                        {p.contractAssignments && p.contractAssignments.length > 0 ? (
-                                          <div className="space-y-1.5 mb-3">
-                                            <div className="flex flex-wrap gap-1 max-h-[85px] overflow-y-auto pr-0.5 scrollbar-thin">
-                                              {p.contractAssignments.map((a: any, i: number) => (
-                                                <Badge 
-                                                  key={i} 
-                                                  variant="outline" 
-                                                  className="text-[10px] px-2 py-0.5 bg-card border-border shadow-2xs"
+                                      // Compute assigned towers per model
+                                      const assignedByModel: Record<string, number> = {};
+                                      for (const a of pAssignments) {
+                                        assignedByModel[a.towerModel] = (assignedByModel[a.towerModel] || 0) + (a.numTowersAssigned || 0);
+                                      }
+
+                                      // Tower list for the project
+                                      const towerList = (p.towers && p.towers.length > 0 ? p.towers : [{ model: p.towerType, count: p.numTowers }]) as { model: string; count: number }[];
+
+                                      // Total towers in project
+                                      const totalTowers = towerList.reduce((s: number, t: any) => s + (t.count || 0), 0);
+                                      const totalAssigned = pAssignments.reduce((s: number, a: any) => s + (a.numTowersAssigned || 0), 0);
+                                      const allAssigned = totalAssigned >= totalTowers;
+
+                                      // Remaining for selected tower model in the form
+                                      const selectedTowerTotal = towerList.find((t: any) => t.model === form.towerModel)?.count || 0;
+                                      const selectedTowerAssigned = assignedByModel[form.towerModel] || 0;
+                                      const selectedTowerRemaining = Math.max(0, selectedTowerTotal - selectedTowerAssigned);
+
+                                      const openForm = () => {
+                                        // Find first tower model that still has remaining capacity
+                                        const firstAvailableTower = towerList.find((t: any) => (assignedByModel[t.model] || 0) < t.count);
+                                        if (!firstAvailableTower) return;
+                                        const remaining = firstAvailableTower.count - (assignedByModel[firstAvailableTower.model] || 0);
+                                        setAssignForm(prev => ({
+                                          ...prev,
+                                          [p.id]: {
+                                            towerModel: firstAvailableTower.model,
+                                            towerManufacturer: p.supplier1Name?.split("-")[0] || "",
+                                            towerManufacturerCountry: p.towerManufacturerCountry || "",
+                                            contractId: allContracts.find((c: any) => c.status === "active")?.id || "",
+                                            numTowers: remaining,
+                                            open: true,
+                                            saving: false,
+                                          }
+                                        }));
+                                      };
+
+                                      const closeForm = () => setAssignForm(prev => ({ ...prev, [p.id]: { ...form, open: false } }));
+
+                                      const handleSave = async () => {
+                                        if (!form.contractId || !form.towerModel) return;
+                                        setAssignForm(prev => ({ ...prev, [p.id]: { ...form, saving: true } }));
+                                        try {
+                                          const selectedContract = allContracts.find((c: any) => c.id === form.contractId);
+                                          const result = await saveProjectAssignment({
+                                            data: {
+                                              projectKey: p.id,
+                                              towerModel: form.towerModel,
+                                              towerManufacturer: form.towerManufacturer,
+                                              towerManufacturerCountry: form.towerManufacturerCountry,
+                                              contractId: form.contractId,
+                                              numTowersAssigned: form.numTowers,
+                                              supplierCountry: selectedContract?.supplierCountry || "",
+                                            }
+                                          });
+                                          const newAssignment = {
+                                            id: result.id,
+                                            projectKey: p.id,
+                                            towerModel: form.towerModel,
+                                            towerManufacturer: form.towerManufacturer,
+                                            towerManufacturerCountry: form.towerManufacturerCountry,
+                                            contractId: form.contractId,
+                                            numTowersAssigned: form.numTowers,
+                                            cbamApplies: result.cbamApplies,
+                                            cbamCost: null,
+                                          };
+                                          setAssignments(prev => [...prev.filter((a: any) => a.id !== result.id), newAssignment]);
+                                          toast.success("Asignación guardada correctamente");
+                                          closeForm();
+                                        } catch (err: any) {
+                                          console.error("Error saving assignment:", err);
+                                          toast.error("Error al guardar: " + (err?.message || "Error desconocido"));
+                                          setAssignForm(prev => ({ ...prev, [p.id]: { ...form, saving: false } }));
+                                        }
+                                      };
+
+                                      const handleDelete = async (id: string) => {
+                                        try {
+                                          await deleteProjectAssignment({ data: { id } });
+                                          setAssignments(prev => prev.filter((a: any) => a.id !== id));
+                                          toast.success("Asignación eliminada");
+                                        } catch (err: any) {
+                                          console.error("Error deleting assignment:", err);
+                                          toast.error("Error al eliminar: " + (err?.message || "Error desconocido"));
+                                        }
+                                      };
+
+                                      const handleCbamCostSave = async (id: string) => {
+                                        try {
+                                          const val = cbamEditing[id];
+                                          const cost = val === "" ? null : parseFloat(val);
+                                          await updateCbamCost({ data: { id, cbamCost: isNaN(cost as number) ? null : cost } });
+                                          setAssignments(prev => prev.map((a: any) => a.id === id ? { ...a, cbamCost: cost } : a));
+                                          setCbamEditing(prev => { const n = { ...prev }; delete n[id]; return n; });
+                                          toast.success("Coste CBAM actualizado");
+                                        } catch (err: any) {
+                                          console.error("Error saving CBAM cost:", err);
+                                          toast.error("Error al guardar coste CBAM: " + (err?.message || "Error desconocido"));
+                                        }
+                                      };
+
+                                      return (
+                                        <div className="space-y-2 bg-card/60 p-3 rounded-lg border border-border/60 flex flex-col gap-2">
+                                          {/* Header */}
+                                          <div className="flex items-center justify-between">
+                                            <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold flex items-center gap-1">
+                                              <Scale className="h-3.5 w-3.5 text-primary" />
+                                              Contratos Asignados
+                                            </span>
+                                            {!form.open && (
+                                              allAssigned ? (
+                                                <span className="text-[9.5px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-700 px-2 py-0.5 rounded-full">
+                                                  ✓ Completo
+                                                </span>
+                                              ) : (
+                                                <button
+                                                  onClick={openForm}
+                                                  className="text-[10px] font-semibold text-primary bg-primary/10 hover:bg-primary/20 px-2 py-0.5 rounded-full transition-colors flex items-center gap-1"
                                                 >
-                                                  <span className="font-semibold text-primary mr-1">{a.contractName || a.contractId}:</span>
-                                                  <strong>{fmt(Math.round(a.tonnageAssigned))}t</strong>
-                                                  {a.setsAssigned ? ` (${a.setsAssigned} sets)` : ""}
-                                                </Badge>
-                                              ))}
-                                            </div>
+                                                  <Check className="h-3 w-3" /> + Añadir
+                                                </button>
+                                              )
+                                            )}
                                           </div>
-                                        ) : (
-                                          <p className="text-muted-foreground italic text-[11px] mb-3">
-                                            No hay contratos asignados a este proyecto todavía.
-                                          </p>
-                                        )}
-                                      </div>
 
-                                      {/* Link to Full Project Details */}
-                                      <div className="pt-2 border-t border-border/40">
-                                        <Link 
-                                          to="/flanges/projects/$id" 
-                                          params={{ id: p.id }}
-                                          className="w-full"
-                                        >
-                                          <Button 
-                                            size="sm" 
-                                            variant="default" 
-                                            className="w-full h-8 text-[12px] font-semibold gap-1.5 shadow-2xs"
-                                          >
-                                            <ExternalLink className="h-3.5 w-3.5" />
-                                            <span>Gestionar Proyecto Completo</span>
-                                          </Button>
-                                        </Link>
-                                      </div>
-                                    </div>
+                                          {/* Capacity summary per tower model */}
+                                          {towerList.length > 0 && (
+                                            <div className="space-y-0.5">
+                                              {towerList.map((t: any) => {
+                                                const assigned = assignedByModel[t.model] || 0;
+                                                const pct = Math.min(100, Math.round((assigned / t.count) * 100));
+                                                const isComplete = assigned >= t.count;
+                                                return (
+                                                  <div key={t.model}>
+                                                    <div className="flex justify-between text-[9.5px] text-muted-foreground mb-0.5">
+                                                      <span className="truncate max-w-[120px] font-mono">{t.model}</span>
+                                                      <span className={isComplete ? "text-emerald-600 dark:text-emerald-400 font-bold" : "font-semibold"}>
+                                                        {assigned}/{t.count}
+                                                      </span>
+                                                    </div>
+                                                    <div className="w-full h-1 bg-muted/40 rounded-full overflow-hidden">
+                                                      <div
+                                                        className={`h-full rounded-full transition-all ${isComplete ? 'bg-emerald-500' : 'bg-primary'}`}
+                                                        style={{ width: `${pct}%` }}
+                                                      />
+                                                    </div>
+                                                  </div>
+                                                );
+                                              })}
+                                            </div>
+                                          )}
+
+                                          {/* Inline assignment form */}
+                                          {form.open && (
+                                            <div className="bg-muted/30 border border-border/60 rounded-lg p-2.5 space-y-2">
+                                              {/* Tower model selector — only shows models with remaining capacity */}
+                                              <div>
+                                                <label className="text-[10px] uppercase text-muted-foreground font-semibold mb-1 block">Modelo de Torre</label>
+                                                <Select
+                                                  value={form.towerModel}
+                                                  onValueChange={(val) => {
+                                                    const tower = towerList.find((t: any) => t.model === val);
+                                                    const towerAssigned = assignedByModel[val] || 0;
+                                                    const remaining = tower ? Math.max(0, tower.count - towerAssigned) : 1;
+                                                    setAssignForm(prev => ({
+                                                      ...prev,
+                                                      [p.id]: {
+                                                        ...form,
+                                                        towerModel: val,
+                                                        numTowers: remaining,
+                                                      }
+                                                    }));
+                                                  }}
+                                                >
+                                                  <SelectTrigger className="h-7 text-[11px]">
+                                                    <SelectValue placeholder="Seleccionar torre..." />
+                                                  </SelectTrigger>
+                                                  <SelectContent>
+                                                    {towerList.map((t: any) => {
+                                                      const tAssigned = assignedByModel[t.model] || 0;
+                                                      const tRemaining = t.count - tAssigned;
+                                                      return (
+                                                        <SelectItem key={t.model} value={t.model} className="text-[11px]" disabled={tRemaining <= 0}>
+                                                          {t.model} — {tAssigned}/{t.count} asignadas{tRemaining <= 0 ? " ✓" : ` (${tRemaining} disp.)`}
+                                                        </SelectItem>
+                                                      );
+                                                    })}
+                                                  </SelectContent>
+                                                </Select>
+                                              </div>
+
+                                              {/* Contract selector */}
+                                              <div>
+                                                <label className="text-[10px] uppercase text-muted-foreground font-semibold mb-1 block">Contrato de Bridas</label>
+                                                <Select
+                                                  value={form.contractId}
+                                                  onValueChange={(val) => setAssignForm(prev => ({ ...prev, [p.id]: { ...form, contractId: val } }))}
+                                                >
+                                                  <SelectTrigger className="h-7 text-[11px]">
+                                                    <SelectValue placeholder="Seleccionar contrato..." />
+                                                  </SelectTrigger>
+                                                  <SelectContent>
+                                                    {allContracts.filter((c: any) => c.status === "active").map((c: any) => (
+                                                      <SelectItem key={c.id} value={c.id} className="text-[11px]">
+                                                        {c.supplierName} ({c.supplierCountry}) — {c.contractName}
+                                                      </SelectItem>
+                                                    ))}
+                                                  </SelectContent>
+                                                </Select>
+                                              </div>
+
+                                              {/* Number of towers — capped to remaining */}
+                                              <div>
+                                                <label className="text-[10px] uppercase text-muted-foreground font-semibold mb-1 flex items-center justify-between">
+                                                  <span>Nº Torres a Asignar</span>
+                                                  {form.towerModel && (
+                                                    <span className="text-primary font-bold">{selectedTowerRemaining} disponibles</span>
+                                                  )}
+                                                </label>
+                                                <input
+                                                  type="number"
+                                                  min={1}
+                                                  max={selectedTowerRemaining}
+                                                  value={form.numTowers}
+                                                  onChange={(e) => {
+                                                    const val = parseInt(e.target.value) || 1;
+                                                    setAssignForm(prev => ({ ...prev, [p.id]: { ...form, numTowers: Math.min(val, selectedTowerRemaining) } }));
+                                                  }}
+                                                  className="w-full h-7 px-2 text-[11px] rounded border border-input bg-background focus:outline-none focus:ring-1 focus:ring-primary"
+                                                />
+                                              </div>
+
+                                              {/* Actions */}
+                                              <div className="flex gap-1.5 pt-1">
+                                                <Button size="sm" className="h-6 text-[10px] px-3 flex-1" onClick={handleSave} disabled={form.saving || !form.contractId || !form.towerModel}>
+                                                  {form.saving ? "Guardando..." : "Confirmar"}
+                                                </Button>
+                                                <Button size="sm" variant="ghost" className="h-6 text-[10px] px-2" onClick={closeForm}>
+                                                  <X className="h-3 w-3" />
+                                                </Button>
+                                              </div>
+                                            </div>
+                                          )}
+
+                                          {/* Saved assignments list */}
+                                          {pAssignments.length > 0 ? (
+                                            <div className="space-y-1.5">
+                                              {pAssignments.map((a: any) => {
+                                                const c = allContracts.find((ct: any) => ct.id === a.contractId);
+                                                const isEditingCbam = a.id in cbamEditing;
+                                                return (
+                                                  <div key={a.id} className="bg-background border border-border/60 rounded-lg p-2 space-y-1.5">
+                                                    <div className="flex items-start justify-between gap-1">
+                                                      <div className="flex-1 min-w-0">
+                                                        <div className="text-[10.5px] font-mono font-semibold text-foreground truncate">{a.towerModel}</div>
+                                                        <div className="text-[10px] text-muted-foreground truncate">{c?.supplierName || a.contractId} · {a.numTowersAssigned}x torres</div>
+                                                      </div>
+                                                      <div className="flex items-center gap-1 shrink-0">
+                                                        {a.cbamApplies && (
+                                                          <span className="text-[9px] font-bold bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400 border border-orange-300 dark:border-orange-700 px-1.5 py-0.5 rounded-full">
+                                                            ⚠ CBAM
+                                                          </span>
+                                                        )}
+                                                        <button onClick={() => handleDelete(a.id)} className="text-muted-foreground hover:text-destructive transition-colors">
+                                                          <X className="h-3.5 w-3.5" />
+                                                        </button>
+                                                      </div>
+                                                    </div>
+                                                    {/* CBAM cost field — only shown when CBAM applies */}
+                                                    {a.cbamApplies && (
+                                                      <div className="flex items-center gap-1.5 pt-1 border-t border-border/40">
+                                                        <span className="text-[9.5px] text-muted-foreground whitespace-nowrap">Coste CBAM (€):</span>
+                                                        <input
+                                                          type="number"
+                                                          min={0}
+                                                          placeholder="0.00"
+                                                          value={isEditingCbam ? cbamEditing[a.id] : (a.cbamCost ?? "")}
+                                                          onChange={(e) => setCbamEditing(prev => ({ ...prev, [a.id]: e.target.value }))}
+                                                          onBlur={() => isEditingCbam && handleCbamCostSave(a.id)}
+                                                          onFocus={() => setCbamEditing(prev => ({ ...prev, [a.id]: a.cbamCost?.toString() ?? "" }))}
+                                                          className="flex-1 h-5 px-1.5 text-[10px] rounded border border-orange-300 dark:border-orange-700 bg-orange-50 dark:bg-orange-900/20 focus:outline-none focus:ring-1 focus:ring-orange-400"
+                                                        />
+                                                        {isEditingCbam && (
+                                                          <button onClick={() => handleCbamCostSave(a.id)} className="text-[9px] font-semibold text-orange-700 dark:text-orange-400 hover:underline">
+                                                            Guardar
+                                                          </button>
+                                                        )}
+                                                      </div>
+                                                    )}
+                                                  </div>
+                                                );
+                                              })}
+                                            </div>
+                                          ) : (
+                                            !form.open && (
+                                              <p className="text-muted-foreground italic text-[11px]">
+                                                No hay contratos asignados. Pulsa + Añadir para asignar.
+                                              </p>
+                                            )
+                                          )}
+                                        </div>
+                                      );
+                                    })()}
 
                                   </div>
                                 </div>

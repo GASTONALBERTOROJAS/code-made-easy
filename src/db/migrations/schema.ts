@@ -248,12 +248,27 @@ export const dbFlangesAllocationRules = schema03Entrega.table("db_flanges_alloca
 	priority: bigint("priority", { mode: "number" }),
 });
 
+// Manual project-level flange contract assignments (per tower model)
+export const dbFlangesProjectAssignments = schema03Entrega.table("db_flanges_project_assignments", {
+	id: text("id").primaryKey(), // UUID
+	projectKey: text("project_key").notNull(), // e.g. "NUS-PRAI-05"
+	towerModel: text("tower_model").notNull(), // e.g. "N175/6.0-STE-4.1"
+	towerManufacturer: text("tower_manufacturer").notNull(), // e.g. "Kenertec"
+	towerManufacturerCountry: text("tower_manufacturer_country"), // ISO2, e.g. "ID"
+	contractId: text("contract_id").references(() => dbFlangesContracts.id, { onDelete: "cascade" }),
+	numTowersAssigned: bigint("num_towers_assigned", { mode: "number" }).notNull(), // partial assignments allowed
+	cbamApplies: boolean("cbam_applies").default(false), // computed: supplier outside EU + manufacturer inside EU
+	cbamCost: real("cbam_cost"), // declared cost in €
+	createdAt: timestamp("created_at").defaultNow(),
+});
+
 export const dbAdvancedAllocationRules = schema03Entrega.table("db_advanced_allocation_rules", {
 	id: text("id").primaryKey(),
 	name: text("name").notNull(),
 	projectCountry: text("project_country"),
 	towerManufacturers: text("tower_manufacturers"),
 	marketType: text("market_type"),
+	countryGroupings: text("country_groupings"),
 	minDiameter: real("min_diameter"),
 	maxDiameter: real("max_diameter"),
 	isActive: boolean("is_active").default(true),

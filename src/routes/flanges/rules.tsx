@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Plus, Trash2, Save, MapPin, Target, AlertTriangle, Globe2, ChevronDown, Clock } from "lucide-react";
+import { Plus, Trash2, Save, MapPin, Target, AlertTriangle, Globe2, ChevronDown, Clock, ChevronRight, ChevronUp } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { type AdvancedAllocationRule, type TowerManufacturer } from "@/lib/types";
 import { getFlangesContracts, getAdvancedAllocationRules, saveAdvancedAllocationRule, deleteAdvancedAllocationRule } from "@/functions/flanges-contracts";
@@ -44,7 +44,13 @@ function RulesPage() {
       conditions: { marketType: "any" },
       actions: []
     };
-    setRules([...rules, newRule]);
+    const newRules = [...rules, newRule];
+    setRules(newRules);
+    
+    // Hacer scroll automático a la nueva regla
+    setTimeout(() => {
+      document.getElementById(`rule-card-${newRules.length - 1}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 150);
   };
 
   const handleUpdateRule = (index: number, updatedRule: AdvancedAllocationRule) => {
@@ -88,6 +94,7 @@ function RulesPage() {
   };
 
   const activeContracts = contracts.filter(c => c.status === "active");
+  const hasUnsavedRule = rules.some(r => !r.id);
 
   return (
     <PageShell title={t("nav.flanges.rules" as never)}>
@@ -99,7 +106,7 @@ function RulesPage() {
               {t("flanges.rules.subtitle" as never)}
             </p>
           </div>
-          <Button onClick={handleAddRule} className="gap-2">
+          <Button onClick={handleAddRule} disabled={hasUnsavedRule} className="gap-2" title={hasUnsavedRule ? "Guarda la regla actual antes de crear otra" : ""}>
             <Plus className="h-4 w-4" />
             {t("flanges.rules.create" as never)}
           </Button>
@@ -114,16 +121,17 @@ function RulesPage() {
         ) : (
           <div className="space-y-6">
             {rules.map((rule, index) => (
-              <RuleBuilderCard 
-                key={rule.id || index} 
-                rule={rule} 
-                contracts={activeContracts}
-                towerManufacturers={towerManufacturers}
-                onUpdate={(updated) => handleUpdateRule(index, updated)}
-                onRemove={() => handleRemoveRule(index)}
-                onSave={() => handleSaveRule(rule)}
-                isSaving={isSaving}
-              />
+              <div key={rule.id || index} id={`rule-card-${index}`}>
+                <RuleBuilderCard 
+                  rule={rule} 
+                  contracts={activeContracts}
+                  towerManufacturers={towerManufacturers}
+                  onUpdate={(updated) => handleUpdateRule(index, updated)}
+                  onRemove={() => handleRemoveRule(index)}
+                  onSave={() => handleSaveRule(rule)}
+                  isSaving={isSaving}
+                />
+              </div>
             ))}
           </div>
         )}
@@ -152,6 +160,9 @@ function RuleBuilderCard({
   const { t } = useI18n();
   const [countrySearch, setCountrySearch] = useState("");
   const [mfrSearch, setMfrSearch] = useState("");
+  const [isExpanded, setIsExpanded] = useState(() => {
+    return !rule.conditions.countryGroupings || rule.conditions.countryGroupings.length === 0;
+  });
 
   const getComputedLeadTime = (contractId: string, region: string) => {
     const c = contracts.find(ct => ct.id === contractId);
@@ -176,45 +187,24 @@ function RuleBuilderCard({
     };
   };
 
-  const handleConditionChange = (field: string, value: any) => {
-    const newConditions = { ...rule.conditions, [field]: value };
+  const handleConditionChange = (field: string | Record<string, any>, value?: any) => {
+    const newConditions = typeof field === "string" 
+      ? { ...rule.conditions, [field]: value }
+      : { ...rule.conditions, ...field };
     let autoName = rule.name;
-    const mfrIds = newConditions.towerManufacturerIds || (newConditions.towerManufacturerId ? [newConditions.towerManufacturerId] : []);
-    const firstMfr = towerManufacturers.find(m => mfrIds.includes(m.id));
-
-    if (newConditions.projectCountry && newConditions.projectCountry.length > 0 && mfrIds.length > 0) {
-      if (newConditions.projectCountry.length === 1 && mfrIds.length === 1) {
-        const projCountry = newConditions.projectCountry[0];
-        if (firstMfr && firstMfr.country) {
-          newConditions.marketType = projCountry === firstMfr.country ? "domestic" : "export";
-        }
-      } else {
-        newConditions.marketType = "any";
-      }
-      
+    const groupings = newConditions.countryGroupings || [];
+    
+    if (groupings.length > 0) {
       if (!rule.isNameCustom) {
-        const firstCountry = newConditions.projectCountry[0];
-        const cName = (COUNTRY_NAMES as Record<string, string>)[firstCountry] || firstCountry;
-        const extraC = newConditions.projectCountry.length > 1 ? ` (+${newConditions.projectCountry.length - 1})` : "";
-        const mfrLabel = mfrIds.length === 1 ? (firstMfr?.name || "???") : `${firstMfr?.name || "???"} (+${mfrIds.length - 1})`;
+        const firstGroup = groupings[0];
+        const cName = (COUNTRY_NAMES as Record<string, string>)[firstGroup.country] || firstGroup.country || "Global";
+        const extraC = groupings.length > 1 ? ` (+${groupings.length - 1})` : "";
+        const mfrIds = firstGroup.towerManufacturerIds || [];
+        const firstMfr = towerManufacturers.find(m => mfrIds.includes(m.id));
+        const mfrLabel = mfrIds.length === 1 ? (firstMfr?.name || "???") : (firstMfr?.name ? `${firstMfr.name} (+${mfrIds.length - 1})` : "???");
         autoName = `[${mfrLabel}] ${cName}${extraC} Strategy`;
       }
-    } else if (mfrIds.length > 0) {
-      newConditions.marketType = "any";
-      if (!rule.isNameCustom) {
-        const mfrLabel = mfrIds.length === 1 ? (firstMfr?.name || "???") : `${firstMfr?.name || "???"} (+${mfrIds.length - 1})`;
-        autoName = `[${mfrLabel}] Global Strategy`;
-      }
-    } else if (newConditions.projectCountry && newConditions.projectCountry.length > 0) {
-      newConditions.marketType = "any";
-      if (!rule.isNameCustom) {
-        const firstCountry = newConditions.projectCountry[0];
-        const cName = (COUNTRY_NAMES as Record<string, string>)[firstCountry] || firstCountry;
-        const extra = newConditions.projectCountry.length > 1 ? ` (+${newConditions.projectCountry.length - 1})` : "";
-        autoName = `[Global] ${cName}${extra} Strategy`;
-      }
     } else {
-      newConditions.marketType = "any";
       if (!rule.isNameCustom) {
         autoName = "";
       }
@@ -303,20 +293,23 @@ function RuleBuilderCard({
           {!rule.isActive && <Badge variant="secondary">{t("flanges.rules.inactive" as never)}</Badge>}
         </div>
         <div className="flex items-center gap-2">
+          <Button variant="ghost" size="sm" onClick={() => setIsExpanded(!isExpanded)} className="text-slate-500 hover:text-slate-800 hover:bg-slate-100">
+            {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </Button>
           <Button variant="ghost" size="sm" onClick={() => onUpdate({ ...rule, isActive: !rule.isActive })}>
             {rule.isActive ? t("flanges.rules.deactivate" as never) : t("flanges.rules.activate" as never)}
           </Button>
           <Button variant="outline" size="sm" onClick={onRemove} className="text-red-500 hover:bg-red-50 hover:text-red-600 border-red-200">
             <Trash2 className="h-4 w-4" />
           </Button>
-          <Button size="sm" onClick={onSave} disabled={isSaving || !rule.conditions.towerManufacturerId} className="gap-2">
+          <Button size="sm" onClick={onSave} disabled={isSaving || (rule.conditions.countryGroupings?.length === 0 && !rule.conditions.towerManufacturerIds?.length)} className="gap-2">
             <Save className="h-4 w-4" />
             {t("common.save" as never)}
           </Button>
         </div>
       </div>
 
-      <div className="p-6 flex flex-col gap-10 max-w-4xl">
+      <div className={`p-6 flex flex-col gap-10 max-w-4xl ${isExpanded ? 'block' : 'hidden'}`}>
         
         {/* CONDICIONES (IF) */}
         <div className="space-y-6">
@@ -329,156 +322,155 @@ function RuleBuilderCard({
           </div>
           
           <div className="space-y-5">
-            <div className="space-y-2">
-              <Label className="text-[12px] font-bold text-slate-500 uppercase">{t("flanges.rules.projectCountry" as never)}</Label>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button variant="outline" className="w-full h-12 justify-between px-3 text-sm font-normal bg-white hover:bg-slate-50 border-slate-200">
-                    <span className="truncate">
-                      {!rule.conditions.projectCountry || rule.conditions.projectCountry.length === 0 
-                        ? t("flanges.rules.anyCountryGlobal" as never)
-                        : rule.conditions.projectCountry.map(c => (COUNTRY_NAMES as Record<string, string>)[c] || c).join(", ")}
-                    </span>
-                    <ChevronDown className="h-4 w-4 opacity-50" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-[300px] p-2" align="start">
-                  <div className="px-2 pb-2">
-                    <Input 
-                      placeholder="Search country..." 
-                      value={countrySearch}
-                      onChange={(e) => setCountrySearch(e.target.value)}
-                      className="h-8 text-sm"
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1 max-h-[250px] overflow-y-auto pr-1">
-                    {!countrySearch && (
-                      <>
-                        <label className="flex items-center gap-2 px-2 py-1.5 hover:bg-slate-100 rounded-md cursor-pointer">
-                          <Checkbox 
-                            checked={!rule.conditions.projectCountry || rule.conditions.projectCountry.length === 0} 
-                            onCheckedChange={() => handleConditionChange("projectCountry", undefined)}
-                          />
-                          <span className="text-sm font-medium">{t("flanges.rules.anyCountryGlobal" as never)}</span>
-                        </label>
-                        <div className="h-px bg-slate-100 my-1"></div>
-                      </>
-                    )}
-                    {Object.entries(COUNTRY_NAMES)
-                      .filter(([code, name]) => name.toLowerCase().includes(countrySearch.toLowerCase()))
-                      .map(([code, name]) => {
-                      const isSelected = rule.conditions.projectCountry?.includes(code) || false;
-                      return (
-                        <label key={code} className="flex items-center gap-2 px-2 py-1.5 hover:bg-slate-100 rounded-md cursor-pointer">
-                          <Checkbox 
-                            checked={isSelected}
-                            onCheckedChange={(checked) => {
-                              const current = rule.conditions.projectCountry || [];
-                              if (checked) {
-                                handleConditionChange("projectCountry", [...current, code]);
-                              } else {
-                                const next = current.filter(c => c !== code);
-                                handleConditionChange("projectCountry", next.length > 0 ? next : undefined);
-                              }
-                            }}
-                          />
-                          <span className="text-sm">{name}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </PopoverContent>
-              </Popover>
-            </div>
+            {(() => {
+              let groupings = rule.conditions.countryGroupings;
+              if (!groupings) {
+                 const pCountries = rule.conditions.projectCountry || [];
+                 const mfrIds = rule.conditions.towerManufacturerIds || (rule.conditions.towerManufacturerId ? [rule.conditions.towerManufacturerId] : []);
+                 if (pCountries.length > 0 || mfrIds.length > 0) {
+                   groupings = pCountries.length > 0 
+                     ? pCountries.map(c => ({ country: c, towerManufacturerIds: mfrIds }))
+                     : [{ country: "", towerManufacturerIds: mfrIds }];
+                 } else {
+                   groupings = [];
+                 }
+                 // Auto-migrate in background
+                 Promise.resolve().then(() => {
+                   if (!rule.conditions.countryGroupings) {
+                     handleConditionChange("countryGroupings", groupings);
+                   }
+                 });
+              }
 
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label className="text-[12px] font-bold text-slate-500 uppercase flex items-center gap-1">
-                  {t("global.projects.mfr" as never)} <span className="text-red-500">*</span>
-                </Label>
-                {(!rule.conditions.towerManufacturerIds || rule.conditions.towerManufacturerIds.length === 0) && !rule.conditions.towerManufacturerId && (
-                  <span className="text-[10px] font-semibold text-red-500">Mínimo 1 requerido</span>
-                )}
-              </div>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button variant="outline" className={`w-full h-12 justify-between px-3 text-sm font-normal bg-white hover:bg-slate-50 border-slate-200 ${(!rule.conditions.towerManufacturerIds || rule.conditions.towerManufacturerIds.length === 0) && !rule.conditions.towerManufacturerId ? 'border-red-300 ring-1 ring-red-200' : ''}`}>
-                    <span className="truncate">
-                      {(() => {
-                        const current = rule.conditions.towerManufacturerIds || (rule.conditions.towerManufacturerId ? [rule.conditions.towerManufacturerId] : []);
-                        if (current.length === 0) return "Seleccionar torrero(s)...";
-                        return current.map(id => towerManufacturers.find(m => m.id === id)?.name || id).join(", ");
-                      })()}
-                    </span>
-                    <ChevronDown className="h-4 w-4 opacity-50" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-[320px] p-2" align="start">
-                  <div className="px-2 pb-2">
-                    <Input 
-                      placeholder="Buscar fabricante..." 
-                      value={mfrSearch}
-                      onChange={(e) => setMfrSearch(e.target.value)}
-                      className="h-8 text-sm"
-                    />
+              return (
+                <div className="space-y-4 border border-slate-200 rounded-xl p-4 bg-white shadow-sm">
+                  <div className="flex justify-between items-center">
+                    <div>
+                      <Label className="text-[12px] font-bold text-slate-500 uppercase flex items-center gap-2">
+                        Mapeo País <ChevronRight className="h-3 w-3 inline text-slate-300"/> Fabricante
+                      </Label>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">Asigna qué torreros son válidos para cada país</p>
+                    </div>
+                    <Button variant="outline" size="sm" className="h-8 text-xs bg-slate-50 hover:bg-slate-100 text-blue-600 border-blue-200 hover:border-blue-300" onClick={() => {
+                      const newGroups = [...groupings, { country: "", towerManufacturerIds: [] }];
+                      handleConditionChange("countryGroupings", newGroups);
+                    }}>
+                      <Plus className="h-3 w-3 mr-1"/> Agregar Mapeo
+                    </Button>
                   </div>
-                  <div className="flex flex-col gap-1 max-h-[250px] overflow-y-auto pr-1">
-                    {towerManufacturers
-                      .filter(m => m.name.toLowerCase().includes(mfrSearch.toLowerCase()))
-                      .map((m) => {
-                        const current = rule.conditions.towerManufacturerIds || (rule.conditions.towerManufacturerId ? [rule.conditions.towerManufacturerId] : []);
-                        const isSelected = current.includes(m.id);
-                        const countryCode = m.country;
-                        const countryName = countryCode ? (COUNTRY_NAMES as Record<string, string>)[countryCode] || countryCode : "";
-                        return (
-                          <label key={m.id} className="flex items-center justify-between px-2 py-1.5 hover:bg-slate-100 rounded-md cursor-pointer text-sm">
-                            <div className="flex items-center gap-2">
-                              <Checkbox 
-                                checked={isSelected}
-                                onCheckedChange={(checked) => {
-                                  let next: string[];
-                                  if (checked) {
-                                    next = [...current, m.id];
-                                  } else {
-                                    next = current.filter(id => id !== m.id);
-                                  }
-                                  handleConditionChange("towerManufacturerIds", next);
-                                  handleConditionChange("towerManufacturerId", next[0] || undefined);
-                                }}
-                              />
-                              <span className="font-medium">{m.name}</span>
-                            </div>
-                            {countryName && (
-                              <span className="text-[11px] text-muted-foreground bg-slate-200/60 px-1.5 py-0.5 rounded">
-                                {countryName}
-                              </span>
-                            )}
-                          </label>
-                        );
-                      })}
+                  
+                  {groupings.length === 0 && (
+                     <div className="p-6 text-center border-2 border-dashed border-slate-200 rounded-lg">
+                       <p className="text-sm text-slate-400 font-medium">No hay mapeos definidos.</p>
+                       <p className="text-xs text-slate-400 mt-1">Haz clic en "Agregar Mapeo" para comenzar.</p>
+                     </div>
+                  )}
+
+                  <div className="space-y-3">
+                    {groupings.map((group, groupIdx) => (
+                      <div key={groupIdx} className="flex flex-col gap-4 p-4 bg-slate-50/80 rounded-lg border border-slate-200 relative group transition-all hover:border-slate-300 hover:shadow-sm">
+                        <Button variant="ghost" size="icon" className="absolute top-2 right-2 h-7 w-7 text-slate-400 opacity-0 group-hover:opacity-100 hover:text-red-500 hover:bg-red-50 transition-all" onClick={() => {
+                          const newGroups = groupings.filter((_, i) => i !== groupIdx);
+                          handleConditionChange("countryGroupings", newGroups);
+                        }}>
+                          <Trash2 className="h-3.5 w-3.5"/>
+                        </Button>
+                        
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-1 pr-8">
+                          {/* Country Selector for this group */}
+                          <div className="space-y-2">
+                            <Label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">País de Proyecto</Label>
+                            <Select 
+                              value={group.country} 
+                              onValueChange={(val) => {
+                                const newGroups = [...groupings];
+                                newGroups[groupIdx] = { ...newGroups[groupIdx], country: val };
+                                handleConditionChange("countryGroupings", newGroups);
+                              }}
+                            >
+                              <SelectTrigger className={`h-11 text-sm bg-white border-slate-200 shadow-sm ${!group.country ? 'border-red-300 ring-1 ring-red-100' : ''}`}>
+                                <SelectValue placeholder="Seleccionar País..." />
+                              </SelectTrigger>
+                              <SelectContent className="max-h-[300px]">
+                                {Object.entries(COUNTRY_NAMES).map(([code, name]) => (
+                                  <SelectItem key={code} value={code}>{name}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+
+                          {/* Manufacturers Selector for this group */}
+                          <div className="space-y-2">
+                            <Label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Fabricantes (Torreros)</Label>
+                            <Popover>
+                              <PopoverTrigger asChild>
+                                <Button variant="outline" className={`w-full min-h-[44px] h-auto justify-between px-3 py-1.5 text-sm font-normal bg-white border-slate-200 shadow-sm ${group.towerManufacturerIds.length === 0 ? 'border-red-300 ring-1 ring-red-100' : ''}`}>
+                                  <div className="flex gap-1.5 flex-wrap items-center flex-1 pr-2">
+                                    {group.towerManufacturerIds.length === 0 
+                                      ? <span className="text-muted-foreground">Seleccionar Torrero(s)...</span>
+                                      : group.towerManufacturerIds.map(id => {
+                                          const m = towerManufacturers.find(m => m.id === id);
+                                          if (!m) return null;
+                                          const isDomestic = group.country && group.country === m.country;
+                                          return (
+                                            <span key={id} className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-md px-1.5 py-1 text-xs font-medium text-slate-800 shadow-sm">
+                                              <span className={`text-[8px] px-1 py-0.5 rounded uppercase font-bold tracking-wider ${isDomestic ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}>
+                                                {isDomestic ? 'DOM' : 'EXP'}
+                                              </span>
+                                              {m.name}
+                                            </span>
+                                          );
+                                        })
+                                    }
+                                  </div>
+                                  <ChevronDown className="h-4 w-4 opacity-50 shrink-0" />
+                                </Button>
+                              </PopoverTrigger>
+                              <PopoverContent className="w-[320px] p-2" align="start">
+                                <div className="flex flex-col gap-1 max-h-[280px] overflow-y-auto">
+                                  {towerManufacturers.map((m) => {
+                                    const isSelected = group.towerManufacturerIds.includes(m.id);
+                                    const isDomestic = group.country && group.country === m.country;
+                                    const cName = (COUNTRY_NAMES as Record<string, string>)[m.country || ""] || m.country;
+                                    return (
+                                      <label key={m.id} className="flex items-center justify-between px-2 py-2 hover:bg-slate-100 rounded-md cursor-pointer text-sm transition-colors">
+                                        <div className="flex items-center gap-2.5">
+                                          <Checkbox 
+                                            checked={isSelected}
+                                            onCheckedChange={(checked) => {
+                                              let next = [...group.towerManufacturerIds];
+                                              if (checked) next.push(m.id);
+                                              else next = next.filter(id => id !== m.id);
+                                              
+                                              const newGroups = [...groupings];
+                                              newGroups[groupIdx] = { ...newGroups[groupIdx], towerManufacturerIds: next };
+                                              handleConditionChange("countryGroupings", newGroups);
+                                            }}
+                                          />
+                                          <span className="font-medium text-slate-700">{m.name}</span>
+                                        </div>
+                                        <div className="flex items-center gap-1.5">
+                                          {group.country && m.country && (
+                                            <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider ${isDomestic ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}>
+                                              {isDomestic ? 'DOM' : 'EXP'}
+                                            </span>
+                                          )}
+                                          {cName && <span className="text-[10px] text-muted-foreground bg-slate-200/60 px-1.5 py-0.5 rounded">{cName}</span>}
+                                        </div>
+                                      </label>
+                                    );
+                                  })}
+                                </div>
+                              </PopoverContent>
+                            </Popover>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                </PopoverContent>
-              </Popover>
-            </div>
-
-            <div className="space-y-2">
-              <Label className="text-[12px] font-bold text-slate-500 uppercase">{t("flanges.rules.marketType" as never)} (Auto)</Label>
-              <Select 
-                value={rule.conditions.marketType || "any"} 
-                onValueChange={() => {}}
-                disabled
-              >
-                <SelectTrigger className="h-12 px-3 text-sm">
-                  <SelectValue placeholder={t("flanges.rules.anyMarket" as never)} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="any">{t("flanges.rules.anyMarket" as never)}</SelectItem>
-                  <SelectItem value="domestic">{t("flanges.rules.domestic" as never)}</SelectItem>
-                  <SelectItem value="export">{t("flanges.rules.export" as never)}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
+                </div>
+              );
+            })()}
             <div className="space-y-2">
               <Label className="text-[12px] font-bold text-slate-500 uppercase flex items-center gap-1">
                 <AlertTriangle className="h-3 w-3" /> {t("flanges.rules.diameterEx" as never)}
@@ -554,14 +546,7 @@ function RuleBuilderCard({
                   {/* Body: Regional Supplier Checklist */}
                   <div className="p-4 space-y-2.5">
                     {(() => {
-                      const availableContracts = contracts.filter(c => {
-                        const pCountry = rule.conditions.projectCountry?.[0];
-                        const mType = rule.conditions.marketType;
-                        if (!pCountry || !mType || mType === "any") return true;
-                        if (mType === "domestic") return c.supplierCountry === pCountry;
-                        if (mType === "export") return c.supplierCountry !== pCountry;
-                        return true;
-                      });
+                      const availableContracts = contracts;
 
                       const sorted = [...availableContracts].sort((a, b) => {
                         const actionA = regionAction.suppliers.find(s => s.contractId === a.id);
@@ -629,8 +614,23 @@ function RuleBuilderCard({
                               {/* Col 2: Country of Origin */}
                               <div className="space-y-1">
                                 <Label className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">{t("flanges.rules.countryOfOrigin" as never)}</Label>
-                                <div className="text-xs text-slate-700 font-medium">
-                                  {(COUNTRY_NAMES as Record<string, string>)[c.supplierCountry] || c.supplierCountry}
+                                <div className="flex items-center gap-1.5">
+                                  <div className="text-xs text-slate-700 font-medium truncate max-w-[80px]" title={(COUNTRY_NAMES as Record<string, string>)[c.supplierCountry] || c.supplierCountry}>
+                                    {(COUNTRY_NAMES as Record<string, string>)[c.supplierCountry] || c.supplierCountry}
+                                  </div>
+                                  {(() => {
+                                    const groupings = rule.conditions.countryGroupings || [];
+                                    const allCountries = groupings.map(g => g.country).filter(Boolean);
+                                    if (allCountries.length > 0) {
+                                      const isDomestic = allCountries.includes(c.supplierCountry);
+                                      return (
+                                        <span className={`text-[9px] px-1 py-0.5 rounded font-bold uppercase tracking-wider ${isDomestic ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}>
+                                          {isDomestic ? 'DOM' : 'EXP'}
+                                        </span>
+                                      );
+                                    }
+                                    return null;
+                                  })()}
                                 </div>
                               </div>
 

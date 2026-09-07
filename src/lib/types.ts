@@ -120,6 +120,10 @@ export type FlangeRuleCondition = {
   projectCountry?: string[]; // Países donde aplica la regla (vacío = aplica a todos)
   towerManufacturerId?: string; // Compatibilidad individual
   towerManufacturerIds?: string[]; // Fábricas de torres seleccionadas (múltiples)
+  countryGroupings?: {
+    country: string;
+    towerManufacturerIds: string[];
+  }[]; // Mapeo granular
   marketType?: "domestic" | "export" | "any";
   minDiameter?: number;
   maxDiameter?: number; // Ej: 5.6
