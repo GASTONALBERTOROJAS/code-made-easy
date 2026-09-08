@@ -20,13 +20,8 @@ async function run() {
     `);
     
     console.log("Adding spot_status column to db_master_schedule...");
-    try {
-      await db.execute(sql`ALTER TABLE "03_entrega"."db_master_schedule" ADD COLUMN "spot_status" text;`);
-    } catch (e: any) {
-      if (!e.message.includes("already exists")) {
-        throw e;
-      }
-    }
+    await db.execute(sql`ALTER TABLE "03_entrega"."db_master_schedule" ADD COLUMN IF NOT EXISTS "spot_status" text;`);
+
 
 
     await db.execute(sql`
@@ -94,6 +89,16 @@ async function run() {
       ALTER TABLE "03_entrega"."db_flanges_contract_prices" 
       ADD COLUMN IF NOT EXISTS "threshold_sets" real,
       ADD COLUMN IF NOT EXISTS "tier_label" text;
+    `);
+
+    // Nueva tabla: países aplicables por fila de precio
+    console.log("Creating db_flanges_contract_price_countries table...");
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS "03_entrega"."db_flanges_contract_price_countries" (
+        "id"       text PRIMARY KEY NOT NULL,
+        "price_id" text REFERENCES "03_entrega"."db_flanges_contract_prices"("id") ON DELETE CASCADE,
+        "country"  text
+      );
     `);
 
     console.log("Migration successful!");

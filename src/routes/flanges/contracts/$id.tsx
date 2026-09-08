@@ -1518,7 +1518,8 @@ function ContractDetail() {
                     <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
                       <th className="px-4 py-2 font-semibold">{t("flanges.contracts.details.basePrices.type")}</th>
                       <th className="px-4 py-2 font-semibold">{t("flanges.contracts.details.basePrices.condition")}</th>
-                      <th className="px-4 py-2 font-semibold">{t("flanges.contracts.details.basePrices.basePrice")}</th>
+                      <th className="px-4 py-2 font-semibold">Countries</th>
+                      <th className="px-4 py-2 font-semibold">{incotermIncludesFreight(isEditingDetails ? draftGlobalIncoterm : (contract?.incoterm || "")) ? (lang === "es" ? "Precio Final (DAP)" : "Final Price (DAP)") : t("flanges.contracts.details.basePrices.basePrice")}</th>
                       {isEditingDetails && <th className="px-2 py-2"></th>}
                     </tr>
                   </thead>
@@ -1568,6 +1569,18 @@ function ContractDetail() {
                                 </div>
                               )}
                             </div>
+                          </td>
+                          <td className="px-2 py-2">
+                            <Input 
+                              placeholder="Codes (DE, ES) or empty for Global" 
+                              value={(c.applicableCountries || []).join(", ")} 
+                              onChange={e => {
+                                const newCur = [...draftCurrencies];
+                                newCur[i].applicableCountries = e.target.value.split(",").map((s: string) => s.trim().toUpperCase()).filter(Boolean);
+                                setDraftCurrencies(newCur);
+                              }}
+                              className="h-7 w-full min-w-[120px] text-[11px] px-2"
+                            />
                           </td>
                           <td className="px-2 py-2">
                             <div className="flex items-center gap-1">
@@ -1652,6 +1665,11 @@ function ContractDetail() {
                                   Límite: {cur.thresholdSets} sets
                                 </span>
                               )}
+                            </td>
+                            <td className="px-4 py-3 font-medium text-[11px] text-muted-foreground">
+                              {(cur.applicableCountries && cur.applicableCountries.length > 0) 
+                                ? cur.applicableCountries.map((code: string) => COUNTRY_NAMES[code] || code).join(", ")
+                                : <span className="italic opacity-70">Global</span>}
                             </td>
                             <td className="px-4 py-3 font-mono text-[13px] font-semibold">{cur.basePrice} {cur.currency}/kg</td>
                           </tr>

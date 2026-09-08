@@ -73,10 +73,20 @@ function RulesPage() {
   };
 
   const handleSaveRule = async (rule: AdvancedAllocationRule) => {
-    const mfrs = rule.conditions.towerManufacturerIds || (rule.conditions.towerManufacturerId ? [rule.conditions.towerManufacturerId] : []);
-    if (mfrs.length === 0) {
-      toast.error("Debes seleccionar al menos un fabricante de torres");
-      return;
+    // Si usa agrupaciones por país, validar que haya mapeos y que todos tengan fabricantes
+    if (rule.conditions.countryGroupings && rule.conditions.countryGroupings.length > 0) {
+      const allValid = rule.conditions.countryGroupings.every((g: any) => g.towerManufacturerIds && g.towerManufacturerIds.length > 0);
+      if (!allValid) {
+        toast.error("Debes seleccionar al menos un fabricante de torres para cada país mapeado");
+        return;
+      }
+    } else {
+      // Validacion para la estructura antigua
+      const mfrs = rule.conditions.towerManufacturerIds || (rule.conditions.towerManufacturerId ? [rule.conditions.towerManufacturerId] : []);
+      if (mfrs.length === 0) {
+        toast.error("Debes seleccionar al menos un fabricante de torres");
+        return;
+      }
     }
 
     try {
@@ -392,6 +402,7 @@ function RuleBuilderCard({
                                 <SelectValue placeholder="Seleccionar País..." />
                               </SelectTrigger>
                               <SelectContent className="max-h-[300px]">
+                                <SelectItem value="GLOBAL" className="font-bold text-primary">Global (Todos los países)</SelectItem>
                                 {Object.entries(COUNTRY_NAMES).map(([code, name]) => (
                                   <SelectItem key={code} value={code}>{name}</SelectItem>
                                 ))}

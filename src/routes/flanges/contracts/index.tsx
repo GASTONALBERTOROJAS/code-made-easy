@@ -171,7 +171,7 @@ const PAYMENT_TERMS = ["Net 30 days", "Net 45 days", "Net 60 days", "EOM + 30 da
 // New Contract Dialog
 // ============================================================
 function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb = [] }: { onAdd: (c: Contract) => void, contracts: Contract[], manufacturersDb?: { id: string, name: string, country: string, region: string }[], suppliersDb?: any[] }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [open, setOpen] = useState(false);
   const [supplier, setSupplier] = useState("");
   const [country, setCountry] = useState("");
@@ -262,6 +262,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       incoterm: string;
       thresholdSets?: number | string;
       tierLabel?: string;
+      applicableCountries?: string[]; // países ISO2 a los que aplica este precio
     }[];
   }[]>([{
     id: crypto.randomUUID(),
@@ -269,7 +270,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     minDiameter: "0",
     maxDiameter: "5",
     isTiered: false,
-    items: [{ id: crypto.randomUUID(), currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }]
+    items: [{ id: crypto.randomUUID(), currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "", applicableCountries: [] }]
   }]);
 
   const addSpecificDiameterRange = (optionKey: "d_le_5" | "d_5_56" | "d_gt_56") => {
@@ -284,7 +285,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
         rangeKey: opt.key,
         minDiameter: opt.minDiameter,
         maxDiameter: opt.maxDiameter,
-        items: [{ id: crypto.randomUUID(), currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }]
+        items: [{ id: crypto.randomUUID(), currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "", applicableCountries: [] }]
       }
     ]);
   };
@@ -336,6 +337,19 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       if (hasEmptyPrice) {
         toast.error(t("flanges.contracts.new.missingFieldsTitle"), {
           description: "Todos los rangos y tramos añadidos deben tener su precio, condición y límite de sets asignados."
+        });
+        return;
+      }
+
+      const hasEmptyCountries = diameterGroups.some(g => {
+        const regular = g.isTiered ? g.items.filter(i => i.type !== "Base Price") : g.items;
+        return regular.some(item => !item.applicableCountries || item.applicableCountries.length === 0);
+      });
+      if (hasEmptyCountries) {
+        toast.error(t("flanges.contracts.new.missingFieldsTitle"), {
+          description: lang === "es"
+            ? "Debes seleccionar al menos un país de destino en la columna Countries para cada regla de precio."
+            : "You must select at least one destination country in the Countries column for each pricing rule."
         });
         return;
       }
@@ -623,8 +637,13 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     if (diameterGroups.length === 0) {
       missingFields.push("Pricing (At least one diameter group is required)");
     } else {
-      const invalidGroup = diameterGroups.some(g => g.minDiameter === "" || g.maxDiameter === "" || g.items.length === 0 || g.items.some(item => !item.basePrice || !item.conditions));
-      if (invalidGroup) missingFields.push("Pricing (All diameter groups must have limits and complete conditions)");
+      const invalidGroup = diameterGroups.some(g => {
+        const regular = g.isTiered ? g.items.filter(i => i.type !== "Base Price") : g.items;
+        return g.minDiameter === "" || g.maxDiameter === "" || g.items.length === 0 || 
+          g.items.some(item => !item.basePrice || !item.conditions) ||
+          regular.some(item => !item.applicableCountries || item.applicableCountries.length === 0);
+      });
+      if (invalidGroup) missingFields.push("Pricing (All diameter groups must have limits, conditions, and destination countries)");
     }
 
     if (missingFields.length > 0) {
@@ -673,7 +692,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
           minDiameter: parseFloat(g.minDiameter) || 0,
           maxDiameter: parseFloat(g.maxDiameter) || 0,
           thresholdSets: item.thresholdSets !== undefined && item.thresholdSets !== null && item.thresholdSets !== "" ? parseFloat(item.thresholdSets.toString()) : undefined,
-          tierLabel: item.tierLabel || undefined
+          tierLabel: item.tierLabel || undefined,
+          applicableCountries: item.applicableCountries || [],
         }))
       ),
       primaryCurrency: diameterGroups[0]?.items.find(item => item.type === "Base Price")?.currency || "EUR",
@@ -1162,7 +1182,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                       </div>
                                       <div>
                                         <Label className="text-[11px] font-bold text-muted-foreground block mb-1">
-                                          {t("flanges.contracts.new.cond.col.cost") || "Precio Base"} <span className="text-danger">*</span>
+                                          {(t("flanges.contracts.new.cond.col.cost") || "Coste")} <span className="text-danger">*</span>
                                         </Label>
                                         <div className="flex items-center gap-1">
                                           {isFirst ? (
@@ -1224,11 +1244,12 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                         
                         {/* Table Headers */}
                         {regularItems.length > 0 && (
-                          <div className="hidden md:grid grid-cols-[160px_90px_120px_1fr_40px] gap-3 px-1 pb-2 border-b border-border/40 mb-3">
+                          <div className="hidden md:grid grid-cols-[160px_90px_120px_1fr_180px_40px] gap-3 px-1 pb-2 border-b border-border/40 mb-3">
                             <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">{t("flanges.contracts.new.cond.col.type")} <span className="text-danger">*</span></div>
                             <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">{t("flanges.contracts.new.cond.col.currency")} <span className="text-danger">*</span></div>
                             <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">{t("flanges.contracts.new.cond.col.cost")} <span className="text-danger">*</span></div>
                             <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">{t("flanges.contracts.new.cond.col.condition")}</div>
+                            <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Countries <span className="text-danger">*</span></div>
                             <div className="w-10"></div>
                           </div>
                         )}
@@ -1268,8 +1289,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                           };
 
                           return (
-                            <div key={item.id} className="grid grid-cols-[160px_90px_120px_1fr_40px] gap-3 items-center bg-background py-1">
-                              <div>
+                            <div key={item.id} className="grid grid-cols-[160px_90px_120px_1fr_180px_40px] gap-3 items-start bg-background py-1">
+                              <div className="pt-1">
                                 {currentConditions.includes(item.type) && item.type !== "Custom..." ? (
                                   <select value={item.type} onChange={e => updateGroupItem(group.id, item.id, "type", e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-[13px] font-medium focus:ring-1 focus:ring-primary/30">
                                     {currentConditions.map(cond => <option key={cond} value={cond}>{getConditionLabel(cond)}</option>)}
@@ -1287,7 +1308,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                   </div>
                                 )}
                               </div>
-                              <div>
+                              <div className="pt-1">
                                 <select 
                                   value={item.currency || "EUR"} 
                                   onChange={e => updateGroupItem(group.id, item.id, "currency", e.target.value)} 
@@ -1299,10 +1320,10 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                   <option value="INR">₹/kg</option>
                                 </select>
                               </div>
-                              <div>
+                              <div className="pt-1">
                                 <Input type="number" step="any" value={item.basePrice} onChange={e => updateGroupItem(group.id, item.id, "basePrice", e.target.value.replace(',', '.'))} placeholder="0.00" className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30" />
                               </div>
-                              <div>
+                              <div className="pt-1">
                                 {item.type === "Quality Grade" ? (
                                   <>
                                     <Input
@@ -1349,9 +1370,88 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                   />
                                 )}
                               </div>
+                              {/* Country multi-select */}
+                              <div className="pt-1 space-y-1">
+                                <Popover>
+                                  <PopoverTrigger asChild>
+                                    <Button variant="outline" className={cn("w-full h-10 justify-between px-3 text-[12px] font-normal border-input", (item.applicableCountries || []).length === 0 && "border-amber-400 bg-amber-50/20")}>
+                                      <span className="truncate text-left">
+                                        {(item.applicableCountries || []).length === 0
+                                          ? <span className="text-muted-foreground/80 italic">{lang === "es" ? "Seleccionar país..." : "Select country..."}</span>
+                                          : (item.applicableCountries || []).map(code => COUNTRY_NAMES[code] || code).join(", ")
+                                        }
+                                      </span>
+                                      <ChevronDown className="h-3.5 w-3.5 opacity-50 shrink-0 ml-1" />
+                                    </Button>
+                                  </PopoverTrigger>
+                                  <PopoverContent className="w-[260px] p-2" align="start">
+                                    <div className="mb-2">
+                                      <Input
+                                        placeholder="Search country..."
+                                        className="h-8 text-[12px]"
+                                        id={`country-search-${item.id}`}
+                                        onChange={e => {
+                                          const el = document.getElementById(`country-list-${item.id}`);
+                                          if (el) el.setAttribute('data-filter', e.target.value.toLowerCase());
+                                          el?.querySelectorAll('[data-country-name]').forEach((row: any) => {
+                                            const name = row.getAttribute('data-country-name') || '';
+                                            row.style.display = name.includes(e.target.value.toLowerCase()) ? '' : 'none';
+                                          });
+                                        }}
+                                      />
+                                    </div>
+                                    <div id={`country-list-${item.id}`} className="max-h-[200px] overflow-y-auto space-y-0.5">
+                                      {Object.entries(COUNTRY_NAMES).map(([code, name]) => {
+                                        const isSelected = (item.applicableCountries || []).includes(code);
+                                        return (
+                                          <label
+                                            key={code}
+                                            data-country-name={name.toLowerCase()}
+                                            className="flex items-center gap-2 px-2 py-1.5 hover:bg-muted rounded cursor-pointer text-[12px]"
+                                          >
+                                            <Checkbox
+                                              checked={isSelected}
+                                              onCheckedChange={(checked) => {
+                                                const current = item.applicableCountries || [];
+                                                const next = checked
+                                                  ? [...current, code]
+                                                  : current.filter(c => c !== code);
+                                                updateGroupItem(group.id, item.id, "applicableCountries", next);
+                                              }}
+                                            />
+                                            <span>{name}</span>
+                                            {isSelected && <span className="ml-auto text-[10px] text-primary font-bold">{code}</span>}
+                                          </label>
+                                        );
+                                      })}
+                                    </div>
+                                    {(item.applicableCountries || []).length > 0 && (
+                                      <button
+                                        type="button"
+                                        className="w-full mt-2 text-[11px] text-muted-foreground hover:text-destructive text-center py-1 cursor-pointer"
+                                        onClick={() => updateGroupItem(group.id, item.id, "applicableCountries", [])}
+                                      >
+                                        {lang === "es" ? "Limpiar selección" : "Clear selection"}
+                                      </button>
+                                    )}
+                                  </PopoverContent>
+                                </Popover>
+                                {(item.applicableCountries || []).length > 0 && (
+                                  <div className="flex flex-wrap gap-1">
+                                    {(item.applicableCountries || []).map(code => (
+                                      <span key={code} className="inline-flex items-center gap-0.5 bg-primary/10 text-primary text-[10px] font-medium px-1.5 py-0.5 rounded">
+                                        {COUNTRY_NAMES[code] || code}
+                                        <button type="button" onClick={() => updateGroupItem(group.id, item.id, "applicableCountries", (item.applicableCountries || []).filter(c => c !== code))} className="hover:text-destructive">
+                                          <X className="h-2.5 w-2.5" />
+                                        </button>
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
                               {(!group.isTiered && regularItems.length > 1) || group.isTiered ? (
-                                <Button variant="outline" onClick={() => removeGroupItem(group.id, item.id)} className="h-10 w-10 p-0 shrink-0 text-muted-foreground hover:text-danger hover:bg-danger/10 border-input"><Trash2 className="w-4 h-4" /></Button>
-                              ) : <div className="w-10" />}
+                                <Button variant="outline" onClick={() => removeGroupItem(group.id, item.id)} className="h-10 w-10 p-0 shrink-0 text-muted-foreground hover:text-danger hover:bg-danger/10 border-input mt-1"><Trash2 className="w-4 h-4" /></Button>
+                              ) : <div className="w-10 mt-1" />}
                             </div>
                           );
                         })}

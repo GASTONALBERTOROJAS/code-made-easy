@@ -167,6 +167,14 @@ export const dbFlangesContractPrices = schema03Entrega.table("db_flanges_contrac
 	tierLabel: text("tier_label"), // e.g. "Tier 1 (≤ 100 sets)", "Tier 2 (> 100 sets)" or "Base Price"
 });
 
+// Países a los que aplica una fila de precio concreta.
+// Si no hay filas para un priceId → el precio aplica globalmente.
+export const dbFlangesContractPriceCountries = schema03Entrega.table("db_flanges_contract_price_countries", {
+	id:      text("id").primaryKey(),
+	priceId: text("price_id").references(() => dbFlangesContractPrices.id, { onDelete: "cascade" }),
+	country: text("country"), // Código ISO2: "TR", "DE", "ES"...
+});
+
 export const dbFlangesContractManufacturers = schema03Entrega.table("db_flanges_contract_manufacturers", {
 	id: text("id").primaryKey(), // UUID
 	contractId: text("contract_id").references(() => dbFlangesContracts.id, { onDelete: "cascade" }),

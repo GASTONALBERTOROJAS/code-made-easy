@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { 
   dbFlangesContracts, 
   dbFlangesContractPrices,
+  dbFlangesContractPriceCountries,
   dbFlangesContractManufacturers,
   dbFlangesContractGrades,
   dbFlangesContractQuotas,
@@ -23,6 +24,7 @@ export const getFlangesContracts = createServerFn({ method: "GET" }).handler(asy
   
   // Fetch related data
   const prices = await db.select().from(dbFlangesContractPrices);
+  const priceCountries = await db.select().from(dbFlangesContractPriceCountries);
   const manufacturers = await db.select().from(dbFlangesContractManufacturers);
   const grades = await db.select().from(dbFlangesContractGrades);
   const quotas = await db.select().from(dbFlangesContractQuotas);
@@ -63,7 +65,9 @@ export const getFlangesContracts = createServerFn({ method: "GET" }).handler(asy
       minDiameter: p.minDiameter !== null ? Number(p.minDiameter) : undefined,
       maxDiameter: p.maxDiameter !== null ? Number(p.maxDiameter) : undefined,
       thresholdSets: p.thresholdSets !== null ? Number(p.thresholdSets) : null,
-      tierLabel: p.tierLabel || ""
+      tierLabel: p.tierLabel || "",
+      // Países a los que aplica este precio (vacío = global)
+      applicableCountries: priceCountries.filter(pc => pc.priceId === p.id).map(pc => pc.country || "")
     })),
     allowedManufacturers: manufacturers.filter(m => m.contractId === c.id).map(m => ({
       manufacturerId: m.manufacturerName || "",
@@ -146,6 +150,19 @@ export const createFlangesContract = createServerFn({ method: "POST" }).handler(
       tierLabel: p.tierLabel || null
     }));
     await db.insert(dbFlangesContractPrices).values(pricesToInsert);
+
+    // Insertar países aplicables para cada precio
+    const countriesToInsert = data.currencies.flatMap((p: any, i: number) => {
+      const countries: string[] = p.applicableCountries || [];
+      return countries.map((country: string, j: number) => ({
+        id: `${id}-P${i}-C${j}`,
+        priceId: `${id}-P${i}`,
+        country,
+      }));
+    });
+    if (countriesToInsert.length > 0) {
+      await db.insert(dbFlangesContractPriceCountries).values(countriesToInsert);
+    }
   }
 
   // 3. Insert manufacturers
@@ -424,6 +441,19 @@ export const updateContractBaseInfo = createServerFn({ method: "POST" }).handler
         tierLabel: p.tierLabel || null
       }));
       await db.insert(dbFlangesContractPrices).values(pricesToInsert);
+
+      // Insertar países aplicables para cada precio
+      const countriesToInsert = data.currencies.flatMap((p: any, i: number) => {
+        const countries: string[] = p.applicableCountries || [];
+        return countries.map((country: string, j: number) => ({
+          id: `${data.id}-P${i}-C${j}-${Math.floor(Math.random() * 10000)}`,
+          priceId: pricesToInsert[i].id,
+          country,
+        }));
+      });
+      if (countriesToInsert.length > 0) {
+        await db.insert(dbFlangesContractPriceCountries).values(countriesToInsert);
+      }
     }
   }
 
