@@ -1587,7 +1587,7 @@ function ProjectsPage() {
                                           {localVolumeShortfall && (
                                             <div className="text-[10.5px] text-orange-700 bg-orange-50 border border-orange-200 p-1.5 rounded flex items-center gap-1">
                                               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                                              <span>Volumen de contrato insuficiente. Faltan <strong>{fmt(localShortfallTonnage)}t</strong>.</span>
+                                              <span>Volumen de contrato insuficiente. Faltan <strong>{fmt(Math.round(localShortfallTonnage * 1000))} kg</strong>.</span>
                                             </div>
                                           )}
                                         </div>
