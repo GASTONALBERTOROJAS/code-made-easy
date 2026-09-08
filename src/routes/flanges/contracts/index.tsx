@@ -1110,15 +1110,12 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                   className="h-7 text-[11px] font-semibold text-primary border-primary/40 hover:bg-primary/10 cursor-pointer shadow-2xs"
                                 >
                                   <Plus className="w-3.5 h-3.5 mr-1" />
-                                  {t("flanges.contracts.pricing.addAnotherTier" as never) || "+ Añadir Otro Tramo"}
+                                  {t("flanges.contracts.pricing.addAnotherTier" as never) || "Añadir Otro Tramo"}
                                 </Button>
                               </div>
                             </div>
 
-                            <div className={cn(
-                              "grid gap-4",
-                              tierItems.length === 2 ? "grid-cols-1 md:grid-cols-2" : "grid-cols-1 md:grid-cols-2 lg:grid-cols-3"
-                            )}>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                               {tierItems.map((tier, idx) => {
                                 const isFirst = idx === 0;
                                 const isLast = idx === tierItems.length - 1;
