@@ -749,10 +749,10 @@ function ProjectsPage() {
                   size="sm"
                   className="h-9 text-[12.5px] gap-1.5 font-medium border-border/80 hover:bg-muted"
                   onClick={handleExportCSV}
-                  title="Exportar CSV"
+                  title={lang === "es" ? "Exportar CSV" : "Export CSV"}
                 >
                   <Download className="h-3.5 w-3.5 text-primary" />
-                  <span className="hidden sm:inline">Exportar CSV</span>
+                  <span className="hidden sm:inline">{lang === "es" ? "Exportar CSV" : "Export CSV"}</span>
                 </Button>
 
                 {/* Quick Horizontal Scroll Buttons */}
