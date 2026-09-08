@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Plus, Trash2, Save, MapPin, Target, AlertTriangle, Globe2, ChevronDown, Clock, ChevronRight, ChevronUp } from "lucide-react";
+import { Plus, Trash2, Save, MapPin, Target, AlertTriangle, Globe2, ChevronDown, Clock, ChevronRight, ChevronUp, CheckCheck } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { type AdvancedAllocationRule, type TowerManufacturer } from "@/lib/types";
 import { getFlangesContracts, getAdvancedAllocationRules, saveAdvancedAllocationRule, deleteAdvancedAllocationRule } from "@/functions/flanges-contracts";
@@ -264,6 +264,33 @@ function RuleBuilderCard({
     onUpdate({ ...rule, actions: newActions });
   };
 
+  const handleSelectAllSuppliers = (regionIndex: number) => {
+    const newActions = [...rule.actions];
+    const currentSuppliers = [...newActions[regionIndex].suppliers];
+    const existingIds = new Set(currentSuppliers.map(s => s.contractId));
+    
+    contracts.forEach(c => {
+      if (!existingIds.has(c.id)) {
+        const computed = getComputedLeadTime(c.id, newActions[regionIndex].region);
+        currentSuppliers.push({
+          contractId: c.id,
+          priority: currentSuppliers.length + 1,
+          quotaSets: undefined,
+          leadTimeWeeks: computed.total > 0 ? computed.total : undefined
+        });
+      }
+    });
+    
+    newActions[regionIndex].suppliers = currentSuppliers;
+    onUpdate({ ...rule, actions: newActions });
+  };
+
+  const handleDeselectAllSuppliers = (regionIndex: number) => {
+    const newActions = [...rule.actions];
+    newActions[regionIndex].suppliers = [];
+    onUpdate({ ...rule, actions: newActions });
+  };
+
   const handleUpdateSupplierField = (regionIndex: number, contractId: string, field: string, value: any) => {
     const newActions = [...rule.actions];
     const currentSuppliers = [...newActions[regionIndex].suppliers];
@@ -412,7 +439,38 @@ function RuleBuilderCard({
 
                           {/* Manufacturers Selector for this group */}
                           <div className="space-y-2">
-                            <Label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Fabricantes (Torreros)</Label>
+                            <div className="flex items-center justify-between">
+                              <Label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Fabricantes (Torreros)</Label>
+                              <div className="flex items-center gap-1.5">
+                                {group.towerManufacturerIds.length < towerManufacturers.length && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const allIds = towerManufacturers.map(m => m.id);
+                                      const newGroups = [...groupings];
+                                      newGroups[groupIdx] = { ...newGroups[groupIdx], towerManufacturerIds: allIds };
+                                      handleConditionChange("countryGroupings", newGroups);
+                                    }}
+                                    className="text-[10px] font-bold text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-0.5"
+                                  >
+                                    <CheckCheck className="h-3 w-3" /> Seleccionar Todos ({towerManufacturers.length})
+                                  </button>
+                                )}
+                                {group.towerManufacturerIds.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const newGroups = [...groupings];
+                                      newGroups[groupIdx] = { ...newGroups[groupIdx], towerManufacturerIds: [] };
+                                      handleConditionChange("countryGroupings", newGroups);
+                                    }}
+                                    className="text-[10px] font-medium text-slate-400 hover:text-red-600 hover:underline ml-1"
+                                  >
+                                    Limpiar
+                                  </button>
+                                )}
+                              </div>
+                            </div>
                             <Popover>
                               <PopoverTrigger asChild>
                                 <Button variant="outline" className={`w-full min-h-[44px] h-auto justify-between px-3 py-1.5 text-sm font-normal bg-white border-slate-200 shadow-sm ${group.towerManufacturerIds.length === 0 ? 'border-red-300 ring-1 ring-red-100' : ''}`}>
@@ -437,7 +495,41 @@ function RuleBuilderCard({
                                   <ChevronDown className="h-4 w-4 opacity-50 shrink-0" />
                                 </Button>
                               </PopoverTrigger>
-                              <PopoverContent className="w-[320px] p-2" align="start">
+                              <PopoverContent className="w-[340px] p-2" align="start">
+                                <div className="flex items-center justify-between pb-2 mb-1.5 border-b border-slate-200 px-1">
+                                  <span className="text-xs font-semibold text-slate-600">
+                                    {group.towerManufacturerIds.length} de {towerManufacturers.length} seleccionados
+                                  </span>
+                                  <div className="flex items-center gap-2">
+                                    {group.towerManufacturerIds.length < towerManufacturers.length && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const allIds = towerManufacturers.map(m => m.id);
+                                          const newGroups = [...groupings];
+                                          newGroups[groupIdx] = { ...newGroups[groupIdx], towerManufacturerIds: allIds };
+                                          handleConditionChange("countryGroupings", newGroups);
+                                        }}
+                                        className="text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline flex items-center gap-1"
+                                      >
+                                        <CheckCheck className="h-3 w-3" /> Seleccionar Todos
+                                      </button>
+                                    )}
+                                    {group.towerManufacturerIds.length > 0 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const newGroups = [...groupings];
+                                          newGroups[groupIdx] = { ...newGroups[groupIdx], towerManufacturerIds: [] };
+                                          handleConditionChange("countryGroupings", newGroups);
+                                        }}
+                                        className="text-xs font-semibold text-slate-400 hover:text-red-600 hover:underline"
+                                      >
+                                        Limpiar
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
                                 <div className="flex flex-col gap-1 max-h-[280px] overflow-y-auto">
                                   {towerManufacturers.map((m) => {
                                     const isSelected = group.towerManufacturerIds.includes(m.id);
@@ -527,9 +619,8 @@ function RuleBuilderCard({
               rule.actions.map((regionAction, regionIndex) => (
                 <div key={regionIndex} className="bg-slate-50 border border-slate-200 rounded-xl overflow-hidden shadow-sm relative group">
                   {/* Header: Region Selection */}
-                  {/* Header: Region Selection */}
-                  <div className="bg-slate-100/80 border-b border-slate-200 p-4 flex items-center justify-between">
-                    <div className="flex items-center gap-3">
+                  <div className="bg-slate-100/80 border-b border-slate-200 p-4 flex items-center justify-between flex-wrap gap-2">
+                    <div className="flex items-center gap-3 flex-wrap">
                       <Globe2 className="h-5 w-5 text-slate-500" />
                       <Select value={regionAction.region} onValueChange={(val) => handleUpdateRegion(regionIndex, val)}>
                         <SelectTrigger className="w-[180px] h-9 text-sm bg-white font-semibold shadow-sm">
@@ -548,6 +639,31 @@ function RuleBuilderCard({
                       <span className="text-xs text-muted-foreground bg-white px-2.5 py-1 rounded-full border border-slate-200 font-medium">
                         {regionAction.suppliers.length} de {contracts.length} proveedores asignados
                       </span>
+                      <div className="flex items-center gap-1.5 ml-1">
+                        {regionAction.suppliers.length < contracts.length && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleSelectAllSuppliers(regionIndex)}
+                            className="h-8 text-xs font-semibold text-blue-600 bg-white hover:bg-blue-50 border-blue-200 shadow-xs"
+                          >
+                            <CheckCheck className="h-3.5 w-3.5 mr-1" />
+                            Seleccionar Todos ({contracts.length})
+                          </Button>
+                        )}
+                        {regionAction.suppliers.length > 0 && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleDeselectAllSuppliers(regionIndex)}
+                            className="h-8 text-xs text-slate-500 hover:text-red-600 hover:bg-red-50"
+                          >
+                            Deseleccionar Todos
+                          </Button>
+                        )}
+                      </div>
                     </div>
                     <Button variant="ghost" size="icon" onClick={() => handleRemoveRegion(regionIndex)} className="h-8 w-8 text-muted-foreground hover:text-red-600 hover:bg-red-50">
                       <Trash2 className="h-4 w-4" />
