@@ -1204,8 +1204,8 @@ function ProjectsPage() {
                                       </span>
                                       <div className="space-y-1.5 text-[12px]">
                                         <div className="flex justify-between items-center py-0.5 border-b border-border/30">
-                                          <span className="text-muted-foreground">Toneladas Bridas:</span>
-                                          <span className="font-mono font-bold text-foreground">{fmt(p.flangesRequiredT)} t</span>
+                                          <span className="text-muted-foreground">Peso Bridas (kg):</span>
+                                          <span className="font-mono font-bold text-foreground">{fmt(Math.round(p.flangesRequiredT * 1000))} kg</span>
                                         </div>
                                         <div className="flex justify-between items-center py-0.5 border-b border-border/30">
                                           <span className="text-muted-foreground">Juegos de Bridas:</span>
