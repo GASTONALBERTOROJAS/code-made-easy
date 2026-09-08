@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Plus, Trash2, Save, MapPin, Target, AlertTriangle, Globe2, ChevronDown, Clock, ChevronRight, ChevronUp, CheckCheck, X } from "lucide-react";
+import { Plus, Trash2, Save, MapPin, Target, AlertTriangle, Globe2, ChevronDown, Clock, ChevronRight, ChevronUp, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { type AdvancedAllocationRule, type TowerManufacturer } from "@/lib/types";
 import { getFlangesContracts, getAdvancedAllocationRules, saveAdvancedAllocationRule, deleteAdvancedAllocationRule } from "@/functions/flanges-contracts";
@@ -483,7 +483,7 @@ function RuleBuilderCard({
                                       }}
                                       className="h-7 text-xs font-semibold text-blue-600 bg-blue-50/50 hover:bg-blue-100 hover:text-blue-700 border-blue-200 w-full shadow-2xs"
                                     >
-                                      <CheckCheck className="h-3.5 w-3.5 mr-1" /> Seleccionar Todo
+                                      Seleccionar Todo
                                     </Button>
                                     <Button
                                       type="button"
@@ -619,9 +619,8 @@ function RuleBuilderCard({
                         <DropdownMenuContent align="start" className="w-[230px] p-1.5 shadow-md">
                           <DropdownMenuItem 
                             onClick={() => handleSelectAllSuppliers(regionIndex)} 
-                            className="cursor-pointer text-xs font-semibold text-blue-600 hover:bg-blue-50 flex items-center gap-2 py-2 rounded-md"
+                            className="cursor-pointer text-xs font-semibold text-blue-600 hover:bg-blue-50 flex items-center py-2 px-2.5 rounded-md"
                           >
-                            <CheckCheck className="h-4 w-4 text-blue-600" />
                             <span>Seleccionar Todo ({contracts.length})</span>
                           </DropdownMenuItem>
                           <DropdownMenuItem 

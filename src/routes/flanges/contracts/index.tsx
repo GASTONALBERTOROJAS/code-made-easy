@@ -5,7 +5,7 @@ import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Search, Plus, Globe2, Euro, DollarSign, Filter, Calendar, ChevronDown, FilterX, Check, CheckCheck, ChevronsUpDown, Factory, Building2, MapPin, Trash2, Copy, RotateCcw, X, Layers, ArrowDown } from "lucide-react";
+import { Search, Plus, Globe2, Euro, DollarSign, Filter, Calendar, ChevronDown, FilterX, Check, ChevronsUpDown, Factory, Building2, MapPin, Trash2, Copy, RotateCcw, X, Layers, ArrowDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Label } from "@/components/ui/label";
@@ -1783,8 +1783,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                           }}
                                           className="cursor-pointer text-[12px] font-semibold text-blue-600 flex justify-between items-center py-2 bg-blue-50/50 hover:bg-blue-100"
                                         >
-                                          <span className="flex items-center gap-1.5">
-                                            <CheckCheck className="w-3.5 h-3.5" />
+                                          <span>
                                             {t("flanges.contracts.logistics.selectAllMfrs")}
                                           </span>
                                           <span className="text-[10px] bg-blue-200/60 text-blue-800 font-bold px-1.5 py-0.5 rounded">
@@ -1888,7 +1887,6 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                         }}
                                         className="h-7 text-[11.5px] font-medium text-primary border-primary/30 hover:bg-primary/10"
                                       >
-                                        <CheckCheck className="h-3.5 w-3.5 mr-1.5" />
                                         {t("flanges.contracts.logistics.selectAllMfrs")} ({availableToAdd.length})
                                       </Button>
                                     </div>
