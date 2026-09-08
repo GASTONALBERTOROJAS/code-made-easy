@@ -100,6 +100,7 @@ export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handl
       itemCode: row.itemCode || null,
       towerManufacturerCountry: row.towerManufacturerCountry || null,
       towerManufacturerRegion: row.towerManufacturerRegion || null,
+      spotStatus: row.spotStatus || null,
     };
   }).sort((a, b) => {
     // Sort chronologically by Order Intake Date (which is mapped to exworksSchedule[0].month)
@@ -108,6 +109,16 @@ export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handl
     return dateA.localeCompare(dateB);
   });
 });
+
+export const setProjectSpotStatus = createServerFn({ method: "POST" })
+  .inputValidator((d: { projectKey: string; spotStatus: string | null }) => d)
+  .handler(async ({ data }) => {
+    await db.update(dbMasterSchedule)
+      .set({ spotStatus: data.spotStatus })
+      .where(eq(dbMasterSchedule.projectKey, data.projectKey));
+    return { success: true };
+  });
+
 
 export const getTowerManufacturers = createServerFn({ method: "GET" }).handler(async () => {
   // Master Catalog requested by Procurement (Decoupled from Master Schedule)

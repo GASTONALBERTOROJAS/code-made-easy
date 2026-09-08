@@ -49,7 +49,6 @@ import { Route as SteelProjectsIdRouteImport } from './routes/steel/projects/$id
 import { Route as SteelContractsIdRouteImport } from './routes/steel/contracts/$id'
 import { Route as InternalsProjectsIdRouteImport } from './routes/internals/projects/$id'
 import { Route as InternalsContractsIdRouteImport } from './routes/internals/contracts/$id'
-import { Route as FlangesProjectsIdRouteImport } from './routes/flanges/projects/$id'
 import { Route as FlangesContractsIdRouteImport } from './routes/flanges/contracts/$id'
 
 const UsersRoute = UsersRouteImport.update({
@@ -252,11 +251,6 @@ const InternalsContractsIdRoute = InternalsContractsIdRouteImport.update({
   path: '/contracts/$id',
   getParentRoute: () => InternalsRoute,
 } as any)
-const FlangesProjectsIdRoute = FlangesProjectsIdRouteImport.update({
-  id: '/flanges/projects/$id',
-  path: '/flanges/projects/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const FlangesContractsIdRoute = FlangesContractsIdRouteImport.update({
   id: '/flanges/contracts/$id',
   path: '/flanges/contracts/$id',
@@ -294,7 +288,6 @@ export interface FileRoutesByFullPath {
   '/projects/': typeof ProjectsIndexRoute
   '/steel/': typeof SteelIndexRoute
   '/flanges/contracts/$id': typeof FlangesContractsIdRoute
-  '/flanges/projects/$id': typeof FlangesProjectsIdRoute
   '/internals/contracts/$id': typeof InternalsContractsIdRoute
   '/internals/projects/$id': typeof InternalsProjectsIdRoute
   '/steel/contracts/$id': typeof SteelContractsIdRoute
@@ -335,7 +328,6 @@ export interface FileRoutesByTo {
   '/projects': typeof ProjectsIndexRoute
   '/steel': typeof SteelIndexRoute
   '/flanges/contracts/$id': typeof FlangesContractsIdRoute
-  '/flanges/projects/$id': typeof FlangesProjectsIdRoute
   '/internals/contracts/$id': typeof InternalsContractsIdRoute
   '/internals/projects/$id': typeof InternalsProjectsIdRoute
   '/steel/contracts/$id': typeof SteelContractsIdRoute
@@ -380,7 +372,6 @@ export interface FileRoutesById {
   '/projects/': typeof ProjectsIndexRoute
   '/steel/': typeof SteelIndexRoute
   '/flanges/contracts/$id': typeof FlangesContractsIdRoute
-  '/flanges/projects/$id': typeof FlangesProjectsIdRoute
   '/internals/contracts/$id': typeof InternalsContractsIdRoute
   '/internals/projects/$id': typeof InternalsProjectsIdRoute
   '/steel/contracts/$id': typeof SteelContractsIdRoute
@@ -426,7 +417,6 @@ export interface FileRouteTypes {
     | '/projects/'
     | '/steel/'
     | '/flanges/contracts/$id'
-    | '/flanges/projects/$id'
     | '/internals/contracts/$id'
     | '/internals/projects/$id'
     | '/steel/contracts/$id'
@@ -467,7 +457,6 @@ export interface FileRouteTypes {
     | '/projects'
     | '/steel'
     | '/flanges/contracts/$id'
-    | '/flanges/projects/$id'
     | '/internals/contracts/$id'
     | '/internals/projects/$id'
     | '/steel/contracts/$id'
@@ -511,7 +500,6 @@ export interface FileRouteTypes {
     | '/projects/'
     | '/steel/'
     | '/flanges/contracts/$id'
-    | '/flanges/projects/$id'
     | '/internals/contracts/$id'
     | '/internals/projects/$id'
     | '/steel/contracts/$id'
@@ -545,7 +533,6 @@ export interface RootRouteChildren {
   PortalQuoteRoute: typeof PortalQuoteRoute
   FlangesIndexRoute: typeof FlangesIndexRoute
   FlangesContractsIdRoute: typeof FlangesContractsIdRoute
-  FlangesProjectsIdRoute: typeof FlangesProjectsIdRoute
   FlangesContractsIndexRoute: typeof FlangesContractsIndexRoute
   FlangesProjectsIndexRoute: typeof FlangesProjectsIndexRoute
 }
@@ -832,13 +819,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InternalsContractsIdRouteImport
       parentRoute: typeof InternalsRoute
     }
-    '/flanges/projects/$id': {
-      id: '/flanges/projects/$id'
-      path: '/flanges/projects/$id'
-      fullPath: '/flanges/projects/$id'
-      preLoaderRoute: typeof FlangesProjectsIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/flanges/contracts/$id': {
       id: '/flanges/contracts/$id'
       path: '/flanges/contracts/$id'
@@ -947,7 +927,6 @@ const rootRouteChildren: RootRouteChildren = {
   PortalQuoteRoute: PortalQuoteRoute,
   FlangesIndexRoute: FlangesIndexRoute,
   FlangesContractsIdRoute: FlangesContractsIdRoute,
-  FlangesProjectsIdRoute: FlangesProjectsIdRoute,
   FlangesContractsIndexRoute: FlangesContractsIndexRoute,
   FlangesProjectsIndexRoute: FlangesProjectsIndexRoute,
 }

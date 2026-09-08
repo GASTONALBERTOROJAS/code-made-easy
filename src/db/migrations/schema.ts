@@ -25,6 +25,7 @@ export const dbMasterSchedule03Entrega = schema03Entrega.table("db_master_schedu
 	substComplDate: date("Subst_Compl_Date"),
 	itemCode: text("Item_Code"),
 	milestone: text("Milestone"),
+	spotStatus: text("spot_status"), // "pending_conversion" or "manual_pricing"
 });
 
 export const dbSteelContracts = schema03Entrega.table("db_steel_contracts", {
