@@ -5,7 +5,7 @@ import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Search, Plus, Globe2, Euro, DollarSign, Filter, Calendar, ChevronDown, FilterX, Check, ChevronsUpDown, Factory, Building2, MapPin, Trash2, Copy, RotateCcw, X, Layers, ArrowDown } from "lucide-react";
+import { Search, Plus, Globe2, Euro, DollarSign, Filter, Calendar, ChevronDown, FilterX, Check, CheckCheck, ChevronsUpDown, Factory, Building2, MapPin, Trash2, Copy, RotateCcw, X, Layers, ArrowDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Label } from "@/components/ui/label";
@@ -1762,38 +1762,100 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                 <h4 className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest flex items-center gap-1.5">
                                   <Building2 className="w-3.5 h-3.5 text-primary" /> {t("flanges.contracts.logistics.mfrsTitle")} ({visibleFactories.length})
                                 </h4>
-                                {availableToAdd.length > 0 && (
-                                  <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                      <Button variant="outline" size="sm" className="h-7 text-[11.5px] px-2.5 text-primary border-primary/30 hover:bg-primary/5 font-medium shadow-xs">
-                                        <Plus className="h-3.5 w-3.5 mr-1" /> {t("flanges.contracts.logistics.addMfr")} ({availableToAdd.length})
-                                      </Button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="end" className="w-[280px] max-h-[280px] overflow-y-auto">
-                                      {availableToAdd.map((m: any) => {
-                                        const countryName = (COUNTRY_NAMES as Record<string, string>)[m.country?.toUpperCase()] || m.country;
-                                        return (
-                                          <DropdownMenuItem 
-                                            key={m.name}
-                                            onClick={() => {
-                                              setDraftRegionalMatrix(prev => ({
-                                                ...prev,
-                                                [r]: {
-                                                  ...prev[r],
-                                                  selectedMfrs: [...selected, m.name]
-                                                }
-                                              }));
-                                            }}
-                                            className="cursor-pointer text-[12px] flex justify-between items-center py-1.5"
-                                          >
-                                            <span className="font-medium truncate">{m.name}</span>
-                                            <span className="text-[10px] text-muted-foreground ml-2 shrink-0 bg-slate-100 px-1.5 py-0.5 rounded">{countryName}</span>
-                                          </DropdownMenuItem>
-                                        );
-                                      })}
-                                    </DropdownMenuContent>
-                                  </DropdownMenu>
-                                )}
+                                <div className="flex items-center gap-1.5">
+                                  {availableToAdd.length > 0 && (
+                                    <Button 
+                                      type="button"
+                                      variant="ghost" 
+                                      size="sm" 
+                                      onClick={() => {
+                                        setDraftRegionalMatrix(prev => ({
+                                          ...prev,
+                                          [r]: {
+                                            ...prev[r],
+                                            selectedMfrs: [...selected, ...availableToAdd.map((m: any) => m.name)]
+                                          }
+                                        }));
+                                      }}
+                                      className="h-7 text-[11px] px-2 text-primary hover:bg-primary/10 font-medium"
+                                      title={t("flanges.contracts.logistics.selectAllMfrs")}
+                                    >
+                                      <CheckCheck className="h-3.5 w-3.5 mr-1" /> {t("flanges.contracts.logistics.selectAllMfrs")} ({availableToAdd.length})
+                                    </Button>
+                                  )}
+                                  {visibleFactories.length > 0 && (
+                                    <Button 
+                                      type="button"
+                                      variant="ghost" 
+                                      size="sm" 
+                                      onClick={() => {
+                                        setDraftRegionalMatrix(prev => ({
+                                          ...prev,
+                                          [r]: {
+                                            ...prev[r],
+                                            selectedMfrs: []
+                                          }
+                                        }));
+                                      }}
+                                      className="h-7 text-[11px] px-1.5 text-muted-foreground hover:text-danger hover:bg-danger/10 font-medium"
+                                      title={t("flanges.contracts.logistics.deselectAllMfrs")}
+                                    >
+                                      {t("flanges.contracts.logistics.deselectAllMfrs")}
+                                    </Button>
+                                  )}
+                                  {availableToAdd.length > 0 && (
+                                    <DropdownMenu>
+                                      <DropdownMenuTrigger asChild>
+                                        <Button variant="outline" size="sm" className="h-7 text-[11.5px] px-2.5 text-primary border-primary/30 hover:bg-primary/5 font-medium shadow-xs">
+                                          <Plus className="h-3.5 w-3.5 mr-1" /> {t("flanges.contracts.logistics.addMfr")} ({availableToAdd.length})
+                                        </Button>
+                                      </DropdownMenuTrigger>
+                                      <DropdownMenuContent align="end" className="w-[280px] max-h-[280px] overflow-y-auto">
+                                        <DropdownMenuItem 
+                                          onClick={() => {
+                                            setDraftRegionalMatrix(prev => ({
+                                              ...prev,
+                                              [r]: {
+                                                ...prev[r],
+                                                selectedMfrs: [...selected, ...availableToAdd.map((m: any) => m.name)]
+                                              }
+                                            }));
+                                          }}
+                                          className="cursor-pointer text-[12px] font-semibold text-primary flex justify-between items-center py-2 border-b border-border/50 bg-primary/5 hover:bg-primary/10 mb-1"
+                                        >
+                                          <span className="flex items-center gap-1.5">
+                                            <CheckCheck className="w-3.5 h-3.5" />
+                                            {t("flanges.contracts.logistics.selectAllMfrs")}
+                                          </span>
+                                          <span className="text-[10px] bg-primary/20 text-primary font-bold px-1.5 py-0.5 rounded">
+                                            +{availableToAdd.length}
+                                          </span>
+                                        </DropdownMenuItem>
+                                        {availableToAdd.map((m: any) => {
+                                          const countryName = (COUNTRY_NAMES as Record<string, string>)[m.country?.toUpperCase()] || m.country;
+                                          return (
+                                            <DropdownMenuItem 
+                                              key={m.name}
+                                              onClick={() => {
+                                                setDraftRegionalMatrix(prev => ({
+                                                  ...prev,
+                                                  [r]: {
+                                                    ...prev[r],
+                                                    selectedMfrs: [...selected, m.name]
+                                                  }
+                                                }));
+                                              }}
+                                              className="cursor-pointer text-[12px] flex justify-between items-center py-1.5"
+                                            >
+                                              <span className="font-medium truncate">{m.name}</span>
+                                              <span className="text-[10px] text-muted-foreground ml-2 shrink-0 bg-slate-100 px-1.5 py-0.5 rounded">{countryName}</span>
+                                            </DropdownMenuItem>
+                                          );
+                                        })}
+                                      </DropdownMenuContent>
+                                    </DropdownMenu>
+                                  )}
+                                </div>
                               </div>
 
                               {visibleFactories.length === 0 ? (
@@ -1805,6 +1867,28 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                   <p className="text-[11px] text-muted-foreground mt-0.5">
                                     {t("flanges.contracts.logistics.emptyMfrsDesc")}
                                   </p>
+                                  {availableToAdd.length > 0 && (
+                                    <div className="mt-3 flex justify-center gap-2">
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() => {
+                                          setDraftRegionalMatrix(prev => ({
+                                            ...prev,
+                                            [r]: {
+                                              ...prev[r],
+                                              selectedMfrs: availableToAdd.map((m: any) => m.name)
+                                            }
+                                          }));
+                                        }}
+                                        className="h-7 text-[11.5px] font-medium text-primary border-primary/30 hover:bg-primary/10"
+                                      >
+                                        <CheckCheck className="h-3.5 w-3.5 mr-1.5" />
+                                        {t("flanges.contracts.logistics.selectAllMfrs")} ({availableToAdd.length})
+                                      </Button>
+                                    </div>
+                                  )}
                                 </div>
                               ) : (
                                 <div className="space-y-3">
