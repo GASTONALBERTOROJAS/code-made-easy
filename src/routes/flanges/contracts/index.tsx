@@ -341,15 +341,14 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
         return;
       }
 
-      const hasEmptyCountries = diameterGroups.some(g => {
-        const regular = g.isTiered ? g.items.filter(i => i.type !== "Base Price") : g.items;
-        return regular.some(item => !item.applicableCountries || item.applicableCountries.length === 0);
-      });
+      const hasEmptyCountries = diameterGroups.some(g => 
+        g.items.some(item => !item.applicableCountries || item.applicableCountries.length === 0)
+      );
       if (hasEmptyCountries) {
         toast.error(t("flanges.contracts.new.missingFieldsTitle"), {
           description: lang === "es"
-            ? "Debes seleccionar al menos un país de destino en la columna Countries para cada regla de precio."
-            : "You must select at least one destination country in the Countries column for each pricing rule."
+            ? "Debes seleccionar al menos un país de destino para cada tramo de volumen y regla de precio."
+            : "You must select at least one destination country for each volume tier and pricing rule."
         });
         return;
       }
@@ -441,6 +440,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
         const baseCost = existingBase?.basePrice || "";
         const otherItems = g.items.filter(i => i.type !== "Base Price");
         
+        const existingCountries = existingBase?.applicableCountries ? [...existingBase.applicableCountries] : [];
         const tier1Item = {
           id: crypto.randomUUID(),
           currency: baseCur,
@@ -449,7 +449,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
           conditions: "Initial 100 sets",
           incoterm: "",
           thresholdSets: 100,
-          tierLabel: "Tier 1 (≤ 100 sets)"
+          tierLabel: "Tier 1 (≤ 100 sets)",
+          applicableCountries: existingCountries
         };
         const tier2Item = {
           id: crypto.randomUUID(),
@@ -459,7 +460,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
           conditions: "Remaining volume (> 100 sets)",
           incoterm: "",
           thresholdSets: undefined,
-          tierLabel: "Tier 2 (> 100 sets)"
+          tierLabel: "Tier 2 (> 100 sets)",
+          applicableCountries: existingCountries
         };
         return {
           ...g,
@@ -475,7 +477,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
           basePrice: tier1?.basePrice || "",
           type: "Base Price",
           conditions: "Base Price",
-          incoterm: ""
+          incoterm: "",
+          applicableCountries: tier1?.applicableCountries ? [...tier1.applicableCountries] : []
         };
         return {
           ...g,
@@ -512,7 +515,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
         conditions: `Remaining volume (> ${nextThreshold} sets)`,
         incoterm: "",
         thresholdSets: undefined,
-        tierLabel: `Tier ${n + 1} (> ${nextThreshold} sets)`
+        tierLabel: `Tier ${n + 1} (> ${nextThreshold} sets)`,
+        applicableCountries: baseTiers[0]?.applicableCountries ? [...baseTiers[0].applicableCountries] : []
       };
 
       const newBaseTiers = [...baseTiers.slice(0, n - 1), updatedPrevFinal, newFinalTier];
@@ -637,12 +641,10 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     if (diameterGroups.length === 0) {
       missingFields.push("Pricing (At least one diameter group is required)");
     } else {
-      const invalidGroup = diameterGroups.some(g => {
-        const regular = g.isTiered ? g.items.filter(i => i.type !== "Base Price") : g.items;
-        return g.minDiameter === "" || g.maxDiameter === "" || g.items.length === 0 || 
-          g.items.some(item => !item.basePrice || !item.conditions) ||
-          regular.some(item => !item.applicableCountries || item.applicableCountries.length === 0);
-      });
+      const invalidGroup = diameterGroups.some(g => 
+        g.minDiameter === "" || g.maxDiameter === "" || g.items.length === 0 || 
+        g.items.some(item => !item.basePrice || !item.conditions || !item.applicableCountries || item.applicableCountries.length === 0)
+      );
       if (invalidGroup) missingFields.push("Pricing (All diameter groups must have limits, conditions, and destination countries)");
     }
 
@@ -1223,6 +1225,88 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                         placeholder={`Tramo ${idx + 1}`} 
                                         className="h-8 text-[12px]" 
                                       />
+                                    </div>
+
+                                    <div>
+                                      <Label className="text-[11px] font-bold text-muted-foreground block mb-1">
+                                        Countries <span className="text-danger">*</span>
+                                      </Label>
+                                      <Popover>
+                                        <PopoverTrigger asChild>
+                                          <Button variant="outline" className={cn("w-full h-8 justify-between px-2.5 text-[11.5px] font-normal border-input", (tier.applicableCountries || []).length === 0 && "border-amber-400 bg-amber-50/20")}>
+                                            <span className="truncate text-left">
+                                              {(tier.applicableCountries || []).length === 0
+                                                ? <span className="text-muted-foreground/80 italic">{lang === "es" ? "Seleccionar país..." : "Select country..."}</span>
+                                                : (tier.applicableCountries || []).map(code => COUNTRY_NAMES[code] || code).join(", ")
+                                              }
+                                            </span>
+                                            <ChevronDown className="h-3.5 w-3.5 opacity-50 shrink-0 ml-1" />
+                                          </Button>
+                                        </PopoverTrigger>
+                                        <PopoverContent className="w-[260px] p-2" align="start">
+                                          <div className="mb-2">
+                                            <Input
+                                              placeholder="Search country..."
+                                              className="h-8 text-[12px]"
+                                              id={`country-search-${tier.id}`}
+                                              onChange={e => {
+                                                const el = document.getElementById(`country-list-${tier.id}`);
+                                                if (el) el.setAttribute('data-filter', e.target.value.toLowerCase());
+                                                el?.querySelectorAll('[data-country-name]').forEach((row: any) => {
+                                                  const name = row.getAttribute('data-country-name') || '';
+                                                  row.style.display = name.includes(e.target.value.toLowerCase()) ? '' : 'none';
+                                                });
+                                              }}
+                                            />
+                                          </div>
+                                          <div id={`country-list-${tier.id}`} className="max-h-[200px] overflow-y-auto space-y-0.5">
+                                            {Object.entries(COUNTRY_NAMES).map(([code, name]) => {
+                                              const isSelected = (tier.applicableCountries || []).includes(code);
+                                              return (
+                                                <label
+                                                  key={code}
+                                                  data-country-name={name.toLowerCase()}
+                                                  className="flex items-center gap-2 px-2 py-1.5 hover:bg-muted rounded cursor-pointer text-[12px]"
+                                                >
+                                                  <Checkbox
+                                                    checked={isSelected}
+                                                    onCheckedChange={(checked) => {
+                                                      const current = tier.applicableCountries || [];
+                                                      const next = checked
+                                                        ? [...current, code]
+                                                        : current.filter(c => c !== code);
+                                                      updateGroupItem(group.id, tier.id, "applicableCountries", next);
+                                                    }}
+                                                  />
+                                                  <span>{name}</span>
+                                                  {isSelected && <span className="ml-auto text-[10px] text-primary font-bold">{code}</span>}
+                                                </label>
+                                              );
+                                            })}
+                                          </div>
+                                          {(tier.applicableCountries || []).length > 0 && (
+                                            <button
+                                              type="button"
+                                              className="w-full mt-2 text-[11px] text-muted-foreground hover:text-destructive text-center py-1 cursor-pointer"
+                                              onClick={() => updateGroupItem(group.id, tier.id, "applicableCountries", [])}
+                                            >
+                                              {lang === "es" ? "Limpiar selección" : "Clear selection"}
+                                            </button>
+                                          )}
+                                        </PopoverContent>
+                                      </Popover>
+                                      {(tier.applicableCountries || []).length > 0 && (
+                                        <div className="flex flex-wrap gap-1 mt-1.5">
+                                          {(tier.applicableCountries || []).map(code => (
+                                            <span key={code} className="inline-flex items-center gap-0.5 bg-primary/10 text-primary text-[10px] font-medium px-1.5 py-0.5 rounded">
+                                              {COUNTRY_NAMES[code] || code}
+                                              <button type="button" onClick={() => updateGroupItem(group.id, tier.id, "applicableCountries", (tier.applicableCountries || []).filter(c => c !== code))} className="hover:text-destructive">
+                                                <X className="h-2.5 w-2.5" />
+                                              </button>
+                                            </span>
+                                          ))}
+                                        </div>
+                                      )}
                                     </div>
                                   </div>
                                 );
