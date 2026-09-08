@@ -1200,24 +1200,24 @@ function ProjectsPage() {
                                     <div className="space-y-1.5 bg-card/60 p-3 rounded-lg border border-border/60">
                                       <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold flex items-center gap-1 mb-1">
                                         <Package className="h-3.5 w-3.5 text-primary" />
-                                        Demandas de Proyecto
+                                        {lang === "es" ? "Demandas de Proyecto" : "Project Demands"}
                                       </span>
                                       <div className="space-y-1.5 text-[12px]">
                                         <div className="flex justify-between items-center py-0.5 border-b border-border/30">
-                                          <span className="text-muted-foreground">Peso Bridas (kg):</span>
+                                          <span className="text-muted-foreground">{lang === "es" ? "Peso Bridas (kg):" : "Flanges Weight (kg):"}</span>
                                           <span className="font-mono font-bold text-foreground">{fmt(Math.round(p.flangesRequiredT * 1000))} kg</span>
                                         </div>
                                         <div className="flex justify-between items-center py-0.5 border-b border-border/30">
-                                          <span className="text-muted-foreground">Juegos de Bridas:</span>
+                                          <span className="text-muted-foreground">{lang === "es" ? "Juegos de Bridas:" : "Flanges Sets:"}</span>
                                           <span className="font-mono font-bold text-foreground">{p.flangesRequiredSets} sets</span>
                                         </div>
                                         <div className="flex justify-between items-center py-0.5 border-b border-border/30">
-                                          <span className="text-muted-foreground">Marcos de Puerta:</span>
+                                          <span className="text-muted-foreground">{lang === "es" ? "Marcos de Puerta:" : "Door Frames:"}</span>
                                           <span className="font-mono font-bold text-foreground">{p.doorFramesRequiredSets ?? p.flangesRequiredSets} sets</span>
                                         </div>
                                         <div className="flex justify-between items-center py-0.5">
-                                          <span className="text-muted-foreground">Torrero Principal:</span>
-                                          <span className="font-medium text-foreground truncate max-w-[130px]">{p.supplier1Name || "Sin Asignar"}</span>
+                                          <span className="text-muted-foreground">{lang === "es" ? "Torrero Principal:" : "Main Tower Mfr:"}</span>
+                                          <span className="font-medium text-foreground truncate max-w-[130px]">{p.supplier1Name || (lang === "es" ? "Sin Asignar" : "Unassigned")}</span>
                                         </div>
                                       </div>
 
@@ -1229,7 +1229,7 @@ function ProjectsPage() {
                                               <div className="text-[10.5px] text-danger bg-danger/10 border border-danger/20 p-2 rounded flex flex-col gap-2">
                                                 <div className="flex items-center gap-1.5">
                                                   <AlertTriangle className="h-4 w-4 shrink-0" />
-                                                  <span>Sin contrato compatible. <strong>¿Requiere negociación SPOT?</strong></span>
+                                                  <span>{lang === "es" ? "Sin contrato compatible. " : "No compatible contract. "}<strong>{lang === "es" ? "¿Requiere negociación SPOT?" : "Requires SPOT negotiation?"}</strong></span>
                                                 </div>
                                                 <div className="flex gap-2 justify-end">
                                                   <Button
@@ -1243,7 +1243,7 @@ function ProjectsPage() {
                                                       });
                                                     }}
                                                   >
-                                                    Añadir precios manualmente
+                                                    {lang === "es" ? "Añadir precios manualmente" : "Add prices manually"}
                                                   </Button>
                                                   <Button
                                                     size="sm"
@@ -1259,7 +1259,7 @@ function ProjectsPage() {
                                                       }
                                                     }}
                                                   >
-                                                    Delegar a Conversión
+                                                    {lang === "es" ? "Delegar a Conversión" : "Delegate to Conversion"}
                                                   </Button>
                                                 </div>
                                               </div>
