@@ -827,19 +827,19 @@ function ProjectsPage() {
                         onClick={() => handleSort("towerQty")}
                       >
                         <div className="flex items-center justify-center gap-1">
-                          <span>Cant.</span>
+                          <span>{lang === "es" ? "Cant." : "Qty."}</span>
                           {renderSortIndicator("towerQty")}
                         </div>
                       </th>
 
                       {/* Tower Suppliers */}
                       <th className="px-3.5 py-3 font-semibold min-w-[150px]">
-                        Fabricante Torre
+                        {lang === "es" ? "Fabricante Torre" : "Tower Manufacturer"}
                       </th>
 
                       {/* Supplier Quantity */}
                       <th className="px-3 py-3 font-semibold text-center min-w-[85px]">
-                        Sets Torrero
+                        {lang === "es" ? "Sets Torrero" : "Sets / Supplier"}
                       </th>
 
                       {/* Requirements: Flanges & Frames */}
@@ -847,8 +847,8 @@ function ProjectsPage() {
                         className="px-3.5 py-3 font-semibold text-right min-w-[140px] cursor-pointer hover:text-foreground transition-colors"
                         onClick={() => handleSort("flangesReqT")}
                       >
-                        <div className="inline-flex items-center justify-end gap-1" title="Demanda total de bridas en toneladas y juegos">
-                          <span>Requerimientos</span>
+                        <div className="inline-flex items-center justify-end gap-1" title={lang === "es" ? "Demanda total de bridas en toneladas y juegos" : "Total flange demand in tons and sets"}>
+                          <span>{lang === "es" ? "Requerimientos" : "Requirements"}</span>
                           <Info className="h-3.5 w-3.5 text-muted-foreground/80 cursor-help" />
                           {renderSortIndicator("flangesReqT")}
                         </div>
@@ -997,7 +997,7 @@ function ProjectsPage() {
                                   </div>
                                 ))}
                                 {hasMultipleTowerTypes && (
-                                  <span className="text-[10px] font-semibold text-primary bg-primary/10 px-1 rounded border border-primary/20 leading-4" title="Total Torres">
+                                  <span className="text-[10px] font-semibold text-primary bg-primary/10 px-1 rounded border border-primary/20 leading-4" title={lang === "es" ? "Total Torres" : "Total Towers"}>
                                     Σ {totalTowerCount}
                                   </span>
                                 )}
@@ -1053,7 +1053,7 @@ function ProjectsPage() {
                                   </span>
                                 </div>
                                 <span className="text-[11px] text-muted-foreground">
-                                  {p.flangesRequiredSets} sets · {p.doorFramesRequiredSets ?? p.flangesRequiredSets} marcos
+                                  {p.flangesRequiredSets} sets · {p.doorFramesRequiredSets ?? p.flangesRequiredSets} {lang === "es" ? "marcos" : "frames"}
                                 </span>
                               </div>
                             </td>
@@ -1080,7 +1080,7 @@ function ProjectsPage() {
                                   </span>
                                 ) : (
                                   <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-muted-foreground bg-muted/30 px-1.5 py-0.5 rounded border border-border/40 w-fit">
-                                    Sin asignar
+                                    {lang === "es" ? "Sin asignar" : "Unassigned"}
                                   </span>
                                 )}
 
