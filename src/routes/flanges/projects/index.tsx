@@ -624,7 +624,7 @@ function ProjectsPage() {
                     <p className="text-[12px] font-medium text-muted-foreground">{t("internals.projects.kpi.totalWtgs") || "Total Towers"}</p>
                     <div className="flex items-baseline gap-1.5 mt-1">
                       <span className="text-2xl font-bold tracking-tight text-foreground">{kpis.totalWtgs.toLocaleString()}</span>
-                      <span className="text-[11.5px] text-muted-foreground">torres</span>
+                      <span className="text-[11.5px] text-muted-foreground">{lang === "es" ? "torres" : "towers"}</span>
                     </div>
                   </div>
                   <div className="h-10 w-10 rounded-xl bg-blue-500/10 text-blue-600 flex items-center justify-center shrink-0">
@@ -778,7 +778,7 @@ function ProjectsPage() {
                 </div>
 
                 <div className="text-[12px] text-muted-foreground font-medium pl-1">
-                  <span className="font-semibold text-foreground">{filtered.length}</span> proyectos
+                  <span className="font-semibold text-foreground">{filtered.length}</span> {lang === "es" ? "proyectos" : "projects"}
                 </div>
 
               </div>
