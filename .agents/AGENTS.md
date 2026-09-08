@@ -4,6 +4,8 @@
 
 - **Flanges Module Shielded**: Do NOT modify any files inside `src/routes/flanges/*` or related functions unless explicitly and directly instructed by the user. These modules have been fully implemented, tested, and approved by stakeholders. Modifying them for other unrelated tasks may break expected business logic.
 
+- **Flanges Demand / Projects Window Frozen**: Do NOT modify `src/routes/flanges/projects/index.tsx` under any circumstances unless explicitly and directly instructed by the user. This section is considered 100% complete, fully translated to English/Spanish, and functionally stable. Modifying it may break the drawer UI or complex logic.
+
 - **Conversion Module Shielded**: Do NOT modify any files inside `src/routes/conversion/*`, `src/components/conversion/*`, or related functions (`src/functions/conversion*.ts`) under any circumstances unless explicitly and directly instructed by the user. This module is considered 100% complete, fully translated, and functionally stable.
 
 ===== SISTEMA DE INSTRUCCIONES - ERP NORDEX (React 19 + TanStack Start + Drizzle) =====
@@ -49,6 +51,7 @@ src/
 ════════════════════════════════════════════
 ESTOS MÓDULOS NO PUEDEN SER MODIFICADOS BAJO NINGUNA CIRCUNSTANCIA:
 - src/routes/steel/suppliers.tsx (y sus funciones)
+- src/routes/flanges/projects/index.tsx (Ventana de Demand / Projects)
 - src/routes/flanges/ (y sus funciones)
 - src/routes/conversion/ (y sus funciones/componentes)
 
