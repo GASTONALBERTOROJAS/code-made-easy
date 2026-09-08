@@ -1,8 +1,15 @@
 export type CurrencyOption = {
+  id?: string;
   type?: string;
   currency: string;
   basePrice: number;
   conditions: string;
+  incoterm?: string;
+  applicableCountries?: string[];
+  minDiameter?: number;
+  maxDiameter?: number;
+  thresholdSets?: number;
+  tierLabel?: string;
 };
 
 export type MonthlyQuota = {

@@ -18,6 +18,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 import {
   Accordion,
   AccordionContent,
@@ -27,7 +29,7 @@ import {
 import {
   ArrowLeft, Edit, Factory, Building2, Calendar, Clock, DollarSign, Activity,
   Plus, Trash2, Globe2, TrendingUp, TrendingDown, AlertTriangle,
-  FolderKanban, BarChart3, History, Coins, MapPin, CheckCircle, X, Layers
+  FolderKanban, BarChart3, History, Coins, MapPin, CheckCircle, ChevronDown, X, Layers
 } from "lucide-react";
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine,
@@ -69,6 +71,133 @@ const PREDEFINED_CONDITIONS = [
   "Quality Grade",
   "Custom..."
 ];
+
+function CountrySelectorPopover({
+  selectedCountries,
+  onChange,
+  lang,
+}: {
+  selectedCountries: string[];
+  onChange: (countries: string[]) => void;
+  lang: string;
+}) {
+  const [searchTerm, setSearchTerm] = useState("");
+  const [isOpen, setIsOpen] = useState(false);
+
+  const filteredCountries = useMemo(() => {
+    if (!searchTerm.trim()) return Object.entries(COUNTRY_NAMES);
+    const lower = searchTerm.toLowerCase();
+    return Object.entries(COUNTRY_NAMES).filter(([code, name]) =>
+      name.toLowerCase().includes(lower) || code.toLowerCase().includes(lower)
+    );
+  }, [searchTerm]);
+
+  return (
+    <div className="space-y-1">
+      <Popover open={isOpen} onOpenChange={setIsOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            type="button"
+            variant="outline"
+            className={cn(
+              "h-7 w-full min-w-[130px] justify-between px-2 text-[11px] font-normal border-input bg-white hover:bg-slate-50",
+              selectedCountries.length === 0 && "text-muted-foreground/70"
+            )}
+          >
+            <span className="truncate text-left">
+              {selectedCountries.length === 0 ? (
+                <span className="italic">
+                  {lang === "es" ? "Seleccionar países..." : "Select countries..."}
+                </span>
+              ) : (
+                selectedCountries.map(code => COUNTRY_NAMES[code] || code).join(", ")
+              )}
+            </span>
+            <ChevronDown className="h-3 w-3 opacity-50 shrink-0 ml-1" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-[280px] p-2.5 shadow-lg z-[220]" align="start">
+          <div className="flex items-center justify-between gap-1 mb-2 px-0.5">
+            <span className="text-[11px] font-semibold text-muted-foreground">
+              {lang === "es" ? "Países destino" : "Destination countries"}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                className="text-[10.5px] text-primary hover:underline font-semibold cursor-pointer"
+                onClick={() => onChange(Object.keys(COUNTRY_NAMES))}
+              >
+                {lang === "es" ? "Todos" : "All"}
+              </button>
+              {selectedCountries.length > 0 && (
+                <button
+                  type="button"
+                  className="text-[10.5px] text-muted-foreground hover:text-destructive cursor-pointer"
+                  onClick={() => onChange([])}
+                >
+                  {lang === "es" ? "Limpiar" : "Clear"}
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="mb-2">
+            <Input
+              placeholder={lang === "es" ? "Buscar país..." : "Search country..."}
+              value={searchTerm}
+              onChange={e => setSearchTerm(e.target.value)}
+              className="h-7 text-[11.5px]"
+            />
+          </div>
+          <div className="max-h-[200px] overflow-y-auto space-y-0.5 pr-1">
+            {filteredCountries.length === 0 ? (
+              <p className="text-[11px] text-muted-foreground text-center py-2">
+                {lang === "es" ? "No se encontraron países" : "No countries found"}
+              </p>
+            ) : (
+              filteredCountries.map(([code, name]) => {
+                const isSelected = selectedCountries.includes(code);
+                return (
+                  <label
+                    key={code}
+                    className="flex items-center gap-2 px-2 py-1.5 hover:bg-muted/80 rounded cursor-pointer text-[11.5px]"
+                  >
+                    <Checkbox
+                      checked={isSelected}
+                      onCheckedChange={(checked) => {
+                        const next = checked
+                          ? [...selectedCountries, code]
+                          : selectedCountries.filter(c => c !== code);
+                        onChange(next);
+                      }}
+                    />
+                    <span className="truncate">{name}</span>
+                    {isSelected && <span className="ml-auto text-[10px] text-primary font-bold">{code}</span>}
+                  </label>
+                );
+              })
+            )}
+          </div>
+        </PopoverContent>
+      </Popover>
+      {selectedCountries.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {selectedCountries.map(code => (
+            <span key={code} className="inline-flex items-center gap-0.5 bg-primary/10 text-primary text-[10px] font-medium px-1.5 py-0.5 rounded">
+              {COUNTRY_NAMES[code] || code}
+              <button
+                type="button"
+                onClick={() => onChange(selectedCountries.filter(c => c !== code))}
+                className="hover:text-destructive ml-0.5"
+              >
+                <X className="h-2.5 w-2.5" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function AddSurchargeDialog({ onAdd, availableCurrencies }: { onAdd: (s: any) => void, availableCurrencies: string[] }) {
   const { t } = useI18n();
@@ -384,6 +513,7 @@ function ContractDetail() {
         conditions: c.conditions || "Precio base",
         type: c.type || "Base Price",
         incoterm: c.incoterm,
+        applicableCountries: c.applicableCountries || [],
         minDiameter: c.minDiameter !== undefined && c.minDiameter !== null ? Number(c.minDiameter) : undefined,
         maxDiameter: c.maxDiameter !== undefined && c.maxDiameter !== null ? Number(c.maxDiameter) : undefined,
         thresholdSets: c.thresholdSets !== undefined && c.thresholdSets !== null && c.thresholdSets !== "" ? Number(c.thresholdSets) : undefined,
@@ -1460,8 +1590,8 @@ function ContractDetail() {
                           if (existingBaseTiers.length === 0) {
                             setDraftCurrencies([
                               ...draftCurrencies,
-                              { currency: "EUR", basePrice: "", type: "Base Price", conditions: "Initial 100 sets", thresholdSets: 100, tierLabel: "Tier 1 (≤ 100 sets)" },
-                              { currency: "EUR", basePrice: "", type: "Base Price", conditions: "Remaining volume (> 100 sets)", thresholdSets: undefined, tierLabel: "Tier 2 (> 100 sets)" }
+                              { currency: "EUR", basePrice: "", type: "Base Price", conditions: "Initial 100 sets", thresholdSets: 100, tierLabel: "Tier 1 (≤ 100 sets)", applicableCountries: [] },
+                              { currency: "EUR", basePrice: "", type: "Base Price", conditions: "Remaining volume (> 100 sets)", thresholdSets: undefined, tierLabel: "Tier 2 (> 100 sets)", applicableCountries: [] }
                             ]);
                           } else {
                             const boundedTiers = existingBaseTiers.filter((c: any) => c.thresholdSets !== null && c.thresholdSets !== undefined && Number(c.thresholdSets) > 0);
@@ -1485,7 +1615,8 @@ function ContractDetail() {
                                 type: "Base Price",
                                 conditions: `Remaining volume (> ${nextT} sets)`,
                                 thresholdSets: undefined,
-                                tierLabel: `Tier ${n + 1} (> ${nextT} sets)`
+                                tierLabel: `Tier ${n + 1} (> ${nextT} sets)`,
+                                applicableCountries: []
                               });
                               setDraftCurrencies(updated);
                             }
@@ -1495,7 +1626,7 @@ function ContractDetail() {
                       >
                         <Layers className="w-3 h-3 mr-1" /> + Add Volume Tier
                       </Button>
-                      <Button type="button" variant="outline" onClick={() => setDraftCurrencies([...draftCurrencies, { currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price" }])} className="h-7 text-[11px] px-3 cursor-pointer">
+                      <Button type="button" variant="outline" onClick={() => setDraftCurrencies([...draftCurrencies, { currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", applicableCountries: [] }])} className="h-7 text-[11px] px-3 cursor-pointer">
                         <Plus className="w-3 h-3 mr-1" /> Add Condition
                       </Button>
                     </div>
@@ -1604,7 +1735,7 @@ function ContractDetail() {
                     <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
                       <th className="px-4 py-2 font-semibold">{t("flanges.contracts.details.basePrices.type")}</th>
                       <th className="px-4 py-2 font-semibold">{t("flanges.contracts.details.basePrices.condition")}</th>
-                      <th className="px-4 py-2 font-semibold">Countries</th>
+                      <th className="px-4 py-2 font-semibold">{lang === "es" ? "Países" : "Countries"}</th>
                       <th className="px-4 py-2 font-semibold">{incotermIncludesFreight(isEditingDetails ? draftGlobalIncoterm : (contract?.incoterm || "")) ? (lang === "es" ? "Precio Final (DAP)" : "Final Price (DAP)") : t("flanges.contracts.details.basePrices.basePrice")}</th>
                       {isEditingDetails && <th className="px-2 py-2"></th>}
                     </tr>
@@ -1656,16 +1787,15 @@ function ContractDetail() {
                               )}
                             </div>
                           </td>
-                          <td className="px-2 py-2">
-                            <Input 
-                              placeholder="Codes (DE, ES) or empty for Global" 
-                              value={(c.applicableCountries || []).join(", ")} 
-                              onChange={e => {
+                          <td className="px-2 py-2 min-w-[140px] max-w-[240px]">
+                            <CountrySelectorPopover
+                              selectedCountries={c.applicableCountries || []}
+                              onChange={(next) => {
                                 const newCur = [...draftCurrencies];
-                                newCur[i].applicableCountries = e.target.value.split(",").map((s: string) => s.trim().toUpperCase()).filter(Boolean);
+                                newCur[i].applicableCountries = next;
                                 setDraftCurrencies(newCur);
                               }}
-                              className="h-7 w-full min-w-[120px] text-[11px] px-2"
+                              lang={lang}
                             />
                           </td>
                           <td className="px-2 py-2">
