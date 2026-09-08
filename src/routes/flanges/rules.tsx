@@ -9,7 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Plus, Trash2, Save, MapPin, Target, AlertTriangle, Globe2, ChevronDown, Clock, ChevronRight, ChevronUp, CheckCheck } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Plus, Trash2, Save, MapPin, Target, AlertTriangle, Globe2, ChevronDown, Clock, ChevronRight, ChevronUp, CheckCheck, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { type AdvancedAllocationRule, type TowerManufacturer } from "@/lib/types";
 import { getFlangesContracts, getAdvancedAllocationRules, saveAdvancedAllocationRule, deleteAdvancedAllocationRule } from "@/functions/flanges-contracts";
@@ -439,38 +440,7 @@ function RuleBuilderCard({
 
                           {/* Manufacturers Selector for this group */}
                           <div className="space-y-2">
-                            <div className="flex items-center justify-between">
-                              <Label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Fabricantes (Torreros)</Label>
-                              <div className="flex items-center gap-1.5">
-                                {group.towerManufacturerIds.length < towerManufacturers.length && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      const allIds = towerManufacturers.map(m => m.id);
-                                      const newGroups = [...groupings];
-                                      newGroups[groupIdx] = { ...newGroups[groupIdx], towerManufacturerIds: allIds };
-                                      handleConditionChange("countryGroupings", newGroups);
-                                    }}
-                                    className="text-[10px] font-bold text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-0.5"
-                                  >
-                                    <CheckCheck className="h-3 w-3" /> Seleccionar Todos ({towerManufacturers.length})
-                                  </button>
-                                )}
-                                {group.towerManufacturerIds.length > 0 && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      const newGroups = [...groupings];
-                                      newGroups[groupIdx] = { ...newGroups[groupIdx], towerManufacturerIds: [] };
-                                      handleConditionChange("countryGroupings", newGroups);
-                                    }}
-                                    className="text-[10px] font-medium text-slate-400 hover:text-red-600 hover:underline ml-1"
-                                  >
-                                    Limpiar
-                                  </button>
-                                )}
-                              </div>
-                            </div>
+                            <Label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Fabricantes (Torreros)</Label>
                             <Popover>
                               <PopoverTrigger asChild>
                                 <Button variant="outline" className={`w-full min-h-[44px] h-auto justify-between px-3 py-1.5 text-sm font-normal bg-white border-slate-200 shadow-sm ${group.towerManufacturerIds.length === 0 ? 'border-red-300 ring-1 ring-red-100' : ''}`}>
@@ -496,38 +466,39 @@ function RuleBuilderCard({
                                 </Button>
                               </PopoverTrigger>
                               <PopoverContent className="w-[340px] p-2" align="start">
-                                <div className="flex items-center justify-between pb-2 mb-1.5 border-b border-slate-200 px-1">
-                                  <span className="text-xs font-semibold text-slate-600">
-                                    {group.towerManufacturerIds.length} de {towerManufacturers.length} seleccionados
-                                  </span>
-                                  <div className="flex items-center gap-2">
-                                    {group.towerManufacturerIds.length < towerManufacturers.length && (
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          const allIds = towerManufacturers.map(m => m.id);
-                                          const newGroups = [...groupings];
-                                          newGroups[groupIdx] = { ...newGroups[groupIdx], towerManufacturerIds: allIds };
-                                          handleConditionChange("countryGroupings", newGroups);
-                                        }}
-                                        className="text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline flex items-center gap-1"
-                                      >
-                                        <CheckCheck className="h-3 w-3" /> Seleccionar Todos
-                                      </button>
-                                    )}
-                                    {group.towerManufacturerIds.length > 0 && (
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          const newGroups = [...groupings];
-                                          newGroups[groupIdx] = { ...newGroups[groupIdx], towerManufacturerIds: [] };
-                                          handleConditionChange("countryGroupings", newGroups);
-                                        }}
-                                        className="text-xs font-semibold text-slate-400 hover:text-red-600 hover:underline"
-                                      >
-                                        Limpiar
-                                      </button>
-                                    )}
+                                <div className="p-1.5 pb-2.5 mb-1.5 border-b border-slate-200">
+                                  <div className="flex items-center justify-between text-xs text-slate-500 mb-2 px-0.5">
+                                    <span className="font-semibold text-slate-700">{group.towerManufacturerIds.length} de {towerManufacturers.length} seleccionados</span>
+                                  </div>
+                                  <div className="grid grid-cols-2 gap-2">
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() => {
+                                        const allIds = towerManufacturers.map(m => m.id);
+                                        const newGroups = [...groupings];
+                                        newGroups[groupIdx] = { ...newGroups[groupIdx], towerManufacturerIds: allIds };
+                                        handleConditionChange("countryGroupings", newGroups);
+                                      }}
+                                      className="h-7 text-xs font-semibold text-blue-600 bg-blue-50/50 hover:bg-blue-100 hover:text-blue-700 border-blue-200 w-full shadow-2xs"
+                                    >
+                                      <CheckCheck className="h-3.5 w-3.5 mr-1" /> Seleccionar Todo
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      disabled={group.towerManufacturerIds.length === 0}
+                                      onClick={() => {
+                                        const newGroups = [...groupings];
+                                        newGroups[groupIdx] = { ...newGroups[groupIdx], towerManufacturerIds: [] };
+                                        handleConditionChange("countryGroupings", newGroups);
+                                      }}
+                                      className="h-7 text-xs font-semibold text-slate-600 hover:text-red-600 hover:bg-red-50 hover:border-red-200 border-slate-200 w-full disabled:opacity-40 shadow-2xs"
+                                    >
+                                      <X className="h-3.5 w-3.5 mr-1" /> Deseleccionar Todo
+                                    </Button>
                                   </div>
                                 </div>
                                 <div className="flex flex-col gap-1 max-h-[280px] overflow-y-auto">
@@ -636,34 +607,33 @@ function RuleBuilderCard({
                           <SelectItem value="Oceania">Oceania</SelectItem>
                         </SelectContent>
                       </Select>
-                      <span className="text-xs text-muted-foreground bg-white px-2.5 py-1 rounded-full border border-slate-200 font-medium">
-                        {regionAction.suppliers.length} de {contracts.length} proveedores asignados
-                      </span>
-                      <div className="flex items-center gap-1.5 ml-1">
-                        {regionAction.suppliers.length < contracts.length && (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleSelectAllSuppliers(regionIndex)}
-                            className="h-8 text-xs font-semibold text-blue-600 bg-white hover:bg-blue-50 border-blue-200 shadow-xs"
-                          >
-                            <CheckCheck className="h-3.5 w-3.5 mr-1" />
-                            Seleccionar Todos ({contracts.length})
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="outline" size="sm" className="h-9 px-3 text-xs font-semibold bg-white hover:bg-slate-50 border-slate-200 shadow-xs flex items-center gap-2 cursor-pointer">
+                            <span className="text-slate-700">
+                              {regionAction.suppliers.length} de {contracts.length} proveedores asignados
+                            </span>
+                            <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
                           </Button>
-                        )}
-                        {regionAction.suppliers.length > 0 && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleDeselectAllSuppliers(regionIndex)}
-                            className="h-8 text-xs text-slate-500 hover:text-red-600 hover:bg-red-50"
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="start" className="w-[230px] p-1.5 shadow-md">
+                          <DropdownMenuItem 
+                            onClick={() => handleSelectAllSuppliers(regionIndex)} 
+                            className="cursor-pointer text-xs font-semibold text-blue-600 hover:bg-blue-50 flex items-center gap-2 py-2 rounded-md"
                           >
-                            Deseleccionar Todos
-                          </Button>
-                        )}
-                      </div>
+                            <CheckCheck className="h-4 w-4 text-blue-600" />
+                            <span>Seleccionar Todo ({contracts.length})</span>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem 
+                            onClick={() => handleDeselectAllSuppliers(regionIndex)} 
+                            disabled={regionAction.suppliers.length === 0} 
+                            className="cursor-pointer text-xs font-semibold text-slate-600 hover:text-red-600 hover:bg-red-50 flex items-center gap-2 py-2 rounded-md disabled:opacity-40"
+                          >
+                            <X className="h-4 w-4" />
+                            <span>Deseleccionar Todo</span>
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                     <Button variant="ghost" size="icon" onClick={() => handleRemoveRegion(regionIndex)} className="h-8 w-8 text-muted-foreground hover:text-red-600 hover:bg-red-50">
                       <Trash2 className="h-4 w-4" />
