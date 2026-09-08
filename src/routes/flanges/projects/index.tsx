@@ -1113,7 +1113,7 @@ function ProjectsPage() {
                                   <div className="flex items-center justify-between border-b border-border/50 pb-2">
                                     <div className="flex items-center gap-2">
                                       <span className="text-[12px] font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
-                                        <CalendarDays className="h-3.5 w-3.5 text-primary" /> Ficha Resumen de Cronograma
+                                        <CalendarDays className="h-3.5 w-3.5 text-primary" /> {lang === "es" ? "Ficha Resumen de Cronograma" : "Master Schedule Summary"}
                                       </span>
                                       <span className="text-muted-foreground text-[11.5px]">|</span>
                                       <span className="text-[12.5px] font-medium text-foreground">{p.name || p.projectName}</span>
@@ -1129,7 +1129,7 @@ function ProjectsPage() {
                                     {/* 1. Identificadores MS */}
                                     <div className="space-y-1.5 bg-card/60 p-3 rounded-lg border border-border/60">
                                       <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold block mb-1">
-                                        Identificadores MS
+                                        {lang === "es" ? "Identificadores MS" : "MS Identifiers"}
                                       </span>
                                       <div className="space-y-1 text-[12px]">
                                         <div className="flex justify-between items-center py-0.5 border-b border-border/30">
@@ -1142,7 +1142,7 @@ function ProjectsPage() {
                                         </div>
 
                                         <div className="flex justify-between items-center py-0.5">
-                                          <span className="text-muted-foreground">Hito Clave</span>
+                                          <span className="text-muted-foreground">{lang === "es" ? "Hito Clave" : "Key Milestone"}</span>
                                           <span className="font-semibold text-primary">{p.milestone || "04_3_0 (Exworks)"}</span>
                                         </div>
                                       </div>
@@ -1152,7 +1152,7 @@ function ProjectsPage() {
                                     <div className="space-y-1.5 bg-card/60 p-3 rounded-lg border border-border/60">
                                       <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold flex items-center gap-1 mb-1">
                                         <CalendarDays className="h-3.5 w-3.5 text-primary" />
-                                        Hitos del Cronograma
+                                        {lang === "es" ? "Hitos del Cronograma" : "Schedule Milestones"}
                                       </span>
                                       <div className="space-y-1 text-[12px]">
                                         <div className="py-1 border-b border-border/30 space-y-1">
@@ -1162,7 +1162,7 @@ function ProjectsPage() {
                                           </div>
                                           {orderIntakeWeeks && (
                                             <div className="flex justify-between items-center text-[11px] pt-0.5">
-                                              <span className="text-muted-foreground">Semanas transcurridas</span>
+                                              <span className="text-muted-foreground">{lang === "es" ? "Semanas transcurridas" : "Elapsed Weeks"}</span>
                                               <span className={cn(
                                                 "font-mono font-semibold px-2 py-0.5 rounded text-[11px] border shadow-2xs",
                                                 orderIntakeWeeks.isBreached 
@@ -1171,26 +1171,26 @@ function ProjectsPage() {
                                                     ? "bg-muted/50 text-foreground border-border/40"
                                                     : "bg-blue-500/10 text-blue-600 border-blue-500/20"
                                               )}
-                                              title={orderIntakeWeeks.isBreached ? "Supera el límite de 32 semanas pendiente" : undefined}
+                                              title={orderIntakeWeeks.isBreached ? (lang === "es" ? "Supera el límite de 32 semanas pendiente" : "Exceeds 32 weeks limit pending") : undefined}
                                               >
                                                 {orderIntakeWeeks.isPast 
-                                                  ? `${orderIntakeWeeks.diffWeeks} sem` 
-                                                  : `En ${orderIntakeWeeks.absWeeks} sem`
+                                                  ? `${orderIntakeWeeks.diffWeeks} ${lang === "es" ? "sem" : "wks"}` 
+                                                  : `${lang === "es" ? "En" : "In"} ${orderIntakeWeeks.absWeeks} ${lang === "es" ? "sem" : "wks"}`
                                                 }
                                               </span>
                                             </div>
                                           )}
                                         </div>
                                         <div className="flex justify-between items-center py-0.5 border-b border-border/30">
-                                          <span className="text-muted-foreground">Inicio Instalación</span>
+                                          <span className="text-muted-foreground">{lang === "es" ? "Inicio Instalación" : "Installation Start"}</span>
                                           <span className="font-medium text-foreground font-mono">{formatDate(p.installationStartDate)}</span>
                                         </div>
                                         <div className="flex justify-between items-center py-0.5 border-b border-border/30">
-                                          <span className="text-muted-foreground">Instalación AC</span>
+                                          <span className="text-muted-foreground">{lang === "es" ? "Instalación AC" : "AC Installation"}</span>
                                           <span className="font-medium text-foreground font-mono">{formatDate(p.acInstallationStart)}</span>
                                         </div>
                                         <div className="flex justify-between items-center py-0.5">
-                                          <span className="text-muted-foreground">Fin Sustancial</span>
+                                          <span className="text-muted-foreground">{lang === "es" ? "Fin Sustancial" : "Substantial Completion"}</span>
                                           <span className="font-medium text-foreground font-mono">{formatDate(p.substComplDate)}</span>
                                         </div>
                                       </div>
@@ -1563,7 +1563,7 @@ function ProjectsPage() {
                                               <div className="text-[10.5px] text-amber-900 bg-amber-50 border border-amber-200 p-2 rounded flex items-center justify-between">
                                                 <div className="flex items-center gap-1.5 font-medium">
                                                   <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
-                                                  <span>En proceso de negociación por Conversión.</span>
+                                                  <span>{lang === "es" ? "En proceso de negociación por Conversión." : "In negotiation process by Conversion."}</span>
                                                 </div>
                                                 <Button
                                                   size="sm"
@@ -1579,7 +1579,7 @@ function ProjectsPage() {
                                                     }
                                                   }}
                                                 >
-                                                  Deshacer Delegación
+                                                  {lang === "es" ? "Deshacer Delegación" : "Undo Delegation"}
                                                 </Button>
                                               </div>
                                             </div>
@@ -1587,7 +1587,7 @@ function ProjectsPage() {
                                           {localVolumeShortfall && (
                                             <div className="text-[10.5px] text-orange-700 bg-orange-50 border border-orange-200 p-1.5 rounded flex items-center gap-1">
                                               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                                              <span>Volumen de contrato insuficiente. Faltan <strong>{fmt(Math.round(localShortfallTonnage * 1000))} kg</strong>.</span>
+                                              <span>{lang === "es" ? "Volumen de contrato insuficiente. Faltan " : "Insufficient contract volume. Missing "}<strong>{fmt(Math.round(localShortfallTonnage * 1000))} kg</strong>.</span>
                                             </div>
                                           )}
                                         </div>
@@ -1707,19 +1707,19 @@ function ProjectsPage() {
                                           <div className="flex items-center justify-between">
                                             <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold flex items-center gap-1">
                                               <Scale className="h-3.5 w-3.5 text-primary" />
-                                              Contratos Asignados
+                                              {lang === "es" ? "Contratos Asignados" : "Assigned Contracts"}
                                             </span>
                                             {!form.open && (
                                               allAssigned ? (
                                                 <span className="text-[9.5px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-700 px-2 py-0.5 rounded-full">
-                                                  ✓ Completo
+                                                  {lang === "es" ? "✓ Completo" : "✓ Complete"}
                                                 </span>
                                               ) : (
                                                 <button
                                                   onClick={openForm}
                                                   className="text-[10px] font-semibold text-primary bg-primary/10 hover:bg-primary/20 px-2 py-0.5 rounded-full transition-colors flex items-center gap-1"
                                                 >
-                                                  <Check className="h-3 w-3" /> + Añadir
+                                                  <Check className="h-3 w-3" /> {lang === "es" ? "+ Añadir" : "+ Add"}
                                                 </button>
                                               )
                                             )}
@@ -1757,7 +1757,7 @@ function ProjectsPage() {
                                             <div className="bg-muted/30 border border-border/60 rounded-lg p-2.5 space-y-2">
                                               {/* Tower model selector — only shows models with remaining capacity */}
                                               <div>
-                                                <label className="text-[10px] uppercase text-muted-foreground font-semibold mb-1 block">Modelo de Torre</label>
+                                                <label className="text-[10px] uppercase text-muted-foreground font-semibold mb-1 block">{lang === "es" ? "Modelo de Torre" : "Tower Model"}</label>
                                                 <Select
                                                   value={form.towerModel}
                                                   onValueChange={(val) => {
@@ -1775,7 +1775,7 @@ function ProjectsPage() {
                                                   }}
                                                 >
                                                   <SelectTrigger className="h-7 text-[11px]">
-                                                    <SelectValue placeholder="Seleccionar torre..." />
+                                                    <SelectValue placeholder={lang === "es" ? "Seleccionar torre..." : "Select tower..."} />
                                                   </SelectTrigger>
                                                   <SelectContent>
                                                     {towerList.map((t: any) => {
@@ -1783,7 +1783,7 @@ function ProjectsPage() {
                                                       const tRemaining = t.count - tAssigned;
                                                       return (
                                                         <SelectItem key={t.model} value={t.model} className="text-[11px]" disabled={tRemaining <= 0}>
-                                                          {t.model} — {tAssigned}/{t.count} asignadas{tRemaining <= 0 ? " ✓" : ` (${tRemaining} disp.)`}
+                                                          {t.model} — {tAssigned}/{t.count} {lang === "es" ? "asignadas" : "assigned"}{tRemaining <= 0 ? " ✓" : ` (${tRemaining} ${lang === "es" ? "disp." : "avail."})`}
                                                         </SelectItem>
                                                       );
                                                     })}
@@ -1793,13 +1793,13 @@ function ProjectsPage() {
 
                                               {/* Contract selector */}
                                               <div>
-                                                <label className="text-[10px] uppercase text-muted-foreground font-semibold mb-1 block">Contrato de Bridas</label>
+                                                <label className="text-[10px] uppercase text-muted-foreground font-semibold mb-1 block">{lang === "es" ? "Contrato de Bridas" : "Flanges Contract"}</label>
                                                 <Select
                                                   value={form.contractId}
                                                   onValueChange={(val) => setAssignForm(prev => ({ ...prev, [p.id]: { ...form, contractId: val } }))}
                                                 >
                                                   <SelectTrigger className="h-7 text-[11px]">
-                                                    <SelectValue placeholder="Seleccionar contrato..." />
+                                                    <SelectValue placeholder={lang === "es" ? "Seleccionar contrato..." : "Select contract..."} />
                                                   </SelectTrigger>
                                                   <SelectContent>
                                                     {allContracts.filter((c: any) => c.status === "active").map((c: any) => (
@@ -1814,9 +1814,9 @@ function ProjectsPage() {
                                               {/* Number of towers — capped to remaining */}
                                               <div>
                                                 <label className="text-[10px] uppercase text-muted-foreground font-semibold mb-1 flex items-center justify-between">
-                                                  <span>Nº Torres a Asignar</span>
+                                                  <span>{lang === "es" ? "Nº Torres a Asignar" : "No. Towers to Assign"}</span>
                                                   {form.towerModel && (
-                                                    <span className="text-primary font-bold">{selectedTowerRemaining} disponibles</span>
+                                                    <span className="text-primary font-bold">{selectedTowerRemaining} {lang === "es" ? "disponibles" : "available"}</span>
                                                   )}
                                                 </label>
                                                 <input
@@ -1835,7 +1835,7 @@ function ProjectsPage() {
                                               {/* Actions */}
                                               <div className="flex gap-1.5 pt-1">
                                                 <Button size="sm" className="h-6 text-[10px] px-3 flex-1" onClick={handleSave} disabled={form.saving || !form.contractId || !form.towerModel}>
-                                                  {form.saving ? "Guardando..." : "Confirmar"}
+                                                  {form.saving ? (lang === "es" ? "Guardando..." : "Saving...") : (lang === "es" ? "Confirmar" : "Confirm")}
                                                 </Button>
                                                 <Button size="sm" variant="ghost" className="h-6 text-[10px] px-2" onClick={closeForm}>
                                                   <X className="h-3 w-3" />
