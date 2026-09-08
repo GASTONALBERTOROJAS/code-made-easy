@@ -637,7 +637,7 @@ function ProjectsPage() {
               <Card className="p-3.5 border border-border/80 shadow-xs bg-card/80 backdrop-blur rounded-xl">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-[12px] font-medium text-muted-foreground">Demanda Total Bridas</p>
+                    <p className="text-[12px] font-medium text-muted-foreground">{lang === "es" ? "Demanda Total Bridas" : "Total Flanges Demand"}</p>
                     <div className="flex items-baseline gap-2 mt-1">
                       <span className="text-2xl font-bold tracking-tight text-foreground">{fmt(Math.round(kpis.totalFlangesReqT))}t</span>
                       <span className="text-[11.5px] text-muted-foreground">({kpis.totalFlangesReqSets.toLocaleString()} sets)</span>
