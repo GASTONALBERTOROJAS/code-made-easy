@@ -72,6 +72,33 @@ const PREDEFINED_CONDITIONS = [
   "Custom..."
 ];
 
+function formatDiameterRange(min?: number, max?: number): string {
+  if ((min === undefined || min === null) && (max === undefined || max === null)) {
+    return "—";
+  }
+  const minNum = Number(min);
+  const maxNum = Number(max);
+
+  if ((min === 0 || minNum === 0 || isNaN(minNum)) && maxNum === 5) {
+    return "D ≤ 5.0m";
+  }
+  if (minNum === 5 && maxNum === 5.6) {
+    return "5.0m < D ≤ 5.6m";
+  }
+  if (minNum === 5.6 && (maxNum >= 5.6 || isNaN(maxNum) || maxNum === 99 || maxNum === 10)) {
+    return "D > 5.6m";
+  }
+
+  // Fallback for custom or older ranges
+  if (!isNaN(minNum) && !isNaN(maxNum) && maxNum > 0 && maxNum < 90) {
+    if (minNum === 0) return `D ≤ ${maxNum}m`;
+    return `${minNum}m - ${maxNum}m`;
+  }
+  if (!isNaN(minNum) && minNum > 0) return `D > ${minNum}m`;
+  if (!isNaN(maxNum) && maxNum > 0 && maxNum < 90) return `D ≤ ${maxNum}m`;
+  return "—";
+}
+
 function CountrySelectorPopover({
   selectedCountries,
   onChange,
@@ -1734,6 +1761,7 @@ function ContractDetail() {
                   <thead className="bg-muted/40">
                     <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
                       <th className="px-4 py-2 font-semibold">{t("flanges.contracts.details.basePrices.type")}</th>
+                      <th className="px-4 py-2 font-semibold">{lang === "es" ? "Diámetro" : "Diameter"}</th>
                       <th className="px-4 py-2 font-semibold">{t("flanges.contracts.details.basePrices.condition")}</th>
                       <th className="px-4 py-2 font-semibold">{lang === "es" ? "Países" : "Countries"}</th>
                       <th className="px-4 py-2 font-semibold">{incotermIncludesFreight(isEditingDetails ? draftGlobalIncoterm : (contract?.incoterm || "")) ? (lang === "es" ? "Precio Final (DAP)" : "Final Price (DAP)") : t("flanges.contracts.details.basePrices.basePrice")}</th>
@@ -1760,6 +1788,11 @@ function ContractDetail() {
                                 </span>
                               )}
                             </div>
+                          </td>
+                          <td className="px-2 py-2 whitespace-nowrap">
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10.5px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                              {formatDiameterRange(c.minDiameter, c.maxDiameter)}
+                            </span>
                           </td>
                           <td className="px-2 py-2">
                             <div className="flex items-center gap-1.5">
@@ -1874,6 +1907,11 @@ function ContractDetail() {
                                 )}
                               </div>
                             </td>
+                            <td className="px-4 py-3 whitespace-nowrap">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                                {formatDiameterRange(cur.minDiameter, cur.maxDiameter)}
+                              </span>
+                            </td>
                             <td className="px-4 py-3 font-medium uppercase text-[11px] tracking-wider text-muted-foreground">
                               {cur.conditions}
                               {cur.thresholdSets && (
@@ -1893,7 +1931,7 @@ function ContractDetail() {
                       })
                     )}
                     {((isEditingDetails ? draftCurrencies : contract.currencies) || []).length === 0 && (
-                      <tr><td colSpan={isEditingDetails ? 4 : 3} className="p-4 text-center text-muted-foreground text-[12px]">{t("flanges.contracts.details.basePrices.empty")}</td></tr>
+                      <tr><td colSpan={isEditingDetails ? 6 : 5} className="p-4 text-center text-muted-foreground text-[12px]">{t("flanges.contracts.details.basePrices.empty")}</td></tr>
                     )}
                   </tbody>
                 </table>
