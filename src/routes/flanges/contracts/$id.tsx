@@ -1666,9 +1666,22 @@ function ContractDetail() {
                   const allBaseTiers = (contract.currencies || []).filter((c: any) => 
                     c.type === "Base Price" && (c.thresholdSets !== undefined || c.tierLabel?.includes("Tier"))
                   );
-                  const boundedTiers = allBaseTiers
-                    .filter((c: any) => c.thresholdSets !== null && c.thresholdSets !== undefined && Number(c.thresholdSets) > 0)
-                    .sort((a: any, b: any) => Number(a.thresholdSets) - Number(b.thresholdSets));
+                  // Deduplicate by thresholdSets so multiple regional prices in the same tier don't duplicate progress steps
+                  const uniqueBoundedThresholds = Array.from(new Set(
+                    allBaseTiers
+                      .filter((c: any) => c.thresholdSets !== null && c.thresholdSets !== undefined && Number(c.thresholdSets) > 0)
+                      .map((c: any) => Number(c.thresholdSets))
+                  )).sort((a, b) => a - b);
+
+                  const boundedTiers = uniqueBoundedThresholds.map((t, idx) => {
+                    const sample = allBaseTiers.find((c: any) => Number(c.thresholdSets) === t);
+                    return {
+                      thresholdSets: t,
+                      tierLabel: sample?.tierLabel || `Tier ${idx + 1} (≤ ${t} sets)`,
+                      basePrice: sample?.basePrice,
+                      currency: sample?.currency
+                    };
+                  });
                   const finalTier = allBaseTiers.find((c: any) => !c.thresholdSets || c.thresholdSets === null);
 
                   if (boundedTiers.length === 0) return null;
