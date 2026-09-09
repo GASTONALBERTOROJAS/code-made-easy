@@ -750,7 +750,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     } else {
       const invalidGroup = diameterGroups.some(g => 
         g.minDiameter === "" || g.maxDiameter === "" || g.items.length === 0 || 
-        g.items.some(item => !item.basePrice || !item.conditions || !item.applicableCountries || item.applicableCountries.length === 0)
+        g.items.some(item => (!item.basePrice && !item.basePriceSecondary) || !item.conditions || !item.applicableCountries || item.applicableCountries.length === 0)
       );
       if (invalidGroup) missingFields.push("Pricing (All diameter groups must have limits, conditions, and destination countries)");
     }
@@ -1382,57 +1382,44 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                                 </div>
                                               )}
 
-                                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                                 <div>
-                                                   <Label className="text-[10.5px] font-bold text-muted-foreground block mb-1">
-                                                     {(t("flanges.contracts.new.cond.col.cost") || "Coste")} <span className="text-danger">*</span>
-                                                   </Label>
-                                                   <div className="flex items-center gap-1">
-                                                     <select 
-                                                       value={tier.currency || "EUR"} 
-                                                       onChange={e => updateGroupItem(group.id, tier.id, "currency", e.target.value)} 
-                                                       className="h-8 w-17 rounded-md border border-input bg-background px-1 text-[11px] font-medium focus:ring-1 focus:ring-primary/30 cursor-pointer"
-                                                     >
-                                                       <option value="EUR">€/kg</option>
-                                                       <option value="USD">$/kg</option>
-                                                       <option value="CNY">¥/kg</option>
-                                                       <option value="INR">₹/kg</option>
-                                                     </select>
-                                                     <Input 
-                                                       type="number" 
-                                                       step="any" 
-                                                       value={tier.basePrice} 
-                                                       onChange={e => updateGroupItem(group.id, tier.id, "basePrice", e.target.value.replace(',', '.'))} 
-                                                       placeholder="0.00" 
-                                                       className="h-8 text-[12px] font-semibold flex-1" 
-                                                     />
+                                              <div className="space-y-2">
+                                                 <div className="grid grid-cols-2 gap-2.5">
+                                                   <div>
+                                                     <Label className="text-[10.5px] font-bold text-foreground block mb-1">
+                                                       {lang === "es" ? "Precio EUR (€/kg)" : "EUR Price (€/kg)"} <span className="text-danger">*</span>
+                                                     </Label>
+                                                     <div className="relative flex items-center">
+                                                       <span className="absolute left-2.5 text-[11px] font-bold text-primary pointer-events-none select-none">
+                                                         €/kg
+                                                       </span>
+                                                       <Input 
+                                                         type="number" 
+                                                         step="any" 
+                                                         value={tier.basePrice} 
+                                                         onChange={e => updateGroupItem(group.id, tier.id, "basePrice", e.target.value.replace(',', '.'))} 
+                                                         placeholder="0.00" 
+                                                         className="h-8 text-[12px] font-semibold pl-12 pr-2 w-full bg-white shadow-2xs" 
+                                                       />
+                                                     </div>
                                                    </div>
-                                                 </div>
 
-                                                 <div>
-                                                   <Label className="text-[10.5px] font-bold text-muted-foreground block mb-1 flex items-center justify-between">
-                                                     <span>{lang === "es" ? "2ª Moneda" : "2nd Currency"}</span>
-                                                     <span className="text-[9px] font-normal text-muted-foreground">({lang === "es" ? "Opcional" : "Optional"})</span>
-                                                   </Label>
-                                                   <div className="flex items-center gap-1">
-                                                     <select 
-                                                       value={tier.currencySecondary || (tier.currency === "USD" ? "EUR" : "USD")} 
-                                                       onChange={e => updateGroupItem(group.id, tier.id, "currencySecondary", e.target.value)} 
-                                                       className="h-8 w-17 rounded-md border border-input bg-background px-1 text-[11px] font-medium focus:ring-1 focus:ring-primary/30 cursor-pointer"
-                                                     >
-                                                       <option value="USD">$/kg</option>
-                                                       <option value="EUR">€/kg</option>
-                                                       <option value="CNY">¥/kg</option>
-                                                       <option value="INR">₹/kg</option>
-                                                     </select>
-                                                     <Input 
-                                                       type="number" 
-                                                       step="any" 
-                                                       value={tier.basePriceSecondary || ""} 
-                                                       onChange={e => updateGroupItem(group.id, tier.id, "basePriceSecondary", e.target.value.replace(',', '.'))} 
-                                                       placeholder="0.00" 
-                                                       className="h-8 text-[12px] font-semibold flex-1" 
-                                                     />
+                                                   <div>
+                                                     <Label className="text-[10.5px] font-bold text-foreground block mb-1">
+                                                       {lang === "es" ? "Precio USD ($/kg)" : "USD Price ($/kg)"} <span className="text-danger">*</span>
+                                                     </Label>
+                                                     <div className="relative flex items-center">
+                                                       <span className="absolute left-2.5 text-[11px] font-bold text-emerald-600 pointer-events-none select-none">
+                                                         $/kg
+                                                       </span>
+                                                       <Input 
+                                                         type="number" 
+                                                         step="any" 
+                                                         value={tier.basePriceSecondary || ""} 
+                                                         onChange={e => updateGroupItem(group.id, tier.id, "basePriceSecondary", e.target.value.replace(',', '.'))} 
+                                                         placeholder="0.00" 
+                                                         className="h-8 text-[12px] font-semibold pl-12 pr-2 w-full bg-white shadow-2xs" 
+                                                       />
+                                                     </div>
                                                    </div>
                                                  </div>
 
@@ -1444,7 +1431,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                                      value={tier.conditions} 
                                                      onChange={e => updateGroupItem(group.id, tier.id, "conditions", e.target.value)} 
                                                      placeholder={`Tramo ${pos + 1}`} 
-                                                     className="h-8 text-[11.5px]" 
+                                                     className="h-8 text-[11.5px] bg-white" 
                                                    />
                                                  </div>
                                                </div>
