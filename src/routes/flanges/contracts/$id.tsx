@@ -1668,9 +1668,9 @@ function ContractDetail() {
 
 
             {/* Tables Container */}
-            <div className="col-span-full grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+            <div className="col-span-full space-y-6">
               {/* Base Prices */}
-              <Card className="p-6 border-border shadow-[var(--shadow-sm)] h-full">
+              <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
                 <div className="flex items-center justify-between mb-4">
                   <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> {t("flanges.contracts.details.basePrices.title")}</h3>
                   {isEditingDetails && (
@@ -1836,104 +1836,133 @@ function ContractDetail() {
                   );
                 })()}
 
-                <table className="w-full text-[13px]">
-                  <thead className="bg-muted/40">
-                    <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
-                      <th className="px-4 py-2 font-semibold">{t("flanges.contracts.details.basePrices.type")}</th>
-                      <th className="px-4 py-2 font-semibold">{lang === "es" ? "Diámetro" : "Diameter"}</th>
-                      <th className="px-4 py-2 font-semibold">{t("flanges.contracts.details.basePrices.condition")}</th>
-                      <th className="px-4 py-2 font-semibold">{lang === "es" ? "Países" : "Countries"}</th>
-                      <th className="px-4 py-2 font-semibold">{incotermIncludesFreight(isEditingDetails ? draftGlobalIncoterm : (contract?.incoterm || "")) ? (lang === "es" ? "Precio Final (DAP)" : "Final Price (DAP)") : t("flanges.contracts.details.basePrices.basePrice")}</th>
-                      {isEditingDetails && <th className="px-2 py-2"></th>}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {isEditingDetails ? (
-                      draftCurrencies.map((c: any, i: number) => (
-                        <tr key={i} className="hover:bg-muted/5">
-                          <td className="px-2 py-2">
-                            <div className="space-y-1">
-                              <select value={c.type} onChange={e => {
-                                const newCur = [...draftCurrencies];
-                                newCur[i].type = e.target.value;
-                                newCur[i].conditions = e.target.value !== "Custom..." ? e.target.value : "";
-                                setDraftCurrencies(newCur);
-                              }} className="h-7 w-full max-w-[120px] rounded-md border border-input bg-muted/10 px-1 text-[11px]">
-                                {["Base Price", "Thickness", "Weight", "Length", "Z-Testing", "Base Metal Surcharge", "Alloy Surcharge", "Quality Grade", "Custom..."].map(cond => <option key={cond} value={cond}>{cond}</option>)}
-                              </select>
-                              {c.tierLabel && (
-                                <span className="inline-block text-[10px] px-1.5 py-0.2 rounded bg-primary/10 text-primary font-medium">
-                                  {c.tierLabel}
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td className="px-2 py-2 whitespace-nowrap">
-                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10.5px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                              {formatDiameterRange(c.minDiameter, c.maxDiameter)}
-                            </span>
-                          </td>
-                          <td className="px-2 py-2">
-                            <div className="flex items-center gap-1.5">
-                              <Input placeholder="Conditions" value={c.conditions} onChange={e => {
-                                const newCur = [...draftCurrencies];
-                                newCur[i].conditions = e.target.value;
-                                setDraftCurrencies(newCur);
-                              }} className="h-7 w-full text-[11px] px-2" />
-                              {Boolean(c.thresholdSets) && (
-                                <div className="flex items-center gap-1 shrink-0">
-                                  <span className="text-[10px] font-bold text-muted-foreground">Límite:</span>
-                                  <Input 
-                                    type="number" 
-                                    value={c.thresholdSets} 
-                                    onChange={e => {
-                                      const newCur = [...draftCurrencies];
-                                      newCur[i].thresholdSets = Number(e.target.value);
-                                      newCur[i].tierLabel = `Tier 1 (≤ ${e.target.value} sets)`;
-                                      setDraftCurrencies(newCur);
-                                    }} 
-                                    className="h-7 w-16 text-[11px] px-1.5 text-right font-semibold" 
-                                  />
-                                  <span className="text-[10px] text-muted-foreground">sets</span>
-                                </div>
-                              )}
-                            </div>
-                          </td>
-                          <td className="px-2 py-2 min-w-[140px] max-w-[240px]">
-                            <CountrySelectorPopover
-                              selectedCountries={c.applicableCountries || []}
-                              onChange={(next) => {
-                                const newCur = [...draftCurrencies];
-                                newCur[i].applicableCountries = next;
-                                setDraftCurrencies(newCur);
-                              }}
-                              lang={lang}
-                            />
-                          </td>
-                          <td className="px-2 py-2">
-                            <div className="flex items-center gap-1">
-                              <Input type="number" placeholder="Cost" value={c.basePrice} onChange={e => {
-                                const newCur = [...draftCurrencies];
-                                newCur[i].basePrice = e.target.value;
-                                setDraftCurrencies(newCur);
-                              }} className="h-7 w-20 text-[11px] px-2 text-right" />
-                              <select value={c.currency} onChange={e => {
-                                const newCur = [...draftCurrencies];
-                                newCur[i].currency = e.target.value;
-                                setDraftCurrencies(newCur);
-                              }} className="h-7 w-20 rounded-md border border-input bg-white px-1 text-[11px] font-medium cursor-pointer">
-                                <option value="EUR">€/kg</option>
-                                <option value="USD">$/kg</option>
-                                <option value="CNY">¥/kg</option>
-                                <option value="INR">₹/kg</option>
-                              </select>
-                            </div>
-                          </td>
-                          <td className="px-1 py-2 text-right">
-                            <button onClick={() => setDraftCurrencies(draftCurrencies.filter((_: any, idx: number) => idx !== i))} className="text-muted-foreground hover:text-danger p-1"><Trash2 className="h-3.5 w-3.5" /></button>
-                          </td>
-                        </tr>
-                      ))
+                <div className="overflow-x-auto -mx-6 px-6">
+                  <table className="w-full text-[13px] min-w-[780px]">
+                    <thead className="bg-muted/40">
+                      <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground border-b border-border/60">
+                        <th className="px-3 py-2.5 font-semibold w-[160px]">{t("flanges.contracts.details.basePrices.type")}</th>
+                        <th className="px-3 py-2.5 font-semibold w-[110px]">{lang === "es" ? "Diámetro" : "Diameter"}</th>
+                        <th className="px-3 py-2.5 font-semibold min-w-[220px]">{t("flanges.contracts.details.basePrices.condition")}</th>
+                        <th className="px-3 py-2.5 font-semibold min-w-[180px]">{lang === "es" ? "Países" : "Countries"}</th>
+                        <th className="px-3 py-2.5 font-semibold w-[170px]">{incotermIncludesFreight(isEditingDetails ? draftGlobalIncoterm : (contract?.incoterm || "")) ? (lang === "es" ? "Precio Final (DAP)" : "Final Price (DAP)") : t("flanges.contracts.details.basePrices.basePrice")}</th>
+                        {isEditingDetails && <th className="px-2 py-2.5 w-10"></th>}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {isEditingDetails ? (
+                        draftCurrencies.map((c: any, i: number) => (
+                          <tr key={i} className="hover:bg-muted/5 transition-colors">
+                            <td className="px-3 py-2.5 align-top">
+                              <div className="space-y-1.5">
+                                <select 
+                                  value={c.type} 
+                                  onChange={e => {
+                                    const newCur = [...draftCurrencies];
+                                    newCur[i].type = e.target.value;
+                                    newCur[i].conditions = e.target.value !== "Custom..." ? e.target.value : "";
+                                    setDraftCurrencies(newCur);
+                                  }} 
+                                  className="h-8 w-full rounded-md border border-input bg-muted/10 px-2 text-[11.5px] font-medium focus:ring-1 focus:ring-primary/30"
+                                >
+                                  {["Base Price", "Thickness", "Weight", "Length", "Z-Testing", "Base Metal Surcharge", "Alloy Surcharge", "Quality Grade", "Custom..."].map(cond => (
+                                    <option key={cond} value={cond}>{cond}</option>
+                                  ))}
+                                </select>
+                                {c.tierLabel && (
+                                  <Badge variant="secondary" className="text-[10px] font-bold px-2 py-0.5 bg-primary/10 text-primary border border-primary/20 whitespace-nowrap block truncate">
+                                    {c.tierLabel}
+                                  </Badge>
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-3 py-2.5 align-top whitespace-nowrap pt-3">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                                {formatDiameterRange(c.minDiameter, c.maxDiameter)}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2.5 align-top">
+                              <div className="space-y-1.5">
+                                <Input 
+                                  placeholder="Conditions / Detalle" 
+                                  value={c.conditions} 
+                                  onChange={e => {
+                                    const newCur = [...draftCurrencies];
+                                    newCur[i].conditions = e.target.value;
+                                    setDraftCurrencies(newCur);
+                                  }} 
+                                  className="h-8 w-full text-[12px] px-2.5 bg-white shadow-2xs" 
+                                />
+                                {Boolean(c.thresholdSets) && (
+                                  <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-slate-50 border border-slate-200 text-slate-600">
+                                    <span className="text-[10px] font-bold uppercase text-muted-foreground">Límite:</span>
+                                    <Input 
+                                      type="number" 
+                                      value={c.thresholdSets} 
+                                      onChange={e => {
+                                        const newCur = [...draftCurrencies];
+                                        newCur[i].thresholdSets = Number(e.target.value);
+                                        newCur[i].tierLabel = `Tier 1 (≤ ${e.target.value} sets)`;
+                                        setDraftCurrencies(newCur);
+                                      }} 
+                                      className="h-6 w-16 text-[11px] px-1 text-center font-bold bg-white" 
+                                    />
+                                    <span className="text-[10.5px] font-semibold text-muted-foreground">sets</span>
+                                  </div>
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-3 py-2.5 align-top">
+                              <CountrySelectorPopover
+                                selectedCountries={c.applicableCountries || []}
+                                onChange={(next) => {
+                                  const newCur = [...draftCurrencies];
+                                  newCur[i].applicableCountries = next;
+                                  setDraftCurrencies(newCur);
+                                }}
+                                lang={lang}
+                              />
+                            </td>
+                            <td className="px-3 py-2.5 align-top">
+                              <div className="flex items-center gap-1.5">
+                                <Input 
+                                  type="number" 
+                                  step="any" 
+                                  placeholder="0.00" 
+                                  value={c.basePrice} 
+                                  onChange={e => {
+                                    const newCur = [...draftCurrencies];
+                                    newCur[i].basePrice = e.target.value;
+                                    setDraftCurrencies(newCur);
+                                  }} 
+                                  className="h-8 w-22 text-[12px] font-semibold px-2 text-right bg-white shadow-2xs" 
+                                />
+                                <select 
+                                  value={c.currency} 
+                                  onChange={e => {
+                                    const newCur = [...draftCurrencies];
+                                    newCur[i].currency = e.target.value;
+                                    setDraftCurrencies(newCur);
+                                  }} 
+                                  className="h-8 w-20 rounded-md border border-input bg-white px-1.5 text-[11.5px] font-bold cursor-pointer"
+                                >
+                                  <option value="EUR">€/kg</option>
+                                  <option value="USD">$/kg</option>
+                                  <option value="CNY">¥/kg</option>
+                                  <option value="INR">₹/kg</option>
+                                </select>
+                              </div>
+                            </td>
+                            <td className="px-2 py-2.5 align-top text-right pt-3">
+                              <button 
+                                onClick={() => setDraftCurrencies(draftCurrencies.filter((_: any, idx: number) => idx !== i))} 
+                                className="text-muted-foreground hover:text-danger hover:bg-danger/10 p-1.5 rounded-md transition-colors"
+                                title="Eliminar fila"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))
                     ) : (
                       (contract.currencies || []).map((cur: any, i: number) => {
                         const totalSets = dynamicConsumedSets || contract.consumedVolumeSets || 0;
@@ -2019,7 +2048,8 @@ function ContractDetail() {
                     )}
                   </tbody>
                 </table>
-              </Card>
+              </div>
+            </Card>
 
               {/* Surcharges */}
               <Card className="p-6 border-border shadow-[var(--shadow-sm)] h-full">
@@ -2027,27 +2057,29 @@ function ContractDetail() {
                   <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> {t("flanges.contracts.details.surcharges.title")}</h3>
                   <AddSurchargeDialog onAdd={addSurcharge} availableCurrencies={(contract.currencies || []).map((c: any) => c.currency)} />
                 </div>
-                <table className="w-full text-[13px]">
-                  <thead className="bg-muted/40"><tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
-                    <th className="px-4 py-2 font-semibold">{t("flanges.contracts.details.surcharges.type")}</th><th className="px-4 py-2 font-semibold">{t("flanges.contracts.details.surcharges.description")}</th>
-                    <th className="px-4 py-2 font-semibold">{t("flanges.contracts.details.surcharges.value")}</th><th className="px-4 py-2 font-semibold">{t("flanges.contracts.details.surcharges.index")}</th>
-                    <th className="px-4 py-2"></th>
-                  </tr></thead>
-                  <tbody className="divide-y divide-border">
-                    {(contract.surcharges || []).map((s: any) => (
-                      <tr key={s.id}>
-                        <td className="px-4 py-3"><Badge variant="outline" className={`text-[10px] uppercase font-bold ${s.isIndexed ? "text-primary border-primary/30 bg-primary/5" : "text-foreground"}`}>{s.isIndexed ? "Indexed" : "Fixed"}</Badge></td>
-                        <td className="px-4 py-3 font-medium">{s.description}</td>
-                        <td className="px-4 py-3 font-mono text-[12px]">{s.isIndexed ? s.formula : `+${s.amount} ${s.currency || "EUR"}`}</td>
-                        <td className="px-4 py-3 text-muted-foreground">{s.isIndexed ? s.indexSource : "-"}</td>
-                        <td className="px-4 py-3 text-right">
-                          <button onClick={() => removeSurcharge(s.id)} className="text-muted-foreground hover:text-danger p-1"><Trash2 className="h-4 w-4" /></button>
-                        </td>
-                      </tr>
-                    ))}
-                    {(contract.surcharges || []).length === 0 && <tr><td colSpan={5} className="p-4 text-center text-muted-foreground text-[12px]">{t("flanges.contracts.details.surcharges.empty")}</td></tr>}
-                  </tbody>
-                </table>
+                <div className="overflow-x-auto -mx-6 px-6">
+                  <table className="w-full text-[13px] min-w-[650px]">
+                    <thead className="bg-muted/40"><tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+                      <th className="px-4 py-2 font-semibold">{t("flanges.contracts.details.surcharges.type")}</th><th className="px-4 py-2 font-semibold">{t("flanges.contracts.details.surcharges.description")}</th>
+                      <th className="px-4 py-2 font-semibold">{t("flanges.contracts.details.surcharges.value")}</th><th className="px-4 py-2 font-semibold">{t("flanges.contracts.details.surcharges.index")}</th>
+                      <th className="px-4 py-2"></th>
+                    </tr></thead>
+                    <tbody className="divide-y divide-border">
+                      {(contract.surcharges || []).map((s: any) => (
+                        <tr key={s.id}>
+                          <td className="px-4 py-3"><Badge variant="outline" className={`text-[10px] uppercase font-bold ${s.isIndexed ? "text-primary border-primary/30 bg-primary/5" : "text-foreground"}`}>{s.isIndexed ? "Indexed" : "Fixed"}</Badge></td>
+                          <td className="px-4 py-3 font-medium">{s.description}</td>
+                          <td className="px-4 py-3 font-mono text-[12px]">{s.isIndexed ? s.formula : `+${s.amount} ${s.currency || "EUR"}`}</td>
+                          <td className="px-4 py-3 text-muted-foreground">{s.isIndexed ? s.indexSource : "-"}</td>
+                          <td className="px-4 py-3 text-right">
+                            <button onClick={() => removeSurcharge(s.id)} className="text-muted-foreground hover:text-danger p-1"><Trash2 className="h-4 w-4" /></button>
+                          </td>
+                        </tr>
+                      ))}
+                      {(contract.surcharges || []).length === 0 && <tr><td colSpan={5} className="p-4 text-center text-muted-foreground text-[12px]">{t("flanges.contracts.details.surcharges.empty")}</td></tr>}
+                    </tbody>
+                  </table>
+                </div>
               </Card>
             </div>
             
