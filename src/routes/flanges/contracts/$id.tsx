@@ -291,9 +291,14 @@ function AddSurchargeDialog({ onAdd, availableCurrencies }: { onAdd: (s: any) =>
                 <Label className="text-[12px]">{t("flanges.contracts.details.dialog.surcharge.currency")}</Label>
                 <select value={currency} onChange={e => setCurrency(e.target.value)} className="h-9 text-[13px] rounded-md border border-input bg-transparent px-3 py-1 shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
                   {availableCurrencies.length > 0 ? (
-                    availableCurrencies.map(c => <option key={c} value={c}>{c}</option>)
+                    availableCurrencies.map(c => <option key={c} value={c}>{c === "EUR" ? "€/kg" : c === "USD" ? "$/kg" : c === "CNY" ? "¥/kg" : c === "INR" ? "₹/kg" : `${c}/kg`}</option>)
                   ) : (
-                    <option value="EUR">EUR</option>
+                    <>
+                      <option value="EUR">€/kg</option>
+                      <option value="USD">$/kg</option>
+                      <option value="CNY">¥/kg</option>
+                      <option value="INR">₹/kg</option>
+                    </>
                   )}
                 </select>
               </div>
@@ -1916,8 +1921,11 @@ function ContractDetail() {
                                 const newCur = [...draftCurrencies];
                                 newCur[i].currency = e.target.value;
                                 setDraftCurrencies(newCur);
-                              }} className="h-7 w-16 rounded-md border border-input bg-white px-1 text-[11px]">
-                                <option value="EUR">EUR</option><option value="USD">USD</option><option value="CNY">CNY</option><option value="INR">INR</option>
+                              }} className="h-7 w-20 rounded-md border border-input bg-white px-1 text-[11px] font-medium cursor-pointer">
+                                <option value="EUR">€/kg</option>
+                                <option value="USD">$/kg</option>
+                                <option value="CNY">¥/kg</option>
+                                <option value="INR">₹/kg</option>
                               </select>
                             </div>
                           </td>
