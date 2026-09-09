@@ -43,6 +43,7 @@ interface TableFacetedFilterProps {
 }
 
 function TableFacetedFilter({ title, options, selectedValues, onSelectedChange }: TableFacetedFilterProps) {
+  const { t } = useI18n();
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -54,7 +55,7 @@ function TableFacetedFilter({ title, options, selectedValues, onSelectedChange }
         <Command>
           <CommandInput placeholder={title} />
           <CommandList>
-            <CommandEmpty>No hay resultados.</CommandEmpty>
+            <CommandEmpty>{t("suppliers.filter.empty")}</CommandEmpty>
             <CommandGroup>
               {options.map((option) => {
                 const isSelected = selectedValues.includes(option);
@@ -92,7 +93,7 @@ function TableFacetedFilter({ title, options, selectedValues, onSelectedChange }
                     onSelect={() => onSelectedChange([])}
                     className="justify-center text-center"
                   >
-                    Limpiar filtros
+                    {t("suppliers.filter.clear")}
                   </CommandItem>
                 </CommandGroup>
               </>
@@ -269,10 +270,10 @@ function SuppliersPage() {
           >
             <DialogHeader className="mb-4">
               <DialogTitle className="text-xl">
-                {editingSupplierId ? "Editar proveedor" : t("suppliers.dialog.title")}
+                {editingSupplierId ? t("suppliers.dialog.editTitle") : t("suppliers.dialog.title")}
               </DialogTitle>
               <DialogDescription className="text-muted-foreground">
-                {editingSupplierId ? "Actualiza los datos del proveedor seleccionado." : t("suppliers.dialog.desc")}
+                {editingSupplierId ? t("suppliers.dialog.editDesc") : t("suppliers.dialog.desc")}
               </DialogDescription>
             </DialogHeader>
 
@@ -280,10 +281,10 @@ function SuppliersPage() {
               <div className="grid grid-cols-2 gap-4 mb-4">
                 <div className="grid gap-2">
                   <Label className="text-[12px] font-semibold">{t("suppliers.table.name")} <span className="text-danger">*</span></Label>
-                  <Input maxLength={100} value={newName} onChange={e => setNewName(e.target.value)} className="h-9" placeholder="Proveedor..." />
+                  <Input maxLength={100} value={newName} onChange={e => setNewName(e.target.value)} className="h-9" placeholder={t("suppliers.dialog.namePlaceholder")} />
                 </div>
                 <div className="grid gap-2">
-                  <Label className="text-[12px] font-semibold">Component Type <span className="text-danger">*</span></Label>
+                  <Label className="text-[12px] font-semibold">{t("suppliers.table.componentType")} <span className="text-danger">*</span></Label>
                   <select
                     value={newComponentType}
                     onChange={(e) => setNewComponentType(e.target.value)}
@@ -296,7 +297,7 @@ function SuppliersPage() {
               </div>
               <div className="grid grid-cols-1 gap-4">
                 <div className="grid gap-2">
-                  <Label className="text-[12px] font-semibold">Países Operativos <span className="text-danger">*</span></Label>
+                  <Label className="text-[12px] font-semibold">{t("suppliers.dialog.countries")} <span className="text-danger">*</span></Label>
                   <Popover open={countryOpen} onOpenChange={setCountryOpen}>
                     <PopoverTrigger asChild>
                       <Button
@@ -308,16 +309,16 @@ function SuppliersPage() {
                         <div className="flex flex-wrap gap-1 text-left">
                           {selectedCountries.length > 0 
                             ? selectedCountries.map(c => COUNTRY_NAMES[c] || c).join(", ") 
-                            : "Seleccionar países..."}
+                            : t("suppliers.dialog.countriesPlaceholder")}
                         </div>
                         <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                       </Button>
                     </PopoverTrigger>
                     <PopoverContent className="w-[280px] p-0">
                       <Command>
-                        <CommandInput placeholder="Buscar país..." />
+                        <CommandInput placeholder={t("suppliers.dialog.countriesSearch")} />
                         <CommandList>
-                          <CommandEmpty>No se encontró.</CommandEmpty>
+                          <CommandEmpty>{t("suppliers.dialog.countriesEmpty")}</CommandEmpty>
                           <CommandGroup>
                             {Object.entries(COUNTRY_NAMES).sort((a, b) => a[1].localeCompare(b[1])).map(([code, name]) => {
                               const isSelected = selectedCountries.includes(code);
@@ -351,7 +352,7 @@ function SuppliersPage() {
 
               <div className="grid gap-3 p-4 bg-muted/30 rounded-md border border-border">
                 <div className="flex items-center justify-between mb-1">
-                  <Label className="text-[12px] font-semibold">Contactos Operativos</Label>
+                  <Label className="text-[12px] font-semibold">{t("suppliers.dialog.contacts")}</Label>
                   <div className="flex gap-2">
                     <Button 
                       variant="outline" 
@@ -371,7 +372,7 @@ function SuppliersPage() {
                       className="h-7 text-[11px] px-2"
                     >
                       <Copy className="w-3 h-3 mr-1" />
-                      Copiar a todas
+                      {t("suppliers.dialog.contactsCopyAll")}
                     </Button>
                     <Button 
                       variant="outline" 
@@ -383,13 +384,13 @@ function SuppliersPage() {
                       className="h-7 text-[11px] px-2"
                     >
                       <Plus className="w-3 h-3 mr-1" />
-                      Añadir Contacto
+                      {t("suppliers.dialog.contactsAdd")}
                     </Button>
                   </div>
                 </div>
                 
                 {newContacts.length === 0 ? (
-                  <p className="text-[12px] text-muted-foreground text-center py-4 italic">No hay contactos definidos. Añade uno con el botón superior.</p>
+                  <p className="text-[12px] text-muted-foreground text-center py-4 italic">{t("suppliers.dialog.contactsEmpty")}</p>
                 ) : (
                   newContacts.map((contact, idx) => (
                     <div key={idx} className="relative group p-3 rounded-lg border bg-background flex flex-col gap-3">
@@ -400,7 +401,7 @@ function SuppliersPage() {
                           setNewContacts(updated);
                         }} 
                         className="absolute right-2 top-2 p-1 rounded-md text-muted-foreground hover:text-danger hover:bg-danger/10 opacity-0 group-hover:opacity-100 transition-opacity"
-                        title="Eliminar contacto"
+                        title={t("suppliers.dialog.contactDelete")}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -417,16 +418,16 @@ function SuppliersPage() {
                             }}
                             className="flex h-8 w-full items-center justify-between rounded-md border border-input bg-background px-2 py-1 text-[12px] shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                           >
-                            <option value="">Seleccione...</option>
+                            <option value="">{t("suppliers.dialog.contactSelect")}</option>
                             {selectedCountries.map(code => (
                               <option key={code} value={code}>{COUNTRY_NAMES[code] || code}</option>
                             ))}
                           </select>
                         </div>
                         <div className="grid gap-1">
-                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Nombre</Label>
+                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">{t("suppliers.dialog.contactName")}</Label>
                           <Input 
-                            placeholder="Nombre del contacto" 
+                            placeholder={t("suppliers.dialog.contactName")} 
                             value={contact.name || ""} 
                             onChange={e => {
                               const updated = [...newContacts];
@@ -437,7 +438,7 @@ function SuppliersPage() {
                           />
                         </div>
                         <div className="grid gap-1">
-                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Cargo</Label>
+                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">{t("suppliers.dialog.contactRole")}</Label>
                           <Input 
                             placeholder="Ej. KAM" 
                             value={contact.role || ""} 
@@ -453,7 +454,7 @@ function SuppliersPage() {
                       
                       <div className="grid grid-cols-2 gap-3 pr-8">
                         <div className="grid gap-1">
-                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Email</Label>
+                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">{t("suppliers.dialog.contactEmail")}</Label>
                           <Input 
                             placeholder="correo@ejemplo.com" 
                             value={contact.email} 
@@ -466,7 +467,7 @@ function SuppliersPage() {
                           />
                         </div>
                         <div className="grid gap-1">
-                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Teléfono</Label>
+                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">{t("suppliers.dialog.contactPhone")}</Label>
                           <Input 
                             placeholder="+00 000 000 000" 
                             value={contact.phone} 
@@ -490,7 +491,7 @@ function SuppliersPage() {
                   value={newNotes} 
                   onChange={e => setNewNotes(e.target.value)} 
                   className="min-h-[80px] resize-none text-[13px]" 
-                  placeholder="Información adicional sobre el proveedor..." 
+                  placeholder={t("suppliers.dialog.notesPlaceholder")} 
                 />
               </div>
             </div>
@@ -498,7 +499,7 @@ function SuppliersPage() {
             <DialogFooter className="mt-6 border-t pt-4">
               <Button variant="outline" onClick={() => {
                 if (newName || newNotes || newContacts.length > 0) {
-                  if (window.confirm("¿Estás seguro de que quieres cancelar? Se perderán los cambios no guardados.")) {
+                  if (window.confirm(t("suppliers.dialog.confirmCancel"))) {
                     setDialogOpen(false);
                   }
                 } else {
@@ -519,37 +520,37 @@ function SuppliersPage() {
                 <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
                     {t("suppliers.table.name")}
-                    <TableFacetedFilter title="Filtrar por nombre" options={uniqueNames} selectedValues={filterName} onSelectedChange={setFilterName} />
+                    <TableFacetedFilter title={t("suppliers.filter.name")} options={uniqueNames} selectedValues={filterName} onSelectedChange={setFilterName} />
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
                     {t("suppliers.table.country")}
-                    <TableFacetedFilter title="Filtrar por país" options={uniqueCountries} selectedValues={filterCountry} onSelectedChange={setFilterCountry} />
+                    <TableFacetedFilter title={t("suppliers.filter.country")} options={uniqueCountries} selectedValues={filterCountry} onSelectedChange={setFilterCountry} />
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
                     {t("suppliers.table.phone")}
-                    <TableFacetedFilter title="Filtrar por teléfono" options={uniquePhones} selectedValues={filterPhone} onSelectedChange={setFilterPhone} />
+                    <TableFacetedFilter title={t("suppliers.filter.phone")} options={uniquePhones} selectedValues={filterPhone} onSelectedChange={setFilterPhone} />
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
                     {t("suppliers.table.email")}
-                    <TableFacetedFilter title="Filtrar por email" options={uniqueEmails} selectedValues={filterEmail} onSelectedChange={setFilterEmail} />
+                    <TableFacetedFilter title={t("suppliers.filter.email")} options={uniqueEmails} selectedValues={filterEmail} onSelectedChange={setFilterEmail} />
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
-                    Cargo
-                    <TableFacetedFilter title="Filtrar por cargo" options={uniqueRoles} selectedValues={filterRole} onSelectedChange={setFilterRole} />
+                    {t("suppliers.table.role")}
+                    <TableFacetedFilter title={t("suppliers.filter.role")} options={uniqueRoles} selectedValues={filterRole} onSelectedChange={setFilterRole} />
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground">
                   <div className="flex items-center gap-1.5">
                     {t("suppliers.table.notes")}
-                    <TableFacetedFilter title="Filtrar por notas" options={uniqueNotes} selectedValues={filterNotes} onSelectedChange={setFilterNotes} />
+                    <TableFacetedFilter title={t("suppliers.filter.notes")} options={uniqueNotes} selectedValues={filterNotes} onSelectedChange={setFilterNotes} />
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground text-right"></th>
@@ -656,14 +657,14 @@ function SuppliersPage() {
       <AlertDialog open={!!supplierToDelete} onOpenChange={(open) => !open && setSupplierToDelete(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>¿Eliminar proveedor?</AlertDialogTitle>
+            <AlertDialogTitle>{t("suppliers.dialog.deleteTitle")}</AlertDialogTitle>
             <AlertDialogDescription>
-              Estás a punto de eliminar a <strong>{supplierToDelete?.name}</strong>. Esta acción no se puede deshacer.
+              {t("suppliers.dialog.deleteDesc").replace("{{name}}", supplierToDelete?.name ?? "")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} className="bg-danger hover:bg-danger/90 text-white">Eliminar</AlertDialogAction>
+            <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete} className="bg-danger hover:bg-danger/90 text-white">{t("common.delete")}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
