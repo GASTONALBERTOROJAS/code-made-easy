@@ -72,17 +72,19 @@ export const Route = createFileRoute("/flanges/contracts/")({
 // ============================================================
 function ContractBar({ contract, projects }: { contract: Contract, projects: Project[] }) {
   const { t } = useI18n();
+  const isDoorFrames = contract.componentType === "door_frames";
+  const hasTargetSets = (contract.targetVolumeSets || 0) > 0;
+  const isSetsUnit = isDoorFrames || hasTargetSets;
+  const unit = isSetsUnit ? " sets" : "t";
+  const total = isSetsUnit ? (contract.targetVolumeSets || 0) : contract.targetVolumeKg;
+  const consumed = isSetsUnit ? (contract.consumedVolumeSets || 0) : contract.consumedVolumeKg;
   const pending = projects
     .filter(p => p.contractAssignments.some(a => a.contractId === contract.id))
     .filter(p => ["cao", "pre_release", "pre_approved"].includes(p.status))
     .reduce((sum, p) => {
       const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
-      return sum + (assignment?.tonnageAssigned || 0);
+      return sum + (isSetsUnit ? (assignment?.setsAssigned || 0) : (assignment?.tonnageAssigned || 0));
     }, 0);
-  const isDoorFrames = contract.componentType === "door_frames";
-  const unit = isDoorFrames ? "sets" : "t";
-  const total = isDoorFrames ? (contract.targetVolumeSets || 0) : contract.targetVolumeKg;
-  const consumed = isDoorFrames ? (contract.consumedVolumeSets || 0) : contract.consumedVolumeKg;
   const remaining = Math.max(total - consumed - pending, 0);
 
   const pctConsumed = total > 0 ? (consumed / total) * 100 : 0;
@@ -180,6 +182,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   const steps = ["general", "pricing", "logistics", "technical"];
 
   const [volume, setVolume] = useState("");
+  const [volumeUnit, setVolumeUnit] = useState<"sets" | "kg">("sets");
   const [orderCutOff, setOrderCutOff] = useState("");
   const [productionTime, setProductionTime] = useState("");
   const [validFrom, setValidFrom] = useState("");
@@ -669,15 +672,6 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   const updateGroupItem = (groupId: string, itemId: string, field: string, value: any) => {
     setDiameterGroups(diameterGroups.map(g => {
       if (g.id === groupId) {
-        if (field === "currency" && g.isTiered) {
-          const targetItem = g.items.find(i => i.id === itemId);
-          if (targetItem?.type === "Base Price") {
-            return {
-              ...g,
-              items: g.items.map(item => item.type === "Base Price" ? { ...item, currency: value } : item)
-            };
-          }
-        }
         return {
           ...g,
           items: g.items.map(item => {
@@ -773,6 +767,10 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       return d;
     };
 
+    const volNum = parseInt(volume) || (volumeUnit === "sets" ? 500 : 50000);
+    const targetSets = derivedComponentType === "door_frames" || volumeUnit === "sets" ? volNum : Math.round(volNum / 50000);
+    const targetKg = volumeUnit === "sets" ? volNum * 50000 : volNum;
+
     const newContract: Contract = {
       id: crypto.randomUUID(),
       createdAt: new Date().toISOString(),
@@ -782,9 +780,9 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       status: "active",
       year: parseInt(yearStr) || 2026,
       componentType: derivedComponentType,
-      targetVolumeKg: derivedComponentType === "door_frames" ? 0 : (parseInt(volume) || 50000),
+      targetVolumeKg: targetKg,
       consumedVolumeKg: 0,
-      targetVolumeSets: derivedComponentType === "door_frames" ? (parseInt(volume) || 500) : 0,
+      targetVolumeSets: targetSets,
       consumedVolumeSets: 0,
       currencies: diameterGroups.flatMap(g => 
         g.items.map(item => ({
@@ -870,7 +868,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       newContract.id = res.id;
       onAdd(newContract);
       setOpen(false);
-      setSupplier(""); setCountry(""); setVolume(""); setIncoterm("FCA"); setIncotermScope("global");
+      setSupplier(""); setCountry(""); setVolume(""); setVolumeUnit("sets"); setIncoterm("FCA"); setIncotermScope("global");
       setDiameterGroups([{ id: crypto.randomUUID(), rangeKey: "d_le_5", minDiameter: "0", maxDiameter: "5", items: [{ id: crypto.randomUUID(), currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }] }]);
       setHasQuotas(false); setMonthlyQuotas([]);
       setAdditionalConditions(""); setProductionTime("4");
@@ -1024,11 +1022,39 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                 <h3 className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest border-b border-border/60 pb-2">Volume & Timeline</h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
                   <div className="grid gap-1.5">
-                    <Label className="text-[14px] font-bold text-foreground">
-                      {t("flanges.contracts.new.volume")} <span className="text-danger">*</span>
-                    </Label>
-                    <Input type="number" min="0" max="9999999" value={volume} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 7) setVolume(e.target.value); }} placeholder="50000" className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30" />
-                    <p className="text-[12px] text-muted-foreground">Measured in {derivedComponentType === "door_frames" ? "sets" : "kg"}</p>
+                    <div className="flex items-center justify-between">
+                      <Label className="text-[14px] font-bold text-foreground">
+                        {t("flanges.contracts.new.volume")} <span className="text-danger">*</span>
+                      </Label>
+                      <span className="text-[11px] font-medium text-muted-foreground">
+                        {volumeUnit === "sets" ? (lang === "es" ? "Unidad: Sets" : "Unit: Sets") : (lang === "es" ? "Unidad: kg" : "Unit: kg")}
+                      </span>
+                    </div>
+                    <div className="flex">
+                      <Input 
+                        type="number" 
+                        min="0" 
+                        max="9999999" 
+                        value={volume} 
+                        onKeyDown={preventInvalidNumberKeys} 
+                        onChange={e => { if (e.target.value.length <= 7) setVolume(e.target.value); }} 
+                        placeholder={volumeUnit === "sets" ? "500" : "50000"} 
+                        className="h-10 text-[13px] rounded-r-none border-r-0 border-input focus:ring-1 focus:ring-primary/30 flex-1" 
+                      />
+                      <select
+                        value={volumeUnit}
+                        onChange={e => setVolumeUnit(e.target.value as "sets" | "kg")}
+                        className="h-10 w-24 rounded-l-none border border-input bg-muted/30 px-2 text-[12px] font-semibold text-foreground focus:ring-1 focus:ring-primary/30 cursor-pointer"
+                      >
+                        <option value="sets">Sets</option>
+                        <option value="kg">kg</option>
+                      </select>
+                    </div>
+                    <p className="text-[12px] text-muted-foreground">
+                      {volumeUnit === "sets" 
+                        ? (lang === "es" ? "Medido en sets (el consumo se rastrea en sets y se convierte a kg según los pesos del BOM de torre)" : "Measured in sets (tracked primarily in sets; converted to kg based on tower BOM weights)")
+                        : (lang === "es" ? "Medido en kg (peso total del acuerdo marco)" : "Measured in kg (total agreement weight)")}
+                    </p>
                   </div>
                   <div className="grid gap-1.5">
                     <Label className="text-[14px] font-bold text-foreground">{t("flanges.contracts.new.productionTime")} <span className="text-danger">*</span></Label>
@@ -1317,22 +1343,16 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                                     {(t("flanges.contracts.new.cond.col.cost") || "Coste")} <span className="text-danger">*</span>
                                                   </Label>
                                                   <div className="flex items-center gap-1">
-                                                    {isFirst && rIdx === 0 ? (
-                                                      <select 
-                                                        value={tier.currency || "EUR"} 
-                                                        onChange={e => updateGroupItem(group.id, tier.id, "currency", e.target.value)} 
-                                                        className="h-8 w-17 rounded-md border border-input bg-background px-1 text-[11px] font-medium focus:ring-1 focus:ring-primary/30 cursor-pointer"
-                                                      >
-                                                        <option value="EUR">€/kg</option>
-                                                        <option value="USD">$/kg</option>
-                                                        <option value="CNY">¥/kg</option>
-                                                        <option value="INR">₹/kg</option>
-                                                      </select>
-                                                    ) : (
-                                                      <div className="h-8 w-17 rounded-md border border-muted bg-muted/20 px-1 flex items-center justify-center text-[11px] font-medium text-muted-foreground">
-                                                        {tier.currency === "USD" ? "$/kg" : tier.currency === "CNY" ? "¥/kg" : tier.currency === "INR" ? "₹/kg" : "€/kg"}
-                                                      </div>
-                                                    )}
+                                                    <select 
+                                                      value={tier.currency || "EUR"} 
+                                                      onChange={e => updateGroupItem(group.id, tier.id, "currency", e.target.value)} 
+                                                      className="h-8 w-17 rounded-md border border-input bg-background px-1 text-[11px] font-medium focus:ring-1 focus:ring-primary/30 cursor-pointer"
+                                                    >
+                                                      <option value="EUR">€/kg</option>
+                                                      <option value="USD">$/kg</option>
+                                                      <option value="CNY">¥/kg</option>
+                                                      <option value="INR">₹/kg</option>
+                                                    </select>
                                                     <Input 
                                                       type="number" 
                                                       step="any" 
@@ -2541,8 +2561,8 @@ function ContractsList() {
   const activeCount = contracts.filter(c => c.status === "active").length;
   const totalVolumeTons = contracts.filter(c => c.status === "active" && c.componentType !== "door_frames").reduce((acc, c) => acc + c.targetVolumeKg, 0);
   const totalConsumedTons = contracts.filter(c => c.status === "active" && c.componentType !== "door_frames").reduce((acc, c) => acc + c.consumedVolumeKg + ((c as any).allocatedVolumeT || 0), 0);
-  const totalVolumeSets = contracts.filter(c => c.status === "active" && c.componentType === "door_frames").reduce((acc, c) => acc + (c.targetVolumeSets || 0), 0);
-  const totalConsumedSets = contracts.filter(c => c.status === "active" && c.componentType === "door_frames").reduce((acc, c) => acc + (c.consumedVolumeSets || 0), 0);
+  const totalVolumeSets = contracts.filter(c => c.status === "active" && (c.targetVolumeSets || 0) > 0).reduce((acc, c) => acc + (c.targetVolumeSets || 0), 0);
+  const totalConsumedSets = contracts.filter(c => c.status === "active" && (c.targetVolumeSets || 0) > 0).reduce((acc, c) => acc + (c.consumedVolumeSets || 0), 0);
 
   const statusColor: Record<string, string> = {
     active: "bg-success/10 text-success border-success/30",

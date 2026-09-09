@@ -346,7 +346,8 @@ function ContractDetail() {
   // Projects Draft
   const [draftSupplier, setDraftSupplier] = useState(contract?.supplierName || "");
   const [draftCountry, setDraftCountry] = useState(COUNTRY_NAMES[contract?.supplierCountry] || contract?.supplierCountry || "");
-  const [draftVolume, setDraftVolume] = useState(String(contract?.targetVolumeKg || ""));
+  const [draftVolume, setDraftVolume] = useState(String((contract?.targetVolumeSets && contract.targetVolumeSets > 0) ? contract.targetVolumeSets : (contract?.targetVolumeKg || "")));
+  const [draftVolumeUnit, setDraftVolumeUnit] = useState<"sets" | "kg">((contract?.targetVolumeSets && contract.targetVolumeSets > 0) ? "sets" : "kg");
   const [draftIncotermScope, setDraftIncotermScope] = useState<"global" | "region" | "manufacturer">("global");
   const [draftGlobalIncoterm, setDraftGlobalIncoterm] = useState<string>("FCA");
   const [draftRegionalMatrix, setDraftRegionalMatrix] = useState<Record<string, {
@@ -390,7 +391,9 @@ function ContractDetail() {
   const startEditingProjects = () => {
     setDraftSupplier(contract.supplierName);
     setDraftCountry(COUNTRY_NAMES[contract.supplierCountry] || contract.supplierCountry);
-    setDraftVolume(String(contract.targetVolumeKg));
+    const hasSets = (contract.targetVolumeSets && contract.targetVolumeSets > 0);
+    setDraftVolume(String(hasSets ? contract.targetVolumeSets : (contract.targetVolumeKg || "")));
+    setDraftVolumeUnit(hasSets ? "sets" : "kg");
     
     const initialGlobal = (contract as any)?.globalIncoterm || (contract as any)?.incoterm || "FCA";
     setDraftGlobalIncoterm(initialGlobal);
@@ -458,11 +461,16 @@ function ContractDetail() {
   };
 
   const saveProjects = async () => {
+    const volNum = parseInt(draftVolume) || (draftVolumeUnit === "sets" ? 500 : 50000);
+    const targetSets = draftVolumeUnit === "sets" ? volNum : Math.round(volNum / 50000);
+    const targetKg = draftVolumeUnit === "sets" ? volNum * 50000 : volNum;
+
     const updatedContract = {
       ...contract,
       supplierName: draftSupplier,
       supplierCountry: draftCountry || "XX",
-      targetVolumeKg: parseInt(draftVolume) || 50000,
+      targetVolumeKg: targetKg,
+      targetVolumeSets: targetSets,
       globalIncoterm: draftIncotermScope === "global" ? draftGlobalIncoterm : undefined,
       incoterm: draftIncotermScope === "global" ? draftGlobalIncoterm : undefined,
       incotermScope: draftIncotermScope,
@@ -741,27 +749,80 @@ function ContractDetail() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
               <div className="bg-white/80 border border-slate-200/80 p-3.5 rounded-xl shadow-2xs">
                 <span className="text-[11.5px] text-muted-foreground font-medium block mb-1">{t("flanges.contracts.details.balance.consumed")}</span>
-                <span className="text-[16px] font-bold text-foreground font-mono">{fmt(totalConsumed)} kg</span>
+                <span className="text-[16px] font-bold text-foreground font-mono">
+                  {contractTargetSets > 0 ? (
+                    <>
+                      {fmt(totalConsumedSets)} sets
+                      <span className="text-[11px] font-normal text-muted-foreground ml-1.5 font-sans">
+                        ({fmt(totalConsumed)} kg)
+                      </span>
+                    </>
+                  ) : (
+                    `${fmt(totalConsumed)} kg`
+                  )}
+                </span>
               </div>
               <div className="bg-white/80 border border-slate-200/80 p-3.5 rounded-xl shadow-2xs">
                 <span className="text-[11.5px] text-muted-foreground font-medium block mb-1">Forecast (Master Schedule)</span>
-                <span className="text-[16px] font-bold text-primary font-mono">{fmt(predictedFutureVolume)} kg</span>
+                <span className="text-[16px] font-bold text-primary font-mono">
+                  {contractTargetSets > 0 ? (
+                    <>
+                      {fmt(predictedFutureVolumeSets)} sets
+                      <span className="text-[11px] font-normal text-muted-foreground ml-1.5 font-sans">
+                        ({fmt(predictedFutureVolume)} kg)
+                      </span>
+                    </>
+                  ) : (
+                    `${fmt(predictedFutureVolume)} kg`
+                  )}
+                </span>
               </div>
               <div className="bg-white/80 border border-slate-200/80 p-3.5 rounded-xl shadow-2xs">
                 <span className="text-[11.5px] text-muted-foreground font-medium block mb-1">{t("flanges.contracts.details.balance.target")}</span>
                 {isEditingProjects ? (
                   <div className="flex items-center gap-1.5 mt-0.5">
-                    <Input type="number" min="0" value={draftVolume} onChange={e => setDraftVolume(e.target.value)} className="h-7 text-[12px] w-28 text-right px-2 font-mono" />
-                    <span className="text-[12px] text-muted-foreground font-medium">kg</span>
+                    <Input type="number" min="0" value={draftVolume} onChange={e => setDraftVolume(e.target.value)} className="h-7 text-[12px] w-24 text-right px-2 font-mono" />
+                    <select
+                      value={draftVolumeUnit}
+                      onChange={e => setDraftVolumeUnit(e.target.value as "sets" | "kg")}
+                      className="h-7 rounded border border-input bg-background px-1 text-[11px] font-semibold cursor-pointer"
+                    >
+                      <option value="sets">sets</option>
+                      <option value="kg">kg</option>
+                    </select>
                   </div>
                 ) : (
-                  <span className="text-[16px] font-bold text-foreground font-mono">{fmt(contract?.targetVolumeKg || 0)} kg</span>
+                  <span className="text-[16px] font-bold text-foreground font-mono">
+                    {contractTargetSets > 0 ? (
+                      <>
+                        {fmt(contractTargetSets)} sets
+                        {contract.targetVolumeKg > 0 && (
+                          <span className="text-[11px] font-normal text-muted-foreground ml-1.5 font-sans">
+                            ({fmt(contract.targetVolumeKg)} kg)
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      `${fmt(contract?.targetVolumeKg || 0)} kg`
+                    )}
+                  </span>
                 )}
               </div>
               <div className="bg-white/80 border border-slate-200/80 p-3.5 rounded-xl shadow-2xs">
                 <span className="text-[11.5px] text-muted-foreground font-medium block mb-1">{t("flanges.contracts.details.balance.available")}</span>
                 <span className={`text-[18px] font-bold font-mono ${percentageUsed > 90 ? "text-danger" : "text-success"}`}>
-                  {fmt(remaining)} <span className="text-xs font-normal">kg</span>
+                  {contractTargetSets > 0 ? (
+                    <>
+                      {fmt(remainingSets)} <span className="text-xs font-normal">sets</span>
+                      <span className="text-[11px] font-normal text-muted-foreground ml-1.5 font-sans">
+                        ({fmt(remaining)} kg)
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      {fmt(remaining)} <span className="text-xs font-normal">kg</span>
+                    </>
+                  )}
                 </span>
               </div>
             </div>

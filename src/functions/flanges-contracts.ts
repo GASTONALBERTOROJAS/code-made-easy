@@ -359,6 +359,10 @@ export const updateContractBaseInfo = createServerFn({ method: "POST" }).handler
     validUntil: data.validUntil,
     globalIncoterm: data.globalIncoterm,
     additionalConditions: data.additionalConditions,
+    ...(data.targetVolumeKg !== undefined ? { targetVolumeKg: Number(data.targetVolumeKg) } : {}),
+    ...(data.targetVolumeSets !== undefined ? { targetVolumeSets: Number(data.targetVolumeSets) } : {}),
+    ...(data.supplierName !== undefined ? { supplierName: data.supplierName } : {}),
+    ...(data.supplierCountry !== undefined ? { supplierCountry: data.supplierCountry } : {}),
   }).where(eq(dbFlangesContracts.id, data.id));
 
   if (data.monthlyQuotas && Array.isArray(data.monthlyQuotas)) {
