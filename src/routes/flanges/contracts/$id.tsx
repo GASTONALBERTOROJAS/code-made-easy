@@ -2007,7 +2007,9 @@ function ContractDetail() {
                                 ? cur.applicableCountries.map((code: string) => COUNTRY_NAMES[code] || code).join(", ")
                                 : <span className="italic opacity-70">Global</span>}
                             </td>
-                            <td className="px-4 py-3 font-mono text-[13px] font-semibold">{cur.basePrice} {cur.currency}/kg</td>
+                            <td className="px-4 py-3 font-mono text-[13px] font-semibold">
+                              {cur.basePrice} {cur.currency === "EUR" ? "€/kg" : cur.currency === "USD" ? "$/kg" : cur.currency === "CNY" ? "¥/kg" : cur.currency === "INR" ? "₹/kg" : `${cur.currency}/kg`}
+                            </td>
                           </tr>
                         );
                       })

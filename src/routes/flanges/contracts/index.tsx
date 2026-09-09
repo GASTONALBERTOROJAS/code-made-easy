@@ -259,7 +259,9 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     items: { 
       id: string; 
       currency: string; 
+      currencySecondary?: string;
       basePrice: string; 
+      basePriceSecondary?: string;
       type: string; 
       conditions: string; 
       incoterm: string;
@@ -274,7 +276,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     minDiameter: "0",
     maxDiameter: "5",
     isTiered: false,
-    items: [{ id: crypto.randomUUID(), currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "", applicableCountries: [] }]
+    items: [{ id: crypto.randomUUID(), currency: "EUR", currencySecondary: "USD", basePrice: "", basePriceSecondary: "", type: "Base Price", conditions: "Base Price", incoterm: "", applicableCountries: [] }]
   }]);
 
   const addSpecificDiameterRange = (optionKey: "d_le_5" | "d_5_56" | "d_gt_56") => {
@@ -331,7 +333,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
 
       const hasEmptyPrice = diameterGroups.some(g => 
         g.items.length === 0 || g.items.some(item => {
-          if (!item.basePrice || !item.conditions) return true;
+          if (!item.basePrice && !item.basePriceSecondary) return true;
+          if (!item.conditions) return true;
           if (g.isTiered && item.thresholdSets !== undefined && (Number(item.thresholdSets) <= 0 || isNaN(Number(item.thresholdSets)))) {
             return true;
           }
@@ -477,7 +480,9 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
         const tier1Item = {
           id: crypto.randomUUID(),
           currency: baseCur,
+          currencySecondary: baseCur === "USD" ? "EUR" : "USD",
           basePrice: baseCost,
+          basePriceSecondary: existingBase?.basePriceSecondary || "",
           type: "Base Price",
           conditions: "Initial 100 sets",
           incoterm: "",
@@ -489,7 +494,9 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
         const tier2Item = {
           id: crypto.randomUUID(),
           currency: baseCur,
+          currencySecondary: baseCur === "USD" ? "EUR" : "USD",
           basePrice: "",
+          basePriceSecondary: "",
           type: "Base Price",
           conditions: "Remaining volume (> 100 sets)",
           incoterm: "",
@@ -557,7 +564,9 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       const newFinalTier = {
         id: crypto.randomUUID(),
         currency: baseCur,
+        currencySecondary: baseCur === "USD" ? "EUR" : "USD",
         basePrice: "",
+        basePriceSecondary: "",
         type: "Base Price",
         conditions: `Remaining volume (> ${nextThreshold} sets)`,
         incoterm: "",
@@ -632,7 +641,9 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       const newRegionalItem = {
         id: crypto.randomUUID(),
         currency: baseCur,
+        currencySecondary: baseCur === "USD" ? "EUR" : "USD",
         basePrice: "",
+        basePriceSecondary: "",
         type: "Base Price",
         conditions: label,
         incoterm: "",
@@ -785,18 +796,52 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       targetVolumeSets: targetSets,
       consumedVolumeSets: 0,
       currencies: diameterGroups.flatMap(g => 
-        g.items.map(item => ({
-          type: item.type,
-          currency: item.currency,
-          basePrice: parseFloat(item.basePrice) || 0,
-          conditions: item.conditions || "Precio base",
-          incoterm: item.incoterm || undefined,
-          minDiameter: parseFloat(g.minDiameter) || 0,
-          maxDiameter: parseFloat(g.maxDiameter) || 0,
-          thresholdSets: item.thresholdSets !== undefined && item.thresholdSets !== null && item.thresholdSets !== "" ? parseFloat(item.thresholdSets.toString()) : undefined,
-          tierLabel: item.tierLabel || undefined,
-          applicableCountries: item.applicableCountries || [],
-        }))
+        g.items.flatMap(item => {
+          const list = [];
+          if (item.basePrice && parseFloat(item.basePrice) > 0) {
+            list.push({
+              type: item.type,
+              currency: item.currency,
+              basePrice: parseFloat(item.basePrice) || 0,
+              conditions: item.conditions || "Precio base",
+              incoterm: item.incoterm || undefined,
+              minDiameter: parseFloat(g.minDiameter) || 0,
+              maxDiameter: parseFloat(g.maxDiameter) || 0,
+              thresholdSets: item.thresholdSets !== undefined && item.thresholdSets !== null && item.thresholdSets !== "" ? parseFloat(item.thresholdSets.toString()) : undefined,
+              tierLabel: item.tierLabel || undefined,
+              applicableCountries: item.applicableCountries || [],
+            });
+          }
+          if (item.basePriceSecondary && parseFloat(item.basePriceSecondary) > 0) {
+            list.push({
+              type: item.type,
+              currency: item.currencySecondary || (item.currency === "USD" ? "EUR" : "USD"),
+              basePrice: parseFloat(item.basePriceSecondary) || 0,
+              conditions: item.conditions || "Precio base",
+              incoterm: item.incoterm || undefined,
+              minDiameter: parseFloat(g.minDiameter) || 0,
+              maxDiameter: parseFloat(g.maxDiameter) || 0,
+              thresholdSets: item.thresholdSets !== undefined && item.thresholdSets !== null && item.thresholdSets !== "" ? parseFloat(item.thresholdSets.toString()) : undefined,
+              tierLabel: item.tierLabel || undefined,
+              applicableCountries: item.applicableCountries || [],
+            });
+          }
+          if (list.length === 0) {
+            list.push({
+              type: item.type,
+              currency: item.currency,
+              basePrice: parseFloat(item.basePrice) || 0,
+              conditions: item.conditions || "Precio base",
+              incoterm: item.incoterm || undefined,
+              minDiameter: parseFloat(g.minDiameter) || 0,
+              maxDiameter: parseFloat(g.maxDiameter) || 0,
+              thresholdSets: item.thresholdSets !== undefined && item.thresholdSets !== null && item.thresholdSets !== "" ? parseFloat(item.thresholdSets.toString()) : undefined,
+              tierLabel: item.tierLabel || undefined,
+              applicableCountries: item.applicableCountries || [],
+            });
+          }
+          return list;
+        })
       ),
       primaryCurrency: diameterGroups[0]?.items.find(item => item.type === "Base Price")?.currency || "EUR",
       validFrom: formatDateForSave(validFrom) || "2026-07-01",
@@ -1337,45 +1382,72 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                                 </div>
                                               )}
 
-                                              <div className="grid grid-cols-2 gap-2">
-                                                <div>
-                                                  <Label className="text-[10.5px] font-bold text-muted-foreground block mb-1">
-                                                    {(t("flanges.contracts.new.cond.col.cost") || "Coste")} <span className="text-danger">*</span>
-                                                  </Label>
-                                                  <div className="flex items-center gap-1">
-                                                    <select 
-                                                      value={tier.currency || "EUR"} 
-                                                      onChange={e => updateGroupItem(group.id, tier.id, "currency", e.target.value)} 
-                                                      className="h-8 w-17 rounded-md border border-input bg-background px-1 text-[11px] font-medium focus:ring-1 focus:ring-primary/30 cursor-pointer"
-                                                    >
-                                                      <option value="EUR">€/kg</option>
-                                                      <option value="USD">$/kg</option>
-                                                      <option value="CNY">¥/kg</option>
-                                                      <option value="INR">₹/kg</option>
-                                                    </select>
-                                                    <Input 
-                                                      type="number" 
-                                                      step="any" 
-                                                      value={tier.basePrice} 
-                                                      onChange={e => updateGroupItem(group.id, tier.id, "basePrice", e.target.value.replace(',', '.'))} 
-                                                      placeholder="0.00" 
-                                                      className="h-8 text-[12px] font-semibold flex-1" 
-                                                    />
-                                                  </div>
-                                                </div>
+                                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                                 <div>
+                                                   <Label className="text-[10.5px] font-bold text-muted-foreground block mb-1">
+                                                     {(t("flanges.contracts.new.cond.col.cost") || "Coste")} <span className="text-danger">*</span>
+                                                   </Label>
+                                                   <div className="flex items-center gap-1">
+                                                     <select 
+                                                       value={tier.currency || "EUR"} 
+                                                       onChange={e => updateGroupItem(group.id, tier.id, "currency", e.target.value)} 
+                                                       className="h-8 w-17 rounded-md border border-input bg-background px-1 text-[11px] font-medium focus:ring-1 focus:ring-primary/30 cursor-pointer"
+                                                     >
+                                                       <option value="EUR">€/kg</option>
+                                                       <option value="USD">$/kg</option>
+                                                       <option value="CNY">¥/kg</option>
+                                                       <option value="INR">₹/kg</option>
+                                                     </select>
+                                                     <Input 
+                                                       type="number" 
+                                                       step="any" 
+                                                       value={tier.basePrice} 
+                                                       onChange={e => updateGroupItem(group.id, tier.id, "basePrice", e.target.value.replace(',', '.'))} 
+                                                       placeholder="0.00" 
+                                                       className="h-8 text-[12px] font-semibold flex-1" 
+                                                     />
+                                                   </div>
+                                                 </div>
 
-                                                <div>
-                                                  <Label className="text-[10.5px] font-bold text-muted-foreground block mb-1">
-                                                    {t("flanges.contracts.new.cond.col.condition") || "Condición / Detalle"}
-                                                  </Label>
-                                                  <Input 
-                                                    value={tier.conditions} 
-                                                    onChange={e => updateGroupItem(group.id, tier.id, "conditions", e.target.value)} 
-                                                    placeholder={`Tramo ${pos + 1}`} 
-                                                    className="h-8 text-[11.5px]" 
-                                                  />
-                                                </div>
-                                              </div>
+                                                 <div>
+                                                   <Label className="text-[10.5px] font-bold text-muted-foreground block mb-1 flex items-center justify-between">
+                                                     <span>{lang === "es" ? "2ª Moneda" : "2nd Currency"}</span>
+                                                     <span className="text-[9px] font-normal text-muted-foreground">({lang === "es" ? "Opcional" : "Optional"})</span>
+                                                   </Label>
+                                                   <div className="flex items-center gap-1">
+                                                     <select 
+                                                       value={tier.currencySecondary || (tier.currency === "USD" ? "EUR" : "USD")} 
+                                                       onChange={e => updateGroupItem(group.id, tier.id, "currencySecondary", e.target.value)} 
+                                                       className="h-8 w-17 rounded-md border border-input bg-background px-1 text-[11px] font-medium focus:ring-1 focus:ring-primary/30 cursor-pointer"
+                                                     >
+                                                       <option value="USD">$/kg</option>
+                                                       <option value="EUR">€/kg</option>
+                                                       <option value="CNY">¥/kg</option>
+                                                       <option value="INR">₹/kg</option>
+                                                     </select>
+                                                     <Input 
+                                                       type="number" 
+                                                       step="any" 
+                                                       value={tier.basePriceSecondary || ""} 
+                                                       onChange={e => updateGroupItem(group.id, tier.id, "basePriceSecondary", e.target.value.replace(',', '.'))} 
+                                                       placeholder="0.00" 
+                                                       className="h-8 text-[12px] font-semibold flex-1" 
+                                                     />
+                                                   </div>
+                                                 </div>
+
+                                                 <div>
+                                                   <Label className="text-[10.5px] font-bold text-muted-foreground block mb-1">
+                                                     {t("flanges.contracts.new.cond.col.condition") || "Condición / Detalle"}
+                                                   </Label>
+                                                   <Input 
+                                                     value={tier.conditions} 
+                                                     onChange={e => updateGroupItem(group.id, tier.id, "conditions", e.target.value)} 
+                                                     placeholder={`Tramo ${pos + 1}`} 
+                                                     className="h-8 text-[11.5px]" 
+                                                   />
+                                                 </div>
+                                               </div>
 
                                               <div>
                                                 <Label className="text-[10.5px] font-bold text-muted-foreground block mb-1">
@@ -1473,7 +1545,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                         className="h-7 text-[11px] font-medium text-primary hover:bg-primary/10 cursor-pointer px-2"
                                       >
                                         <Plus className="w-3 h-3 mr-1" />
-                                        {lang === "es" ? "+ Añadir precio por región/país" : "+ Add price for region/country"}
+                                        {lang === "es" ? "Añadir precio por región/país" : "Add price for region/country"}
                                       </Button>
                                       {itemsInLevel.length > 1 && (
                                         <span className="text-[10px] text-muted-foreground font-medium">
