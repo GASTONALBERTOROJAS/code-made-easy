@@ -440,13 +440,13 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     if (activeStep === 0) {
       if (!supplier.trim()) {
         toast.error(t("flanges.contracts.new.missingFieldsTitle"), {
-          description: "Por favor selecciona un proveedor antes de continuar."
+          description: lang === "es" ? "Por favor selecciona un proveedor antes de continuar." : "Please select a supplier before continuing."
         });
         return;
       }
       if (!validFrom || !validUntil) {
         toast.error(t("flanges.contracts.new.missingFieldsTitle"), {
-          description: "Por favor indica el periodo de validez del contrato."
+          description: lang === "es" ? "Por favor indica el periodo de validez del contrato." : "Please indicate the contract validity period."
         });
         return;
       }
@@ -455,7 +455,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     if (activeStep === 1) {
       if (diameterGroups.length === 0) {
         toast.error(t("flanges.contracts.new.missingFieldsTitle"), {
-          description: t("flanges.contracts.pricing.atLeastOneRequired" as never) || "Debes añadir al menos un rango de diámetro para poder continuar."
+          description: t("flanges.contracts.pricing.atLeastOneRequired" as never) || (lang === "es" ? "Debes añadir al menos un rango de diámetro para poder continuar." : "You must add at least one diameter range to continue.")
         });
         return;
       }
@@ -472,7 +472,9 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       );
       if (hasEmptyPrice) {
         toast.error(t("flanges.contracts.new.missingFieldsTitle"), {
-          description: "Todos los rangos y tramos añadidos deben tener su precio, condición y límite de sets asignados."
+          description: lang === "es"
+            ? "Todos los rangos y tramos añadidos deben tener su precio, condición y límite de sets asignados."
+            : "All added ranges and tiers must have their price, condition, and sets limit assigned."
         });
         return;
       }
@@ -505,8 +507,10 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
             const prevT = boundedLevels[b - 1].threshold;
             const curT = boundedLevels[b].threshold;
             if (curT <= prevT) {
-              toast.error("Límites de tramos inconsistentes", {
-                description: `El límite de ${boundedLevels[b].label || `Tramo ${b + 1}`} (${curT} sets) debe ser estrictamente mayor que el anterior (${prevT} sets).`
+              toast.error(lang === "es" ? "Límites de tramos inconsistentes" : "Inconsistent tier limits", {
+                description: lang === "es"
+                  ? `El límite de ${boundedLevels[b].label || `Tramo ${b + 1}`} (${curT} sets) debe ser estrictamente mayor que el anterior (${prevT} sets).`
+                  : `The limit of ${boundedLevels[b].label || `Tier ${b + 1}`} (${curT} sets) must be strictly greater than the previous (${prevT} sets).`
               });
               return;
             }

@@ -871,7 +871,9 @@ function ContractDetail() {
                 </span>
               </div>
               <div className="bg-white/80 border border-slate-200/80 p-3.5 rounded-xl shadow-2xs">
-                <span className="text-[11.5px] text-muted-foreground font-medium block mb-1">Forecast (Master Schedule)</span>
+                <span className="text-[11.5px] text-muted-foreground font-medium block mb-1">
+                  {t("flanges.contracts.details.balance.forecast") || (lang === "es" ? "Forecast (Programa Maestro)" : "Forecast (Master Schedule)")}
+                </span>
                 <span className="text-[16px] font-bold text-primary font-mono">
                   {contractTargetSets > 0 ? (
                     <>
@@ -1457,10 +1459,10 @@ function ContractDetail() {
                                                             }}
                                                             className="h-7 w-[64px] shrink-0 text-[11.5px] bg-slate-50 border border-slate-200 rounded px-1 text-slate-700 font-semibold cursor-pointer outline-none"
                                                           >
-                                                            <option value="Sea">Sea</option>
-                                                            <option value="Road">Road</option>
-                                                            <option value="Train">Train</option>
-                                                            <option value="Air">Air</option>
+                                                            <option value="Sea">{t("flanges.contracts.logistics.mode.sea") || "Sea"}</option>
+                                                            <option value="Road">{t("flanges.contracts.logistics.mode.road") || "Road"}</option>
+                                                            <option value="Train">{t("flanges.contracts.logistics.mode.train") || "Train"}</option>
+                                                            <option value="Air">{t("flanges.contracts.logistics.mode.air") || "Air"}</option>
                                                           </select>
 
                                                           <div className="h-4 w-px bg-slate-200 shrink-0" />
@@ -1984,7 +1986,7 @@ function ContractDetail() {
                             <td className="px-3 py-3 align-top">
                               <div className="space-y-1.5">
                                 <Input 
-                                  placeholder="Conditions / Detalle" 
+                                  placeholder={lang === "es" ? "Condiciones / Detalle" : "Conditions / Details"} 
                                   value={tier.conditions} 
                                   onChange={e => {
                                     const updated = [...draftCurrencies];
@@ -1995,7 +1997,7 @@ function ContractDetail() {
                                 />
                                 {Boolean(tier.thresholdSets) && (
                                   <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-slate-50 border border-slate-200 text-slate-600">
-                                    <span className="text-[10px] font-bold uppercase text-muted-foreground">Límite:</span>
+                                    <span className="text-[10px] font-bold uppercase text-muted-foreground">{lang === "es" ? "Límite:" : "Limit:"}</span>
                                     <Input 
                                       type="number" 
                                       value={tier.thresholdSets} 
