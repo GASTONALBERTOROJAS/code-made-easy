@@ -320,6 +320,65 @@ function AddSurchargeDialog({ onAdd, availableCurrencies }: { onAdd: (s: any) =>
 }
 
 
+interface GroupedCurrencyRow {
+  type: string;
+  minDiameter?: number;
+  maxDiameter?: number;
+  conditions: string;
+  thresholdSets?: number;
+  tierLabel?: string;
+  applicableCountries: string[];
+  basePriceEUR: string | number;
+  basePriceUSD: string | number;
+  currencySecondary?: string;
+  incoterm?: string;
+  id?: string;
+}
+
+function groupContractCurrencies(currencies: any[]): GroupedCurrencyRow[] {
+  if (!currencies || !Array.isArray(currencies)) return [];
+  const groups: GroupedCurrencyRow[] = [];
+
+  for (const c of currencies) {
+    const countriesKey = (c.applicableCountries || []).slice().sort().join(",");
+    const matching = groups.find(g => 
+      (g.type || "Base Price") === (c.type || "Base Price") &&
+      (g.conditions || "") === (c.conditions || "") &&
+      (g.thresholdSets === (c.thresholdSets !== null && c.thresholdSets !== undefined && c.thresholdSets !== "" ? Number(c.thresholdSets) : undefined)) &&
+      (g.tierLabel || "") === (c.tierLabel || "") &&
+      Number(g.minDiameter || 0) === Number(c.minDiameter || 0) &&
+      Number(g.maxDiameter || 0) === Number(c.maxDiameter || 0) &&
+      (g.applicableCountries || []).slice().sort().join(",") === countriesKey
+    );
+
+    if (matching) {
+      if (c.currency === "EUR") {
+        matching.basePriceEUR = c.basePrice ?? c.amount ?? "";
+      } else {
+        matching.basePriceUSD = c.basePrice ?? c.amount ?? "";
+        matching.currencySecondary = c.currency || "USD";
+      }
+    } else {
+      groups.push({
+        type: c.type || "Base Price",
+        minDiameter: c.minDiameter !== null && c.minDiameter !== undefined ? Number(c.minDiameter) : undefined,
+        maxDiameter: c.maxDiameter !== null && c.maxDiameter !== undefined ? Number(c.maxDiameter) : undefined,
+        conditions: c.conditions || "",
+        thresholdSets: c.thresholdSets !== null && c.thresholdSets !== undefined && c.thresholdSets !== "" ? Number(c.thresholdSets) : undefined,
+        tierLabel: c.tierLabel || "",
+        applicableCountries: c.applicableCountries || [],
+        basePriceEUR: c.currency === "EUR" ? (c.basePrice ?? c.amount ?? "") : "",
+        basePriceUSD: c.currency !== "EUR" ? (c.basePrice ?? c.amount ?? "") : "",
+        currencySecondary: c.currency !== "EUR" ? c.currency : "USD",
+        incoterm: c.incoterm,
+        id: c.id
+      });
+    }
+  }
+
+  return groups;
+}
+
 // ============================================================
 // Main Component
 // ============================================================
@@ -380,7 +439,7 @@ function ContractDetail() {
   const [draftValidUntil, setDraftValidUntil] = useState(contract?.validUntil || "");
   const [draftLeadTime, setDraftLeadTime] = useState(String(contract?.leadTimeDays || ""));
   const [draftSteelGrades, setDraftSteelGrades] = useState<string[]>(contract?.flangeTypes || []);
-  const [draftCurrencies, setDraftCurrencies] = useState<any[]>(contract?.currencies || []);
+  const [draftCurrencies, setDraftCurrencies] = useState<GroupedCurrencyRow[]>(groupContractCurrencies(contract?.currencies || []));
   const [draftQuotas, setDraftQuotas] = useState<any[]>(contract?.monthlyQuotas || []);
   const [newGradeInput, setNewGradeInput] = useState("");
 
@@ -532,12 +591,48 @@ function ContractDetail() {
     setDraftValidUntil(contract?.validUntil || "");
     setDraftLeadTime(String(contract?.leadTimeDays || ""));
     setDraftSteelGrades(contract?.flangeTypes || []);
-    setDraftCurrencies(contract?.currencies || []);
+    setDraftCurrencies(groupContractCurrencies(contract?.currencies || []));
     setDraftQuotas(contract?.monthlyQuotas || []);
     setIsEditingDetails(true);
   };
 
   const saveDetails = async () => {
+    const unrolledCurrencies: any[] = [];
+    draftCurrencies.forEach((c: any) => {
+      const hasEur = c.basePriceEUR !== "" && c.basePriceEUR !== null && c.basePriceEUR !== undefined;
+      const hasUsd = c.basePriceUSD !== "" && c.basePriceUSD !== null && c.basePriceUSD !== undefined;
+
+      if (hasEur || !hasUsd) {
+        unrolledCurrencies.push({
+          currency: "EUR",
+          basePrice: parseFloat(String(c.basePriceEUR)) || 0,
+          conditions: c.conditions || "Precio base",
+          type: c.type || "Base Price",
+          incoterm: c.incoterm,
+          applicableCountries: c.applicableCountries || [],
+          minDiameter: c.minDiameter !== undefined && c.minDiameter !== null ? Number(c.minDiameter) : undefined,
+          maxDiameter: c.maxDiameter !== undefined && c.maxDiameter !== null ? Number(c.maxDiameter) : undefined,
+          thresholdSets: c.thresholdSets !== undefined && c.thresholdSets !== null && c.thresholdSets !== "" ? Number(c.thresholdSets) : undefined,
+          tierLabel: c.tierLabel || undefined
+        });
+      }
+
+      if (hasUsd) {
+        unrolledCurrencies.push({
+          currency: c.currencySecondary || "USD",
+          basePrice: parseFloat(String(c.basePriceUSD)) || 0,
+          conditions: c.conditions || "Precio base",
+          type: c.type || "Base Price",
+          incoterm: c.incoterm,
+          applicableCountries: c.applicableCountries || [],
+          minDiameter: c.minDiameter !== undefined && c.minDiameter !== null ? Number(c.minDiameter) : undefined,
+          maxDiameter: c.maxDiameter !== undefined && c.maxDiameter !== null ? Number(c.maxDiameter) : undefined,
+          thresholdSets: c.thresholdSets !== undefined && c.thresholdSets !== null && c.thresholdSets !== "" ? Number(c.thresholdSets) : undefined,
+          tierLabel: c.tierLabel || undefined
+        });
+      }
+    });
+
     const updatedContract = {
       ...contract!,
       leadTimeDays: parseInt(draftLeadTime) || 0,
@@ -547,18 +642,7 @@ function ContractDetail() {
         ...(contract as any)?.plateConditions,
         flangeTypes: draftSteelGrades,
       },
-      currencies: draftCurrencies.map(c => ({
-        currency: c.currency,
-        basePrice: parseFloat(c.basePrice) || 0,
-        conditions: c.conditions || "Precio base",
-        type: c.type || "Base Price",
-        incoterm: c.incoterm,
-        applicableCountries: c.applicableCountries || [],
-        minDiameter: c.minDiameter !== undefined && c.minDiameter !== null ? Number(c.minDiameter) : undefined,
-        maxDiameter: c.maxDiameter !== undefined && c.maxDiameter !== null ? Number(c.maxDiameter) : undefined,
-        thresholdSets: c.thresholdSets !== undefined && c.thresholdSets !== null && c.thresholdSets !== "" ? Number(c.thresholdSets) : undefined,
-        tierLabel: c.tierLabel || undefined
-      })),
+      currencies: unrolledCurrencies,
       monthlyQuotas: draftQuotas.map(q => ({
         month: q.month,
         maxTonnage: Number(q.maxTonnage) || 0,
@@ -1622,7 +1706,13 @@ function ContractDetail() {
                 <div>
                   <p className="text-[12px] text-muted-foreground flex items-center gap-1"><Coins className="h-3 w-3" /> {t("flanges.contracts.details.currencies.title")}</p>
                   <div className="flex flex-wrap gap-1 mt-1">
-                    {[...new Set(((isEditingDetails ? draftCurrencies : contract.currencies) || []).map((c: any) => c.currency))].map((cur, i) => (
+                    {(isEditingDetails 
+                      ? Array.from(new Set(draftCurrencies.flatMap(c => [
+                          c.basePriceEUR !== "" && c.basePriceEUR !== undefined && c.basePriceEUR !== null ? "EUR" : null,
+                          c.basePriceUSD !== "" && c.basePriceUSD !== undefined && c.basePriceUSD !== null ? (c.currencySecondary || "USD") : null
+                        ].filter(Boolean))))
+                      : Array.from(new Set((contract.currencies || []).map((c: any) => c.currency)))
+                    ).map((cur, i) => (
                       <Badge key={i} variant="secondary" className="px-2 py-0.5 text-[11px] font-medium bg-primary/10 text-primary border border-primary/20">{cur}</Badge>
                     ))}
                   </div>
@@ -1666,7 +1756,6 @@ function ContractDetail() {
               </div>
             </Card>
 
-
             {/* Tables Container */}
             <div className="col-span-full space-y-6">
               {/* Base Prices */}
@@ -1683,15 +1772,14 @@ function ContractDetail() {
                           if (existingBaseTiers.length === 0) {
                             setDraftCurrencies([
                               ...draftCurrencies,
-                              { currency: "EUR", basePrice: "", type: "Base Price", conditions: "Initial 100 sets", thresholdSets: 100, tierLabel: "Tier 1 (≤ 100 sets)", applicableCountries: [] },
-                              { currency: "EUR", basePrice: "", type: "Base Price", conditions: "Remaining volume (> 100 sets)", thresholdSets: undefined, tierLabel: "Tier 2 (> 100 sets)", applicableCountries: [] }
+                              { basePriceEUR: "", basePriceUSD: "", currencySecondary: "USD", type: "Base Price", conditions: "Initial 100 sets", thresholdSets: 100, tierLabel: "Tier 1 (≤ 100 sets)", applicableCountries: [] },
+                              { basePriceEUR: "", basePriceUSD: "", currencySecondary: "USD", type: "Base Price", conditions: "Remaining volume (> 100 sets)", thresholdSets: undefined, tierLabel: "Tier 2 (> 100 sets)", applicableCountries: [] }
                             ]);
                           } else {
                             const boundedTiers = existingBaseTiers.filter((c: any) => c.thresholdSets !== null && c.thresholdSets !== undefined && Number(c.thresholdSets) > 0);
                             const lastT = boundedTiers.length > 0 ? Number(boundedTiers[boundedTiers.length - 1].thresholdSets) : 100;
                             const nextT = lastT + 100;
                             const n = existingBaseTiers.length;
-                            const baseCur = existingBaseTiers[0]?.currency || "EUR";
 
                             const finalTierIndex = draftCurrencies.findIndex((c: any) => c.type === "Base Price" && (!c.thresholdSets || c.thresholdSets === null));
                             if (finalTierIndex !== -1) {
@@ -1703,8 +1791,9 @@ function ContractDetail() {
                                 conditions: `Volume ${lastT} - ${nextT} sets`
                               };
                               updated.push({
-                                currency: baseCur,
-                                basePrice: "",
+                                basePriceEUR: "",
+                                basePriceUSD: "",
+                                currencySecondary: "USD",
                                 type: "Base Price",
                                 conditions: `Remaining volume (> ${nextT} sets)`,
                                 thresholdSets: undefined,
@@ -1719,7 +1808,7 @@ function ContractDetail() {
                       >
                         <Layers className="w-3 h-3 mr-1" /> + Add Volume Tier
                       </Button>
-                      <Button type="button" variant="outline" onClick={() => setDraftCurrencies([...draftCurrencies, { currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", applicableCountries: [] }])} className="h-7 text-[11px] px-3 cursor-pointer">
+                      <Button type="button" variant="outline" onClick={() => setDraftCurrencies([...draftCurrencies, { basePriceEUR: "", basePriceUSD: "", currencySecondary: "USD", type: "Base Price", conditions: "Base Price", applicableCountries: [] }])} className="h-7 text-[11px] px-3 cursor-pointer">
                         <Plus className="w-3 h-3 mr-1" /> Add Condition
                       </Button>
                     </div>
@@ -1837,14 +1926,25 @@ function ContractDetail() {
                 })()}
 
                 <div className="overflow-x-auto -mx-6 px-6">
-                  <table className="w-full text-[13px] min-w-[780px]">
+                  <table className="w-full text-[13px] min-w-[860px]">
                     <thead className="bg-muted/40">
                       <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground border-b border-border/60">
-                        <th className="px-3 py-2.5 font-semibold w-[160px]">{t("flanges.contracts.details.basePrices.type")}</th>
-                        <th className="px-3 py-2.5 font-semibold w-[110px]">{lang === "es" ? "Diámetro" : "Diameter"}</th>
-                        <th className="px-3 py-2.5 font-semibold min-w-[220px]">{t("flanges.contracts.details.basePrices.condition")}</th>
-                        <th className="px-3 py-2.5 font-semibold min-w-[180px]">{lang === "es" ? "Países" : "Countries"}</th>
-                        <th className="px-3 py-2.5 font-semibold w-[170px]">{incotermIncludesFreight(isEditingDetails ? draftGlobalIncoterm : (contract?.incoterm || "")) ? (lang === "es" ? "Precio Final (DAP)" : "Final Price (DAP)") : t("flanges.contracts.details.basePrices.basePrice")}</th>
+                        <th className="px-3 py-2.5 font-semibold w-[150px]">{t("flanges.contracts.details.basePrices.type")}</th>
+                        <th className="px-3 py-2.5 font-semibold w-[100px]">{lang === "es" ? "Diámetro" : "Diameter"}</th>
+                        <th className="px-3 py-2.5 font-semibold min-w-[200px]">{t("flanges.contracts.details.basePrices.condition")}</th>
+                        <th className="px-3 py-2.5 font-semibold min-w-[170px]">{lang === "es" ? "Países" : "Countries"}</th>
+                        <th className="px-3 py-2.5 font-semibold w-[140px] text-right">
+                          <span className="inline-flex items-center gap-1.5 justify-end">
+                            <span className="w-2 h-2 rounded-full bg-blue-500 inline-block"></span>
+                            EUR (€/kg)
+                          </span>
+                        </th>
+                        <th className="px-3 py-2.5 font-semibold w-[140px] text-right">
+                          <span className="inline-flex items-center gap-1.5 justify-end">
+                            <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span>
+                            USD ($/kg)
+                          </span>
+                        </th>
                         {isEditingDetails && <th className="px-2 py-2.5 w-10"></th>}
                       </tr>
                     </thead>
@@ -1922,34 +2022,44 @@ function ContractDetail() {
                                 lang={lang}
                               />
                             </td>
+                            {/* EUR Price */}
                             <td className="px-3 py-2.5 align-top">
-                              <div className="flex items-center gap-1.5">
+                              <div className="relative">
                                 <Input 
                                   type="number" 
                                   step="any" 
                                   placeholder="0.00" 
-                                  value={c.basePrice} 
+                                  value={c.basePriceEUR} 
                                   onChange={e => {
                                     const newCur = [...draftCurrencies];
-                                    newCur[i].basePrice = e.target.value;
+                                    newCur[i].basePriceEUR = e.target.value;
                                     setDraftCurrencies(newCur);
                                   }} 
-                                  className="h-8 w-22 text-[12px] font-semibold px-2 text-right bg-white shadow-2xs" 
+                                  className="h-8 w-full text-[12px] font-semibold pl-2 pr-10 text-right bg-white shadow-2xs border-blue-200/80 focus:border-blue-500" 
                                 />
-                                <select 
-                                  value={c.currency} 
+                                <span className="absolute right-2 top-2 text-[11px] text-muted-foreground font-bold pointer-events-none">
+                                  €/kg
+                                </span>
+                              </div>
+                            </td>
+                            {/* USD Price */}
+                            <td className="px-3 py-2.5 align-top">
+                              <div className="relative">
+                                <Input 
+                                  type="number" 
+                                  step="any" 
+                                  placeholder="0.00" 
+                                  value={c.basePriceUSD} 
                                   onChange={e => {
                                     const newCur = [...draftCurrencies];
-                                    newCur[i].currency = e.target.value;
+                                    newCur[i].basePriceUSD = e.target.value;
                                     setDraftCurrencies(newCur);
                                   }} 
-                                  className="h-8 w-20 rounded-md border border-input bg-white px-1.5 text-[11.5px] font-bold cursor-pointer"
-                                >
-                                  <option value="EUR">€/kg</option>
-                                  <option value="USD">$/kg</option>
-                                  <option value="CNY">¥/kg</option>
-                                  <option value="INR">₹/kg</option>
-                                </select>
+                                  className="h-8 w-full text-[12px] font-semibold pl-2 pr-10 text-right bg-white shadow-2xs border-emerald-200/80 focus:border-emerald-500" 
+                                />
+                                <span className="absolute right-2 top-2 text-[11px] text-muted-foreground font-bold pointer-events-none">
+                                  $/kg
+                                </span>
                               </div>
                             </td>
                             <td className="px-2 py-2.5 align-top text-right pt-3">
@@ -1963,93 +2073,108 @@ function ContractDetail() {
                             </td>
                           </tr>
                         ))
-                    ) : (
-                      (contract.currencies || []).map((cur: any, i: number) => {
-                        const totalSets = dynamicConsumedSets || contract.consumedVolumeSets || 0;
-                        const allBaseTiers = (contract.currencies || []).filter((c: any) => 
-                          c.type === "Base Price" && (c.thresholdSets !== undefined || c.tierLabel?.includes("Tier"))
-                        );
-                        const boundedTiers = allBaseTiers
-                          .filter((c: any) => c.thresholdSets !== null && c.thresholdSets !== undefined && Number(c.thresholdSets) > 0)
-                          .sort((a: any, b: any) => Number(a.thresholdSets) - Number(b.thresholdSets));
-                        const finalTier = allBaseTiers.find((c: any) => !c.thresholdSets || c.thresholdSets === null);
-                        const allTiers = [...boundedTiers, ...(finalTier ? [finalTier] : [])];
+                      ) : (
+                        groupContractCurrencies(contract.currencies || []).map((cur: any, i: number) => {
+                          const totalSets = dynamicConsumedSets || contract.consumedVolumeSets || 0;
+                          const allBaseTiers = groupContractCurrencies(contract.currencies || []).filter((c: any) => 
+                            c.type === "Base Price" && (c.thresholdSets !== undefined || c.tierLabel?.includes("Tier"))
+                          );
+                          const boundedTiers = allBaseTiers
+                            .filter((c: any) => c.thresholdSets !== null && c.thresholdSets !== undefined && Number(c.thresholdSets) > 0)
+                            .sort((a: any, b: any) => Number(a.thresholdSets) - Number(b.thresholdSets));
+                          const finalTier = allBaseTiers.find((c: any) => !c.thresholdSets || c.thresholdSets === null);
+                          const allTiers = [...boundedTiers, ...(finalTier ? [finalTier] : [])];
 
-                        let activeTierIndex = allTiers.length - 1;
-                        for (let t = 0; t < boundedTiers.length; t++) {
-                          if (totalSets < Number(boundedTiers[t].thresholdSets)) {
-                            activeTierIndex = t;
-                            break;
+                          let activeTierIndex = allTiers.length - 1;
+                          for (let t = 0; t < boundedTiers.length; t++) {
+                            if (totalSets < Number(boundedTiers[t].thresholdSets)) {
+                              activeTierIndex = t;
+                              break;
+                            }
                           }
-                        }
 
-                        const tierIndex = allTiers.findIndex((t: any) => 
-                          (cur.id && t.id === cur.id) || 
-                          (cur.thresholdSets && t.thresholdSets === cur.thresholdSets) || 
-                          (!cur.thresholdSets && !t.thresholdSets && cur.type === "Base Price")
-                        );
+                          const tierIndex = allTiers.findIndex((t: any) => 
+                            (cur.id && t.id === cur.id) || 
+                            (cur.thresholdSets && t.thresholdSets === cur.thresholdSets) || 
+                            (!cur.thresholdSets && !t.thresholdSets && cur.type === "Base Price")
+                          );
 
-                        const isTier = tierIndex !== -1 && allTiers.length > 1;
-                        const isTierActive = isTier && tierIndex === activeTierIndex;
-                        const isTierCompleted = isTier && tierIndex < activeTierIndex;
-                        const isTierPending = isTier && tierIndex > activeTierIndex;
+                          const isTier = tierIndex !== -1 && allTiers.length > 1;
+                          const isTierActive = isTier && tierIndex === activeTierIndex;
+                          const isTierCompleted = isTier && tierIndex < activeTierIndex;
+                          const isTierPending = isTier && tierIndex > activeTierIndex;
 
-                        const typeLabel = cur.tierLabel || (cur.type === "Base Price" ? t("flanges.contracts.new.cond.base") :
-                                          cur.type === "Thickness" ? t("flanges.contracts.new.cond.thickness") :
-                                          cur.type === "Weight" ? t("flanges.contracts.new.cond.weight") :
-                                          cur.type === "Quality Grade" ? t("flanges.contracts.new.cond.quality") :
-                                          cur.type === "Custom..." ? t("flanges.contracts.new.cond.custom") :
-                                          cur.type || t("flanges.contracts.new.cond.base"));
-                        return (
-                          <tr key={i} className={isTierActive ? "bg-primary/[0.04]" : ""}>
-                            <td className="px-4 py-3">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <Badge variant="outline" className={`text-[10px] uppercase font-bold ${isTierActive ? "border-primary/40 text-primary bg-primary/5" : "text-foreground"}`}>
-                                  {typeLabel}
-                                </Badge>
-                                {isTierActive && (
-                                  <Badge className="bg-emerald-600 text-white text-[9px] px-1.5 py-0">Activo</Badge>
-                                )}
-                                {isTierCompleted && (
-                                  <Badge variant="secondary" className="text-muted-foreground text-[9px] px-1.5 py-0">Completado ✓</Badge>
-                                )}
-                                {isTierPending && (
-                                  <Badge variant="outline" className="text-muted-foreground text-[9px] px-1.5 py-0">Pendiente</Badge>
-                                )}
-                              </div>
-                            </td>
-                            <td className="px-4 py-3 whitespace-nowrap">
-                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                                {formatDiameterRange(cur.minDiameter, cur.maxDiameter)}
-                              </span>
-                            </td>
-                            <td className="px-4 py-3 font-medium uppercase text-[11px] tracking-wider text-muted-foreground">
-                              {cur.conditions}
-                              {cur.thresholdSets && (
-                                <span className="block text-[10px] normal-case text-muted-foreground font-mono mt-0.5">
-                                  Límite: {cur.thresholdSets} sets
+                          const typeLabel = cur.tierLabel || (cur.type === "Base Price" ? t("flanges.contracts.new.cond.base") :
+                                            cur.type === "Thickness" ? t("flanges.contracts.new.cond.thickness") :
+                                            cur.type === "Weight" ? t("flanges.contracts.new.cond.weight") :
+                                            cur.type === "Quality Grade" ? t("flanges.contracts.new.cond.quality") :
+                                            cur.type === "Custom..." ? t("flanges.contracts.new.cond.custom") :
+                                            cur.type || t("flanges.contracts.new.cond.base"));
+                          return (
+                            <tr key={i} className={isTierActive ? "bg-primary/[0.04]" : ""}>
+                              <td className="px-3 py-3 align-top">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <Badge variant="outline" className={`text-[10px] uppercase font-bold ${isTierActive ? "border-primary/40 text-primary bg-primary/5" : "text-foreground"}`}>
+                                    {typeLabel}
+                                  </Badge>
+                                  {isTierActive && (
+                                    <Badge className="bg-emerald-600 text-white text-[9px] px-1.5 py-0">Activo</Badge>
+                                  )}
+                                  {isTierCompleted && (
+                                    <Badge variant="secondary" className="text-muted-foreground text-[9px] px-1.5 py-0">Completado ✓</Badge>
+                                  )}
+                                  {isTierPending && (
+                                    <Badge variant="outline" className="text-muted-foreground text-[9px] px-1.5 py-0">Pendiente</Badge>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="px-3 py-3 align-top whitespace-nowrap">
+                                <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                                  {formatDiameterRange(cur.minDiameter, cur.maxDiameter)}
                                 </span>
-                              )}
-                            </td>
-                            <td className="px-4 py-3 font-medium text-[11px] text-muted-foreground">
-                              {(cur.applicableCountries && cur.applicableCountries.length > 0) 
-                                ? cur.applicableCountries.map((code: string) => COUNTRY_NAMES[code] || code).join(", ")
-                                : <span className="italic opacity-70">Global</span>}
-                            </td>
-                            <td className="px-4 py-3 font-mono text-[13px] font-semibold">
-                              {cur.basePrice} {cur.currency === "EUR" ? "€/kg" : cur.currency === "USD" ? "$/kg" : cur.currency === "CNY" ? "¥/kg" : cur.currency === "INR" ? "₹/kg" : `${cur.currency}/kg`}
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                    {((isEditingDetails ? draftCurrencies : contract.currencies) || []).length === 0 && (
-                      <tr><td colSpan={isEditingDetails ? 6 : 5} className="p-4 text-center text-muted-foreground text-[12px]">{t("flanges.contracts.details.basePrices.empty")}</td></tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
+                              </td>
+                              <td className="px-3 py-3 align-top font-medium uppercase text-[11px] tracking-wider text-muted-foreground">
+                                {cur.conditions}
+                                {cur.thresholdSets && (
+                                  <span className="block text-[10px] normal-case text-muted-foreground font-mono mt-0.5">
+                                    Límite: {cur.thresholdSets} sets
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-3 py-3 align-top font-medium text-[11px] text-muted-foreground">
+                                {(cur.applicableCountries && cur.applicableCountries.length > 0) 
+                                  ? cur.applicableCountries.map((code: string) => COUNTRY_NAMES[code] || code).join(", ")
+                                  : <span className="italic opacity-70">Global</span>}
+                              </td>
+                              <td className="px-3 py-3 align-top text-right font-mono text-[13px] font-semibold">
+                                {cur.basePriceEUR !== "" && cur.basePriceEUR !== undefined ? (
+                                  <span className="inline-block px-2 py-0.5 rounded bg-blue-50/70 text-blue-900 border border-blue-200/60 text-[12px]">
+                                    {Number(cur.basePriceEUR).toFixed(2)} €/kg
+                                  </span>
+                                ) : (
+                                  <span className="text-muted-foreground/40 italic text-[11px]">-</span>
+                                )}
+                              </td>
+                              <td className="px-3 py-3 align-top text-right font-mono text-[13px] font-semibold">
+                                {cur.basePriceUSD !== "" && cur.basePriceUSD !== undefined ? (
+                                  <span className="inline-block px-2 py-0.5 rounded bg-emerald-50/70 text-emerald-900 border border-emerald-200/60 text-[12px]">
+                                    {Number(cur.basePriceUSD).toFixed(2)} $/kg
+                                  </span>
+                                ) : (
+                                  <span className="text-muted-foreground/40 italic text-[11px]">-</span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                      {((isEditingDetails ? draftCurrencies : (contract.currencies || []))).length === 0 && (
+                        <tr><td colSpan={isEditingDetails ? 7 : 6} className="p-4 text-center text-muted-foreground text-[12px]">{t("flanges.contracts.details.basePrices.empty")}</td></tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
 
               {/* Surcharges */}
               <Card className="p-6 border-border shadow-[var(--shadow-sm)] h-full">
