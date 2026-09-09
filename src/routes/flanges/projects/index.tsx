@@ -542,7 +542,7 @@ function ProjectsPage() {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-    toast.success(lang === "es" ? "Exportación CSV completada" : "CSV export completed");
+    toast.success(t("flanges.projects.export.success"));
   };
 
   const renderSortIndicator = (field: SortField) => {
@@ -566,17 +566,17 @@ function ProjectsPage() {
         <div className="mb-4 bg-warning/10 border border-warning/30 rounded-xl p-4 flex flex-col gap-2">
           <div className="flex items-center gap-2 text-warning-foreground font-semibold">
             <AlertTriangle className="h-5 w-5 text-warning" />
-            <span>Alertas de Nominación (KR Mills)</span>
+            <span>{t("flanges.projects.alerts.nomination")}</span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 mt-1">
             {krAlerts.map((alert, i) => (
               <div key={i} className="bg-white/60 p-3 rounded-lg border border-warning/20 shadow-sm text-[13px]">
                 <div className="font-bold flex items-center justify-between">
                   <span>{alert.supplier}</span>
-                  <span className="text-danger font-mono text-[11px] bg-danger/10 px-1.5 py-0.5 rounded">Vence: {alert.deadline}</span>
+                  <span className="text-danger font-mono text-[11px] bg-danger/10 px-1.5 py-0.5 rounded">{lang === "es" ? "Vence:" : "Due:"} {alert.deadline}</span>
                 </div>
                 <div className="text-muted-foreground mt-1">
-                  Proyecto: <span className="font-medium text-foreground">{alert.projectName}</span>
+                  {lang === "es" ? "Proyecto:" : "Project:"} <span className="font-medium text-foreground">{alert.projectName}</span>
                 </div>
               </div>
             ))}
@@ -710,7 +710,7 @@ function ProjectsPage() {
                   onChange={e => setCountryFilter(e.target.value)} 
                   className="h-9 rounded-md border border-input bg-background px-3 py-1 text-[12.5px] shadow-xs focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer max-w-[170px]"
                 >
-                  <option value="all">{lang === "es" ? "Todos los países" : "All countries"}</option>
+                  <option value="all">{t("flanges.projects.filter.allCountries")}</option>
                   {uniqueCountries.map(c => (
                     <option key={c} value={c}>{COUNTRY_NAMES[c] || c}</option>
                   ))}
@@ -737,10 +737,10 @@ function ProjectsPage() {
                 <Link 
                   to="/flanges/rules"
                   className="h-9 px-2.5 rounded-md border text-[12px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer bg-muted/60 text-muted-foreground border-border/80 hover:bg-muted"
-                  title={lang === "es" ? "Gestionar reglas de asignación" : "Manage allocation rules"}
+                  title={t("flanges.projects.rules.manage")}
                 >
                   <span className="h-2 w-2 rounded-full shrink-0 bg-primary" />
-                  <span>{lang === "es" ? "Reglas de Asignación" : "Allocation Rules"}</span>
+                  <span>{t("flanges.projects.rules.title")}</span>
                 </Link>
 
                 {/* Export CSV Button */}
@@ -945,13 +945,13 @@ function ProjectsPage() {
                                   <div className="font-semibold text-[13.5px] text-foreground truncate max-w-[190px] flex items-center gap-1.5" title={p.name || p.projectName}>
                                     <span className="truncate">{p.name || p.projectName || p.id}</span>
                                     {p.spotRequired && (
-                                      <span className="flex items-center gap-0.5 text-[9px] uppercase font-bold bg-danger/10 text-danger px-1 py-0.2 rounded shrink-0 shadow-2xs" title="Requiere negociación SPOT">
+                                      <span className="flex items-center gap-0.5 text-[9px] uppercase font-bold bg-danger/10 text-danger px-1 py-0.2 rounded shrink-0 shadow-2xs" title={t("flanges.projects.spot.required")}>
                                         <AlertTriangle className="h-3 w-3" /> SPOT
                                       </span>
                                     )}
                                     {p.volumeShortfall && (
-                                      <span className="flex items-center gap-0.5 text-[9px] uppercase font-bold bg-orange-600 text-white px-1.5 py-0.2 rounded shrink-0 shadow-2xs" title={`Faltan ${fmt(p.shortfallTonnage)}t`}>
-                                        <AlertTriangle className="h-3 w-3" /> Déficit
+                                      <span className="flex items-center gap-0.5 text-[9px] uppercase font-bold bg-orange-600 text-white px-1.5 py-0.2 rounded shrink-0 shadow-2xs" title={t("flanges.projects.shortfall", { amount: fmt(p.shortfallTonnage) })}>
+                                        <AlertTriangle className="h-3 w-3" /> {t("flanges.projects.shortfallLabel")}
                                       </span>
                                     )}
                                   </div>
@@ -997,7 +997,7 @@ function ProjectsPage() {
                                   </div>
                                 ))}
                                 {hasMultipleTowerTypes && (
-                                  <span className="text-[10px] font-semibold text-primary bg-primary/10 px-1 rounded border border-primary/20 leading-4" title={lang === "es" ? "Total Torres" : "Total Towers"}>
+                                  <span className="text-[10px] font-semibold text-primary bg-primary/10 px-1 rounded border border-primary/20 leading-4" title={t("flanges.projects.totalTowers")}>
                                     Σ {totalTowerCount}
                                   </span>
                                 )}
@@ -1019,7 +1019,7 @@ function ProjectsPage() {
                                 )}
                                 {!hasSupplier1 && !hasSupplier2 && (
                                   <span className="text-[11.5px] text-muted-foreground italic leading-5">
-                                    {lang === "es" ? "Sin asignar" : "Unassigned"}
+                                    {t("flanges.projects.unassigned")}
                                   </span>
                                 )}
                               </div>
@@ -1053,7 +1053,7 @@ function ProjectsPage() {
                                   </span>
                                 </div>
                                 <span className="text-[11px] text-muted-foreground">
-                                  {p.flangesRequiredSets} sets · {p.doorFramesRequiredSets ?? p.flangesRequiredSets} {lang === "es" ? "marcos" : "frames"}
+                                  {p.flangesRequiredSets} {t("flanges.projects.sets")} · {p.doorFramesRequiredSets ?? p.flangesRequiredSets} {t("flanges.projects.frames")}
                                 </span>
                               </div>
                             </td>
@@ -1071,16 +1071,16 @@ function ProjectsPage() {
                                 {isFullyCovered ? (
                                   <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-emerald-700 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20 w-fit">
                                     <CheckCircle2 className="h-3 w-3" />
-                                    Cubierto 100% ({fmt(Math.round(assignedTonnage))}t)
+                                    {t("flanges.projects.covered", { ratio: "100", amount: fmt(Math.round(assignedTonnage)) })}
                                   </span>
                                 ) : isPartiallyCovered ? (
                                   <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-amber-700 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20 w-fit">
                                     <AlertCircle className="h-3 w-3" />
-                                    Parcial ({coverageRatio}% · {fmt(Math.round(assignedTonnage))}t/{fmt(Math.round(requiredTonnage))}t)
+                                    {t("flanges.projects.partial", { ratio: coverageRatio, assigned: fmt(Math.round(assignedTonnage)), required: fmt(Math.round(requiredTonnage)) })}
                                   </span>
                                 ) : (
                                   <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-muted-foreground bg-muted/30 px-1.5 py-0.5 rounded border border-border/40 w-fit">
-                                    {lang === "es" ? "Sin asignar" : "Unassigned"}
+                                    {t("flanges.projects.unassigned")}
                                   </span>
                                 )}
 
@@ -1113,13 +1113,13 @@ function ProjectsPage() {
                                   <div className="flex items-center justify-between border-b border-border/50 pb-2">
                                     <div className="flex items-center gap-2">
                                       <span className="text-[12px] font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
-                                        <CalendarDays className="h-3.5 w-3.5 text-primary" /> {lang === "es" ? "Ficha Resumen de Cronograma" : "Master Schedule Summary"}
+                                        <CalendarDays className="h-3.5 w-3.5 text-primary" /> {t("flanges.projects.schedule.summary")}
                                       </span>
                                       <span className="text-muted-foreground text-[11.5px]">|</span>
                                       <span className="text-[12.5px] font-medium text-foreground">{p.name || p.projectName}</span>
                                     </div>
                                     <div className="text-[11px] text-muted-foreground font-mono">
-                                      Snapshot Index: <span className="font-bold text-foreground">{p.msIndex || "Latest"}</span>
+                                      {t("flanges.projects.snapshot")}: <span className="font-bold text-foreground">{p.msIndex || "Latest"}</span>
                                     </div>
                                   </div>
 
@@ -1129,7 +1129,7 @@ function ProjectsPage() {
                                     {/* 1. Identificadores MS */}
                                     <div className="space-y-1.5 bg-card/60 p-3 rounded-lg border border-border/60">
                                       <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold block mb-1">
-                                        {lang === "es" ? "Identificadores MS" : "MS Identifiers"}
+                                        {t("flanges.projects.msIdentifiers")}
                                       </span>
                                       <div className="space-y-1 text-[12px]">
                                         <div className="flex justify-between items-center py-0.5 border-b border-border/30">
@@ -1142,7 +1142,7 @@ function ProjectsPage() {
                                         </div>
 
                                         <div className="flex justify-between items-center py-0.5">
-                                          <span className="text-muted-foreground">{lang === "es" ? "Hito Clave" : "Key Milestone"}</span>
+                                          <span className="text-muted-foreground">{t("flanges.projects.keyMilestone")}</span>
                                           <span className="font-semibold text-primary">{p.milestone || "04_3_0 (Exworks)"}</span>
                                         </div>
                                       </div>
@@ -1152,7 +1152,7 @@ function ProjectsPage() {
                                     <div className="space-y-1.5 bg-card/60 p-3 rounded-lg border border-border/60">
                                       <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold flex items-center gap-1 mb-1">
                                         <CalendarDays className="h-3.5 w-3.5 text-primary" />
-                                        {lang === "es" ? "Hitos del Cronograma" : "Schedule Milestones"}
+                                        {t("flanges.projects.scheduleMilestones")}
                                       </span>
                                       <div className="space-y-1 text-[12px]">
                                         <div className="py-1 border-b border-border/30 space-y-1">
@@ -1162,7 +1162,7 @@ function ProjectsPage() {
                                           </div>
                                           {orderIntakeWeeks && (
                                             <div className="flex justify-between items-center text-[11px] pt-0.5">
-                                              <span className="text-muted-foreground">{lang === "es" ? "Semanas transcurridas" : "Elapsed Weeks"}</span>
+                                              <span className="text-muted-foreground">{t("flanges.projects.elapsedWeeks")}</span>
                                               <span className={cn(
                                                 "font-mono font-semibold px-2 py-0.5 rounded text-[11px] border shadow-2xs",
                                                 orderIntakeWeeks.isBreached 
@@ -1171,26 +1171,26 @@ function ProjectsPage() {
                                                     ? "bg-muted/50 text-foreground border-border/40"
                                                     : "bg-blue-500/10 text-blue-600 border-blue-500/20"
                                               )}
-                                              title={orderIntakeWeeks.isBreached ? (lang === "es" ? "Supera el límite de 32 semanas pendiente" : "Exceeds 32 weeks limit pending") : undefined}
+                                              title={orderIntakeWeeks.isBreached ? t("flanges.projects.schedule.limitWarning") : undefined}
                                               >
                                                 {orderIntakeWeeks.isPast 
-                                                  ? `${orderIntakeWeeks.diffWeeks} ${lang === "es" ? "sem" : "wks"}` 
-                                                  : `${lang === "es" ? "En" : "In"} ${orderIntakeWeeks.absWeeks} ${lang === "es" ? "sem" : "wks"}`
+                                                  ? t("flanges.projects.pastWeeks", { weeks: orderIntakeWeeks.diffWeeks })
+                                                  : t("flanges.projects.inWeeks", { weeks: orderIntakeWeeks.absWeeks })
                                                 }
                                               </span>
                                             </div>
                                           )}
                                         </div>
                                         <div className="flex justify-between items-center py-0.5 border-b border-border/30">
-                                          <span className="text-muted-foreground">{lang === "es" ? "Inicio Instalación" : "Installation Start"}</span>
+                                          <span className="text-muted-foreground">{t("flanges.projects.schedule.installStart")}</span>
                                           <span className="font-medium text-foreground font-mono">{formatDate(p.installationStartDate)}</span>
                                         </div>
                                         <div className="flex justify-between items-center py-0.5 border-b border-border/30">
-                                          <span className="text-muted-foreground">{lang === "es" ? "Instalación AC" : "AC Installation"}</span>
+                                          <span className="text-muted-foreground">{t("flanges.projects.schedule.installAC")}</span>
                                           <span className="font-medium text-foreground font-mono">{formatDate(p.acInstallationStart)}</span>
                                         </div>
                                         <div className="flex justify-between items-center py-0.5">
-                                          <span className="text-muted-foreground">{lang === "es" ? "Fin Sustancial" : "Substantial Completion"}</span>
+                                          <span className="text-muted-foreground">{t("flanges.projects.substantialCompletion")}</span>
                                           <span className="font-medium text-foreground font-mono">{formatDate(p.substComplDate)}</span>
                                         </div>
                                       </div>
@@ -1200,24 +1200,24 @@ function ProjectsPage() {
                                     <div className="space-y-1.5 bg-card/60 p-3 rounded-lg border border-border/60">
                                       <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold flex items-center gap-1 mb-1">
                                         <Package className="h-3.5 w-3.5 text-primary" />
-                                        {lang === "es" ? "Demandas de Proyecto" : "Project Demands"}
+                                        {t("flanges.projects.demands")}
                                       </span>
                                       <div className="space-y-1.5 text-[12px]">
                                         <div className="flex justify-between items-center py-0.5 border-b border-border/30">
-                                          <span className="text-muted-foreground">{lang === "es" ? "Peso Bridas (kg):" : "Flanges Weight (kg):"}</span>
+                                          <span className="text-muted-foreground">{t("flanges.projects.flangesWeight")}</span>
                                           <span className="font-mono font-bold text-foreground">{fmt(Math.round(p.flangesRequiredT * 1000))} kg</span>
                                         </div>
                                         <div className="flex justify-between items-center py-0.5 border-b border-border/30">
-                                          <span className="text-muted-foreground">{lang === "es" ? "Juegos de Bridas:" : "Flanges Sets:"}</span>
-                                          <span className="font-mono font-bold text-foreground">{p.flangesRequiredSets} sets</span>
+                                          <span className="text-muted-foreground">{t("flanges.projects.flangesSets")}</span>
+                                          <span className="font-mono font-bold text-foreground">{p.flangesRequiredSets} {t("flanges.projects.sets")}</span>
                                         </div>
                                         <div className="flex justify-between items-center py-0.5 border-b border-border/30">
-                                          <span className="text-muted-foreground">{lang === "es" ? "Marcos de Puerta:" : "Door Frames:"}</span>
-                                          <span className="font-mono font-bold text-foreground">{p.doorFramesRequiredSets ?? p.flangesRequiredSets} sets</span>
+                                          <span className="text-muted-foreground">{t("flanges.projects.doorFrames")}</span>
+                                          <span className="font-mono font-bold text-foreground">{p.doorFramesRequiredSets ?? p.flangesRequiredSets} {t("flanges.projects.sets")}</span>
                                         </div>
                                         <div className="flex justify-between items-center py-0.5">
-                                          <span className="text-muted-foreground">{lang === "es" ? "Torrero Principal:" : "Main Tower Mfr:"}</span>
-                                          <span className="font-medium text-foreground truncate max-w-[130px]">{p.supplier1Name || (lang === "es" ? "Sin Asignar" : "Unassigned")}</span>
+                                          <span className="text-muted-foreground">{t("flanges.projects.mainManufacturer")}</span>
+                                          <span className="font-medium text-foreground truncate max-w-[130px]">{p.supplier1Name || t("flanges.projects.unassigned")}</span>
                                         </div>
                                       </div>
 
@@ -1229,7 +1229,7 @@ function ProjectsPage() {
                                               <div className="text-[10.5px] text-danger bg-danger/10 border border-danger/20 p-2 rounded flex flex-col gap-2">
                                                 <div className="flex items-center gap-1.5">
                                                   <AlertTriangle className="h-4 w-4 shrink-0" />
-                                                  <span>{lang === "es" ? "Sin contrato compatible. " : "No compatible contract. "}<strong>{lang === "es" ? "¿Requiere negociación SPOT?" : "Requires SPOT negotiation?"}</strong></span>
+                                                  <span>{t("flanges.projects.spot.confirm")}</span>
                                                 </div>
                                                 <div className="flex gap-2 justify-end">
                                                   <Button
@@ -1243,7 +1243,7 @@ function ProjectsPage() {
                                                       });
                                                     }}
                                                   >
-                                                    {lang === "es" ? "Añadir precios manualmente" : "Add prices manually"}
+                                                    {t("flanges.projects.spot.addPrices")}
                                                   </Button>
                                                   <Button
                                                     size="sm"
@@ -1252,14 +1252,14 @@ function ProjectsPage() {
                                                       try {
                                                         const s = {...spotUI}; delete s[p.id]; setSpotUI(s);
                                                         await setProjectSpotStatus({ data: { projectKey: p.id, spotStatus: "pending_conversion" } });
-                                                        toast.success("Proyecto marcado para negociación en Conversión.");
+                                                        toast.success(t("flanges.projects.spot.delegateSuccess"));
                                                         navigate({ to: ".", replace: true });
                                                       } catch (e: any) {
                                                         toast.error("Error al actualizar: " + e.message);
                                                       }
                                                     }}
                                                   >
-                                                    {lang === "es" ? "Delegar a Conversión" : "Delegate to Conversion"}
+                                                    {t("flanges.projects.spot.delegateBtn")}
                                                   </Button>
                                                 </div>
                                               </div>
@@ -1288,7 +1288,7 @@ function ProjectsPage() {
                                             >
                                               <X className="h-3 w-3" />
                                             </Button>
-                                            <h5 className="text-[11.5px] font-semibold text-foreground border-b border-border/60 pb-1.5">Asignación SPOT Manual</h5>
+                                            <h5 className="text-[11.5px] font-semibold text-foreground border-b border-border/60 pb-1.5">{t("flanges.projects.spot.manualTitle")}</h5>
                                             
                                             <div className="flex flex-col gap-y-4 px-2 pb-1 mt-3">
                                               
@@ -1296,10 +1296,10 @@ function ProjectsPage() {
                                                       
                                                       {/* Proveedor */}
                                                       <div>
-                                                        <label className="text-[10.5px] font-medium text-muted-foreground ml-1">Proveedor de Bridas <span className="text-danger">*</span></label>
+                                                        <label className="text-[10.5px] font-medium text-muted-foreground ml-1">{t("flanges.projects.spot.supplier")} <span className="text-danger">*</span></label>
                                                         <Select value={spotUI[p.id].proveedor} onValueChange={(val) => setSpotUI({...spotUI, [p.id]: {...spotUI[p.id], proveedor: val}})}>
                                                           <SelectTrigger className="h-7 text-[11px] focus:ring-1 focus:ring-primary/30">
-                                                            <SelectValue placeholder="Seleccionar..." />
+                                                            <SelectValue placeholder={t("flanges.projects.spot.select")} />
                                                           </SelectTrigger>
                                                           <SelectContent>
                                                             {suppliers.map((s: any) => (
@@ -1311,10 +1311,10 @@ function ProjectsPage() {
 
                                                       {/* Modelo de Torre */}
                                                       <div>
-                                                        <label className="text-[10.5px] font-medium text-muted-foreground ml-1">Modelo de Torre <span className="text-danger">*</span></label>
+                                                        <label className="text-[10.5px] font-medium text-muted-foreground ml-1">{t("flanges.projects.spot.towerModel")} <span className="text-danger">*</span></label>
                                                         <Select value={spotUI[p.id].towerModel} onValueChange={(val) => setSpotUI({...spotUI, [p.id]: {...spotUI[p.id], towerModel: val}})}>
                                                           <SelectTrigger className="h-7 text-[11px] focus:ring-1 focus:ring-primary/30">
-                                                            <SelectValue placeholder="Seleccionar..." />
+                                                            <SelectValue placeholder={t("flanges.projects.spot.select")} />
                                                           </SelectTrigger>
                                                           <SelectContent>
                                                             {normalizedTowerList.map((t: any) => (
@@ -1328,7 +1328,7 @@ function ProjectsPage() {
                                                       <div className="flex flex-col gap-y-4">
                                                         <div>
                                                           <label className="text-[10.5px] font-medium text-muted-foreground ml-1 flex items-center gap-1">
-                                                            Cant. Torres <span className="text-danger">*</span>
+                                                            {t("flanges.projects.spot.towerQty")} <span className="text-danger">*</span>
                                                             {(() => {
                                                               const tModel = spotUI[p.id].towerModel;
                                                               if (!tModel) return null;
@@ -1362,20 +1362,20 @@ function ProjectsPage() {
                                                           />
                                                         </div>
                                                         <div>
-                                                          <label className="text-[10.5px] font-medium text-muted-foreground ml-1">Peso total (kg)</label>
+                                                          <label className="text-[10.5px] font-medium text-muted-foreground ml-1">{t("flanges.projects.spot.totalWeight")}</label>
                                                           <div className="h-7 text-[11px] flex items-center px-2 bg-muted/50 border border-border/50 rounded-md text-muted-foreground font-semibold">
-                                                            {towerWeight ? `${calculatedTonnage.toLocaleString()} kg` : <span className="text-danger italic text-[10px] whitespace-nowrap">No registrada en BOM</span>}
+                                                            {towerWeight ? `${calculatedTonnage.toLocaleString()} kg` : <span className="text-danger italic text-[10px] whitespace-nowrap">{t("flanges.projects.spot.noBom")}</span>}
                                                           </div>
                                                         </div>
                                                       </div>
 
                                                       {/* Precio Base */}
                                                       <div>
-                                                        <label className="text-[10.5px] font-medium text-muted-foreground ml-1">Precio Base <span className="text-danger">*</span></label>
+                                                        <label className="text-[10.5px] font-medium text-muted-foreground ml-1">{t("flanges.projects.spot.basePrice")} <span className="text-danger">*</span></label>
                                                         <div className="flex">
                                                           <Select value={spotUI[p.id].currency || "EUR"} onValueChange={(val) => setSpotUI({...spotUI, [p.id]: {...spotUI[p.id], currency: val}})}>
                                                             <SelectTrigger className="h-7 w-[70px] text-[11px] rounded-r-none border-r-0 focus:ring-1 focus:ring-primary/30">
-                                                              <SelectValue placeholder="Moneda" />
+                                                              <SelectValue placeholder={t("flanges.projects.spot.currency")} />
                                                             </SelectTrigger>
                                                             <SelectContent>
                                                               <SelectItem value="EUR">€/kg</SelectItem>
@@ -1412,7 +1412,7 @@ function ProjectsPage() {
                                                           }}
                                                         >
                                                           <SelectTrigger className="h-7 text-[11px] focus:ring-1 focus:ring-primary/30">
-                                                            <SelectValue placeholder="Seleccionar..." />
+                                                            <SelectValue placeholder={t("flanges.projects.spot.select")} />
                                                           </SelectTrigger>
                                                           <SelectContent>
                                                             <SelectItem value="EXW">EXW</SelectItem>
@@ -1434,7 +1434,7 @@ function ProjectsPage() {
                                                       {!incotermIncludesFreight(spotUI[p.id].incoterm) && spotUI[p.id].incoterm && (
                                                         <div className="space-y-3 mt-2 bg-background/50 p-3 rounded-md border border-border/50">
                                                           <div className="flex justify-between items-center">
-                                                            <label className="text-[10.5px] font-medium text-muted-foreground ml-1">Rutas de Flete ({currencySymbol}/kg) <span className="text-danger">*</span></label>
+                                                            <label className="text-[10.5px] font-medium text-muted-foreground ml-1">{t("flanges.projects.spot.freightRoutes")} ({currencySymbol}/kg) <span className="text-danger">*</span></label>
                                                             <Button 
                                                               type="button" 
                                                               variant="outline" 
@@ -1451,20 +1451,20 @@ function ProjectsPage() {
                                                                 });
                                                               }}
                                                             >
-                                                              + Añadir Ruta
+                                                              + {t("flanges.projects.spot.addRoute")}
                                                             </Button>
                                                           </div>
                                                           
                                                           {(spotUI[p.id].routes || []).length === 0 ? (
                                                             <div className="text-[10px] text-muted-foreground italic text-center py-2">
-                                                              El incoterm {spotUI[p.id].incoterm} requiere especificar al menos una ruta de flete.
+                                                              {t("flanges.projects.spot.routeRequired", { incoterm: spotUI[p.id].incoterm })}
                                                             </div>
                                                           ) : (
                                                             <div className="space-y-2">
                                                               {spotUI[p.id].routes.map((route, idx) => (
                                                                 <div key={route.id} className="flex items-center gap-2">
                                                                   <Input 
-                                                                    placeholder="Origen (ej. Factory)" 
+                                                                    placeholder={t("flanges.projects.spot.origin")} 
                                                                     className="h-7 text-[11px]" 
                                                                     value={route.origin}
                                                                     onChange={(e) => {
@@ -1474,7 +1474,7 @@ function ProjectsPage() {
                                                                     }}
                                                                   />
                                                                   <Input 
-                                                                    placeholder="Destino (ej. Port)" 
+                                                                    placeholder={t("flanges.projects.spot.destination")} 
                                                                     className="h-7 text-[11px]" 
                                                                     value={route.destination}
                                                                     onChange={(e) => {
@@ -1487,7 +1487,7 @@ function ProjectsPage() {
                                                                     <span className="absolute left-2 text-[10px] text-muted-foreground">{currencySymbol}</span>
                                                                     <Input 
                                                                       type="number" 
-                                                                      placeholder="Coste..." 
+                                                                      placeholder={t("flanges.projects.spot.cost")} 
                                                                       className="h-7 text-[11px] pl-5 w-[90px]" 
                                                                       value={route.cost}
                                                                       onChange={(e) => {
@@ -1542,7 +1542,7 @@ function ProjectsPage() {
                                                                 }
                                                               });
                                                               await setProjectSpotStatus({ data: { projectKey: p.id, spotStatus: "manual_pricing" } });
-                                                              toast.success("Asignación SPOT guardada manualmente.");
+                                                              toast.success(t("flanges.projects.spot.savedManual"));
                                                               const s = {...spotUI}; delete s[p.id]; setSpotUI(s);
                                                               navigate({ to: ".", replace: true });
                                                             } catch (e: any) {
@@ -1551,7 +1551,7 @@ function ProjectsPage() {
                                                             }
                                                           }}
                                                         >
-                                                          {spotUI[p.id].saving ? "Guardando..." : "Guardar Asignación SPOT"}
+                                                          {spotUI[p.id].saving ? t("flanges.projects.saving") : t("flanges.projects.spot.save")}
                                                         </Button>
                                                       </div>
                                                     </div>
@@ -1563,7 +1563,7 @@ function ProjectsPage() {
                                               <div className="text-[10.5px] text-amber-900 bg-amber-50 border border-amber-200 p-2 rounded flex items-center justify-between">
                                                 <div className="flex items-center gap-1.5 font-medium">
                                                   <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
-                                                  <span>{lang === "es" ? "En proceso de negociación por Conversión." : "In negotiation process by Conversion."}</span>
+                                                  <span>{t("flanges.projects.spot.inProgress")}</span>
                                                 </div>
                                                 <Button
                                                   size="sm"
@@ -1572,14 +1572,14 @@ function ProjectsPage() {
                                                   onClick={async () => {
                                                     try {
                                                       await setProjectSpotStatus({ data: { projectKey: p.id, spotStatus: "pending" } });
-                                                      toast.success("Delegación cancelada.");
+                                                      toast.success(t("flanges.projects.spot.delegateCancelled"));
                                                       navigate({ to: ".", replace: true });
                                                     } catch (e: any) {
                                                       toast.error("Error al cancelar: " + e.message);
                                                     }
                                                   }}
                                                 >
-                                                  {lang === "es" ? "Deshacer Delegación" : "Undo Delegation"}
+                                                  {t("flanges.projects.spot.undelegateBtn")}
                                                 </Button>
                                               </div>
                                             </div>
@@ -1587,7 +1587,7 @@ function ProjectsPage() {
                                           {localVolumeShortfall && (
                                             <div className="text-[10.5px] text-orange-700 bg-orange-50 border border-orange-200 p-1.5 rounded flex items-center gap-1">
                                               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                                              <span>{lang === "es" ? "Volumen de contrato insuficiente. Faltan " : "Insufficient contract volume. Missing "}<strong>{fmt(Math.round(localShortfallTonnage * 1000))} kg</strong>.</span>
+                                              <span>{t("flanges.projects.shortfallVolume")} <strong>{fmt(Math.round(localShortfallTonnage * 1000))} kg</strong>.</span>
                                             </div>
                                           )}
                                         </div>
@@ -1667,7 +1667,7 @@ function ProjectsPage() {
                                             cbamCost: null,
                                           };
                                           setAssignments(prev => [...prev.filter((a: any) => a.id !== result.id), newAssignment]);
-                                          toast.success("Asignación guardada correctamente");
+                                          toast.success(t("flanges.projects.assignments.saved"));
                                           closeForm();
                                         } catch (err: any) {
                                           console.error("Error saving assignment:", err);
@@ -1680,7 +1680,7 @@ function ProjectsPage() {
                                         try {
                                           await deleteProjectAssignment({ data: { id } });
                                           setAssignments(prev => prev.filter((a: any) => a.id !== id));
-                                          toast.success("Asignación eliminada");
+                                          toast.success(t("flanges.projects.assignments.deleted"));
                                         } catch (err: any) {
                                           console.error("Error deleting assignment:", err);
                                           toast.error("Error al eliminar: " + (err?.message || "Error desconocido"));
@@ -1694,7 +1694,7 @@ function ProjectsPage() {
                                           await updateCbamCost({ data: { id, cbamCost: isNaN(cost as number) ? null : cost } });
                                           setAssignments(prev => prev.map((a: any) => a.id === id ? { ...a, cbamCost: cost } : a));
                                           setCbamEditing(prev => { const n = { ...prev }; delete n[id]; return n; });
-                                          toast.success("Coste CBAM actualizado");
+                                          toast.success(t("flanges.projects.cbamSaved"));
                                         } catch (err: any) {
                                           console.error("Error saving CBAM cost:", err);
                                           toast.error("Error al guardar coste CBAM: " + (err?.message || "Error desconocido"));
@@ -1707,19 +1707,19 @@ function ProjectsPage() {
                                           <div className="flex items-center justify-between">
                                             <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold flex items-center gap-1">
                                               <Scale className="h-3.5 w-3.5 text-primary" />
-                                              {lang === "es" ? "Contratos Asignados" : "Assigned Contracts"}
+                                              {t("flanges.projects.assignedContracts")}
                                             </span>
                                             {!form.open && (
                                               allAssigned ? (
                                                 <span className="text-[9.5px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-700 px-2 py-0.5 rounded-full">
-                                                  {lang === "es" ? "✓ Completo" : "✓ Complete"}
+                                                  {t("flanges.projects.complete")}
                                                 </span>
                                               ) : (
                                                 <button
                                                   onClick={openForm}
                                                   className="text-[10px] font-semibold text-primary bg-primary/10 hover:bg-primary/20 px-2 py-0.5 rounded-full transition-colors flex items-center gap-1"
                                                 >
-                                                  <Check className="h-3 w-3" /> {lang === "es" ? "+ Añadir" : "+ Add"}
+                                                  <Check className="h-3 w-3" /> {t("flanges.projects.assignments.add")}
                                                 </button>
                                               )
                                             )}
@@ -1757,7 +1757,7 @@ function ProjectsPage() {
                                             <div className="bg-muted/30 border border-border/60 rounded-lg p-2.5 space-y-2">
                                               {/* Tower model selector — only shows models with remaining capacity */}
                                               <div>
-                                                <label className="text-[10px] uppercase text-muted-foreground font-semibold mb-1 block">{lang === "es" ? "Modelo de Torre" : "Tower Model"}</label>
+                                                <label className="text-[10px] uppercase text-muted-foreground font-semibold mb-1 block">{t("flanges.projects.table.towers")}</label>
                                                 <Select
                                                   value={form.towerModel}
                                                   onValueChange={(val) => {
@@ -1775,7 +1775,7 @@ function ProjectsPage() {
                                                   }}
                                                 >
                                                   <SelectTrigger className="h-7 text-[11px]">
-                                                    <SelectValue placeholder={lang === "es" ? "Seleccionar torre..." : "Select tower..."} />
+                                                    <SelectValue placeholder={t("flanges.projects.selectTower")} />
                                                   </SelectTrigger>
                                                   <SelectContent>
                                                     {towerList.map((t: any) => {
@@ -1783,7 +1783,7 @@ function ProjectsPage() {
                                                       const tRemaining = t.count - tAssigned;
                                                       return (
                                                         <SelectItem key={t.model} value={t.model} className="text-[11px]" disabled={tRemaining <= 0}>
-                                                          {t.model} — {tAssigned}/{t.count} {lang === "es" ? "asignadas" : "assigned"}{tRemaining <= 0 ? " ✓" : ` (${tRemaining} ${lang === "es" ? "disp." : "avail."})`}
+                                                          {t.model} — {tAssigned}/{t.count} {t("flanges.projects.assigned")}{tRemaining <= 0 ? " ✓" : ` (${tRemaining} ${t("flanges.projects.avail")})`}
                                                         </SelectItem>
                                                       );
                                                     })}
@@ -1793,13 +1793,13 @@ function ProjectsPage() {
 
                                               {/* Contract selector */}
                                               <div>
-                                                <label className="text-[10px] uppercase text-muted-foreground font-semibold mb-1 block">{lang === "es" ? "Contrato de Bridas" : "Flanges Contract"}</label>
+                                                <label className="text-[10px] uppercase text-muted-foreground font-semibold mb-1 block">{t("flanges.projects.table.contracts")}</label>
                                                 <Select
                                                   value={form.contractId}
                                                   onValueChange={(val) => setAssignForm(prev => ({ ...prev, [p.id]: { ...form, contractId: val } }))}
                                                 >
                                                   <SelectTrigger className="h-7 text-[11px]">
-                                                    <SelectValue placeholder={lang === "es" ? "Seleccionar contrato..." : "Select contract..."} />
+                                                    <SelectValue placeholder={t("flanges.projects.selectContract")} />
                                                   </SelectTrigger>
                                                   <SelectContent>
                                                     {allContracts.filter((c: any) => c.status === "active").map((c: any) => (
@@ -1814,9 +1814,9 @@ function ProjectsPage() {
                                               {/* Number of towers — capped to remaining */}
                                               <div>
                                                 <label className="text-[10px] uppercase text-muted-foreground font-semibold mb-1 flex items-center justify-between">
-                                                  <span>{lang === "es" ? "Nº Torres a Asignar" : "No. Towers to Assign"}</span>
+                                                  <span>{t("flanges.projects.towersToAssign")}</span>
                                                   {form.towerModel && (
-                                                    <span className="text-primary font-bold">{selectedTowerRemaining} {lang === "es" ? "disponibles" : "available"}</span>
+                                                    <span className="text-primary font-bold">{selectedTowerRemaining} {t("flanges.projects.avail")}</span>
                                                   )}
                                                 </label>
                                                 <input
@@ -1835,7 +1835,7 @@ function ProjectsPage() {
                                               {/* Actions */}
                                               <div className="flex gap-1.5 pt-1">
                                                 <Button size="sm" className="h-6 text-[10px] px-3 flex-1" onClick={handleSave} disabled={form.saving || !form.contractId || !form.towerModel}>
-                                                  {form.saving ? (lang === "es" ? "Guardando..." : "Saving...") : (lang === "es" ? "Confirmar" : "Confirm")}
+                                                  {form.saving ? t("flanges.projects.saving") : t("flanges.projects.confirm")}
                                                 </Button>
                                                 <Button size="sm" variant="ghost" className="h-6 text-[10px] px-2" onClick={closeForm}>
                                                   <X className="h-3 w-3" />
@@ -1855,7 +1855,7 @@ function ProjectsPage() {
                                                     <div className="flex items-start justify-between gap-1">
                                                       <div className="flex-1 min-w-0">
                                                         <div className="text-[10.5px] font-mono font-semibold text-foreground truncate">{a.towerModel}</div>
-                                                        <div className="text-[10px] text-muted-foreground truncate">{c?.supplierName || a.contractId} · {a.numTowersAssigned}x torres</div>
+                                                        <div className="text-[10px] text-muted-foreground truncate">{c?.supplierName || a.contractId} · {a.numTowersAssigned}x {t("flanges.projects.towers")}</div>
                                                       </div>
                                                       <div className="flex items-center gap-1 shrink-0">
                                                         {a.cbamApplies && (
@@ -1871,7 +1871,7 @@ function ProjectsPage() {
                                                     {/* CBAM cost field — only shown when CBAM applies */}
                                                     {a.cbamApplies && (
                                                       <div className="flex items-center gap-1.5 pt-1 border-t border-border/40">
-                                                        <span className="text-[9.5px] text-muted-foreground whitespace-nowrap">Coste CBAM (€):</span>
+                                                        <span className="text-[9.5px] text-muted-foreground whitespace-nowrap">{t("flanges.projects.cbamCost")} (€):</span>
                                                         <input
                                                           type="number"
                                                           min={0}
@@ -1884,7 +1884,7 @@ function ProjectsPage() {
                                                         />
                                                         {isEditingCbam && (
                                                           <button onClick={() => handleCbamCostSave(a.id)} className="text-[9px] font-semibold text-orange-700 dark:text-orange-400 hover:underline">
-                                                            Guardar
+                                                            {t("flanges.projects.save")}
                                                           </button>
                                                         )}
                                                       </div>
@@ -1896,7 +1896,7 @@ function ProjectsPage() {
                                           ) : (
                                             !form.open && (
                                               <p className="text-muted-foreground italic text-[11px]">
-                                                No hay contratos asignados. Pulsa + Añadir para asignar.
+                                                {t("flanges.projects.noAssignments")}
                                               </p>
                                             )
                                           )}
@@ -1918,10 +1918,10 @@ function ProjectsPage() {
                         <td colSpan={10} className="px-6 py-14 text-center text-muted-foreground bg-muted/5">
                           <FolderKanban className="h-9 w-9 mx-auto mb-3 opacity-25 text-muted-foreground" />
                           <p className="text-[14px] font-medium text-foreground">
-                            {lang === "es" ? "No se encontraron proyectos" : "No projects match your search"}
+                            {t("flanges.projects.empty.title")}
                           </p>
                           <p className="text-[12px] text-muted-foreground mt-1">
-                            {lang === "es" ? "Intenta ajustar los filtros de búsqueda, país o asignación." : "Try adjusting your search, country, or assignment filters."}
+                            {t("flanges.projects.empty.hint")}
                           </p>
                         </td>
                       </tr>
@@ -1933,17 +1933,17 @@ function ProjectsPage() {
               {/* 5. BOTTOM PAGINATION & SUMMARY BAR */}
               <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-muted/10 border-t border-border/60 text-[12.5px] text-muted-foreground">
                 <div className="flex items-center gap-2">
-                  <span>Mostrando</span>
+                  <span>{lang === "es" ? "Mostrando" : "Showing"}</span>
                   <span className="font-semibold text-foreground">{fromItem} - {toItem}</span>
-                  <span>de</span>
+                  <span>{lang === "es" ? "de" : "of"}</span>
                   <span className="font-semibold text-foreground">{totalItems}</span>
-                  <span>proyectos</span>
+                  <span>{lang === "es" ? "proyectos" : "projects"}</span>
                 </div>
 
                 <div className="flex items-center gap-4">
                   {/* Rows Per Page Selector */}
                   <div className="flex items-center gap-1.5">
-                    <span>Filas:</span>
+                    <span>{lang === "es" ? "Filas:" : "Rows:"}</span>
                     <select
                       value={pageSize}
                       onChange={(e) => {
@@ -1956,7 +1956,7 @@ function ProjectsPage() {
                       <option value={25}>25</option>
                       <option value={50}>50</option>
                       <option value={100}>100</option>
-                      <option value="all">Todas</option>
+                      <option value="all">{lang === "es" ? "Todas" : "All"}</option>
                     </select>
                   </div>
 
@@ -1969,7 +1969,7 @@ function ProjectsPage() {
                         className="h-7 w-7"
                         disabled={effectivePage <= 1}
                         onClick={() => setCurrentPage(1)}
-                        title="Primera página"
+                        title={t("flanges.projects.pagination.first")}
                       >
                         <ChevronsLeft className="h-3.5 w-3.5" />
                       </Button>
@@ -1979,12 +1979,12 @@ function ProjectsPage() {
                         className="h-7 w-7"
                         disabled={effectivePage <= 1}
                         onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                        title="Página anterior"
+                        title={lang === "es" ? "Página anterior" : "Previous page"}
                       >
                         <ChevronLeft className="h-3.5 w-3.5" />
                       </Button>
                       <span className="text-[12px] px-2 font-medium">
-                        Página <strong className="text-foreground">{effectivePage}</strong> de <strong className="text-foreground">{totalPages}</strong>
+                        {lang === "es" ? "Página" : "Page"} <strong className="text-foreground">{effectivePage}</strong> {lang === "es" ? "de" : "of"} <strong className="text-foreground">{totalPages}</strong>
                       </span>
                       <Button
                         variant="outline"
@@ -1992,7 +1992,7 @@ function ProjectsPage() {
                         className="h-7 w-7"
                         disabled={effectivePage >= totalPages}
                         onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                        title="Página siguiente"
+                        title={lang === "es" ? "Página siguiente" : "Next page"}
                       >
                         <ChevronRight className="h-3.5 w-3.5" />
                       </Button>
@@ -2002,7 +2002,7 @@ function ProjectsPage() {
                         className="h-7 w-7"
                         disabled={effectivePage >= totalPages}
                         onClick={() => setCurrentPage(totalPages)}
-                        title="Última página"
+                        title={t("flanges.projects.pagination.last")}
                       >
                         <ChevronsRight className="h-3.5 w-3.5" />
                       </Button>
@@ -2155,7 +2155,7 @@ function ProjectsPage() {
 }
 
 function NewProjectDialog({ projects }: { projects: Project[] }) {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const [open, setOpen] = useState(false);
 
   // Form state
@@ -2170,7 +2170,7 @@ function NewProjectDialog({ projects }: { projects: Project[] }) {
   const [manufacturerId, setManufacturerId] = useState("");
 
   const handleSave = () => {
-    toast.error("Para guardar un proyecto, necesitamos crear la API POST a la base de datos.");
+    toast.error(lang === "es" ? "Para guardar un proyecto, necesitamos crear la API POST a la base de datos." : "To save a project, a POST API to the database is required.");
     setOpen(false);
     setName("");
     setCustomer("");
@@ -2193,14 +2193,14 @@ function NewProjectDialog({ projects }: { projects: Project[] }) {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button className="bg-primary text-primary-foreground gap-2 h-9 px-3.5 shadow-sm font-medium text-[12.5px] cursor-pointer">
-          <Factory className="h-4 w-4" /> {t("topbar.new" as never) || "New Project"}
+          <Factory className="h-4 w-4" /> {t("topbar.new" as never) || (lang === "es" ? "Nuevo Proyecto" : "New Project")}
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-[700px]">
         <DialogHeader className="mb-4">
-          <DialogTitle className="text-xl">Crear Nuevo Proyecto</DialogTitle>
+          <DialogTitle className="text-xl">{lang === "es" ? "Crear Nuevo Proyecto" : "Create New Project"}</DialogTitle>
           <DialogDescription className="text-muted-foreground mt-1.5">
-            Ingresa los datos del proyecto y selecciona el Fabricante de Torre que requerirá las bridas.
+            {lang === "es" ? "Ingresa los datos del proyecto y selecciona el Fabricante de Torre que requerirá las bridas." : "Enter project details and select the Tower Manufacturer that will require flanges."}
           </DialogDescription>
         </DialogHeader>
         
@@ -2208,30 +2208,30 @@ function NewProjectDialog({ projects }: { projects: Project[] }) {
           {/* PROJECT DETAILS */}
           <div className="space-y-4">
             <h4 className="text-[13.5px] font-semibold flex items-center gap-2 text-foreground border-b pb-2">
-              <FolderKanban className="h-4 w-4 text-primary" /> Datos del Proyecto (Destino)
+              <FolderKanban className="h-4 w-4 text-primary" /> {lang === "es" ? "Datos del Proyecto (Destino)" : "Project Details (Destination)"}
             </h4>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Nombre del Proyecto</Label>
-                <Input value={name} onChange={e => setName(e.target.value)} placeholder="Ej. Aragón Wind" />
+                <Label>{lang === "es" ? "Nombre del Proyecto" : "Project Name"}</Label>
+                <Input value={name} onChange={e => setName(e.target.value)} placeholder={t("flanges.projects.form.namePlaceholder")} />
               </div>
               <div className="space-y-2">
-                <Label>Cliente</Label>
+                <Label>{lang === "es" ? "Cliente" : "Customer"}</Label>
                 <Input value={customer} onChange={e => setCustomer(e.target.value)} placeholder="Ej. Iberdrola" />
               </div>
               <div className="space-y-2">
-                <Label>Región de Instalación</Label>
+                <Label>{t("flanges.projects.form.region")}</Label>
                 <Select value={projectRegion} onValueChange={setProjectRegion}>
-                  <SelectTrigger><SelectValue placeholder="Seleccionar Región" /></SelectTrigger>
+                  <SelectTrigger><SelectValue placeholder={t("flanges.projects.form.regionPlaceholder")} /></SelectTrigger>
                   <SelectContent>
                     {Object.keys(REGIONS).map(r => <SelectItem key={r} value={r}>{r}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label>País de Instalación</Label>
+                <Label>{t("flanges.projects.form.country")}</Label>
                 <Select value={projectCountry} onValueChange={setProjectCountry}>
-                  <SelectTrigger><SelectValue placeholder="Seleccionar País" /></SelectTrigger>
+                  <SelectTrigger><SelectValue placeholder={t("flanges.projects.form.countryPlaceholder")} /></SelectTrigger>
                   <SelectContent>
                     {Object.entries(COUNTRY_NAMES).map(([code, cName]) => (
                       <SelectItem key={code} value={code}>{cName}</SelectItem>
@@ -2245,21 +2245,21 @@ function NewProjectDialog({ projects }: { projects: Project[] }) {
           {/* TOWER MANUFACTURER SELECTION */}
           <div className="space-y-4 mt-2">
             <h4 className="text-[13.5px] font-semibold flex items-center gap-2 text-foreground border-b pb-2">
-              <Factory className="h-4 w-4 text-primary" /> Suministro de Torre (Origen)
+              <Factory className="h-4 w-4 text-primary" /> {lang === "es" ? "Suministro de Torre (Origen)" : "Tower Supply (Origin)"}
             </h4>
             <div className="bg-muted/10 p-4 rounded-xl border border-muted/20 space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label>Región del Torrero</Label>
+                  <Label>{t("flanges.projects.form.manufacturerRegion")}</Label>
                   <Select value={manufRegion} onValueChange={setManufRegion}>
-                    <SelectTrigger><SelectValue placeholder="Región..." /></SelectTrigger>
+                    <SelectTrigger><SelectValue placeholder={t("flanges.projects.form.regionSearchPlaceholder")} /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="Global">Global</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label>País del Torrero</Label>
+                  <Label>{t("flanges.projects.form.manufacturerCountry")}</Label>
                   <Select value={manufCountry} onValueChange={(v) => { setManufCountry(v); setManufacturerId(""); }} disabled={!manufRegion}>
                     <SelectTrigger className="bg-white"><SelectValue placeholder="Ej. ES" /></SelectTrigger>
                     <SelectContent>
@@ -2271,9 +2271,9 @@ function NewProjectDialog({ projects }: { projects: Project[] }) {
                 </div>
               </div>
               <div className="space-y-2">
-                <Label>Fabricante Específico (Torrero)</Label>
+                <Label>{t("flanges.projects.form.specificManufacturer")}</Label>
                 <Select value={manufacturerId} onValueChange={setManufacturerId} disabled={!manufCountry}>
-                  <SelectTrigger className="bg-white border-primary/20 focus:ring-primary/30 h-11"><SelectValue placeholder="Seleccionar Fabricante" /></SelectTrigger>
+                  <SelectTrigger className="bg-white border-primary/20 focus:ring-primary/30 h-11"><SelectValue placeholder={lang === "es" ? "Seleccionar Fabricante" : "Select Manufacturer"} /></SelectTrigger>
                   <SelectContent>
                     {manufacturersInCountry.map(m => (
                       <SelectItem key={m.id!} value={m.id!}>
@@ -2287,7 +2287,7 @@ function NewProjectDialog({ projects }: { projects: Project[] }) {
                 </Select>
                 {manufacturerId && (
                   <p className="text-[12px] text-muted-foreground mt-2 flex items-center gap-1.5">
-                    <Check className="h-3.5 w-3.5 text-success" /> Este fabricante determinará a qué contratos se podrán asignar las bridas del proyecto.
+                    <Check className="h-3.5 w-3.5 text-success" /> {lang === "es" ? "Este fabricante determinará a qué contratos se podrán asignar las bridas del proyecto." : "This manufacturer will determine which contracts the project flanges can be assigned to."}
                   </p>
                 )}
               </div>
@@ -2297,8 +2297,8 @@ function NewProjectDialog({ projects }: { projects: Project[] }) {
         </div>
 
         <DialogFooter className="mt-6 border-t pt-4">
-          <Button variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
-          <Button onClick={handleSave} disabled={!name || !customer || !manufacturerId}>Crear Proyecto</Button>
+          <Button variant="outline" onClick={() => setOpen(false)}>{lang === "es" ? "Cancelar" : "Cancel"}</Button>
+          <Button onClick={handleSave} disabled={!name || !customer || !manufacturerId}>{lang === "es" ? "Crear Proyecto" : "Create Project"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
