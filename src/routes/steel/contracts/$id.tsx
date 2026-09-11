@@ -26,8 +26,9 @@ import {
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine,
 } from "recharts";
+import { toast } from "sonner";
 import { COUNTRY_NAMES, REGIONS, PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS } from "@/lib/constants";
-import { getProjectsForContract, type Contract, type Project, type CurrencyOption, type MonthlyQuota } from "@/lib/types";
+import { getProjectsForContract, type Contract, type Project, type CurrencyOption, type MonthlyQuota, type TowerBatchSurcharges } from "@/lib/types";
 import { useI18n } from "@/lib/i18n";
 import { getTowerManufacturers } from "@/functions/projects";
 
@@ -37,7 +38,8 @@ import {
   updateContractBaseInfo,
   addContractSurcharge,
   removeContractSurcharge,
-  addContractNegotiation
+  addContractNegotiation,
+  updateContractTowerBatchSurcharges
 } from "@/functions/steel-contracts";
 
 export const Route = createFileRoute("/steel/contracts/$id")({
@@ -150,7 +152,7 @@ function AddSurchargeDialog({ onAdd, availableCurrencies = [], contractCurrency 
 // Main Component
 // ============================================================
 function ContractDetail() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { id } = Route.useParams();
   const { contracts, projects, manufacturers: loaderManufacturers } = Route.useLoaderData();
   const baseContract = contracts.find((c: any) => c.id === id);
@@ -188,6 +190,36 @@ function ContractDetail() {
   const [draftCurrencies, setDraftCurrencies] = useState<any[]>(contract?.currencies || []);
   const [draftQuotas, setDraftQuotas] = useState<any[]>(contract?.monthlyQuotas || []);
   const [newGradeInput, setNewGradeInput] = useState("");
+  const [draftBatchSurcharges, setDraftBatchSurcharges] = useState<TowerBatchSurcharges>(
+    contract?.towerBatchSurcharges || {
+      tower1: 80,
+      tower2: 50,
+      tower3: 30,
+      tower4: 15,
+      towerOver4: 0,
+    }
+  );
+  const [isSavingBatchQuick, setIsSavingBatchQuick] = useState(false);
+
+  const saveBatchSurchargesQuick = async () => {
+    if (!contract) return;
+    try {
+      setIsSavingBatchQuick(true);
+      await updateContractTowerBatchSurcharges({
+        data: {
+          contractId: contract.id,
+          towerBatchSurcharges: draftBatchSurcharges,
+          currency: contractCurrency
+        }
+      });
+      setContract({ ...contract, towerBatchSurcharges: draftBatchSurcharges });
+      toast.success(lang === "es" ? "Recargos por lote de torres guardados con éxito" : "Tower batch surcharges saved successfully");
+    } catch (e: any) {
+      toast.error(e?.message || "Error al actualizar recargos");
+    } finally {
+      setIsSavingBatchQuick(false);
+    }
+  };
 
   const formatForSave = (d: string) => {
     if (!d) return "";
@@ -244,6 +276,13 @@ function ContractDetail() {
     setDraftSteelGrades([]);
     setDraftCurrencies(contract.currencies || []);
     setDraftQuotas(contract.monthlyQuotas || []);
+    setDraftBatchSurcharges(contract.towerBatchSurcharges || {
+      tower1: 80,
+      tower2: 50,
+      tower3: 30,
+      tower4: 15,
+      towerOver4: 0,
+    });
     setIsEditingDetails(true);
   };
 
@@ -254,6 +293,7 @@ function ContractDetail() {
       productionTimeWeeks: Number(draftLeadTime) || 25,
       validFrom: formatForSave(draftValidFrom) || contract.validFrom,
       validUntil: formatForSave(draftValidUntil) || contract.validUntil,
+      towerBatchSurcharges: draftBatchSurcharges,
       plateConditions: {
         ...contract.plateConditions,
         minThickness: parseInt(draftMinThick) || 0,
@@ -277,7 +317,16 @@ function ContractDetail() {
       })),
     };
     setContract(updatedContract);
-    await updateContractBaseInfo({ data: updatedContract });
+    await Promise.all([
+      updateContractBaseInfo({ data: updatedContract }),
+      updateContractTowerBatchSurcharges({
+        data: {
+          contractId: contract.id,
+          towerBatchSurcharges: draftBatchSurcharges,
+          currency: contractCurrency
+        }
+      })
+    ]);
     setIsEditingDetails(false);
   };
 
@@ -989,6 +1038,79 @@ function ContractDetail() {
                 </table>
               </Card>
             </div>
+
+            {/* Tower Batch Surcharges Card */}
+            <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <Factory className="h-4 w-4 text-primary" />
+                    <h3 className="text-[15px] font-semibold text-foreground">
+                      {lang === "es" ? "Recargo por Lote de Torres (Batch Surcharges: 1, 2, 3, 4, >4 WTG)" : "Tower Batch Size Surcharges (1, 2, 3, 4, >4 WTG)"}
+                    </h3>
+                    <Badge variant="outline" className="text-[10.5px] font-bold text-primary border-primary/20 bg-primary/5">
+                      {lang === "es" ? "Aplicado a la chapa (€/t)" : "Applied to plate steel"}
+                    </Badge>
+                  </div>
+                  <p className="text-[12px] text-muted-foreground">
+                    {lang === "es" 
+                      ? "El recargo del precio se aplica por proyecto según la cantidad de torres pedidas. Este sobreprecio es aplicado estrictamente sobre las toneladas de chapa requeridas, nunca sobre el peso bruto de la torre ni los costes de ensamblaje."
+                      : "Surcharge is applied per project based on ordered tower count. Surcharge is strictly applied per tonne of plate steel, never on assembled tower weight."}
+                  </p>
+                </div>
+                {!isEditingDetails && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={saveBatchSurchargesQuick}
+                    disabled={isSavingBatchQuick}
+                    className="h-8 text-[12px] gap-1.5 shrink-0"
+                  >
+                    <CheckCircle className="w-3.5 h-3.5 text-success" />
+                    {isSavingBatchQuick ? (lang === "es" ? "Guardando..." : "Saving...") : (lang === "es" ? "Guardar Recargos" : "Save Surcharges")}
+                  </Button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-4">
+                {[
+                  { key: "tower1" as const, label: lang === "es" ? "1 Torre" : "1 Tower", desc: lang === "es" ? "Prototipo / Piloto" : "Pilot / Proto", defaultVal: 80 },
+                  { key: "tower2" as const, label: lang === "es" ? "2 Torres" : "2 Towers", desc: lang === "es" ? "Micro-lote" : "Micro batch", defaultVal: 50 },
+                  { key: "tower3" as const, label: lang === "es" ? "3 Torres" : "3 Towers", desc: lang === "es" ? "Lote reducido" : "Small batch", defaultVal: 30 },
+                  { key: "tower4" as const, label: lang === "es" ? "4 Torres" : "4 Towers", desc: lang === "es" ? "Lote mínimo" : "Min batch", defaultVal: 15 },
+                  { key: "towerOver4" as const, label: lang === "es" ? "> 4 Torres" : "> 4 Towers", desc: lang === "es" ? "Serie estándar (0 €/t)" : "Series standard (0 €/t)", defaultVal: 0 },
+                ].map(tier => {
+                  const currentVal = draftBatchSurcharges[tier.key] ?? tier.defaultVal;
+                  return (
+                    <div
+                      key={tier.key}
+                      className="p-3.5 rounded-xl border border-border bg-muted/5 hover:border-primary/30 transition-all flex flex-col justify-between gap-2.5 shadow-2xs"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[13px] font-bold text-foreground">{tier.label}</span>
+                        <span className="text-[10px] text-muted-foreground font-medium">{tier.desc}</span>
+                      </div>
+                      <div className="relative">
+                        <Input
+                          type="number"
+                          step="any"
+                          min="0"
+                          value={currentVal}
+                          onChange={e => {
+                            const val = parseFloat(e.target.value) || 0;
+                            setDraftBatchSurcharges(prev => ({ ...prev, [tier.key]: val }));
+                          }}
+                          className="h-9 text-[13px] font-bold pr-12 text-right bg-background border-border/80"
+                        />
+                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-muted-foreground pointer-events-none">
+                          +{contractCurrency}/t
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
             
 
             {/* Monthly quotas */}

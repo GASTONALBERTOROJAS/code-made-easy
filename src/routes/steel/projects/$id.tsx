@@ -11,11 +11,11 @@ import {
   Save, X, Wand2
 } from "lucide-react";
 import { COUNTRY_NAMES, PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS } from "@/lib/constants";
-import { getCompatibleContracts, type ProjectContractAssignment } from "@/lib/types";
+import { getCompatibleContracts, calculatePlateLandedCost, type ProjectContractAssignment, type Project, type Contract } from "@/lib/types";
 import { getMasterScheduleProjects } from "@/functions/projects";
-import { type Project } from "@/lib/types";
 import { getSteelContracts } from "@/functions/steel-contracts";
 import { useI18n } from "@/lib/i18n";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 export const Route = createFileRoute("/steel/projects/$id")({
   loader: async () => {
@@ -27,6 +27,96 @@ export const Route = createFileRoute("/steel/projects/$id")({
   },
   component: ProjectDetail,
 });
+
+function PlateCostBreakdownPopover({
+  contract,
+  project,
+  manufacturerId
+}: {
+  contract: Contract;
+  project: Project;
+  manufacturerId?: string;
+}) {
+  const breakdown = calculatePlateLandedCost(contract, project, manufacturerId);
+  const fmt = (v: number) => new Intl.NumberFormat("en-US").format(v);
+  const numTowers = project.numTowers || 1;
+
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button type="button" className="inline-flex items-center gap-1 font-bold text-primary hover:underline hover:text-primary-dark cursor-pointer text-[11px] bg-primary/5 hover:bg-primary/10 px-1.5 py-0.5 rounded border border-primary/20 transition-colors">
+          <span>{fmt(breakdown.landedCostPerTon)} {breakdown.currency}/t</span>
+          <Info className="w-3 h-3 text-primary" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-80 p-4 text-[12px] space-y-3 shadow-xl border-border bg-white" align="start">
+        <div className="flex items-center justify-between border-b pb-2">
+          <div className="flex items-center gap-1.5 font-bold text-foreground">
+            <Calculator className="w-4 h-4 text-primary" />
+            <span>Desglose Landed Cost (Chapa)</span>
+          </div>
+          <Badge variant="outline" className="text-[10px] font-mono font-bold text-primary border-primary/30">
+            {numTowers} {numTowers === 1 ? "Torre" : "Torres"}
+          </Badge>
+        </div>
+
+        <div className="space-y-2 text-[11.5px]">
+          <div className="flex justify-between items-center text-muted-foreground">
+            <span>Precio base chapa:</span>
+            <span className="font-mono font-semibold text-foreground">{fmt(breakdown.basePrice)} {breakdown.currency}/t</span>
+          </div>
+
+          <div className="flex justify-between items-center text-muted-foreground">
+            <span className="flex items-center gap-1">
+              Recargo por lote ({numTowers} {numTowers === 1 ? "WTG" : "WTGs"}):
+            </span>
+            <span className={`font-mono font-semibold ${breakdown.batchSurcharge > 0 ? "text-amber-600" : "text-foreground"}`}>
+              +{fmt(breakdown.batchSurcharge)} {breakdown.currency}/t
+            </span>
+          </div>
+
+          <div className="flex justify-between items-center text-muted-foreground">
+            <span>Recargo espesor ({project.plateSpecs?.thickness || 0}mm):</span>
+            <span className="font-mono font-semibold text-foreground">
+              +{fmt(breakdown.thicknessSurcharge)} {breakdown.currency}/t
+            </span>
+          </div>
+
+          {project.plateSpecs?.grade && (
+            <div className="flex justify-between items-center text-muted-foreground">
+              <span>Recargo grado ({project.plateSpecs.grade}):</span>
+              <span className="font-mono font-semibold text-foreground">
+                +{fmt(breakdown.gradeSurcharge)} {breakdown.currency}/t
+              </span>
+            </div>
+          )}
+
+          <div className="flex justify-between items-center text-muted-foreground">
+            <span>Flete / Logística:</span>
+            <span className="font-mono font-semibold text-foreground">
+              +{fmt(breakdown.freightCost)} {breakdown.currency}/t
+            </span>
+          </div>
+        </div>
+
+        <div className="border-t pt-2 space-y-1">
+          <div className="flex justify-between items-center font-bold text-[12.5px] text-foreground">
+            <span>Landed Cost Total:</span>
+            <span className="font-mono text-primary font-bold">{fmt(breakdown.landedCostPerTon)} {breakdown.currency}/t</span>
+          </div>
+          <div className="flex justify-between items-center text-[11px] text-muted-foreground">
+            <span>Impacto lote ({fmt(breakdown.plateTonnage)}t chapa):</span>
+            <span className="font-mono font-bold text-foreground">~{fmt(Math.round(breakdown.totalCost))} {breakdown.currency}</span>
+          </div>
+        </div>
+
+        <div className="p-2 rounded-md bg-muted/30 text-[10.5px] text-muted-foreground leading-snug border border-muted/30">
+          <strong>Base de cálculo:</strong> El recargo por lote ({breakdown.batchSurcharge} {breakdown.currency}/t) se aplica estrictamente sobre las {fmt(breakdown.plateTonnage)}t de chapa consumidas, nunca sobre el peso bruto de la torre.
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 function ProjectDetail() {
   const { id } = Route.useParams();
@@ -445,11 +535,20 @@ function ProjectDetail() {
                         <p className="font-semibold text-[14px] text-foreground">
                           {isSpot ? a.contractId.replace("SPOT-", "").replace(/-/g, " ") : (c?.supplierName || a.contractId)}
                         </p>
-                        <p className="text-[12px] text-muted-foreground mt-0.5">
+                        <p className="text-[12px] text-muted-foreground mt-0.5 flex items-center gap-1.5 flex-wrap">
                           <span className={`font-mono px-1.5 py-0.5 rounded text-[10px] mr-1 ${isSpot ? "bg-danger/10 text-danger" : "bg-muted/30"}`}>
                             {a.contractId}
                           </span> 
-                          {isSpot ? t("steel.projects.assignments.spotCondition") : `${t("steel.projects.assignments.basePrice")} ${c?.currencies[0]?.basePrice}`}
+                          {isSpot ? (
+                            t("steel.projects.assignments.spotCondition")
+                          ) : c ? (
+                            <span className="flex items-center gap-1">
+                              <span>Landed Cost:</span>
+                              <PlateCostBreakdownPopover contract={c} project={project} />
+                            </span>
+                          ) : (
+                            `${t("steel.projects.assignments.basePrice")} ${c?.currencies[0]?.basePrice || "-"}`
+                          )}
                         </p>
                       </div>
                     </div>
@@ -478,8 +577,8 @@ function ProjectDetail() {
                     variant="outline"
                     onClick={() => {
                       const sorted = [...compatibleContracts].sort((a, b) => {
-                        const pA = a.currencies[0]?.basePrice || 0;
-                        const pB = b.currencies[0]?.basePrice || 0;
+                        const pA = calculatePlateLandedCost(a, project).landedCostPerTon;
+                        const pB = calculatePlateLandedCost(b, project).landedCostPerTon;
                         return pA - pB;
                       });
                       let remainingToAssign = totalRequired - totalAssigned;
@@ -525,7 +624,10 @@ function ProjectDetail() {
                             <p className="text-[11px] text-muted-foreground/80 flex items-center gap-2">
                               <span>Validez: <span className="font-medium text-muted-foreground">{c.validUntil}</span></span>
                               <span>·</span>
-                              <span>Landed Cost: <span className="font-medium text-muted-foreground">{c.currencies[0]?.basePrice} €/t</span></span>
+                              <span className="flex items-center gap-1">
+                                <span>Landed Cost:</span>
+                                <PlateCostBreakdownPopover contract={c} project={project} />
+                              </span>
                             </p>
                           </div>
                         </div>

@@ -241,7 +241,16 @@ function ProjectsList() {
                         </div>
                       </td>
                       <td className="px-4 py-4">
-                        <div className="font-medium">{p.numTowers}x</div>
+                        <div className="font-semibold text-foreground flex items-center gap-1.5">
+                          <span>{p.numTowers}x</span>
+                          {p.numTowers <= 4 ? (
+                            <Badge variant="outline" className="text-[9.5px] px-1.5 py-0 font-bold text-amber-700 border-amber-300 bg-amber-50" title={`Recargo por lote reducido (${p.numTowers} WTG) aplicado a la chapa`}>
+                              Lote {p.numTowers}
+                            </Badge>
+                          ) : (
+                            <span className="text-[9.5px] text-muted-foreground font-medium">Serie (&gt;4)</span>
+                          )}
+                        </div>
                         <div className="text-[11px] text-muted-foreground">{p.towerType}</div>
                       </td>
                       <td className="px-4 py-4">

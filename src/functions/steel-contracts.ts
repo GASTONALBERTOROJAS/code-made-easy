@@ -11,7 +11,8 @@ import {
   dbSteelContractHistory,
   dbSteelAllocationRules
 } from "@/db/migrations/schema";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
+import { type TowerBatchSurcharges } from "@/lib/types";
 
 export const getSteelContracts = createServerFn({ method: "GET" }).handler(async () => {
   // Fetch all contracts
@@ -26,7 +27,34 @@ export const getSteelContracts = createServerFn({ method: "GET" }).handler(async
   const allHistory = await db.select().from(dbSteelContractHistory);
   
   // Reconstruct nested structure
-  return contracts.map(c => ({
+  return contracts.map(c => {
+    const contractSurcharges = allSurcharges.filter(s => s.contractId === c.id);
+    const batchRows = contractSurcharges.filter(s => s.type === "tower_batch");
+    let towerBatchSurcharges: TowerBatchSurcharges;
+    if (batchRows.length > 0) {
+      const getVal = (pattern: RegExp) => {
+        const found = batchRows.find(r => pattern.test(r.description || ""));
+        return found ? Number(found.amount) || 0 : 0;
+      };
+      towerBatchSurcharges = {
+        tower1: getVal(/1\s*(tower|torre)/i),
+        tower2: getVal(/2\s*(tower|torre)/i),
+        tower3: getVal(/3\s*(tower|torre)/i),
+        tower4: getVal(/4\s*(tower|torre)/i),
+        towerOver4: getVal(/(>|\+|more|más|mayor)\s*4/i)
+      };
+    } else {
+      // Standard industry defaults for tower batch surcharges (€/t applied strictly to plate steel)
+      towerBatchSurcharges = {
+        tower1: 80,
+        tower2: 50,
+        tower3: 30,
+        tower4: 15,
+        towerOver4: 0
+      };
+    }
+
+    return {
     id: c.id,
     contractName: c.contractName || c.id,
     supplierName: c.supplierName || "",
@@ -83,6 +111,7 @@ export const getSteelContracts = createServerFn({ method: "GET" }).handler(async
       indexSource: s.indexSource || "",
       formula: s.formula || ""
     })),
+    towerBatchSurcharges,
     consumptionHistory: [],
     negotiations: allHistory.filter(h => h.contractId === c.id).map(h => ({
       id: h.id,
@@ -91,7 +120,8 @@ export const getSteelContracts = createServerFn({ method: "GET" }).handler(async
       description: h.description || "",
       outcome: (h.outcome as "approved" | "rejected" | "pending") || "pending"
     }))
-  }));
+  };
+  });
 });
 
 export const createSteelContract = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: any }) => {
@@ -171,6 +201,43 @@ export const createSteelContract = createServerFn({ method: "POST" }).inputValid
       regionScope: q.regionScope
     }));
     await db.insert(dbSteelContractQuotas).values(qToInsert);
+  }
+
+  // 6. Insert tower batch surcharges
+  if (data.towerBatchSurcharges) {
+    const currency = data.currencies?.[0]?.currency || "EUR";
+    const batchRows = [
+      { desc: "1 Tower", amount: Number(data.towerBatchSurcharges.tower1) || 0 },
+      { desc: "2 Towers", amount: Number(data.towerBatchSurcharges.tower2) || 0 },
+      { desc: "3 Towers", amount: Number(data.towerBatchSurcharges.tower3) || 0 },
+      { desc: "4 Towers", amount: Number(data.towerBatchSurcharges.tower4) || 0 },
+      { desc: "> 4 Towers", amount: Number(data.towerBatchSurcharges.towerOver4) || 0 },
+    ];
+    await db.insert(dbSteelContractSurcharges).values(batchRows.map((b, idx) => ({
+      id: `${id}-TB-${idx}`,
+      contractId: id,
+      type: "tower_batch",
+      description: b.desc,
+      amount: b.amount,
+      currency,
+      isIndexed: false,
+    })));
+  }
+
+  // 7. Insert general surcharges
+  if (data.surcharges && data.surcharges.length > 0) {
+    const sToInsert = data.surcharges.map((s: any, idx: number) => ({
+      id: `${id}-S${idx}-${Math.floor(Math.random() * 10000)}`,
+      contractId: id,
+      type: s.type || "other",
+      description: s.description || "",
+      isIndexed: s.isIndexed || false,
+      currency: s.currency || data.currencies?.[0]?.currency || "EUR",
+      amount: Number(s.amount) || 0,
+      indexSource: s.indexSource || "",
+      formula: s.formula || "",
+    }));
+    await db.insert(dbSteelContractSurcharges).values(sToInsert);
   }
 
   return { success: true, id };
@@ -364,3 +431,32 @@ export const addContractNegotiation = createServerFn({ method: "POST" }).inputVa
   });
   return { success: true };
 });
+
+export const updateContractTowerBatchSurcharges = createServerFn({ method: "POST" })
+  .inputValidator((d: any) => d as any)
+  .handler(async ({ data }: { data: { contractId: string, towerBatchSurcharges: TowerBatchSurcharges, currency?: string } }) => {
+    // Delete existing tower_batch surcharges for this contract
+    await db.delete(dbSteelContractSurcharges)
+      .where(and(eq(dbSteelContractSurcharges.contractId, data.contractId), eq(dbSteelContractSurcharges.type, "tower_batch")));
+    
+    // Insert new 5 rows
+    const curr = data.currency || "EUR";
+    const entries = [
+      { desc: "1 Tower", amount: Number(data.towerBatchSurcharges.tower1) || 0 },
+      { desc: "2 Towers", amount: Number(data.towerBatchSurcharges.tower2) || 0 },
+      { desc: "3 Towers", amount: Number(data.towerBatchSurcharges.tower3) || 0 },
+      { desc: "4 Towers", amount: Number(data.towerBatchSurcharges.tower4) || 0 },
+      { desc: "> 4 Towers", amount: Number(data.towerBatchSurcharges.towerOver4) || 0 },
+    ];
+    await db.insert(dbSteelContractSurcharges).values(entries.map((e, idx) => ({
+      id: `${data.contractId}-TB-${idx}-${Math.floor(Math.random() * 10000)}`,
+      contractId: data.contractId,
+      type: "tower_batch",
+      description: e.desc,
+      amount: e.amount,
+      currency: curr,
+      isIndexed: false,
+    })));
+    return { success: true };
+  });
+

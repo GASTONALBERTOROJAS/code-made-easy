@@ -61,6 +61,14 @@ export type NegotiationRecord = {
   outcome: "approved" | "rejected" | "pending";
 };
 
+export interface TowerBatchSurcharges {
+  tower1: number;      // Surcharge for 1 tower batch (€/t)
+  tower2: number;      // Surcharge for 2 towers batch (€/t)
+  tower3: number;      // Surcharge for 3 towers batch (€/t)
+  tower4: number;      // Surcharge for 4 towers batch (€/t)
+  towerOver4: number;  // Surcharge for >4 towers batch (€/t)
+}
+
 export type Contract = {
   id: string;
   contractName: string;
@@ -80,6 +88,7 @@ export type Contract = {
   paymentTerms?: string;
   incoterm?: string;
   surcharges: Surcharge[];
+  towerBatchSurcharges?: TowerBatchSurcharges;
   allowedManufacturers: { manufacturerId: string; incoterm?: string; freightCost?: number; freightCosts?: { minDiameter: number; maxDiameter: number; cost: number; }[]; moqT?: number; transitTimeWeeks?: number; }[];
   plateConditions?: PlateConditions;
   flangeSpecs?: FlangeSpecs;
@@ -103,6 +112,7 @@ export type PlateSpecs = {
   thickness: number;
   weight: number;
   length: number;
+  grade?: string;
 };
 
 export type ExworksEntry = {
@@ -302,4 +312,110 @@ export function autoAssignProject(
   contractCapacities?: Record<string, number>
 ): ProjectContractAssignment[] {
   return []; // Mock implementation
+}
+
+export interface PlateLandedCostBreakdown {
+  basePrice: number;
+  batchSurcharge: number;
+  thicknessSurcharge: number;
+  gradeSurcharge: number;
+  freightCost: number;
+  landedCostPerTon: number;
+  currency: string;
+  totalCost: number;
+  plateTonnage: number;
+  numTowers: number;
+}
+
+export function calculatePlateLandedCost(
+  contract: Contract,
+  project: Project,
+  manufacturerId?: string
+): PlateLandedCostBreakdown {
+  const currency = contract.primaryCurrency || contract.currencies[0]?.currency || "EUR";
+  const basePrice = Number(contract.currencies[0]?.basePrice) || 0;
+  const numTowers = project.numTowers || 1;
+  const plateTonnage = project.steelRequiredT || (numTowers * 250);
+
+  // 1. Tower batch surcharge (1, 2, 3, 4, >4 towers)
+  let batchSurcharge = 0;
+  if (contract.towerBatchSurcharges) {
+    if (numTowers === 1) batchSurcharge = Number(contract.towerBatchSurcharges.tower1) || 0;
+    else if (numTowers === 2) batchSurcharge = Number(contract.towerBatchSurcharges.tower2) || 0;
+    else if (numTowers === 3) batchSurcharge = Number(contract.towerBatchSurcharges.tower3) || 0;
+    else if (numTowers === 4) batchSurcharge = Number(contract.towerBatchSurcharges.tower4) || 0;
+    else batchSurcharge = Number(contract.towerBatchSurcharges.towerOver4) || 0;
+  } else {
+    // Fallback: check in contract.surcharges for type === "tower_batch"
+    const batchSurcharges = (contract.surcharges || []).filter(s => s.type === "tower_batch");
+    if (batchSurcharges.length > 0) {
+      const match = batchSurcharges.find(s => {
+        const desc = (s.description || "").toLowerCase();
+        if (numTowers === 1 && desc.includes("1")) return true;
+        if (numTowers === 2 && desc.includes("2")) return true;
+        if (numTowers === 3 && desc.includes("3")) return true;
+        if (numTowers === 4 && desc.includes("4")) return true;
+        if (numTowers > 4 && (desc.includes(">") || desc.includes("more") || desc.includes("más") || desc.includes("mayor"))) return true;
+        return false;
+      });
+      if (match) batchSurcharge = Number(match.amount) || 0;
+    }
+  }
+
+  // 2. Technical thickness surcharge
+  let thicknessSurcharge = 0;
+  const thickness = project.plateSpecs?.thickness || 0;
+  if (thickness > 0 && contract.surcharges) {
+    const thickS = contract.surcharges.find(s => {
+      const isThickType = s.type === "thickness" || (s.description && (s.description.toLowerCase().includes("thick") || s.description.toLowerCase().includes("espesor")));
+      if (isThickType) {
+        const numMatch = (s.description || "").match(/\d+/);
+        if (numMatch) {
+          const threshold = Number(numMatch[0]);
+          return thickness >= threshold;
+        }
+        return true;
+      }
+      return false;
+    });
+    if (thickS) thicknessSurcharge = Number(thickS.amount) || 0;
+  }
+
+  // 3. Technical grade surcharge
+  let gradeSurcharge = 0;
+  const grade = project.plateSpecs?.grade || "";
+  if (grade && contract.surcharges) {
+    const gradeS = contract.surcharges.find(s => {
+      const isGradeType = s.type === "quality_grade" || (s.description && (s.description.toLowerCase().includes("grade") || s.description.toLowerCase().includes("grado")));
+      if (isGradeType && s.description) {
+        return s.description.toUpperCase().includes(grade.toUpperCase());
+      }
+      return false;
+    });
+    if (gradeS) gradeSurcharge = Number(gradeS.amount) || 0;
+  }
+
+  // 4. Logistics / freight cost
+  let freightCost = 0;
+  const targetMfrId = manufacturerId || project.supplier1Name || project.supplier2Name;
+  const mfrMatch = contract.allowedManufacturers?.find(m => m.manufacturerId === targetMfrId) || contract.allowedManufacturers?.[0];
+  if (mfrMatch?.freightCost) {
+    freightCost = Number(mfrMatch.freightCost) || 0;
+  }
+
+  const landedCostPerTon = basePrice + batchSurcharge + thicknessSurcharge + gradeSurcharge + freightCost;
+  const totalCost = landedCostPerTon * plateTonnage;
+
+  return {
+    basePrice,
+    batchSurcharge,
+    thicknessSurcharge,
+    gradeSurcharge,
+    freightCost,
+    landedCostPerTon,
+    currency,
+    totalCost,
+    plateTonnage,
+    numTowers
+  };
 }

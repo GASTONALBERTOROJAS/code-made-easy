@@ -44,7 +44,7 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import { REGIONS, COUNTRY_NAMES } from "@/lib/constants";
-import { getEffectiveStatus, type Contract, type MonthlyQuota } from "@/lib/types";
+import { getEffectiveStatus, type Contract, type MonthlyQuota, type TowerBatchSurcharges } from "@/lib/types";
 import { getMasterScheduleProjects } from "@/functions/projects";
 import { type Project } from "@/lib/types";
 import { useI18n } from "@/lib/i18n";
@@ -201,6 +201,13 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   const [newGradeInput, setNewGradeInput] = useState("");
   const [contractCurrency, setContractCurrency] = useState("EUR");
   const [currencies, setCurrencies] = useState([{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }]);
+  const [towerBatchSurcharges, setTowerBatchSurcharges] = useState<TowerBatchSurcharges>({
+    tower1: 80,
+    tower2: 50,
+    tower3: 30,
+    tower4: 15,
+    towerOver4: 0,
+  });
 
   const [hasQuotas, setHasQuotas] = useState(false);
   const [monthlyQuotas, setMonthlyQuotas] = useState<MonthlyQuota[]>([]);
@@ -322,6 +329,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       orderCutOffDate: orderCutOff || undefined,
       ...(isGlobalIncoterm ? { globalIncoterm: incoterm || "FCA" } : {}),
       surcharges: [],
+      towerBatchSurcharges,
       notes: additionalConditions || undefined,
       allowedManufacturers: Object.entries(allowedManufacturersMap).flatMap(([region, mfs]) => mfs.map(m => ({
         region,
@@ -359,6 +367,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       setOpen(false);
       setSupplier(""); setCountry(""); setVolume(""); setIncoterm("FCA"); setIsGlobalIncoterm(true);
       setContractCurrency("EUR"); setCurrencies([{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }]);
+      setTowerBatchSurcharges({ tower1: 80, tower2: 50, tower3: 30, tower4: 15, towerOver4: 0 });
       setHasQuotas(false); setMonthlyQuotas([]);
       setAllowedManufacturersMap({}); setAdditionalConditions(""); setProductionTime("4");
       setMinThick("8"); setMaxThick("80"); setMaxWidth("4000"); setMaxLength("16000"); setMaxWeight("32"); setSteelGrades([]); setNewGradeInput("");
@@ -678,6 +687,64 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                     );
                   })}
                 </div>
+
+                {/* Tower Batch Size Surcharges Card */}
+                <div className="rounded-xl border border-border bg-background p-5 space-y-4 shadow-sm">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/60 pb-3">
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <Factory className="w-4 h-4 text-primary" />
+                        <h4 className="text-[14px] font-bold text-foreground">
+                          {lang === "es" ? "Recargo por Lote de Torres (Batch Surcharges)" : "Tower Batch Size Surcharges"}
+                        </h4>
+                        <Badge variant="outline" className="text-[10.5px] font-semibold bg-primary/5 text-primary border-primary/20">
+                          {lang === "es" ? "Aplicado a la chapa (€/t)" : "Applied to plate steel"}
+                        </Badge>
+                      </div>
+                      <p className="text-[12px] text-muted-foreground">
+                        {lang === "es"
+                          ? "El recargo se calcula según la cantidad de torres del proyecto (1, 2, 3, 4 o >4). Se aplica estrictamente sobre las toneladas de chapa solicitadas, nunca sobre el peso bruto de la torre."
+                          : "Surcharge depends on project tower quantity (1, 2, 3, 4 or >4). Applied strictly per tonne of plate steel, never on assembled tower weight."}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                    {[
+                      { key: "tower1" as const, label: lang === "es" ? "1 Torre" : "1 Tower", sub: lang === "es" ? "Piloto / Prototipo" : "Pilot / Proto", defaultVal: 80 },
+                      { key: "tower2" as const, label: lang === "es" ? "2 Torres" : "2 Towers", sub: lang === "es" ? "Micro-lote" : "Micro batch", defaultVal: 50 },
+                      { key: "tower3" as const, label: lang === "es" ? "3 Torres" : "3 Towers", sub: lang === "es" ? "Lote reducido" : "Small batch", defaultVal: 30 },
+                      { key: "tower4" as const, label: lang === "es" ? "4 Torres" : "4 Towers", sub: lang === "es" ? "Lote mínimo" : "Min batch", defaultVal: 15 },
+                      { key: "towerOver4" as const, label: lang === "es" ? "> 4 Torres" : "> 4 Towers", sub: lang === "es" ? "Serie (Sin recargo)" : "Series (Standard)", defaultVal: 0 },
+                    ].map(tier => (
+                      <div key={tier.key} className="p-3 rounded-lg border border-border/80 bg-muted/5 hover:border-primary/40 transition-colors flex flex-col justify-between gap-2">
+                        <div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-[13px] font-bold text-foreground">{tier.label}</span>
+                            <span className="text-[10px] text-muted-foreground">{tier.sub}</span>
+                          </div>
+                        </div>
+                        <div className="relative mt-1">
+                          <Input
+                            type="number"
+                            step="any"
+                            min="0"
+                            value={towerBatchSurcharges[tier.key]}
+                            onChange={e => {
+                              const val = parseFloat(e.target.value) || 0;
+                              setTowerBatchSurcharges(prev => ({ ...prev, [tier.key]: val }));
+                            }}
+                            className="h-9 text-[13px] font-bold pr-11 text-right bg-background"
+                          />
+                          <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-muted-foreground pointer-events-none">
+                            +{contractCurrency}/t
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
               </div>
             </TabsContent>
 
