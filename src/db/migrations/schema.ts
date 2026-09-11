@@ -274,6 +274,7 @@ export const dbFlangesProjectAssignments = schema03Entrega.table("db_flanges_pro
 export const dbAdvancedAllocationRules = schema03Entrega.table("db_advanced_allocation_rules", {
 	id: text("id").primaryKey(),
 	name: text("name").notNull(),
+	componentType: text("component_type").default("flanges"),
 	projectCountry: text("project_country"),
 	towerManufacturers: text("tower_manufacturers"),
 	marketType: text("market_type"),

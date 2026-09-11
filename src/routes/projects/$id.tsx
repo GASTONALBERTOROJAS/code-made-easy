@@ -74,6 +74,28 @@ function GlobalProjectDetailsPage() {
           <Metric icon={Globe} label={t("global.projects.mfrRegion" as any)} value={project.towerManufacturerCountry} />
           <div className="w-px h-10 bg-border hidden md:block" />
           <Metric icon={Box} label={t("global.projects.wtg" as any)} value={`${project.wtgTotal}x`} highlight />
+          {/* Domestic / Export Classification */}
+          {(project as any).domesticExportClassification && (project as any).domesticExportClassification !== 'Unknown' && (
+            <>
+              <div className="w-px h-10 bg-border hidden md:block" />
+              <div className="flex flex-col gap-1 min-w-0">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Market Classification</span>
+                <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wide border ${
+                  (project as any).marketType === 'domestic'
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-blue-50 text-blue-700 border-blue-200'
+                }`}>
+                  <span className={`w-2 h-2 rounded-full inline-block ${
+                    (project as any).marketType === 'domestic' ? 'bg-emerald-500' : 'bg-blue-500'
+                  }`} />
+                  {(project as any).domesticExportClassification}
+                </span>
+                <span className="text-[10px] text-muted-foreground">
+                  Factory: {(project as any).towerFactoryCountry} · Installation: {(project as any).projectInstallationCountry}
+                </span>
+              </div>
+            </>
+          )}
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 mt-2">

@@ -64,7 +64,7 @@ const PREDEFINED_CONDITIONS = [
   "Custom..."
 ];
 
-function AddSurchargeDialog({ onAdd, availableCurrencies }: { onAdd: (s: any) => void, availableCurrencies: string[] }) {
+function AddSurchargeDialog({ onAdd, availableCurrencies = [], contractCurrency = "EUR" }: { onAdd: (s: any) => void, availableCurrencies?: string[], contractCurrency?: string }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [surchargeType, setSurchargeType] = useState("thickness");
@@ -73,7 +73,7 @@ function AddSurchargeDialog({ onAdd, availableCurrencies }: { onAdd: (s: any) =>
   const [isIndexed, setIsIndexed] = useState(false);
   const [indexSource, setIndexSource] = useState("");
   const [formula, setFormula] = useState("");
-  const [currency, setCurrency] = useState(availableCurrencies[0] || "EUR");
+  const [currency, setCurrency] = useState(contractCurrency);
 
   const handleSave = () => {
     if (!condition) return;
@@ -84,8 +84,8 @@ function AddSurchargeDialog({ onAdd, availableCurrencies }: { onAdd: (s: any) =>
     };
     const finalDesc = surchargeType === "custom" ? condition : `${typeLabels[surchargeType]} ${condition}`;
     
-    onAdd({ id: `S-${Date.now()}`, type: surchargeType, description: finalDesc, isIndexed, amount: Number(amount) || 0, currency: !isIndexed ? currency : undefined, indexSource: isIndexed ? indexSource : undefined, formula: isIndexed ? formula : undefined });
-    setOpen(false); setCondition(""); setSurchargeType("thickness"); setAmount(""); setIsIndexed(false); setIndexSource(""); setFormula(""); setCurrency("EUR");
+    onAdd({ id: `S-${Date.now()}`, type: surchargeType, description: finalDesc, isIndexed, amount: Number(amount) || 0, currency: !isIndexed ? contractCurrency : undefined, indexSource: isIndexed ? indexSource : undefined, formula: isIndexed ? formula : undefined });
+    setOpen(false); setCondition(""); setSurchargeType("thickness"); setAmount(""); setIsIndexed(false); setIndexSource(""); setFormula(""); setCurrency(contractCurrency);
   };
 
   return (
@@ -124,13 +124,9 @@ function AddSurchargeDialog({ onAdd, availableCurrencies }: { onAdd: (s: any) =>
               </div>
               <div className="grid gap-2">
                 <Label className="text-[12px]">{t("steel.contracts.details.dialog.surcharge.currency")}</Label>
-                <select value={currency} onChange={e => setCurrency(e.target.value)} className="h-9 text-[13px] rounded-md border border-input bg-transparent px-3 py-1 shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
-                  {availableCurrencies.length > 0 ? (
-                    availableCurrencies.map(c => <option key={c} value={c}>{c}</option>)
-                  ) : (
-                    <option value="EUR">EUR</option>
-                  )}
-                </select>
+                <div className="h-9 flex items-center px-3 rounded-md border border-primary/20 bg-primary/5 text-[13px] font-bold text-primary select-none">
+                  {contractCurrency}
+                </div>
               </div>
             </div>
           ) : (
@@ -159,6 +155,7 @@ function ContractDetail() {
   const { contracts, projects, manufacturers: loaderManufacturers } = Route.useLoaderData();
   const baseContract = contracts.find((c: any) => c.id === id);
   const [contract, setContract] = useState(baseContract);
+  const contractCurrency = contract?.primaryCurrency || contract?.currencies?.[0]?.currency || "EUR";
   const [currentTab, setCurrentTab] = useState("projects");
   
   // History tab states
@@ -886,7 +883,7 @@ function ContractDetail() {
                 <div className="flex items-center justify-between mb-4">
                   <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.basePrices.title")}</h3>
                   {isEditingDetails && (
-                    <Button type="button" variant="outline" onClick={() => setDraftCurrencies([...draftCurrencies, { currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price" }])} className="h-7 text-[11px] px-3">
+                    <Button type="button" variant="outline" onClick={() => setDraftCurrencies([...draftCurrencies, { currency: contractCurrency, basePrice: "", type: "Base Price", conditions: "Base Price" }])} className="h-7 text-[11px] px-3">
                       <Plus className="w-3 h-3 mr-1" /> Add Condition
                     </Button>
                   )}
@@ -926,15 +923,12 @@ function ContractDetail() {
                               <Input type="number" placeholder="Cost" value={c.basePrice} onChange={e => {
                                 const newCur = [...draftCurrencies];
                                 newCur[i].basePrice = e.target.value;
+                                newCur[i].currency = contractCurrency;
                                 setDraftCurrencies(newCur);
-                              }} className="h-7 w-20 text-[11px] px-2 text-right" />
-                              <select value={c.currency} onChange={e => {
-                                const newCur = [...draftCurrencies];
-                                newCur[i].currency = e.target.value;
-                                setDraftCurrencies(newCur);
-                              }} className="h-7 w-16 rounded-md border border-input bg-white px-1 text-[11px]">
-                                <option value="EUR">EUR</option><option value="USD">USD</option><option value="CNY">CNY</option>
-                              </select>
+                              }} className="h-7 w-20 text-[11px] px-2 text-right font-semibold" />
+                              <span className="h-7 px-2 rounded-md border border-primary/20 bg-primary/5 flex items-center text-[11px] font-bold text-primary select-none">
+                                {contractCurrency}/t
+                              </span>
                             </div>
                           </td>
                           <td className="px-1 py-2 text-right">
@@ -970,7 +964,7 @@ function ContractDetail() {
               <Card className="p-6 border-border shadow-[var(--shadow-sm)] h-full">
                 <div className="flex items-center justify-between mb-4">
                   <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.surcharges.title")}</h3>
-                  <AddSurchargeDialog onAdd={addSurcharge} availableCurrencies={(contract.currencies || []).map((c: any) => c.currency)} />
+                  <AddSurchargeDialog onAdd={addSurcharge} availableCurrencies={[contractCurrency]} contractCurrency={contractCurrency} />
                 </div>
                 <table className="w-full text-[13px]">
                   <thead className="bg-muted/40"><tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">

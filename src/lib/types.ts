@@ -132,6 +132,7 @@ export type FlangeRuleCondition = {
     towerManufacturerIds: string[];
   }[]; // Mapeo granular
   marketType?: "domestic" | "export" | "any";
+  componentType?: "flanges" | "door_frames";
   minDiameter?: number;
   maxDiameter?: number; // Ej: 5.6
 };
@@ -152,6 +153,7 @@ export type AdvancedAllocationRule = {
   id: string;
   name: string; // Título dado por el usuario (Ej: "Estrategia Alemania")
   isNameCustom?: boolean;
+  componentType?: "flanges" | "door_frames";
   conditions: FlangeRuleCondition;
   actions: FlangeRuleRegionAction[];
   isActive: boolean;
@@ -190,6 +192,22 @@ export type Project = {
   shortfallTonnage: number;
   conversionPrice?: number;
   conversionCurrency?: string;
+
+  // ── Domestic / Export Classification ──────────────────────────────────────
+  // Determined EXCLUSIVELY by Tower Factory Country vs Project Installation Country.
+  // The flange supplier country MUST NOT influence this value.
+  /** Country where the tower is manufactured, e.g. "Turkey" */
+  towerFactoryCountry?: string;
+  /** ISO2 code for the tower factory country, e.g. "TR" */
+  towerFactoryCountryISO2?: string;
+  /** Country where the project is installed, e.g. "Germany" */
+  projectInstallationCountry?: string;
+  /** ISO2 code for the installation country, e.g. "DE" */
+  projectInstallationCountryISO2?: string;
+  /** "domestic" | "export" — for use in allocation rule matching */
+  marketType?: "domestic" | "export";
+  /** Human-readable classification, e.g. "Turkey Domestic" or "Turkey Export" */
+  domesticExportClassification?: string;
 };
 
 export type AlertSeverity = "CRITICAL" | "HIGH" | "INFO";

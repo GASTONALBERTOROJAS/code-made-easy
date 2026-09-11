@@ -26,6 +26,7 @@ async function run() {
 
     await db.execute(sql`
       ALTER TABLE "03_entrega"."db_advanced_allocation_rules" ADD COLUMN IF NOT EXISTS "country_groupings" text;
+      ALTER TABLE "03_entrega"."db_advanced_allocation_rules" ADD COLUMN IF NOT EXISTS "component_type" text DEFAULT 'flanges';
     `);
 
     await db.execute(sql`

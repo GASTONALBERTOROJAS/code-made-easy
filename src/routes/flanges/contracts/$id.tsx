@@ -402,6 +402,7 @@ function ContractDetail() {
   const { contracts, projects, manufacturers: loaderManufacturers } = Route.useLoaderData();
   const baseContract = contracts.find((c: any) => c.id === id);
   const [contract, setContract] = useState(baseContract);
+  const isDoorFrames = contract?.componentType === "door_frames";
   const [currentTab, setCurrentTab] = useState("projects");
   
   // History tab states
@@ -806,7 +807,7 @@ function ContractDetail() {
   return (
     <PageShell
       title={contract?.supplierName}
-      subtitle={`${contract?.id} · ${COUNTRY_NAMES[contract?.supplierCountry] || contract?.supplierCountry}`}
+      subtitle={`${contract?.id} · ${COUNTRY_NAMES[contract?.supplierCountry] || contract?.supplierCountry} · ${isDoorFrames ? "🚪 Door Frames" : "⭕ Flanges"}`}
       actions={
         <div className="flex gap-2">
           <Link to="/flanges/contracts"><Button variant="outline" className="h-9 gap-1.5 text-[13px]"><ArrowLeft className="h-4 w-4" /> {t("flanges.contracts.details.back")}</Button></Link>
@@ -1887,7 +1888,7 @@ function ContractDetail() {
                                 {t("flanges.contracts.pricing.consumedTracker") || "Progreso de Consumo por Tramos"}
                               </h4>
                               <Badge className="bg-emerald-600 hover:bg-emerald-600 text-white font-bold text-[10px] px-2 py-0.5">
-                                ● Tramo {activeTierIndex + 1} Activo ({activeTier?.basePrice} {activeTier?.currency}/kg)
+                                ● Tramo {activeTierIndex + 1} Activo ({activeTier?.basePrice} {activeTier?.currency}/{isDoorFrames ? "set" : "kg"})
                               </Badge>
                               <Badge variant="outline" className="text-[10px] text-muted-foreground border-border font-medium">
                                 {allTiers.length} Tramos Configurados
@@ -1945,7 +1946,7 @@ function ContractDetail() {
                     <thead className="bg-muted/40">
                       <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground border-b border-border/60">
                         <th className="px-3 py-2.5 font-semibold w-[160px]">{t("flanges.contracts.details.basePrices.type")}</th>
-                        <th className="px-3 py-2.5 font-semibold w-[110px]">{lang === "es" ? "Diámetro" : "Diameter"}</th>
+                        <th className="px-3 py-2.5 font-semibold w-[110px]">{isDoorFrames ? (lang === "es" ? "Componente" : "Component") : (lang === "es" ? "Diámetro" : "Diameter")}</th>
                         <th className="px-3 py-2.5 font-semibold w-[220px]">{t("flanges.contracts.details.basePrices.condition")}</th>
                         <th className="px-3 py-2.5 font-semibold min-w-[440px]">{lang === "es" ? "Precios y Monedas por Región / Países" : "Prices & Currencies by Region / Countries"}</th>
                         {isEditingDetails && <th className="px-2 py-2.5 w-10"></th>}
@@ -1980,7 +1981,7 @@ function ContractDetail() {
                             </td>
                             <td className="px-3 py-3 align-top whitespace-nowrap pt-3">
                               <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                                {formatDiameterRange(tier.minDiameter, tier.maxDiameter)}
+                                {isDoorFrames ? (lang === "es" ? "Marcos (Todos)" : "Door Frames (All)") : formatDiameterRange(tier.minDiameter, tier.maxDiameter)}
                               </span>
                             </td>
                             <td className="px-3 py-3 align-top">
@@ -2033,10 +2034,10 @@ function ContractDetail() {
                                       onChange={e => updatePriceInTier(tierIdx, pIdx, 'currency', e.target.value)} 
                                       className="h-8 w-22 shrink-0 rounded-md border border-input bg-white px-1.5 text-[12px] font-bold cursor-pointer"
                                     >
-                                      <option value="EUR">€/kg</option>
-                                      <option value="USD">$/kg</option>
-                                      <option value="CNY">¥/kg</option>
-                                      <option value="INR">₹/kg</option>
+                                      <option value="EUR">{isDoorFrames ? "€/set" : "€/kg"}</option>
+                                      <option value="USD">{isDoorFrames ? "$/set" : "$/kg"}</option>
+                                      <option value="CNY">{isDoorFrames ? "¥/set" : "¥/kg"}</option>
+                                      <option value="INR">{isDoorFrames ? "₹/set" : "₹/kg"}</option>
                                     </select>
                                     <div className="flex-1 min-w-[160px]">
                                       <CountrySelectorPopover
@@ -2138,7 +2139,7 @@ function ContractDetail() {
                               </td>
                               <td className="px-3 py-3.5 align-top whitespace-nowrap">
                                 <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                                  {formatDiameterRange(tier.minDiameter, tier.maxDiameter)}
+                                  {isDoorFrames ? (lang === "es" ? "Marcos (Todos)" : "Door Frames (All)") : formatDiameterRange(tier.minDiameter, tier.maxDiameter)}
                                 </span>
                               </td>
                               <td className="px-3 py-3.5 align-top font-medium uppercase text-[11px] tracking-wider text-muted-foreground">
@@ -2158,7 +2159,7 @@ function ContractDetail() {
                                         p.currency === "USD" ? "bg-emerald-50 text-emerald-900 border border-emerald-200/60" :
                                         "bg-amber-50 text-amber-900 border border-amber-200/60"
                                       }`}>
-                                        {Number(p.amount).toFixed(2)} {p.currency === "EUR" ? "€/kg" : p.currency === "USD" ? "$/kg" : p.currency === "CNY" ? "¥/kg" : p.currency === "INR" ? "₹/kg" : `${p.currency}/kg`}
+                                        {Number(p.amount).toFixed(2)} {p.currency === "EUR" ? (isDoorFrames ? "€/set" : "€/kg") : p.currency === "USD" ? (isDoorFrames ? "$/set" : "$/kg") : p.currency === "CNY" ? (isDoorFrames ? "¥/set" : "¥/kg") : p.currency === "INR" ? (isDoorFrames ? "₹/set" : "₹/kg") : `${p.currency}/${isDoorFrames ? "set" : "kg"}`}
                                       </span>
                                       <span className="text-muted-foreground/60 text-[11px]">→</span>
                                       <span className="text-muted-foreground font-medium text-[11.5px]">

@@ -504,16 +504,19 @@ export const getAdvancedAllocationRules = createServerFn({ method: "GET" }).hand
 
   return rules.map(r => {
     const tMfrs = r.towerManufacturers ? JSON.parse(r.towerManufacturers) : undefined;
+    const compType = (r.componentType as any) || "flanges";
     return {
       id: r.id,
       name: r.name,
       isActive: r.isActive,
+      componentType: compType,
       conditions: {
         projectCountry: r.projectCountry ? JSON.parse(r.projectCountry) : undefined,
         countryGroupings: r.countryGroupings ? JSON.parse(r.countryGroupings) : undefined,
         towerManufacturerIds: tMfrs,
         towerManufacturerId: tMfrs && tMfrs.length > 0 ? tMfrs[0] : undefined,
         marketType: r.marketType as any,
+        componentType: compType,
         minDiameter: r.minDiameter || undefined,
         maxDiameter: r.maxDiameter || undefined
       },
@@ -543,9 +546,11 @@ export const saveAdvancedAllocationRule = createServerFn({ method: "POST" }).han
   const existing = await db.select().from(dbAdvancedAllocationRules).where(eq(dbAdvancedAllocationRules.id, ruleId));
   
   const towerMfrs = data.conditions?.towerManufacturerIds || (data.conditions?.towerManufacturerId ? [data.conditions.towerManufacturerId] : null);
+  const compType = data.componentType || data.conditions?.componentType || "flanges";
   const ruleData = {
     id: ruleId,
     name: data.name,
+    componentType: compType,
     projectCountry: data.conditions?.projectCountry ? JSON.stringify(data.conditions.projectCountry) : null,
     countryGroupings: data.conditions?.countryGroupings ? JSON.stringify(data.conditions.countryGroupings) : null,
     towerManufacturers: towerMfrs ? JSON.stringify(towerMfrs) : null,

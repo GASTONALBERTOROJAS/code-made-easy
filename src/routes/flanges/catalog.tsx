@@ -51,9 +51,11 @@ const NACELLE_OPTIONS = [
 function NacelleCombobox({
   value,
   onChange,
+  t,
 }: {
   value: string;
   onChange: (v: string) => void;
+  t: (k: never, params?: Record<string, string | number>) => string;
 }) {
   const [open, setOpen] = useState(false);
   const [customNacelles, setCustomNacelles] = useState<string[]>(() => {
@@ -91,7 +93,7 @@ function NacelleCombobox({
     const trimmed = newValue.trim().toUpperCase();
     if (!trimmed) return;
     if ([...NACELLE_OPTIONS, ...customNacelles].includes(trimmed)) {
-      toast.error("Ese modelo ya existe en la lista");
+      toast.error(t("flanges.catalog.toast.modelExists" as never));
       return;
     }
     persist([...customNacelles, trimmed]);
@@ -121,7 +123,7 @@ function NacelleCombobox({
           ${!value ? "text-muted-foreground" : "text-foreground font-mono font-medium"}
         `}
       >
-        <span>{value || "Seleccionar..."}</span>
+        <span>{value || t("flanges.catalog.nacelle.select" as never)}</span>
         <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
 
@@ -148,7 +150,7 @@ function NacelleCombobox({
             {customNacelles.length > 0 && (
               <>
                 <div className="border-t border-border/60 my-1 mx-2" />
-                <p className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Personalizados</p>
+                <p className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{t("flanges.catalog.nacelle.customLabel" as never)}</p>
                 {customNacelles.map(opt => (
                   <button
                     key={opt}
@@ -165,7 +167,7 @@ function NacelleCombobox({
                         tabIndex={0}
                         onClick={(e) => handleDelete(opt, e as any)}
                         className="ml-1 flex h-4 w-4 items-center justify-center rounded-full text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-destructive/20 hover:text-destructive transition-all"
-                        title={`Eliminar ${opt}`}
+                        title={t("flanges.catalog.nacelle.deleteTitle" as never, { name: opt })}
                       >
                         <X className="h-2.5 w-2.5" />
                       </span>
@@ -185,7 +187,7 @@ function NacelleCombobox({
                 className="flex w-full items-center gap-2 px-3 py-2 text-xs text-primary hover:bg-primary/5 transition-colors"
               >
                 <Plus className="h-3.5 w-3.5" />
-                Agregar nacelle personalizado...
+                {t("flanges.catalog.nacelle.addCustom" as never)}
               </button>
             ) : (
               <div className="flex items-center gap-1.5 p-2">
@@ -306,7 +308,7 @@ function composeTowerName(f: NewTowerForm): string {
 
 // ── Component ─────────────────────────────────────────────────────────────────
 function TowerCatalogPage() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { boms: initialBoms } = Route.useLoaderData();
   const [boms, setBoms] = useState<BOMEntry[]>(initialBoms as BOMEntry[]);
   const [search, setSearch] = useState("");
@@ -375,10 +377,10 @@ function TowerCatalogPage() {
         ? { ...b, flangesWeightKg: flangesKg, doorFrameWeightKg: doorKg, updatedAt: new Date().toISOString() } : b
       ));
       setEditState(prev => ({ ...prev, [bom.id]: { ...state, dirty: false, saving: false } }));
-      toast.success(`${bom.towerType} guardado correctamente`);
+      toast.success(t("flanges.catalog.toast.saved" as never, { name: bom.towerType }));
     } catch {
       setEditState(prev => ({ ...prev, [bom.id]: { ...state, saving: false } }));
-      toast.error("Error al guardar");
+      toast.error(t("flanges.catalog.toast.saveError" as never));
     }
   };
 
@@ -391,9 +393,9 @@ function TowerCatalogPage() {
     try {
       await deleteTowerBOM({ data: { id: bom.id } });
       setBoms(prev => prev.filter(b => b.id !== bom.id));
-      toast.success(`${bom.towerType} eliminado del catálogo`);
+      toast.success(t("flanges.catalog.toast.deleted" as never, { name: bom.towerType }));
     } catch {
-      toast.error("Error al eliminar");
+      toast.error(t("flanges.catalog.toast.deleteError" as never));
     }
   };
 
@@ -404,7 +406,7 @@ function TowerCatalogPage() {
     const flangesKg = parseFloat(newForm.flangesWeightKg) || null;
     const doorKg = parseFloat(newForm.doorFrameWeightKg) || null;
     if ((newForm.flangesWeightKg && flangesKg! < 0) || (newForm.doorFrameWeightKg && doorKg! < 0)) {
-      toast.error("Los pesos no pueden ser negativos");
+      toast.error(t("flanges.catalog.toast.negativeWeight" as never));
       return;
     }
     setAddingSaving(true);
@@ -416,9 +418,9 @@ function TowerCatalogPage() {
       ].sort((a, b) => a.towerType.localeCompare(b.towerType)));
       setNewForm(EMPTY_FORM);
       setShowAddDialog(false);
-      toast.success(`${towerType} agregada al catálogo`);
+      toast.success(t("flanges.catalog.toast.added" as never, { name: towerType }));
     } catch {
-      toast.error("Error al agregar la torre");
+      toast.error(t("flanges.catalog.toast.addError" as never));
     } finally {
       setAddingSaving(false);
     }
@@ -442,19 +444,19 @@ function TowerCatalogPage() {
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <Wind className="h-5 w-5 text-primary" />
-                Agregar Torre al Catálogo
+                {t("flanges.catalog.dialog.title" as never)}
               </DialogTitle>
               <DialogDescription>
-                Selecciona los atributos para componer el nombre completo de la torre.
+                {t("flanges.catalog.dialog.desc" as never)}
               </DialogDescription>
             </DialogHeader>
 
             <div className="grid gap-4 py-2">
               {/* Live preview */}
               <div className="rounded-lg border border-primary/20 bg-primary/5 px-4 py-3">
-                <p className="text-[10px] font-bold uppercase tracking-widest text-primary mb-1">Vista previa del nombre</p>
+                <p className="text-[10px] font-bold uppercase tracking-widest text-primary mb-1">{t("flanges.catalog.dialog.preview" as never)}</p>
                 <p className={`font-mono text-sm font-semibold leading-snug ${isFormValid ? "text-foreground" : "text-muted-foreground italic"}`}>
-                  {isFormValid ? previewName : "Completa los campos requeridos (*)..."}
+                  {isFormValid ? previewName : t("flanges.catalog.dialog.fillRequired" as never)}
                 </p>
               </div>
 
@@ -462,20 +464,21 @@ function TowerCatalogPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Nacelle *
+                    {t("flanges.catalog.dialog.nacelle" as never)}
                   </Label>
                   <NacelleCombobox
                     value={newForm.nacelle}
                     onChange={v => setNewForm(p => ({ ...p, nacelle: v }))}
+                    t={t as never}
                   />
                 </div>
                 <div className="space-y-1.5">
                   <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Clase de Viento *
+                    {t("flanges.catalog.dialog.windClass" as never)}
                   </Label>
                   <Select value={newForm.windClass} onValueChange={v => setNewForm(p => ({ ...p, windClass: v }))}>
                     <SelectTrigger id="new-wind-class" className="h-9 text-xs">
-                      <SelectValue placeholder="Seleccionar..." />
+                      <SelectValue placeholder={t("flanges.catalog.dialog.selectPlaceholder" as never)} />
                     </SelectTrigger>
                     <SelectContent>
                       {WIND_CLASS_OPTIONS.map(o => (
@@ -490,7 +493,7 @@ function TowerCatalogPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Estructura de Torre *
+                    {t("flanges.catalog.dialog.towerStructure" as never)}
                   </Label>
                   <Select value={newForm.towerStructure} onValueChange={v => setNewForm(p => ({ ...p, towerStructure: v }))}>
                     <SelectTrigger id="new-tower-structure" className="h-9 text-xs">
@@ -505,7 +508,7 @@ function TowerCatalogPage() {
                 </div>
                 <div className="space-y-1.5">
                   <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Código de Torre * <span className="normal-case font-normal">(ej. 118-03)</span>
+                    {t("flanges.catalog.dialog.towerCode" as never)} <span className="normal-case font-normal">{t("flanges.catalog.dialog.towerCodeHint" as never)}</span>
                   </Label>
                   <Input
                     id="new-tower-code"
@@ -521,7 +524,7 @@ function TowerCatalogPage() {
               <div className="grid grid-cols-3 gap-3">
                 <div className="space-y-1.5">
                   <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Tipo Material
+                    {t("flanges.catalog.dialog.materialType" as never)}
                   </Label>
                   <Select value={newForm.materialType} onValueChange={v => setNewForm(p => ({ ...p, materialType: v }))}>
                     <SelectTrigger id="new-material-type" className="h-9 text-xs">
@@ -536,7 +539,7 @@ function TowerCatalogPage() {
                 </div>
                 <div className="space-y-1.5">
                   <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Frecuencia
+                    {t("flanges.catalog.dialog.frequency" as never)}
                   </Label>
                   <Select value={newForm.frequency} onValueChange={v => setNewForm(p => ({ ...p, frequency: v }))}>
                     <SelectTrigger id="new-frequency" className="h-9 text-xs">
@@ -551,7 +554,7 @@ function TowerCatalogPage() {
                 </div>
                 <div className="space-y-1.5">
                   <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Variante
+                    {t("flanges.catalog.dialog.variant" as never)}
                   </Label>
                   <Select value={newForm.variant} onValueChange={v => setNewForm(p => ({ ...p, variant: v }))}>
                     <SelectTrigger id="new-variant" className="h-9 text-xs">
@@ -569,7 +572,7 @@ function TowerCatalogPage() {
               {/* Divider */}
               <div className="border-t border-border/50 pt-1">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-3">
-                  Pesos iniciales (opcionales)
+                  {t("flanges.catalog.dialog.initialWeights" as never)}
                 </p>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
@@ -606,7 +609,7 @@ function TowerCatalogPage() {
 
             <DialogFooter className="gap-2">
               <Button id="btn-dialog-cancel" variant="ghost" onClick={() => { setNewForm(EMPTY_FORM); setShowAddDialog(false); }}>
-                Cancelar
+                {t("flanges.catalog.dialog.cancel" as never)}
               </Button>
               <Button
                 id="btn-dialog-save"
@@ -615,7 +618,7 @@ function TowerCatalogPage() {
                 className="gap-2"
               >
                 <Plus className="h-4 w-4" />
-                {addingSaving ? "Guardando..." : "Agregar Torre"}
+                {addingSaving ? t("flanges.catalog.dialog.saving" as never) : t("flanges.catalog.dialog.addBtn" as never)}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -631,35 +634,35 @@ function TowerCatalogPage() {
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-100">
                       <ShieldAlert className="h-5 w-5 text-amber-600" />
                     </div>
-                    <AlertDialogTitle className="text-base">¿Confirmar cambio de peso?</AlertDialogTitle>
+                    <AlertDialogTitle className="text-base">{t("flanges.catalog.confirm.saveTitle" as never)}</AlertDialogTitle>
                   </div>
                   <AlertDialogDescription asChild>
                     <div className="space-y-3 text-sm text-muted-foreground">
-                      <p>Vas a modificar los pesos de:</p>
+                      <p>{t("flanges.catalog.confirm.saveDesc" as never)}</p>
                       <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2">
                         <p className="font-mono text-xs font-semibold text-foreground leading-snug">{confirmBom?.towerType}</p>
                       </div>
                       <div className="grid grid-cols-2 gap-2 text-xs">
                         <div className="rounded-lg border border-slate-200 p-2.5 space-y-1">
-                          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Bridas (KG)</p>
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{t("flanges.catalog.flangesKg" as never)}</p>
                           <p className="text-muted-foreground line-through">{confirmOldFlanges}</p>
                           <p className="font-bold text-foreground text-sm">{confirmNewFlanges}</p>
                         </div>
                         <div className="rounded-lg border border-slate-200 p-2.5 space-y-1">
-                          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Marco Puerta (KG)</p>
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{t("flanges.catalog.doorFrameKg" as never)}</p>
                           <p className="text-muted-foreground line-through">{confirmOldDoor}</p>
                           <p className="font-bold text-foreground text-sm">{confirmNewDoor}</p>
                         </div>
                       </div>
                       <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                        Este cambio afectará los cálculos de demanda en KG de todos los proyectos que usen este tipo de torre.
+                        {t("flanges.catalog.confirm.saveWarning" as never)}
                       </p>
                     </div>
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                  <AlertDialogCancel id="btn-cancel-save-confirm">Cancelar</AlertDialogCancel>
-                  <AlertDialogAction id="btn-confirm-save" onClick={handleSaveConfirm}>Sí, guardar cambio</AlertDialogAction>
+                  <AlertDialogCancel id="btn-cancel-save-confirm">{t("flanges.catalog.confirm.cancel" as never)}</AlertDialogCancel>
+                  <AlertDialogAction id="btn-confirm-save" onClick={handleSaveConfirm}>{t("flanges.catalog.confirm.saveBtn" as never)}</AlertDialogAction>
                 </AlertDialogFooter>
               </>
             )}
@@ -670,24 +673,24 @@ function TowerCatalogPage() {
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-100">
                       <Trash2 className="h-5 w-5 text-red-600" />
                     </div>
-                    <AlertDialogTitle className="text-base">¿Eliminar torre del catálogo?</AlertDialogTitle>
+                    <AlertDialogTitle className="text-base">{t("flanges.catalog.confirm.deleteTitle" as never)}</AlertDialogTitle>
                   </div>
                   <AlertDialogDescription asChild>
                     <div className="space-y-3 text-sm text-muted-foreground">
-                      <p>Esta acción eliminará permanentemente:</p>
+                      <p>{t("flanges.catalog.confirm.deleteDesc" as never)}</p>
                       <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2">
                         <p className="font-mono text-xs font-semibold text-foreground leading-snug">{confirmBom?.towerType}</p>
                       </div>
                       <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                        Los proyectos asociados a este tipo de torre perderán la referencia de peso automático.
+                        {t("flanges.catalog.confirm.deleteWarning" as never)}
                       </p>
                     </div>
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                  <AlertDialogCancel id="btn-cancel-delete-confirm">Cancelar</AlertDialogCancel>
+                  <AlertDialogCancel id="btn-cancel-delete-confirm">{t("flanges.catalog.confirm.cancel" as never)}</AlertDialogCancel>
                   <AlertDialogAction id="btn-confirm-delete" onClick={handleDeleteConfirm} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-                    Sí, eliminar
+                    {t("flanges.catalog.confirm.deleteBtn" as never)}
                   </AlertDialogAction>
                 </AlertDialogFooter>
               </>
@@ -701,25 +704,25 @@ function TowerCatalogPage() {
             <div className="absolute top-0 right-0 p-3 opacity-5"><Grid3X3 className="h-20 w-20" /></div>
             <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">{t("flanges.catalog.totalTowers" as never)}</p>
             <p className="text-3xl font-black text-foreground mt-1">{boms.length}</p>
-            <p className="text-xs text-muted-foreground mt-1">Del Master Schedule</p>
+            <p className="text-xs text-muted-foreground mt-1">{t("flanges.catalog.kpi.fromSchedule" as never)}</p>
           </Card>
           <Card className="p-5 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-gradient-to-br from-white to-success/5 relative overflow-hidden">
             <div className="absolute top-0 right-0 p-3 opacity-5"><CheckCircle2 className="h-20 w-20 text-success" /></div>
             <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">{t("flanges.catalog.configured" as never)}</p>
             <p className="text-3xl font-black text-success mt-1">{configured.length}</p>
-            <p className="text-xs text-muted-foreground mt-1">{Math.round((configured.length / (boms.length || 1)) * 100)}% del total</p>
+            <p className="text-xs text-muted-foreground mt-1">{t("flanges.catalog.kpi.pctTotal" as never, { pct: Math.round((configured.length / (boms.length || 1)) * 100) })}</p>
           </Card>
           <Card className="p-5 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-gradient-to-br from-white to-warning/5 relative overflow-hidden">
             <div className="absolute top-0 right-0 p-3 opacity-5"><AlertCircle className="h-20 w-20 text-warning" /></div>
             <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">{t("flanges.catalog.pendingCount" as never)}</p>
             <p className="text-3xl font-black text-warning mt-1">{boms.length - configured.length}</p>
-            <p className="text-xs text-muted-foreground mt-1">Sin pesos asignados</p>
+            <p className="text-xs text-muted-foreground mt-1">{t("flanges.catalog.kpi.noWeights" as never)}</p>
           </Card>
           <Card className="p-5 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-gradient-to-br from-white to-info/5 relative overflow-hidden">
             <div className="absolute top-0 right-0 p-3 opacity-5"><TrendingUp className="h-20 w-20 text-info" /></div>
             <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">{t("flanges.catalog.totalKgAvg" as never)}</p>
             <p className="text-3xl font-black text-foreground mt-1">{fmt(avgKg)}</p>
-            <p className="text-xs text-muted-foreground mt-1">KG por set de bridas</p>
+            <p className="text-xs text-muted-foreground mt-1">{t("flanges.catalog.kpi.kgPerSet" as never)}</p>
           </Card>
         </div>
 
@@ -760,7 +763,7 @@ function TowerCatalogPage() {
                   <th className="text-left px-4 py-3 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
                     {t("flanges.catalog.lastUpdated" as never)}
                   </th>
-                  <th className="text-right px-4 py-3 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Acciones</th>
+                  <th className="text-right px-4 py-3 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">{t("flanges.catalog.col.actions" as never)}</th>
                 </tr>
               </thead>
               <tbody>
@@ -825,7 +828,7 @@ function TowerCatalogPage() {
                       </td>
                       <td className="px-4 py-2.5">
                         {bom.updatedAt
-                          ? <span className="text-xs text-muted-foreground">{new Date(bom.updatedAt).toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" })}</span>
+                          ? <span className="text-xs text-muted-foreground">{new Date(bom.updatedAt).toLocaleDateString(lang === "es" ? "es-ES" : "en-GB", { day: "2-digit", month: "short", year: "numeric" })}</span>
                           : <span className="text-xs text-muted-foreground/50">—</span>
                         }
                       </td>
@@ -837,7 +840,7 @@ function TowerCatalogPage() {
                                 <Save className="h-3 w-3" />
                                 {edit.saving ? "..." : t("flanges.catalog.saveRow" as never)}
                               </Button>
-                              <Button id={`cancel-edit-${bom.id}`} size="sm" variant="ghost" className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground hover:bg-slate-100" title="Cancelar edición" onClick={() => handleCancelEdit(bom)}>
+                              <Button id={`cancel-edit-${bom.id}`} size="sm" variant="ghost" className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground hover:bg-slate-100" title={t("flanges.catalog.cancelEdit" as never)} onClick={() => handleCancelEdit(bom)}>
                                 <X className="h-3.5 w-3.5" />
                               </Button>
                             </>
@@ -856,10 +859,10 @@ function TowerCatalogPage() {
 
           {/* Footer */}
           <div className="px-4 py-3 border-t border-border/30 bg-slate-50 flex items-center justify-between text-xs text-muted-foreground">
-            <span>Mostrando <strong>{filtered.length}</strong> de <strong>{boms.length}</strong> torres</span>
+            <span>{t("flanges.catalog.footer.showing" as never, { filtered: filtered.length, total: boms.length })}</span>
             <span className="flex items-center gap-1.5">
               <ShieldAlert className="h-3 w-3 text-amber-500" />
-              Los cambios requieren confirmación antes de guardarse
+              {t("flanges.catalog.footer.confirmNote" as never)}
             </span>
           </div>
         </Card>

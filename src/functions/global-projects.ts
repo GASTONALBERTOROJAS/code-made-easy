@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { db } from "../db";
 import { dbMasterSchedule03Entrega as dbMasterSchedule } from "../db/migrations/schema";
 import { isNotNull, eq, and } from "drizzle-orm";
+import { calculateDomesticExportClassification } from "../lib/classification";
 
 export const getGlobalProjects = createServerFn({ method: "GET" }).handler(async () => {
   const data = await db
@@ -31,6 +32,8 @@ export const getGlobalProjects = createServerFn({ method: "GET" }).handler(async
         fullTower: row.fullTower || "-",
         towerModels: new Map<string, number>(),
         factories: new Map(), // Manufacturer -> count
+        // Track the first valid tower manufacturer country for classification
+        _towerManufacturerCountry: row.towerManufacturerCountry || null,
       });
     }
     
@@ -60,13 +63,28 @@ export const getGlobalProjects = createServerFn({ method: "GET" }).handler(async
     const supplier1 = factoryEntries[0] || ["-", 0];
     const supplier2 = factoryEntries[1] || ["-", 0];
 
+    // Compute Domestic / Export Classification
+    // Based ONLY on Tower Factory Country vs Project Installation Country.
+    const cl = calculateDomesticExportClassification(
+      group.country,
+      group._towerManufacturerCountry
+    );
+
     return {
       ...group,
+      _towerManufacturerCountry: undefined, // strip internal helper field
       towerModels: Array.from(group.towerModels.entries()).map(([name, count]) => ({ name, count })),
       supplier1Name: supplier1[0],
       supplier1Count: supplier1[1],
       supplier2Name: supplier2[0],
       supplier2Count: supplier2[1],
+      // Classification fields
+      towerFactoryCountry: cl.towerFactoryCountry,
+      towerFactoryCountryISO2: cl.towerFactoryCountryISO2,
+      projectInstallationCountry: cl.projectInstallationCountry,
+      projectInstallationCountryISO2: cl.projectInstallationCountryISO2,
+      marketType: cl.marketType,
+      domesticExportClassification: cl.classification,
     };
   });
 });
@@ -142,6 +160,24 @@ function mapProjectDetails(rows: any[]) {
       itemCode: r.itemCode,
       milestoneName: r.milestone || "Other", // Using the updated schema column
       msIndex: r.msIndex,
-    }))
+    })),
+
+    // ── Domestic / Export Classification ────────────────────────────────────
+    // Based ONLY on Tower Factory Country vs Project Installation Country.
+    // Flange supplier country does NOT affect this value.
+    ...(() => {
+      const cl = calculateDomesticExportClassification(
+        baseRow.country,
+        baseRow.towerManufacturerCountry
+      );
+      return {
+        towerFactoryCountry: cl.towerFactoryCountry,
+        towerFactoryCountryISO2: cl.towerFactoryCountryISO2,
+        projectInstallationCountry: cl.projectInstallationCountry,
+        projectInstallationCountryISO2: cl.projectInstallationCountryISO2,
+        marketType: cl.marketType,
+        domesticExportClassification: cl.classification,
+      };
+    })(),
   };
 }

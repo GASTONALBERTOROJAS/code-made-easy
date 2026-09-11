@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { db } from "../db";
 import { dbMasterSchedule03Entrega as dbMasterSchedule } from "../db/migrations/schema";
 import { isNotNull, desc, and, eq } from "drizzle-orm";
+import { calculateDomesticExportClassification } from "../lib/classification";
 
 export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handler(async () => {
   const data = await db
@@ -101,6 +102,27 @@ export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handl
       towerManufacturerCountry: row.towerManufacturerCountry || null,
       towerManufacturerRegion: row.towerManufacturerRegion || null,
       spotStatus: row.spotStatus || null,
+
+      // ── Domestic / Export Classification ──────────────────────────────────
+      // Calculated from Tower Factory Country vs Project Installation Country.
+      // Supplier / flange origin does NOT affect this value.
+      ...(() => {
+        // Aggregate factory country: use the most common factory country for the project.
+        // For multi-factory projects, tower manufacturer country is taken from the
+        // first (primary) factory entry which is already resolved as row.towerManufacturerCountry.
+        const cl = calculateDomesticExportClassification(
+          row.country,
+          row.towerManufacturerCountry
+        );
+        return {
+          towerFactoryCountry: cl.towerFactoryCountry,
+          towerFactoryCountryISO2: cl.towerFactoryCountryISO2,
+          projectInstallationCountry: cl.projectInstallationCountry,
+          projectInstallationCountryISO2: cl.projectInstallationCountryISO2,
+          marketType: cl.marketType,
+          domesticExportClassification: cl.classification,
+        };
+      })(),
     };
   }).sort((a, b) => {
     // Sort chronologically by Order Intake Date (which is mapped to exworksSchedule[0].month)

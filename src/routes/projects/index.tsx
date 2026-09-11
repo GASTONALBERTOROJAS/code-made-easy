@@ -22,6 +22,7 @@ function GlobalProjectsPage() {
   const [selectedProjects, setSelectedProjects] = useState<string[]>([]);
   const [sortConfig, setSortConfig] = useState<{ key: string, direction: 'asc' | 'desc' } | null>(null);
   const [open, setOpen] = useState(false);
+  const [marketTypeFilter, setMarketTypeFilter] = useState<"all" | "domestic" | "export">("all");
   const { t } = useI18n();
 
   const handleSort = (key: string) => {
@@ -42,7 +43,9 @@ function GlobalProjectsPage() {
       
       const matchesSelected = selectedProjects.length === 0 || selectedProjects.includes(p.id);
 
-      return matchesSearch && matchesSelected;
+      const matchesMarket = marketTypeFilter === "all" || p.marketType === marketTypeFilter;
+
+      return matchesSearch && matchesSelected && matchesMarket;
     });
 
     if (sortConfig) {
@@ -175,6 +178,27 @@ function GlobalProjectsPage() {
                 Limpiar filtros
               </Button>
             )}
+
+            {/* Domestic / Export filter */}
+            <div className="flex items-center gap-1 rounded-md border border-input bg-background/50 h-9 px-1">
+              {(["all", "domestic", "export"] as const).map(opt => (
+                <button
+                  key={opt}
+                  onClick={() => setMarketTypeFilter(opt)}
+                  className={`h-7 px-3 rounded text-xs font-semibold transition-colors ${
+                    marketTypeFilter === opt
+                      ? opt === "domestic"
+                        ? "bg-emerald-500 text-white shadow-sm"
+                        : opt === "export"
+                          ? "bg-blue-500 text-white shadow-sm"
+                          : "bg-foreground text-background shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {opt === "all" ? "All" : opt === "domestic" ? "Domestic" : "Export"}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="text-sm text-muted-foreground font-medium">
             {filtered.length} {t("global.index.found" as any)}
@@ -189,6 +213,7 @@ function GlobalProjectsPage() {
                 <tr className="text-left text-xs uppercase tracking-wider text-muted-foreground">
                   <SortableHeader px="px-6" label={t("global.index.col.project" as any)} sortKey="name" />
                   <SortableHeader label={t("global.index.col.country" as any)} sortKey="country" />
+                  <SortableHeader label="Classification" sortKey="domesticExportClassification" />
                   <SortableHeader label={t("global.index.col.tower" as any)} sortKey="fullTower" />
                   <SortableHeader align="right" label={t("global.index.col.wtg" as any)} sortKey="wtgTotal" />
                   <SortableHeader label={t("global.index.col.prov1" as any)} sortKey="supplier1Name" />
@@ -214,6 +239,22 @@ function GlobalProjectsPage() {
                         <MapPin className="h-4 w-4" />
                         <span className="font-medium text-foreground">{COUNTRY_NAMES[p.country] || p.country}</span>
                       </div>
+                    </td>
+                    <td className="px-4 py-4">
+                      {p.domesticExportClassification && p.domesticExportClassification !== 'Unknown' ? (
+                        <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wide border ${
+                          p.marketType === 'domestic'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-blue-50 text-blue-700 border-blue-200'
+                        }`}>
+                          <span className={`w-1.5 h-1.5 rounded-full inline-block ${
+                            p.marketType === 'domestic' ? 'bg-emerald-500' : 'bg-blue-500'
+                          }`} />
+                          {p.domesticExportClassification}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground text-xs">—</span>
+                      )}
                     </td>
                     <td className="px-4 py-4 max-w-[200px] truncate">
                       <span className="text-muted-foreground" title={p.fullTower}>
@@ -270,7 +311,7 @@ function GlobalProjectsPage() {
                 
                 {filtered.length === 0 && (
                   <tr>
-                    <td colSpan={11} className="px-6 py-12 text-center text-muted-foreground">
+                    <td colSpan={12} className="px-6 py-12 text-center text-muted-foreground">
                       No se encontraron proyectos.
                     </td>
                   </tr>

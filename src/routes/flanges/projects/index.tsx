@@ -111,6 +111,22 @@ function getOrderIntakeWeeksInfo(dateStr: string | null | undefined, isPending: 
   };
 }
 
+function calculateProjectDoorFrameWeightKg(project: any, towersCatalog: any[]): number {
+  const sets = Number(project.doorFramesRequiredSets ?? project.flangesRequiredSets) || Number(project.numTowers) || Number(project.wtgTotal) || 0;
+  if (project.towers && project.towers.length > 0) {
+    let totalKg = 0;
+    for (const tw of project.towers) {
+      const model = tw.model || tw.towerType;
+      const count = Number(tw.count) || 0;
+      const bom = towersCatalog.find((b: any) => b.towerType?.toUpperCase() === model?.toUpperCase());
+      totalKg += count * (Number(bom?.doorFrameWeightKg) || 0);
+    }
+    if (totalKg > 0) return Math.round(totalKg);
+  }
+  const bom = towersCatalog.find((b: any) => b.towerType?.toUpperCase() === project.towerType?.toUpperCase());
+  return Math.round(sets * (Number(bom?.doorFrameWeightKg) || 0));
+}
+
 function ProjectsPage() {
   const navigate = useNavigate();
   const { t, lang } = useI18n();
@@ -1054,6 +1070,10 @@ function ProjectsPage() {
                                 </div>
                                 <span className="text-[11px] text-muted-foreground">
                                   {p.flangesRequiredSets} {t("flanges.projects.sets")} · {p.doorFramesRequiredSets ?? p.flangesRequiredSets} {t("flanges.projects.frames")}
+                                  {(() => {
+                                    const frameKg = calculateProjectDoorFrameWeightKg(p, towersCatalog);
+                                    return frameKg > 0 ? ` (${fmt(frameKg)} kg)` : "";
+                                  })()}
                                 </span>
                               </div>
                             </td>
@@ -1213,7 +1233,13 @@ function ProjectsPage() {
                                         </div>
                                         <div className="flex justify-between items-center py-0.5 border-b border-border/30">
                                           <span className="text-muted-foreground">{t("flanges.projects.doorFrames")}</span>
-                                          <span className="font-mono font-bold text-foreground">{p.doorFramesRequiredSets ?? p.flangesRequiredSets} {t("flanges.projects.sets")}</span>
+                                          <span className="font-mono font-bold text-foreground">
+                                            {p.doorFramesRequiredSets ?? p.flangesRequiredSets} {t("flanges.projects.sets")}
+                                            {(() => {
+                                              const frameKg = calculateProjectDoorFrameWeightKg(p, towersCatalog);
+                                              return frameKg > 0 ? <span className="text-[11px] font-normal text-muted-foreground ml-1.5 font-sans">({fmt(frameKg)} kg)</span> : null;
+                                            })()}
+                                          </span>
                                         </div>
                                         <div className="flex justify-between items-center py-0.5">
                                           <span className="text-muted-foreground">{t("flanges.projects.mainManufacturer")}</span>

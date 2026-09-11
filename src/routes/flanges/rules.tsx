@@ -10,13 +10,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Plus, Trash2, Save, MapPin, Target, AlertTriangle, Globe2, ChevronDown, Clock, ChevronRight, ChevronUp, X } from "lucide-react";
+import { Plus, Trash2, Save, MapPin, Target, AlertTriangle, Globe2, ChevronDown, Clock, ChevronRight, ChevronUp, X, DoorOpen } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { type AdvancedAllocationRule, type TowerManufacturer } from "@/lib/types";
 import { getFlangesContracts, getAdvancedAllocationRules, saveAdvancedAllocationRule, deleteAdvancedAllocationRule } from "@/functions/flanges-contracts";
 import { getTowerManufacturers } from "@/functions/projects";
 import { toast } from "sonner";
 import { COUNTRY_NAMES } from "@/lib/constants";
+import { calculateDomesticExportClassification } from "@/lib/classification";
 
 export const Route = createFileRoute("/flanges/rules")({
   loader: async () => {
@@ -31,18 +32,29 @@ export const Route = createFileRoute("/flanges/rules")({
 });
 
 function RulesPage() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const router = useRouter();
   const { contracts, dbRules, towerManufacturers } = Route.useLoaderData();
   const [rules, setRules] = useState<AdvancedAllocationRule[]>(dbRules.map(r => ({ ...r, isActive: r.isActive ?? true })) as AdvancedAllocationRule[]);
   const [isSaving, setIsSaving] = useState(false);
+  const [filterType, setFilterType] = useState<"all" | "flanges" | "door_frames">("all");
+
+  const flangesCount = rules.filter(r => (r.componentType || "flanges") === "flanges").length;
+  const doorFramesCount = rules.filter(r => r.componentType === "door_frames").length;
+
+  const filteredRules = rules.filter(r => {
+    if (filterType === "all") return true;
+    return (r.componentType || "flanges") === filterType;
+  });
 
   const handleAddRule = () => {
+    const defaultComponent = filterType === "door_frames" ? "door_frames" : "flanges";
     const newRule: AdvancedAllocationRule = {
       id: "",
       name: "",
+      componentType: defaultComponent,
       isActive: true,
-      conditions: { marketType: "any" },
+      conditions: { marketType: "any", componentType: defaultComponent },
       actions: []
     };
     const newRules = [...rules, newRule];
@@ -63,10 +75,10 @@ function RulesPage() {
   const handleRemoveRule = async (index: number) => {
     const rule = rules[index];
     if (rule.id) {
-      if (confirm("¿Seguro que deseas eliminar esta estrategia? Esta acción no se puede deshacer.")) {
+      if (confirm(t("flanges.rules.deleteConfirm" as never))) {
         await deleteAdvancedAllocationRule({ data: { id: rule.id } });
         setRules(rules.filter((_, i) => i !== index));
-        toast.success("Estrategia eliminada");
+        toast.success(t("flanges.rules.toastDeleted" as never));
       }
     } else {
       setRules(rules.filter((_, i) => i !== index));
@@ -78,14 +90,14 @@ function RulesPage() {
     if (rule.conditions.countryGroupings && rule.conditions.countryGroupings.length > 0) {
       const allValid = rule.conditions.countryGroupings.every((g: any) => g.towerManufacturerIds && g.towerManufacturerIds.length > 0);
       if (!allValid) {
-        toast.error("Debes seleccionar al menos un fabricante de torres para cada país mapeado");
+        toast.error(t("flanges.rules.errorNeedMfrPerCountry" as never));
         return;
       }
     } else {
       // Validacion para la estructura antigua
       const mfrs = rule.conditions.towerManufacturerIds || (rule.conditions.towerManufacturerId ? [rule.conditions.towerManufacturerId] : []);
       if (mfrs.length === 0) {
-        toast.error("Debes seleccionar al menos un fabricante de torres");
+        toast.error(t("flanges.rules.errorNeedMfr" as never));
         return;
       }
     }
@@ -95,10 +107,10 @@ function RulesPage() {
       const res = await saveAdvancedAllocationRule({ data: rule });
       
       setRules(rules.map(r => r === rule ? { ...r, id: res.id } : r));
-      toast.success("Estrategia guardada exitosamente");
+      toast.success(t("flanges.rules.toastSaved" as never));
       router.invalidate();
     } catch (error) {
-      toast.error("Error al guardar la estrategia");
+      toast.error(t("flanges.rules.toastSaveError" as never));
     } finally {
       setIsSaving(false);
     }
@@ -110,20 +122,58 @@ function RulesPage() {
   return (
     <PageShell title={t("nav.flanges.rules" as never)}>
       <div className="space-y-6 w-full pb-12">
-        <div className="flex justify-between items-center bg-white p-6 rounded-2xl shadow-[var(--shadow-card)]">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-2xl shadow-[var(--shadow-card)]">
           <div>
             <h2 className="text-xl font-bold text-foreground">{t("flanges.rules.title" as never)}</h2>
             <p className="text-muted-foreground mt-1 text-sm">
               {t("flanges.rules.subtitle" as never)}
             </p>
           </div>
-          <Button onClick={handleAddRule} disabled={hasUnsavedRule} className="gap-2" title={hasUnsavedRule ? "Guarda la regla actual antes de crear otra" : ""}>
-            <Plus className="h-4 w-4" />
-            {t("flanges.rules.create" as never)}
-          </Button>
+          <div className="flex items-center gap-3 flex-wrap">
+            {/* Component Filter Tabs */}
+            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setFilterType("all")}
+                className={`h-8 text-xs font-semibold rounded-lg transition-all ${
+                  filterType === "all" ? "bg-white text-foreground shadow-xs font-bold" : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                All ({rules.length})
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setFilterType("flanges")}
+                className={`h-8 text-xs font-semibold rounded-lg transition-all ${
+                  filterType === "flanges" ? "bg-white text-indigo-700 shadow-xs font-bold" : "text-muted-foreground hover:text-indigo-600"
+                }`}
+              >
+                ⭕ Flanges ({flangesCount})
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setFilterType("door_frames")}
+                className={`h-8 text-xs font-semibold rounded-lg transition-all ${
+                  filterType === "door_frames" ? "bg-white text-emerald-700 shadow-xs font-bold" : "text-muted-foreground hover:text-emerald-600"
+                }`}
+              >
+                🚪 Door Frames ({doorFramesCount})
+              </Button>
+            </div>
+            <Button onClick={handleAddRule} disabled={hasUnsavedRule} className="gap-2" title={hasUnsavedRule ? t("flanges.rules.unsavedHint" as never) : ""}>
+              <Plus className="h-4 w-4" />
+              {t("flanges.rules.create" as never)}
+            </Button>
+          </div>
         </div>
 
-        {rules.length === 0 ? (
+        {filteredRules.length === 0 ? (
           <div className="text-center py-12 bg-white/50 rounded-2xl border border-dashed border-border/60">
             <Target className="h-12 w-12 text-muted-foreground/30 mx-auto mb-4" />
             <h3 className="text-lg font-medium text-foreground">{t("flanges.rules.emptyTitle" as never)}</h3>
@@ -131,19 +181,22 @@ function RulesPage() {
           </div>
         ) : (
           <div className="space-y-6">
-            {rules.map((rule, index) => (
-              <div key={rule.id || index} id={`rule-card-${index}`}>
-                <RuleBuilderCard 
-                  rule={rule} 
-                  contracts={activeContracts}
-                  towerManufacturers={towerManufacturers}
-                  onUpdate={(updated) => handleUpdateRule(index, updated)}
-                  onRemove={() => handleRemoveRule(index)}
-                  onSave={() => handleSaveRule(rule)}
-                  isSaving={isSaving}
-                />
-              </div>
-            ))}
+            {filteredRules.map((rule) => {
+              const originalIndex = rules.findIndex(r => (r.id && r.id === rule.id) || r === rule);
+              return (
+                <div key={rule.id || originalIndex} id={`rule-card-${originalIndex}`}>
+                  <RuleBuilderCard 
+                    rule={rule} 
+                    contracts={activeContracts}
+                    towerManufacturers={towerManufacturers}
+                    onUpdate={(updated) => handleUpdateRule(originalIndex, updated)}
+                    onRemove={() => handleRemoveRule(originalIndex)}
+                    onSave={() => handleSaveRule(rule)}
+                    isSaving={isSaving}
+                  />
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
@@ -168,7 +221,9 @@ function RuleBuilderCard({
   onSave: () => void,
   isSaving: boolean
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const ruleComponentType = rule.componentType || rule.conditions.componentType || "flanges";
+  const availableContracts = contracts.filter(c => ruleComponentType === "door_frames" ? c.componentType === "door_frames" : c.componentType !== "door_frames");
   const [countrySearch, setCountrySearch] = useState("");
   const [mfrSearch, setMfrSearch] = useState("");
   const [isExpanded, setIsExpanded] = useState(() => {
@@ -213,7 +268,8 @@ function RuleBuilderCard({
         const mfrIds = firstGroup.towerManufacturerIds || [];
         const firstMfr = towerManufacturers.find(m => mfrIds.includes(m.id));
         const mfrLabel = mfrIds.length === 1 ? (firstMfr?.name || "???") : (firstMfr?.name ? `${firstMfr.name} (+${mfrIds.length - 1})` : "???");
-        autoName = `[${mfrLabel}] ${cName}${extraC} Strategy`;
+        const typeSuffix = ruleComponentType === "door_frames" ? "Door Frame Strategy" : "Strategy";
+        autoName = `[${mfrLabel}] ${cName}${extraC} ${typeSuffix}`;
       }
     } else {
       if (!rule.isNameCustom) {
@@ -270,7 +326,7 @@ function RuleBuilderCard({
     const currentSuppliers = [...newActions[regionIndex].suppliers];
     const existingIds = new Set(currentSuppliers.map(s => s.contractId));
     
-    contracts.forEach(c => {
+    availableContracts.forEach(c => {
       if (!existingIds.has(c.id)) {
         const computed = getComputedLeadTime(c.id, newActions[regionIndex].region);
         currentSuppliers.push({
@@ -317,17 +373,42 @@ function RuleBuilderCard({
 
   return (
     <Card className="border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white overflow-hidden">
-      <div className="bg-slate-50 border-b border-slate-100 p-4 flex items-center justify-between">
-        <div className="flex items-center gap-3 flex-1">
+      <div className="bg-slate-50 border-b border-slate-100 p-4 flex items-center justify-between flex-wrap gap-3">
+        <div className="flex items-center gap-3 flex-1 flex-wrap">
           <Input 
             value={rule.name} 
             onChange={(e) => {
               const val = e.target.value;
               onUpdate({ ...rule, name: val, isNameCustom: val.trim().length > 0 });
             }}
-            className="font-bold text-xl bg-white border-slate-200 shadow-sm hover:border-blue-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 max-w-[400px] h-12 px-4 transition-all"
+            className="font-bold text-xl bg-white border-slate-200 shadow-sm hover:border-blue-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 max-w-[340px] h-11 px-4 transition-all"
             placeholder={t("flanges.rules.namePlaceholder" as never)}
           />
+          {/* Component Type Selector Toggle */}
+          <div className="flex items-center gap-1 p-0.5 bg-slate-200/70 rounded-lg border border-slate-300/60 shrink-0">
+            <button
+              type="button"
+              onClick={() => onUpdate({ ...rule, componentType: "flanges", conditions: { ...rule.conditions, componentType: "flanges" } })}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+                ruleComponentType === "flanges"
+                  ? "bg-white text-indigo-700 shadow-2xs font-bold"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <span>⭕ Flanges</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onUpdate({ ...rule, componentType: "door_frames", conditions: { ...rule.conditions, componentType: "door_frames", minDiameter: undefined, maxDiameter: undefined } })}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+                ruleComponentType === "door_frames"
+                  ? "bg-white text-emerald-700 shadow-2xs font-bold"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <span>🚪 Door Frames</span>
+            </button>
+          </div>
           {!rule.isActive && <Badge variant="secondary">{t("flanges.rules.inactive" as never)}</Badge>}
         </div>
         <div className="flex items-center gap-2">
@@ -385,22 +466,22 @@ function RuleBuilderCard({
                   <div className="flex justify-between items-center">
                     <div>
                       <Label className="text-[12px] font-bold text-slate-500 uppercase flex items-center gap-2">
-                        Mapeo País <ChevronRight className="h-3 w-3 inline text-slate-300"/> Fabricante
+                        {t("flanges.rules.countryMappingLabel" as never)} <ChevronRight className="h-3 w-3 inline text-slate-300"/> {t("flanges.rules.countryMappingChevron" as never)}
                       </Label>
-                      <p className="text-[10px] text-muted-foreground mt-0.5">Asigna qué torreros son válidos para cada país</p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">{t("flanges.rules.countryMappingDesc" as never)}</p>
                     </div>
                     <Button variant="outline" size="sm" className="h-8 text-xs bg-slate-50 hover:bg-slate-100 text-blue-600 border-blue-200 hover:border-blue-300" onClick={() => {
                       const newGroups = [...groupings, { country: "", towerManufacturerIds: [] }];
                       handleConditionChange("countryGroupings", newGroups);
                     }}>
-                      <Plus className="h-3 w-3 mr-1"/> Agregar Mapeo
+                      <Plus className="h-3 w-3 mr-1"/> {t("flanges.rules.addMapping" as never)}
                     </Button>
                   </div>
                   
                   {groupings.length === 0 && (
                      <div className="p-6 text-center border-2 border-dashed border-slate-200 rounded-lg">
-                       <p className="text-sm text-slate-400 font-medium">No hay mapeos definidos.</p>
-                       <p className="text-xs text-slate-400 mt-1">Haz clic en "Agregar Mapeo" para comenzar.</p>
+                       <p className="text-sm text-slate-400 font-medium">{t("flanges.rules.noMappings" as never)}</p>
+                       <p className="text-xs text-slate-400 mt-1">{t("flanges.rules.noMappingsHint" as never)}</p>
                      </div>
                   )}
 
@@ -417,7 +498,7 @@ function RuleBuilderCard({
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-1 pr-8">
                           {/* Country Selector for this group */}
                           <div className="space-y-2">
-                            <Label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">País de Proyecto</Label>
+                            <Label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">{t("flanges.rules.projectCountryLabel" as never)}</Label>
                             <Select 
                               value={group.country} 
                               onValueChange={(val) => {
@@ -427,10 +508,10 @@ function RuleBuilderCard({
                               }}
                             >
                               <SelectTrigger className={`h-11 text-sm bg-white border-slate-200 shadow-sm ${!group.country ? 'border-red-300 ring-1 ring-red-100' : ''}`}>
-                                <SelectValue placeholder="Seleccionar País..." />
+                                <SelectValue placeholder={t("flanges.rules.selectCountry" as never)} />
                               </SelectTrigger>
                               <SelectContent className="max-h-[300px]">
-                                <SelectItem value="GLOBAL" className="font-bold text-primary">Global (Todos los países)</SelectItem>
+                                <SelectItem value="GLOBAL" className="font-bold text-primary">{t("flanges.rules.globalAllCountries" as never)}</SelectItem>
                                 {Object.entries(COUNTRY_NAMES).map(([code, name]) => (
                                   <SelectItem key={code} value={code}>{name}</SelectItem>
                                 ))}
@@ -440,21 +521,24 @@ function RuleBuilderCard({
 
                           {/* Manufacturers Selector for this group */}
                           <div className="space-y-2">
-                            <Label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Fabricantes (Torreros)</Label>
+                            <Label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">{t("flanges.rules.towerManufacturers" as never)}</Label>
                             <Popover>
                               <PopoverTrigger asChild>
                                 <Button variant="outline" className={`w-full min-h-[44px] h-auto justify-between px-3 py-1.5 text-sm font-normal bg-white border-slate-200 shadow-sm ${group.towerManufacturerIds.length === 0 ? 'border-red-300 ring-1 ring-red-100' : ''}`}>
                                   <div className="flex gap-1.5 flex-wrap items-center flex-1 pr-2">
                                     {group.towerManufacturerIds.length === 0 
-                                      ? <span className="text-muted-foreground">Seleccionar Torrero(s)...</span>
+                                      ? <span className="text-muted-foreground">{t("flanges.rules.selectManufacturers" as never)}</span>
                                       : group.towerManufacturerIds.map(id => {
                                           const m = towerManufacturers.find(m => m.id === id);
                                           if (!m) return null;
-                                          const isDomestic = group.country && group.country === m.country;
+                                          const cl = calculateDomesticExportClassification(m.country, group.country);
                                           return (
                                             <span key={id} className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-md px-1.5 py-1 text-xs font-medium text-slate-800 shadow-sm">
-                                              <span className={`text-[8px] px-1 py-0.5 rounded uppercase font-bold tracking-wider ${isDomestic ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}>
-                                                {isDomestic ? 'DOM' : 'EXP'}
+                                              <span className={`text-[8px] px-1.5 py-0.5 rounded-full uppercase font-bold tracking-wider border ${
+                                                cl.isDomestic ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-blue-50 text-blue-700 border-blue-200'
+                                              }`} title={`Tower Factory: ${m.country} · Project: ${group.country} → ${cl.classification}`}>
+                                                <span className={`w-1.5 h-1.5 rounded-full inline-block mr-1 ${cl.isDomestic ? 'bg-emerald-500' : 'bg-blue-500'}`} />
+                                                {cl.classification}
                                               </span>
                                               {m.name}
                                             </span>
@@ -468,7 +552,7 @@ function RuleBuilderCard({
                               <PopoverContent className="w-[340px] p-2" align="start">
                                 <div className="p-1.5 pb-2.5 mb-1.5 border-b border-slate-200">
                                   <div className="flex items-center justify-between text-xs text-slate-500 mb-2 px-0.5">
-                                    <span className="font-semibold text-slate-700">{group.towerManufacturerIds.length} de {towerManufacturers.length} seleccionados</span>
+                                    <span className="font-semibold text-slate-700">{t("flanges.rules.selectedCount" as never).replace("{selected}", String(group.towerManufacturerIds.length)).replace("{total}", String(towerManufacturers.length))}</span>
                                   </div>
                                   <div className="grid grid-cols-2 gap-2">
                                     <Button
@@ -483,7 +567,7 @@ function RuleBuilderCard({
                                       }}
                                       className="h-7 text-xs font-semibold text-blue-600 bg-blue-50/50 hover:bg-blue-100 hover:text-blue-700 border-blue-200 w-full shadow-2xs"
                                     >
-                                      Seleccionar Todo
+                                      {t("flanges.rules.selectAll" as never)}
                                     </Button>
                                     <Button
                                       type="button"
@@ -497,14 +581,14 @@ function RuleBuilderCard({
                                       }}
                                       className="h-7 text-xs font-semibold text-slate-600 hover:text-red-600 hover:bg-red-50 hover:border-red-200 border-slate-200 w-full disabled:opacity-40 shadow-2xs"
                                     >
-                                      <X className="h-3.5 w-3.5 mr-1" /> Deseleccionar Todo
+                                      <X className="h-3.5 w-3.5 mr-1" /> {t("flanges.rules.deselectAll" as never)}
                                     </Button>
                                   </div>
                                 </div>
                                 <div className="flex flex-col gap-1 max-h-[280px] overflow-y-auto">
                                   {towerManufacturers.map((m) => {
                                     const isSelected = group.towerManufacturerIds.includes(m.id);
-                                    const isDomestic = group.country && group.country === m.country;
+                                    const cl = calculateDomesticExportClassification(m.country, group.country);
                                     const cName = (COUNTRY_NAMES as Record<string, string>)[m.country || ""] || m.country;
                                     return (
                                       <label key={m.id} className="flex items-center justify-between px-2 py-2 hover:bg-slate-100 rounded-md cursor-pointer text-sm transition-colors">
@@ -525,8 +609,10 @@ function RuleBuilderCard({
                                         </div>
                                         <div className="flex items-center gap-1.5">
                                           {group.country && m.country && (
-                                            <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider ${isDomestic ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}>
-                                              {isDomestic ? 'DOM' : 'EXP'}
+                                            <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold uppercase tracking-wider border ${
+                                              cl.isDomestic ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-blue-50 text-blue-700 border-blue-200'
+                                            }`}>
+                                              {cl.classification}
                                             </span>
                                           )}
                                           {cName && <span className="text-[10px] text-muted-foreground bg-slate-200/60 px-1.5 py-0.5 rounded">{cName}</span>}
@@ -545,29 +631,43 @@ function RuleBuilderCard({
                 </div>
               );
             })()}
-            <div className="space-y-2">
-              <Label className="text-[12px] font-bold text-slate-500 uppercase flex items-center gap-1">
-                <AlertTriangle className="h-3 w-3" /> {t("flanges.rules.diameterEx" as never)}
-              </Label>
-              <div className="flex gap-3">
-                <Input 
-                  type="number" 
-                  step="0.1" 
-                  placeholder={t("flanges.rules.minDiameter" as never)} 
-                  className="h-12 px-3 text-sm"
-                  value={rule.conditions.minDiameter || ""} 
-                  onChange={(e) => onUpdate({ ...rule, conditions: { ...rule.conditions, minDiameter: e.target.value ? Number(e.target.value) : undefined } })}
-                />
-                <Input 
-                  type="number" 
-                  step="0.1" 
-                  placeholder={t("flanges.rules.maxDiameter" as never)} 
-                  className="h-12 px-3 text-sm"
-                  value={rule.conditions.maxDiameter || ""} 
-                  onChange={(e) => onUpdate({ ...rule, conditions: { ...rule.conditions, maxDiameter: e.target.value ? Number(e.target.value) : undefined } })}
-                />
+            {ruleComponentType === "door_frames" ? (
+              <div className="p-4 bg-emerald-50/70 border border-emerald-200/80 rounded-xl flex items-center gap-3 text-xs text-emerald-800">
+                <DoorOpen className="h-5 w-5 text-emerald-600 shrink-0" />
+                <div>
+                  <p className="font-bold uppercase tracking-wider text-[11px] text-emerald-900">Door Frames (Marcos de Puerta)</p>
+                  <p className="mt-0.5 text-emerald-700">
+                    {lang === "es"
+                      ? "La asignación y precios de marcos de puerta se definen por región y país, sin depender del diámetro."
+                      : "Door Frame allocation and pricing are regional per set, independent of diameter."}
+                  </p>
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="space-y-2">
+                <Label className="text-[12px] font-bold text-slate-500 uppercase flex items-center gap-1">
+                  <AlertTriangle className="h-3 w-3" /> {t("flanges.rules.diameterEx" as never)}
+                </Label>
+                <div className="flex gap-3">
+                  <Input 
+                    type="number" 
+                    step="0.1" 
+                    placeholder={t("flanges.rules.minDiameter" as never)} 
+                    className="h-12 px-3 text-sm"
+                    value={rule.conditions.minDiameter || ""} 
+                    onChange={(e) => onUpdate({ ...rule, conditions: { ...rule.conditions, minDiameter: e.target.value ? Number(e.target.value) : undefined } })}
+                  />
+                  <Input 
+                    type="number" 
+                    step="0.1" 
+                    placeholder={t("flanges.rules.maxDiameter" as never)} 
+                    className="h-12 px-3 text-sm"
+                    value={rule.conditions.maxDiameter || ""} 
+                    onChange={(e) => onUpdate({ ...rule, conditions: { ...rule.conditions, maxDiameter: e.target.value ? Number(e.target.value) : undefined } })}
+                  />
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -576,16 +676,16 @@ function RuleBuilderCard({
           <div className="flex items-center justify-between border-b pb-3">
             <div className="flex items-center gap-2">
               <Target className="h-5 w-5 text-blue-600" />
-              <h3 className="font-semibold text-lg text-foreground uppercase tracking-wide">Actions & Quotas by Region</h3>
+              <h3 className="font-semibold text-lg text-foreground uppercase tracking-wide">{t("flanges.rules.actionsTitle" as never)}</h3>
             </div>
             <Button variant="outline" size="sm" onClick={handleAddRegion} className="h-9 text-xs">
-              <Globe2 className="h-4 w-4 mr-1" /> Add Region Block
+              <Globe2 className="h-4 w-4 mr-1" /> {t("flanges.rules.addRegionBlock" as never)}
             </Button>
           </div>
 
           <div className="space-y-6">
             {rule.actions.length === 0 ? (
-              <p className="text-sm text-muted-foreground italic text-center py-6 bg-slate-50 rounded-xl border border-dashed border-slate-200">No regions or suppliers added yet. Add a region block to start allocating quotas.</p>
+              <p className="text-sm text-muted-foreground italic text-center py-6 bg-slate-50 rounded-xl border border-dashed border-slate-200">{t("flanges.rules.noRegionsYet" as never)}</p>
             ) : (
               rule.actions.map((regionAction, regionIndex) => (
                 <div key={regionIndex} className="bg-slate-50 border border-slate-200 rounded-xl overflow-hidden shadow-sm relative group">
@@ -611,7 +711,7 @@ function RuleBuilderCard({
                         <DropdownMenuTrigger asChild>
                           <Button variant="outline" size="sm" className="h-9 px-3 text-xs font-semibold bg-white hover:bg-slate-50 border-slate-200 shadow-xs flex items-center gap-2 cursor-pointer">
                             <span className="text-slate-700">
-                              {regionAction.suppliers.length} de {contracts.length} proveedores asignados
+                              {t("flanges.rules.suppliersAssigned" as never).replace("{assigned}", String(regionAction.suppliers.length)).replace("{total}", String(availableContracts.length))}
                             </span>
                             <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
                           </Button>
@@ -621,7 +721,7 @@ function RuleBuilderCard({
                             onClick={() => handleSelectAllSuppliers(regionIndex)} 
                             className="cursor-pointer text-xs font-semibold text-blue-600 hover:bg-blue-50 flex items-center py-2 px-2.5 rounded-md"
                           >
-                            <span>Seleccionar Todo ({contracts.length})</span>
+                            <span>{t("flanges.rules.selectAllCount" as never).replace("{count}", String(availableContracts.length))}</span>
                           </DropdownMenuItem>
                           <DropdownMenuItem 
                             onClick={() => handleDeselectAllSuppliers(regionIndex)} 
@@ -629,7 +729,7 @@ function RuleBuilderCard({
                             className="cursor-pointer text-xs font-semibold text-slate-600 hover:text-red-600 hover:bg-red-50 flex items-center gap-2 py-2 rounded-md disabled:opacity-40"
                           >
                             <X className="h-4 w-4" />
-                            <span>Deseleccionar Todo</span>
+                            <span>{t("flanges.rules.deselectAll" as never)}</span>
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -642,8 +742,6 @@ function RuleBuilderCard({
                   {/* Body: Regional Supplier Checklist */}
                   <div className="p-4 space-y-2.5">
                     {(() => {
-                      const availableContracts = contracts;
-
                       const sorted = [...availableContracts].sort((a, b) => {
                         const actionA = regionAction.suppliers.find(s => s.contractId === a.id);
                         const actionB = regionAction.suppliers.find(s => s.contractId === b.id);
@@ -654,7 +752,7 @@ function RuleBuilderCard({
                       });
 
                       if (sorted.length === 0) {
-                        return <p className="text-xs text-muted-foreground italic pl-2">No hay proveedores disponibles para esta combinación.</p>;
+                        return <p className="text-xs text-muted-foreground italic pl-2">{t("flanges.rules.noSuppliersAvailable" as never)}</p>;
                       }
 
                       return sorted.map((c) => {
@@ -688,7 +786,7 @@ function RuleBuilderCard({
                                     value={action.priority} 
                                     onChange={(e) => handlePriorityChange(regionIndex, c.id, Number(e.target.value) || 1)}
                                     className="w-10 h-7 text-xs text-center font-bold text-blue-700 bg-blue-50 border-blue-200 p-0"
-                                    title="Prioridad de asignación (1º, 2º, 3º...)"
+                                    title={t("flanges.rules.priorityTitle" as never)}
                                   />
                                 </div>
                               ) : (
@@ -702,7 +800,7 @@ function RuleBuilderCard({
                               <div className="space-y-0.5">
                                 <div className="flex items-center gap-1.5">
                                   <span className={`text-xs font-bold ${isSelected ? "text-slate-900" : "text-slate-600"}`}>{c.supplierName}</span>
-                                  {isSelected && <Badge variant="secondary" className="text-[9px] py-0 px-1 bg-blue-50 text-blue-700 border-blue-100 font-semibold">Activo</Badge>}
+                                  {isSelected && <Badge variant="secondary" className="text-[9px] py-0 px-1 bg-blue-50 text-blue-700 border-blue-100 font-semibold">{t("flanges.rules.active" as never)}</Badge>}
                                 </div>
                                 <p className="text-[11px] text-muted-foreground truncate" title={c.contractName}>{c.contractName}</p>
                               </div>
@@ -711,22 +809,9 @@ function RuleBuilderCard({
                               <div className="space-y-1">
                                 <Label className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">{t("flanges.rules.countryOfOrigin" as never)}</Label>
                                 <div className="flex items-center gap-1.5">
-                                  <div className="text-xs text-slate-700 font-medium truncate max-w-[80px]" title={(COUNTRY_NAMES as Record<string, string>)[c.supplierCountry] || c.supplierCountry}>
+                                  <div className="text-xs text-slate-700 font-medium truncate max-w-[120px]" title={(COUNTRY_NAMES as Record<string, string>)[c.supplierCountry] || c.supplierCountry}>
                                     {(COUNTRY_NAMES as Record<string, string>)[c.supplierCountry] || c.supplierCountry}
                                   </div>
-                                  {(() => {
-                                    const groupings = rule.conditions.countryGroupings || [];
-                                    const allCountries = groupings.map(g => g.country).filter(Boolean);
-                                    if (allCountries.length > 0) {
-                                      const isDomestic = allCountries.includes(c.supplierCountry);
-                                      return (
-                                        <span className={`text-[9px] px-1 py-0.5 rounded font-bold uppercase tracking-wider ${isDomestic ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}>
-                                          {isDomestic ? 'DOM' : 'EXP'}
-                                        </span>
-                                      );
-                                    }
-                                    return null;
-                                  })()}
                                 </div>
                               </div>
 
@@ -736,13 +821,13 @@ function RuleBuilderCard({
                                 {isSelected ? (
                                   <Input 
                                     type="number"
-                                    placeholder="Sin límite (El resto)"
+                                    placeholder={t("flanges.rules.quotaPlaceholder" as never)}
                                     value={action.quotaSets ?? ""}
                                     onChange={(e) => handleUpdateSupplierField(regionIndex, c.id, "quotaSets", e.target.value ? Number(e.target.value) : undefined)}
                                     className="bg-slate-50 text-xs h-8 w-full px-2 border-slate-200 font-medium placeholder:italic placeholder:font-normal placeholder:text-[11px]"
                                   />
                                 ) : (
-                                  <div className="text-[11px] text-slate-400 italic py-1">No asignado</div>
+                                  <div className="text-[11px] text-slate-400 italic py-1">{t("flanges.rules.notAssigned" as never)}</div>
                                 )}
                               </div>
 
@@ -767,11 +852,11 @@ function RuleBuilderCard({
                                       onChange={(e) => handleUpdateSupplierField(regionIndex, c.id, "leadTimeWeeks", e.target.value ? Number(e.target.value) : undefined)}
                                       className="bg-slate-50 text-xs h-8 w-full px-2 pr-9 border-slate-200 font-medium"
                                     />
-                                    <span className="absolute right-2 text-[10px] text-muted-foreground pointer-events-none font-medium">sem</span>
+                                    <span className="absolute right-2 text-[10px] text-muted-foreground pointer-events-none font-medium">{t("flanges.rules.weeksAbbr" as never)}</span>
                                   </div>
                                 ) : (
                                   <div className="text-[11px] text-slate-400 py-1">
-                                    {computed.total > 0 ? `${computed.total} sem` : "-"}
+                                    {computed.total > 0 ? `${computed.total} ${t("flanges.rules.weeksAbbr" as never)}` : "-"}
                                   </div>
                                 )}
                               </div>

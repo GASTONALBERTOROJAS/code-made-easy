@@ -5,7 +5,7 @@ import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Search, Plus, Globe2, Euro, DollarSign, Filter, Calendar, ChevronDown, FilterX, Check, ChevronsUpDown, Factory, MapPin, Trash2, Copy } from "lucide-react";
+import { Search, Plus, Globe2, Euro, DollarSign, Filter, Calendar, ChevronDown, FilterX, Check, ChevronsUpDown, Factory, MapPin, Trash2, Copy, Coins } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -130,7 +130,7 @@ const PAYMENT_TERMS = ["Net 30 days", "Net 45 days", "Net 60 days", "EOM + 30 da
 // New Contract Dialog
 // ============================================================
 function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb = [] }: { onAdd: (c: Contract) => void, contracts: Contract[], manufacturersDb?: { id: string, name: string, country: string, region: string }[], suppliersDb?: any[] }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [open, setOpen] = useState(false);
   const [activeStep, setActiveStep] = useState(0);
   const steps = ["general", "pricing", "logistics", "technical"];
@@ -199,6 +199,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   const [maxWeight, setMaxWeight] = useState("");
   const [steelGrades, setSteelGrades] = useState<string[]>([]);
   const [newGradeInput, setNewGradeInput] = useState("");
+  const [contractCurrency, setContractCurrency] = useState("EUR");
   const [currencies, setCurrencies] = useState([{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }]);
 
   const [hasQuotas, setHasQuotas] = useState(false);
@@ -224,9 +225,13 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   };
   const [additionalConditions, setAdditionalConditions] = useState("");
 
+  const handleContractCurrencyChange = (newCur: string) => {
+    setContractCurrency(newCur);
+    setCurrencies(prev => prev.map(c => ({ ...c, currency: newCur })));
+  };
+
   const addCurrency = () => {
-    const firstCurrency = currencies[0]?.currency || "EUR";
-    setCurrencies([...currencies, { currency: firstCurrency, basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }]);
+    setCurrencies([...currencies, { currency: contractCurrency, basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }]);
   };
   const updateCurrency = (index: number, field: string, value: string) => {
     const newCurrencies = [...currencies];
@@ -305,12 +310,12 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       consumedVolumeT: 0,
       currencies: currencies.map(c => ({
         type: c.type,
-        currency: c.currency,
+        currency: contractCurrency,
         basePrice: parseFloat(c.basePrice) || 0,
         conditions: c.conditions || "Precio base",
         incoterm: isGlobalIncoterm ? undefined : (c.incoterm || undefined)
       })),
-      primaryCurrency: currencies.find(c => c.type === "Base Price")?.currency || currencies[0]?.currency || "EUR",
+      primaryCurrency: contractCurrency,
       validFrom: formatDateForSave(validFrom) || "2026-07-01",
       validUntil: formatDateForSave(validUntil) || "2027-06-30",
       productionTimeWeeks: parseInt(productionTime) || 4,
@@ -353,7 +358,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       onAdd(newContract);
       setOpen(false);
       setSupplier(""); setCountry(""); setVolume(""); setIncoterm("FCA"); setIsGlobalIncoterm(true);
-      setCurrencies([{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }]);
+      setContractCurrency("EUR"); setCurrencies([{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }]);
       setHasQuotas(false); setMonthlyQuotas([]);
       setAllowedManufacturersMap({}); setAdditionalConditions(""); setProductionTime("4");
       setMinThick("8"); setMaxThick("80"); setMaxWidth("4000"); setMaxLength("16000"); setMaxWeight("32"); setSteelGrades([]); setNewGradeInput("");
@@ -427,6 +432,12 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                           setCountry(s.contacts[0].country);
                         } else {
                           setCountry("");
+                        }
+                        const existing = contracts.find(c => c.supplierName?.toLowerCase() === val.toLowerCase());
+                        if (existing) {
+                          const exCur = existing.primaryCurrency || existing.currencies?.[0]?.currency || "EUR";
+                          setContractCurrency(exCur);
+                          setCurrencies(prev => prev.map(c => ({ ...c, currency: exCur })));
                         }
                       }}
                       className="h-10 rounded-md border border-input bg-background px-3 text-[13px] focus:ring-1 focus:ring-primary/30"
@@ -508,6 +519,43 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
 
             <TabsContent value="pricing" className="m-0 space-y-6">
               <div className="max-w-4xl space-y-6">
+                
+                {/* Unified Currency Control Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-xl border border-primary/20 bg-primary/5">
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <Coins className="w-4 h-4 text-primary" />
+                      <span className="text-[13px] font-bold text-foreground">
+                        {lang === "es" ? "Moneda Oficial del Contrato" : "Contract Currency"}
+                      </span>
+                      {supplier && contracts.some(c => c.supplierName?.toLowerCase() === supplier.toLowerCase()) && (
+                        <Badge variant="outline" className="text-[10px] bg-background text-primary border-primary/30 font-semibold">
+                          {lang === "es" ? `Vinculada a ${supplier}` : `Linked to ${supplier}`}
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-[11.5px] text-muted-foreground">
+                      {lang === "es" 
+                        ? "Mismo proveedor, misma moneda: todos los precios base y recargos adicionales aplicarán exclusivamente en esta divisa." 
+                        : "Same supplier, same currency: all base prices and surcharges will apply in this single currency."}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={contractCurrency}
+                      onChange={e => handleContractCurrencyChange(e.target.value)}
+                      className="h-9 min-w-[130px] rounded-lg border border-input bg-background px-3 text-[13px] font-bold shadow-2xs focus:ring-1 focus:ring-primary cursor-pointer"
+                    >
+                      <option value="EUR">EUR (€/t)</option>
+                      <option value="USD">USD ($/t)</option>
+                      <option value="CNY">CNY (¥/t)</option>
+                      <option value="INR">INR (₹/t)</option>
+                      <option value="GBP">GBP (£/t)</option>
+                    </select>
+                  </div>
+                </div>
+
                 <div className="flex items-center justify-between mb-2">
                   <div className="space-y-0.5">
                     <Label className="text-[14px] font-bold text-foreground">{t("steel.contracts.new.pricing")} <span className="text-danger">*</span></Label>
@@ -517,102 +565,118 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                     <Plus className="w-4 h-4 mr-2" /> {t("steel.contracts.new.addCondition")}
                   </Button>
                 </div>
-                <div className="bg-muted/5 border border-border rounded-xl p-4 space-y-3 shadow-sm">
-                {currencies.map((curr, idx) => {
-                  const getConditionLabel = (cond: string) => {
-                    switch (cond) {
-                      case "Base Price": return t("steel.contracts.new.cond.base");
-                      case "Quality Grade": return t("steel.contracts.new.cond.quality");
-                      case "Thickness": return t("steel.contracts.new.cond.thickness");
-                      case "Weight": return t("steel.contracts.new.cond.weight");
-                      case "Length": return t("steel.contracts.new.cond.length");
-                      case "Z-Testing": return t("steel.contracts.new.cond.ztest");
-                      case "Base Metal Surcharge": return t("steel.contracts.new.cond.baseMetal");
-                      case "Alloy Surcharge": return t("steel.contracts.new.cond.alloy");
-                      case "Custom...": return t("steel.contracts.new.cond.custom");
-                      default: return cond;
-                    }
-                  };
-                  const getPlaceholder = (cond: string) => {
-                    switch (cond) {
-                      case "Thickness": return t("steel.contracts.new.cond.placeholder.thickness");
-                      case "Weight": return t("steel.contracts.new.cond.placeholder.weight");
-                      case "Length": return t("steel.contracts.new.cond.placeholder.length");
-                      default: return t("steel.contracts.new.cond.placeholder.other");
-                    }
-                  };
 
-                  return (
-                    <div key={idx} className="grid grid-cols-[160px_90px_120px_1fr_auto] gap-3 items-start bg-background p-3 rounded-lg border border-border shadow-sm">
-                      <div>
-                        <select value={curr.type} onChange={e => updateCurrency(idx, "type", e.target.value)} className="h-10 w-full rounded-md border border-border bg-muted/10 px-3 text-[13px] font-medium">
-                          {PREDEFINED_CONDITIONS.map(cond => <option key={cond} value={cond}>{getConditionLabel(cond)}</option>)}
-                        </select>
-                      </div>
-                      <div>
-                        {["EUR", "USD", "CNY"].includes(curr.currency) ? (
-                          <select value={curr.currency} onChange={e => updateCurrency(idx, "currency", e.target.value)} className="h-10 w-full rounded-md border border-border bg-background px-3 text-[13px] font-medium">
-                            <option value="EUR">EUR</option>
-                            <option value="USD">USD</option>
-                            <option value="CNY">CNY</option>
-                            <option value="Other">{t("steel.contracts.new.cond.custom")}</option>
+                <div className="bg-muted/5 border border-border rounded-xl p-4 space-y-3 shadow-sm">
+                  <div className="hidden md:grid grid-cols-[160px_90px_130px_1fr_40px] gap-3 px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    <div>{t("steel.contracts.details.basePrices.type") || "Tipo"}</div>
+                    <div className="text-center">{t("steel.contracts.details.currencies.title") || "Moneda"}</div>
+                    <div>{t("steel.contracts.details.basePrices.basePrice") || "Coste"} <span className="text-danger">*</span></div>
+                    <div>{t("steel.contracts.details.basePrices.condition") || "Condición / Detalle"}</div>
+                    <div></div>
+                  </div>
+
+                  {currencies.map((curr, idx) => {
+                    const getConditionLabel = (cond: string) => {
+                      switch (cond) {
+                        case "Base Price": return t("steel.contracts.new.cond.base");
+                        case "Quality Grade": return t("steel.contracts.new.cond.quality");
+                        case "Thickness": return t("steel.contracts.new.cond.thickness");
+                        case "Weight": return t("steel.contracts.new.cond.weight");
+                        case "Length": return t("steel.contracts.new.cond.length");
+                        case "Z-Testing": return t("steel.contracts.new.cond.ztest");
+                        case "Base Metal Surcharge": return t("steel.contracts.new.cond.baseMetal");
+                        case "Alloy Surcharge": return t("steel.contracts.new.cond.alloy");
+                        case "Custom...": return t("steel.contracts.new.cond.custom");
+                        default: return cond;
+                      }
+                    };
+                    const getPlaceholder = (cond: string) => {
+                      switch (cond) {
+                        case "Thickness": return t("steel.contracts.new.cond.placeholder.thickness");
+                        case "Weight": return t("steel.contracts.new.cond.placeholder.weight");
+                        case "Length": return t("steel.contracts.new.cond.placeholder.length");
+                        default: return t("steel.contracts.new.cond.placeholder.other");
+                      }
+                    };
+
+                    return (
+                      <div key={idx} className="grid grid-cols-[160px_90px_130px_1fr_auto] gap-3 items-start bg-background p-3 rounded-lg border border-border shadow-sm">
+                        <div>
+                          <select value={curr.type} onChange={e => updateCurrency(idx, "type", e.target.value)} className="h-10 w-full rounded-md border border-border bg-muted/10 px-3 text-[13px] font-medium">
+                            {PREDEFINED_CONDITIONS.map(cond => <option key={cond} value={cond}>{getConditionLabel(cond)}</option>)}
                           </select>
-                        ) : (
-                          <div className="relative">
-                            <Input maxLength={3} value={curr.currency === "Other" ? "" : curr.currency} onChange={e => updateCurrency(idx, "currency", e.target.value.replace(/[^A-Za-z]/g, '').toUpperCase())} placeholder="XXX" className="h-10 pr-6 text-[13px] uppercase font-bold tracking-widest" autoFocus />
-                            <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground text-[12px] font-bold" onClick={() => updateCurrency(idx, "currency", "EUR")}>✕</button>
+                        </div>
+                        <div>
+                          <div className="h-10 flex items-center justify-center px-2 rounded-md border border-primary/20 bg-primary/5 text-[12px] font-bold text-primary select-none">
+                            {contractCurrency}/t
                           </div>
-                        )}
-                      </div>
-                      <div>
-                        <Input type="number" value={curr.basePrice} onChange={e => updateCurrency(idx, "basePrice", e.target.value)} placeholder={t("steel.contracts.new.cond.cost")} className="h-10 text-[13px]" />
-                      </div>
-                      <div>
-                        {curr.type === "Quality Grade" ? (
-                          <>
-                            <Input
-                              list="available-grades"
-                              value={curr.conditions.replace("Grade: ", "") === "Quality Grade" ? "" : curr.conditions.replace("Grade: ", "")}
-                              onChange={e => updateCurrency(idx, "conditions", `Grade: ${e.target.value.toUpperCase()}`)}
-                              onBlur={e => {
-                                const val = e.target.value.trim().toUpperCase();
-                                if (val && !steelGrades.includes(val)) {
-                                  setSteelGrades(prev => [...prev, val]);
-                                }
-                              }}
-                              onKeyDown={e => {
-                                if (e.key === 'Enter') {
-                                  e.preventDefault();
-                                  const val = e.currentTarget.value.trim().toUpperCase();
+                        </div>
+                        <div className="relative">
+                          <Input 
+                            type="number" 
+                            step="any"
+                            value={curr.basePrice} 
+                            onChange={e => updateCurrency(idx, "basePrice", e.target.value)} 
+                            placeholder={t("steel.contracts.new.cond.cost")} 
+                            className="h-10 text-[13px] font-semibold pr-10 text-right" 
+                          />
+                          <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-muted-foreground pointer-events-none">
+                            {contractCurrency}
+                          </span>
+                        </div>
+                        <div>
+                          {curr.type === "Quality Grade" ? (
+                            <>
+                              <Input
+                                list="available-grades"
+                                value={curr.conditions.replace("Grade: ", "") === "Quality Grade" ? "" : curr.conditions.replace("Grade: ", "")}
+                                onChange={e => updateCurrency(idx, "conditions", `Grade: ${e.target.value.toUpperCase()}`)}
+                                onBlur={e => {
+                                  const val = e.target.value.trim().toUpperCase();
                                   if (val && !steelGrades.includes(val)) {
                                     setSteelGrades(prev => [...prev, val]);
                                   }
-                                }
-                              }}
-                              placeholder={t("steel.contracts.new.gradeExample")}
-                              className="h-10 w-full rounded-md border border-border bg-background px-3 text-[13px]"
+                                }}
+                                onKeyDown={e => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    const val = e.currentTarget.value.trim().toUpperCase();
+                                    if (val && !steelGrades.includes(val)) {
+                                      setSteelGrades(prev => [...prev, val]);
+                                    }
+                                  }
+                                }}
+                                placeholder={t("steel.contracts.new.gradeExample")}
+                                className="h-10 w-full rounded-md border border-border bg-background px-3 text-[13px]"
+                              />
+                              <datalist id="available-grades">
+                                {steelGrades.map(grade => (
+                                  <option key={grade} value={grade} />
+                                ))}
+                              </datalist>
+                            </>
+                          ) : curr.type !== "Base Price" ? (
+                            <Input 
+                              value={curr.conditions === curr.type ? "" : curr.conditions} 
+                              onChange={e => updateCurrency(idx, "conditions", e.target.value)} 
+                              placeholder={getPlaceholder(curr.type)}
+                              className="h-10 text-[13px]" 
                             />
-                            <datalist id="available-grades">
-                              {steelGrades.map(grade => (
-                                <option key={grade} value={grade} />
-                              ))}
-                            </datalist>
-                          </>
-                        ) : curr.type !== "Base Price" ? (
-                          <Input 
-                            value={curr.conditions === curr.type ? "" : curr.conditions} 
-                            onChange={e => updateCurrency(idx, "conditions", e.target.value)} 
-                            placeholder={getPlaceholder(curr.type)}
-                            className="h-10 text-[13px]" 
-                          />
-                        ) : null}
+                          ) : (
+                            <Input 
+                              value={curr.conditions === "Base Price" ? "" : curr.conditions} 
+                              onChange={e => updateCurrency(idx, "conditions", e.target.value)} 
+                              placeholder="Base Price"
+                              className="h-10 text-[13px]" 
+                            />
+                          )}
+                        </div>
+                        {currencies.length > 1 ? (
+                          <Button variant="ghost" onClick={() => removeCurrency(idx)} className="h-10 w-10 p-0 shrink-0 text-danger hover:text-danger hover:bg-danger/10"><Trash2 className="w-4 h-4" /></Button>
+                        ) : <div className="w-10" />}
                       </div>
-                      {currencies.length > 1 ? (
-                        <Button variant="ghost" onClick={() => removeCurrency(idx)} className="h-10 w-10 p-0 shrink-0 text-danger hover:text-danger hover:bg-danger/10"><Trash2 className="w-4 h-4" /></Button>
-                      ) : <div className="w-10" />}
-                    </div>
-                  );
-                })}
+                    );
+                  })}
                 </div>
               </div>
             </TabsContent>
