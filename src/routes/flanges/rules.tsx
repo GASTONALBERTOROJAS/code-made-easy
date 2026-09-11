@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
@@ -10,14 +10,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Plus, Trash2, Save, MapPin, Target, AlertTriangle, Globe2, ChevronDown, Clock, ChevronRight, ChevronUp, X, DoorOpen } from "lucide-react";
+import { Plus, Trash2, Save, MapPin, Target, AlertTriangle, Globe2, ChevronDown, Clock, ChevronRight, ChevronUp, X, DoorOpen, Building2, Check, Search } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { type AdvancedAllocationRule, type TowerManufacturer } from "@/lib/types";
 import { getFlangesContracts, getAdvancedAllocationRules, saveAdvancedAllocationRule, deleteAdvancedAllocationRule } from "@/functions/flanges-contracts";
 import { getTowerManufacturers } from "@/functions/projects";
 import { toast } from "sonner";
-import { COUNTRY_NAMES } from "@/lib/constants";
-import { calculateDomesticExportClassification } from "@/lib/classification";
+import { REGIONS, COUNTRY_NAMES } from "@/lib/constants";
+import { calculateDomesticExportClassification, normalizeCountry } from "@/lib/classification";
 
 export const Route = createFileRoute("/flanges/rules")({
   loader: async () => {
@@ -86,9 +86,13 @@ function RulesPage() {
   };
 
   const handleSaveRule = async (rule: AdvancedAllocationRule) => {
-    // Si usa agrupaciones por país, validar que haya mapeos y que todos tengan fabricantes
+    // Si usa agrupaciones por país, validar que haya mapeos y que todos tengan fabricantes y países seleccionados
     if (rule.conditions.countryGroupings && rule.conditions.countryGroupings.length > 0) {
-      const allValid = rule.conditions.countryGroupings.every((g: any) => g.towerManufacturerIds && g.towerManufacturerIds.length > 0);
+      const allValid = rule.conditions.countryGroupings.every((g: any) => {
+        const hasCountries = (g.countries && g.countries.length > 0) || (g.country && g.country.trim().length > 0);
+        const hasMfrs = g.towerManufacturerIds && g.towerManufacturerIds.length > 0;
+        return hasCountries && hasMfrs;
+      });
       if (!allValid) {
         toast.error(t("flanges.rules.errorNeedMfrPerCountry" as never));
         return;
@@ -204,6 +208,630 @@ function RulesPage() {
   );
 }
 
+// ============================================================
+// REGIONAL CONSTANTS & SMART CLASSIFICATION HELPERS
+// ============================================================
+
+const REGIONAL_GROUPS = [
+  {
+    id: "Europe",
+    name: "Europe (CBAM)",
+    badge: "CBAM",
+    icon: "🇪🇺",
+    countries: REGIONS.Europe || [],
+  },
+  {
+    id: "Turkey",
+    name: "Turkey",
+    icon: "🇹🇷",
+    countries: REGIONS.Turkey || ["TR"],
+  },
+  {
+    id: "LATAM",
+    name: "Latin America",
+    icon: "🌎",
+    countries: REGIONS.LATAM || [],
+  },
+  {
+    id: "Asia",
+    name: "Asia-Pacific",
+    icon: "🌏",
+    countries: REGIONS.Asia || [],
+  },
+  {
+    id: "NorthAmerica",
+    name: "North America",
+    icon: "🇺🇸🇨🇦",
+    countries: [...(REGIONS.US || ["US"]), ...(REGIONS.Canada || ["CA"])],
+  },
+  {
+    id: "MEA",
+    name: "Middle East & Africa",
+    icon: "🌍",
+    countries: REGIONS.MEA || [],
+  },
+];
+
+interface SmartClassificationResult {
+  type: "domestic" | "export" | "mixed";
+  label: string;
+  domesticCount: number;
+  exportCount: number;
+  isDomestic: boolean;
+  tooltip: string;
+  badgeClass: string;
+  dotClass: string;
+}
+
+function getSmartClassification(
+  mCountryRaw: string | undefined, 
+  projectCountries: string[]
+): SmartClassificationResult | null {
+  if (!mCountryRaw || !projectCountries || projectCountries.length === 0) {
+    return null;
+  }
+
+  if (projectCountries.includes("GLOBAL")) {
+    return {
+      type: "mixed",
+      label: "Global (Dom + Exp)",
+      domesticCount: 1,
+      exportCount: 1,
+      isDomestic: false,
+      tooltip: "Aplica a todos los proyectos globales, combinando entregas locales y de exportación.",
+      badgeClass: "bg-purple-50 text-purple-700 border-purple-200",
+      dotClass: "bg-purple-500",
+    };
+  }
+
+  const mNorm = normalizeCountry(mCountryRaw);
+  let domesticCount = 0;
+  let exportCount = 0;
+  const domesticCountries: string[] = [];
+  const exportCountries: string[] = [];
+
+  for (const c of projectCountries) {
+    const pNorm = normalizeCountry(c);
+    if (pNorm.iso2 === mNorm.iso2) {
+      domesticCount++;
+      domesticCountries.push(pNorm.name || c);
+    } else {
+      exportCount++;
+      exportCountries.push(pNorm.name || c);
+    }
+  }
+
+  const factoryCountryName = mNorm.name || mCountryRaw;
+
+  if (domesticCount > 0 && exportCount === 0) {
+    return {
+      type: "domestic",
+      label: `${factoryCountryName} Domestic`,
+      domesticCount,
+      exportCount: 0,
+      isDomestic: true,
+      tooltip: `100% de los proyectos seleccionados (${domesticCountries.join(", ")}) se instalan en el país del fabricante (${factoryCountryName}).`,
+      badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+      dotClass: "bg-emerald-500",
+    };
+  }
+
+  if (exportCount > 0 && domesticCount === 0) {
+    const countSuffix = exportCount > 1 ? ` (${exportCount} países)` : "";
+    return {
+      type: "export",
+      label: `${factoryCountryName} Export${countSuffix}`,
+      domesticCount: 0,
+      exportCount,
+      isDomestic: false,
+      tooltip: `Todos los proyectos (${exportCountries.slice(0, 4).join(", ")}${exportCountries.length > 4 ? ` +${exportCountries.length - 4}` : ""}) son exportados fuera de ${factoryCountryName}.`,
+      badgeClass: "bg-blue-50 text-blue-700 border-blue-200",
+      dotClass: "bg-blue-500",
+    };
+  }
+
+  return {
+    type: "mixed",
+    label: `Mixto (${domesticCount} Dom · ${exportCount} Exp)`,
+    domesticCount,
+    exportCount,
+    isDomestic: false,
+    tooltip: `Doméstico para ${domesticCountries.join(", ")} y Exportación para ${exportCountries.slice(0, 3).join(", ")}${exportCountries.length > 3 ? ` +${exportCountries.length - 3}` : ""}.`,
+    badgeClass: "bg-purple-50 text-purple-700 border-purple-200",
+    dotClass: "bg-purple-500",
+  };
+}
+
+// ============================================================
+// REGIONAL COUNTRY PICKER COMPONENT
+// ============================================================
+
+function RegionalCountryPicker({
+  selectedCountries,
+  onChange,
+  lang,
+}: {
+  selectedCountries: string[];
+  onChange: (countries: string[]) => void;
+  lang: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+
+  const isAllEuropeSelected = REGIONS.Europe ? REGIONS.Europe.every(c => selectedCountries.includes(c)) : false;
+
+  const toggleCountry = (code: string) => {
+    let next = selectedCountries.filter(c => c !== "GLOBAL");
+    if (next.includes(code)) {
+      next = next.filter(c => c !== code);
+    } else {
+      next = [...next, code];
+    }
+    onChange(next);
+  };
+
+  const toggleRegion = (regionCountries: string[]) => {
+    let next = selectedCountries.filter(c => c !== "GLOBAL");
+    const allSelected = regionCountries.every(c => next.includes(c));
+    if (allSelected) {
+      next = next.filter(c => !regionCountries.includes(c));
+    } else {
+      const set = new Set([...next, ...regionCountries]);
+      next = Array.from(set);
+    }
+    onChange(next);
+  };
+
+  const selectAllEurope = () => {
+    const next = Array.from(new Set([...selectedCountries.filter(c => c !== "GLOBAL"), ...(REGIONS.Europe || [])]));
+    onChange(next);
+  };
+
+  const selectGlobal = () => {
+    onChange(["GLOBAL"]);
+  };
+
+  const clearAll = () => {
+    onChange([]);
+  };
+
+  const filteredGroups = REGIONAL_GROUPS.map(rg => {
+    const filteredCountries = rg.countries.filter(c => {
+      const name = (COUNTRY_NAMES as Record<string, string>)[c] || "";
+      const query = search.toLowerCase().trim();
+      return c.toLowerCase().includes(query) || name.toLowerCase().includes(query);
+    });
+    return { ...rg, countries: filteredCountries };
+  }).filter(rg => rg.countries.length > 0);
+
+  const renderTriggerContent = () => {
+    if (selectedCountries.length === 0) {
+      return <span className="text-muted-foreground">{lang === "es" ? "Seleccionar países o regiones..." : "Select countries or regions..."}</span>;
+    }
+    if (selectedCountries.includes("GLOBAL")) {
+      return (
+        <span className="inline-flex items-center gap-1 text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md">
+          <Globe2 className="h-3.5 w-3.5" />
+          {lang === "es" ? "Global (Todos los países)" : "Global (All countries)"}
+        </span>
+      );
+    }
+
+    if (isAllEuropeSelected && selectedCountries.length === (REGIONS.Europe?.length || 0)) {
+      return (
+        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md">
+          <span>🇪🇺</span>
+          <span>Toda Europa (CBAM · {selectedCountries.length} países)</span>
+        </span>
+      );
+    }
+
+    const displayCount = 3;
+    const firstCodes = selectedCountries.slice(0, displayCount);
+    const extraCount = selectedCountries.length - displayCount;
+
+    return (
+      <div className="flex items-center gap-1.5 flex-wrap">
+        {firstCodes.map(code => {
+          const name = (COUNTRY_NAMES as Record<string, string>)[code] || code;
+          return (
+            <span key={code} className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded">
+              <span className="font-bold text-slate-900">{code}</span>
+              <span className="text-[10px] text-slate-500 max-w-[85px] truncate">{name}</span>
+            </span>
+          );
+        })}
+        {extraCount > 0 && (
+          <span className="text-[11px] font-bold text-blue-600 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded">
+            +{extraCount} {lang === "es" ? "más" : "more"} ({selectedCountries.length} total)
+          </span>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="outline"
+          className={`w-full min-h-[44px] h-auto justify-between px-3 py-1.5 text-sm font-normal bg-white border-slate-200 shadow-2xs hover:border-blue-300 ${
+            selectedCountries.length === 0 ? "border-red-300 ring-1 ring-red-100" : ""
+          }`}
+        >
+          <div className="flex-1 pr-2 text-left">{renderTriggerContent()}</div>
+          <ChevronDown className="h-4 w-4 opacity-50 shrink-0" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[490px] p-3 max-h-[520px] flex flex-col shadow-xl" align="start">
+        <div className="pb-2.5 mb-2 border-b border-slate-100 space-y-2">
+          <div className="flex items-center justify-between text-xs text-slate-600 font-semibold">
+            <span>{lang === "es" ? "Selección Rápida por Región" : "Quick Region Selection"}</span>
+            <span className="text-[11px] text-slate-400 font-normal">
+              {selectedCountries.length} {lang === "es" ? "seleccionados" : "selected"}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={selectAllEurope}
+              className={`h-7 text-xs font-semibold px-2 border-indigo-200 cursor-pointer ${
+                isAllEuropeSelected ? "bg-indigo-600 text-white hover:bg-indigo-700" : "bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+              }`}
+            >
+              🇪🇺 + Toda Europa (CBAM)
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => toggleRegion(REGIONS.LATAM || [])}
+              className="h-7 text-xs font-semibold px-2 bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100 cursor-pointer"
+            >
+              🌎 + LATAM
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => toggleRegion(REGIONS.Asia || [])}
+              className="h-7 text-xs font-semibold px-2 bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100 cursor-pointer"
+            >
+              🌏 + Asia
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={selectGlobal}
+              className="h-7 text-xs font-semibold px-2 bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100 cursor-pointer"
+            >
+              🌐 Global
+            </Button>
+            {selectedCountries.length > 0 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={clearAll}
+                className="h-7 text-xs text-slate-500 hover:text-red-600 hover:bg-red-50 ml-auto px-1.5 cursor-pointer"
+              >
+                <X className="h-3 w-3 mr-1" /> {lang === "es" ? "Limpiar" : "Clear"}
+              </Button>
+            )}
+          </div>
+          <div className="relative">
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={lang === "es" ? "Buscar país o código ISO..." : "Search country or ISO code..."}
+              className="h-8 text-xs pl-8 pr-3 bg-slate-50 border-slate-200"
+            />
+            <Globe2 className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none" />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="absolute right-2 top-2 text-slate-400 hover:text-slate-600"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto space-y-3 pr-1 max-h-[350px]">
+          {filteredGroups.map(rg => {
+            const allSelected = rg.countries.every(c => selectedCountries.includes(c));
+            const selectedInRegion = rg.countries.filter(c => selectedCountries.includes(c)).length;
+
+            return (
+              <div key={rg.id} className="border border-slate-200 rounded-lg p-2.5 bg-slate-50/50">
+                <div className="flex items-center justify-between mb-2 pb-1 border-b border-slate-200/60">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-base">{rg.icon}</span>
+                    <span className="text-xs font-bold text-slate-800">{rg.name}</span>
+                    {rg.badge && (
+                      <span className="text-[9px] font-bold bg-indigo-100 text-indigo-700 px-1.5 py-0.2 rounded border border-indigo-200">
+                        {rg.badge}
+                      </span>
+                    )}
+                    <span className="text-[10px] text-muted-foreground ml-1">
+                      ({selectedInRegion}/{rg.countries.length})
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => toggleRegion(rg.countries)}
+                    className="h-6 text-[11px] font-semibold text-blue-600 hover:bg-blue-50 px-2 cursor-pointer"
+                  >
+                    {allSelected ? (lang === "es" ? "Quitar región" : "Deselect region") : (lang === "es" ? "Elegir región" : "Select region")}
+                  </Button>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                  {rg.countries.map(code => {
+                    const isChecked = selectedCountries.includes(code);
+                    const name = (COUNTRY_NAMES as Record<string, string>)[code] || code;
+                    return (
+                      <label
+                        key={code}
+                        className={`flex items-center gap-2 px-2 py-1.5 rounded cursor-pointer text-xs transition-all border ${
+                          isChecked ? "bg-white border-blue-300 font-medium text-blue-900 shadow-2xs" : "hover:bg-white/80 border-transparent text-slate-600"
+                        }`}
+                      >
+                        <Checkbox
+                          checked={isChecked}
+                          onCheckedChange={() => toggleCountry(code)}
+                          className="h-3.5 w-3.5"
+                        />
+                        <span className="font-bold text-[11px] text-slate-900">{code}</span>
+                        <span className="truncate text-[11px] text-slate-600" title={name}>{name}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+// ============================================================
+// REGIONAL TOWER MANUFACTURER PICKER COMPONENT
+// ============================================================
+
+function RegionalManufacturerPicker({
+  selectedMfrIds,
+  onChange,
+  towerManufacturers,
+  projectCountries,
+  lang,
+}: {
+  selectedMfrIds: string[];
+  onChange: (ids: string[]) => void;
+  towerManufacturers: TowerManufacturer[];
+  projectCountries: string[];
+  lang: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+
+  const mfrsByCountry = useMemo(() => {
+    const groups: Record<string, TowerManufacturer[]> = {};
+    for (const m of towerManufacturers) {
+      const c = m.country || "Other";
+      if (!groups[c]) groups[c] = [];
+      groups[c].push(m);
+    }
+    return groups;
+  }, [towerManufacturers]);
+
+  const toggleMfr = (id: string) => {
+    if (selectedMfrIds.includes(id)) {
+      onChange(selectedMfrIds.filter(i => i !== id));
+    } else {
+      onChange([...selectedMfrIds, id]);
+    }
+  };
+
+  const toggleCountryMfrs = (countryCode: string) => {
+    const mfrsInCountry = (mfrsByCountry[countryCode] || []).map(m => m.id);
+    const allSelected = mfrsInCountry.every(id => selectedMfrIds.includes(id));
+    if (allSelected) {
+      onChange(selectedMfrIds.filter(id => !mfrsInCountry.includes(id)));
+    } else {
+      const set = new Set([...selectedMfrIds, ...mfrsInCountry]);
+      onChange(Array.from(set));
+    }
+  };
+
+  const selectAll = () => {
+    onChange(towerManufacturers.map(m => m.id));
+  };
+
+  const clearAll = () => {
+    onChange([]);
+  };
+
+  const renderTriggerContent = () => {
+    if (selectedMfrIds.length === 0) {
+      return <span className="text-muted-foreground">{lang === "es" ? "Seleccionar Fabricante(s)..." : "Select Manufacturer(s)..."}</span>;
+    }
+
+    const selectedMfrs = towerManufacturers.filter(m => selectedMfrIds.includes(m.id));
+    const maxDisplay = 2;
+    const displayed = selectedMfrs.slice(0, maxDisplay);
+    const extraCount = selectedMfrs.length - maxDisplay;
+
+    return (
+      <div className="flex items-center gap-1.5 flex-wrap">
+        {displayed.map(m => {
+          const smart = getSmartClassification(m.country, projectCountries);
+          return (
+            <span key={m.id} className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-md px-2 py-0.5 text-xs font-medium text-slate-800 shadow-2xs">
+              <span className="font-semibold text-slate-900">{m.name}</span>
+              {smart && (
+                <span
+                  className={`text-[9px] px-1.5 py-0.2 rounded-full uppercase font-bold tracking-wider border inline-flex items-center gap-1 ${smart.badgeClass}`}
+                  title={smart.tooltip}
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full inline-block ${smart.dotClass}`} />
+                  {smart.label}
+                </span>
+              )}
+            </span>
+          );
+        })}
+        {extraCount > 0 && (
+          <span className="text-[11px] font-bold text-blue-600 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded">
+            +{extraCount} {lang === "es" ? "más" : "more"} ({selectedMfrIds.length} total)
+          </span>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="outline"
+          className={`w-full min-h-[44px] h-auto justify-between px-3 py-1.5 text-sm font-normal bg-white border-slate-200 shadow-2xs hover:border-blue-300 ${
+            selectedMfrIds.length === 0 ? "border-red-300 ring-1 ring-red-100" : ""
+          }`}
+        >
+          <div className="flex-1 pr-2 text-left">{renderTriggerContent()}</div>
+          <ChevronDown className="h-4 w-4 opacity-50 shrink-0" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[470px] p-3 max-h-[520px] flex flex-col shadow-xl" align="start">
+        <div className="pb-2.5 mb-2 border-b border-slate-100 space-y-2">
+          <div className="flex items-center justify-between text-xs text-slate-600 font-semibold">
+            <span>{lang === "es" ? "Fabricantes agrupados por país de fábrica" : "Manufacturers grouped by factory country"}</span>
+            <span className="text-[11px] text-slate-400 font-normal">
+              {selectedMfrIds.length} de {towerManufacturers.length}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={selectAll}
+              className="h-7 text-xs font-semibold text-blue-600 bg-blue-50/50 hover:bg-blue-100 hover:text-blue-700 border-blue-200 cursor-pointer"
+            >
+              {lang === "es" ? "Seleccionar Todos" : "Select All"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={selectedMfrIds.length === 0}
+              onClick={clearAll}
+              className="h-7 text-xs font-semibold text-slate-600 hover:text-red-600 hover:bg-red-50 hover:border-red-200 border-slate-200 disabled:opacity-40 cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5 mr-1" /> {lang === "es" ? "Deseleccionar Todos" : "Deselect All"}
+            </Button>
+          </div>
+          <div className="relative">
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={lang === "es" ? "Buscar fabricante por nombre..." : "Search manufacturer by name..."}
+              className="h-8 text-xs pl-8 pr-3 bg-slate-50 border-slate-200"
+            />
+            <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none" />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="absolute right-2 top-2 text-slate-400 hover:text-slate-600"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto space-y-3 pr-1 max-h-[350px]">
+          {Object.entries(mfrsByCountry).map(([countryCode, mfrs]) => {
+            const countryName = (COUNTRY_NAMES as Record<string, string>)[countryCode] || countryCode;
+            const filteredMfrs = mfrs.filter(m => m.name.toLowerCase().includes(search.toLowerCase().trim()));
+            if (filteredMfrs.length === 0) return null;
+
+            const allCountrySelected = filteredMfrs.every(m => selectedMfrIds.includes(m.id));
+            const selectedInCountry = filteredMfrs.filter(m => selectedMfrIds.includes(m.id)).length;
+
+            return (
+              <div key={countryCode} className="border border-slate-200 rounded-lg p-2.5 bg-slate-50/60">
+                <div className="flex items-center justify-between mb-1.5 pb-1 border-b border-slate-200/70">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-bold text-slate-900">{countryName}</span>
+                    <span className="text-[10px] text-slate-500 bg-slate-200/70 px-1.5 py-0.2 rounded font-medium">
+                      {countryCode} · {selectedInCountry}/{filteredMfrs.length}
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => toggleCountryMfrs(countryCode)}
+                    className="h-6 text-[11px] font-semibold text-blue-600 hover:bg-blue-50 px-2 cursor-pointer"
+                  >
+                    {allCountrySelected 
+                      ? (lang === "es" ? "Quitar país" : "Deselect country") 
+                      : (lang === "es" ? `+ Todos en ${countryName}` : `+ All in ${countryName}`)}
+                  </Button>
+                </div>
+                <div className="space-y-1">
+                  {filteredMfrs.map(m => {
+                    const isChecked = selectedMfrIds.includes(m.id);
+                    const smart = getSmartClassification(m.country, projectCountries);
+
+                    return (
+                      <label
+                        key={m.id}
+                        className={`flex items-center justify-between px-2 py-1.5 rounded cursor-pointer text-xs transition-all border ${
+                          isChecked ? "bg-white border-blue-300 font-medium text-slate-900 shadow-2xs" : "hover:bg-white/80 border-transparent text-slate-700"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <Checkbox
+                            checked={isChecked}
+                            onCheckedChange={() => toggleMfr(m.id)}
+                            className="h-3.5 w-3.5"
+                          />
+                          <span className="font-semibold text-slate-800">{m.name}</span>
+                        </div>
+                        {smart && (
+                          <span
+                            className={`text-[9px] px-1.5 py-0.5 rounded-full uppercase font-bold tracking-wider border inline-flex items-center gap-1 ${smart.badgeClass}`}
+                            title={smart.tooltip}
+                          >
+                            <span className={`w-1.5 h-1.5 rounded-full inline-block ${smart.dotClass}`} />
+                            {smart.label}
+                          </span>
+                        )}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 function RuleBuilderCard({ 
   rule, 
   contracts, 
@@ -263,13 +891,35 @@ function RuleBuilderCard({
     if (groupings.length > 0) {
       if (!rule.isNameCustom) {
         const firstGroup = groupings[0];
-        const cName = (COUNTRY_NAMES as Record<string, string>)[firstGroup.country] || firstGroup.country || "Global";
-        const extraC = groupings.length > 1 ? ` (+${groupings.length - 1})` : "";
+        const cList = (firstGroup.countries && firstGroup.countries.length > 0)
+          ? firstGroup.countries
+          : (firstGroup.country ? [firstGroup.country] : []);
+
+        let cLabel = "Global";
+        if (cList.includes("GLOBAL")) {
+          cLabel = "Global";
+        } else if (cList.length > 0) {
+          const isAllEurope = REGIONS.Europe && REGIONS.Europe.every(c => cList.includes(c)) && cList.length === REGIONS.Europe.length;
+          if (isAllEurope) {
+            cLabel = "Europe (CBAM)";
+          } else if (cList.length === 1) {
+            cLabel = (COUNTRY_NAMES as Record<string, string>)[cList[0]] || cList[0];
+          } else {
+            const firstC = (COUNTRY_NAMES as Record<string, string>)[cList[0]] || cList[0];
+            cLabel = `${firstC} (+${cList.length - 1} países)`;
+          }
+        }
+
+        const extraG = groupings.length > 1 ? ` (+${groupings.length - 1} grupos)` : "";
         const mfrIds = firstGroup.towerManufacturerIds || [];
         const firstMfr = towerManufacturers.find(m => mfrIds.includes(m.id));
-        const mfrLabel = mfrIds.length === 1 ? (firstMfr?.name || "???") : (firstMfr?.name ? `${firstMfr.name} (+${mfrIds.length - 1})` : "???");
+        const mfrLabel = mfrIds.length === 1 
+          ? (firstMfr?.name || "???") 
+          : (firstMfr?.name ? `${firstMfr.name} (+${mfrIds.length - 1})` : "???");
+
+        const marketSuffix = newConditions.marketType === "export" ? " [Export]" : newConditions.marketType === "domestic" ? " [Domestic]" : "";
         const typeSuffix = ruleComponentType === "door_frames" ? "Door Frame Strategy" : "Strategy";
-        autoName = `[${mfrLabel}] ${cName}${extraC} ${typeSuffix}`;
+        autoName = `[${mfrLabel}] ${cLabel}${extraG}${marketSuffix} ${typeSuffix}`;
       }
     } else {
       if (!rule.isNameCustom) {
@@ -432,11 +1082,58 @@ function RuleBuilderCard({
         
         {/* CONDICIONES (IF) */}
         <div className="space-y-6">
-          <div className="flex items-center gap-2 border-b pb-3">
-            <MapPin className="h-5 w-5 text-blue-600" />
-            <div>
-              <h3 className="font-semibold text-lg text-foreground tracking-wide">{t("flanges.rules.conditionsTitle" as never)}</h3>
-              <p className="text-xs text-muted-foreground mt-1">{t("flanges.rules.conditionsDesc" as never)}</p>
+          <div className="flex items-center justify-between border-b pb-3 flex-wrap gap-3">
+            <div className="flex items-center gap-2">
+              <MapPin className="h-5 w-5 text-blue-600" />
+              <div>
+                <h3 className="font-semibold text-lg text-foreground tracking-wide">{t("flanges.rules.conditionsTitle" as never)}</h3>
+                <p className="text-xs text-muted-foreground mt-0.5">{t("flanges.rules.conditionsDesc" as never)}</p>
+              </div>
+            </div>
+
+            {/* Market Type Selector */}
+            <div className="flex items-center gap-2">
+              <Label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">
+                {lang === "es" ? "Mercado Objetivo:" : "Target Market:"}
+              </Label>
+              <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => handleConditionChange("marketType", "any")}
+                  className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer ${
+                    (rule.conditions.marketType || "any") === "any"
+                      ? "bg-white text-slate-800 shadow-2xs font-bold"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                  title={lang === "es" ? "Aplica a cualquier proyecto (doméstico o exportación)" : "Applies to any project (domestic or export)"}
+                >
+                  🌐 {lang === "es" ? "Todos (Dom + Exp)" : "All (Dom + Exp)"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleConditionChange("marketType", "export")}
+                  className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer ${
+                    rule.conditions.marketType === "export"
+                      ? "bg-blue-600 text-white shadow-2xs font-bold"
+                      : "text-slate-500 hover:text-blue-700"
+                  }`}
+                  title={lang === "es" ? "Solo aplica a proyectos clasificados como Exportación" : "Only applies to projects classified as Export"}
+                >
+                  🔵 {lang === "es" ? "Solo Exportación" : "Export Only"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleConditionChange("marketType", "domestic")}
+                  className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer ${
+                    rule.conditions.marketType === "domestic"
+                      ? "bg-emerald-600 text-white shadow-2xs font-bold"
+                      : "text-slate-500 hover:text-emerald-700"
+                  }`}
+                  title={lang === "es" ? "Solo aplica a proyectos clasificados como Domésticos" : "Only applies to projects classified as Domestic"}
+                >
+                  🟢 {lang === "es" ? "Solo Doméstico" : "Domestic Only"}
+                </button>
+              </div>
             </div>
           </div>
           
@@ -447,9 +1144,7 @@ function RuleBuilderCard({
                  const pCountries = rule.conditions.projectCountry || [];
                  const mfrIds = rule.conditions.towerManufacturerIds || (rule.conditions.towerManufacturerId ? [rule.conditions.towerManufacturerId] : []);
                  if (pCountries.length > 0 || mfrIds.length > 0) {
-                   groupings = pCountries.length > 0 
-                     ? pCountries.map(c => ({ country: c, towerManufacturerIds: mfrIds }))
-                     : [{ country: "", towerManufacturerIds: mfrIds }];
+                   groupings = [{ country: pCountries[0] || "", countries: pCountries, towerManufacturerIds: mfrIds }];
                  } else {
                    groupings = [];
                  }
@@ -470,8 +1165,8 @@ function RuleBuilderCard({
                       </Label>
                       <p className="text-[10px] text-muted-foreground mt-0.5">{t("flanges.rules.countryMappingDesc" as never)}</p>
                     </div>
-                    <Button variant="outline" size="sm" className="h-8 text-xs bg-slate-50 hover:bg-slate-100 text-blue-600 border-blue-200 hover:border-blue-300" onClick={() => {
-                      const newGroups = [...groupings, { country: "", towerManufacturerIds: [] }];
+                    <Button variant="outline" size="sm" className="h-8 text-xs bg-slate-50 hover:bg-slate-100 text-blue-600 border-blue-200 hover:border-blue-300 cursor-pointer" onClick={() => {
+                      const newGroups = [...groupings, { country: "", countries: [], towerManufacturerIds: [] }];
                       handleConditionChange("countryGroupings", newGroups);
                     }}>
                       <Plus className="h-3 w-3 mr-1"/> {t("flanges.rules.addMapping" as never)}
@@ -486,147 +1181,86 @@ function RuleBuilderCard({
                   )}
 
                   <div className="space-y-3">
-                    {groupings.map((group, groupIdx) => (
-                      <div key={groupIdx} className="flex flex-col gap-4 p-4 bg-slate-50/80 rounded-lg border border-slate-200 relative group transition-all hover:border-slate-300 hover:shadow-sm">
-                        <Button variant="ghost" size="icon" className="absolute top-2 right-2 h-7 w-7 text-slate-400 opacity-0 group-hover:opacity-100 hover:text-red-500 hover:bg-red-50 transition-all" onClick={() => {
-                          const newGroups = groupings.filter((_, i) => i !== groupIdx);
-                          handleConditionChange("countryGroupings", newGroups);
-                        }}>
-                          <Trash2 className="h-3.5 w-3.5"/>
-                        </Button>
-                        
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-1 pr-8">
-                          {/* Country Selector for this group */}
-                          <div className="space-y-2">
-                            <Label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">{t("flanges.rules.projectCountryLabel" as never)}</Label>
-                            <Select 
-                              value={group.country} 
-                              onValueChange={(val) => {
-                                const newGroups = [...groupings];
-                                newGroups[groupIdx] = { ...newGroups[groupIdx], country: val };
-                                handleConditionChange("countryGroupings", newGroups);
-                              }}
-                            >
-                              <SelectTrigger className={`h-11 text-sm bg-white border-slate-200 shadow-sm ${!group.country ? 'border-red-300 ring-1 ring-red-100' : ''}`}>
-                                <SelectValue placeholder={t("flanges.rules.selectCountry" as never)} />
-                              </SelectTrigger>
-                              <SelectContent className="max-h-[300px]">
-                                <SelectItem value="GLOBAL" className="font-bold text-primary">{t("flanges.rules.globalAllCountries" as never)}</SelectItem>
-                                {Object.entries(COUNTRY_NAMES).map(([code, name]) => (
-                                  <SelectItem key={code} value={code}>{name}</SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          </div>
+                    {groupings.map((group, groupIdx) => {
+                      const selectedCountries: string[] = (group.countries && group.countries.length > 0)
+                        ? group.countries
+                        : (group.country ? [group.country] : []);
 
-                          {/* Manufacturers Selector for this group */}
-                          <div className="space-y-2">
-                            <Label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">{t("flanges.rules.towerManufacturers" as never)}</Label>
-                            <Popover>
-                              <PopoverTrigger asChild>
-                                <Button variant="outline" className={`w-full min-h-[44px] h-auto justify-between px-3 py-1.5 text-sm font-normal bg-white border-slate-200 shadow-sm ${group.towerManufacturerIds.length === 0 ? 'border-red-300 ring-1 ring-red-100' : ''}`}>
-                                  <div className="flex gap-1.5 flex-wrap items-center flex-1 pr-2">
-                                    {group.towerManufacturerIds.length === 0 
-                                      ? <span className="text-muted-foreground">{t("flanges.rules.selectManufacturers" as never)}</span>
-                                      : group.towerManufacturerIds.map(id => {
-                                          const m = towerManufacturers.find(m => m.id === id);
-                                          if (!m) return null;
-                                          const cl = calculateDomesticExportClassification(m.country, group.country);
-                                          return (
-                                            <span key={id} className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-md px-1.5 py-1 text-xs font-medium text-slate-800 shadow-sm">
-                                              <span className={`text-[8px] px-1.5 py-0.5 rounded-full uppercase font-bold tracking-wider border ${
-                                                cl.isDomestic ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-blue-50 text-blue-700 border-blue-200'
-                                              }`} title={`Tower Factory: ${m.country} · Project: ${group.country} → ${cl.classification}`}>
-                                                <span className={`w-1.5 h-1.5 rounded-full inline-block mr-1 ${cl.isDomestic ? 'bg-emerald-500' : 'bg-blue-500'}`} />
-                                                {cl.classification}
-                                              </span>
-                                              {m.name}
-                                            </span>
-                                          );
-                                        })
-                                    }
-                                  </div>
-                                  <ChevronDown className="h-4 w-4 opacity-50 shrink-0" />
-                                </Button>
-                              </PopoverTrigger>
-                              <PopoverContent className="w-[340px] p-2" align="start">
-                                <div className="p-1.5 pb-2.5 mb-1.5 border-b border-slate-200">
-                                  <div className="flex items-center justify-between text-xs text-slate-500 mb-2 px-0.5">
-                                    <span className="font-semibold text-slate-700">{t("flanges.rules.selectedCount" as never).replace("{selected}", String(group.towerManufacturerIds.length)).replace("{total}", String(towerManufacturers.length))}</span>
-                                  </div>
-                                  <div className="grid grid-cols-2 gap-2">
-                                    <Button
-                                      type="button"
-                                      variant="outline"
-                                      size="sm"
-                                      onClick={() => {
-                                        const allIds = towerManufacturers.map(m => m.id);
-                                        const newGroups = [...groupings];
-                                        newGroups[groupIdx] = { ...newGroups[groupIdx], towerManufacturerIds: allIds };
-                                        handleConditionChange("countryGroupings", newGroups);
-                                      }}
-                                      className="h-7 text-xs font-semibold text-blue-600 bg-blue-50/50 hover:bg-blue-100 hover:text-blue-700 border-blue-200 w-full shadow-2xs"
-                                    >
-                                      {t("flanges.rules.selectAll" as never)}
-                                    </Button>
-                                    <Button
-                                      type="button"
-                                      variant="outline"
-                                      size="sm"
-                                      disabled={group.towerManufacturerIds.length === 0}
-                                      onClick={() => {
-                                        const newGroups = [...groupings];
-                                        newGroups[groupIdx] = { ...newGroups[groupIdx], towerManufacturerIds: [] };
-                                        handleConditionChange("countryGroupings", newGroups);
-                                      }}
-                                      className="h-7 text-xs font-semibold text-slate-600 hover:text-red-600 hover:bg-red-50 hover:border-red-200 border-slate-200 w-full disabled:opacity-40 shadow-2xs"
-                                    >
-                                      <X className="h-3.5 w-3.5 mr-1" /> {t("flanges.rules.deselectAll" as never)}
-                                    </Button>
-                                  </div>
-                                </div>
-                                <div className="flex flex-col gap-1 max-h-[280px] overflow-y-auto">
-                                  {towerManufacturers.map((m) => {
-                                    const isSelected = group.towerManufacturerIds.includes(m.id);
-                                    const cl = calculateDomesticExportClassification(m.country, group.country);
-                                    const cName = (COUNTRY_NAMES as Record<string, string>)[m.country || ""] || m.country;
-                                    return (
-                                      <label key={m.id} className="flex items-center justify-between px-2 py-2 hover:bg-slate-100 rounded-md cursor-pointer text-sm transition-colors">
-                                        <div className="flex items-center gap-2.5">
-                                          <Checkbox 
-                                            checked={isSelected}
-                                            onCheckedChange={(checked) => {
-                                              let next = [...group.towerManufacturerIds];
-                                              if (checked) next.push(m.id);
-                                              else next = next.filter(id => id !== m.id);
-                                              
-                                              const newGroups = [...groupings];
-                                              newGroups[groupIdx] = { ...newGroups[groupIdx], towerManufacturerIds: next };
-                                              handleConditionChange("countryGroupings", newGroups);
-                                            }}
-                                          />
-                                          <span className="font-medium text-slate-700">{m.name}</span>
-                                        </div>
-                                        <div className="flex items-center gap-1.5">
-                                          {group.country && m.country && (
-                                            <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold uppercase tracking-wider border ${
-                                              cl.isDomestic ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-blue-50 text-blue-700 border-blue-200'
-                                            }`}>
-                                              {cl.classification}
-                                            </span>
-                                          )}
-                                          {cName && <span className="text-[10px] text-muted-foreground bg-slate-200/60 px-1.5 py-0.5 rounded">{cName}</span>}
-                                        </div>
-                                      </label>
-                                    );
-                                  })}
-                                </div>
-                              </PopoverContent>
-                            </Popover>
+                      const handleUpdateCountries = (nextCountries: string[]) => {
+                        const newGroups = [...groupings];
+                        newGroups[groupIdx] = {
+                          ...newGroups[groupIdx],
+                          countries: nextCountries,
+                          country: nextCountries[0] || "GLOBAL",
+                          region: REGIONS.Europe && nextCountries.length === REGIONS.Europe.length && REGIONS.Europe.every(c => nextCountries.includes(c)) ? "Europe" : undefined
+                        };
+                        handleConditionChange("countryGroupings", newGroups);
+                      };
+
+                      const handleUpdateMfrs = (nextMfrs: string[]) => {
+                        const newGroups = [...groupings];
+                        newGroups[groupIdx] = {
+                          ...newGroups[groupIdx],
+                          towerManufacturerIds: nextMfrs
+                        };
+                        handleConditionChange("countryGroupings", newGroups);
+                      };
+
+                      return (
+                        <div key={groupIdx} className="flex flex-col gap-4 p-4 bg-slate-50/80 rounded-lg border border-slate-200 relative group transition-all hover:border-slate-300 hover:shadow-sm">
+                          <Button variant="ghost" size="icon" className="absolute top-2 right-2 h-7 w-7 text-slate-400 opacity-0 group-hover:opacity-100 hover:text-red-500 hover:bg-red-50 transition-all cursor-pointer" onClick={() => {
+                            const newGroups = groupings.filter((_, i) => i !== groupIdx);
+                            handleConditionChange("countryGroupings", newGroups);
+                          }}>
+                            <Trash2 className="h-3.5 w-3.5"/>
+                          </Button>
+                          
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-1 pr-8">
+                            {/* Regional Country Selector for this group */}
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between">
+                                <Label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide flex items-center gap-1">
+                                  <Globe2 className="h-3 w-3 text-blue-500" />
+                                  {t("flanges.rules.projectCountryLabel" as never)}
+                                </Label>
+                                {selectedCountries.length > 0 && !selectedCountries.includes("GLOBAL") && (
+                                  <span className="text-[10px] font-semibold text-blue-600">
+                                    {selectedCountries.length} {lang === "es" ? "países" : "countries"}
+                                  </span>
+                                )}
+                              </div>
+                              <RegionalCountryPicker
+                                selectedCountries={selectedCountries}
+                                onChange={handleUpdateCountries}
+                                lang={lang}
+                              />
+                            </div>
+
+                            {/* Grouped Manufacturers Selector with Smart Classification */}
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between">
+                                <Label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide flex items-center gap-1">
+                                  <Building2 className="h-3 w-3 text-slate-500" />
+                                  {t("flanges.rules.towerManufacturers" as never)}
+                                </Label>
+                                {group.towerManufacturerIds.length > 0 && (
+                                  <span className="text-[10px] font-semibold text-slate-600">
+                                    {group.towerManufacturerIds.length} {lang === "es" ? "torreros" : "builders"}
+                                  </span>
+                                )}
+                              </div>
+                              <RegionalManufacturerPicker
+                                selectedMfrIds={group.towerManufacturerIds}
+                                onChange={handleUpdateMfrs}
+                                towerManufacturers={towerManufacturers}
+                                projectCountries={selectedCountries}
+                                lang={lang}
+                              />
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               );

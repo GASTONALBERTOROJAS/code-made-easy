@@ -128,7 +128,9 @@ export type FlangeRuleCondition = {
   towerManufacturerId?: string; // Compatibilidad individual
   towerManufacturerIds?: string[]; // Fábricas de torres seleccionadas (múltiples)
   countryGroupings?: {
-    country: string;
+    country?: string; // Legacy / primary single code (e.g. "DE" or "GLOBAL")
+    countries?: string[]; // Array of selected country codes (e.g. ["DE", "FR", "ES"])
+    region?: string; // Optional region label (e.g. "Europe")
     towerManufacturerIds: string[];
   }[]; // Mapeo granular
   marketType?: "domestic" | "export" | "any";
