@@ -279,7 +279,7 @@ function SteelDashboard() {
                     <div>
                       <p className={`text-[14px] font-semibold ${alert.severity === "CRITICAL" ? "text-danger-dark" : "text-warning-dark"}`}>{alert.message}</p>
                       <ul className="mt-2 space-y-1">
-                        {alert.context.map((ctx, i) => (
+                        {alert.context.map((ctx: string, i: number) => (
                           <li key={i} className="text-[12px] text-muted-foreground/90 font-medium flex items-center gap-1.5">
                             <div className="h-1 w-1 rounded-full bg-muted-foreground/50" /> {ctx}
                           </li>

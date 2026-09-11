@@ -12,17 +12,13 @@ import {
 } from "lucide-react";
 import { COUNTRY_NAMES, PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS } from "@/lib/constants";
 import { getCompatibleContracts, calculatePlateLandedCost, type ProjectContractAssignment, type Project, type Contract } from "@/lib/types";
-import { getMasterScheduleProjects } from "@/functions/projects";
-import { getSteelContracts } from "@/functions/steel-contracts";
+import { getSteelDemandProjects } from "@/functions/steel-contracts";
 import { useI18n } from "@/lib/i18n";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 export const Route = createFileRoute("/steel/projects/$id")({
   loader: async () => {
-    const [projects, contracts] = await Promise.all([
-      getMasterScheduleProjects(),
-      getSteelContracts()
-    ]);
+    const { projects, contracts } = await getSteelDemandProjects();
     return { projects, contracts };
   },
   component: ProjectDetail,
@@ -457,9 +453,9 @@ function ProjectDetail() {
               <div className="pt-5 border-t border-muted/30">
                 <p className="text-[12.5px] text-foreground font-medium mb-3 flex items-center gap-2"><Anchor className="h-4 w-4 text-primary" /> {t("steel.projects.tech.specs")}</p>
                 <div className="grid grid-cols-3 gap-2 bg-muted/10 p-4 rounded-xl border border-muted/20">
-                  <div><p className="text-[11px] text-muted-foreground">{t("steel.projects.tech.thickness")}</p><p className="font-mono text-[14px] font-medium mt-0.5">{project.plateSpecs.thickness}mm</p></div>
-                  <div><p className="text-[11px] text-muted-foreground">{t("steel.projects.tech.maxWeight")}</p><p className="font-mono text-[14px] font-medium mt-0.5">{fmt(project.plateSpecs.weight / 1000)}t</p></div>
-                  <div><p className="text-[11px] text-muted-foreground">{t("steel.projects.tech.length")}</p><p className="font-mono text-[14px] font-medium mt-0.5">{fmt(project.plateSpecs.length)}mm</p></div>
+                  <div><p className="text-[11px] text-muted-foreground">{t("steel.projects.tech.thickness")}</p><p className="font-mono text-[14px] font-medium mt-0.5">{project.plateSpecs?.thickness ? `${project.plateSpecs.thickness}mm` : "-"}</p></div>
+                  <div><p className="text-[11px] text-muted-foreground">{t("steel.projects.tech.maxWeight")}</p><p className="font-mono text-[14px] font-medium mt-0.5">{project.plateSpecs?.weight ? `${fmt(project.plateSpecs.weight / 1000)}t` : "-"}</p></div>
+                  <div><p className="text-[11px] text-muted-foreground">{t("steel.projects.tech.length")}</p><p className="font-mono text-[14px] font-medium mt-0.5">{project.plateSpecs?.length ? `${fmt(project.plateSpecs.length)}mm` : "-"}</p></div>
                 </div>
               </div>
 
@@ -547,7 +543,7 @@ function ProjectDetail() {
                               <PlateCostBreakdownPopover contract={c} project={project} />
                             </span>
                           ) : (
-                            `${t("steel.projects.assignments.basePrice")} ${c?.currencies[0]?.basePrice || "-"}`
+                            `${t("steel.projects.assignments.basePrice")} -`
                           )}
                         </p>
                       </div>
