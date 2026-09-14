@@ -57,6 +57,7 @@ function NacelleCombobox({
   onChange: (v: string) => void;
   t: (k: never, params?: Record<string, string | number>) => string;
 }) {
+  const { lang } = useI18n();
   const [open, setOpen] = useState(false);
   const [customNacelles, setCustomNacelles] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem(CUSTOM_NACELLES_KEY) || "[]"); }
@@ -196,7 +197,7 @@ function NacelleCombobox({
                   value={newValue}
                   onChange={e => setNewValue(e.target.value)}
                   onKeyDown={e => { if (e.key === "Enter") handleAddCustom(); if (e.key === "Escape") { setAddingNew(false); setNewValue(""); } }}
-                  placeholder="ej. N189/7.X"
+                  placeholder={lang === "es" ? "ej. N189/7.X" : "e.g. N189/7.X"}
                   className="h-7 text-xs font-mono flex-1"
                 />
                 <Button
@@ -357,7 +358,7 @@ function TowerCatalogPage() {
     const doorVal = parseFloat(state.doorFrameWeightKg);
     if ((state.flangesWeightKg !== "" && (isNaN(flangesVal) || flangesVal < 0)) ||
         (state.doorFrameWeightKg !== "" && (isNaN(doorVal) || doorVal < 0))) {
-      toast.error("Los pesos no pueden ser negativos");
+      toast.error(t("flanges.catalog.toast.negativeWeight" as never));
       return;
     }
     setConfirm({ type: "save", bom });
@@ -501,7 +502,11 @@ function TowerCatalogPage() {
                     </SelectTrigger>
                     <SelectContent>
                       {TOWER_STRUCTURE_OPTIONS.map(o => (
-                        <SelectItem key={o.value} value={o.value} className="text-xs">{o.label}</SelectItem>
+                        <SelectItem key={o.value} value={o.value} className="text-xs">
+                          {o.value === "TS"
+                            ? (lang === "es" ? "Acero (TS)" : "Steel (TS)")
+                            : (lang === "es" ? "Híbrido Hormigón-Acero (TCS)" : "Concrete-Steel (TCS)")}
+                        </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
@@ -532,7 +537,13 @@ function TowerCatalogPage() {
                     </SelectTrigger>
                     <SelectContent>
                       {MATERIAL_TYPE_OPTIONS.map(o => (
-                        <SelectItem key={o.value} value={o.value} className="text-xs">{o.label}</SelectItem>
+                        <SelectItem key={o.value} value={o.value} className="text-xs">
+                          {o.value === "TiT"
+                            ? (lang === "es" ? "TiT — Acero" : "TiT — Steel")
+                            : o.value === "TiN"
+                            ? (lang === "es" ? "TiN — Híbrido" : "TiN — Hybrid")
+                            : o.label}
+                        </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
@@ -577,7 +588,7 @@ function TowerCatalogPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-                      <Weight className="h-3 w-3" /> Bridas (KG)
+                      <Weight className="h-3 w-3" /> {t("flanges.catalog.flangesKg" as never)}
                     </Label>
                     <Input
                       id="new-flanges-kg-dialog"
@@ -585,13 +596,13 @@ function TowerCatalogPage() {
                       min="0"
                       value={newForm.flangesWeightKg}
                       onChange={e => setNewForm(p => ({ ...p, flangesWeightKg: e.target.value }))}
-                      placeholder="ej. 27981"
+                      placeholder={lang === "es" ? "ej. 27981" : "e.g. 27981"}
                       className="h-9 text-xs font-mono"
                     />
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-                      <DoorOpen className="h-3 w-3" /> Marco Puerta (KG)
+                      <DoorOpen className="h-3 w-3" /> {t("flanges.catalog.doorFrameKg" as never)}
                     </Label>
                     <Input
                       id="new-door-kg-dialog"
@@ -599,7 +610,7 @@ function TowerCatalogPage() {
                       min="0"
                       value={newForm.doorFrameWeightKg}
                       onChange={e => setNewForm(p => ({ ...p, doorFrameWeightKg: e.target.value }))}
-                      placeholder="ej. 850"
+                      placeholder={lang === "es" ? "ej. 850" : "e.g. 850"}
                       className="h-9 text-xs font-mono"
                     />
                   </div>

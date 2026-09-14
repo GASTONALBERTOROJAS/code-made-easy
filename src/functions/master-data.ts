@@ -9,7 +9,9 @@ export const getTowerBOMs = createServerFn({ method: "GET" }).handler(async () =
   return boms;
 });
 
-export const saveTowerBOM = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+export const saveTowerBOM = createServerFn({ method: "POST" })
+  .inputValidator((d: any) => d as any)
+  .handler(async ({ data }: { data: any }) => {
   const { id, towerType, flangesWeightKg, doorFrameWeightKg } = data;
   const bomId = id || randomUUID();
   const existing = id ? await db.select().from(dbTowerBOM).where(eq(dbTowerBOM.id, id)) : [];
@@ -31,7 +33,9 @@ export const saveTowerBOM = createServerFn({ method: "POST" }).handler(async ({ 
   return { success: true, id: bomId };
 });
 
-export const deleteTowerBOM = createServerFn({ method: "POST" }).handler(async ({ data }: { data: { id: string } }) => {
+export const deleteTowerBOM = createServerFn({ method: "POST" })
+  .inputValidator((d: { id: string }) => d)
+  .handler(async ({ data }: { data: { id: string } }) => {
   await db.delete(dbTowerBOM).where(eq(dbTowerBOM.id, data.id));
   return { success: true };
 });
