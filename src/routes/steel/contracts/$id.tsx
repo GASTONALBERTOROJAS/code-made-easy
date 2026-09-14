@@ -806,7 +806,11 @@ function ContractDetail() {
                 <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.general.year")}</p><p className="mt-1 font-medium">{contract.year}</p></div>
                 
                 <div>
-                  <p className="text-[12px] text-muted-foreground flex items-center gap-1"><Calendar className="h-3 w-3" /> {t("steel.contracts.details.general.validity")}</p>
+                  <p className="text-[12px] text-muted-foreground flex items-center gap-1.5">
+                    <Calendar className="h-3 w-3 text-primary" />
+                    <span>{t("steel.contracts.details.general.validity")}</span>
+                    <span className="text-[9.5px] font-mono px-1 py-0.2 bg-muted/70 rounded text-muted-foreground font-semibold">PO</span>
+                  </p>
                   {isEditingDetails ? (
                     <div className="flex items-center gap-1 mt-1">
                       <Input type="text" placeholder="DD/MM/YYYY" value={draftValidFrom} onChange={e => setDraftValidFrom(e.target.value)} className="h-7 w-24 text-[11px] px-2" />
@@ -814,7 +818,12 @@ function ContractDetail() {
                       <Input type="text" placeholder="DD/MM/YYYY" value={draftValidUntil} onChange={e => setDraftValidUntil(e.target.value)} className="h-7 w-24 text-[11px] px-2" />
                     </div>
                   ) : (
-                    <p className="mt-1 font-medium text-[13px]">{contract.validFrom.includes("-") ? `${contract.validFrom.split("-")[2]}/${contract.validFrom.split("-")[1]}/${contract.validFrom.split("-")[0]}` : contract.validFrom} → {contract.validUntil.includes("-") ? `${contract.validUntil.split("-")[2]}/${contract.validUntil.split("-")[1]}/${contract.validUntil.split("-")[0]}` : contract.validUntil}</p>
+                    <div>
+                      <p className="mt-1 font-medium text-[13px]">{contract.validFrom.includes("-") ? `${contract.validFrom.split("-")[2]}/${contract.validFrom.split("-")[1]}/${contract.validFrom.split("-")[0]}` : contract.validFrom} → {contract.validUntil.includes("-") ? `${contract.validUntil.split("-")[2]}/${contract.validUntil.split("-")[1]}/${contract.validUntil.split("-")[0]}` : contract.validUntil}</p>
+                      <p className="text-[10.5px] text-muted-foreground leading-tight mt-0.5" title={t("steel.contracts.details.validityTooltip" as never)}>
+                        {t("steel.contracts.details.validitySub" as never)}
+                      </p>
+                    </div>
                   )}
                 </div>
                 
@@ -1351,8 +1360,12 @@ function ContractDetail() {
                   <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.forecast.projected_balance")}</p><p className="text-xl font-bold">{fmt(contract.targetVolumeT - finalPredictedVolume)}<span className="text-sm font-normal text-muted-foreground"> t</span></p></div>
                   <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.forecast.depletion")}</p><p className="text-xl font-bold">{depletionDate}</p></div>
                   <div className="pt-3 border-t border-border">
-                    <p className="text-[12px] text-muted-foreground mb-1">{t("steel.contracts.details.forecast.end_date")}</p>
+                    <p className="text-[12px] text-muted-foreground mb-1 flex items-center gap-1.5">
+                      <span>{t("steel.contracts.details.forecast.end_date")}</span>
+                      <span className="text-[9.5px] font-mono px-1 py-0.2 bg-muted/70 rounded text-muted-foreground font-semibold">PO Cut-off</span>
+                    </p>
                     <p className="font-medium text-[13px]">{contract.validUntil}</p>
+                    <p className="text-[10px] text-muted-foreground mt-0.5">{t("steel.contracts.details.validitySub" as never)}</p>
                   </div>
                 </div>
               </Card>

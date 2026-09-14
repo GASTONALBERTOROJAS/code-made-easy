@@ -619,7 +619,9 @@ function ProjectDetail() {
                               <span>{COUNTRY_NAMES[c.supplierCountry] || c.supplierCountry}</span>
                             </p>
                             <p className="text-[11px] text-muted-foreground/80 flex items-center gap-2">
-                              <span>{t("steel.projects.assignments.validity" as never)} <span className="font-medium text-muted-foreground">{c.validUntil}</span></span>
+                              <span className="cursor-help" title={lang === "es" ? "Ventana de emisión de órdenes de compra (PO). El envío o entrega puede realizarse después." : "PO placement window. Shipments or delivery can occur later."}>
+                                {t("steel.projects.assignments.validity" as never)} <span className="font-medium text-muted-foreground">{c.validUntil}</span>
+                              </span>
                               <span>·</span>
                               <span className="flex items-center gap-1">
                                 <span>{t("steel.projects.assignments.landed" as never)}</span>

@@ -5,7 +5,7 @@ import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Search, Plus, Globe2, Euro, DollarSign, Filter, Calendar, ChevronDown, FilterX, Check, ChevronsUpDown, Factory, MapPin, Trash2, Copy, Coins } from "lucide-react";
+import { Search, Plus, Globe2, Euro, DollarSign, Filter, Calendar, ChevronDown, FilterX, Check, ChevronsUpDown, Factory, MapPin, Trash2, Copy, Coins, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -474,23 +474,51 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                 </div>
               </div>
 
-              {/* CONTRACT PERIOD */}
-              <div className="space-y-5">
-                <h3 className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest border-b border-border/60 pb-2">Contract Period</h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
+              {/* CONTRACT PERIOD / PO VALIDITY WINDOW */}
+              <div className="space-y-4">
+                <div className="flex items-center justify-between border-b border-border/60 pb-2">
+                  <h3 className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5 text-primary" />
+                    {t("steel.contracts.new.periodTitle" as never)}
+                  </h3>
+                  <Badge variant="outline" className="text-[10px] font-semibold text-primary border-primary/20 bg-primary/5">
+                    {t("steel.contracts.new.periodBadge" as never)}
+                  </Badge>
+                </div>
+
+                {/* Clarification Callout */}
+                <div className="p-3.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/20 border border-blue-200/70 dark:border-blue-800/40 text-[12px] text-blue-950 dark:text-blue-200 leading-relaxed flex items-start gap-2.5">
+                  <Info className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-semibold">{t("steel.contracts.new.periodCalloutTitle" as never)}: </span>
+                    <span className="text-blue-900/90 dark:text-blue-200/90">{t("steel.contracts.new.periodCalloutDesc" as never)}</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
                   <div className="grid gap-1.5">
-                    <Label className="text-[14px] font-bold text-foreground">{t("steel.contracts.new.validFrom")} <span className="text-danger">*</span></Label>
+                    <Label className="text-[13.5px] font-bold text-foreground">
+                      {t("steel.contracts.new.validFrom" as never)} <span className="text-danger">*</span>
+                    </Label>
                     <div className="relative">
                       <Input type="text" placeholder="DD/MM/YYYY" value={validFrom} onChange={e => setValidFrom(e.target.value)} className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30 pl-3 pr-10" />
                       <Calendar className="w-4 h-4 text-muted-foreground absolute right-3 top-3" />
                     </div>
+                    <p className="text-[11px] text-muted-foreground leading-tight">
+                      {t("steel.contracts.new.validFromSub" as never)}
+                    </p>
                   </div>
                   <div className="grid gap-1.5">
-                    <Label className="text-[14px] font-bold text-foreground">{t("steel.contracts.new.validUntil")} <span className="text-danger">*</span></Label>
+                    <Label className="text-[13.5px] font-bold text-foreground">
+                      {t("steel.contracts.new.validUntil" as never)} <span className="text-danger">*</span>
+                    </Label>
                     <div className="relative">
                       <Input type="text" placeholder="DD/MM/YYYY" value={validUntil} onChange={e => setValidUntil(e.target.value)} className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30 pl-3 pr-10" />
                       <Calendar className="w-4 h-4 text-muted-foreground absolute right-3 top-3" />
                     </div>
+                    <p className="text-[11px] text-muted-foreground leading-tight">
+                      {t("steel.contracts.new.validUntilSub" as never)}
+                    </p>
                   </div>
                 </div>
               </div>
@@ -1271,7 +1299,12 @@ function ContractsList() {
                 <th className="px-4 py-4 font-bold">{t("steel.contracts.table.country")}</th>
                 <th className="px-4 py-4 font-bold">{t("steel.contracts.table.destination")}</th>
                 <th className="px-4 py-4 font-bold">{t("steel.contracts.table.incoterm")}</th>
-                <th className="px-4 py-4 font-bold">{t("steel.contracts.table.validity")}</th>
+                <th className="px-4 py-4 font-bold" title={t("steel.contracts.table.validityTooltip" as never)}>
+                  <div className="flex items-center gap-1 cursor-help">
+                    <span>{t("steel.contracts.table.validity")}</span>
+                    <span className="text-[9px] font-mono px-1 py-0.5 bg-muted/70 rounded text-muted-foreground font-semibold">PO</span>
+                  </div>
+                </th>
                 <th className="px-4 py-4 font-bold text-right"></th>
               </tr>
             </thead>
