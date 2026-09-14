@@ -34,7 +34,6 @@ import { Route as InternalsSuppliersRouteImport } from './routes/internals/suppl
 import { Route as InternalsRulesRouteImport } from './routes/internals/rules'
 import { Route as FlangesSuppliersRouteImport } from './routes/flanges/suppliers'
 import { Route as FlangesRulesRouteImport } from './routes/flanges/rules'
-import { Route as FlangesComparisonRouteImport } from './routes/flanges/comparison'
 import { Route as FlangesCatalogRouteImport } from './routes/flanges/catalog'
 import { Route as FlangesAnalysisRouteImport } from './routes/flanges/analysis'
 import { Route as ConversionRulesRouteImport } from './routes/conversion/rules'
@@ -176,11 +175,6 @@ const FlangesRulesRoute = FlangesRulesRouteImport.update({
   path: '/flanges/rules',
   getParentRoute: () => rootRouteImport,
 } as any)
-const FlangesComparisonRoute = FlangesComparisonRouteImport.update({
-  id: '/flanges/comparison',
-  path: '/flanges/comparison',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const FlangesCatalogRoute = FlangesCatalogRouteImport.update({
   id: '/flanges/catalog',
   path: '/flanges/catalog',
@@ -272,7 +266,6 @@ export interface FileRoutesByFullPath {
   '/conversion/rules': typeof ConversionRulesRoute
   '/flanges/analysis': typeof FlangesAnalysisRoute
   '/flanges/catalog': typeof FlangesCatalogRoute
-  '/flanges/comparison': typeof FlangesComparisonRoute
   '/flanges/rules': typeof FlangesRulesRoute
   '/flanges/suppliers': typeof FlangesSuppliersRoute
   '/internals/rules': typeof InternalsRulesRoute
@@ -312,7 +305,6 @@ export interface FileRoutesByTo {
   '/conversion/rules': typeof ConversionRulesRoute
   '/flanges/analysis': typeof FlangesAnalysisRoute
   '/flanges/catalog': typeof FlangesCatalogRoute
-  '/flanges/comparison': typeof FlangesComparisonRoute
   '/flanges/rules': typeof FlangesRulesRoute
   '/flanges/suppliers': typeof FlangesSuppliersRoute
   '/internals/rules': typeof InternalsRulesRoute
@@ -356,7 +348,6 @@ export interface FileRoutesById {
   '/conversion/rules': typeof ConversionRulesRoute
   '/flanges/analysis': typeof FlangesAnalysisRoute
   '/flanges/catalog': typeof FlangesCatalogRoute
-  '/flanges/comparison': typeof FlangesComparisonRoute
   '/flanges/rules': typeof FlangesRulesRoute
   '/flanges/suppliers': typeof FlangesSuppliersRoute
   '/internals/rules': typeof InternalsRulesRoute
@@ -401,7 +392,6 @@ export interface FileRouteTypes {
     | '/conversion/rules'
     | '/flanges/analysis'
     | '/flanges/catalog'
-    | '/flanges/comparison'
     | '/flanges/rules'
     | '/flanges/suppliers'
     | '/internals/rules'
@@ -441,7 +431,6 @@ export interface FileRouteTypes {
     | '/conversion/rules'
     | '/flanges/analysis'
     | '/flanges/catalog'
-    | '/flanges/comparison'
     | '/flanges/rules'
     | '/flanges/suppliers'
     | '/internals/rules'
@@ -484,7 +473,6 @@ export interface FileRouteTypes {
     | '/conversion/rules'
     | '/flanges/analysis'
     | '/flanges/catalog'
-    | '/flanges/comparison'
     | '/flanges/rules'
     | '/flanges/suppliers'
     | '/internals/rules'
@@ -527,7 +515,6 @@ export interface RootRouteChildren {
   UsersRoute: typeof UsersRoute
   FlangesAnalysisRoute: typeof FlangesAnalysisRoute
   FlangesCatalogRoute: typeof FlangesCatalogRoute
-  FlangesComparisonRoute: typeof FlangesComparisonRoute
   FlangesRulesRoute: typeof FlangesRulesRoute
   FlangesSuppliersRoute: typeof FlangesSuppliersRoute
   PortalQuoteRoute: typeof PortalQuoteRoute
@@ -712,13 +699,6 @@ declare module '@tanstack/react-router' {
       path: '/flanges/rules'
       fullPath: '/flanges/rules'
       preLoaderRoute: typeof FlangesRulesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/flanges/comparison': {
-      id: '/flanges/comparison'
-      path: '/flanges/comparison'
-      fullPath: '/flanges/comparison'
-      preLoaderRoute: typeof FlangesComparisonRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/flanges/catalog': {
@@ -921,7 +901,6 @@ const rootRouteChildren: RootRouteChildren = {
   UsersRoute: UsersRoute,
   FlangesAnalysisRoute: FlangesAnalysisRoute,
   FlangesCatalogRoute: FlangesCatalogRoute,
-  FlangesComparisonRoute: FlangesComparisonRoute,
   FlangesRulesRoute: FlangesRulesRoute,
   FlangesSuppliersRoute: FlangesSuppliersRoute,
   PortalQuoteRoute: PortalQuoteRoute,
