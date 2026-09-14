@@ -76,7 +76,7 @@ function RulesPage() {
     const rule = rules[index];
     if (rule.id) {
       if (confirm(t("flanges.rules.deleteConfirm" as never))) {
-        await deleteAdvancedAllocationRule({ data: { id: rule.id } });
+        await (deleteAdvancedAllocationRule as any)({ data: { id: rule.id } });
         setRules(rules.filter((_, i) => i !== index));
         toast.success(t("flanges.rules.toastDeleted" as never));
       }
@@ -108,7 +108,7 @@ function RulesPage() {
 
     try {
       setIsSaving(true);
-      const res = await saveAdvancedAllocationRule({ data: rule });
+      const res = await (saveAdvancedAllocationRule as any)({ data: rule });
       
       setRules(rules.map(r => r === rule ? { ...r, id: res.id } : r));
       toast.success(t("flanges.rules.toastSaved" as never));
@@ -145,7 +145,7 @@ function RulesPage() {
                   filterType === "all" ? "bg-white text-foreground shadow-xs font-bold" : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                All ({rules.length})
+                {lang === "es" ? "Todos" : "All"} ({rules.length})
               </Button>
               <Button
                 type="button"
@@ -156,7 +156,7 @@ function RulesPage() {
                   filterType === "flanges" ? "bg-white text-indigo-700 shadow-xs font-bold" : "text-muted-foreground hover:text-indigo-600"
                 }`}
               >
-                ⭕ Flanges ({flangesCount})
+                ⭕ {lang === "es" ? "Bridas" : "Flanges"} ({flangesCount})
               </Button>
               <Button
                 type="button"
@@ -167,7 +167,7 @@ function RulesPage() {
                   filterType === "door_frames" ? "bg-white text-emerald-700 shadow-xs font-bold" : "text-muted-foreground hover:text-emerald-600"
                 }`}
               >
-                🚪 Door Frames ({doorFramesCount})
+                🚪 {lang === "es" ? "Marcos de Puerta" : "Door Frames"} ({doorFramesCount})
               </Button>
             </div>
             <Button onClick={handleAddRule} disabled={hasUnsavedRule} className="gap-2" title={hasUnsavedRule ? t("flanges.rules.unsavedHint" as never) : ""}>
@@ -265,7 +265,8 @@ interface SmartClassificationResult {
 
 function getSmartClassification(
   mCountryRaw: string | undefined, 
-  projectCountries: string[]
+  projectCountries: string[],
+  lang: string = "es"
 ): SmartClassificationResult | null {
   if (!mCountryRaw || !projectCountries || projectCountries.length === 0) {
     return null;
@@ -278,7 +279,7 @@ function getSmartClassification(
       domesticCount: 1,
       exportCount: 1,
       isDomestic: false,
-      tooltip: "Aplica a todos los proyectos globales, combinando entregas locales y de exportación.",
+      tooltip: lang === "es" ? "Aplica a todos los proyectos globales, combinando entregas locales y de exportación." : "Applies to all global projects, combining local and export deliveries.",
       badgeClass: "bg-purple-50 text-purple-700 border-purple-200",
       dotClass: "bg-purple-500",
     };
@@ -306,25 +307,29 @@ function getSmartClassification(
   if (domesticCount > 0 && exportCount === 0) {
     return {
       type: "domestic",
-      label: `${factoryCountryName} Domestic`,
+      label: `${factoryCountryName} ${lang === "es" ? "Doméstico" : "Domestic"}`,
       domesticCount,
       exportCount: 0,
       isDomestic: true,
-      tooltip: `100% de los proyectos seleccionados (${domesticCountries.join(", ")}) se instalan en el país del fabricante (${factoryCountryName}).`,
+      tooltip: lang === "es"
+        ? `100% de los proyectos seleccionados (${domesticCountries.join(", ")}) se instalan en el país del fabricante (${factoryCountryName}).`
+        : `100% of selected projects (${domesticCountries.join(", ")}) are installed in the manufacturer's country (${factoryCountryName}).`,
       badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
       dotClass: "bg-emerald-500",
     };
   }
 
   if (exportCount > 0 && domesticCount === 0) {
-    const countSuffix = exportCount > 1 ? ` (${exportCount} países)` : "";
+    const countSuffix = exportCount > 1 ? (lang === "es" ? ` (${exportCount} países)` : ` (${exportCount} countries)`) : "";
     return {
       type: "export",
-      label: `${factoryCountryName} Export${countSuffix}`,
+      label: `${factoryCountryName} ${lang === "es" ? "Exportación" : "Export"}${countSuffix}`,
       domesticCount: 0,
       exportCount,
       isDomestic: false,
-      tooltip: `Todos los proyectos (${exportCountries.slice(0, 4).join(", ")}${exportCountries.length > 4 ? ` +${exportCountries.length - 4}` : ""}) son exportados fuera de ${factoryCountryName}.`,
+      tooltip: lang === "es"
+        ? `Todos los proyectos (${exportCountries.slice(0, 4).join(", ")}${exportCountries.length > 4 ? ` +${exportCountries.length - 4}` : ""}) son exportados fuera de ${factoryCountryName}.`
+        : `All projects (${exportCountries.slice(0, 4).join(", ")}${exportCountries.length > 4 ? ` +${exportCountries.length - 4}` : ""}) are exported outside of ${factoryCountryName}.`,
       badgeClass: "bg-blue-50 text-blue-700 border-blue-200",
       dotClass: "bg-blue-500",
     };
@@ -332,11 +337,13 @@ function getSmartClassification(
 
   return {
     type: "mixed",
-    label: `Mixto (${domesticCount} Dom · ${exportCount} Exp)`,
+    label: lang === "es" ? `Mixto (${domesticCount} Dom · ${exportCount} Exp)` : `Mixed (${domesticCount} Dom · ${exportCount} Exp)`,
     domesticCount,
     exportCount,
     isDomestic: false,
-    tooltip: `Doméstico para ${domesticCountries.join(", ")} y Exportación para ${exportCountries.slice(0, 3).join(", ")}${exportCountries.length > 3 ? ` +${exportCountries.length - 3}` : ""}.`,
+    tooltip: lang === "es"
+      ? `Doméstico para ${domesticCountries.join(", ")} y Exportación para ${exportCountries.slice(0, 3).join(", ")}${exportCountries.length > 3 ? ` +${exportCountries.length - 3}` : ""}.`
+      : `Domestic for ${domesticCountries.join(", ")} and Export for ${exportCountries.slice(0, 3).join(", ")}${exportCountries.length > 3 ? ` +${exportCountries.length - 3}` : ""}.`,
     badgeClass: "bg-purple-50 text-purple-700 border-purple-200",
     dotClass: "bg-purple-500",
   };
@@ -421,7 +428,7 @@ function RegionalCountryPicker({
       return (
         <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md">
           <span>🇪🇺</span>
-          <span>Toda Europa (CBAM · {selectedCountries.length} países)</span>
+          <span>{lang === "es" ? `Toda Europa (CBAM · ${selectedCountries.length} países)` : `All Europe (CBAM · ${selectedCountries.length} countries)`}</span>
         </span>
       );
     }
@@ -481,7 +488,7 @@ function RegionalCountryPicker({
                 isAllEuropeSelected ? "bg-indigo-600 text-white hover:bg-indigo-700" : "bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
               }`}
             >
-              🇪🇺 + Toda Europa (CBAM)
+              🇪🇺 {lang === "es" ? "+ Toda Europa (CBAM)" : "+ All Europe (CBAM)"}
             </Button>
             <Button
               type="button"
@@ -673,7 +680,7 @@ function RegionalManufacturerPicker({
     return (
       <div className="flex items-center gap-1.5 flex-wrap">
         {displayed.map(m => {
-          const smart = getSmartClassification(m.country, projectCountries);
+          const smart = getSmartClassification(m.country, projectCountries, lang);
           return (
             <span key={m.id} className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-md px-2 py-0.5 text-xs font-medium text-slate-800 shadow-2xs">
               <span className="font-semibold text-slate-900">{m.name}</span>
@@ -716,7 +723,7 @@ function RegionalManufacturerPicker({
           <div className="flex items-center justify-between text-xs text-slate-600 font-semibold">
             <span>{lang === "es" ? "Fabricantes agrupados por país de fábrica" : "Manufacturers grouped by factory country"}</span>
             <span className="text-[11px] text-slate-400 font-normal">
-              {selectedMfrIds.length} de {towerManufacturers.length}
+              {selectedMfrIds.length} {lang === "es" ? "de" : "of"} {towerManufacturers.length}
             </span>
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -793,7 +800,7 @@ function RegionalManufacturerPicker({
                 <div className="space-y-1">
                   {filteredMfrs.map(m => {
                     const isChecked = selectedMfrIds.includes(m.id);
-                    const smart = getSmartClassification(m.country, projectCountries);
+                    const smart = getSmartClassification(m.country, projectCountries, lang);
 
                     return (
                       <label
@@ -906,11 +913,11 @@ function RuleBuilderCard({
             cLabel = (COUNTRY_NAMES as Record<string, string>)[cList[0]] || cList[0];
           } else {
             const firstC = (COUNTRY_NAMES as Record<string, string>)[cList[0]] || cList[0];
-            cLabel = `${firstC} (+${cList.length - 1} países)`;
+            cLabel = `${firstC} (+${cList.length - 1} ${lang === "es" ? "países" : "countries"})`;
           }
         }
 
-        const extraG = groupings.length > 1 ? ` (+${groupings.length - 1} grupos)` : "";
+        const extraG = groupings.length > 1 ? ` (+${groupings.length - 1} ${lang === "es" ? "grupos" : "groups"})` : "";
         const mfrIds = firstGroup.towerManufacturerIds || [];
         const firstMfr = towerManufacturers.find(m => mfrIds.includes(m.id));
         const mfrLabel = mfrIds.length === 1 
@@ -918,7 +925,7 @@ function RuleBuilderCard({
           : (firstMfr?.name ? `${firstMfr.name} (+${mfrIds.length - 1})` : "???");
 
         const marketSuffix = newConditions.marketType === "export" ? " [Export]" : newConditions.marketType === "domestic" ? " [Domestic]" : "";
-        const typeSuffix = ruleComponentType === "door_frames" ? "Door Frame Strategy" : "Strategy";
+        const typeSuffix = ruleComponentType === "door_frames" ? (lang === "es" ? "Estrategia Marcos" : "Door Frame Strategy") : (lang === "es" ? "Estrategia" : "Strategy");
         autoName = `[${mfrLabel}] ${cLabel}${extraG}${marketSuffix} ${typeSuffix}`;
       }
     } else {
@@ -1045,7 +1052,7 @@ function RuleBuilderCard({
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              <span>⭕ Flanges</span>
+              <span>⭕ {lang === "es" ? "Bridas" : "Flanges"}</span>
             </button>
             <button
               type="button"
@@ -1056,7 +1063,7 @@ function RuleBuilderCard({
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              <span>🚪 Door Frames</span>
+              <span>🚪 {lang === "es" ? "Marcos de Puerta" : "Door Frames"}</span>
             </button>
           </div>
           {!rule.isActive && <Badge variant="secondary">{t("flanges.rules.inactive" as never)}</Badge>}
@@ -1269,7 +1276,7 @@ function RuleBuilderCard({
               <div className="p-4 bg-emerald-50/70 border border-emerald-200/80 rounded-xl flex items-center gap-3 text-xs text-emerald-800">
                 <DoorOpen className="h-5 w-5 text-emerald-600 shrink-0" />
                 <div>
-                  <p className="font-bold uppercase tracking-wider text-[11px] text-emerald-900">Door Frames (Marcos de Puerta)</p>
+                  <p className="font-bold uppercase tracking-wider text-[11px] text-emerald-900">{lang === "es" ? "Marcos de Puerta (Door Frames)" : "Door Frames"}</p>
                   <p className="mt-0.5 text-emerald-700">
                     {lang === "es"
                       ? "La asignación y precios de marcos de puerta se definen por región y país, sin depender del diámetro."
@@ -1329,16 +1336,16 @@ function RuleBuilderCard({
                       <Globe2 className="h-5 w-5 text-slate-500" />
                       <Select value={regionAction.region} onValueChange={(val) => handleUpdateRegion(regionIndex, val)}>
                         <SelectTrigger className="w-[180px] h-9 text-sm bg-white font-semibold shadow-sm">
-                          <SelectValue placeholder="Select Region" />
+                          <SelectValue placeholder={lang === "es" ? "Seleccionar Región" : "Select Region"} />
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="Global">Global</SelectItem>
-                          <SelectItem value="Europe">Europe</SelectItem>
-                          <SelectItem value="Asia">Asia</SelectItem>
-                          <SelectItem value="North America">North America</SelectItem>
-                          <SelectItem value="South America">South America</SelectItem>
-                          <SelectItem value="Africa">Africa</SelectItem>
-                          <SelectItem value="Oceania">Oceania</SelectItem>
+                          <SelectItem value="Europe">{lang === "es" ? "Europa" : "Europe"}</SelectItem>
+                          <SelectItem value="Asia">{lang === "es" ? "Asia" : "Asia"}</SelectItem>
+                          <SelectItem value="North America">{lang === "es" ? "Norteamérica" : "North America"}</SelectItem>
+                          <SelectItem value="South America">{lang === "es" ? "Sudamérica" : "South America"}</SelectItem>
+                          <SelectItem value="Africa">{lang === "es" ? "África" : "Africa"}</SelectItem>
+                          <SelectItem value="Oceania">{lang === "es" ? "Oceanía" : "Oceania"}</SelectItem>
                         </SelectContent>
                       </Select>
                       <DropdownMenu>
@@ -1469,7 +1476,7 @@ function RuleBuilderCard({
                               <div className="space-y-1">
                                 <div className="flex justify-between items-center">
                                   <Label className="text-[9px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
-                                    <Clock className="h-2.5 w-2.5 text-blue-600" /> Lead Time
+                                    <Clock className="h-2.5 w-2.5 text-blue-600" /> {lang === "es" ? "Plazo de Entrega" : "Lead Time"}
                                   </Label>
                                   {computed.fab > 0 && isSelected && (
                                     <span className="text-[9px] text-muted-foreground font-normal">
@@ -1481,7 +1488,7 @@ function RuleBuilderCard({
                                   <div className="relative flex items-center">
                                     <Input 
                                       type="number"
-                                      placeholder={computed.total > 0 ? String(computed.total) : "ej. 17"}
+                                      placeholder={computed.total > 0 ? String(computed.total) : (lang === "es" ? "ej. 17" : "e.g. 17")}
                                       value={action.leadTimeWeeks ?? (computed.total > 0 ? computed.total : "")}
                                       onChange={(e) => handleUpdateSupplierField(regionIndex, c.id, "leadTimeWeeks", e.target.value ? Number(e.target.value) : undefined)}
                                       className="bg-slate-50 text-xs h-8 w-full px-2 pr-9 border-slate-200 font-medium"
