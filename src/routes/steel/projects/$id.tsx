@@ -88,6 +88,15 @@ function PlateCostBreakdownPopover({
             </div>
           )}
 
+          {breakdown.towerModelSurcharge > 0 && (
+            <div className="flex justify-between items-center text-muted-foreground">
+              <span>{t("steel.projects.landedCost.modelSurcharge" as never, { model: breakdown.appliedTowerModel || project.towerType })}</span>
+              <span className="font-mono font-semibold text-purple-600">
+                +{fmt(breakdown.towerModelSurcharge)} {breakdown.currency}/t
+              </span>
+            </div>
+          )}
+
           <div className="flex justify-between items-center text-muted-foreground">
             <span>{t("steel.projects.landedCost.freight" as never)}</span>
             <span className="font-mono font-semibold text-foreground">
@@ -119,7 +128,7 @@ function ProjectDetail() {
   const { id } = Route.useParams();
   const { projects: loadedProjects, contracts } = Route.useLoaderData();
   const projects = loadedProjects as unknown as Project[];
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const baseProject = projects.find((p: any) => p.id === id);
   const [project, setProject] = useState(baseProject);
   const [spotNegotiationState, setSpotNegotiationState] = useState<"pending" | "yes" | "no">("pending");

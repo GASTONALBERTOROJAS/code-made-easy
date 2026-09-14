@@ -28,7 +28,7 @@ import {
 } from "recharts";
 import { toast } from "sonner";
 import { COUNTRY_NAMES, REGIONS, PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS } from "@/lib/constants";
-import { getProjectsForContract, type Contract, type Project, type CurrencyOption, type MonthlyQuota, type TowerBatchSurcharges } from "@/lib/types";
+import { getProjectsForContract, type Contract, type Project, type CurrencyOption, type MonthlyQuota, type TowerBatchSurcharges, NORDEX_TOWER_MODELS } from "@/lib/types";
 import { useI18n } from "@/lib/i18n";
 import { getTowerManufacturers } from "@/functions/projects";
 
@@ -63,6 +63,7 @@ const PREDEFINED_CONDITIONS = [
   "Base Metal Surcharge",
   "Alloy Surcharge",
   "Quality Grade",
+  "Tower Model",
   "Custom..."
 ];
 
@@ -82,11 +83,25 @@ function AddSurchargeDialog({ onAdd, availableCurrencies = [], contractCurrency 
     
     // Generate description based on type
     const typeLabels: Record<string, string> = {
-      thickness: "Espesor", width: "Ancho", weight: "Peso", grade: "Calidad"
+      thickness: "Espesor", width: "Ancho", weight: "Peso", grade: "Calidad", tower_model: "Modelo"
     };
-    const finalDesc = surchargeType === "custom" ? condition : `${typeLabels[surchargeType]} ${condition}`;
+    const finalDesc = surchargeType === "custom" 
+      ? condition 
+      : surchargeType === "tower_model"
+      ? `Modelo ${condition}`
+      : `${typeLabels[surchargeType]} ${condition}`;
     
-    onAdd({ id: `S-${Date.now()}`, type: surchargeType, description: finalDesc, isIndexed, amount: Number(amount) || 0, currency: !isIndexed ? contractCurrency : undefined, indexSource: isIndexed ? indexSource : undefined, formula: isIndexed ? formula : undefined });
+    onAdd({ 
+      id: `S-${Date.now()}`, 
+      type: surchargeType, 
+      model: surchargeType === "tower_model" ? condition : undefined,
+      description: finalDesc, 
+      isIndexed, 
+      amount: Number(amount) || 0, 
+      currency: !isIndexed ? contractCurrency : undefined, 
+      indexSource: isIndexed ? indexSource : undefined, 
+      formula: isIndexed ? formula : undefined 
+    });
     setOpen(false); setCondition(""); setSurchargeType("thickness"); setAmount(""); setIsIndexed(false); setIndexSource(""); setFormula(""); setCurrency(contractCurrency);
   };
 
@@ -106,12 +121,30 @@ function AddSurchargeDialog({ onAdd, availableCurrencies = [], contractCurrency 
                 <option value="width">Ancho (Width)</option>
                 <option value="weight">Peso (Weight)</option>
                 <option value="grade">Calidad (Grade)</option>
+                <option value="tower_model">{t("steel.contracts.details.dialog.surcharge.typeTowerModel" as never) || "Modelo Torre (Tower Model)"}</option>
                 <option value="custom">Otro / Personalizado</option>
               </select>
             </div>
             <div className="grid gap-2">
-              <Label className="text-[12px]">{surchargeType === "custom" ? t("steel.contracts.details.dialog.surcharge.desc") : "Condición"}</Label>
-              <Input value={condition} onChange={e => setCondition(e.target.value)} placeholder={surchargeType === "custom" ? "Ej. Z-Testing" : "Ej. > 40mm"} className="h-9 text-[13px]" />
+              <Label className="text-[12px]">{surchargeType === "custom" ? t("steel.contracts.details.dialog.surcharge.desc") : surchargeType === "tower_model" ? (t("steel.contracts.new.cond.towerModel" as never) || "Modelo de Torre") : "Condición"}</Label>
+              {surchargeType === "tower_model" ? (
+                <>
+                  <Input 
+                    list="dialog-tower-models"
+                    value={condition} 
+                    onChange={e => setCondition(e.target.value)} 
+                    placeholder="Ej. N163/5.X" 
+                    className="h-9 text-[13px]" 
+                  />
+                  <datalist id="dialog-tower-models">
+                    {NORDEX_TOWER_MODELS.map(m => (
+                      <option key={m} value={m} />
+                    ))}
+                  </datalist>
+                </>
+              ) : (
+                <Input value={condition} onChange={e => setCondition(e.target.value)} placeholder={surchargeType === "custom" ? "Ej. Z-Testing" : "Ej. > 40mm"} className="h-9 text-[13px]" />
+              )}
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -966,15 +999,34 @@ function ContractDetail() {
                               newCur[i].conditions = e.target.value !== "Custom..." ? e.target.value : "";
                               setDraftCurrencies(newCur);
                             }} className="h-7 w-full max-w-[120px] rounded-md border border-input bg-muted/10 px-1 text-[11px]">
-                              {["Base Price", "Thickness", "Weight", "Length", "Z-Testing", "Base Metal Surcharge", "Alloy Surcharge", "Quality Grade", "Custom..."].map(cond => <option key={cond} value={cond}>{cond}</option>)}
+                              {["Base Price", "Thickness", "Weight", "Length", "Z-Testing", "Base Metal Surcharge", "Alloy Surcharge", "Quality Grade", "Tower Model", "Custom..."].map(cond => <option key={cond} value={cond}>{cond}</option>)}
                             </select>
                           </td>
                           <td className="px-2 py-2">
-                            <Input placeholder="Conditions" value={c.conditions} onChange={e => {
-                              const newCur = [...draftCurrencies];
-                              newCur[i].conditions = e.target.value;
-                              setDraftCurrencies(newCur);
-                            }} className="h-7 w-full text-[11px] px-2" />
+                            {c.type === "Tower Model" ? (
+                              <>
+                                <Input 
+                                  list={`tower-models-draft-${i}`}
+                                  placeholder="Model (e.g. N163/5.X)" 
+                                  value={c.conditions} 
+                                  onChange={e => {
+                                    const newCur = [...draftCurrencies];
+                                    newCur[i].conditions = e.target.value;
+                                    setDraftCurrencies(newCur);
+                                  }} 
+                                  className="h-7 w-full text-[11px] px-2" 
+                                />
+                                <datalist id={`tower-models-draft-${i}`}>
+                                  {NORDEX_TOWER_MODELS.map(m => <option key={m} value={m} />)}
+                                </datalist>
+                              </>
+                            ) : (
+                              <Input placeholder="Conditions" value={c.conditions} onChange={e => {
+                                const newCur = [...draftCurrencies];
+                                newCur[i].conditions = e.target.value;
+                                setDraftCurrencies(newCur);
+                              }} className="h-7 w-full text-[11px] px-2" />
+                            )}
                           </td>
                           <td className="px-2 py-2">
                             <div className="flex items-center gap-1">
@@ -1000,6 +1052,7 @@ function ContractDetail() {
                                           cur.type === "Thickness" ? t("steel.contracts.new.cond.thickness") :
                                           cur.type === "Weight" ? t("steel.contracts.new.cond.weight") :
                                           cur.type === "Quality Grade" ? t("steel.contracts.new.cond.quality") :
+                                          cur.type === "Tower Model" ? (t("steel.contracts.new.cond.towerModel" as never) || "Modelo de Torre") :
                                           cur.type === "Custom..." ? t("steel.contracts.new.cond.custom") :
                                           cur.type || t("steel.contracts.new.cond.base");
                         return (
@@ -1028,26 +1081,38 @@ function ContractDetail() {
                 {/* ── Group 1: Plate Technical (Thickness / Grade / Weight / Z-Test) ── */}
                 {(() => {
                   const PLATE_TECHNICAL_TYPES = ["thickness", "quality_grade", "grade", "weight", "length", "z_test", "z-test", "ztesting"];
+                  
+                  const towerModelSurcharges = (contract.surcharges || []).filter((s: any) => {
+                    const t = (s.type || "").toLowerCase().replace(/[- ]/g, "_");
+                    if (t === "tower_batch") return false;
+                    const d = (s.description || "").toLowerCase();
+                    return t === "tower_model" || t === "model" || Boolean(s.model) || (d.includes("modelo") || d.includes("tower model") || d.includes("model "));
+                  });
+
                   const plateSurcharges = (contract.surcharges || []).filter((s: any) => {
                     const t = (s.type || "").toLowerCase().replace(/[- ]/g, "_");
+                    if (t === "tower_batch" || t === "tower_model" || t === "model" || s.model) return false;
                     const d = (s.description || "").toLowerCase();
+                    if (d.includes("modelo") || d.includes("tower model")) return false;
                     return (
                       PLATE_TECHNICAL_TYPES.includes(t) ||
                       d.includes("thick") || d.includes("espesor") ||
                       d.includes("grade") || d.includes("grado") ||
                       d.includes("z-test") || d.includes("z test") ||
-                      (t !== "tower_batch" && !s.isIndexed && (d.includes("weight") || d.includes("length")))
-                    ) && t !== "tower_batch";
+                      (!s.isIndexed && (d.includes("weight") || d.includes("length")))
+                    );
                   });
+
                   const marketSurcharges = (contract.surcharges || []).filter((s: any) => {
                     const t = (s.type || "").toLowerCase().replace(/[- ]/g, "_");
-                    if (t === "tower_batch") return false;
+                    if (t === "tower_batch" || t === "tower_model" || t === "model" || s.model) return false;
                     const d = (s.description || "").toLowerCase();
+                    if (d.includes("modelo") || d.includes("tower model")) return false;
                     const isPlate = PLATE_TECHNICAL_TYPES.includes(t) ||
                       d.includes("thick") || d.includes("espesor") ||
                       d.includes("grade") || d.includes("grado") ||
                       d.includes("z-test") || d.includes("z test") ||
-                      (t !== "tower_batch" && !s.isIndexed && (d.includes("weight") || d.includes("length")));
+                      (!s.isIndexed && (d.includes("weight") || d.includes("length")));
                     return !isPlate;
                   });
 
@@ -1095,6 +1160,25 @@ function ContractDetail() {
                             {plateSurcharges.length > 0
                               ? plateSurcharges.map((s: any) => <SurchargeRow key={s.id} s={s} />)
                               : <tr><td colSpan={5} className="px-4 py-3 text-center text-muted-foreground text-[11px] italic">{lang === "es" ? "Sin recargos técnicos de chapa" : "No plate technical surcharges"}</td></tr>
+                            }
+                          </tbody>
+                        </table>
+                      </div>
+
+                      {/* Tower Model (Catalog) */}
+                      <div>
+                        <div className="flex items-center gap-2 mb-2">
+                          <span className="text-[10.5px] font-bold uppercase tracking-wider text-purple-700 bg-purple-50 border border-purple-200/60 px-2 py-0.5 rounded-full">
+                            {t("steel.contracts.details.surcharges.towerModelGroup" as never)}
+                          </span>
+                          <span className="text-[10px] text-muted-foreground">{t("steel.contracts.details.surcharges.towerModelDesc" as never, { curr: contractCurrency })}</span>
+                        </div>
+                        <table className="w-full text-[12.5px] rounded-lg overflow-hidden border border-border/50">
+                          <TableHead />
+                          <tbody className="divide-y divide-border/50">
+                            {towerModelSurcharges.length > 0
+                              ? towerModelSurcharges.map((s: any) => <SurchargeRow key={s.id} s={s} />)
+                              : <tr><td colSpan={5} className="px-4 py-3 text-center text-muted-foreground text-[11px] italic">{lang === "es" ? "Sin recargos por modelo de torre" : "No tower model surcharges"}</td></tr>
                             }
                           </tbody>
                         </table>

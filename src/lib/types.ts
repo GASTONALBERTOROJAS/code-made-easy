@@ -1,3 +1,13 @@
+export const NORDEX_TOWER_MODELS = [
+  "N80/2500", "N117/2400", "N117/3000", "N117/3600",
+  "N131/3000", "N131/3600", "N131/3900",
+  "N133/4800",
+  "N149/4.0-4.5", "N149/4800", "N149/5.X",
+  "N155/4800", "N155/5.X",
+  "N163/5.X", "N163/6.X",
+  "N175/6.X",
+];
+
 export type CurrencyOption = {
   id?: string;
   type?: string;
@@ -181,6 +191,7 @@ export type Project = {
   region: string;
   destination: string;
   towerType: string;
+  towers?: { model: string; count: number }[];
   numTowers: number;
   status: ProjectStatus;
   deliveryDate: string;
@@ -319,6 +330,8 @@ export interface PlateLandedCostBreakdown {
   batchSurcharge: number;
   thicknessSurcharge: number;
   gradeSurcharge: number;
+  towerModelSurcharge: number;
+  appliedTowerModel?: string;
   freightCost: number;
   landedCostPerTon: number;
   currency: string;
@@ -395,7 +408,54 @@ export function calculatePlateLandedCost(
     if (gradeS) gradeSurcharge = Number(gradeS.amount) || 0;
   }
 
-  // 4. Logistics / freight cost
+  // 4. Option B: Tower Model Surcharge (Asian mills / Fabricator catalogs)
+  let towerModelSurcharge = 0;
+  let appliedTowerModel: string | undefined = undefined;
+
+  const projectModels: string[] = [];
+  if (project.towerType) projectModels.push(project.towerType);
+  if (project.towers && Array.isArray(project.towers)) {
+    project.towers.forEach(t => {
+      if (t.model && !projectModels.includes(t.model)) projectModels.push(t.model);
+    });
+  }
+
+  // Check in contract.surcharges
+  if (contract.surcharges && contract.surcharges.length > 0) {
+    const modelS = contract.surcharges.find(s => {
+      const isModelType = s.type === "tower_model" || s.type === "model" || (s.description && (s.description.toLowerCase().includes("model") || s.description.toLowerCase().includes("modelo") || s.description.toLowerCase().includes("torre")));
+      if (!isModelType && !s.model) return false;
+      const targetModel = (s.model || s.description || "").toLowerCase();
+      const cleanTarget = targetModel.replace(/^(modelo|model|torre)\s*[:\-]?\s*/i, "").trim();
+      return projectModels.some(pm => {
+        const pmLower = pm.toLowerCase();
+        return pmLower.includes(cleanTarget) || cleanTarget.includes(pmLower);
+      });
+    });
+    if (modelS) {
+      towerModelSurcharge += Number(modelS.amount) || 0;
+      appliedTowerModel = modelS.model || modelS.description;
+    }
+  }
+
+  // Also check in contract.currencies if entered as a "Tower Model" condition type
+  if (contract.currencies && contract.currencies.length > 0) {
+    const modelCurrency = contract.currencies.find(c => {
+      if (c.type !== "Tower Model") return false;
+      const target = (c.conditions || "").toLowerCase().replace(/^(modelo|model|torre)\s*[:\-]?\s*/i, "").trim();
+      if (!target) return false;
+      return projectModels.some(pm => {
+        const pmLower = pm.toLowerCase();
+        return pmLower.includes(target) || target.includes(pmLower);
+      });
+    });
+    if (modelCurrency) {
+      towerModelSurcharge += Number(modelCurrency.basePrice) || 0;
+      if (!appliedTowerModel) appliedTowerModel = modelCurrency.conditions;
+    }
+  }
+
+  // 5. Logistics / freight cost
   let freightCost = 0;
   const targetMfrId = manufacturerId || project.supplier1Name || project.supplier2Name;
   const mfrMatch = contract.allowedManufacturers?.find(m => m.manufacturerId === targetMfrId) || contract.allowedManufacturers?.[0];
@@ -403,7 +463,7 @@ export function calculatePlateLandedCost(
     freightCost = Number(mfrMatch.freightCost) || 0;
   }
 
-  const landedCostPerTon = basePrice + batchSurcharge + thicknessSurcharge + gradeSurcharge + freightCost;
+  const landedCostPerTon = basePrice + batchSurcharge + thicknessSurcharge + gradeSurcharge + towerModelSurcharge + freightCost;
   const totalCost = landedCostPerTon * plateTonnage;
 
   return {
@@ -411,6 +471,8 @@ export function calculatePlateLandedCost(
     batchSurcharge,
     thicknessSurcharge,
     gradeSurcharge,
+    towerModelSurcharge,
+    appliedTowerModel,
     freightCost,
     landedCostPerTon,
     currency,

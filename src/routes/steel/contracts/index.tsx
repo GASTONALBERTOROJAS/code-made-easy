@@ -44,7 +44,7 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import { REGIONS, COUNTRY_NAMES } from "@/lib/constants";
-import { getEffectiveStatus, type Contract, type MonthlyQuota, type TowerBatchSurcharges } from "@/lib/types";
+import { getEffectiveStatus, type Contract, type MonthlyQuota, type TowerBatchSurcharges, NORDEX_TOWER_MODELS } from "@/lib/types";
 import { getMasterScheduleProjects } from "@/functions/projects";
 import { type Project } from "@/lib/types";
 import { useI18n } from "@/lib/i18n";
@@ -119,6 +119,7 @@ const PREDEFINED_CONDITIONS = [
   "Base Metal Surcharge",
   "Alloy Surcharge",
   "Quality Grade",
+  "Tower Model",
   "Custom..."
 ];
 
@@ -623,6 +624,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                         case "Z-Testing": return t("steel.contracts.new.cond.ztest");
                         case "Base Metal Surcharge": return t("steel.contracts.new.cond.baseMetal");
                         case "Alloy Surcharge": return t("steel.contracts.new.cond.alloy");
+                        case "Tower Model": return t("steel.contracts.new.cond.towerModel" as never) || "Modelo de Torre";
                         case "Custom...": return t("steel.contracts.new.cond.custom");
                         default: return cond;
                       }
@@ -632,6 +634,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                         case "Thickness": return t("steel.contracts.new.cond.placeholder.thickness");
                         case "Weight": return t("steel.contracts.new.cond.placeholder.weight");
                         case "Length": return t("steel.contracts.new.cond.placeholder.length");
+                        case "Tower Model": return t("steel.contracts.new.cond.placeholder.towerModel" as never) || "Ej. N163/5.X, N149/5.X...";
                         default: return t("steel.contracts.new.cond.placeholder.other");
                       }
                     };
@@ -689,6 +692,21 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                               <datalist id="available-grades">
                                 {steelGrades.map(grade => (
                                   <option key={grade} value={grade} />
+                                ))}
+                              </datalist>
+                            </>
+                          ) : curr.type === "Tower Model" ? (
+                            <>
+                              <Input
+                                list="available-tower-models"
+                                value={curr.conditions.replace(/^(Model: |Modelo: )/i, "") === "Tower Model" ? "" : curr.conditions.replace(/^(Model: |Modelo: )/i, "")}
+                                onChange={e => updateCurrency(idx, "conditions", `Model: ${e.target.value.trim()}`)}
+                                placeholder={t("steel.contracts.new.cond.placeholder.towerModel" as never)}
+                                className="h-10 w-full rounded-md border border-border bg-background px-3 text-[13px]"
+                              />
+                              <datalist id="available-tower-models">
+                                {NORDEX_TOWER_MODELS.map(model => (
+                                  <option key={model} value={model} />
                                 ))}
                               </datalist>
                             </>
