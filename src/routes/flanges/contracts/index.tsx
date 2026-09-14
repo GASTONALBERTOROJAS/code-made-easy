@@ -1199,7 +1199,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                       className="w-full h-10 rounded-md border border-input bg-background px-3 text-[13px] font-normal disabled:opacity-50 disabled:cursor-not-allowed focus:ring-1 focus:ring-primary/30"
                       disabled={!supplier || allowedCountries.length <= 1}
                     >
-                      {!supplier && <option value="">Select country</option>}
+                      {!supplier && <option value="">{lang === "es" ? "Seleccionar país" : "Select country"}</option>}
                       {allowedCountries.map((code: any) => (
                         <option key={code} value={code}>{COUNTRY_NAMES[code] || code}</option>
                       ))}
@@ -1210,7 +1210,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
 
               {/* CONTRACT PERIOD */}
               <div className="space-y-5">
-                <h3 className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest border-b border-border/60 pb-2">Contract Period</h3>
+                <h3 className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest border-b border-border/60 pb-2">{lang === "es" ? "Período de Contrato" : "Contract Period"}</h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
                   <div className="grid gap-1.5">
                     <Label className="text-[14px] font-bold text-foreground">{t("flanges.contracts.new.validFrom")} <span className="text-danger">*</span></Label>
@@ -1218,7 +1218,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                       <Input type="text" placeholder="DD/MM/YYYY" value={validFrom} onChange={e => setValidFrom(e.target.value)} className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30 pl-3 pr-10" />
                       <Calendar className="w-4 h-4 text-muted-foreground absolute right-3 top-3" />
                     </div>
-                    <p className="text-[12px] text-muted-foreground">Agreement start date</p>
+                    <p className="text-[12px] text-muted-foreground">{lang === "es" ? "Fecha de inicio del acuerdo" : "Agreement start date"}</p>
                   </div>
                   <div className="grid gap-1.5">
                     <Label className="text-[14px] font-bold text-foreground">{t("flanges.contracts.new.validUntil")} <span className="text-danger">*</span></Label>
@@ -1226,14 +1226,14 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                       <Input type="text" placeholder="DD/MM/YYYY" value={validUntil} onChange={e => setValidUntil(e.target.value)} className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30 pl-3 pr-10" />
                       <Calendar className="w-4 h-4 text-muted-foreground absolute right-3 top-3" />
                     </div>
-                    <p className="text-[12px] text-muted-foreground">Agreement expiration</p>
+                    <p className="text-[12px] text-muted-foreground">{lang === "es" ? "Vencimiento del acuerdo" : "Agreement expiration"}</p>
                   </div>
                 </div>
               </div>
 
               {/* VOLUME & TIMELINE */}
               <div className="space-y-5">
-                <h3 className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest border-b border-border/60 pb-2">Volume & Timeline</h3>
+                <h3 className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest border-b border-border/60 pb-2">{lang === "es" ? "Volumen y Plazos" : "Volume & Timeline"}</h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
                   <div className="grid gap-1.5">
                     <div className="flex items-center justify-between">
@@ -1273,7 +1273,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                   <div className="grid gap-1.5">
                     <Label className="text-[14px] font-bold text-foreground">{t("flanges.contracts.new.productionTime")} <span className="text-danger">*</span></Label>
                     <Input type="number" min="0" value={productionTime} onKeyDown={preventInvalidNumberKeys} onChange={e => setProductionTime(e.target.value)} placeholder="4" className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30" />
-                    <p className="text-[12px] text-muted-foreground">Lead time from order</p>
+                    <p className="text-[12px] text-muted-foreground">{lang === "es" ? "Plazo de entrega tras pedido" : "Lead time from order"}</p>
                   </div>
                   <div className="grid gap-1.5 md:col-span-2">
                     <Label className="text-[14px] font-bold text-foreground">{t("flanges.contracts.new.orderCutOff")}</Label>
@@ -1283,13 +1283,13 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                         onChange={e => setOrderCutOff(e.target.value)}
                         className="w-full h-10 rounded-md border border-input bg-background px-3 text-[13px] font-normal focus:ring-1 focus:ring-primary/30"
                       >
-                        <option value="">Select day...</option>
+                        <option value="">{lang === "es" ? "Seleccionar día..." : "Select day..."}</option>
                         {Array.from({ length: 31 }, (_, i) => i + 1).map(day => (
                           <option key={day} value={day.toString()}>{day}</option>
                         ))}
                       </select>
                     </div>
-                    <p className="text-[12px] text-muted-foreground">Optional: last date to place orders</p>
+                    <p className="text-[12px] text-muted-foreground">{lang === "es" ? "Opcional: fecha límite para emitir pedidos" : "Optional: last date to place orders"}</p>
                   </div>
                 </div>
               </div>
@@ -1665,7 +1665,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                                         placeholder={(prevThreshold + 100).toString()} 
                                                         className="h-8 text-[12px] font-semibold pr-12 bg-background" 
                                                       />
-                                                      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-medium text-muted-foreground">sets máx</span>
+                                                      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-medium text-muted-foreground">{lang === "es" ? "sets máx" : "max sets"}</span>
                                                     </div>
                                                   ) : (
                                                     <div className="h-8 rounded-md border border-muted bg-muted/30 px-2.5 flex items-center text-[11.5px] font-semibold text-muted-foreground">
@@ -1682,7 +1682,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                                   <Input
                                                     value={tierItem.conditions}
                                                     onChange={e => updateTierItem(group.id, block.id, tierItem.id, "conditions", e.target.value)}
-                                                    placeholder={`Tramo ${pos + 1}`}
+                                                    placeholder={lang === "es" ? `Tramo ${pos + 1}` : `Tier ${pos + 1}`}
                                                     className="h-8 text-[12px] bg-background"
                                                   />
                                                 </div>
@@ -1727,7 +1727,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                               <Input
                                                 value={tierItem.conditions === "Base Price" ? (lang === "es" ? "Precio Base" : "Base Price") : tierItem.conditions}
                                                 onChange={e => updateTierItem(group.id, block.id, tierItem.id, "conditions", e.target.value)}
-                                                placeholder="Base Price"
+                                                placeholder={lang === "es" ? "Precio Base" : "Base Price"}
                                                 className="h-8.5 text-[12px] bg-background"
                                               />
                                             </div>
@@ -1971,13 +1971,13 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
             <TabsContent value="logistics" className="m-0 space-y-8 max-w-4xl">
               {/* Header Section */}
               <div className="space-y-1">
-                <h2 className="text-2xl font-bold tracking-tight">Logistics & allocation</h2>
-                <p className="text-sm text-muted-foreground">Define incoterm, volume quotas and allowed manufacturers by region</p>
+                <h2 className="text-2xl font-bold tracking-tight">{lang === "es" ? "Logística y Asignación" : "Logistics & allocation"}</h2>
+                <p className="text-sm text-muted-foreground">{lang === "es" ? "Define incoterm, cuotas de volumen y fabricantes permitidos por región" : "Define incoterm, volume quotas and allowed manufacturers by region"}</p>
               </div>
 
               <div className="space-y-5">
                 <h3 className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest border-b border-border/60 pb-2">
-                  Incoterm & Volume Restrictions
+                  {lang === "es" ? "Incoterm y Restricciones de Volumen" : "Incoterm & Volume Restrictions"}
                 </h3>
                 
                 <div className="space-y-4 max-w-xl">
@@ -2038,7 +2038,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                   {/* Incoterm field when Global, or notification for regional/mfr */}
                   {incotermScope === "global" ? (
                     <div className="space-y-1.5 max-w-sm pt-1">
-                      <Label className="text-[13px] font-bold text-foreground">General Incoterm <span className="text-danger">*</span></Label>
+                      <Label className="text-[13px] font-bold text-foreground">{lang === "es" ? "Incoterm General" : "General Incoterm"} <span className="text-danger">*</span></Label>
                       <select value={incoterm} onChange={e => setIncoterm(e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-[13px] focus:ring-1 focus:ring-primary/30">
                         <option value="">{t("flanges.contracts.new.selectIncoterm")}</option>
                         {INCOTERMS.map(i => <option key={i} value={i}>{i}</option>)}
@@ -2817,6 +2817,7 @@ function ContractsList() {
   const totalConsumedTons = contracts.filter(c => c.status === "active" && c.componentType !== "door_frames").reduce((acc, c) => acc + c.consumedVolumeKg + ((c as any).allocatedVolumeT || 0), 0);
   const totalVolumeSets = contracts.filter(c => c.status === "active" && (c.targetVolumeSets || 0) > 0).reduce((acc, c) => acc + (c.targetVolumeSets || 0), 0);
   const totalConsumedSets = contracts.filter(c => c.status === "active" && (c.targetVolumeSets || 0) > 0).reduce((acc, c) => acc + (c.consumedVolumeSets || 0), 0);
+  const fmt = (v: number) => new Intl.NumberFormat(lang === "es" ? "es-ES" : "en-US").format(Math.round(v));
 
   const statusColor: Record<string, string> = {
     active: "bg-success/10 text-success border-success/30",
@@ -2856,10 +2857,10 @@ function ContractsList() {
           </div>
           <p className="text-[11px] font-bold text-success uppercase tracking-widest pr-10">{t("flanges.contracts.kpi.flangesAvailable")}</p>
           <p className="mt-3 text-4xl font-bold text-success tracking-tight">
-            {new Intl.NumberFormat("en-US").format(totalVolumeTons - totalConsumedTons)}<span className="text-[15px] font-medium text-success/60 ml-1.5">t</span>
+            {fmt(totalVolumeTons - totalConsumedTons)}<span className="text-[15px] font-medium text-success/60 ml-1.5">t</span>
           </p>
           <p className="mt-1.5 text-[12px] text-success/70 font-medium">
-            {t("flanges.contracts.kpi.ofTotal")} {new Intl.NumberFormat("en-US").format(totalVolumeTons)} t {t("flanges.contracts.kpi.totalLabel")}
+            {t("flanges.contracts.kpi.ofTotal")} {fmt(totalVolumeTons)} t {t("flanges.contracts.kpi.totalLabel")}
           </p>
         </Card>
 
@@ -2871,10 +2872,10 @@ function ContractsList() {
           </div>
           <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest pr-10">{t("flanges.contracts.kpi.flangesVolume")}</p>
           <p className="mt-3 text-4xl font-bold text-foreground tracking-tight">
-            {new Intl.NumberFormat("en-US").format(totalVolumeTons)}<span className="text-[15px] font-medium text-muted-foreground ml-1.5">t</span>
+            {fmt(totalVolumeTons)}<span className="text-[15px] font-medium text-muted-foreground ml-1.5">t</span>
           </p>
           <p className="mt-1.5 text-[12px] text-muted-foreground font-medium">
-            {new Intl.NumberFormat("en-US").format(totalConsumedTons)} t {t("flanges.contracts.kpi.consumedLabel")}
+            {fmt(totalConsumedTons)} t {t("flanges.contracts.kpi.consumedLabel")}
           </p>
         </Card>
 
@@ -2887,11 +2888,11 @@ function ContractsList() {
           <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest pr-10">{t("flanges.contracts.kpi.doorFrames")}</p>
           <div className="mt-3 flex flex-col gap-1.5">
             <div className="flex items-baseline gap-1.5">
-              <span className="text-3xl font-bold text-foreground tracking-tight">{new Intl.NumberFormat("en-US").format(totalVolumeSets)}</span>
+              <span className="text-3xl font-bold text-foreground tracking-tight">{fmt(totalVolumeSets)}</span>
               <span className="text-[12px] font-medium text-muted-foreground">{t("flanges.contracts.kpi.setsTotal")}</span>
             </div>
             <div className="flex items-baseline gap-1.5">
-              <span className="text-xl font-bold text-success">{new Intl.NumberFormat("en-US").format(totalVolumeSets - totalConsumedSets)}</span>
+              <span className="text-xl font-bold text-success">{fmt(totalVolumeSets - totalConsumedSets)}</span>
               <span className="text-[11px] font-medium text-success/70">{t("flanges.contracts.kpi.setsAvailable")}</span>
             </div>
           </div>

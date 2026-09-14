@@ -1124,7 +1124,7 @@ function ContractDetail() {
 
                         {draftIncotermScope === "global" ? (
                           <div className="space-y-1 pt-1 max-w-xs">
-                            <Label className="text-[11.5px] font-semibold text-muted-foreground">General Incoterm</Label>
+                            <Label className="text-[11.5px] font-semibold text-muted-foreground">{lang === "es" ? "Incoterm General" : "General Incoterm"}</Label>
                             <select 
                               value={draftGlobalIncoterm} 
                               onChange={e => setDraftGlobalIncoterm(e.target.value)} 
@@ -2127,13 +2127,13 @@ function ContractDetail() {
                                     {typeLabel}
                                   </Badge>
                                   {isTierActive && (
-                                    <Badge className="bg-emerald-600 text-white text-[9px] px-1.5 py-0">Activo</Badge>
+                                    <Badge className="bg-emerald-600 text-white text-[9px] px-1.5 py-0">{lang === "es" ? "Activo" : "Active"}</Badge>
                                   )}
                                   {isTierCompleted && (
-                                    <Badge variant="secondary" className="text-muted-foreground text-[9px] px-1.5 py-0">Completado ✓</Badge>
+                                    <Badge variant="secondary" className="text-muted-foreground text-[9px] px-1.5 py-0">{lang === "es" ? "Completado ✓" : "Completed ✓"}</Badge>
                                   )}
                                   {isTierPending && (
-                                    <Badge variant="outline" className="text-muted-foreground text-[9px] px-1.5 py-0">Pendiente</Badge>
+                                    <Badge variant="outline" className="text-muted-foreground text-[9px] px-1.5 py-0">{lang === "es" ? "Pendiente" : "Pending"}</Badge>
                                   )}
                                 </div>
                               </td>
@@ -2146,7 +2146,7 @@ function ContractDetail() {
                                 {tier.conditions}
                                 {tier.thresholdSets && (
                                   <span className="block text-[10px] normal-case text-muted-foreground font-mono mt-0.5">
-                                    Límite: {tier.thresholdSets} sets
+                                    {lang === "es" ? "Límite: " : "Limit: "}{tier.thresholdSets} sets
                                   </span>
                                 )}
                               </td>
@@ -2165,7 +2165,7 @@ function ContractDetail() {
                                       <span className="text-muted-foreground font-medium text-[11.5px]">
                                         {(p.applicableCountries && p.applicableCountries.length > 0)
                                           ? p.applicableCountries.map((code: string) => COUNTRY_NAMES[code] || code).join(", ")
-                                          : <span className="italic text-slate-400">Global (todos los países)</span>}
+                                          : <span className="italic text-slate-400">{lang === "es" ? "Global (todos los países)" : "Global (all countries)"}</span>}
                                       </span>
                                     </div>
                                   ))}
@@ -2199,7 +2199,7 @@ function ContractDetail() {
                     <tbody className="divide-y divide-border">
                       {(contract.surcharges || []).map((s: any) => (
                         <tr key={s.id}>
-                          <td className="px-4 py-3"><Badge variant="outline" className={`text-[10px] uppercase font-bold ${s.isIndexed ? "text-primary border-primary/30 bg-primary/5" : "text-foreground"}`}>{s.isIndexed ? "Indexed" : "Fixed"}</Badge></td>
+                          <td className="px-4 py-3"><Badge variant="outline" className={`text-[10px] uppercase font-bold ${s.isIndexed ? "text-primary border-primary/30 bg-primary/5" : "text-foreground"}`}>{s.isIndexed ? t("flanges.contracts.details.indexedBadge") : t("flanges.contracts.details.fixedBadge")}</Badge></td>
                           <td className="px-4 py-3 font-medium">{s.description}</td>
                           <td className="px-4 py-3 font-mono text-[12px]">{s.isIndexed ? s.formula : `+${s.amount} ${s.currency || "EUR"}`}</td>
                           <td className="px-4 py-3 text-muted-foreground">{s.isIndexed ? s.indexSource : "-"}</td>
