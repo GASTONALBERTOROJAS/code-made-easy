@@ -2,15 +2,7 @@
 
 - **Suppliers Module Frozen**: Do NOT modify src/routes/steel/suppliers.tsx or src/functions/suppliers.ts under any circumstances unless explicitly and directly instructed by the user. This section is considered complete and functional. Modifying it may break existing functionality.
 
-- **Flanges Module Shielded**: Do NOT modify any files inside `src/routes/flanges/*` or related functions unless explicitly and directly instructed by the user. These modules have been fully implemented, tested, and approved by stakeholders. Modifying them for other unrelated tasks may break expected business logic.
-
-- **Flanges Contracts Window Frozen**: Do NOT modify `src/routes/flanges/contracts/index.tsx` or `src/routes/flanges/contracts/$id.tsx` under any circumstances unless explicitly and directly instructed by the user. The "Contracts" window (listing, creation wizard, volume tiers, diameter pricing, and contract detail/edit views) is 100% complete, approved, and functionally stable.
-
-- **Flanges Demand / Projects Window Frozen**: Do NOT modify `src/routes/flanges/projects/index.tsx` under any circumstances unless explicitly and directly instructed by the user. This section is considered 100% complete, fully translated to English/Spanish, and functionally stable. Modifying it may break the drawer UI, demand table, KPI ribbon, or complex allocation logic.
-
-- **Flanges Allocation Rules Window Frozen**: Do NOT modify `src/routes/flanges/rules.tsx` under any circumstances unless explicitly and directly instructed by the user. The "Allocation Rules" / "Estrategias de Asignación" window (regional strategy builder, multi-select tower manufacturers, supplier dropdowns, and rule prioritization) is 100% complete, tested, and functionally stable.
-
-- **Flanges Tower Catalog (BOM) Window Frozen**: Do NOT modify `src/routes/flanges/catalog.tsx` under any circumstances unless explicitly and directly instructed by the user. The "Tower Catalog (BOM)" window (Tower BOM matrix, add tower dialog, inline weight editing, and KPI cards) is 100% complete, tested, and functionally stable.
+- **Flanges & Door Frames Module 100% Frozen & Shielded**: Do NOT modify ANY files inside `src/routes/flanges/*` (including Dashboard `index.tsx`, `contracts/*`, `projects/*`, `rules.tsx`, `suppliers.tsx`, `analysis.tsx`, `catalog.tsx`) or related flanges functions under any circumstances. This entire module is 100% complete, fully translated to English/Spanish, stakeholder approved, tested, and strictly inalterable. Modifying it is forbidden.
 
 - **Conversion Module Shielded**: Do NOT modify any files inside `src/routes/conversion/*`, `src/components/conversion/*`, or related functions (`src/functions/conversion*.ts`) under any circumstances unless explicitly and directly instructed by the user. This module is considered 100% complete, fully translated, and functionally stable.
 
@@ -57,10 +49,7 @@ src/
 ════════════════════════════════════════════
 ESTOS MÓDULOS NO PUEDEN SER MODIFICADOS BAJO NINGUNA CIRCUNSTANCIA:
 - src/routes/steel/suppliers.tsx (y sus funciones)
-- src/routes/flanges/contracts/index.tsx y src/routes/flanges/contracts/$id.tsx (Ventana de Contracts)
-- src/routes/flanges/projects/index.tsx (Ventana de Demand / Projects)
-- src/routes/flanges/rules.tsx (Ventana de Allocation Rules)
-- src/routes/flanges/catalog.tsx (Ventana de Tower Catalog - BOM)
+- TODO el módulo Flanges & Door Frames: `src/routes/flanges/*` (Dashboard, Contracts, Demand / Projects, Allocation Rules, Suppliers, Market Analysis, Tower Catalog BOM) y sus funciones
 - src/routes/conversion/ (y sus funciones/componentes)
 
 Si una solicitud requiere modificar estos módulos → DETENTE INMEDIATAMENTE
