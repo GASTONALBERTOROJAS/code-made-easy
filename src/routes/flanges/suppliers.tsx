@@ -115,7 +115,7 @@ export const Route = createFileRoute("/flanges/suppliers")({
 
 function SuppliersPage() {
   const loadedSuppliers = Route.useLoaderData();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [searchTerm, setSearchTerm] = useState("");
   const [suppliers, setSuppliers] = useState<Supplier[]>(loadedSuppliers);
 
@@ -205,7 +205,7 @@ function SuppliersPage() {
   const handleDelete = async () => {
     if (supplierToDelete) {
       setSuppliers(prev => prev.filter(s => s.id !== supplierToDelete.id));
-      await deleteFlangesSupplier({ data: { id: supplierToDelete.id } });
+      await (deleteFlangesSupplier as any)({ data: { id: supplierToDelete.id } });
       setSupplierToDelete(null);
     }
   };
@@ -218,7 +218,7 @@ function SuppliersPage() {
       setSuppliers(prev => prev.map(s => 
         s.id === editingSupplierId ? updated : s
       ));
-      await updateFlangesSupplier({ data: updated });
+      await (updateFlangesSupplier as any)({ data: updated });
     } else {
       const newSupplier: Supplier = {
         id: `S-${Date.now()}`, // Temporary local ID
@@ -228,7 +228,7 @@ function SuppliersPage() {
         notes: newNotes,
       };
       setSuppliers([...suppliers, newSupplier]);
-      const res = await addFlangesSupplier({ data: newSupplier });
+      const res = await (addFlangesSupplier as any)({ data: newSupplier });
       // Update with real ID from server
       setSuppliers(prev => prev.map(s => s.id === newSupplier.id ? { ...s, id: res.id } : s));
     }
@@ -290,8 +290,8 @@ function SuppliersPage() {
                     onChange={(e) => setNewComponentType(e.target.value)}
                     className="flex h-9 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-[13px] ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    <option value="flanges">Flanges</option>
-                    <option value="door_frames">Door Frames</option>
+                    <option value="flanges">{lang === "es" ? "Bridas" : "Flanges"}</option>
+                    <option value="door_frames">{lang === "es" ? "Marcos de Puerta" : "Door Frames"}</option>
                   </select>
                 </div>
               </div>
@@ -440,7 +440,7 @@ function SuppliersPage() {
                         <div className="grid gap-1">
                           <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">{t("suppliers.dialog.contactRole")}</Label>
                           <Input 
-                            placeholder="Ej. KAM" 
+                            placeholder={lang === "es" ? "Ej. KAM" : "e.g. KAM"} 
                             value={contact.role || ""} 
                             onChange={e => {
                               const updated = [...newContacts];
@@ -456,7 +456,7 @@ function SuppliersPage() {
                         <div className="grid gap-1">
                           <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">{t("suppliers.dialog.contactEmail")}</Label>
                           <Input 
-                            placeholder="correo@ejemplo.com" 
+                            placeholder={lang === "es" ? "correo@ejemplo.com" : "email@example.com"} 
                             value={contact.email} 
                             onChange={e => {
                               const updated = [...newContacts];
@@ -575,7 +575,9 @@ function SuppliersPage() {
                               "w-fit text-[9px] uppercase tracking-wider",
                               supplier.componentType === "door_frames" ? "bg-chart-2/10 text-chart-2 border-chart-2/20" : "bg-chart-4/10 text-chart-4 border-chart-4/20"
                             )}>
-                              {supplier.componentType === "door_frames" ? "Door Frame" : "Flange"}
+                              {supplier.componentType === "door_frames" 
+                                ? (lang === "es" ? "Marco de Puerta" : "Door Frame") 
+                                : (lang === "es" ? "Brida" : "Flange")}
                             </Badge>
                           </div>
                       </div>
