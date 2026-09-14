@@ -966,6 +966,14 @@ const dict = {
     "steel.analysis.last_updated": "Última act. {date}",
     "steel.analysis.chart.title": "Tendencia MEPS (EUR/t)",
 
+    // Analysis (Flanges & Door Frames)
+    "flanges.analysis.title": "Análisis de Precios de Mercado",
+    "flanges.analysis.subtitle": "Tendencias de índices metálicos y tasas de cambio",
+    "flanges.analysis.note.title": "Nota sobre Datos de Mercado",
+    "flanges.analysis.note.desc": "Los datos actuales de índices (MEPS, Mysteel, LME) se actualizan manualmente desde reportes en Excel/PDF. La integración directa mediante API está planificada para el próximo trimestre. Los valores aplican a aceros de grado estándar (S355/S460).",
+    "flanges.analysis.last_updated": "Última act. {date}",
+    "flanges.analysis.chart.title": "Tendencia MEPS (EUR/t)",
+
     // Project Details (Steel)
     "steel.projects.not_found": "Proyecto no encontrado",
     "steel.projects.approve": "Aprobar Proyecto",
@@ -2678,6 +2686,14 @@ const dict = {
     "steel.analysis.note.desc": "Current index data (MEPS, Mysteel, LME) is updated manually from Excel/PDF reports. Direct API integration is planned for the next quarter. Values apply to standard grade steels (S355/S460).",
     "steel.analysis.last_updated": "Last updated {date}",
     "steel.analysis.chart.title": "MEPS Trend (EUR/t)",
+
+    // Analysis (Flanges & Door Frames)
+    "flanges.analysis.title": "Market Price Analysis",
+    "flanges.analysis.subtitle": "Metal index trends and exchange rates",
+    "flanges.analysis.note.title": "Note on Market Data",
+    "flanges.analysis.note.desc": "Current index data (MEPS, Mysteel, LME) is updated manually from Excel/PDF reports. Direct API integration is planned for the next quarter. Values apply to standard grade steels (S355/S460).",
+    "flanges.analysis.last_updated": "Last updated {date}",
+    "flanges.analysis.chart.title": "MEPS Trend (EUR/t)",
 
     // Project Details (Steel)
     "steel.projects.not_found": "Project not found",
