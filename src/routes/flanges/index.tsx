@@ -12,6 +12,7 @@ import {
 } from "recharts";
 import { getFlangesDemandProjects, getFlangesContracts } from "@/functions/flanges-contracts";
 import { type Project, type Contract } from "@/lib/types";
+import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/flanges/")({
   loader: async () => {
@@ -33,42 +34,44 @@ const chartData = [
 ];
 
 function SteelDashboard() {
+  const { t, lang } = useI18n();
   const { projects: loadedProjects, contracts: loadedContracts } = Route.useLoaderData();
   const projects = loadedProjects as unknown as Project[];
   const contracts = loadedContracts as unknown as Contract[];
   
   // KPIs Contratos
   const activeContracts = contracts; // Assuming all returned are active or we filter if needed
-  const totalVolume = activeContracts.reduce((acc, c) => acc + c.targetVolumeKg, 0);
-  const totalConsumed = activeContracts.reduce((acc, c) => acc + c.consumedVolumeKg, 0);
+  const totalVolume = activeContracts.reduce((acc, c) => acc + (c.targetVolumeT || 0), 0);
+  const totalConsumed = activeContracts.reduce((acc, c) => acc + (c.consumedVolumeT || 0), 0);
   const totalAvailable = totalVolume - totalConsumed;
 
   // KPIs Proyectos
   const activeProjects = projects.filter(p => !["delivered", "sourcing_rejected"].includes(p.status));
-  const totalDemand = activeProjects.reduce((acc, p) => acc + p.flangesRequiredT, 0);
+  const totalDemand = activeProjects.reduce((acc, p) => acc + (p.flangesRequiredT || 0), 0);
   
   const spotProjects = activeProjects.filter(p => p.spotRequired);
-  const spotVolume = spotProjects.reduce((acc, p) => acc + p.flangesRequiredT, 0);
+  const spotVolume = spotProjects.reduce((acc, p) => acc + (p.flangesRequiredT || 0), 0);
 
-  const unreadAlerts: any[] = [];
+  const unreadAlerts: Array<{ id: string; severity: string; message: string; context: string[] }> = [];
   const criticalAlerts = unreadAlerts.filter(n => n.severity === "CRITICAL");
 
   // Regional Distribution
   const regionData = activeProjects.reduce((acc, p) => {
-    const existing = acc.find((item: any) => item.name === p.region);
-    if (existing) existing.value += p.flangesRequiredT;
-    else acc.push({ name: p.region, value: p.flangesRequiredT });
+    const reqT = p.flangesRequiredT || 0;
+    const existing = acc.find((item) => item.name === p.region);
+    if (existing) existing.value += reqT;
+    else acc.push({ name: p.region, value: reqT });
     return acc;
-  }, [] as {name: string, value: number}[]).sort((a,b) => b.value - a.value);
+  }, [] as { name: string; value: number }[]).sort((a,b) => b.value - a.value);
   
   const REGION_COLORS = ['var(--color-primary)', 'var(--color-info)', 'var(--color-success)', 'var(--color-warning)', 'var(--color-danger)'];
 
-  const fmt = (v: number) => new Intl.NumberFormat("en-US").format(Math.round(v));
+  const fmt = (v: number) => new Intl.NumberFormat(lang === "es" ? "es-ES" : "en-US").format(Math.round(v));
 
   return (
     <PageShell 
-      title="Flanges Procurement" 
-      subtitle="Overview of your supply capacity, demand forecasting, and active alerts"
+      title={t("flanges.dashboard.title")} 
+      subtitle={t("flanges.dashboard.subtitle")}
     >
       <div className="grid gap-6">
         
@@ -83,11 +86,11 @@ function SteelDashboard() {
                 <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center text-primary backdrop-blur-md">
                   <Factory className="h-4 w-4" />
                 </div>
-                <p className="text-[12.5px] font-medium text-muted-foreground uppercase tracking-wider">Available Capacity</p>
+                <p className="text-[12.5px] font-medium text-muted-foreground uppercase tracking-wider">{t("flanges.dashboard.kpi.availableCapacity")}</p>
               </div>
               <div>
                 <p className="text-4xl font-light text-foreground">{fmt(totalAvailable)}<span className="text-lg font-normal text-muted-foreground ml-1">t</span></p>
-                <p className="text-[13px] text-muted-foreground mt-2 font-medium">Out of {fmt(totalVolume)}t across {activeContracts.length} active contracts</p>
+                <p className="text-[13px] text-muted-foreground mt-2 font-medium">{t("flanges.dashboard.kpi.availableCapacitySub", { total: fmt(totalVolume), count: activeContracts.length })}</p>
               </div>
             </div>
           </Card>
@@ -97,11 +100,11 @@ function SteelDashboard() {
               <div className="h-8 w-8 rounded-full bg-info/10 flex items-center justify-center text-info">
                 <FolderKanban className="h-4 w-4" />
               </div>
-              <p className="text-[12.5px] font-medium text-muted-foreground uppercase tracking-wider">Pending Demand</p>
+              <p className="text-[12.5px] font-medium text-muted-foreground uppercase tracking-wider">{t("flanges.dashboard.kpi.pendingDemand")}</p>
             </div>
             <div>
               <p className="text-4xl font-light text-foreground">{fmt(totalDemand)}<span className="text-lg font-normal text-muted-foreground ml-1">t</span></p>
-              <p className="text-[13px] text-muted-foreground mt-2 font-medium">In {activeProjects.length} active projects</p>
+              <p className="text-[13px] text-muted-foreground mt-2 font-medium">{t("flanges.dashboard.kpi.pendingDemandSub", { count: activeProjects.length })}</p>
             </div>
           </Card>
 
@@ -114,11 +117,11 @@ function SteelDashboard() {
                 <div className="h-8 w-8 rounded-full bg-danger/20 flex items-center justify-center text-danger group-hover:bg-danger/30 transition-colors">
                   <AlertTriangle className="h-4 w-4" />
                 </div>
-                <p className="text-[12.5px] font-bold text-danger-dark uppercase tracking-wider">SPOT Exposure</p>
+                <p className="text-[12.5px] font-bold text-danger-dark uppercase tracking-wider">{t("flanges.dashboard.kpi.spotExposure")}</p>
               </div>
               <div>
                 <p className="text-4xl font-light text-danger-dark">{fmt(spotVolume)}<span className="text-lg font-normal text-danger/60 ml-1">t</span></p>
-                <p className="text-[13px] text-danger-dark/80 mt-2 font-medium">{spotProjects.length} projects without compatible contracts</p>
+                <p className="text-[13px] text-danger-dark/80 mt-2 font-medium">{t("flanges.dashboard.kpi.spotExposureSub", { count: spotProjects.length })}</p>
               </div>
             </div>
           </Card>
@@ -128,11 +131,11 @@ function SteelDashboard() {
               <div className="h-8 w-8 rounded-full bg-warning/10 flex items-center justify-center text-warning">
                 <Bell className="h-4 w-4" />
               </div>
-              <p className="text-[12.5px] font-medium text-muted-foreground uppercase tracking-wider">Active Alerts</p>
+              <p className="text-[12.5px] font-medium text-muted-foreground uppercase tracking-wider">{t("flanges.dashboard.kpi.activeAlerts")}</p>
             </div>
             <div>
               <p className="text-4xl font-light text-foreground">{unreadAlerts.length}</p>
-              <p className="text-[13px] text-muted-foreground mt-2 font-medium">{criticalAlerts.length} critical requiring attention</p>
+              <p className="text-[13px] text-muted-foreground mt-2 font-medium">{t("flanges.dashboard.kpi.activeAlertsSub", { count: criticalAlerts.length })}</p>
             </div>
           </Card>
         </div>
@@ -141,8 +144,8 @@ function SteelDashboard() {
         <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white">
           <div className="flex items-center justify-between mb-6">
             <div>
-              <h3 className="text-lg font-semibold flex items-center gap-2 text-foreground">Capacity vs Demand Forecast</h3>
-              <p className="text-[13px] text-muted-foreground mt-0.5">Projected volume needs against currently active contracts</p>
+              <h3 className="text-lg font-semibold flex items-center gap-2 text-foreground">{t("flanges.dashboard.chart.title")}</h3>
+              <p className="text-[13px] text-muted-foreground mt-0.5">{t("flanges.dashboard.chart.subtitle")}</p>
             </div>
           </div>
           <div className="h-[320px] w-full">
@@ -165,8 +168,8 @@ function SteelDashboard() {
                   contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: 'var(--shadow-lg)', backgroundColor: 'var(--color-card)', fontSize: '13px' }}
                   itemStyle={{ color: 'var(--color-foreground)', fontWeight: 500 }}
                 />
-                <Area type="monotone" dataKey="capacity" name="Available Capacity" stroke="var(--color-primary)" strokeWidth={3} fillOpacity={1} fill="url(#colorCapacity)" />
-                <Area type="monotone" dataKey="demand" name="Demand" stroke="var(--color-warning)" strokeWidth={3} fillOpacity={1} fill="url(#colorDemand)" />
+                <Area type="monotone" dataKey="capacity" name={t("flanges.dashboard.chart.capacity")} stroke="var(--color-primary)" strokeWidth={3} fillOpacity={1} fill="url(#colorCapacity)" />
+                <Area type="monotone" dataKey="demand" name={t("flanges.dashboard.chart.demand")} stroke="var(--color-warning)" strokeWidth={3} fillOpacity={1} fill="url(#colorDemand)" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -178,7 +181,7 @@ function SteelDashboard() {
           {/* Regional Distribution */}
           <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white flex flex-col">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-[16px] font-semibold flex items-center gap-2"><PieChart className="h-5 w-5 text-primary" /> Regional Demand</h3>
+              <h3 className="text-[16px] font-semibold flex items-center gap-2"><PieChart className="h-5 w-5 text-primary" /> {t("flanges.dashboard.regional.title")}</h3>
             </div>
             <div className="flex-1 min-h-[250px] w-full relative">
               <ResponsiveContainer width="100%" height="100%">
@@ -205,7 +208,7 @@ function SteelDashboard() {
                 </RechartsPieChart>
               </ResponsiveContainer>
               <div className="absolute top-[40%] left-1/2 -translate-x-1/2 -translate-y-1/2 text-center pointer-events-none">
-                <p className="text-[10px] text-muted-foreground uppercase font-semibold">Total</p>
+                <p className="text-[10px] text-muted-foreground uppercase font-semibold">{t("flanges.dashboard.regional.total")}</p>
                 <p className="text-[16px] font-bold text-foreground">{fmt(totalDemand)}t</p>
               </div>
             </div>
@@ -214,14 +217,16 @@ function SteelDashboard() {
           {/* Contracts Summary */}
           <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white flex flex-col">
             <div className="flex items-center justify-between mb-6">
-              <h3 className="text-[16px] font-semibold flex items-center gap-2"><Factory className="h-5 w-5 text-primary" /> Top Contracts Consumption</h3>
+              <h3 className="text-[16px] font-semibold flex items-center gap-2"><Factory className="h-5 w-5 text-primary" /> {t("flanges.dashboard.contracts.title")}</h3>
               <Link to="/flanges/contracts">
-                <Button variant="ghost" size="sm" className="h-8 text-[13px] gap-1.5 text-primary hover:bg-primary/5 rounded-lg">View all <ArrowRight className="h-3.5 w-3.5"/></Button>
+                <Button variant="ghost" size="sm" className="h-8 text-[13px] gap-1.5 text-primary hover:bg-primary/5 rounded-lg">{t("flanges.dashboard.contracts.viewAll")} <ArrowRight className="h-3.5 w-3.5"/></Button>
               </Link>
             </div>
             <div className="space-y-6 flex-1">
               {activeContracts.slice(0, 4).map(c => {
-                const pct = (c.consumedVolumeKg / c.targetVolumeKg) * 100;
+                const targetT = c.targetVolumeT || 1;
+                const consumedT = c.consumedVolumeT || 0;
+                const pct = (consumedT / targetT) * 100;
                 return (
                   <div key={c.id} className="group">
                     <div className="flex justify-between items-end mb-2">
@@ -230,8 +235,8 @@ function SteelDashboard() {
                         <p className="text-[12px] text-muted-foreground">{c.id}</p>
                       </div>
                       <div className="text-right">
-                        <p className="font-mono text-[13px] font-medium text-foreground">{fmt(c.consumedVolumeKg)} / {fmt(c.targetVolumeKg)}t</p>
-                        <p className="text-[11px] font-medium text-muted-foreground">{pct.toFixed(1)}% Consumed</p>
+                        <p className="font-mono text-[13px] font-medium text-foreground">{fmt(consumedT)} / {fmt(targetT)}t</p>
+                        <p className="text-[11px] font-medium text-muted-foreground">{t("flanges.dashboard.contracts.consumed", { pct: pct.toFixed(1) })}</p>
                       </div>
                     </div>
                     <div className="h-2 w-full bg-muted/50 overflow-hidden rounded-full shadow-inner">
@@ -249,7 +254,7 @@ function SteelDashboard() {
           {/* Alerts Center */}
           <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white flex flex-col">
             <div className="flex items-center justify-between mb-6">
-              <h3 className="text-[16px] font-semibold flex items-center gap-2"><Activity className="h-5 w-5 text-warning" /> Action Center</h3>
+              <h3 className="text-[16px] font-semibold flex items-center gap-2"><Activity className="h-5 w-5 text-warning" /> {t("flanges.dashboard.alerts.title")}</h3>
             </div>
             <div className="space-y-3 flex-1 overflow-y-auto max-h-[340px] pr-2 custom-scrollbar">
               {unreadAlerts.length > 0 ? unreadAlerts.map(alert => (
@@ -269,7 +274,7 @@ function SteelDashboard() {
                     <div>
                       <p className={`text-[14px] font-semibold ${alert.severity === "CRITICAL" ? "text-danger-dark" : "text-warning-dark"}`}>{alert.message}</p>
                       <ul className="mt-2 space-y-1">
-                        {alert.context.map((ctx, i) => (
+                        {alert.context.map((ctx: string, i: number) => (
                           <li key={i} className="text-[12px] text-muted-foreground/90 font-medium flex items-center gap-1.5">
                             <div className="h-1 w-1 rounded-full bg-muted-foreground/50" /> {ctx}
                           </li>
@@ -283,8 +288,8 @@ function SteelDashboard() {
                   <div className="h-16 w-16 rounded-full bg-success/10 flex items-center justify-center mb-4">
                     <CheckCircle className="h-8 w-8 text-success" />
                   </div>
-                  <p className="font-medium">No pending alerts</p>
-                  <p className="text-[12px] mt-1">You are all caught up!</p>
+                  <p className="font-medium">{t("flanges.dashboard.alerts.empty")}</p>
+                  <p className="text-[12px] mt-1">{t("flanges.dashboard.alerts.caughtUp")}</p>
                 </div>
               )}
             </div>
