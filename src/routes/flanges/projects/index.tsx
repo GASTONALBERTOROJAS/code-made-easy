@@ -741,10 +741,10 @@ function ProjectsPage() {
                   <option value="all">{lang === "es" ? "Todos los estados" : "All statuses"}</option>
                   <option value="cao">CAO</option>
                   <option value="pre_release">Pre-Release</option>
-                  <option value="pre_approved">Pre-Approved</option>
-                  <option value="approved">Approved</option>
-                  <option value="in_progress">In Progress</option>
-                  <option value="sourcing_rejected">Sourcing Rejected</option>
+                  <option value="pre_approved">{lang === "es" ? "Pre-Aprobado" : "Pre-Approved"}</option>
+                  <option value="approved">{lang === "es" ? "Aprobado" : "Approved"}</option>
+                  <option value="in_progress">{lang === "es" ? "En Progreso" : "In Progress"}</option>
+                  <option value="sourcing_rejected">{lang === "es" ? "Rechazado por Sourcing" : "Sourcing Rejected"}</option>
                 </select>
               </div>
 
@@ -1153,11 +1153,11 @@ function ProjectsPage() {
                                       </span>
                                       <div className="space-y-1 text-[12px]">
                                         <div className="flex justify-between items-center py-0.5 border-b border-border/30">
-                                          <span className="text-muted-foreground">Offer ID</span>
+                                          <span className="text-muted-foreground">{lang === "es" ? "ID de Oferta" : "Offer ID"}</span>
                                           <span className="font-mono font-medium text-foreground">{p.offerId || "-"}</span>
                                         </div>
                                         <div className="flex justify-between items-center py-0.5 border-b border-border/30">
-                                          <span className="text-muted-foreground">Project ID / SAP</span>
+                                          <span className="text-muted-foreground">{lang === "es" ? "ID Proyecto / SAP" : "Project ID / SAP"}</span>
                                           <span className="font-mono font-medium text-foreground">{p.id}</span>
                                         </div>
 
@@ -1177,7 +1177,7 @@ function ProjectsPage() {
                                       <div className="space-y-1 text-[12px]">
                                         <div className="py-1 border-b border-border/30 space-y-1">
                                           <div className="flex justify-between items-center">
-                                            <span className="text-muted-foreground">Order Intake</span>
+                                            <span className="text-muted-foreground">{lang === "es" ? "Order Intake (Entrada Pedido)" : "Order Intake"}</span>
                                             <span className="font-medium text-foreground font-mono">{formatDate(p.orderIntakeDate || p.exworksSchedule?.[0]?.month)}</span>
                                           </div>
                                           {orderIntakeWeeks && (
@@ -1281,7 +1281,7 @@ function ProjectsPage() {
                                                         toast.success(t("flanges.projects.spot.delegateSuccess"));
                                                         navigate({ to: ".", replace: true });
                                                       } catch (e: any) {
-                                                        toast.error("Error al actualizar: " + e.message);
+                                                        toast.error((lang === "es" ? "Error al actualizar: " : "Error updating: ") + e.message);
                                                       }
                                                     }}
                                                   >
@@ -1572,7 +1572,7 @@ function ProjectsPage() {
                                                               const s = {...spotUI}; delete s[p.id]; setSpotUI(s);
                                                               navigate({ to: ".", replace: true });
                                                             } catch (e: any) {
-                                                              toast.error("Error al guardar SPOT: " + e.message);
+                                                              toast.error((lang === "es" ? "Error al guardar SPOT: " : "Error saving SPOT: ") + e.message);
                                                               setSpotUI({...spotUI, [p.id]: {...form, saving: false}});
                                                             }
                                                           }}
@@ -1601,7 +1601,7 @@ function ProjectsPage() {
                                                       toast.success(t("flanges.projects.spot.delegateCancelled"));
                                                       navigate({ to: ".", replace: true });
                                                     } catch (e: any) {
-                                                      toast.error("Error al cancelar: " + e.message);
+                                                      toast.error((lang === "es" ? "Error al cancelar: " : "Error cancelling: ") + e.message);
                                                     }
                                                   }}
                                                 >
@@ -1697,7 +1697,7 @@ function ProjectsPage() {
                                           closeForm();
                                         } catch (err: any) {
                                           console.error("Error saving assignment:", err);
-                                          toast.error("Error al guardar: " + (err?.message || "Error desconocido"));
+                                          toast.error((lang === "es" ? "Error al guardar: " : "Error saving: ") + (err?.message || (lang === "es" ? "Error desconocido" : "Unknown error")));
                                           setAssignForm(prev => ({ ...prev, [p.id]: { ...form, saving: false } }));
                                         }
                                       };
@@ -1709,7 +1709,7 @@ function ProjectsPage() {
                                           toast.success(t("flanges.projects.assignments.deleted"));
                                         } catch (err: any) {
                                           console.error("Error deleting assignment:", err);
-                                          toast.error("Error al eliminar: " + (err?.message || "Error desconocido"));
+                                          toast.error((lang === "es" ? "Error al eliminar: " : "Error deleting: ") + (err?.message || (lang === "es" ? "Error desconocido" : "Unknown error")));
                                         }
                                       };
 
@@ -1723,7 +1723,7 @@ function ProjectsPage() {
                                           toast.success(t("flanges.projects.cbamSaved"));
                                         } catch (err: any) {
                                           console.error("Error saving CBAM cost:", err);
-                                          toast.error("Error al guardar coste CBAM: " + (err?.message || "Error desconocido"));
+                                          toast.error((lang === "es" ? "Error al guardar coste CBAM: " : "Error saving CBAM cost: ") + (err?.message || (lang === "es" ? "Error desconocido" : "Unknown error")));
                                         }
                                       };
 
@@ -2089,7 +2089,7 @@ function ProjectsPage() {
                 <table className="w-full text-[13px]">
                   <thead className="bg-muted/10 border-b border-muted/30 sticky top-0 z-20 shadow-sm">
                     <tr className="text-left text-[11.5px] uppercase tracking-wider text-muted-foreground bg-muted/10">
-                      <th rowSpan={2} className="px-6 py-4 font-bold border-r border-muted/30 align-middle sticky left-0 bg-muted/10 z-30">Tower Manufacturer</th>
+                      <th rowSpan={2} className="px-6 py-4 font-bold border-r border-muted/30 align-middle sticky left-0 bg-muted/10 z-30">{lang === "es" ? "Fabricante de Torre" : "Tower Manufacturer"}</th>
                       {masterSchedule.scheduleByYear.map(([year, months]) => (
                         <th 
                           key={year} 
