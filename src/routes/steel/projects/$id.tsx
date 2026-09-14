@@ -33,6 +33,7 @@ function PlateCostBreakdownPopover({
   project: Project;
   manufacturerId?: string;
 }) {
+  const { t, lang } = useI18n();
   const breakdown = calculatePlateLandedCost(contract, project, manufacturerId);
   const fmt = (v: number) => new Intl.NumberFormat("en-US").format(v);
   const numTowers = project.numTowers || 1;
@@ -49,22 +50,22 @@ function PlateCostBreakdownPopover({
         <div className="flex items-center justify-between border-b pb-2">
           <div className="flex items-center gap-1.5 font-bold text-foreground">
             <Calculator className="w-4 h-4 text-primary" />
-            <span>Desglose Landed Cost (Chapa)</span>
+            <span>{t("steel.projects.landedCost.title" as never)}</span>
           </div>
           <Badge variant="outline" className="text-[10px] font-mono font-bold text-primary border-primary/30">
-            {numTowers} {numTowers === 1 ? "Torre" : "Torres"}
+            {numTowers} {numTowers === 1 ? (lang === "es" ? "Torre" : "Tower") : (lang === "es" ? "Torres" : "Towers")}
           </Badge>
         </div>
 
         <div className="space-y-2 text-[11.5px]">
           <div className="flex justify-between items-center text-muted-foreground">
-            <span>Precio base chapa:</span>
+            <span>{t("steel.projects.landedCost.basePrice" as never)}</span>
             <span className="font-mono font-semibold text-foreground">{fmt(breakdown.basePrice)} {breakdown.currency}/t</span>
           </div>
 
           <div className="flex justify-between items-center text-muted-foreground">
             <span className="flex items-center gap-1">
-              Recargo por lote ({numTowers} {numTowers === 1 ? "WTG" : "WTGs"}):
+              {t("steel.projects.landedCost.batchSurcharge" as never, { n: numTowers, unit: numTowers === 1 ? "WTG" : "WTGs" })}
             </span>
             <span className={`font-mono font-semibold ${breakdown.batchSurcharge > 0 ? "text-amber-600" : "text-foreground"}`}>
               +{fmt(breakdown.batchSurcharge)} {breakdown.currency}/t
@@ -72,7 +73,7 @@ function PlateCostBreakdownPopover({
           </div>
 
           <div className="flex justify-between items-center text-muted-foreground">
-            <span>Recargo espesor ({project.plateSpecs?.thickness || 0}mm):</span>
+            <span>{t("steel.projects.landedCost.thickSurcharge" as never, { thick: project.plateSpecs?.thickness || 0 })}</span>
             <span className="font-mono font-semibold text-foreground">
               +{fmt(breakdown.thicknessSurcharge)} {breakdown.currency}/t
             </span>
@@ -80,7 +81,7 @@ function PlateCostBreakdownPopover({
 
           {project.plateSpecs?.grade && (
             <div className="flex justify-between items-center text-muted-foreground">
-              <span>Recargo grado ({project.plateSpecs.grade}):</span>
+              <span>{t("steel.projects.landedCost.gradeSurcharge" as never, { grade: project.plateSpecs.grade })}</span>
               <span className="font-mono font-semibold text-foreground">
                 +{fmt(breakdown.gradeSurcharge)} {breakdown.currency}/t
               </span>
@@ -88,7 +89,7 @@ function PlateCostBreakdownPopover({
           )}
 
           <div className="flex justify-between items-center text-muted-foreground">
-            <span>Flete / Logística:</span>
+            <span>{t("steel.projects.landedCost.freight" as never)}</span>
             <span className="font-mono font-semibold text-foreground">
               +{fmt(breakdown.freightCost)} {breakdown.currency}/t
             </span>
@@ -97,17 +98,17 @@ function PlateCostBreakdownPopover({
 
         <div className="border-t pt-2 space-y-1">
           <div className="flex justify-between items-center font-bold text-[12.5px] text-foreground">
-            <span>Landed Cost Total:</span>
+            <span>{t("steel.projects.landedCost.total" as never)}</span>
             <span className="font-mono text-primary font-bold">{fmt(breakdown.landedCostPerTon)} {breakdown.currency}/t</span>
           </div>
           <div className="flex justify-between items-center text-[11px] text-muted-foreground">
-            <span>Impacto lote ({fmt(breakdown.plateTonnage)}t chapa):</span>
+            <span>{t("steel.projects.landedCost.impact" as never, { tons: fmt(breakdown.plateTonnage) })}</span>
             <span className="font-mono font-bold text-foreground">~{fmt(Math.round(breakdown.totalCost))} {breakdown.currency}</span>
           </div>
         </div>
 
         <div className="p-2 rounded-md bg-muted/30 text-[10.5px] text-muted-foreground leading-snug border border-muted/30">
-          <strong>Base de cálculo:</strong> El recargo por lote ({breakdown.batchSurcharge} {breakdown.currency}/t) se aplica estrictamente sobre las {fmt(breakdown.plateTonnage)}t de chapa consumidas, nunca sobre el peso bruto de la torre.
+          {t("steel.projects.landedCost.calcBase" as never, { batch: breakdown.batchSurcharge, curr: breakdown.currency, tons: fmt(breakdown.plateTonnage) })}
         </div>
       </PopoverContent>
     </Popover>
@@ -246,9 +247,9 @@ function ProjectDetail() {
             <AlertTriangle className="h-6 w-6 text-white" />
           </div>
           <div className="flex-1">
-            <h4 className="font-bold text-[16px] text-orange-700 uppercase tracking-wide">¡Acción Requerida: Volumen de Contrato Insuficiente!</h4>
+            <h4 className="font-bold text-[16px] text-orange-700 uppercase tracking-wide">{t("steel.projects.alert.insufficient.title" as never)}</h4>
             <p className="text-[13px] text-orange-950/90 mt-1.5 leading-relaxed">
-              El proyecto ha sido asignado parcialmente, pero los contratos compatibles se han vaciado. Faltan abastecer <strong className="text-orange-700 text-[14px] bg-orange-500/20 px-1.5 py-0.5 rounded">{project.shortfallTonnage}t</strong>. <br/>Para solucionar esta alerta crítica, debes incrementar el <em>Target Volume</em> del contrato o crear una nueva adenda.
+              {t("steel.projects.alert.insufficient.desc" as never, { tons: project.shortfallTonnage })}
             </p>
           </div>
         </div>
@@ -261,18 +262,18 @@ function ProjectDetail() {
               <AlertTriangle className="h-5 w-5 text-danger" />
             </div>
             <div>
-              <h4 className="font-semibold text-[15px] text-danger-dark">Proyecto marcado como SPOT</h4>
+              <h4 className="font-semibold text-[15px] text-danger-dark">{t("steel.projects.spot.marked" as never)}</h4>
               <p className="text-[13px] text-danger/80 mt-1.5 leading-relaxed">
-                Este proyecto requiere negociación SPOT. ¿Has negociado este volumen previamente (como comprador) y deseas ingresar los datos correspondientes?
+                {t("steel.projects.spot.question" as never)}
               </p>
             </div>
           </div>
           <div className="flex gap-2 ml-13 pl-13">
             <Button onClick={() => setSpotNegotiationState("yes")} className="h-8 bg-danger hover:bg-danger-dark text-white text-[12.5px] px-4 rounded-lg">
-              Sí, ingresar datos
+              {t("steel.projects.spot.yes" as never)}
             </Button>
             <Button onClick={() => setSpotNegotiationState("no")} variant="outline" className="h-8 border-danger/30 text-danger-dark hover:bg-danger/10 bg-white/50 text-[12.5px] px-4 rounded-lg">
-              No, enviar a Conversión
+              {t("steel.projects.spot.no" as never)}
             </Button>
           </div>
         </div>
@@ -285,13 +286,13 @@ function ProjectDetail() {
           </div>
           <div className="flex-1">
             <div className="flex justify-between items-start">
-              <h4 className="font-semibold text-[15px] text-danger-dark">Proyecto marcado como SPOT</h4>
+              <h4 className="font-semibold text-[15px] text-danger-dark">{t("steel.projects.spot.marked" as never)}</h4>
               <Button onClick={() => setSpotNegotiationState("pending")} variant="ghost" size="icon" className="h-6 w-6 text-danger hover:bg-danger/10 rounded-full -mt-1 -mr-1">
                 <X className="h-3.5 w-3.5" />
               </Button>
             </div>
             <p className="text-[13px] text-danger/80 mt-1.5 leading-relaxed">
-              Las condiciones de chapa de este proyecto no son compatibles con ningún contrato actual. El área de Conversión deberá negociar este volumen (SPOT) directamente con el torrero.
+              {t("steel.projects.spot.desc" as never)}
             </p>
           </div>
         </div>
@@ -417,14 +418,14 @@ function ProjectDetail() {
               <AlertCircle className="h-5 w-5 text-warning-dark" />
             </div>
             <div>
-              <h4 className="font-semibold text-[15px] text-warning-dark">Alerta de Compatibilidad</h4>
+              <h4 className="font-semibold text-[15px] text-warning-dark">{t("steel.projects.alert.compatibility.title" as never)}</h4>
               <p className="text-[13px] text-warning-dark/80 mt-1.5 leading-relaxed">
-                No hay contratos activos que cumplan con las especificaciones técnicas o región de este proyecto.
+                {t("steel.projects.alert.compatibility.desc" as never)}
               </p>
             </div>
           </div>
           <Button onClick={markAsSpot} variant="outline" className="shrink-0 h-9 text-[13px] font-medium border-warning/30 text-warning-dark hover:bg-warning/20 bg-white/50 rounded-xl">
-            Marcar como SPOT
+            {t("steel.projects.spot.mark" as never)}
           </Button>
         </div>
       )}
@@ -567,7 +568,7 @@ function ProjectDetail() {
             {!isFullyAssigned && !project.spotRequired && (
               <div className="pt-6 border-t border-muted/30">
                 <div className="flex items-center justify-between mb-4">
-                  <h4 className="text-[14px] font-semibold text-foreground">Contratos Compatibles ({compatibleContracts.length})</h4>
+                  <h4 className="text-[14px] font-semibold text-foreground">{t("steel.projects.assignments.compatible" as never, { count: compatibleContracts.length })}</h4>
                   <Button
                     size="sm"
                     variant="outline"
@@ -598,7 +599,7 @@ function ProjectDetail() {
                     className="h-8 text-[12px] gap-1.5"
                     disabled={compatibleContracts.length === 0}
                   >
-                    <Wand2 className="w-3.5 h-3.5" /> Asignación Automática
+                    <Wand2 className="w-3.5 h-3.5" /> {t("steel.projects.assignments.auto" as never)}
                   </Button>
                 </div>
                 <div className="grid gap-3">
@@ -613,15 +614,15 @@ function ProjectDetail() {
                           <p className="font-semibold text-[14px] flex items-center gap-2">{c.supplierName} <span className="font-mono bg-muted/50 px-1.5 py-0.5 rounded text-[10px] font-normal text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary">{c.id}</span></p>
                           <div className="flex flex-col gap-0.5 mt-1">
                             <p className="text-[12px] text-muted-foreground flex items-center gap-2">
-                              <span>Disp: <span className="font-mono font-medium">{fmt(remainingInContract)}t</span> / {fmt(c.targetVolumeT)}t</span>
+                              <span>{t("steel.projects.assignments.disp" as never)} <span className="font-mono font-medium">{fmt(remainingInContract)}t</span> / {fmt(c.targetVolumeT)}t</span>
                               <span>·</span>
                               <span>{COUNTRY_NAMES[c.supplierCountry] || c.supplierCountry}</span>
                             </p>
                             <p className="text-[11px] text-muted-foreground/80 flex items-center gap-2">
-                              <span>Validez: <span className="font-medium text-muted-foreground">{c.validUntil}</span></span>
+                              <span>{t("steel.projects.assignments.validity" as never)} <span className="font-medium text-muted-foreground">{c.validUntil}</span></span>
                               <span>·</span>
                               <span className="flex items-center gap-1">
-                                <span>Landed Cost:</span>
+                                <span>{t("steel.projects.assignments.landed" as never)}</span>
                                 <PlateCostBreakdownPopover contract={c} project={project} />
                               </span>
                             </p>
@@ -632,7 +633,7 @@ function ProjectDetail() {
                           size="sm" variant="secondary" className="h-8 text-[12px] rounded-lg font-medium shadow-none group-hover:bg-primary group-hover:text-white"
                           disabled={remainingInContract <= 0}
                         >
-                          Asignar {fmt(suggestedTonnage)}t
+                          {t("steel.projects.assignments.assign" as never, { tons: fmt(suggestedTonnage) })}
                         </Button>
                       </div>
                     );

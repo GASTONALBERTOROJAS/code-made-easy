@@ -695,16 +695,14 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                       <div className="flex items-center gap-2">
                         <Factory className="w-4 h-4 text-primary" />
                         <h4 className="text-[14px] font-bold text-foreground">
-                          {lang === "es" ? "Recargo por Lote de Torres (Batch Surcharges)" : "Tower Batch Size Surcharges"}
+                          {t("steel.contracts.batch.calloutTitle" as never)}
                         </h4>
                         <Badge variant="outline" className="text-[10.5px] font-semibold bg-primary/5 text-primary border-primary/20">
-                          {lang === "es" ? "Aplicado a la chapa (€/t)" : "Applied to plate steel"}
+                          {lang === "es" ? `Aplicado a la chapa (${contractCurrency}/t)` : `Applied to plate steel (${contractCurrency}/t)`}
                         </Badge>
                       </div>
-                      <p className="text-[12px] text-muted-foreground">
-                        {lang === "es"
-                          ? "El recargo se calcula según la cantidad de torres del proyecto (1, 2, 3, 4 o >4). Se aplica estrictamente sobre las toneladas de chapa solicitadas, nunca sobre el peso bruto de la torre."
-                          : "Surcharge depends on project tower quantity (1, 2, 3, 4 or >4). Applied strictly per tonne of plate steel, never on assembled tower weight."}
+                      <p className="text-[12px] text-muted-foreground mt-1 leading-relaxed">
+                        {t("steel.contracts.batch.calloutDesc" as never, { curr: contractCurrency })}
                       </p>
                     </div>
                   </div>

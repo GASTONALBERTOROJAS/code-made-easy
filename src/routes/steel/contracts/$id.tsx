@@ -1122,16 +1122,14 @@ function ContractDetail() {
                   <div className="flex items-center gap-2">
                     <Factory className="h-4 w-4 text-primary" />
                     <h3 className="text-[15px] font-semibold text-foreground">
-                      {lang === "es" ? "Recargo por Lote de Torres (Batch Surcharges: 1, 2, 3, 4, >4 WTG)" : "Tower Batch Size Surcharges (1, 2, 3, 4, >4 WTG)"}
+                      {t("steel.contracts.batch.calloutTitle" as never)}
                     </h3>
                     <Badge variant="outline" className="text-[10.5px] font-bold text-primary border-primary/20 bg-primary/5">
-                      {lang === "es" ? "Aplicado a la chapa (€/t)" : "Applied to plate steel"}
+                      {lang === "es" ? `Aplicado a la chapa (${contractCurrency}/t)` : `Applied to plate steel (${contractCurrency}/t)`}
                     </Badge>
                   </div>
-                  <p className="text-[12px] text-muted-foreground">
-                    {lang === "es" 
-                      ? "El recargo del precio se aplica por proyecto según la cantidad de torres pedidas. Este sobreprecio es aplicado estrictamente sobre las toneladas de chapa requeridas, nunca sobre el peso bruto de la torre ni los costes de ensamblaje."
-                      : "Surcharge is applied per project based on ordered tower count. Surcharge is strictly applied per tonne of plate steel, never on assembled tower weight."}
+                  <p className="text-[12px] text-muted-foreground mt-1 leading-relaxed">
+                    {t("steel.contracts.batch.calloutDesc" as never, { curr: contractCurrency })}
                   </p>
                 </div>
                 {!isEditingDetails && (
@@ -1154,7 +1152,7 @@ function ContractDetail() {
                   { key: "tower2" as const, label: lang === "es" ? "2 Torres" : "2 Towers", desc: lang === "es" ? "Micro-lote" : "Micro batch", defaultVal: 50 },
                   { key: "tower3" as const, label: lang === "es" ? "3 Torres" : "3 Towers", desc: lang === "es" ? "Lote reducido" : "Small batch", defaultVal: 30 },
                   { key: "tower4" as const, label: lang === "es" ? "4 Torres" : "4 Towers", desc: lang === "es" ? "Lote mínimo" : "Min batch", defaultVal: 15 },
-                  { key: "towerOver4" as const, label: lang === "es" ? "> 4 Torres" : "> 4 Towers", desc: lang === "es" ? "Serie estándar (0 €/t)" : "Series standard (0 €/t)", defaultVal: 0 },
+                  { key: "towerOver4" as const, label: lang === "es" ? "> 4 Torres" : "> 4 Towers", desc: lang === "es" ? `Serie estándar (0 ${contractCurrency}/t)` : `Series standard (0 ${contractCurrency}/t)`, defaultVal: 0 },
                 ].map(tier => {
                   const currentVal = draftBatchSurcharges[tier.key] ?? tier.defaultVal;
                   return (

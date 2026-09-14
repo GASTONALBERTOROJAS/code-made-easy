@@ -207,7 +207,7 @@ function ProjectsList() {
                     <th className="px-4 py-4 font-semibold">Cant. 1</th>
                     <th className="px-4 py-4 font-semibold">Prov. 2</th>
                     <th className="px-4 py-4 font-semibold">Cant. 2</th>
-                    <th className="px-4 py-4 font-semibold text-right">{t("projects.table.steel" as never)}</th>
+                    <th className="px-4 py-4 font-semibold text-right">{t("steel.projects.table.plate" as never)}</th>
                     <th className="px-4 py-4 font-semibold">{t("projects.table.status" as never)}</th>
                     <th className="px-4 py-4 font-semibold">{t("projects.table.contracts" as never)}</th>
                     <th className="px-6 py-4 font-semibold text-right">{t("projects.table.actions" as never)}</th>
@@ -220,12 +220,12 @@ function ProjectsList() {
                         <div className="font-semibold text-[14px] text-foreground flex items-center gap-2">
                           {p.name}
                           {p.spotRequired && (
-                            <span className="flex items-center gap-1 text-[10px] uppercase font-bold bg-danger/10 text-danger px-1.5 py-0.5 rounded shadow-sm" title="Condiciones de chapa no compatibles con ningún contrato. Requiere negociación SPOT.">
+                            <span className="flex items-center gap-1 text-[10px] uppercase font-bold bg-danger/10 text-danger px-1.5 py-0.5 rounded shadow-sm" title={lang === "es" ? "Condiciones de chapa no compatibles con ningún contrato. Requiere negociación SPOT." : "Plate specs not compatible with any contract. Requires SPOT negotiation."}>
                               <AlertTriangle className="h-3.5 w-3.5" /> SPOT
                             </span>
                           )}
                           {p.volumeShortfall && (
-                            <span className="flex items-center gap-1 text-[10px] uppercase font-black bg-orange-600 text-white px-2 py-0.5 rounded ring-2 ring-orange-600/40 animate-pulse shadow-md" title={`Volumen de contrato insuficiente. Faltan ${p.shortfallTonnage}t.`}>
+                            <span className="flex items-center gap-1 text-[10px] uppercase font-black bg-orange-600 text-white px-2 py-0.5 rounded ring-2 ring-orange-600/40 animate-pulse shadow-md" title={lang === "es" ? `Volumen de contrato insuficiente. Faltan ${p.shortfallTonnage}t.` : `Insufficient contract volume. Missing ${p.shortfallTonnage}t.`}>
                               <AlertTriangle className="h-3.5 w-3.5" /> {t("steel.projects.vol_insufficient")}
                             </span>
                           )}
@@ -244,17 +244,26 @@ function ProjectsList() {
                         <div className="font-semibold text-foreground flex items-center gap-1.5">
                           <span>{p.numTowers}x</span>
                           {p.numTowers <= 4 ? (
-                            <Badge variant="outline" className="text-[9.5px] px-1.5 py-0 font-bold text-amber-700 border-amber-300 bg-amber-50" title={`Recargo por lote reducido (${p.numTowers} WTG) aplicado a la chapa`}>
+                            <Badge
+                              variant="outline"
+                              className="text-[9.5px] px-1.5 py-0 font-bold text-amber-700 border-amber-300 bg-amber-50 cursor-help"
+                              title={t("steel.projects.table.batchTooltip" as never, { n: p.numTowers })}
+                            >
                               Lote {p.numTowers}
                             </Badge>
                           ) : (
-                            <span className="text-[9.5px] text-muted-foreground font-medium">Serie (&gt;4)</span>
+                            <span
+                              className="text-[9.5px] text-muted-foreground font-medium cursor-help"
+                              title={t("steel.projects.table.seriesTooltip" as never)}
+                            >
+                              Serie (&gt;4)
+                            </span>
                           )}
                         </div>
                         <div className="text-[11px] text-muted-foreground">{p.towerType}</div>
                       </td>
                       <td className="px-4 py-4">
-                        <div className="text-[12.5px] text-foreground font-semibold">{(p.supplier1Name || '-') === '-' ? 'Sin Asignar' : p.supplier1Name}</div>
+                        <div className="text-[12.5px] text-foreground font-semibold">{(p.supplier1Name || '-') === '-' ? (lang === "es" ? "Sin Asignar" : "Unassigned") : p.supplier1Name}</div>
                       </td>
                       <td className="px-4 py-4">
                         {(p.supplier1Count ?? 0) > 0 ? (
