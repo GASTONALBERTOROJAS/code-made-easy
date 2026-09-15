@@ -640,8 +640,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                       {t("steel.contracts.new.validFrom" as never)} <span className="text-danger">*</span>
                     </Label>
                     <div className="relative">
-                      <Input type="text" placeholder="DD/MM/YYYY" value={validFrom} onChange={e => setValidFrom(e.target.value)} className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30 pl-3 pr-10" />
-                      <Calendar className="w-4 h-4 text-muted-foreground absolute right-3 top-3" />
+                      <Input type="date" value={validFrom} onChange={e => setValidFrom(e.target.value)} className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30 px-3 w-full" />
                     </div>
                     <p className="text-[11px] text-muted-foreground leading-tight">
                       {t("steel.contracts.new.validFromSub" as never)}
@@ -652,8 +651,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                       {t("steel.contracts.new.validUntil" as never)} <span className="text-danger">*</span>
                     </Label>
                     <div className="relative">
-                      <Input type="text" placeholder="DD/MM/YYYY" value={validUntil} onChange={e => setValidUntil(e.target.value)} className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30 pl-3 pr-10" />
-                      <Calendar className="w-4 h-4 text-muted-foreground absolute right-3 top-3" />
+                      <Input type="date" value={validUntil} onChange={e => setValidUntil(e.target.value)} className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30 px-3 w-full" />
                     </div>
                     <p className="text-[11px] text-muted-foreground leading-tight">
                       {t("steel.contracts.new.validUntilSub" as never)}
