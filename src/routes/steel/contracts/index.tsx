@@ -216,7 +216,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   const [towerPriceRules, setTowerPriceRules] = useState<Array<{ id: string; name: string; towers: string[]; price: string; notes?: string }>>([
     {
       id: "rule-1",
-      name: "Combinación 1",
+      name: "Tarifa 1",
       towers: [],
       price: "",
       notes: ""
@@ -283,7 +283,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       ...prev,
       {
         id: newId,
-        name: defaultName || `Combinación ${nextNum}`,
+        name: defaultName || (lang === "es" ? `Tarifa ${nextNum}` : `Rate ${nextNum}`),
         towers: initialTowers,
         price: defaultPrice,
         notes: ""
@@ -552,7 +552,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       setHasQuotas(false); setMonthlyQuotas([]);
       setAllowedManufacturersMap({}); setAdditionalConditions(""); setProductionTime("4");
       setMinThick("8"); setMaxThick("80"); setMaxWidth("4000"); setMaxLength("16000"); setMaxWeight("32"); setSteelGrades([]); setNewGradeInput("");
-      setTowerPriceRules([{ id: "rule-1", name: "Combinación 1", towers: [], price: "", notes: "" }]);
+      setTowerPriceRules([{ id: "rule-1", name: "Tarifa 1", towers: [], price: "", notes: "" }]);
       setRuleSearchTerms({});
     } catch (e: any) {
       console.error("Save Contract Error:", e);
@@ -861,35 +861,13 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
 
                 {pricingStrategy === "tower_model" ? (
                   <div className="space-y-4">
-                    {/* Tracker & Action Header */}
-                    <div className="p-4 rounded-xl border border-border bg-card shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                          <span className="text-base">🏯</span>
-                          <h4 className="text-[14px] font-bold text-foreground">
-                            {t("steel.contracts.rules.title" as never)}
-                          </h4>
-                          <Badge variant="outline" className="text-[10px] font-bold text-purple-700 bg-purple-50 border-purple-200">
-                            {towerPriceRules.length} {towerPriceRules.length === 1 ? "combinación" : "combinaciones"}
-                          </Badge>
-                        </div>
-                        <p className="text-[12px] text-muted-foreground leading-relaxed">
-                          {t("steel.contracts.rules.desc" as never)}
-                        </p>
-                        <div className="flex flex-wrap items-center gap-2 pt-1 text-[11.5px]">
-                          <span className="font-semibold text-foreground">
-                            {t("steel.contracts.rules.assignedSummary" as never, { assigned: assignedTowersCount, total: availableFullTowers.length })}
-                          </span>
-                          {unassignedTowers.length > 0 ? (
-                            <Badge variant="outline" className="text-[10px] font-bold text-amber-700 bg-amber-50 border-amber-300">
-                              {t("steel.contracts.rules.pendingNotice" as never, { count: unassignedTowers.length })}
-                            </Badge>
-                          ) : (
-                            <Badge variant="outline" className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border-emerald-300">
-                              ✓ 100% de torres cubiertas
-                            </Badge>
-                          )}
-                        </div>
+                    {/* Clean Action Header */}
+                    <div className="p-3.5 rounded-xl border border-border bg-card shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <span className="text-base">🏯</span>
+                        <h4 className="text-[14px] font-bold text-foreground">
+                          {lang === "es" ? "Precios por Modelo de Torre (Asia)" : "Prices by Tower Model (Asia)"}
+                        </h4>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -898,11 +876,11 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                             type="button"
                             variant="outline"
                             size="sm"
-                            onClick={() => addTowerPriceRule(unassignedTowers, `Combinación ${towerPriceRules.length + 1} (Restantes)`)}
+                            onClick={() => addTowerPriceRule(unassignedTowers, lang === "es" ? `Tarifa ${towerPriceRules.length + 1}` : `Rate ${towerPriceRules.length + 1}`)}
                             className="h-8 text-[11.5px] gap-1.5 border-amber-300 bg-amber-50/50 text-amber-800 hover:bg-amber-100/60"
                           >
                             <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-                            {t("steel.contracts.rules.assignRemaining" as never)}
+                            {lang === "es" ? "Asignar torres pendientes" : "Assign pending towers"}
                           </Button>
                         )}
                         <Button
@@ -921,7 +899,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                           className="h-8 text-[11.5px] gap-1.5 bg-primary text-primary-foreground font-semibold shadow-xs"
                         >
                           <Plus className="w-3.5 h-3.5" />
-                          {t("steel.contracts.rules.addRule" as never)}
+                          {lang === "es" ? "Añadir Tarifa" : "Add Rate"}
                         </Button>
                       </div>
                     </div>
@@ -992,7 +970,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
 
                               <div className="sm:col-span-7 space-y-1">
                                 <Label className="text-[11.5px] font-medium text-muted-foreground">
-                                  Notas o descripción técnica de la combinación
+                                  {lang === "es" ? "Notas técnicas (opcional)" : "Technical notes (optional)"}
                                 </Label>
                                 <Input
                                   value={rule.notes || ""}
