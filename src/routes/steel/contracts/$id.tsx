@@ -23,7 +23,7 @@ import {
   ArrowLeft, Edit, Factory, Calendar, Clock, DollarSign, Activity,
   Plus, Trash2, Globe2, TrendingUp, TrendingDown, AlertTriangle,
   FolderKanban, BarChart3, History, Coins, MapPin, CheckCircle,
-  Search, Check, X,
+  Search, Check, X, Layers,
 } from "lucide-react";
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine,
@@ -196,7 +196,7 @@ function AddSurchargeDialog({
             <div className="space-y-2.5 p-3 rounded-lg bg-muted/10 border border-muted/30">
               <div className="flex items-center justify-between gap-2">
                 <Label className="text-[12px] font-bold text-foreground flex items-center gap-1.5">
-                  <span>🏯</span>
+                  <Layers className="w-3.5 h-3.5 text-primary" />
                   <span>{t("steel.contracts.strategy.tower.cardTitle" as never) || "Modelos de Torre (Full Tower)"}</span>
                 </Label>
                 <div className="flex items-center gap-1.5">
@@ -1157,7 +1157,7 @@ function ContractDetail() {
                     <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.basePrices.title")}</h3>
                     {(contract.currencies || []).some((c: any) => c.type === "Tower Model") && (
                       <Badge variant="outline" className="text-[10px] font-bold text-purple-700 bg-purple-50 border-purple-200">
-                        🏯 Cotización por Modelo (Asia)
+                        {lang === "es" ? "Cotización por Modelo (Asia)" : "Tower Model Pricing (Asia)"}
                       </Badge>
                     )}
                   </div>
@@ -1338,7 +1338,7 @@ function ContractDetail() {
                       <div>
                         <div className="flex items-center gap-2 mb-2">
                           <span className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200/60 px-2 py-0.5 rounded-full">
-                            {lang === "es" ? "📐 Técnicos de Chapa (Espesor / Grado)" : "📐 Plate Technical (Thickness / Grade)"}
+                            {lang === "es" ? "Técnicos de Chapa (Espesor / Grado)" : "Plate Technical (Thickness / Grade)"}
                           </span>
                           <span className="text-[10px] text-muted-foreground">{lang === "es" ? "Aplicado estrictamente a chapa (€/t)" : "Applied strictly to plate steel (€/t)"}</span>
                         </div>
@@ -1376,7 +1376,7 @@ function ContractDetail() {
                       <div>
                         <div className="flex items-center gap-2 mb-2">
                           <span className="text-[10.5px] font-bold uppercase tracking-wider text-blue-700 bg-blue-50 border border-blue-200/60 px-2 py-0.5 rounded-full">
-                            {lang === "es" ? "📈 Mercado / Indexados" : "📈 Market / Indexed"}
+                            {lang === "es" ? "Mercado / Indexados" : "Market / Indexed"}
                           </span>
                           <span className="text-[10px] text-muted-foreground">{lang === "es" ? "Recargos variables o indexados a índice de mercado" : "Variable or market-indexed surcharges"}</span>
                         </div>

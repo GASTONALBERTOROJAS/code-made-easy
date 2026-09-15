@@ -5,7 +5,7 @@ import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Search, Plus, Globe2, Euro, DollarSign, Filter, Calendar, ChevronDown, FilterX, Check, ChevronsUpDown, Factory, MapPin, Trash2, Copy, Coins, Info, X, Sparkles } from "lucide-react";
+import { Search, Plus, Globe2, Globe, Layers, Euro, DollarSign, Filter, Calendar, ChevronDown, FilterX, Check, ChevronsUpDown, Factory, MapPin, Trash2, Copy, Coins, Info, X, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -757,7 +757,9 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                       <div className="flex items-start justify-between">
                         <div className="space-y-1">
                           <div className="flex items-center gap-2">
-                            <span className="text-lg">🌍</span>
+                            <div className="h-6 w-6 rounded-md bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                              <Globe className="w-3.5 h-3.5" />
+                            </div>
                             <span className="text-[13.5px] font-bold text-foreground">
                               {t("steel.contracts.strategy.plate.title" as never)}
                             </span>
@@ -785,7 +787,9 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                       <div className="flex items-start justify-between">
                         <div className="space-y-1">
                           <div className="flex items-center gap-2">
-                            <span className="text-lg">🏯</span>
+                            <div className="h-6 w-6 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
+                              <Layers className="w-3.5 h-3.5" />
+                            </div>
                             <span className="text-[13.5px] font-bold text-foreground">
                               {t("steel.contracts.strategy.tower.title" as never)}
                             </span>
@@ -810,7 +814,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                     {/* Clean Action Header */}
                     <div className="p-3.5 rounded-xl border border-border bg-card shadow-xs flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2">
-                        <span className="text-base">🏯</span>
+                        <Layers className="w-4 h-4 text-primary shrink-0" />
                         <h4 className="text-[14px] font-bold text-foreground">
                           {lang === "es" ? "Precios por Modelo de Torre (Asia)" : "Prices by Tower Model (Asia)"}
                         </h4>
@@ -908,7 +912,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                             <div className="p-3 rounded-lg bg-muted/15 border border-muted/30 space-y-2.5">
                               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                 <span className="text-[11.5px] font-semibold text-foreground flex items-center gap-1.5">
-                                  <span>🏗️</span> {t("steel.contracts.rules.selectTowers" as never)}:
+                                  <Layers className="w-3.5 h-3.5 text-primary shrink-0" /> {t("steel.contracts.rules.selectTowers" as never)}:
                                 </span>
 
                                 <div className="flex items-center gap-2">
@@ -1164,7 +1168,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
 
                 {/* Info tip: plate technical surcharges (only for technical_plate / Rest of World) */}
                 <div className="flex items-start gap-3 rounded-xl border border-emerald-200/60 bg-emerald-50/40 px-4 py-3 mt-3">
-                  <span className="text-emerald-600 mt-0.5 shrink-0 text-[15px]">📐</span>
+                  <Info className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
                   <div className="text-[12px] text-emerald-900/80 leading-relaxed">
                     <span className="font-bold">{lang === "es" ? "Recargos técnicos de chapa (Espesor / Grado):" : "Plate Technical Surcharges (Thickness / Grade):"}</span>{" "}
                     {lang === "es"
