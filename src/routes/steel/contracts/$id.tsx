@@ -12,6 +12,7 @@ import {
   DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
+import { cn } from "@/lib/utils";
 import {
   Accordion,
   AccordionContent,
@@ -22,6 +23,7 @@ import {
   ArrowLeft, Edit, Factory, Calendar, Clock, DollarSign, Activity,
   Plus, Trash2, Globe2, TrendingUp, TrendingDown, AlertTriangle,
   FolderKanban, BarChart3, History, Coins, MapPin, CheckCircle,
+  Search, Check, X,
 } from "lucide-react";
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine,
@@ -78,7 +80,7 @@ function AddSurchargeDialog({
   contractCurrency?: string;
   availableFullTowers?: string[];
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [open, setOpen] = useState(false);
   const [surchargeType, setSurchargeType] = useState("thickness");
   const [condition, setCondition] = useState("");
@@ -88,31 +90,77 @@ function AddSurchargeDialog({
   const [formula, setFormula] = useState("");
   const [currency, setCurrency] = useState(contractCurrency);
 
+  // Multi-tower selection states
+  const [selectedTowers, setSelectedTowers] = useState<string[]>([]);
+  const [towerSearch, setTowerSearch] = useState("");
+
+  const towersList = availableFullTowers.length > 0 ? availableFullTowers : NORDEX_TOWER_MODELS;
+  const filteredTowers = useMemo(() => {
+    if (!towerSearch.trim()) return towersList;
+    const term = towerSearch.toLowerCase().trim();
+    return towersList.filter(t => t.toLowerCase().includes(term));
+  }, [towersList, towerSearch]);
+
+  const toggleTower = (m: string) => {
+    setSelectedTowers(prev => prev.includes(m) ? prev.filter(x => x !== m) : [...prev, m]);
+  };
+  const selectAllTowers = () => {
+    setSelectedTowers(Array.from(new Set([...selectedTowers, ...filteredTowers])));
+  };
+  const deselectAllTowers = () => {
+    setSelectedTowers([]);
+  };
+
   const handleSave = () => {
-    if (!condition) return;
-    
-    // Generate description based on type
-    const typeLabels: Record<string, string> = {
-      thickness: "Espesor", width: "Ancho", weight: "Peso", grade: "Calidad", tower_model: "Modelo"
-    };
-    const finalDesc = surchargeType === "custom" 
-      ? condition 
-      : surchargeType === "tower_model"
-      ? `Modelo ${condition}`
-      : `${typeLabels[surchargeType]} ${condition}`;
-    
-    onAdd({ 
-      id: `S-${Date.now()}`, 
-      type: surchargeType, 
-      model: surchargeType === "tower_model" ? condition : undefined,
-      description: finalDesc, 
-      isIndexed, 
-      amount: Number(amount) || 0, 
-      currency: !isIndexed ? contractCurrency : undefined, 
-      indexSource: isIndexed ? indexSource : undefined, 
-      formula: isIndexed ? formula : undefined 
-    });
-    setOpen(false); setCondition(""); setSurchargeType("thickness"); setAmount(""); setIsIndexed(false); setIndexSource(""); setFormula(""); setCurrency(contractCurrency);
+    if (surchargeType === "tower_model") {
+      const modelsToSave = selectedTowers.length > 0 ? selectedTowers : (condition ? [condition] : []);
+      if (modelsToSave.length === 0) return;
+
+      modelsToSave.forEach((m, idx) => {
+        onAdd({ 
+          id: `S-${Date.now()}-${idx}`, 
+          type: "tower_model", 
+          model: m,
+          description: `Modelo ${m}`, 
+          isIndexed, 
+          amount: Number(amount) || 0, 
+          currency: !isIndexed ? contractCurrency : undefined, 
+          indexSource: isIndexed ? indexSource : undefined, 
+          formula: isIndexed ? formula : undefined 
+        });
+      });
+    } else {
+      if (!condition) return;
+      const typeLabels: Record<string, string> = {
+        thickness: "Espesor", width: "Ancho", weight: "Peso", grade: "Calidad", tower_model: "Modelo"
+      };
+      const finalDesc = surchargeType === "custom" 
+        ? condition 
+        : `${typeLabels[surchargeType]} ${condition}`;
+      
+      onAdd({ 
+        id: `S-${Date.now()}`, 
+        type: surchargeType, 
+        model: undefined,
+        description: finalDesc, 
+        isIndexed, 
+        amount: Number(amount) || 0, 
+        currency: !isIndexed ? contractCurrency : undefined, 
+        indexSource: isIndexed ? indexSource : undefined, 
+        formula: isIndexed ? formula : undefined 
+      });
+    }
+
+    setOpen(false); 
+    setCondition(""); 
+    setSelectedTowers([]);
+    setTowerSearch("");
+    setSurchargeType("thickness"); 
+    setAmount(""); 
+    setIsIndexed(false); 
+    setIndexSource(""); 
+    setFormula(""); 
+    setCurrency(contractCurrency);
   };
 
   return (
@@ -120,10 +168,10 @@ function AddSurchargeDialog({
       <DialogTrigger asChild>
         <Button variant="outline" size="sm" className="h-7 text-[11px] gap-1.5"><Plus className="h-3 w-3" /> {t("steel.contracts.details.dialog.surcharge.trigger")}</Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[425px]">
+      <DialogContent className={cn("sm:max-w-[440px] transition-all", surchargeType === "tower_model" && "sm:max-w-[560px]")}>
         <DialogHeader><DialogTitle>{t("steel.contracts.details.dialog.surcharge.title")}</DialogTitle></DialogHeader>
         <div className="grid gap-4 py-4">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="grid gap-2">
               <Label className="text-[12px]">Tipo de Recargo</Label>
               <select value={surchargeType} onChange={e => setSurchargeType(e.target.value)} className="h-9 text-[13px] rounded-md border border-input bg-transparent px-3 py-1 shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
@@ -135,28 +183,114 @@ function AddSurchargeDialog({
                 <option value="custom">Otro / Personalizado</option>
               </select>
             </div>
-            <div className="grid gap-2">
-              <Label className="text-[12px]">{surchargeType === "custom" ? t("steel.contracts.details.dialog.surcharge.desc") : surchargeType === "tower_model" ? (t("steel.contracts.new.cond.towerModel" as never) || "Modelo de Torre") : "Condición"}</Label>
-              {surchargeType === "tower_model" ? (
-                <>
-                  <Input 
-                    list="dialog-tower-models"
-                    value={condition} 
-                    onChange={e => setCondition(e.target.value)} 
-                    placeholder="Ej. N163/5.X - 118m - TS118" 
-                    className="h-9 text-[13px]" 
-                  />
-                  <datalist id="dialog-tower-models">
-                    {(availableFullTowers.length > 0 ? availableFullTowers : NORDEX_TOWER_MODELS).map(m => (
-                      <option key={m} value={m} />
-                    ))}
-                  </datalist>
-                </>
-              ) : (
+            {surchargeType !== "tower_model" && (
+              <div className="grid gap-2">
+                <Label className="text-[12px]">{surchargeType === "custom" ? t("steel.contracts.details.dialog.surcharge.desc") : "Condición"}</Label>
                 <Input value={condition} onChange={e => setCondition(e.target.value)} placeholder={surchargeType === "custom" ? "Ej. Z-Testing" : "Ej. > 40mm"} className="h-9 text-[13px]" />
-              )}
-            </div>
+              </div>
+            )}
           </div>
+
+          {/* Multi-Tower Selector inside Modal when tower_model */}
+          {surchargeType === "tower_model" && (
+            <div className="space-y-2.5 p-3 rounded-lg bg-muted/10 border border-muted/30">
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-[12px] font-bold text-foreground flex items-center gap-1.5">
+                  <span>🏯</span>
+                  <span>{t("steel.contracts.strategy.tower.cardTitle" as never) || "Modelos de Torre (Full Tower)"}</span>
+                </Label>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={selectAllTowers}
+                    className="h-6 text-[10.5px] px-2 gap-1 border-border/80 hover:bg-primary/5 hover:text-primary font-medium"
+                  >
+                    <Check className="w-3 h-3 text-primary" />
+                    {t("steel.contracts.strategy.tower.selectAll" as never)}
+                    {filteredTowers.length < towersList.length && ` (${filteredTowers.length})`}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={deselectAllTowers}
+                    disabled={selectedTowers.length === 0}
+                    className="h-6 text-[10.5px] px-2 text-muted-foreground hover:text-danger"
+                  >
+                    <X className="w-3 h-3" />
+                    {t("steel.contracts.strategy.tower.deselectAll" as never)}
+                  </Button>
+                </div>
+              </div>
+
+              {/* Live search input */}
+              <div className="relative">
+                <Search className="w-3 h-3 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={towerSearch}
+                  onChange={e => setTowerSearch(e.target.value)}
+                  placeholder={t("steel.contracts.strategy.tower.searchPlaceholder" as never)}
+                  className="h-7 text-[11.5px] pl-7 pr-6 bg-background"
+                />
+                {towerSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setTowerSearch("")}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="w-2.5 h-2.5" />
+                  </button>
+                )}
+              </div>
+
+              {/* Selection Summary */}
+              <div className="flex items-center justify-between text-[11px] px-0.5">
+                <span className="font-semibold text-foreground">
+                  {t("steel.contracts.strategy.tower.selectedSummary" as never, { count: selectedTowers.length, total: towersList.length })}
+                </span>
+                {selectedTowers.length > 0 && selectedTowers.length < towersList.length && (
+                  <span className="text-muted-foreground">
+                    {t("steel.contracts.strategy.tower.excludedSummary" as never, { count: towersList.length - selectedTowers.length })}
+                  </span>
+                )}
+              </div>
+
+              {/* Scrollable multi-select grid */}
+              <div className="max-h-44 overflow-y-auto border border-border/70 rounded-md p-1.5 bg-background/80 grid grid-cols-1 sm:grid-cols-2 gap-1 select-none">
+                {filteredTowers.length > 0 ? (
+                  filteredTowers.map(m => {
+                    const isSel = selectedTowers.includes(m);
+                    return (
+                      <div
+                        key={m}
+                        onClick={() => toggleTower(m)}
+                        className={cn(
+                          "flex items-center gap-2 p-1.5 rounded border text-[11px] cursor-pointer transition-colors",
+                          isSel
+                            ? "border-primary/50 bg-primary/10 text-foreground font-medium shadow-2xs"
+                            : "border-border/40 bg-muted/5 hover:bg-muted/30 text-muted-foreground"
+                        )}
+                      >
+                        <Checkbox
+                          checked={isSel}
+                          onCheckedChange={() => toggleTower(m)}
+                          className="data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground shrink-0"
+                        />
+                        <span className="truncate font-mono text-[10.5px]">{m}</span>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div className="col-span-full text-center py-4 text-[11px] text-muted-foreground italic">
+                    {t("steel.contracts.strategy.tower.noMatching" as never)}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="flex items-center gap-2">
             <input type="checkbox" id="s-idx" checked={isIndexed} onChange={e => setIsIndexed(e.target.checked)} className="rounded" />
             <Label htmlFor="s-idx" className="text-[12px]">{t("steel.contracts.details.dialog.surcharge.indexed")}</Label>
@@ -183,7 +317,11 @@ function AddSurchargeDialog({
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)} className="h-9 text-[13px]">{t("steel.contracts.details.dialog.cancel")}</Button>
-          <Button onClick={handleSave} className="h-9 text-[13px] bg-primary">{t("steel.contracts.details.dialog.save")}</Button>
+          <Button onClick={handleSave} disabled={surchargeType === "tower_model" ? selectedTowers.length === 0 : !condition} className="h-9 text-[13px] bg-primary">
+            {surchargeType === "tower_model" && selectedTowers.length > 1
+              ? `${t("steel.contracts.details.dialog.save")} (${selectedTowers.length})`
+              : t("steel.contracts.details.dialog.save")}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -5,7 +5,7 @@ import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Search, Plus, Globe2, Euro, DollarSign, Filter, Calendar, ChevronDown, FilterX, Check, ChevronsUpDown, Factory, MapPin, Trash2, Copy, Coins, Info } from "lucide-react";
+import { Search, Plus, Globe2, Euro, DollarSign, Filter, Calendar, ChevronDown, FilterX, Check, ChevronsUpDown, Factory, MapPin, Trash2, Copy, Coins, Info, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -217,6 +217,10 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   const [newModelAmount, setNewModelAmount] = useState("");
   const [newModelNotes, setNewModelNotes] = useState("");
 
+  // Multi-selection state for Full Tower models
+  const [selectedTowerKeys, setSelectedTowerKeys] = useState<string[]>([]);
+  const [towerSearchTerm, setTowerSearchTerm] = useState("");
+
   const isAsianCountry = (c: string) => {
     const uc = (c || "").toUpperCase();
     return ["CN", "IN", "VN", "JP", "KR", "SG", "TW", "MY", "ID", "TH", "CHINA", "INDIA", "VIETNAM", "JAPAN", "SOUTH KOREA"].some(x => uc.includes(x));
@@ -254,6 +258,72 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     const combined = Array.from(new Set([...fromProjects, ...fallbackFullTowers]));
     return combined.filter(t => t && t !== "Generic" && t !== "-").sort();
   }, [projects]);
+
+  // Real-time filtered Full Towers by search term
+  const filteredFullTowers = useMemo(() => {
+    if (!towerSearchTerm.trim()) return availableFullTowers;
+    const term = towerSearchTerm.toLowerCase().trim();
+    return availableFullTowers.filter(ft => ft.toLowerCase().includes(term));
+  }, [availableFullTowers, towerSearchTerm]);
+
+  // Multi-selection operations
+  const toggleTowerSelection = (model: string) => {
+    setSelectedTowerKeys(prev =>
+      prev.includes(model) ? prev.filter(m => m !== model) : [...prev, model]
+    );
+  };
+
+  const selectAllFilteredTowers = () => {
+    setSelectedTowerKeys(prev => {
+      const combined = new Set([...prev, ...filteredFullTowers]);
+      return Array.from(combined);
+    });
+  };
+
+  const deselectAllTowers = () => {
+    setSelectedTowerKeys([]);
+  };
+
+  const applyBatchModelSurcharges = (amountVal?: string, notesVal?: string) => {
+    const cost = (amountVal !== undefined ? amountVal : newModelAmount).trim();
+    const notes = (notesVal !== undefined ? notesVal : newModelNotes).trim();
+    if (selectedTowerKeys.length === 0) {
+      toast.warning(lang === "es" ? "Selecciona al menos una torre" : "Select at least one tower");
+      return;
+    }
+
+    setModelSurcharges(prev => {
+      const existingMap = new Map(prev.map(m => [m.model.toLowerCase(), m]));
+      selectedTowerKeys.forEach(model => {
+        const key = model.toLowerCase();
+        if (existingMap.has(key)) {
+          const item = existingMap.get(key)!;
+          item.amount = cost || item.amount || "0";
+          if (notes) item.notes = notes;
+        } else {
+          existingMap.set(key, {
+            id: `MS-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            model,
+            amount: cost || "0",
+            notes: notes || undefined
+          });
+        }
+      });
+      return Array.from(existingMap.values());
+    });
+
+    toast.success(
+      lang === "es" 
+        ? `${selectedTowerKeys.length} torres configuradas (+${cost || 0} ${contractCurrency}/t)` 
+        : `${selectedTowerKeys.length} towers configured (+${cost || 0} ${contractCurrency}/t)`
+    );
+    setNewModelAmount("");
+    setNewModelNotes("");
+  };
+
+  const clearAllModelSurcharges = () => {
+    setModelSurcharges([]);
+  };
 
   const addModelSurcharge = (modelName?: string, amountVal?: string, notesVal?: string) => {
     const targetModel = (modelName || selectedFullTowerInput).trim();
@@ -808,8 +878,9 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                       </div>
                     </div>
 
-                    {/* Dedicated Full Tower Surcharges Card */}
+                    {/* Dedicated Full Tower Surcharges Card with Multi-Select & Live Search */}
                     <div className="p-5 rounded-xl border border-border bg-background shadow-sm space-y-4">
+                      {/* Card Header */}
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/60 pb-3">
                         <div className="space-y-0.5">
                           <div className="flex items-center gap-2">
@@ -818,7 +889,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                               {t("steel.contracts.strategy.tower.cardTitle" as never)}
                             </h4>
                             <Badge variant="outline" className="text-[10px] font-bold text-purple-700 bg-purple-50 border-purple-200">
-                              Full Tower
+                              Master Schedule Full Tower
                             </Badge>
                           </div>
                           <p className="text-[12px] text-muted-foreground leading-relaxed">
@@ -836,93 +907,222 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                         </Button>
                       </div>
 
-                      {/* Add Model Bar */}
-                      <div className="grid grid-cols-1 sm:grid-cols-[1fr_130px_1fr_auto] gap-2 p-3 rounded-lg bg-muted/10 border border-muted/30 items-center">
-                        <div className="relative">
-                          <Input
-                            list="full-tower-options"
-                            value={selectedFullTowerInput}
-                            onChange={e => setSelectedFullTowerInput(e.target.value)}
-                            placeholder={t("steel.contracts.strategy.tower.selectPlaceholder" as never)}
-                            className="h-9 text-[12.5px] bg-background"
-                          />
-                          <datalist id="full-tower-options">
-                            {availableFullTowers.map(ft => (
-                              <option key={ft} value={ft} />
-                            ))}
-                          </datalist>
+                      {/* Multi-Select & Search Container */}
+                      <div className="space-y-3 p-3.5 rounded-xl bg-muted/10 border border-muted/30">
+                        {/* Search Input and Bulk Selection Buttons */}
+                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+                          <div className="relative flex-1">
+                            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                            <Input
+                              value={towerSearchTerm}
+                              onChange={e => setTowerSearchTerm(e.target.value)}
+                              placeholder={t("steel.contracts.strategy.tower.searchPlaceholder" as never)}
+                              className="h-8 text-[12px] pl-8 pr-7 bg-background"
+                            />
+                            {towerSearchTerm && (
+                              <button
+                                type="button"
+                                onClick={() => setTowerSearchTerm("")}
+                                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 rounded"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                          
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={selectAllFilteredTowers}
+                              className="h-8 text-[11px] gap-1 border-border/80 hover:bg-primary/5 hover:text-primary font-medium"
+                            >
+                              <Check className="w-3 h-3 text-primary" />
+                              {t("steel.contracts.strategy.tower.selectAll" as never)}
+                              {filteredFullTowers.length < availableFullTowers.length && ` (${filteredFullTowers.length})`}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={deselectAllTowers}
+                              disabled={selectedTowerKeys.length === 0}
+                              className="h-8 text-[11px] gap-1 text-muted-foreground hover:text-danger"
+                            >
+                              <X className="w-3 h-3" />
+                              {t("steel.contracts.strategy.tower.deselectAll" as never)}
+                            </Button>
+                          </div>
                         </div>
-                        <div className="relative">
-                          <Input
-                            type="number"
-                            step="any"
-                            value={newModelAmount}
-                            onChange={e => setNewModelAmount(e.target.value)}
-                            placeholder="+ Coste"
-                            className="h-9 text-[12.5px] pr-9 text-right font-semibold bg-background"
-                          />
-                          <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] font-bold text-muted-foreground pointer-events-none">
-                            {contractCurrency}
-                          </span>
+
+                        {/* Selection summary indicator */}
+                        <div className="flex items-center justify-between text-[11.5px] px-1">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-foreground">
+                              {t("steel.contracts.strategy.tower.selectedSummary" as never, { count: selectedTowerKeys.length, total: availableFullTowers.length })}
+                            </span>
+                            {selectedTowerKeys.length > 0 && selectedTowerKeys.length < availableFullTowers.length && (
+                              <span className="text-muted-foreground">
+                                {t("steel.contracts.strategy.tower.excludedSummary" as never, { count: availableFullTowers.length - selectedTowerKeys.length })}
+                              </span>
+                            )}
+                          </div>
+                          {towerSearchTerm && (
+                            <span className="text-[11px] text-muted-foreground">
+                              {filteredFullTowers.length} coincidencia(s)
+                            </span>
+                          )}
                         </div>
-                        <div>
-                          <Input
-                            value={newModelNotes}
-                            onChange={e => setNewModelNotes(e.target.value)}
-                            placeholder={t("steel.contracts.strategy.tower.notesPlaceholder" as never)}
-                            className="h-9 text-[12.5px] bg-background"
-                          />
+
+                        {/* Scrollable multi-select grid */}
+                        <div className="max-h-56 overflow-y-auto border border-border/60 rounded-lg p-2 bg-background/80 grid grid-cols-1 sm:grid-cols-2 gap-1.5 select-none">
+                          {filteredFullTowers.length > 0 ? (
+                            filteredFullTowers.map(ft => {
+                              const isSelected = selectedTowerKeys.includes(ft);
+                              const existingSurcharge = modelSurcharges.find(m => m.model.toLowerCase() === ft.toLowerCase());
+                              return (
+                                <div
+                                  key={ft}
+                                  onClick={() => toggleTowerSelection(ft)}
+                                  className={cn(
+                                    "flex items-center justify-between p-2 rounded-md border text-[12px] cursor-pointer transition-all gap-2",
+                                    isSelected 
+                                      ? "border-primary/50 bg-primary/10 text-foreground font-medium shadow-2xs" 
+                                      : "border-border/40 bg-muted/5 hover:bg-muted/30 text-muted-foreground"
+                                  )}
+                                >
+                                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                                    <Checkbox
+                                      checked={isSelected}
+                                      onCheckedChange={() => toggleTowerSelection(ft)}
+                                      className="data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground shrink-0"
+                                    />
+                                    <span className="font-mono text-[11px] truncate font-semibold">{ft}</span>
+                                  </div>
+                                  {existingSurcharge && (
+                                    <Badge variant="outline" className="text-[9.5px] font-bold text-purple-700 bg-purple-50 border-purple-200 shrink-0">
+                                      +{existingSurcharge.amount} {contractCurrency}/t
+                                    </Badge>
+                                  )}
+                                </div>
+                              );
+                            })
+                          ) : (
+                            <div className="col-span-full text-center py-6 text-[12px] text-muted-foreground italic">
+                              {t("steel.contracts.strategy.tower.noMatching" as never)}
+                            </div>
+                          )}
                         </div>
-                        <Button
-                          type="button"
-                          onClick={() => addModelSurcharge()}
-                          disabled={!selectedFullTowerInput.trim()}
-                          size="sm"
-                          className="h-9 text-[12px] px-3 font-semibold gap-1 bg-primary text-primary-foreground"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          {t("steel.contracts.strategy.tower.addBtn" as never)}
-                        </Button>
+
+                        {/* Batch Action Bar */}
+                        <div className={cn(
+                          "p-3 rounded-lg border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-2.5",
+                          selectedTowerKeys.length > 0 
+                            ? "bg-primary/5 border-primary/30" 
+                            : "bg-muted/10 border-border/40 opacity-70"
+                        )}>
+                          <div className="space-y-0.5">
+                            <span className="text-[12px] font-semibold text-foreground flex items-center gap-1.5">
+                              <span>⚡</span>
+                              {t("steel.contracts.strategy.tower.batchBarTitle" as never, { count: selectedTowerKeys.length })}
+                            </span>
+                            <p className="text-[10.5px] text-muted-foreground">
+                              {lang === "es" ? "Añade o actualiza el recargo (+EUR/t) de todas las torres seleccionadas a la vez." : "Add or update the surcharge (+EUR/t) of all selected towers at once."}
+                            </p>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            <div className="relative w-28">
+                              <Input
+                                type="number"
+                                step="any"
+                                value={newModelAmount}
+                                onChange={e => setNewModelAmount(e.target.value)}
+                                placeholder="+ Coste"
+                                className="h-8 text-[12px] pr-9 text-right font-bold bg-background"
+                              />
+                              <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] font-bold text-muted-foreground pointer-events-none">
+                                {contractCurrency}/t
+                              </span>
+                            </div>
+                            <Input
+                              value={newModelNotes}
+                              onChange={e => setNewModelNotes(e.target.value)}
+                              placeholder={t("steel.contracts.strategy.tower.notesPlaceholder" as never)}
+                              className="h-8 text-[12px] w-48 bg-background"
+                            />
+                            <Button
+                              type="button"
+                              onClick={() => applyBatchModelSurcharges()}
+                              disabled={selectedTowerKeys.length === 0}
+                              size="sm"
+                              className="h-8 text-[11.5px] font-semibold gap-1 bg-primary text-primary-foreground shrink-0"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              {t("steel.contracts.strategy.tower.batchApplyBtn" as never, { count: selectedTowerKeys.length })}
+                            </Button>
+                          </div>
+                        </div>
                       </div>
 
                       {/* List of Added Full Towers */}
                       <div className="space-y-2">
+                        <div className="flex items-center justify-between px-1">
+                          <span className="text-[12.5px] font-bold text-foreground">
+                            {t("steel.contracts.strategy.tower.configuredTitle" as never)} ({modelSurcharges.length})
+                          </span>
+                          {modelSurcharges.length > 0 && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={clearAllModelSurcharges}
+                              className="h-6 text-[11px] text-danger hover:text-danger hover:bg-danger/10 px-2"
+                            >
+                              {t("steel.contracts.strategy.tower.clearAllConfigured" as never)}
+                            </Button>
+                          )}
+                        </div>
+
                         {modelSurcharges.length > 0 ? (
-                          modelSurcharges.map(ms => (
-                            <div key={ms.id} className="flex items-center justify-between p-3 rounded-lg border border-border bg-card hover:bg-muted/5 transition-colors gap-3">
-                              <div className="flex items-center gap-2 flex-1 min-w-0">
-                                <Badge variant="outline" className="text-[11px] font-mono font-bold text-foreground bg-muted/20 shrink-0">
-                                  {ms.model}
-                                </Badge>
-                                {ms.notes && (
-                                  <span className="text-[11.5px] text-muted-foreground truncate">{ms.notes}</span>
-                                )}
-                              </div>
-                              <div className="flex items-center gap-2 shrink-0">
-                                <div className="relative w-28">
-                                  <Input
-                                    type="number"
-                                    step="any"
-                                    value={ms.amount}
-                                    onChange={e => updateModelSurcharge(ms.id, "amount", e.target.value)}
-                                    className="h-8 text-[12px] font-bold pr-10 text-right"
-                                  />
-                                  <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] font-bold text-muted-foreground pointer-events-none">
-                                    +{contractCurrency}/t
-                                  </span>
+                          <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+                            {modelSurcharges.map(ms => (
+                              <div key={ms.id} className="flex items-center justify-between p-2.5 rounded-lg border border-border bg-card hover:bg-muted/5 transition-colors gap-3">
+                                <div className="flex items-center gap-2 flex-1 min-w-0">
+                                  <Badge variant="outline" className="text-[11px] font-mono font-bold text-foreground bg-muted/20 shrink-0">
+                                    {ms.model}
+                                  </Badge>
+                                  {ms.notes && (
+                                    <span className="text-[11.5px] text-muted-foreground truncate">{ms.notes}</span>
+                                  )}
                                 </div>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => removeModelSurcharge(ms.id)}
-                                  className="h-8 w-8 p-0 text-danger hover:text-danger hover:bg-danger/10"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </Button>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <div className="relative w-28">
+                                    <Input
+                                      type="number"
+                                      step="any"
+                                      value={ms.amount}
+                                      onChange={e => updateModelSurcharge(ms.id, "amount", e.target.value)}
+                                      className="h-8 text-[12px] font-bold pr-10 text-right"
+                                    />
+                                    <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] font-bold text-muted-foreground pointer-events-none">
+                                      +{contractCurrency}/t
+                                    </span>
+                                  </div>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => removeModelSurcharge(ms.id)}
+                                    className="h-8 w-8 p-0 text-danger hover:text-danger hover:bg-danger/10"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </Button>
+                                </div>
                               </div>
-                            </div>
-                          ))
+                            ))}
+                          </div>
                         ) : (
                           <p className="text-[12px] text-muted-foreground italic text-center py-4 bg-muted/5 rounded-lg border border-dashed border-border">
                             {t("steel.contracts.strategy.tower.empty" as never)}
