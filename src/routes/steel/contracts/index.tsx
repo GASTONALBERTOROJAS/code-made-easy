@@ -271,10 +271,6 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     return map;
   }, [towerPriceRules]);
 
-  const assignedTowersCount = assignedTowerMap.size;
-  const unassignedTowers = useMemo(() => {
-    return availableFullTowers.filter(t => !assignedTowerMap.has(t));
-  }, [availableFullTowers, assignedTowerMap]);
 
   const addTowerPriceRule = (initialTowers: string[] = [], defaultName?: string, defaultPrice: string = "") => {
     const newId = `rule-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -332,46 +328,6 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
 
   const deselectAllInRule = (ruleId: string) => {
     setTowerPriceRules(prev => prev.map(r => r.id === ruleId ? { ...r, towers: [] } : r));
-  };
-
-  const preloadDelta4000 = () => {
-    setTowerPriceRules([
-      {
-        id: `rule-${Date.now()}-1`,
-        name: "Combinación 1 (Delta4000 TS118/TS164)",
-        towers: [
-          "N163/5.X - 118m - TS118",
-          "N163/5.X - 164m - TS164",
-          "N163/6.X - 118m - TS118",
-          "N163/6.X - 164m - TS164"
-        ],
-        price: "920",
-        notes: "Serie principal N163"
-      },
-      {
-        id: `rule-${Date.now()}-2`,
-        name: "Combinación 2 (Delta4000 TS105/TS125)",
-        towers: [
-          "N149/5.X - 105m - TS105",
-          "N149/5.X - 125m - TS125",
-          "N149/4.0-4.5 - 105m - TS105",
-          "N149/4.0-4.5 - 125m - TS125"
-        ],
-        price: "880",
-        notes: "Serie N149"
-      },
-      {
-        id: `rule-${Date.now()}-3`,
-        name: "Combinación 3 (Delta4000 N175 / Especiales)",
-        towers: [
-          "N175/6.X - 112m - TS112",
-          "N175/6.X - 179m - TS179"
-        ],
-        price: "980",
-        notes: "Torre alta N175"
-      }
-    ]);
-    toast.success(lang === "es" ? "Combinaciones estándar pre-cargadas" : "Standard combinations pre-loaded");
   };
 
   const [hasQuotas, setHasQuotas] = useState(false);
@@ -862,7 +818,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                 {pricingStrategy === "tower_model" ? (
                   <div className="space-y-4">
                     {/* Clean Action Header */}
-                    <div className="p-3.5 rounded-xl border border-border bg-card shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="p-3.5 rounded-xl border border-border bg-card shadow-xs flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2">
                         <span className="text-base">🏯</span>
                         <h4 className="text-[14px] font-bold text-foreground">
@@ -870,38 +826,15 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                         </h4>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        {unassignedTowers.length > 0 && (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => addTowerPriceRule(unassignedTowers, lang === "es" ? `Tarifa ${towerPriceRules.length + 1}` : `Rate ${towerPriceRules.length + 1}`)}
-                            className="h-8 text-[11.5px] gap-1.5 border-amber-300 bg-amber-50/50 text-amber-800 hover:bg-amber-100/60"
-                          >
-                            <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-                            {lang === "es" ? "Asignar torres pendientes" : "Assign pending towers"}
-                          </Button>
-                        )}
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={preloadDelta4000}
-                          className="h-8 text-[11.5px] border-primary/30 text-primary hover:bg-primary/5"
-                        >
-                          {t("steel.contracts.strategy.tower.preloadBtn" as never)}
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={() => addTowerPriceRule([])}
-                          className="h-8 text-[11.5px] gap-1.5 bg-primary text-primary-foreground font-semibold shadow-xs"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          {lang === "es" ? "Añadir Tarifa" : "Add Rate"}
-                        </Button>
-                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => addTowerPriceRule([])}
+                        className="h-8 text-[11.5px] gap-1.5 bg-primary text-primary-foreground font-semibold shadow-xs"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        {lang === "es" ? "Añadir Tarifa" : "Add Rate"}
+                      </Button>
                     </div>
 
                     {/* Rules List */}
