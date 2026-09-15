@@ -770,11 +770,6 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                           {pricingStrategy === "technical_plate" && <div className="h-1.5 w-1.5 rounded-full bg-white" />}
                         </div>
                       </div>
-                      <div className="flex flex-wrap gap-1">
-                        <Badge variant="secondary" className="text-[10px]">Espesor &gt;40mm</Badge>
-                        <Badge variant="secondary" className="text-[10px]">Grado S355ML</Badge>
-                        <Badge variant="secondary" className="text-[10px]">Z-Testing</Badge>
-                      </div>
                     </div>
 
                     {/* Option B: Tower Model (Asia / Fabricators) */}
@@ -805,11 +800,6 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                         <div className={cn("h-4 w-4 rounded-full border flex items-center justify-center shrink-0 mt-0.5", pricingStrategy === "tower_model" ? "border-primary bg-primary text-white" : "border-muted-foreground/40")}>
                           {pricingStrategy === "tower_model" && <div className="h-1.5 w-1.5 rounded-full bg-white" />}
                         </div>
-                      </div>
-                      <div className="flex flex-wrap gap-1">
-                        <Badge variant="secondary" className="text-[10px]">Master Schedule</Badge>
-                        <Badge variant="secondary" className="text-[10px]">Full Tower (N163...)</Badge>
-                        <Badge variant="secondary" className="text-[10px]">Liquidado en Chapa</Badge>
                       </div>
                     </div>
                   </div>
