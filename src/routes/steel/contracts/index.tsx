@@ -1161,6 +1161,17 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                     );
                   })}
                 </div>
+
+                {/* Info tip: plate technical surcharges (only for technical_plate / Rest of World) */}
+                <div className="flex items-start gap-3 rounded-xl border border-emerald-200/60 bg-emerald-50/40 px-4 py-3 mt-3">
+                  <span className="text-emerald-600 mt-0.5 shrink-0 text-[15px]">📐</span>
+                  <div className="text-[12px] text-emerald-900/80 leading-relaxed">
+                    <span className="font-bold">{lang === "es" ? "Recargos técnicos de chapa (Espesor / Grado):" : "Plate Technical Surcharges (Thickness / Grade):"}</span>{" "}
+                    {lang === "es"
+                      ? "Agrégalos en la tabla de Precios Base de arriba usando el tipo \"Thickness\" o \"Quality Grade\". Por ejemplo: 'Thickness ≥40mm → +25 €/t', 'Grade S420M → +45 €/t'. En la vista de detalle del contrato aparecerán clasificados automáticamente en la sección \"Técnicos de Chapa\"."
+                      : "Add them in the Base Prices table above using the \"Thickness\" or \"Quality Grade\" condition types. E.g. 'Thickness ≥40mm → +25 €/t', 'Grade S420M → +45 €/t'. In the contract detail view they'll automatically appear under the \"Plate Technical\" section."}
+                  </div>
+                </div>
                 </div>
                 )}
 
@@ -1216,17 +1227,6 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                         </div>
                       </div>
                     ))}
-                  </div>
-                </div>
-
-                {/* Info tip: plate technical surcharges */}
-                <div className="flex items-start gap-3 rounded-xl border border-emerald-200/60 bg-emerald-50/40 px-4 py-3">
-                  <span className="text-emerald-600 mt-0.5 shrink-0 text-[15px]">📐</span>
-                  <div className="text-[12px] text-emerald-900/80 leading-relaxed">
-                    <span className="font-bold">{lang === "es" ? "Recargos técnicos de chapa (Espesor / Grado):" : "Plate Technical Surcharges (Thickness / Grade):"}</span>{" "}
-                    {lang === "es"
-                      ? "Agrégalos en la tabla de Precios Base de arriba usando el tipo \"Thickness\" o \"Quality Grade\". Por ejemplo: 'Thickness ≥40mm → +25 €/t', 'Grade S420M → +45 €/t'. En la vista de detalle del contrato aparecerán clasificados automáticamente en la sección \"Técnicos de Chapa\"."
-                      : "Add them in the Base Prices table above using the \"Thickness\" or \"Quality Grade\" condition types. E.g. 'Thickness ≥40mm → +25 €/t', 'Grade S420M → +45 €/t'. In the contract detail view they'll automatically appear under the \"Plate Technical\" section."}
                   </div>
                 </div>
 
