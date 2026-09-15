@@ -130,7 +130,7 @@ const PAYMENT_TERMS = ["Net 30 days", "Net 45 days", "Net 60 days", "EOM + 30 da
 // ============================================================
 // New Contract Dialog
 // ============================================================
-function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb = [] }: { onAdd: (c: Contract) => void, contracts: Contract[], manufacturersDb?: { id: string, name: string, country: string, region: string }[], suppliersDb?: any[] }) {
+function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb = [], projects = [] }: { onAdd: (c: Contract) => void, contracts: Contract[], manufacturersDb?: { id: string, name: string, country: string, region: string }[], suppliersDb?: any[], projects?: Project[] }) {
   const { t, lang } = useI18n();
   const [open, setOpen] = useState(false);
   const [activeStep, setActiveStep] = useState(0);
@@ -210,6 +210,93 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     towerOver4: 0,
   });
 
+  // Quotation Strategy (Europe: technical_plate vs Asia: tower_model)
+  const [pricingStrategy, setPricingStrategy] = useState<"technical_plate" | "tower_model">("technical_plate");
+  const [modelSurcharges, setModelSurcharges] = useState<Array<{ id: string; model: string; amount: string; notes?: string }>>([]);
+  const [selectedFullTowerInput, setSelectedFullTowerInput] = useState("");
+  const [newModelAmount, setNewModelAmount] = useState("");
+  const [newModelNotes, setNewModelNotes] = useState("");
+
+  const isAsianCountry = (c: string) => {
+    const uc = (c || "").toUpperCase();
+    return ["CN", "IN", "VN", "JP", "KR", "SG", "TW", "MY", "ID", "TH", "CHINA", "INDIA", "VIETNAM", "JAPAN", "SOUTH KOREA"].some(x => uc.includes(x));
+  };
+
+  // Full Tower extraction directly from Master Schedule projects
+  const availableFullTowers = useMemo(() => {
+    const fromProjects = (projects || []).flatMap(p => [
+      p.towerType,
+      ...(p.towers || []).map(t => t.model)
+    ]).filter(Boolean);
+
+    const fallbackFullTowers = [
+      "N163/5.X - 118m - TS118",
+      "N163/5.X - 164m - TS164",
+      "N163/6.X - 118m - TS118",
+      "N163/6.X - 164m - TS164",
+      "N149/5.X - 105m - TS105",
+      "N149/5.X - 125m - TS125",
+      "N149/5.X - 164m - TS164",
+      "N149/4.0-4.5 - 105m - TS105",
+      "N149/4.0-4.5 - 125m - TS125",
+      "N155/4800 - 120m - TS120",
+      "N155/5.X - 120m - TS120",
+      "N175/6.X - 112m - TS112",
+      "N175/6.X - 179m - TS179",
+      "N133/4800 - 110m - TS110",
+      "N131/3900 - 106m - TS106",
+      "N131/3600 - 106m - TS106",
+      "N117/3600 - 106m - TS106",
+      "N117/3000 - 91m - TS91",
+      "N80/2500 - 80m - TS80",
+    ];
+
+    const combined = Array.from(new Set([...fromProjects, ...fallbackFullTowers]));
+    return combined.filter(t => t && t !== "Generic" && t !== "-").sort();
+  }, [projects]);
+
+  const addModelSurcharge = (modelName?: string, amountVal?: string, notesVal?: string) => {
+    const targetModel = (modelName || selectedFullTowerInput).trim();
+    if (!targetModel) return;
+    if (modelSurcharges.some(m => m.model.toLowerCase() === targetModel.toLowerCase())) {
+      toast.warning(lang === "es" ? "Este modelo ya ha sido añadido" : "This model has already been added");
+      return;
+    }
+    setModelSurcharges(prev => [
+      ...prev,
+      {
+        id: `MS-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        model: targetModel,
+        amount: amountVal !== undefined ? amountVal : (newModelAmount || "0"),
+        notes: notesVal !== undefined ? notesVal : newModelNotes
+      }
+    ]);
+    setSelectedFullTowerInput("");
+    setNewModelAmount("");
+    setNewModelNotes("");
+  };
+
+  const removeModelSurcharge = (id: string) => {
+    setModelSurcharges(prev => prev.filter(m => m.id !== id));
+  };
+
+  const updateModelSurcharge = (id: string, field: "amount" | "notes", val: string) => {
+    setModelSurcharges(prev => prev.map(m => m.id === id ? { ...m, [field]: val } : m));
+  };
+
+  const preloadDelta4000 = () => {
+    const defaultDeltaModels = [
+      { model: "N149/5.X - 125m - TS125", amount: "0", notes: "Modelo base de catálogo" },
+      { model: "N163/5.X - 118m - TS118", amount: "45", notes: "Chapa basal pesada >5.5m" },
+      { model: "N175/6.X - 112m - TS112", amount: "80", notes: "Plataforma Delta4000 pesada" },
+    ];
+    defaultDeltaModels.forEach(dm => {
+      if (!modelSurcharges.some(m => m.model.toLowerCase() === dm.model.toLowerCase())) {
+        addModelSurcharge(dm.model, dm.amount, dm.notes);
+      }
+    });
+  };
+
   const [hasQuotas, setHasQuotas] = useState(false);
   const [monthlyQuotas, setMonthlyQuotas] = useState<MonthlyQuota[]>([]);
 
@@ -262,6 +349,19 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     }
   };
 
+  const isPricingValid = pricingStrategy === "tower_model"
+    ? Boolean(currencies[0]?.basePrice)
+    : Boolean(
+        minThick &&
+        maxThick &&
+        maxWidth &&
+        maxLength &&
+        maxWeight &&
+        steelGrades.length > 0 &&
+        currencies.length > 0 &&
+        currencies.every(c => c.basePrice && c.conditions && (isGlobalIncoterm || c.incoterm))
+      );
+
   const isValid = Boolean(
     supplier.trim() && 
     country && 
@@ -269,16 +369,9 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     productionTime && 
     validFrom && 
     validUntil &&
-    minThick &&
-    maxThick &&
-    maxWidth &&
-    maxLength &&
-    maxWeight &&
-    steelGrades.length > 0 &&
     (!isGlobalIncoterm || incoterm) &&
     Object.values(allowedManufacturersMap).some(manufacturers => manufacturers.length > 0) &&
-    currencies.length > 0 &&
-    currencies.every(c => c.basePrice && c.conditions && (isGlobalIncoterm || c.incoterm))
+    isPricingValid
   );
 
   const [isSaving, setIsSaving] = useState(false);
@@ -329,7 +422,17 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       productionTimeWeeks: parseInt(productionTime) || 4,
       orderCutOffDate: orderCutOff || undefined,
       ...(isGlobalIncoterm ? { globalIncoterm: incoterm || "FCA" } : {}),
-      surcharges: [],
+      surcharges: pricingStrategy === "tower_model" ? [
+        ...modelSurcharges.map(ms => ({
+          id: `S-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          type: "tower_model",
+          model: ms.model,
+          amount: parseFloat(ms.amount) || 0,
+          currency: contractCurrency,
+          description: `Modelo ${ms.model}${ms.notes ? ` - ${ms.notes}` : ""}`,
+          isIndexed: false
+        }))
+      ] : [],
       towerBatchSurcharges,
       notes: additionalConditions || undefined,
       allowedManufacturers: Object.entries(allowedManufacturersMap).flatMap(([region, mfs]) => mfs.map(m => ({
@@ -594,6 +697,242 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                   </div>
                 </div>
 
+                {/* Pricing Strategy Selector: Europe vs Asia */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-[13px] font-bold text-foreground">
+                      {t("steel.contracts.strategy.title" as never)}
+                    </Label>
+                    <span className="text-[11px] text-muted-foreground">
+                      {t("steel.contracts.strategy.subtitle" as never)}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {/* Option A: Rolling Mill Breakdown (Europe / Rest of World) */}
+                    <div
+                      onClick={() => setPricingStrategy("technical_plate")}
+                      className={cn(
+                        "p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between gap-3 select-none",
+                        pricingStrategy === "technical_plate"
+                          ? "border-primary bg-primary/5 shadow-xs"
+                          : "border-border bg-card hover:border-muted-foreground/30 opacity-80"
+                      )}
+                    >
+                      <div className="flex items-start justify-between">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <span className="text-lg">🌍</span>
+                            <span className="text-[13.5px] font-bold text-foreground">
+                              {t("steel.contracts.strategy.plate.title" as never)}
+                            </span>
+                          </div>
+                          <p className="text-[11.5px] text-muted-foreground leading-relaxed">
+                            {t("steel.contracts.strategy.plate.desc" as never)}
+                          </p>
+                        </div>
+                        <div className={cn("h-4 w-4 rounded-full border flex items-center justify-center shrink-0 mt-0.5", pricingStrategy === "technical_plate" ? "border-primary bg-primary text-white" : "border-muted-foreground/40")}>
+                          {pricingStrategy === "technical_plate" && <div className="h-1.5 w-1.5 rounded-full bg-white" />}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        <Badge variant="secondary" className="text-[10px]">Espesor &gt;40mm</Badge>
+                        <Badge variant="secondary" className="text-[10px]">Grado S355ML</Badge>
+                        <Badge variant="secondary" className="text-[10px]">Z-Testing</Badge>
+                      </div>
+                    </div>
+
+                    {/* Option B: Tower Model (Asia / Fabricators) */}
+                    <div
+                      onClick={() => setPricingStrategy("tower_model")}
+                      className={cn(
+                        "p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between gap-3 select-none",
+                        pricingStrategy === "tower_model"
+                          ? "border-primary bg-primary/5 shadow-xs"
+                          : "border-border bg-card hover:border-muted-foreground/30 opacity-80"
+                      )}
+                    >
+                      <div className="flex items-start justify-between">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <span className="text-lg">🏯</span>
+                            <span className="text-[13.5px] font-bold text-foreground">
+                              {t("steel.contracts.strategy.tower.title" as never)}
+                            </span>
+                            <Badge variant="outline" className="text-[9.5px] font-bold text-amber-700 bg-amber-50 border-amber-300">
+                              {t("steel.contracts.strategy.tower.badge" as never)}
+                            </Badge>
+                          </div>
+                          <p className="text-[11.5px] text-muted-foreground leading-relaxed">
+                            {t("steel.contracts.strategy.tower.desc" as never)}
+                          </p>
+                        </div>
+                        <div className={cn("h-4 w-4 rounded-full border flex items-center justify-center shrink-0 mt-0.5", pricingStrategy === "tower_model" ? "border-primary bg-primary text-white" : "border-muted-foreground/40")}>
+                          {pricingStrategy === "tower_model" && <div className="h-1.5 w-1.5 rounded-full bg-white" />}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        <Badge variant="secondary" className="text-[10px]">Master Schedule</Badge>
+                        <Badge variant="secondary" className="text-[10px]">Full Tower (N163...)</Badge>
+                        <Badge variant="secondary" className="text-[10px]">Liquidado en Chapa</Badge>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {pricingStrategy === "tower_model" ? (
+                  <div className="space-y-4">
+                    {/* Base Price Single Input */}
+                    <div className="p-4 rounded-xl border border-border bg-background shadow-xs space-y-2">
+                      <Label className="text-[13px] font-bold text-foreground flex items-center gap-2">
+                        <DollarSign className="w-4 h-4 text-primary" />
+                        {t("steel.contracts.strategy.basePriceLabel" as never)} <span className="text-danger">*</span>
+                      </Label>
+                      <div className="flex items-center gap-3">
+                        <div className="relative w-48">
+                          <Input
+                            type="number"
+                            step="any"
+                            value={currencies[0]?.basePrice || ""}
+                            onChange={e => updateCurrency(0, "basePrice", e.target.value)}
+                            placeholder="750"
+                            className="h-10 text-[14px] font-bold pr-12 text-right"
+                          />
+                          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-muted-foreground pointer-events-none">
+                            {contractCurrency}/t
+                          </span>
+                        </div>
+                        <span className="text-[12px] text-muted-foreground">
+                          {lang === "es" ? "Precio de referencia para chapa estándar antes de recargos de modelo." : "Benchmark price for standard plate steel before model surcharges."}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Dedicated Full Tower Surcharges Card */}
+                    <div className="p-5 rounded-xl border border-border bg-background shadow-sm space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/60 pb-3">
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-2">
+                            <span className="text-base">🏯</span>
+                            <h4 className="text-[14px] font-bold text-foreground">
+                              {t("steel.contracts.strategy.tower.cardTitle" as never)}
+                            </h4>
+                            <Badge variant="outline" className="text-[10px] font-bold text-purple-700 bg-purple-50 border-purple-200">
+                              Full Tower
+                            </Badge>
+                          </div>
+                          <p className="text-[12px] text-muted-foreground leading-relaxed">
+                            {t("steel.contracts.strategy.tower.cardDesc" as never, { curr: contractCurrency })}
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={preloadDelta4000}
+                          className="h-8 text-[11.5px] shrink-0 border-primary/30 text-primary hover:bg-primary/5"
+                        >
+                          {t("steel.contracts.strategy.tower.preloadBtn" as never)}
+                        </Button>
+                      </div>
+
+                      {/* Add Model Bar */}
+                      <div className="grid grid-cols-1 sm:grid-cols-[1fr_130px_1fr_auto] gap-2 p-3 rounded-lg bg-muted/10 border border-muted/30 items-center">
+                        <div className="relative">
+                          <Input
+                            list="full-tower-options"
+                            value={selectedFullTowerInput}
+                            onChange={e => setSelectedFullTowerInput(e.target.value)}
+                            placeholder={t("steel.contracts.strategy.tower.selectPlaceholder" as never)}
+                            className="h-9 text-[12.5px] bg-background"
+                          />
+                          <datalist id="full-tower-options">
+                            {availableFullTowers.map(ft => (
+                              <option key={ft} value={ft} />
+                            ))}
+                          </datalist>
+                        </div>
+                        <div className="relative">
+                          <Input
+                            type="number"
+                            step="any"
+                            value={newModelAmount}
+                            onChange={e => setNewModelAmount(e.target.value)}
+                            placeholder="+ Coste"
+                            className="h-9 text-[12.5px] pr-9 text-right font-semibold bg-background"
+                          />
+                          <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] font-bold text-muted-foreground pointer-events-none">
+                            {contractCurrency}
+                          </span>
+                        </div>
+                        <div>
+                          <Input
+                            value={newModelNotes}
+                            onChange={e => setNewModelNotes(e.target.value)}
+                            placeholder={t("steel.contracts.strategy.tower.notesPlaceholder" as never)}
+                            className="h-9 text-[12.5px] bg-background"
+                          />
+                        </div>
+                        <Button
+                          type="button"
+                          onClick={() => addModelSurcharge()}
+                          disabled={!selectedFullTowerInput.trim()}
+                          size="sm"
+                          className="h-9 text-[12px] px-3 font-semibold gap-1 bg-primary text-primary-foreground"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          {t("steel.contracts.strategy.tower.addBtn" as never)}
+                        </Button>
+                      </div>
+
+                      {/* List of Added Full Towers */}
+                      <div className="space-y-2">
+                        {modelSurcharges.length > 0 ? (
+                          modelSurcharges.map(ms => (
+                            <div key={ms.id} className="flex items-center justify-between p-3 rounded-lg border border-border bg-card hover:bg-muted/5 transition-colors gap-3">
+                              <div className="flex items-center gap-2 flex-1 min-w-0">
+                                <Badge variant="outline" className="text-[11px] font-mono font-bold text-foreground bg-muted/20 shrink-0">
+                                  {ms.model}
+                                </Badge>
+                                {ms.notes && (
+                                  <span className="text-[11.5px] text-muted-foreground truncate">{ms.notes}</span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <div className="relative w-28">
+                                  <Input
+                                    type="number"
+                                    step="any"
+                                    value={ms.amount}
+                                    onChange={e => updateModelSurcharge(ms.id, "amount", e.target.value)}
+                                    className="h-8 text-[12px] font-bold pr-10 text-right"
+                                  />
+                                  <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] font-bold text-muted-foreground pointer-events-none">
+                                    +{contractCurrency}/t
+                                  </span>
+                                </div>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => removeModelSurcharge(ms.id)}
+                                  className="h-8 w-8 p-0 text-danger hover:text-danger hover:bg-danger/10"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </Button>
+                              </div>
+                            </div>
+                          ))
+                        ) : (
+                          <p className="text-[12px] text-muted-foreground italic text-center py-4 bg-muted/5 rounded-lg border border-dashed border-border">
+                            {t("steel.contracts.strategy.tower.empty" as never)}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div>
                 <div className="flex items-center justify-between mb-2">
                   <div className="space-y-0.5">
                     <Label className="text-[14px] font-bold text-foreground">{t("steel.contracts.new.pricing")} <span className="text-danger">*</span></Label>
@@ -733,6 +1072,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                     );
                   })}
                 </div>
+                </div>
+                )}
 
                 {/* Tower Batch Size Surcharges Card */}
                 <div className="rounded-xl border border-border bg-background p-5 space-y-4 shadow-sm">
@@ -1228,7 +1569,7 @@ function ContractsList() {
     <PageShell
       title={t("steel.contracts.title")}
       subtitle={t("steel.contracts.subtitle")}
-      actions={<NewContractDialog onAdd={(c) => { setContracts([c, ...contracts]); }} contracts={contracts} manufacturersDb={manufacturers} suppliersDb={suppliersList} />}
+      actions={<NewContractDialog onAdd={(c) => { setContracts([c, ...contracts]); }} contracts={contracts} manufacturersDb={manufacturers} suppliersDb={suppliersList} projects={projects} />}
     >
       {/* KPIs */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">

@@ -67,7 +67,17 @@ const PREDEFINED_CONDITIONS = [
   "Custom..."
 ];
 
-function AddSurchargeDialog({ onAdd, availableCurrencies = [], contractCurrency = "EUR" }: { onAdd: (s: any) => void, availableCurrencies?: string[], contractCurrency?: string }) {
+function AddSurchargeDialog({ 
+  onAdd, 
+  availableCurrencies = [], 
+  contractCurrency = "EUR",
+  availableFullTowers = []
+}: { 
+  onAdd: (s: any) => void; 
+  availableCurrencies?: string[]; 
+  contractCurrency?: string;
+  availableFullTowers?: string[];
+}) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [surchargeType, setSurchargeType] = useState("thickness");
@@ -133,11 +143,11 @@ function AddSurchargeDialog({ onAdd, availableCurrencies = [], contractCurrency 
                     list="dialog-tower-models"
                     value={condition} 
                     onChange={e => setCondition(e.target.value)} 
-                    placeholder="Ej. N163/5.X" 
+                    placeholder="Ej. N163/5.X - 118m - TS118" 
                     className="h-9 text-[13px]" 
                   />
                   <datalist id="dialog-tower-models">
-                    {NORDEX_TOWER_MODELS.map(m => (
+                    {(availableFullTowers.length > 0 ? availableFullTowers : NORDEX_TOWER_MODELS).map(m => (
                       <option key={m} value={m} />
                     ))}
                   </datalist>
@@ -192,6 +202,39 @@ function ContractDetail() {
   const [contract, setContract] = useState(baseContract);
   const contractCurrency = contract?.primaryCurrency || contract?.currencies?.[0]?.currency || "EUR";
   const [currentTab, setCurrentTab] = useState("projects");
+  
+  // Master Schedule Full Towers extraction
+  const availableFullTowers = useMemo(() => {
+    const fromProjects = (projects || []).flatMap((p: any) => [
+      p.towerType,
+      ...(p.towers || []).map((t: any) => t.model)
+    ]).filter(Boolean);
+
+    const fallbackFullTowers = [
+      "N163/5.X - 118m - TS118",
+      "N163/5.X - 164m - TS164",
+      "N163/6.X - 118m - TS118",
+      "N163/6.X - 164m - TS164",
+      "N149/5.X - 105m - TS105",
+      "N149/5.X - 125m - TS125",
+      "N149/5.X - 164m - TS164",
+      "N149/4.0-4.5 - 105m - TS105",
+      "N149/4.0-4.5 - 125m - TS125",
+      "N155/4800 - 120m - TS120",
+      "N155/5.X - 120m - TS120",
+      "N175/6.X - 112m - TS112",
+      "N175/6.X - 179m - TS179",
+      "N133/4800 - 110m - TS110",
+      "N131/3900 - 106m - TS106",
+      "N131/3600 - 106m - TS106",
+      "N117/3600 - 106m - TS106",
+      "N117/3000 - 91m - TS91",
+      "N80/2500 - 80m - TS80",
+    ];
+
+    const combined = Array.from(new Set([...fromProjects, ...fallbackFullTowers]));
+    return combined.filter((t: string) => t && t !== "Generic" && t !== "-").sort();
+  }, [projects]);
   
   // History tab states
   const [isAddNoteOpen, setIsAddNoteOpen] = useState(false);
@@ -1007,7 +1050,7 @@ function ContractDetail() {
                               <>
                                 <Input 
                                   list={`tower-models-draft-${i}`}
-                                  placeholder="Model (e.g. N163/5.X)" 
+                                  placeholder="Model (e.g. N163/5.X - 118m - TS118)" 
                                   value={c.conditions} 
                                   onChange={e => {
                                     const newCur = [...draftCurrencies];
@@ -1017,7 +1060,7 @@ function ContractDetail() {
                                   className="h-7 w-full text-[11px] px-2" 
                                 />
                                 <datalist id={`tower-models-draft-${i}`}>
-                                  {NORDEX_TOWER_MODELS.map(m => <option key={m} value={m} />)}
+                                  {(availableFullTowers.length > 0 ? availableFullTowers : NORDEX_TOWER_MODELS).map(m => <option key={m} value={m} />)}
                                 </datalist>
                               </>
                             ) : (
@@ -1075,7 +1118,7 @@ function ContractDetail() {
               <Card className="p-6 border-border shadow-[var(--shadow-sm)] h-full flex flex-col">
                 <div className="flex items-center justify-between mb-4">
                   <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.surcharges.title")}</h3>
-                  <AddSurchargeDialog onAdd={addSurcharge} availableCurrencies={[contractCurrency]} contractCurrency={contractCurrency} />
+                  <AddSurchargeDialog onAdd={addSurcharge} availableCurrencies={[contractCurrency]} contractCurrency={contractCurrency} availableFullTowers={availableFullTowers} />
                 </div>
 
                 {/* ── Group 1: Plate Technical (Thickness / Grade / Weight / Z-Test) ── */}
