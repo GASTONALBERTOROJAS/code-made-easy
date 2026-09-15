@@ -216,27 +216,10 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   const [towerPriceRules, setTowerPriceRules] = useState<Array<{ id: string; name: string; towers: string[]; price: string; notes?: string }>>([
     {
       id: "rule-1",
-      name: "Combinación 1 (Delta4000 TS118/TS164)",
-      towers: [
-        "N163/5.X - 118m - TS118",
-        "N163/5.X - 164m - TS164",
-        "N163/6.X - 118m - TS118",
-        "N163/6.X - 164m - TS164"
-      ],
-      price: "920",
-      notes: "Serie principal N163"
-    },
-    {
-      id: "rule-2",
-      name: "Combinación 2 (Delta4000 TS105/TS125)",
-      towers: [
-        "N149/5.X - 105m - TS105",
-        "N149/5.X - 125m - TS125",
-        "N149/4.0-4.5 - 105m - TS105",
-        "N149/4.0-4.5 - 125m - TS125"
-      ],
-      price: "880",
-      notes: "Serie N149"
+      name: "Combinación 1",
+      towers: [],
+      price: "",
+      notes: ""
     }
   ]);
   const [ruleSearchTerms, setRuleSearchTerms] = useState<Record<string, string>>({});
@@ -569,6 +552,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       setHasQuotas(false); setMonthlyQuotas([]);
       setAllowedManufacturersMap({}); setAdditionalConditions(""); setProductionTime("4");
       setMinThick("8"); setMaxThick("80"); setMaxWidth("4000"); setMaxLength("16000"); setMaxWeight("32"); setSteelGrades([]); setNewGradeInput("");
+      setTowerPriceRules([{ id: "rule-1", name: "Combinación 1", towers: [], price: "", notes: "" }]);
+      setRuleSearchTerms({});
     } catch (e: any) {
       console.error("Save Contract Error:", e);
       toast.error(e?.message || "Error al guardar el contrato en la base de datos.");
