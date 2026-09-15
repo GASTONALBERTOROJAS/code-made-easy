@@ -9,6 +9,8 @@ import { Search, Plus, Globe2, Globe, Layers, Euro, DollarSign, Filter, Calendar
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar as CalendarUI } from "@/components/ui/calendar";
+import { format, parse } from "date-fns";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import {
@@ -640,7 +642,26 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                       {t("steel.contracts.new.validFrom" as never)} <span className="text-danger">*</span>
                     </Label>
                     <div className="relative">
-                      <Input type="date" value={validFrom} onChange={e => setValidFrom(e.target.value)} className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30 px-3 w-full" />
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <Button variant="outline" className={cn("w-full h-10 text-[13px] border-input justify-start text-left font-normal focus:ring-1 focus:ring-primary/30", !validFrom && "text-muted-foreground")}>
+                            {validFrom ? validFrom : "DD/MM/YYYY"}
+                            <Calendar className="ml-auto h-4 w-4 opacity-50" />
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0" align="start">
+                          <CalendarUI
+                            mode="single"
+                            selected={validFrom ? (function(){
+                              const p = validFrom.includes('-') ? validFrom.split('-') : validFrom.split('/');
+                              if(p.length !== 3) return undefined;
+                              return validFrom.includes('-') ? new Date(parseInt(p[0]), parseInt(p[1])-1, parseInt(p[2])) : new Date(parseInt(p[2]), parseInt(p[1])-1, parseInt(p[0]));
+                            })() : undefined}
+                            onSelect={(d) => setValidFrom(d ? format(d, "dd/MM/yyyy") : "")}
+                            initialFocus
+                          />
+                        </PopoverContent>
+                      </Popover>
                     </div>
                     <p className="text-[11px] text-muted-foreground leading-tight">
                       {t("steel.contracts.new.validFromSub" as never)}
@@ -651,7 +672,26 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                       {t("steel.contracts.new.validUntil" as never)} <span className="text-danger">*</span>
                     </Label>
                     <div className="relative">
-                      <Input type="date" value={validUntil} onChange={e => setValidUntil(e.target.value)} className="h-10 text-[13px] border-input focus:ring-1 focus:ring-primary/30 px-3 w-full" />
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <Button variant="outline" className={cn("w-full h-10 text-[13px] border-input justify-start text-left font-normal focus:ring-1 focus:ring-primary/30", !validUntil && "text-muted-foreground")}>
+                            {validUntil ? validUntil : "DD/MM/YYYY"}
+                            <Calendar className="ml-auto h-4 w-4 opacity-50" />
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0" align="start">
+                          <CalendarUI
+                            mode="single"
+                            selected={validUntil ? (function(){
+                              const p = validUntil.includes('-') ? validUntil.split('-') : validUntil.split('/');
+                              if(p.length !== 3) return undefined;
+                              return validUntil.includes('-') ? new Date(parseInt(p[0]), parseInt(p[1])-1, parseInt(p[2])) : new Date(parseInt(p[2]), parseInt(p[1])-1, parseInt(p[0]));
+                            })() : undefined}
+                            onSelect={(d) => setValidUntil(d ? format(d, "dd/MM/yyyy") : "")}
+                            initialFocus
+                          />
+                        </PopoverContent>
+                      </Popover>
                     </div>
                     <p className="text-[11px] text-muted-foreground leading-tight">
                       {t("steel.contracts.new.validUntilSub" as never)}
