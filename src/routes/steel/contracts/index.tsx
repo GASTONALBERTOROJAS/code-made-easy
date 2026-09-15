@@ -948,7 +948,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                     className="h-7 text-[10.5px] px-2 text-primary hover:bg-primary/5"
                                   >
                                     <Check className="w-3 h-3 mr-1" />
-                                    {lang === "es" ? "Añadir disponibles" : "Add available"}
+                                    {lang === "es" ? "Seleccionar todas" : "Select all"}
                                   </Button>
                                   <Button
                                     type="button"
@@ -959,7 +959,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                     className="h-7 text-[10.5px] px-2 text-muted-foreground hover:text-danger"
                                   >
                                     <X className="w-3 h-3 mr-1" />
-                                    {lang === "es" ? "Limpiar" : "Clear"}
+                                    {lang === "es" ? "Deseleccionar todas" : "Deselect all"}
                                   </Button>
                                 </div>
                               </div>
