@@ -346,9 +346,49 @@ export function calculatePlateLandedCost(
   manufacturerId?: string
 ): PlateLandedCostBreakdown {
   const currency = contract.primaryCurrency || contract.currencies[0]?.currency || "EUR";
-  const basePrice = Number(contract.currencies[0]?.basePrice) || 0;
   const numTowers = project.numTowers || 1;
   const plateTonnage = project.steelRequiredT || (numTowers * 250);
+
+  // Extract project models
+  const projectModels: string[] = [];
+  if (project.towerType) projectModels.push(project.towerType);
+  if (project.towers && Array.isArray(project.towers)) {
+    project.towers.forEach(t => {
+      if (t.model && !projectModels.includes(t.model)) projectModels.push(t.model);
+    });
+  }
+
+  // 0. Base Price Resolution (Asia: direct model pricing rules vs Europe: generic base price)
+  let basePrice = 0;
+  let appliedTowerModel: string | undefined = undefined;
+
+  const towerModelCurrencies = (contract.currencies || []).filter(c => 
+    c.type === "Tower Model" || c.type === "Model Price"
+  );
+
+  if (towerModelCurrencies.length > 0) {
+    // Asian contract with combination rules: find rule matching project's tower model
+    const matchedCur = towerModelCurrencies.find(c => {
+      const target = (c.conditions || "").toLowerCase().replace(/^(modelo|model|torre)\s*[:\-]?\s*/i, "").trim();
+      if (!target) return false;
+      return projectModels.some(pm => {
+        const pmLower = pm.toLowerCase();
+        return pmLower.includes(target) || target.includes(pmLower);
+      });
+    });
+
+    if (matchedCur) {
+      basePrice = Number(matchedCur.basePrice) || 0;
+      appliedTowerModel = matchedCur.conditions;
+    } else {
+      // Fallback to first configured model price or generic base price
+      basePrice = Number(towerModelCurrencies[0]?.basePrice) || Number(contract.currencies[0]?.basePrice) || 0;
+      appliedTowerModel = towerModelCurrencies[0]?.conditions;
+    }
+  } else {
+    // European contract: traditional generic base price
+    basePrice = Number(contract.currencies[0]?.basePrice) || 0;
+  }
 
   // 1. Tower batch surcharge (1, 2, 3, 4, >4 towers)
   let batchSurcharge = 0;
@@ -408,19 +448,8 @@ export function calculatePlateLandedCost(
     if (gradeS) gradeSurcharge = Number(gradeS.amount) || 0;
   }
 
-  // 4. Option B: Tower Model Surcharge (Asian mills / Fabricator catalogs)
+  // 4. Extra Tower Model Surcharges (from contract.surcharges if defined)
   let towerModelSurcharge = 0;
-  let appliedTowerModel: string | undefined = undefined;
-
-  const projectModels: string[] = [];
-  if (project.towerType) projectModels.push(project.towerType);
-  if (project.towers && Array.isArray(project.towers)) {
-    project.towers.forEach(t => {
-      if (t.model && !projectModels.includes(t.model)) projectModels.push(t.model);
-    });
-  }
-
-  // Check in contract.surcharges
   if (contract.surcharges && contract.surcharges.length > 0) {
     const modelS = contract.surcharges.find(s => {
       const isModelType = s.type === "tower_model" || s.type === "model" || (s.description && (s.description.toLowerCase().includes("model") || s.description.toLowerCase().includes("modelo") || s.description.toLowerCase().includes("torre")));
@@ -434,24 +463,7 @@ export function calculatePlateLandedCost(
     });
     if (modelS) {
       towerModelSurcharge += Number(modelS.amount) || 0;
-      appliedTowerModel = modelS.model || modelS.description;
-    }
-  }
-
-  // Also check in contract.currencies if entered as a "Tower Model" condition type
-  if (contract.currencies && contract.currencies.length > 0) {
-    const modelCurrency = contract.currencies.find(c => {
-      if (c.type !== "Tower Model") return false;
-      const target = (c.conditions || "").toLowerCase().replace(/^(modelo|model|torre)\s*[:\-]?\s*/i, "").trim();
-      if (!target) return false;
-      return projectModels.some(pm => {
-        const pmLower = pm.toLowerCase();
-        return pmLower.includes(target) || target.includes(pmLower);
-      });
-    });
-    if (modelCurrency) {
-      towerModelSurcharge += Number(modelCurrency.basePrice) || 0;
-      if (!appliedTowerModel) appliedTowerModel = modelCurrency.conditions;
+      if (!appliedTowerModel) appliedTowerModel = modelS.model || modelS.description;
     }
   }
 

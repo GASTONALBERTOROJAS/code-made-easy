@@ -653,7 +653,7 @@ function ContractDetail() {
     await addContractSurcharge({ data: { contractId: contract.id, ...s } });
   };
   const removeSurcharge = async (id: string) => {
-    setContract({ ...contract, surcharges: (contract.surcharges || []).filter(s => s.id !== id) });
+    setContract({ ...contract, surcharges: (contract.surcharges || []).filter((s: any) => s.id !== id) });
     await removeContractSurcharge({ data: { contractId: contract.id, id } });
   };
 
@@ -1016,7 +1016,7 @@ function ContractDetail() {
             <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
               <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><Factory className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.general.title")}</h3>
               <div className="grid grid-cols-2 md:grid-cols-5 gap-y-4 gap-x-6">
-                <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.general.status")}</p><Badge variant={contract.status === "active" ? "default" : "outline"} className="mt-1 uppercase text-[10px]">{t(`steel.contracts.status.${contract.status}`)}</Badge></div>
+                <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.general.status")}</p><Badge variant={contract.status === "active" ? "default" : "outline"} className="mt-1 uppercase text-[10px]">{t(`steel.contracts.status.${contract.status}` as never)}</Badge></div>
                 <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.general.year")}</p><p className="mt-1 font-medium">{contract.year}</p></div>
                 
                 <div>
@@ -1057,7 +1057,7 @@ function ContractDetail() {
                   <p className="text-[12px] text-muted-foreground flex items-center gap-1"><Coins className="h-3 w-3" /> {t("steel.contracts.details.currencies.title")}</p>
                   <div className="flex flex-wrap gap-1 mt-1">
                     {[...new Set(((isEditingDetails ? draftCurrencies : contract.currencies) || []).map((c: any) => c.currency))].map((cur, i) => (
-                      <Badge key={i} variant="secondary" className="px-2 py-0.5 text-[11px] font-medium bg-primary/10 text-primary border border-primary/20">{cur}</Badge>
+                      <Badge key={i} variant="secondary" className="px-2 py-0.5 text-[11px] font-medium bg-primary/10 text-primary border border-primary/20">{String(cur)}</Badge>
                     ))}
                   </div>
                 </div>
@@ -1153,9 +1153,16 @@ function ContractDetail() {
               {/* Base Prices */}
               <Card className="p-6 border-border shadow-[var(--shadow-sm)] h-full">
                 <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.basePrices.title")}</h3>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.basePrices.title")}</h3>
+                    {(contract.currencies || []).some((c: any) => c.type === "Tower Model") && (
+                      <Badge variant="outline" className="text-[10px] font-bold text-purple-700 bg-purple-50 border-purple-200">
+                        🏯 Cotización por Modelo (Asia)
+                      </Badge>
+                    )}
+                  </div>
                   {isEditingDetails && (
-                    <Button type="button" variant="outline" onClick={() => setDraftCurrencies([...draftCurrencies, { currency: contractCurrency, basePrice: "", type: "Base Price", conditions: "Base Price" }])} className="h-7 text-[11px] px-3">
+                    <Button type="button" variant="outline" onClick={() => setDraftCurrencies([...draftCurrencies, { currency: contractCurrency, basePrice: "", type: (contract.currencies || []).some((c: any) => c.type === "Tower Model") ? "Tower Model" : "Base Price", conditions: "" }])} className="h-7 text-[11px] px-3">
                       <Plus className="w-3 h-3 mr-1" /> Add Condition
                     </Button>
                   )}
@@ -1702,7 +1709,7 @@ function ContractDetail() {
                           year: today.getFullYear(),
                           outcome: newNoteOutcome
                         };
-                        setContract(prev => prev ? { ...prev, negotiations: [...(prev.negotiations || []), newRecord] } : prev);
+                        setContract((prev: any) => prev ? { ...prev, negotiations: [...(prev.negotiations || []), newRecord] } : prev);
                         setNewNoteDesc("");
                         setNewNoteOutcome("pending");
                         setIsAddNoteOpen(false);

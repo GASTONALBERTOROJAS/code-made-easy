@@ -5,7 +5,7 @@ import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Search, Plus, Globe2, Euro, DollarSign, Filter, Calendar, ChevronDown, FilterX, Check, ChevronsUpDown, Factory, MapPin, Trash2, Copy, Coins, Info, X } from "lucide-react";
+import { Search, Plus, Globe2, Euro, DollarSign, Filter, Calendar, ChevronDown, FilterX, Check, ChevronsUpDown, Factory, MapPin, Trash2, Copy, Coins, Info, X, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -212,14 +212,34 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
 
   // Quotation Strategy (Europe: technical_plate vs Asia: tower_model)
   const [pricingStrategy, setPricingStrategy] = useState<"technical_plate" | "tower_model">("technical_plate");
-  const [modelSurcharges, setModelSurcharges] = useState<Array<{ id: string; model: string; amount: string; notes?: string }>>([]);
-  const [selectedFullTowerInput, setSelectedFullTowerInput] = useState("");
-  const [newModelAmount, setNewModelAmount] = useState("");
-  const [newModelNotes, setNewModelNotes] = useState("");
 
-  // Multi-selection state for Full Tower models
-  const [selectedTowerKeys, setSelectedTowerKeys] = useState<string[]>([]);
-  const [towerSearchTerm, setTowerSearchTerm] = useState("");
+  const [towerPriceRules, setTowerPriceRules] = useState<Array<{ id: string; name: string; towers: string[]; price: string; notes?: string }>>([
+    {
+      id: "rule-1",
+      name: "Combinación 1 (Delta4000 TS118/TS164)",
+      towers: [
+        "N163/5.X - 118m - TS118",
+        "N163/5.X - 164m - TS164",
+        "N163/6.X - 118m - TS118",
+        "N163/6.X - 164m - TS164"
+      ],
+      price: "920",
+      notes: "Serie principal N163"
+    },
+    {
+      id: "rule-2",
+      name: "Combinación 2 (Delta4000 TS105/TS125)",
+      towers: [
+        "N149/5.X - 105m - TS105",
+        "N149/5.X - 125m - TS125",
+        "N149/4.0-4.5 - 105m - TS105",
+        "N149/4.0-4.5 - 125m - TS125"
+      ],
+      price: "880",
+      notes: "Serie N149"
+    }
+  ]);
+  const [ruleSearchTerms, setRuleSearchTerms] = useState<Record<string, string>>({});
 
   const isAsianCountry = (c: string) => {
     const uc = (c || "").toUpperCase();
@@ -259,112 +279,116 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     return combined.filter(t => t && t !== "Generic" && t !== "-").sort();
   }, [projects]);
 
-  // Real-time filtered Full Towers by search term
-  const filteredFullTowers = useMemo(() => {
-    if (!towerSearchTerm.trim()) return availableFullTowers;
-    const term = towerSearchTerm.toLowerCase().trim();
-    return availableFullTowers.filter(ft => ft.toLowerCase().includes(term));
-  }, [availableFullTowers, towerSearchTerm]);
-
-  // Multi-selection operations
-  const toggleTowerSelection = (model: string) => {
-    setSelectedTowerKeys(prev =>
-      prev.includes(model) ? prev.filter(m => m !== model) : [...prev, model]
-    );
-  };
-
-  const selectAllFilteredTowers = () => {
-    setSelectedTowerKeys(prev => {
-      const combined = new Set([...prev, ...filteredFullTowers]);
-      return Array.from(combined);
+  // Mapping towers to their assigned rule
+  const assignedTowerMap = useMemo(() => {
+    const map = new Map<string, { ruleId: string; ruleName: string }>();
+    towerPriceRules.forEach(r => {
+      r.towers.forEach(t => map.set(t, { ruleId: r.id, ruleName: r.name }));
     });
-  };
+    return map;
+  }, [towerPriceRules]);
 
-  const deselectAllTowers = () => {
-    setSelectedTowerKeys([]);
-  };
+  const assignedTowersCount = assignedTowerMap.size;
+  const unassignedTowers = useMemo(() => {
+    return availableFullTowers.filter(t => !assignedTowerMap.has(t));
+  }, [availableFullTowers, assignedTowerMap]);
 
-  const applyBatchModelSurcharges = (amountVal?: string, notesVal?: string) => {
-    const cost = (amountVal !== undefined ? amountVal : newModelAmount).trim();
-    const notes = (notesVal !== undefined ? notesVal : newModelNotes).trim();
-    if (selectedTowerKeys.length === 0) {
-      toast.warning(lang === "es" ? "Selecciona al menos una torre" : "Select at least one tower");
-      return;
-    }
-
-    setModelSurcharges(prev => {
-      const existingMap = new Map(prev.map(m => [m.model.toLowerCase(), m]));
-      selectedTowerKeys.forEach(model => {
-        const key = model.toLowerCase();
-        if (existingMap.has(key)) {
-          const item = existingMap.get(key)!;
-          item.amount = cost || item.amount || "0";
-          if (notes) item.notes = notes;
-        } else {
-          existingMap.set(key, {
-            id: `MS-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            model,
-            amount: cost || "0",
-            notes: notes || undefined
-          });
-        }
-      });
-      return Array.from(existingMap.values());
-    });
-
-    toast.success(
-      lang === "es" 
-        ? `${selectedTowerKeys.length} torres configuradas (+${cost || 0} ${contractCurrency}/t)` 
-        : `${selectedTowerKeys.length} towers configured (+${cost || 0} ${contractCurrency}/t)`
-    );
-    setNewModelAmount("");
-    setNewModelNotes("");
-  };
-
-  const clearAllModelSurcharges = () => {
-    setModelSurcharges([]);
-  };
-
-  const addModelSurcharge = (modelName?: string, amountVal?: string, notesVal?: string) => {
-    const targetModel = (modelName || selectedFullTowerInput).trim();
-    if (!targetModel) return;
-    if (modelSurcharges.some(m => m.model.toLowerCase() === targetModel.toLowerCase())) {
-      toast.warning(lang === "es" ? "Este modelo ya ha sido añadido" : "This model has already been added");
-      return;
-    }
-    setModelSurcharges(prev => [
+  const addTowerPriceRule = (initialTowers: string[] = [], defaultName?: string, defaultPrice: string = "") => {
+    const newId = `rule-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const nextNum = towerPriceRules.length + 1;
+    setTowerPriceRules(prev => [
       ...prev,
       {
-        id: `MS-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        model: targetModel,
-        amount: amountVal !== undefined ? amountVal : (newModelAmount || "0"),
-        notes: notesVal !== undefined ? notesVal : newModelNotes
+        id: newId,
+        name: defaultName || `Combinación ${nextNum}`,
+        towers: initialTowers,
+        price: defaultPrice,
+        notes: ""
       }
     ]);
-    setSelectedFullTowerInput("");
-    setNewModelAmount("");
-    setNewModelNotes("");
   };
 
-  const removeModelSurcharge = (id: string) => {
-    setModelSurcharges(prev => prev.filter(m => m.id !== id));
+  const removeTowerPriceRule = (ruleId: string) => {
+    setTowerPriceRules(prev => prev.filter(r => r.id !== ruleId));
   };
 
-  const updateModelSurcharge = (id: string, field: "amount" | "notes", val: string) => {
-    setModelSurcharges(prev => prev.map(m => m.id === id ? { ...m, [field]: val } : m));
+  const updateTowerPriceRule = (ruleId: string, updates: Partial<{ name: string; price: string; notes?: string; towers: string[] }>) => {
+    setTowerPriceRules(prev => prev.map(r => r.id === ruleId ? { ...r, ...updates } : r));
+  };
+
+  const toggleTowerInRule = (ruleId: string, tower: string) => {
+    setTowerPriceRules(prev => prev.map(r => {
+      if (r.id !== ruleId) {
+        return {
+          ...r,
+          towers: r.towers.filter(t => t !== tower)
+        };
+      }
+      const exists = r.towers.includes(tower);
+      return {
+        ...r,
+        towers: exists ? r.towers.filter(t => t !== tower) : [...r.towers, tower]
+      };
+    }));
+  };
+
+  const selectAllAvailableInRule = (ruleId: string, searchFilter: string) => {
+    const term = searchFilter.trim().toLowerCase();
+    const candidateTowers = availableFullTowers.filter(t => {
+      if (term && !t.toLowerCase().includes(term)) return false;
+      const owner = assignedTowerMap.get(t);
+      return !owner || owner.ruleId === ruleId;
+    });
+
+    setTowerPriceRules(prev => prev.map(r => {
+      if (r.id !== ruleId) return r;
+      const combined = Array.from(new Set([...r.towers, ...candidateTowers]));
+      return { ...r, towers: combined };
+    }));
+  };
+
+  const deselectAllInRule = (ruleId: string) => {
+    setTowerPriceRules(prev => prev.map(r => r.id === ruleId ? { ...r, towers: [] } : r));
   };
 
   const preloadDelta4000 = () => {
-    const defaultDeltaModels = [
-      { model: "N149/5.X - 125m - TS125", amount: "0", notes: "Modelo base de catálogo" },
-      { model: "N163/5.X - 118m - TS118", amount: "45", notes: "Chapa basal pesada >5.5m" },
-      { model: "N175/6.X - 112m - TS112", amount: "80", notes: "Plataforma Delta4000 pesada" },
-    ];
-    defaultDeltaModels.forEach(dm => {
-      if (!modelSurcharges.some(m => m.model.toLowerCase() === dm.model.toLowerCase())) {
-        addModelSurcharge(dm.model, dm.amount, dm.notes);
+    setTowerPriceRules([
+      {
+        id: `rule-${Date.now()}-1`,
+        name: "Combinación 1 (Delta4000 TS118/TS164)",
+        towers: [
+          "N163/5.X - 118m - TS118",
+          "N163/5.X - 164m - TS164",
+          "N163/6.X - 118m - TS118",
+          "N163/6.X - 164m - TS164"
+        ],
+        price: "920",
+        notes: "Serie principal N163"
+      },
+      {
+        id: `rule-${Date.now()}-2`,
+        name: "Combinación 2 (Delta4000 TS105/TS125)",
+        towers: [
+          "N149/5.X - 105m - TS105",
+          "N149/5.X - 125m - TS125",
+          "N149/4.0-4.5 - 105m - TS105",
+          "N149/4.0-4.5 - 125m - TS125"
+        ],
+        price: "880",
+        notes: "Serie N149"
+      },
+      {
+        id: `rule-${Date.now()}-3`,
+        name: "Combinación 3 (Delta4000 N175 / Especiales)",
+        towers: [
+          "N175/6.X - 112m - TS112",
+          "N175/6.X - 179m - TS179"
+        ],
+        price: "980",
+        notes: "Torre alta N175"
       }
-    });
+    ]);
+    toast.success(lang === "es" ? "Combinaciones estándar pre-cargadas" : "Standard combinations pre-loaded");
   };
 
   const [hasQuotas, setHasQuotas] = useState(false);
@@ -420,7 +444,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   };
 
   const isPricingValid = pricingStrategy === "tower_model"
-    ? Boolean(currencies[0]?.basePrice)
+    ? towerPriceRules.length > 0 && towerPriceRules.every(r => r.towers.length > 0 && Boolean(r.price) && parseFloat(r.price.toString()) > 0)
     : Boolean(
         minThick &&
         maxThick &&
@@ -479,30 +503,30 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       year: parseInt(yearStr) || 2026,
       targetVolumeT: parseInt(volume) || 50000,
       consumedVolumeT: 0,
-      currencies: currencies.map(c => ({
-        type: c.type,
-        currency: contractCurrency,
-        basePrice: parseFloat(c.basePrice) || 0,
-        conditions: c.conditions || "Precio base",
-        incoterm: isGlobalIncoterm ? undefined : (c.incoterm || undefined)
-      })),
+      currencies: pricingStrategy === "tower_model"
+        ? towerPriceRules.flatMap((rule, rIdx) =>
+            rule.towers.map(tower => ({
+              type: "Tower Model",
+              currency: contractCurrency,
+              basePrice: parseFloat(rule.price.toString()) || 0,
+              conditions: tower,
+              incoterm: rule.name || `Combinación ${rIdx + 1}`
+            }))
+          )
+        : currencies.map(c => ({
+            type: c.type,
+            currency: contractCurrency,
+            basePrice: parseFloat(c.basePrice) || 0,
+            conditions: c.conditions || "Precio base",
+            incoterm: isGlobalIncoterm ? undefined : (c.incoterm || undefined)
+          })),
       primaryCurrency: contractCurrency,
       validFrom: formatDateForSave(validFrom) || "2026-07-01",
       validUntil: formatDateForSave(validUntil) || "2027-06-30",
       productionTimeWeeks: parseInt(productionTime) || 4,
       orderCutOffDate: orderCutOff || undefined,
       ...(isGlobalIncoterm ? { globalIncoterm: incoterm || "FCA" } : {}),
-      surcharges: pricingStrategy === "tower_model" ? [
-        ...modelSurcharges.map(ms => ({
-          id: `S-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-          type: "tower_model",
-          model: ms.model,
-          amount: parseFloat(ms.amount) || 0,
-          currency: contractCurrency,
-          description: `Modelo ${ms.model}${ms.notes ? ` - ${ms.notes}` : ""}`,
-          isIndexed: false
-        }))
-      ] : [],
+      surcharges: [],
       towerBatchSurcharges,
       notes: additionalConditions || undefined,
       allowedManufacturers: Object.entries(allowedManufacturersMap).flatMap(([region, mfs]) => mfs.map(m => ({
@@ -852,284 +876,274 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
 
                 {pricingStrategy === "tower_model" ? (
                   <div className="space-y-4">
-                    {/* Base Price Single Input */}
-                    <div className="p-4 rounded-xl border border-border bg-background shadow-xs space-y-2">
-                      <Label className="text-[13px] font-bold text-foreground flex items-center gap-2">
-                        <DollarSign className="w-4 h-4 text-primary" />
-                        {t("steel.contracts.strategy.basePriceLabel" as never)} <span className="text-danger">*</span>
-                      </Label>
-                      <div className="flex items-center gap-3">
-                        <div className="relative w-48">
-                          <Input
-                            type="number"
-                            step="any"
-                            value={currencies[0]?.basePrice || ""}
-                            onChange={e => updateCurrency(0, "basePrice", e.target.value)}
-                            placeholder="750"
-                            className="h-10 text-[14px] font-bold pr-12 text-right"
-                          />
-                          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-muted-foreground pointer-events-none">
-                            {contractCurrency}/t
+                    {/* Tracker & Action Header */}
+                    <div className="p-4 rounded-xl border border-border bg-card shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-base">🏯</span>
+                          <h4 className="text-[14px] font-bold text-foreground">
+                            {t("steel.contracts.rules.title" as never)}
+                          </h4>
+                          <Badge variant="outline" className="text-[10px] font-bold text-purple-700 bg-purple-50 border-purple-200">
+                            {towerPriceRules.length} {towerPriceRules.length === 1 ? "combinación" : "combinaciones"}
+                          </Badge>
+                        </div>
+                        <p className="text-[12px] text-muted-foreground leading-relaxed">
+                          {t("steel.contracts.rules.desc" as never)}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2 pt-1 text-[11.5px]">
+                          <span className="font-semibold text-foreground">
+                            {t("steel.contracts.rules.assignedSummary" as never, { assigned: assignedTowersCount, total: availableFullTowers.length })}
                           </span>
-                        </div>
-                        <span className="text-[12px] text-muted-foreground">
-                          {lang === "es" ? "Precio de referencia para chapa estándar antes de recargos de modelo." : "Benchmark price for standard plate steel before model surcharges."}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Dedicated Full Tower Surcharges Card with Multi-Select & Live Search */}
-                    <div className="p-5 rounded-xl border border-border bg-background shadow-sm space-y-4">
-                      {/* Card Header */}
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/60 pb-3">
-                        <div className="space-y-0.5">
-                          <div className="flex items-center gap-2">
-                            <span className="text-base">🏯</span>
-                            <h4 className="text-[14px] font-bold text-foreground">
-                              {t("steel.contracts.strategy.tower.cardTitle" as never)}
-                            </h4>
-                            <Badge variant="outline" className="text-[10px] font-bold text-purple-700 bg-purple-50 border-purple-200">
-                              Master Schedule Full Tower
+                          {unassignedTowers.length > 0 ? (
+                            <Badge variant="outline" className="text-[10px] font-bold text-amber-700 bg-amber-50 border-amber-300">
+                              {t("steel.contracts.rules.pendingNotice" as never, { count: unassignedTowers.length })}
                             </Badge>
-                          </div>
-                          <p className="text-[12px] text-muted-foreground leading-relaxed">
-                            {t("steel.contracts.strategy.tower.cardDesc" as never, { curr: contractCurrency })}
-                          </p>
+                          ) : (
+                            <Badge variant="outline" className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border-emerald-300">
+                              ✓ 100% de torres cubiertas
+                            </Badge>
+                          )}
                         </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {unassignedTowers.length > 0 && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => addTowerPriceRule(unassignedTowers, `Combinación ${towerPriceRules.length + 1} (Restantes)`)}
+                            className="h-8 text-[11.5px] gap-1.5 border-amber-300 bg-amber-50/50 text-amber-800 hover:bg-amber-100/60"
+                          >
+                            <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                            {t("steel.contracts.rules.assignRemaining" as never)}
+                          </Button>
+                        )}
                         <Button
                           type="button"
                           variant="outline"
                           size="sm"
                           onClick={preloadDelta4000}
-                          className="h-8 text-[11.5px] shrink-0 border-primary/30 text-primary hover:bg-primary/5"
+                          className="h-8 text-[11.5px] border-primary/30 text-primary hover:bg-primary/5"
                         >
                           {t("steel.contracts.strategy.tower.preloadBtn" as never)}
                         </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => addTowerPriceRule([])}
+                          className="h-8 text-[11.5px] gap-1.5 bg-primary text-primary-foreground font-semibold shadow-xs"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          {t("steel.contracts.rules.addRule" as never)}
+                        </Button>
                       </div>
+                    </div>
 
-                      {/* Multi-Select & Search Container */}
-                      <div className="space-y-3 p-3.5 rounded-xl bg-muted/10 border border-muted/30">
-                        {/* Search Input and Bulk Selection Buttons */}
-                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
-                          <div className="relative flex-1">
-                            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                            <Input
-                              value={towerSearchTerm}
-                              onChange={e => setTowerSearchTerm(e.target.value)}
-                              placeholder={t("steel.contracts.strategy.tower.searchPlaceholder" as never)}
-                              className="h-8 text-[12px] pl-8 pr-7 bg-background"
-                            />
-                            {towerSearchTerm && (
-                              <button
-                                type="button"
-                                onClick={() => setTowerSearchTerm("")}
-                                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 rounded"
-                              >
-                                <X className="w-3 h-3" />
-                              </button>
-                            )}
-                          </div>
-                          
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={selectAllFilteredTowers}
-                              className="h-8 text-[11px] gap-1 border-border/80 hover:bg-primary/5 hover:text-primary font-medium"
-                            >
-                              <Check className="w-3 h-3 text-primary" />
-                              {t("steel.contracts.strategy.tower.selectAll" as never)}
-                              {filteredFullTowers.length < availableFullTowers.length && ` (${filteredFullTowers.length})`}
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              onClick={deselectAllTowers}
-                              disabled={selectedTowerKeys.length === 0}
-                              className="h-8 text-[11px] gap-1 text-muted-foreground hover:text-danger"
-                            >
-                              <X className="w-3 h-3" />
-                              {t("steel.contracts.strategy.tower.deselectAll" as never)}
-                            </Button>
-                          </div>
-                        </div>
+                    {/* Rules List */}
+                    <div className="space-y-4">
+                      {towerPriceRules.map((rule, ruleIdx) => {
+                        const ruleSearch = (ruleSearchTerms[rule.id] || "").toLowerCase().trim();
+                        const candidateTowers = availableFullTowers.filter(t => !ruleSearch || t.toLowerCase().includes(ruleSearch));
 
-                        {/* Selection summary indicator */}
-                        <div className="flex items-center justify-between text-[11.5px] px-1">
-                          <div className="flex items-center gap-2">
-                            <span className="font-semibold text-foreground">
-                              {t("steel.contracts.strategy.tower.selectedSummary" as never, { count: selectedTowerKeys.length, total: availableFullTowers.length })}
-                            </span>
-                            {selectedTowerKeys.length > 0 && selectedTowerKeys.length < availableFullTowers.length && (
-                              <span className="text-muted-foreground">
-                                {t("steel.contracts.strategy.tower.excludedSummary" as never, { count: availableFullTowers.length - selectedTowerKeys.length })}
-                              </span>
-                            )}
-                          </div>
-                          {towerSearchTerm && (
-                            <span className="text-[11px] text-muted-foreground">
-                              {filteredFullTowers.length} coincidencia(s)
-                            </span>
-                          )}
-                        </div>
+                        return (
+                          <div
+                            key={rule.id}
+                            className="p-4 rounded-xl border border-border/80 bg-background shadow-xs space-y-3 transition-all hover:border-border"
+                          >
+                            {/* Rule Card Header */}
+                            <div className="flex items-center justify-between gap-3 border-b border-border/50 pb-2.5">
+                              <div className="flex items-center gap-2 flex-1 min-w-0">
+                                <div className="h-6 w-6 rounded-md bg-primary/10 text-primary flex items-center justify-center font-bold text-[11px] shrink-0">
+                                  {ruleIdx + 1}
+                                </div>
+                                <Input
+                                  value={rule.name}
+                                  onChange={e => updateTowerPriceRule(rule.id, { name: e.target.value })}
+                                  placeholder={t("steel.contracts.rules.ruleName" as never)}
+                                  className="h-8 text-[13px] font-bold max-w-sm bg-transparent border-transparent hover:border-border focus:border-primary px-2"
+                                />
+                                <Badge variant="secondary" className="text-[10px] font-semibold shrink-0">
+                                  {t("steel.contracts.rules.towersCount" as never, { count: rule.towers.length })}
+                                </Badge>
+                              </div>
 
-                        {/* Scrollable multi-select grid */}
-                        <div className="max-h-56 overflow-y-auto border border-border/60 rounded-lg p-2 bg-background/80 grid grid-cols-1 sm:grid-cols-2 gap-1.5 select-none">
-                          {filteredFullTowers.length > 0 ? (
-                            filteredFullTowers.map(ft => {
-                              const isSelected = selectedTowerKeys.includes(ft);
-                              const existingSurcharge = modelSurcharges.find(m => m.model.toLowerCase() === ft.toLowerCase());
-                              return (
-                                <div
-                                  key={ft}
-                                  onClick={() => toggleTowerSelection(ft)}
-                                  className={cn(
-                                    "flex items-center justify-between p-2 rounded-md border text-[12px] cursor-pointer transition-all gap-2",
-                                    isSelected 
-                                      ? "border-primary/50 bg-primary/10 text-foreground font-medium shadow-2xs" 
-                                      : "border-border/40 bg-muted/5 hover:bg-muted/30 text-muted-foreground"
-                                  )}
+                              {towerPriceRules.length > 1 && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => removeTowerPriceRule(rule.id)}
+                                  className="h-7 w-7 p-0 text-muted-foreground hover:text-danger hover:bg-danger/10"
+                                  title={t("steel.contracts.rules.deleteRule" as never)}
                                 >
-                                  <div className="flex items-center gap-2 min-w-0 flex-1">
-                                    <Checkbox
-                                      checked={isSelected}
-                                      onCheckedChange={() => toggleTowerSelection(ft)}
-                                      className="data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground shrink-0"
-                                    />
-                                    <span className="font-mono text-[11px] truncate font-semibold">{ft}</span>
-                                  </div>
-                                  {existingSurcharge && (
-                                    <Badge variant="outline" className="text-[9.5px] font-bold text-purple-700 bg-purple-50 border-purple-200 shrink-0">
-                                      +{existingSurcharge.amount} {contractCurrency}/t
-                                    </Badge>
-                                  )}
-                                </div>
-                              );
-                            })
-                          ) : (
-                            <div className="col-span-full text-center py-6 text-[12px] text-muted-foreground italic">
-                              {t("steel.contracts.strategy.tower.noMatching" as never)}
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </Button>
+                              )}
                             </div>
-                          )}
-                        </div>
 
-                        {/* Batch Action Bar */}
-                        <div className={cn(
-                          "p-3 rounded-lg border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-2.5",
-                          selectedTowerKeys.length > 0 
-                            ? "bg-primary/5 border-primary/30" 
-                            : "bg-muted/10 border-border/40 opacity-70"
-                        )}>
-                          <div className="space-y-0.5">
-                            <span className="text-[12px] font-semibold text-foreground flex items-center gap-1.5">
-                              <span>⚡</span>
-                              {t("steel.contracts.strategy.tower.batchBarTitle" as never, { count: selectedTowerKeys.length })}
-                            </span>
-                            <p className="text-[10.5px] text-muted-foreground">
-                              {lang === "es" ? "Añade o actualiza el recargo (+EUR/t) de todas las torres seleccionadas a la vez." : "Add or update the surcharge (+EUR/t) of all selected towers at once."}
-                            </p>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2">
-                            <div className="relative w-28">
-                              <Input
-                                type="number"
-                                step="any"
-                                value={newModelAmount}
-                                onChange={e => setNewModelAmount(e.target.value)}
-                                placeholder="+ Coste"
-                                className="h-8 text-[12px] pr-9 text-right font-bold bg-background"
-                              />
-                              <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] font-bold text-muted-foreground pointer-events-none">
-                                {contractCurrency}/t
-                              </span>
-                            </div>
-                            <Input
-                              value={newModelNotes}
-                              onChange={e => setNewModelNotes(e.target.value)}
-                              placeholder={t("steel.contracts.strategy.tower.notesPlaceholder" as never)}
-                              className="h-8 text-[12px] w-48 bg-background"
-                            />
-                            <Button
-                              type="button"
-                              onClick={() => applyBatchModelSurcharges()}
-                              disabled={selectedTowerKeys.length === 0}
-                              size="sm"
-                              className="h-8 text-[11.5px] font-semibold gap-1 bg-primary text-primary-foreground shrink-0"
-                            >
-                              <Plus className="w-3.5 h-3.5" />
-                              {t("steel.contracts.strategy.tower.batchApplyBtn" as never, { count: selectedTowerKeys.length })}
-                            </Button>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* List of Added Full Towers */}
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between px-1">
-                          <span className="text-[12.5px] font-bold text-foreground">
-                            {t("steel.contracts.strategy.tower.configuredTitle" as never)} ({modelSurcharges.length})
-                          </span>
-                          {modelSurcharges.length > 0 && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              onClick={clearAllModelSurcharges}
-                              className="h-6 text-[11px] text-danger hover:text-danger hover:bg-danger/10 px-2"
-                            >
-                              {t("steel.contracts.strategy.tower.clearAllConfigured" as never)}
-                            </Button>
-                          )}
-                        </div>
-
-                        {modelSurcharges.length > 0 ? (
-                          <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
-                            {modelSurcharges.map(ms => (
-                              <div key={ms.id} className="flex items-center justify-between p-2.5 rounded-lg border border-border bg-card hover:bg-muted/5 transition-colors gap-3">
-                                <div className="flex items-center gap-2 flex-1 min-w-0">
-                                  <Badge variant="outline" className="text-[11px] font-mono font-bold text-foreground bg-muted/20 shrink-0">
-                                    {ms.model}
-                                  </Badge>
-                                  {ms.notes && (
-                                    <span className="text-[11.5px] text-muted-foreground truncate">{ms.notes}</span>
-                                  )}
+                            {/* Price & Notes Row */}
+                            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+                              <div className="sm:col-span-5 space-y-1">
+                                <Label className="text-[11.5px] font-bold text-foreground flex items-center gap-1.5">
+                                  <DollarSign className="w-3.5 h-3.5 text-primary" />
+                                  {t("steel.contracts.rules.rulePrice" as never)} <span className="text-danger">*</span>
+                                </Label>
+                                <div className="relative">
+                                  <Input
+                                    type="number"
+                                    step="any"
+                                    value={rule.price}
+                                    onChange={e => updateTowerPriceRule(rule.id, { price: e.target.value })}
+                                    placeholder="920"
+                                    className="h-9 text-[13.5px] font-bold pr-14 text-right bg-background"
+                                  />
+                                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-muted-foreground pointer-events-none">
+                                    {contractCurrency}/t
+                                  </span>
                                 </div>
-                                <div className="flex items-center gap-2 shrink-0">
-                                  <div className="relative w-28">
+                              </div>
+
+                              <div className="sm:col-span-7 space-y-1">
+                                <Label className="text-[11.5px] font-medium text-muted-foreground">
+                                  Notas o descripción técnica de la combinación
+                                </Label>
+                                <Input
+                                  value={rule.notes || ""}
+                                  onChange={e => updateTowerPriceRule(rule.id, { notes: e.target.value })}
+                                  placeholder="Ej. Torres estándar con chapa hasta 50mm..."
+                                  className="h-9 text-[12px] bg-background"
+                                />
+                              </div>
+                            </div>
+
+                            {/* Multi-tower selector inside this rule */}
+                            <div className="p-3 rounded-lg bg-muted/15 border border-muted/30 space-y-2.5">
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                <span className="text-[11.5px] font-semibold text-foreground flex items-center gap-1.5">
+                                  <span>🏗️</span> {t("steel.contracts.rules.selectTowers" as never)}:
+                                </span>
+
+                                <div className="flex items-center gap-2">
+                                  <div className="relative w-48">
+                                    <Search className="w-3 h-3 absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
                                     <Input
-                                      type="number"
-                                      step="any"
-                                      value={ms.amount}
-                                      onChange={e => updateModelSurcharge(ms.id, "amount", e.target.value)}
-                                      className="h-8 text-[12px] font-bold pr-10 text-right"
+                                      value={ruleSearchTerms[rule.id] || ""}
+                                      onChange={e => setRuleSearchTerms(prev => ({ ...prev, [rule.id]: e.target.value }))}
+                                      placeholder="Filtrar torres..."
+                                      className="h-7 text-[11px] pl-6 pr-6 bg-background"
                                     />
-                                    <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] font-bold text-muted-foreground pointer-events-none">
-                                      +{contractCurrency}/t
-                                    </span>
+                                    {ruleSearchTerms[rule.id] && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setRuleSearchTerms(prev => ({ ...prev, [rule.id]: "" }))}
+                                        className="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                                      >
+                                        <X className="w-2.5 h-2.5" />
+                                      </button>
+                                    )}
                                   </div>
                                   <Button
                                     type="button"
                                     variant="ghost"
                                     size="sm"
-                                    onClick={() => removeModelSurcharge(ms.id)}
-                                    className="h-8 w-8 p-0 text-danger hover:text-danger hover:bg-danger/10"
+                                    onClick={() => selectAllAvailableInRule(rule.id, ruleSearchTerms[rule.id] || "")}
+                                    className="h-7 text-[10.5px] px-2 text-primary hover:bg-primary/5"
                                   >
-                                    <Trash2 className="w-3.5 h-3.5" />
+                                    <Check className="w-3 h-3 mr-1" />
+                                    {lang === "es" ? "Añadir disponibles" : "Add available"}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => deselectAllInRule(rule.id)}
+                                    disabled={rule.towers.length === 0}
+                                    className="h-7 text-[10.5px] px-2 text-muted-foreground hover:text-danger"
+                                  >
+                                    <X className="w-3 h-3 mr-1" />
+                                    {lang === "es" ? "Limpiar" : "Clear"}
                                   </Button>
                                 </div>
                               </div>
-                            ))}
+
+                              {/* Selected Towers Chips */}
+                              {rule.towers.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5 p-2 rounded-md bg-background/90 border border-border/50 max-h-24 overflow-y-auto">
+                                  {rule.towers.map(tower => (
+                                    <Badge
+                                      key={tower}
+                                      variant="secondary"
+                                      className="text-[10.5px] font-mono gap-1.5 pl-2 pr-1 py-0.5 border border-primary/20 bg-primary/5 text-foreground"
+                                    >
+                                      <span>{tower}</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleTowerInRule(rule.id, tower)}
+                                        className="text-muted-foreground hover:text-danger rounded p-0.5"
+                                      >
+                                        <X className="w-2.5 h-2.5" />
+                                      </button>
+                                    </Badge>
+                                  ))}
+                                </div>
+                              )}
+
+                              {/* Towers Grid */}
+                              <div className="max-h-40 overflow-y-auto border border-border/60 rounded-md p-1.5 bg-background grid grid-cols-1 sm:grid-cols-2 gap-1 select-none">
+                                {candidateTowers.map(ft => {
+                                  const isSelectedInThisRule = rule.towers.includes(ft);
+                                  const owner = assignedTowerMap.get(ft);
+                                  const isInOtherRule = Boolean(owner && owner.ruleId !== rule.id);
+
+                                  return (
+                                    <div
+                                      key={ft}
+                                      onClick={() => toggleTowerInRule(rule.id, ft)}
+                                      className={cn(
+                                        "flex items-center justify-between p-1.5 rounded border text-[11px] cursor-pointer transition-all gap-1.5",
+                                        isSelectedInThisRule
+                                          ? "border-primary bg-primary/10 text-foreground font-semibold"
+                                          : isInOtherRule
+                                          ? "border-border/30 bg-muted/10 text-muted-foreground/70 opacity-60 hover:opacity-100"
+                                          : "border-border/50 bg-background hover:bg-muted/30 text-foreground"
+                                      )}
+                                      title={isInOtherRule ? `Actualmente en ${owner?.ruleName}. Haz clic para mover a esta regla.` : undefined}
+                                    >
+                                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                        <Checkbox
+                                          checked={isSelectedInThisRule}
+                                          onCheckedChange={() => toggleTowerInRule(rule.id, ft)}
+                                          className="data-[state=checked]:bg-primary shrink-0 h-3.5 w-3.5"
+                                        />
+                                        <span className="font-mono text-[10.5px] truncate">{ft}</span>
+                                      </div>
+                                      {isInOtherRule && (
+                                        <Badge variant="outline" className="text-[9px] text-muted-foreground border-border/50 shrink-0">
+                                          {owner?.ruleName || "otra regla"}
+                                        </Badge>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
                           </div>
-                        ) : (
-                          <p className="text-[12px] text-muted-foreground italic text-center py-4 bg-muted/5 rounded-lg border border-dashed border-border">
-                            {t("steel.contracts.strategy.tower.empty" as never)}
-                          </p>
-                        )}
-                      </div>
+                        );
+                      })}
                     </div>
+
+                    {/* Add Rule Button at Bottom */}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => addTowerPriceRule([])}
+                      className="w-full h-10 border-dashed border-2 border-primary/40 text-primary hover:bg-primary/5 font-semibold text-[12.5px] gap-2"
+                    >
+                      <Plus className="w-4 h-4" />
+                      {t("steel.contracts.rules.addRule" as never)}
+                    </Button>
                   </div>
                 ) : (
                   <div>
