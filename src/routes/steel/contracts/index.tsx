@@ -1029,17 +1029,6 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                         );
                       })}
                     </div>
-
-                    {/* Add Rule Button at Bottom */}
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => addTowerPriceRule([])}
-                      className="w-full h-10 border-dashed border-2 border-primary/40 text-primary hover:bg-primary/5 font-semibold text-[12.5px] gap-2"
-                    >
-                      <Plus className="w-4 h-4" />
-                      {t("steel.contracts.rules.addRule" as never)}
-                    </Button>
                   </div>
                 ) : (
                   <div>
