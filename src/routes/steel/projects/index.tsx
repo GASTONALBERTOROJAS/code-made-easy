@@ -5,25 +5,25 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { 
-  Search, 
-  FolderKanban, 
-  MapPin, 
-  ChevronLeft, 
-  ChevronRight, 
-  ChevronDown, 
-  Info, 
-  Download, 
-  ArrowUpDown, 
-  ArrowUp, 
-  ArrowDown, 
-  Building2, 
-  Wind, 
-  Scale, 
-  ShieldCheck, 
-  CalendarDays, 
-  CheckCircle2, 
-  AlertCircle, 
+import {
+  Search,
+  FolderKanban,
+  MapPin,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
+  Info,
+  Download,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+  Building2,
+  Wind,
+  Scale,
+  ShieldCheck,
+  CalendarDays,
+  CheckCircle2,
+  AlertCircle,
   AlertTriangle,
   Factory,
   Package
@@ -166,7 +166,7 @@ function ProjectsPage() {
 
     if (q) {
       const lowerQ = q.toLowerCase();
-      result = result.filter((p: any) => 
+      result = result.filter((p: any) =>
         p.name?.toLowerCase().includes(lowerQ) ||
         p.id?.toLowerCase().includes(lowerQ) ||
         p.customer?.toLowerCase().includes(lowerQ) ||
@@ -212,14 +212,14 @@ function ProjectsPage() {
   const masterSchedule = useMemo(() => {
     const data: Record<string, Record<string, Record<string, { total: number, uncovered: number }>>> = {};
     const allMonths = new Set<string>();
-    
+
     filtered.forEach(p => {
       const mName = p.supplier1Name && p.supplier1Name !== "-" ? p.supplier1Name : "Unassigned";
       const region = "Global";
 
       if (!data[region]) data[region] = {};
       if (!data[region][mName]) data[region][mName] = {};
-      
+
       const totalAssigned = (p.contractAssignments || []).reduce((sum: number, a: any) => sum + (Number(a.tonnageAssigned) || 0), 0);
       const reqT = Number(p.steelRequiredT) || 0;
       const uncoveredRatio = reqT > 0 ? Math.max(0, (reqT - totalAssigned) / reqT) : 0;
@@ -271,8 +271,8 @@ function ProjectsPage() {
   };
 
   return (
-    <PageShell 
-      title={t("projects.title" as never) || "Demand / Projects"} 
+    <PageShell
+      title={t("projects.title" as never) || "Demand / Projects"}
       subtitle={t("projects.subtitle" as never) || "Plan and monitor steel plates requirements"}
     >
       <Tabs defaultValue="list" className="w-full">
@@ -343,11 +343,11 @@ function ProjectsPage() {
                       </span>
                     </div>
                     <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden mt-1.5">
-                      <div 
+                      <div
                         className={cn(
                           "h-full rounded-full transition-all duration-500",
                           kpis.coveragePct >= 90 ? "bg-emerald-500" :
-                          kpis.coveragePct >= 50 ? "bg-amber-500" : "bg-red-500"
+                            kpis.coveragePct >= 50 ? "bg-amber-500" : "bg-red-500"
                         )}
                         style={{ width: `${Math.min(100, kpis.coveragePct)}%` }}
                       />
@@ -365,17 +365,17 @@ function ProjectsPage() {
               <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[300px]">
                 <div className="relative w-full sm:w-[260px]">
                   <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                  <Input 
-                    placeholder={lang === "es" ? "Buscar proyecto, ID..." : "Search project, ID..."} 
-                    value={q} 
-                    onChange={e => setQ(e.target.value)} 
-                    className="pl-9 h-9 text-[13px] bg-background" 
+                  <Input
+                    placeholder={lang === "es" ? "Buscar proyecto, ID..." : "Search project, ID..."}
+                    value={q}
+                    onChange={e => setQ(e.target.value)}
+                    className="pl-9 h-9 text-[13px] bg-background"
                   />
                 </div>
 
-                <select 
-                  value={assignmentFilter} 
-                  onChange={e => setAssignmentFilter(e.target.value as any)} 
+                <select
+                  value={assignmentFilter}
+                  onChange={e => setAssignmentFilter(e.target.value as any)}
                   className="h-9 rounded-md border border-input bg-background px-3 py-1 text-[12.5px] shadow-xs cursor-pointer"
                 >
                   <option value="all">{lang === "es" ? "Todos los proyectos" : "All projects"}</option>
@@ -383,9 +383,9 @@ function ProjectsPage() {
                   <option value="unassigned">{lang === "es" ? "Sin contrato (Pendientes)" : "Unassigned (Pending)"}</option>
                 </select>
 
-                <select 
-                  value={countryFilter} 
-                  onChange={e => setCountryFilter(e.target.value)} 
+                <select
+                  value={countryFilter}
+                  onChange={e => setCountryFilter(e.target.value)}
                   className="h-9 rounded-md border border-input bg-background px-3 py-1 text-[12.5px] shadow-xs cursor-pointer max-w-[170px]"
                 >
                   <option value="all">{t("flanges.projects.filter.allCountries" as never) || "All Countries"}</option>
@@ -394,9 +394,9 @@ function ProjectsPage() {
                   ))}
                 </select>
 
-                <select 
-                  value={statusFilter} 
-                  onChange={e => setStatusFilter(e.target.value)} 
+                <select
+                  value={statusFilter}
+                  onChange={e => setStatusFilter(e.target.value)}
                   className="h-9 rounded-md border border-input bg-background px-3 py-1 text-[12.5px] shadow-xs cursor-pointer"
                 >
                   <option value="all">{lang === "es" ? "Todos los estados" : "All statuses"}</option>
@@ -424,7 +424,7 @@ function ProjectsPage() {
 
             {/* 3. TABLE */}
             <Card className="p-0 border border-border shadow-xs rounded-xl bg-card overflow-hidden flex flex-col">
-              <div 
+              <div
                 ref={scrollContainerRef}
                 className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[380px] relative scrollbar-thin"
               >
@@ -482,17 +482,17 @@ function ProjectsPage() {
                       const hasSupplier2 = p.supplier2Name && p.supplier2Name !== "-" && p.supplier2Name !== "Sin Asignar";
                       const assignedTonnage = (p.contractAssignments || []).reduce((sum: number, a: any) => sum + (Number(a.tonnageAssigned) || 0), 0);
                       const requiredTonnage = Number(p.steelRequiredT) || 0;
-                      
+
                       const isFullyCovered = assignedTonnage >= requiredTonnage && requiredTonnage > 0;
                       const isPartiallyCovered = assignedTonnage > 0 && !isFullyCovered;
                       const coverageRatio = requiredTonnage > 0 ? Math.round((Math.min(assignedTonnage, requiredTonnage) / requiredTonnage) * 100) : 0;
-                      
+
                       const isExpanded = expandedProjectId === p.id;
                       const countryName = COUNTRY_NAMES[p.destination || p.country] || p.destination || p.country || "Unknown";
 
                       return (
                         <Fragment key={p.id}>
-                          <tr 
+                          <tr
                             className={cn("transition-colors group hover:bg-muted/20 cursor-pointer", isExpanded && "bg-primary/[0.03]")}
                             onClick={() => {
                               setExpandedProjectId(prev => prev === p.id ? null : p.id);
@@ -620,7 +620,7 @@ function ProjectsPage() {
                                   </div>
 
                                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 text-[12.5px]">
-                                    
+
                                     <div className="space-y-1.5 bg-card/60 p-3 rounded-lg border border-border/60">
                                       <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold block mb-1">Project Identifiers</span>
                                       <div className="space-y-1 text-[12px]">
@@ -650,7 +650,7 @@ function ProjectsPage() {
                                         </div>
                                       </div>
                                     </div>
-                                    
+
                                     {/* CBAM Editing Card */}
                                     {(() => {
                                       const hasImportToEurope = p.contractAssignments?.some((a: any) => {
@@ -674,7 +674,7 @@ function ProjectsPage() {
                                             <div className="space-y-1.5 text-[12px]">
                                               <div className="flex justify-between items-center py-0.5">
                                                 <span className="text-muted-foreground">Estimated Cost (€)</span>
-                                                <Input 
+                                                <Input
                                                   className="h-6 text-[11px] px-1.5 py-0 w-24 bg-white font-mono"
                                                   placeholder="0.00"
                                                   value={isEditing ? cbamEditing[p.id] : (p.steelCbamCost ?? "")}
@@ -682,7 +682,7 @@ function ProjectsPage() {
                                                   onChange={(e) => setCbamEditing(prev => ({ ...prev, [p.id]: e.target.value }))}
                                                   onBlur={() => {
                                                     handleCbamSave(p.id, cbamEditing[p.id] || "", p.steelCbamCost);
-                                                    setCbamEditing(prev => { const n = {...prev}; delete n[p.id]; return n; });
+                                                    setCbamEditing(prev => { const n = { ...prev }; delete n[p.id]; return n; });
                                                   }}
                                                   onKeyDown={(e) => {
                                                     if (e.key === 'Enter') e.currentTarget.blur();
@@ -695,7 +695,7 @@ function ProjectsPage() {
                                       }
                                       return null;
                                     })()}
-                                    
+
                                   </div>
                                 </div>
                               </td>
@@ -713,73 +713,73 @@ function ProjectsPage() {
 
         <TabsContent value="schedule" className="mt-0">
           <Card className="p-0 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white overflow-hidden">
-             <div className="px-6 py-5 border-b border-muted/30">
-               <h3 className="text-[16px] font-semibold flex items-center gap-2">
-                 <CalendarDays className="h-4.5 w-4.5 text-primary" /> {t("projects.schedule.title" as never)}
-               </h3>
-             </div>
-             {masterSchedule.months.length > 0 ? (
-               <div className="overflow-x-auto">
-                 <table className="w-full text-[13px]">
-                   <thead className="bg-muted/10 border-b border-muted/30">
-                     <tr className="text-left text-[11.5px] uppercase tracking-wider text-muted-foreground">
-                       <th className="px-6 py-4 font-semibold border-r border-muted/30">Tower Manufacturer</th>
-                       {masterSchedule.months.map(m => (
-                         <th key={m} className="px-4 py-4 font-semibold text-right">{formatMonth(m)}</th>
-                       ))}
-                     </tr>
-                   </thead>
-                   <tbody className="divide-y divide-muted/20">
-                     {Object.entries(masterSchedule.data).map(([region, countriesData]) => (
-                       <Fragment key={region}>
-                         <tr className="bg-muted/10">
-                           <td colSpan={masterSchedule.months.length + 1} className="px-6 py-2.5 font-bold text-[11px] uppercase tracking-wider text-muted-foreground">
-                             {region}
-                           </td>
-                         </tr>
-                         {Object.entries(countriesData).map(([mName, monthsData]) => (
-                           <tr key={mName} className="hover:bg-muted/5 transition-colors">
-                             <td className="px-6 py-3.5 pl-10 font-semibold text-[13.5px] border-r border-muted/30 flex items-center gap-2 bg-muted/5">
-                               <Factory className="h-4 w-4 text-primary/70" /> {mName}
-                             </td>
-                             {masterSchedule.months.map(m => {
-                               const val = monthsData[m] || { total: 0, uncovered: 0 };
-                               const covered = val.total - val.uncovered;
-                               const coveredPct = val.total > 0 ? (covered / val.total) * 100 : 0;
-                               const uncoveredPct = val.total > 0 ? (val.uncovered / val.total) * 100 : 0;
- 
-                               return (
-                                 <td key={m} className="px-4 py-3 text-right font-mono text-[13px] min-w-[100px] align-middle">
-                                   {val.total > 0 ? (
-                                     <div className="flex flex-col gap-1.5 w-full mt-1">
-                                       <div className="flex w-full h-1.5 rounded-full overflow-hidden bg-muted/50">
-                                         {coveredPct > 0 && <div className="h-full bg-emerald-500" style={{ width: `${coveredPct}%` }} title={`Cubierto: ${fmt(Math.round(covered))}t`} />}
-                                         {uncoveredPct > 0 && <div className="h-full bg-danger" style={{ width: `${uncoveredPct}%` }} title={`Descubierto: ${fmt(Math.round(val.uncovered))}t`} />}
-                                       </div>
-                                       <div className="flex justify-between w-full text-[11px] font-semibold tracking-tight">
-                                          {covered > 0 ? <span className="text-emerald-600 text-left" title="Toneladas Cubiertas">{fmt(Math.round(covered))}</span> : <span />}
-                                          {val.uncovered > 0 ? <span className="text-danger text-right" title="Toneladas Descubiertas">{fmt(Math.round(val.uncovered))}</span> : <span />}
-                                       </div>
-                                     </div>
-                                   ) : (
-                                     <div className="text-center"><span className="text-muted-foreground/30">-</span></div>
-                                   )}
-                                 </td>
-                               );
-                             })}
-                           </tr>
-                         ))}
-                       </Fragment>
-                     ))}
-                   </tbody>
-                 </table>
-               </div>
-             ) : (
-               <div className="p-16 text-center text-muted-foreground">
-                 <CalendarDays className="h-10 w-10 text-muted-foreground/30 mx-auto mb-4" />
-                 No hay datos de planificación mensual para los proyectos actuales.
-               </div>
-             )}
+            <div className="px-6 py-5 border-b border-muted/30">
+              <h3 className="text-[16px] font-semibold flex items-center gap-2">
+                <CalendarDays className="h-4.5 w-4.5 text-primary" /> {t("projects.schedule.title" as never)}
+              </h3>
+            </div>
+            {masterSchedule.months.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-[13px]">
+                  <thead className="bg-muted/10 border-b border-muted/30">
+                    <tr className="text-left text-[11.5px] uppercase tracking-wider text-muted-foreground">
+                      <th className="px-6 py-4 font-semibold border-r border-muted/30">Tower Manufacturer</th>
+                      {masterSchedule.months.map(m => (
+                        <th key={m} className="px-4 py-4 font-semibold text-right">{formatMonth(m)}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-muted/20">
+                    {Object.entries(masterSchedule.data).map(([region, countriesData]) => (
+                      <Fragment key={region}>
+                        <tr className="bg-muted/10">
+                          <td colSpan={masterSchedule.months.length + 1} className="px-6 py-2.5 font-bold text-[11px] uppercase tracking-wider text-muted-foreground">
+                            {region}
+                          </td>
+                        </tr>
+                        {Object.entries(countriesData).map(([mName, monthsData]) => (
+                          <tr key={mName} className="hover:bg-muted/5 transition-colors">
+                            <td className="px-6 py-3.5 pl-10 font-semibold text-[13.5px] border-r border-muted/30 flex items-center gap-2 bg-muted/5">
+                              <Factory className="h-4 w-4 text-primary/70" /> {mName}
+                            </td>
+                            {masterSchedule.months.map(m => {
+                              const val = monthsData[m] || { total: 0, uncovered: 0 };
+                              const covered = val.total - val.uncovered;
+                              const coveredPct = val.total > 0 ? (covered / val.total) * 100 : 0;
+                              const uncoveredPct = val.total > 0 ? (val.uncovered / val.total) * 100 : 0;
+
+                              return (
+                                <td key={m} className="px-4 py-3 text-right font-mono text-[13px] min-w-[100px] align-middle">
+                                  {val.total > 0 ? (
+                                    <div className="flex flex-col gap-1.5 w-full mt-1">
+                                      <div className="flex w-full h-1.5 rounded-full overflow-hidden bg-muted/50">
+                                        {coveredPct > 0 && <div className="h-full bg-emerald-500" style={{ width: `${coveredPct}%` }} title={`Cubierto: ${fmt(Math.round(covered))}t`} />}
+                                        {uncoveredPct > 0 && <div className="h-full bg-danger" style={{ width: `${uncoveredPct}%` }} title={`Descubierto: ${fmt(Math.round(val.uncovered))}t`} />}
+                                      </div>
+                                      <div className="flex justify-between w-full text-[11px] font-semibold tracking-tight">
+                                        {covered > 0 ? <span className="text-emerald-600 text-left" title="Toneladas Cubiertas">{fmt(Math.round(covered))}</span> : <span />}
+                                        {val.uncovered > 0 ? <span className="text-danger text-right" title="Toneladas Descubiertas">{fmt(Math.round(val.uncovered))}</span> : <span />}
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <div className="text-center"><span className="text-muted-foreground/30">-</span></div>
+                                  )}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </Fragment>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="p-16 text-center text-muted-foreground">
+                <CalendarDays className="h-10 w-10 text-muted-foreground/30 mx-auto mb-4" />
+                No hay datos de planificación mensual para los proyectos actuales.
+              </div>
+            )}
           </Card>
         </TabsContent>
       </Tabs>

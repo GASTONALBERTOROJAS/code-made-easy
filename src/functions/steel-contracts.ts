@@ -298,6 +298,15 @@ export const getSteelDemandProjects = createServerFn({ method: "GET" }).handler(
         const mRules = rules.filter(r => (r.towerManufacturerId || "").toLowerCase() === mName.toLowerCase());
         
         matchingContracts.sort((a, b) => {
+          // 1. Sort by best cost (lowest base price)
+          const costA = a.currencies?.[0]?.basePrice || 999999;
+          const costB = b.currencies?.[0]?.basePrice || 999999;
+          
+          if (costA !== costB) {
+            return costA - costB;
+          }
+
+          // 2. Fallback to manual priority rules
           const ruleA = mRules.find(r => r.contractId === a.id);
           const ruleB = mRules.find(r => r.contractId === b.id);
           const priorityA = (ruleA && ruleA.priority != null) ? Number(ruleA.priority) : 999;
