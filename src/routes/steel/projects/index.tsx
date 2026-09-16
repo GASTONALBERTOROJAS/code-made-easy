@@ -22,17 +22,18 @@ import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/steel/projects/")({
   loader: async () => {
-    const { projects } = await getSteelDemandProjects();
-    return projects;
+    const { projects, contracts } = await getSteelDemandProjects();
+    return { projects, contracts };
   },
   component: ProjectsList,
 });
 
 function ProjectsList() {
   const { t, lang } = useI18n();
-  const projects = Route.useLoaderData() as unknown as Project[];
+  const { projects, contracts } = Route.useLoaderData() as { projects: Project[], contracts: any[] };
   const [q, setQ] = useState<string[]>([]);
   const [filterStatus, setFilterStatus] = useState<string>("all");
+  const [cbamEditing, setCbamEditing] = useState<Record<string, string>>({});
 
   const searchOptions = useMemo(() => {
     const options = new Set<string>();
@@ -60,7 +61,7 @@ function ProjectsList() {
     return res.sort((a, b) => {
       // Priority 1: Volume Shortfall
       if (a.volumeShortfall && !b.volumeShortfall) return -1;
-      if (!a.volumeShortfall && b.volumeShortfall) return 1;
+      if (b.volumeShortfall && !a.volumeShortfall) return 1;
       
       // Priority 2: Spot Required
       if (a.spotRequired && !b.spotRequired) return -1;
@@ -68,7 +69,14 @@ function ProjectsList() {
       
       return 0;
     });
-  }, [q, filterStatus]);
+  }, [projects, q, filterStatus]);
+
+  const handleCbamSave = async (projectKey: string, val: string) => {
+    const cost = parseFloat(val);
+    const { updateProjectCbamCost } = await import("@/functions/projects");
+    await updateProjectCbamCost({ data: { projectKey, steelCbamCost: isNaN(cost) ? null : cost } });
+    toast.success("Coste CBAM guardado");
+  };
 
   // Aggregation for Master Schedule (Region x Manufacturer x Month)
   const masterSchedule = useMemo(() => {
@@ -304,6 +312,51 @@ function ProjectsList() {
                         ) : (
                           <span className="text-[11.5px] text-muted-foreground italic bg-muted/20 px-2 py-1 rounded">{t("projects.table.unassigned" as never)}</span>
                         )}
+                        
+                        {/* CBAM Block */}
+                        {(() => {
+                          const hasImportToEurope = p.contractAssignments?.some(a => {
+                            const contract = contracts.find(c => c.id === a.contractId);
+                            if (!contract) return false;
+                            const countryLower = contract.supplierCountry.toLowerCase().trim();
+                            const euISO = ["es", "de", "dk", "pl", "it", "pt", "fr"];
+                            const isEU = countryLower.includes("europe") || ["spain", "germany", "denmark", "poland", "italy", "portugal", "france"].some(c => countryLower.includes(c)) || euISO.includes(countryLower);
+                            const isSupplierOutsideEU = contract.supplierCountry && !isEU;
+                            const isFactoryInsideEU = p.towerManufacturerRegion === "Europe" || p.towerFactoryCountryISO2 === "ES" || p.towerFactoryCountryISO2 === "DE";
+                            return isSupplierOutsideEU && isFactoryInsideEU;
+                          });
+                          
+                          if (hasImportToEurope) {
+                            const isEditing = p.id in cbamEditing;
+                            return (
+                              <div className="mt-2 pt-2 border-t border-muted/30">
+                                <div className="flex items-center gap-2">
+                                  <span className="text-[9.5px] text-muted-foreground whitespace-nowrap">CBAM (€):</span>
+                                  <Input 
+                                    className="h-6 text-[11px] px-1.5 py-0 w-24 bg-white"
+                                    placeholder="Total Cost"
+                                    value={isEditing ? cbamEditing[p.id] : (p.steelCbamCost ?? "")}
+                                    onFocus={() => setCbamEditing(prev => ({ ...prev, [p.id]: p.steelCbamCost?.toString() ?? "" }))}
+                                    onChange={(e) => setCbamEditing(prev => ({ ...prev, [p.id]: e.target.value }))}
+                                    onBlur={() => {
+                                      const val = cbamEditing[p.id];
+                                      if (val !== undefined && val !== (p.steelCbamCost?.toString() ?? "")) {
+                                        handleCbamSave(p.id, val);
+                                        p.steelCbamCost = isNaN(parseFloat(val)) ? undefined : parseFloat(val);
+                                      }
+                                      setCbamEditing(prev => { const n = {...prev}; delete n[p.id]; return n; });
+                                    }}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') e.currentTarget.blur();
+                                    }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          }
+                          return null;
+                        })()}
+                        
                       </td>
                       <td className="px-6 py-4 text-right">
                         <Link to="/steel/projects/$id" params={{ id: p.id }}>

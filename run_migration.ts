@@ -22,7 +22,14 @@ async function run() {
     console.log("Adding spot_status column to db_master_schedule...");
     await db.execute(sql`ALTER TABLE "03_entrega"."db_master_schedule" ADD COLUMN IF NOT EXISTS "spot_status" text;`);
 
-
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS "03_entrega"."db_project_cbam_costs" (
+        "project_key" text PRIMARY KEY NOT NULL,
+        "steel_cbam_cost" real,
+        "conversion_cbam_cost" real,
+        "updated_at" timestamp DEFAULT now()
+      );
+    `);
 
     await db.execute(sql`
       ALTER TABLE "03_entrega"."db_advanced_allocation_rules" ADD COLUMN IF NOT EXISTS "country_groupings" text;

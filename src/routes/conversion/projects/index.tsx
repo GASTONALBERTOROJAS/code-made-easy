@@ -64,6 +64,27 @@ function ConversionProjectsPage() {
   
   const [searchFilter, setSearchFilter] = useState("");
   const [selectedProject, setSelectedProject] = useState<any | null>(null);
+  const [cbamEditing, setCbamEditing] = useState<Record<string, string>>({});
+
+  const handleCbamSave = async (projectKey: string, val: string) => {
+    const cost = parseFloat(val);
+    const { updateProjectCbamCost } = await import("@/functions/projects");
+    await updateProjectCbamCost({ data: { projectKey, conversionCbamCost: isNaN(cost) ? null : cost } });
+    
+    // Update local state to reflect the change immediately
+    setSelectedProject((prev: any) => {
+      if (prev && prev.masterScheduleData && prev.masterScheduleData.projectKey === projectKey) {
+        return {
+          ...prev,
+          masterScheduleData: {
+            ...prev.masterScheduleData,
+            conversionCbamCost: isNaN(cost) ? null : cost
+          }
+        };
+      }
+      return prev;
+    });
+  };
 
   const filteredProjects = projects.filter((p: any) => 
     p.projectName?.toLowerCase().includes(searchFilter.toLowerCase()) || 
@@ -222,6 +243,48 @@ function ConversionProjectsPage() {
                             <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">{t("conversion.projects.detail.qty")}</span>
                             <span className="font-semibold text-foreground text-sm">{selectedProject.qtyTowers} {selectedProject.qtyTowers === 1 ? t("conversion.projects.table.towers").slice(0, -1) : t("conversion.projects.table.towers")}</span>
                           </div>
+                          
+                          {/* CBAM Block for Conversion */}
+                          {(() => {
+                            const isTowerMfrOutsideEU = selectedProject.masterScheduleData.towerManufacturerRegion && selectedProject.masterScheduleData.towerManufacturerRegion !== "Europe" && selectedProject.masterScheduleData.towerManufacturerCountry !== "ES" && selectedProject.masterScheduleData.towerManufacturerCountry !== "DE" && selectedProject.masterScheduleData.towerManufacturerCountry !== "DK" && selectedProject.masterScheduleData.towerManufacturerCountry !== "PL" && selectedProject.masterScheduleData.towerManufacturerCountry !== "IT" && selectedProject.masterScheduleData.towerManufacturerCountry !== "PT";
+                            const isCountryInsideEU = ["ES", "DE", "DK", "PL", "IT", "PT", "FR", "FI", "SE", "NL", "BE", "AT"].includes(selectedProject.masterScheduleData.country) || selectedProject.masterScheduleData.country === "Spain" || selectedProject.masterScheduleData.country === "Germany"; // simplified check
+                            
+                            // Let's use a simpler heuristic for EU: The classification logic might have already figured it out.
+                            // But we'll just check if the tower manufacturer is outside Europe, and the project is in Europe.
+                            const euCountries = ["Spain", "Germany", "Denmark", "Poland", "Italy", "Portugal", "France", "Finland", "Sweden", "Netherlands", "Belgium", "Austria"];
+                            const isFactoryOutsideEU = selectedProject.masterScheduleData.towerManufacturerCountry && !euCountries.includes(selectedProject.masterScheduleData.towerManufacturerCountry);
+                            const isProjectInsideEU = euCountries.includes(selectedProject.masterScheduleData.country);
+                            
+                            if (isFactoryOutsideEU && isProjectInsideEU) {
+                              const pKey = selectedProject.masterScheduleData.projectKey;
+                              const isEditing = pKey in cbamEditing;
+                              const currentVal = selectedProject.masterScheduleData.conversionCbamCost ?? "";
+                              
+                              return (
+                                <div className="grid grid-cols-[110px_1fr] gap-2 items-center border-b border-muted/20 py-2.5">
+                                  <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider text-primary">CBAM Cost (€)</span>
+                                  <Input 
+                                    className="h-7 text-[12px] px-2 py-0 w-32 bg-white"
+                                    placeholder="Total Cost"
+                                    value={isEditing ? cbamEditing[pKey] : currentVal}
+                                    onFocus={() => setCbamEditing(prev => ({ ...prev, [pKey]: currentVal.toString() }))}
+                                    onChange={(e) => setCbamEditing(prev => ({ ...prev, [pKey]: e.target.value }))}
+                                    onBlur={() => {
+                                      const val = cbamEditing[pKey];
+                                      if (val !== undefined && val !== currentVal.toString()) {
+                                        handleCbamSave(pKey, val);
+                                      }
+                                      setCbamEditing(prev => { const n = {...prev}; delete n[pKey]; return n; });
+                                    }}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') e.currentTarget.blur();
+                                    }}
+                                  />
+                                </div>
+                              );
+                            }
+                            return null;
+                          })()}
                         </div>
 
                         {/* Group 2: Fechas */}

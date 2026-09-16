@@ -28,6 +28,13 @@ export const dbMasterSchedule03Entrega = schema03Entrega.table("db_master_schedu
 	spotStatus: text("spot_status"), // "pending_conversion" or "manual_pricing"
 });
 
+export const dbProjectCbamCosts = schema03Entrega.table("db_project_cbam_costs", {
+	projectKey: text("project_key").primaryKey(), // References dbMasterSchedule03Entrega.projectKey
+	steelCbamCost: real("steel_cbam_cost"),
+	conversionCbamCost: real("conversion_cbam_cost"),
+	updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 export const dbSteelContracts = schema03Entrega.table("db_steel_contracts", {
 	id: text("id").primaryKey(), // Using UUIDs or unique strings like "CTR-2026-..."
 	contractName: text("contract_name"),

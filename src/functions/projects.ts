@@ -1,13 +1,17 @@
 import { createServerFn } from "@tanstack/react-start";
 import { db } from "../db";
-import { dbMasterSchedule03Entrega as dbMasterSchedule } from "../db/migrations/schema";
+import { dbMasterSchedule03Entrega as dbMasterSchedule, dbProjectCbamCosts } from "../db/migrations/schema";
 import { isNotNull, desc, and, eq } from "drizzle-orm";
 import { calculateDomesticExportClassification } from "../lib/classification";
 
 export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handler(async () => {
   const data = await db
-    .select()
+    .select({
+      ms: dbMasterSchedule,
+      cbam: dbProjectCbamCosts
+    })
     .from(dbMasterSchedule)
+    .leftJoin(dbProjectCbamCosts, eq(dbMasterSchedule.projectKey, dbProjectCbamCosts.projectKey))
     .where(
       and(
         isNotNull(dbMasterSchedule.projectName),
@@ -19,29 +23,30 @@ export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handl
   // Deduplicate by projectName and aggregate factories
   const uniqueProjectsMap = new Map();
   for (const row of data) {
-    if (!row.projectName) continue;
+    if (!row.ms.projectName) continue;
 
-    if (!uniqueProjectsMap.has(row.projectName)) {
-      uniqueProjectsMap.set(row.projectName, {
-        latestMsIndex: row.msIndex,
-        baseRow: row,
+    if (!uniqueProjectsMap.has(row.ms.projectName)) {
+      uniqueProjectsMap.set(row.ms.projectName, {
+        latestMsIndex: row.ms.msIndex,
+        baseRow: row.ms,
+        cbamRow: row.cbam,
         factories: new Map(), // Manufacturer -> count
         towers: new Map(), // Tower model -> count
         lockedItemCode: null
       });
     }
 
-    const group = uniqueProjectsMap.get(row.projectName);
+    const group = uniqueProjectsMap.get(row.ms.projectName);
 
     // Only count rows that belong to the latest snapshot (Version_ID / msIndex)
-    if (group.latestMsIndex === row.msIndex) {
+    if (group.latestMsIndex === row.ms.msIndex) {
       let validMfr = "Sin Asignar";
-      if (row.towerManufacturer && row.towerManufacturer !== "Sin Asignar") {
-        validMfr = `${row.towerManufacturer}-${row.towerManufacturerCountry || "XX"}`;
+      if (row.ms.towerManufacturer && row.ms.towerManufacturer !== "Sin Asignar") {
+        validMfr = `${row.ms.towerManufacturer}-${row.ms.towerManufacturerCountry || "XX"}`;
       }
       group.factories.set(validMfr, (group.factories.get(validMfr) || 0) + 1);
       
-      const towerModel = row.fullTower || "Generic";
+      const towerModel = row.ms.fullTower || "Generic";
       group.towers.set(towerModel, (group.towers.get(towerModel) || 0) + 1);
     }
   }
@@ -51,13 +56,14 @@ export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handl
   // Map to the frontend Project type format
   return uniqueData.map((group) => {
     const row = group.baseRow;
+    const cbam = group.cbamRow;
     
     // Map the factories to the new supplier structure
     const factoryEntries = Array.from(group.factories.entries());
     const supplier1 = factoryEntries[0] || ["-", 0];
     const supplier2 = factoryEntries[1] || ["-", 0];
 
-    const calculatedWTG = Array.from(group.factories.values()).reduce((sum, count) => sum + count, 0);
+    const calculatedWTG: number = Number(Array.from(group.factories.values()).reduce((sum: any, count: any) => sum + count, 0));
     const aggregatedTowers = Array.from(group.towers.entries()).map(([model, count]) => ({ model, count }));
 
     return {
@@ -102,6 +108,8 @@ export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handl
       towerManufacturerCountry: row.towerManufacturerCountry || null,
       towerManufacturerRegion: row.towerManufacturerRegion || null,
       spotStatus: row.spotStatus || null,
+      steelCbamCost: cbam?.steelCbamCost != null ? Number(cbam.steelCbamCost) : null,
+      conversionCbamCost: cbam?.conversionCbamCost != null ? Number(cbam.conversionCbamCost) : null,
 
       // ── Domestic / Export Classification ──────────────────────────────────
       // Calculated from Tower Factory Country vs Project Installation Country.
@@ -138,6 +146,28 @@ export const setProjectSpotStatus = createServerFn({ method: "POST" })
     await db.update(dbMasterSchedule)
       .set({ spotStatus: data.spotStatus })
       .where(eq(dbMasterSchedule.projectKey, data.projectKey));
+    return { success: true };
+  });
+
+export const updateProjectCbamCost = createServerFn({ method: "POST" })
+  .inputValidator((d: { projectKey: string; steelCbamCost?: number | null; conversionCbamCost?: number | null }) => d)
+  .handler(async ({ data }) => {
+    // Upsert the DB row for CBAM
+    const existing = await db.select().from(dbProjectCbamCosts).where(eq(dbProjectCbamCosts.projectKey, data.projectKey));
+    if (existing.length > 0) {
+      await db.update(dbProjectCbamCosts)
+        .set({ 
+          ...(data.steelCbamCost !== undefined && { steelCbamCost: data.steelCbamCost }),
+          ...(data.conversionCbamCost !== undefined && { conversionCbamCost: data.conversionCbamCost })
+        })
+        .where(eq(dbProjectCbamCosts.projectKey, data.projectKey));
+    } else {
+      await db.insert(dbProjectCbamCosts).values({
+        projectKey: data.projectKey,
+        steelCbamCost: data.steelCbamCost ?? null,
+        conversionCbamCost: data.conversionCbamCost ?? null,
+      });
+    }
     return { success: true };
   });
 

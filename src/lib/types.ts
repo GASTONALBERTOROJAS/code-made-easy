@@ -195,7 +195,11 @@ export type Project = {
   numTowers: number;
   status: ProjectStatus;
   deliveryDate: string;
-  contractAssignments: ProjectContractAssignment[];
+  contractAssignments?: ProjectContractAssignment[];
+  notes?: string;
+  towerManufacturerRegion?: string;
+  steelCbamCost?: number | null;
+  conversionCbamCost?: number | null;
   supplier1Name?: string;
   supplier1Count?: number;
   supplier2Name?: string;
