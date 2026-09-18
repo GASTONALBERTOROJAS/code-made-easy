@@ -270,7 +270,7 @@ function RulesPage() {
                             {/* Card Body (Priorities inside AccordionContent) */}
                             <AccordionContent className="p-5 bg-white border-t border-slate-100">
                               {rule.prioritizedContractIds.length > 0 ? (
-                                <div className="flex gap-4 w-full overflow-x-auto pb-4 snap-x">
+                                <div className="flex gap-4 w-full overflow-x-auto pb-4 pt-3 pl-3 snap-x">
                                   {rule.prioritizedContractIds.map((contractId, index) => {
                                     const contract = contracts.find(c => c.id === contractId);
                                     return (
