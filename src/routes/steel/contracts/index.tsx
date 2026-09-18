@@ -1647,13 +1647,21 @@ function ContractsList() {
     const supplierYearContracts = contracts.filter(c => c.contractName && c.contractName.startsWith(`${cleanSupplier}-${year}-`));
     const sequenceNum = (supplierYearContracts.length + 1).toString().padStart(2, '0');
     
-    const cloned = {
+    const cloned: any = {
       ...original,
       id: crypto.randomUUID(),
       contractName: `${cleanSupplier}-${year}-${sequenceNum}`,
       year,
-      status: "draft" as "draft"
+      status: "draft" as "draft",
+      consumedVolumeT: 0,
+      consumedVolumeSets: 0,
+      consumedVolumeKg: 0,
     };
+
+    // Replace empty strings with null for DB compatibility (dates, etc)
+    Object.keys(cloned).forEach(key => {
+      if (cloned[key] === "") cloned[key] = null;
+    });
 
     try {
       const toastId = toast.loading("Duplicando contrato...");
