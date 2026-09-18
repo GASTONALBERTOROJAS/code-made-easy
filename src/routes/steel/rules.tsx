@@ -217,7 +217,6 @@ function RulesPage() {
                                   <div>
                                     <h4 className="font-bold text-[15px] text-slate-900">{manufacturer.name}</h4>
                                     <div className="flex items-center gap-2 mt-0.5">
-                                      <span className="text-[11px] font-medium text-slate-500 bg-white border border-slate-200 px-1.5 py-0.5 rounded shadow-2xs">ID: {manufacturer.id}</span>
                                       {rule.prioritizedContractIds.length > 0 && (
                                         <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded flex items-center gap-1">
                                           <div className="w-1.5 h-1.5 rounded-full bg-emerald-500"></div>
