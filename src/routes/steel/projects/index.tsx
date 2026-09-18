@@ -87,6 +87,8 @@ function ProjectsPage() {
 
   // Expandable row state
   const [expandedProjectId, setExpandedProjectId] = useState<string | null>(null);
+  const [expandedRegions, setExpandedRegions] = useState<Set<string>>(new Set());
+  const [expandedYears, setExpandedYears] = useState<Set<string>>(new Set());
 
   // Assignment and CBAM state
   const [assignForm, setAssignForm] = useState<Record<string, any>>({});
@@ -223,7 +225,7 @@ function ProjectsPage() {
 
     filtered.forEach(p => {
       const mName = p.supplier1Name && p.supplier1Name !== "-" ? p.supplier1Name : "Unassigned";
-      const region = "Global";
+      const region = p.towerManufacturerRegion || p.region || "Global";
 
       if (!data[region]) data[region] = {};
       if (!data[region][mName]) data[region][mName] = {};
@@ -243,10 +245,30 @@ function ProjectsPage() {
     });
 
     const months = Array.from(allMonths).sort();
-    return { data, months };
+    const years = Array.from(new Set(months.map(m => m.split('-')[0]))).sort();
+    return { data, months, years };
   }, [filtered]);
 
   const fmt = (v: number) => new Intl.NumberFormat("en-US").format(v);
+
+  const renderDataCellContent = (val: { total: number, uncovered: number }) => {
+    if (val.total === 0) return <div className="text-center"><span className="text-muted-foreground/30">-</span></div>;
+    const covered = val.total - val.uncovered;
+    const coveredPct = (covered / val.total) * 100;
+    const uncoveredPct = (val.uncovered / val.total) * 100;
+    return (
+      <div className="flex flex-col gap-1.5 w-full mt-1">
+        <div className="flex w-full h-1.5 rounded-full overflow-hidden bg-muted/50">
+          {coveredPct > 0 && <div className="h-full bg-emerald-500" style={{ width: `${coveredPct}%` }} title={`Cubierto: ${fmt(Math.round(covered))}t`} />}
+          {uncoveredPct > 0 && <div className="h-full bg-danger" style={{ width: `${uncoveredPct}%` }} title={`Descubierto: ${fmt(Math.round(val.uncovered))}t`} />}
+        </div>
+        <div className="flex justify-between w-full text-[11px] font-semibold tracking-tight">
+          {covered > 0 ? <span className="text-emerald-600 text-left" title="Toneladas Cubiertas">{fmt(Math.round(covered))}</span> : <span />}
+          {val.uncovered > 0 ? <span className="text-danger text-right" title="Toneladas Descubiertas">{fmt(Math.round(val.uncovered))}</span> : <span />}
+        </div>
+      </div>
+    );
+  };
 
   const formatMonth = (yyyy_mm: string) => {
     if (!yyyy_mm) return "-";
@@ -1103,53 +1125,121 @@ function ProjectsPage() {
                   <thead className="bg-muted/10 border-b border-muted/30">
                     <tr className="text-left text-[11.5px] uppercase tracking-wider text-muted-foreground">
                       <th className="px-6 py-4 font-semibold border-r border-muted/30">Tower Manufacturer</th>
-                      {masterSchedule.months.map(m => (
-                        <th key={m} className="px-4 py-4 font-semibold text-right">{formatMonth(m)}</th>
-                      ))}
+                      {masterSchedule.years.map(y => {
+                        const isExpanded = expandedYears.has(y);
+                        const yearMonths = masterSchedule.months.filter(m => m.startsWith(y));
+                        return (
+                          <Fragment key={y}>
+                            <th 
+                              className="px-4 py-4 font-semibold text-right cursor-pointer hover:bg-muted/20 transition-colors border-l border-muted/30"
+                              onClick={() => setExpandedYears(prev => { const next = new Set(prev); if (next.has(y)) next.delete(y); else next.add(y); return next; })}
+                            >
+                              <div className="flex items-center justify-end gap-1.5 text-primary">
+                                {y} Total
+                                {isExpanded ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+                              </div>
+                            </th>
+                            {isExpanded && yearMonths.map(m => (
+                              <th key={m} className="px-4 py-4 font-semibold text-right">{formatMonth(m)}</th>
+                            ))}
+                          </Fragment>
+                        );
+                      })}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-muted/20">
-                    {Object.entries(masterSchedule.data).map(([region, countriesData]) => (
-                      <Fragment key={region}>
-                        <tr className="bg-muted/10">
-                          <td colSpan={masterSchedule.months.length + 1} className="px-6 py-2.5 font-bold text-[11px] uppercase tracking-wider text-muted-foreground">
-                            {region}
-                          </td>
-                        </tr>
-                        {Object.entries(countriesData).map(([mName, monthsData]) => (
-                          <tr key={mName} className="hover:bg-muted/5 transition-colors">
-                            <td className="px-6 py-3.5 pl-10 font-semibold text-[13.5px] border-r border-muted/30 flex items-center gap-2 bg-muted/5">
-                              <Factory className="h-4 w-4 text-primary/70" /> {mName}
-                            </td>
-                            {masterSchedule.months.map(m => {
-                              const val = monthsData[m] || { total: 0, uncovered: 0 };
-                              const covered = val.total - val.uncovered;
-                              const coveredPct = val.total > 0 ? (covered / val.total) * 100 : 0;
-                              const uncoveredPct = val.total > 0 ? (val.uncovered / val.total) * 100 : 0;
+                    {Object.entries(masterSchedule.data).map(([region, suppliersData]) => {
+                      const isRegionExpanded = expandedRegions.has(region);
+                      
+                      const regionTotalsByMonth: Record<string, {total: number, uncovered: number}> = {};
+                      masterSchedule.months.forEach(m => regionTotalsByMonth[m] = {total: 0, uncovered: 0});
+                      
+                      Object.values(suppliersData).forEach(supplierMonths => {
+                        masterSchedule.months.forEach(m => {
+                          if (supplierMonths[m]) {
+                            regionTotalsByMonth[m].total += supplierMonths[m].total;
+                            regionTotalsByMonth[m].uncovered += supplierMonths[m].uncovered;
+                          }
+                        });
+                      });
 
+                      const regionTotalsByYear: Record<string, {total: number, uncovered: number}> = {};
+                      masterSchedule.years.forEach(y => regionTotalsByYear[y] = {total: 0, uncovered: 0});
+                      masterSchedule.months.forEach(m => {
+                        const y = m.split('-')[0];
+                        regionTotalsByYear[y].total += regionTotalsByMonth[m].total;
+                        regionTotalsByYear[y].uncovered += regionTotalsByMonth[m].uncovered;
+                      });
+
+                      return (
+                        <Fragment key={region}>
+                          <tr 
+                            className="bg-muted/10 cursor-pointer hover:bg-muted/20 transition-colors border-t border-muted/30"
+                            onClick={() => setExpandedRegions(prev => { const next = new Set(prev); if (next.has(region)) next.delete(region); else next.add(region); return next; })}
+                          >
+                            <td className="px-6 py-2.5 font-bold text-[12px] uppercase tracking-wider text-foreground flex items-center gap-2">
+                              {isRegionExpanded ? <ChevronDown className="h-4 w-4 text-primary" /> : <ChevronRight className="h-4 w-4 text-muted-foreground" />}
+                              {region}
+                            </td>
+                            {masterSchedule.years.map(y => {
+                              const isExpanded = expandedYears.has(y);
+                              const yearMonths = masterSchedule.months.filter(m => m.startsWith(y));
                               return (
-                                <td key={m} className="px-4 py-3 text-right font-mono text-[13px] min-w-[100px] align-middle">
-                                  {val.total > 0 ? (
-                                    <div className="flex flex-col gap-1.5 w-full mt-1">
-                                      <div className="flex w-full h-1.5 rounded-full overflow-hidden bg-muted/50">
-                                        {coveredPct > 0 && <div className="h-full bg-emerald-500" style={{ width: `${coveredPct}%` }} title={`Cubierto: ${fmt(Math.round(covered))}t`} />}
-                                        {uncoveredPct > 0 && <div className="h-full bg-danger" style={{ width: `${uncoveredPct}%` }} title={`Descubierto: ${fmt(Math.round(val.uncovered))}t`} />}
-                                      </div>
-                                      <div className="flex justify-between w-full text-[11px] font-semibold tracking-tight">
-                                        {covered > 0 ? <span className="text-emerald-600 text-left" title="Toneladas Cubiertas">{fmt(Math.round(covered))}</span> : <span />}
-                                        {val.uncovered > 0 ? <span className="text-danger text-right" title="Toneladas Descubiertas">{fmt(Math.round(val.uncovered))}</span> : <span />}
-                                      </div>
-                                    </div>
-                                  ) : (
-                                    <div className="text-center"><span className="text-muted-foreground/30">-</span></div>
-                                  )}
-                                </td>
+                                <Fragment key={y}>
+                                  <td className="px-4 py-2 text-right font-mono text-[13px] min-w-[100px] align-middle bg-primary/5 border-l border-muted/30">
+                                    {renderDataCellContent(regionTotalsByYear[y])}
+                                  </td>
+                                  {isExpanded && yearMonths.map(m => (
+                                    <td key={m} className="px-4 py-2 text-right font-mono text-[13px] min-w-[100px] align-middle bg-muted/5">
+                                      {renderDataCellContent(regionTotalsByMonth[m])}
+                                    </td>
+                                  ))}
+                                </Fragment>
                               );
                             })}
                           </tr>
-                        ))}
-                      </Fragment>
-                    ))}
+                          
+                          {isRegionExpanded && Object.entries(suppliersData).map(([mName, monthsData]) => {
+                            const supplierTotalsByYear: Record<string, {total: number, uncovered: number}> = {};
+                            masterSchedule.years.forEach(y => supplierTotalsByYear[y] = {total: 0, uncovered: 0});
+                            masterSchedule.months.forEach(m => {
+                              const y = m.split('-')[0];
+                              if (monthsData[m]) {
+                                supplierTotalsByYear[y].total += monthsData[m].total;
+                                supplierTotalsByYear[y].uncovered += monthsData[m].uncovered;
+                              }
+                            });
+
+                            return (
+                              <tr key={mName} className="hover:bg-muted/5 transition-colors">
+                                <td className="px-6 py-3.5 pl-10 font-semibold text-[13.5px] border-r border-muted/30">
+                                  {mName}
+                                </td>
+                                {masterSchedule.years.map(y => {
+                                  const isExpanded = expandedYears.has(y);
+                                  const yearMonths = masterSchedule.months.filter(m => m.startsWith(y));
+                                  return (
+                                    <Fragment key={y}>
+                                      <td className="px-4 py-3 text-right font-mono text-[13px] min-w-[100px] align-middle bg-primary/5 border-l border-muted/30 opacity-80">
+                                        {renderDataCellContent(supplierTotalsByYear[y])}
+                                      </td>
+                                      {isExpanded && yearMonths.map(m => {
+                                        const val = monthsData[m] || { total: 0, uncovered: 0 };
+                                        return (
+                                          <td key={m} className="px-4 py-3 text-right font-mono text-[13px] min-w-[100px] align-middle">
+                                            {renderDataCellContent(val)}
+                                          </td>
+                                        );
+                                      })}
+                                    </Fragment>
+                                  );
+                                })}
+                              </tr>
+                            );
+                          })}
+                        </Fragment>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
