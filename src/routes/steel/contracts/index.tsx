@@ -75,10 +75,10 @@ function ContractBar({ contract, projects }: { contract: Contract, projects: Pro
   const { t } = useI18n();
   const consumed = contract.consumedVolumeT;
   const pending = projects
-    .filter(p => p.contractAssignments.some(a => a.contractId === contract.id))
+    .filter(p => p.contractAssignments?.some(a => a.contractId === contract.id))
     .filter(p => ["cao", "pre_release", "pre_approved"].includes(p.status))
     .reduce((sum, p) => {
-      const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
+      const assignment = p.contractAssignments?.find(a => a.contractId === contract.id);
       return sum + (assignment?.tonnageAssigned || 0);
     }, 0);
   const total = contract.targetVolumeT;
@@ -1792,7 +1792,6 @@ function ContractsList() {
                 <th className="px-4 py-4 font-bold" title={t("steel.contracts.table.validityTooltip" as never)}>
                   <div className="flex items-center gap-1 cursor-help">
                     <span>{t("steel.contracts.table.validity")}</span>
-                    <span className="text-[9px] font-mono px-1 py-0.5 bg-muted/70 rounded text-muted-foreground font-semibold">PO</span>
                   </div>
                 </th>
                 <th className="px-4 py-4 font-bold text-right"></th>
@@ -1857,9 +1856,9 @@ function ContractsList() {
                       {c.allowedManufacturers.slice(0, 3).map(m => {
                         const tm = manufacturers.find(x => x.id === m.manufacturerId);
                         return (
-                        <Badge key={m.manufacturerId} variant="secondary" className="font-medium bg-muted/40 text-foreground border-border/50 text-[10.5px] px-2 h-5 flex items-center gap-1 hover:bg-muted/60 transition-colors">
-                          <Factory className="w-2.5 h-2.5 text-muted-foreground" />
-                          {tm ? tm.name : m.manufacturerId}
+                        <Badge key={m.manufacturerId} variant="secondary" className="font-medium bg-muted/40 text-foreground border-border/50 text-[10.5px] px-2 h-5 flex items-center gap-1 hover:bg-muted/60 transition-colors max-w-[180px] truncate">
+                          <Factory className="w-2.5 h-2.5 text-muted-foreground shrink-0" />
+                          <span className="truncate">{tm ? tm.name : m.manufacturerId}</span>
                         </Badge>
                       )})}
                       {c.allowedManufacturers.length > 3 && (

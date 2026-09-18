@@ -19,6 +19,20 @@ async function run() {
       );
     `);
     
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS "03_entrega"."db_steel_project_assignments" (
+        "id" text PRIMARY KEY NOT NULL,
+        "project_key" text NOT NULL,
+        "tower_model" text,
+        "tower_manufacturer" text,
+        "tower_manufacturer_country" text,
+        "contract_id" text REFERENCES "03_entrega"."db_steel_contracts"("id") ON DELETE CASCADE,
+        "num_towers_assigned" bigint,
+        "cbam_applies" boolean DEFAULT false,
+        "cbam_cost" real
+      );
+    `);
+    
     console.log("Adding spot_status column to db_master_schedule...");
     await db.execute(sql`ALTER TABLE "03_entrega"."db_master_schedule" ADD COLUMN IF NOT EXISTS "spot_status" text;`);
 

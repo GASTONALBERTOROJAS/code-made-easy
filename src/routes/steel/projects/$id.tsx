@@ -150,7 +150,7 @@ function ProjectDetail() {
 
   // Exworks total vs Assigned Total
   const totalRequired = project.steelRequiredT;
-  const totalAssigned = project.contractAssignments.reduce((acc, a) => acc + a.tonnageAssigned, 0);
+  const totalAssigned = (project.contractAssignments ?? []).reduce((acc, a) => acc + a.tonnageAssigned, 0);
   const isFullyAssigned = totalAssigned >= totalRequired;
   const remainingRequired = Math.max(0, totalRequired - totalAssigned);
 
@@ -163,20 +163,20 @@ function ProjectDetail() {
 
   // Handle assigning a contract
   const assignContract = (contractId: string, tonnage: number) => {
-    const existing = project.contractAssignments.find(a => a.contractId === contractId);
+    const existing = (project.contractAssignments ?? []).find(a => a.contractId === contractId);
     let newAssignments: ProjectContractAssignment[];
     if (existing) {
-      newAssignments = project.contractAssignments.map(a => 
+      newAssignments = (project.contractAssignments ?? []).map(a => 
         a.contractId === contractId ? { ...a, tonnageAssigned: a.tonnageAssigned + tonnage } : a
       );
     } else {
-      newAssignments = [...project.contractAssignments, { contractId, tonnageAssigned: tonnage }];
+      newAssignments = [...(project.contractAssignments ?? []), { contractId, tonnageAssigned: tonnage }];
     }
     setProject({ ...project, contractAssignments: newAssignments });
   };
 
   const removeAssignment = (contractId: string) => {
-    setProject({ ...project, contractAssignments: project.contractAssignments.filter(a => a.contractId !== contractId) });
+    setProject({ ...project, contractAssignments: (project.contractAssignments ?? []).filter(a => a.contractId !== contractId) });
   };
 
   const markAsSpot = () => {
@@ -204,7 +204,7 @@ function ProjectDetail() {
       ...project, 
       status: isNowFullyAssigned ? "pre_approved" : project.status, 
       spotRequired: true, 
-      contractAssignments: [...project.contractAssignments, newAssignment] 
+      contractAssignments: [...(project.contractAssignments ?? []), newAssignment] 
     });
 
     if (isNowFullyAssigned) {
@@ -527,7 +527,7 @@ function ProjectDetail() {
 
             {/* Current Assignments */}
             <div className="space-y-3 mb-6">
-              {project.contractAssignments.length > 0 ? project.contractAssignments.map(a => {
+              {(project.contractAssignments ?? []).length > 0 ? (project.contractAssignments ?? []).map(a => {
                 const isSpot = a.contractId.startsWith("SPOT-");
                 const c = contracts.find(x => x.id === a.contractId);
                 
@@ -588,7 +588,7 @@ function ProjectDetail() {
                         return pA - pB;
                       });
                       let remainingToAssign = totalRequired - totalAssigned;
-                      const newAssignments = [...project.contractAssignments];
+                      const newAssignments = [...(project.contractAssignments ?? [])];
                       for (const c of sorted) {
                         if (remainingToAssign <= 0) break;
                         const remainingInContract = c.targetVolumeT - c.consumedVolumeT;

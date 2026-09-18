@@ -26,21 +26,27 @@ import {
   AlertCircle,
   AlertTriangle,
   Factory,
-  Package
+  Package,
+  X,
+  Check
 } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS, COUNTRY_NAMES, REGIONS } from "@/lib/constants";
 import { type Project, type ProjectStatus } from "@/lib/types";
-import { getSteelDemandProjects } from "@/functions/steel-contracts";
+import { getSteelDemandProjects, getProjectAssignments, saveProjectAssignment, deleteProjectAssignment, updateCbamCost } from "@/functions/steel-contracts";
 import { updateProjectCbamCost } from "@/functions/projects";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/steel/projects/")({
   loader: async () => {
     const { projects, contracts } = await getSteelDemandProjects();
-    return { projects, contracts };
+    const [assignments] = await Promise.all([
+      getProjectAssignments(),
+    ]);
+    return { projects, contracts, assignments };
   },
   component: ProjectsPage,
 });
@@ -66,7 +72,8 @@ function formatDate(val?: string | null): string {
 function ProjectsPage() {
   const navigate = useNavigate();
   const { t, lang } = useI18n();
-  const { projects, contracts } = Route.useLoaderData() as { projects: Project[], contracts: any[] };
+  const { projects, contracts, assignments: initialAssignments } = Route.useLoaderData() as { projects: Project[], contracts: any[], assignments: any[] };
+  const [assignments, setAssignments] = useState<any[]>(initialAssignments || []);
 
   // Filter states
   const [q, setQ] = useState("");
@@ -81,7 +88,8 @@ function ProjectsPage() {
   // Expandable row state
   const [expandedProjectId, setExpandedProjectId] = useState<string | null>(null);
 
-  // CBAM cost editing state
+  // Assignment and CBAM state
+  const [assignForm, setAssignForm] = useState<Record<string, any>>({});
   const [cbamEditing, setCbamEditing] = useState<Record<string, string>>({});
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -241,10 +249,23 @@ function ProjectsPage() {
   const fmt = (v: number) => new Intl.NumberFormat("en-US").format(v);
 
   const formatMonth = (yyyy_mm: string) => {
+    if (!yyyy_mm) return "-";
     const [y, m] = yyyy_mm.split('-');
+    if (!y || !m) return "-";
     const date = new Date(parseInt(y), parseInt(m) - 1, 1);
     const monthName = new Intl.DateTimeFormat(lang === 'es' ? 'es-ES' : 'en-US', { month: 'long' }).format(date);
     return `${monthName.charAt(0).toUpperCase() + monthName.slice(1)} ${y}`;
+  };
+
+  const formatDate = (dateString: string | null | undefined) => {
+    if (!dateString) return "-";
+    try {
+      const date = new Date(dateString);
+      if (isNaN(date.getTime())) return "-";
+      return new Intl.DateTimeFormat('en-GB').format(date); // DD/MM/YYYY
+    } catch {
+      return "-";
+    }
   };
 
   const handleCbamSave = async (projectKey: string, val: string, currentVal: number | undefined) => {
@@ -621,35 +642,83 @@ function ProjectsPage() {
 
                                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 text-[12.5px]">
 
-                                    <div className="space-y-1.5 bg-card/60 p-3 rounded-lg border border-border/60">
-                                      <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold block mb-1">Project Identifiers</span>
-                                      <div className="space-y-1 text-[12px]">
-                                        <div className="flex justify-between items-center py-0.5 border-b border-border/30">
-                                          <span className="text-muted-foreground">Offer ID</span>
-                                          <span className="font-mono font-medium text-foreground">{p.offerId || "-"}</span>
-                                        </div>
-                                        <div className="flex justify-between items-center py-0.5 border-b border-border/30">
-                                          <span className="text-muted-foreground">Project ID</span>
-                                          <span className="font-mono font-medium text-foreground">{p.id}</span>
+                                    {/* 1. Identificadores del Proyecto */}
+                                    <div className="flex flex-col gap-4">
+                                      <div className="space-y-1.5 bg-card/60 p-3 rounded-lg border border-border/60">
+                                        <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold flex items-center gap-1 mb-1">
+                                          <Info className="h-3.5 w-3.5 text-primary" />
+                                          {lang === "es" ? "Identificadores" : "Identifiers"}
+                                        </span>
+                                        <div className="space-y-1 text-[12px]">
+                                          <div className="flex justify-between items-center py-0.5 border-b border-border/30">
+                                            <span className="text-muted-foreground">Offer ID</span>
+                                            <span className="font-mono font-medium text-foreground">{p.offerId || "-"}</span>
+                                          </div>
+                                          <div className="flex justify-between items-center py-0.5 border-b border-border/30">
+                                            <span className="text-muted-foreground">Project ID / SAP</span>
+                                            <span className="font-mono font-medium text-foreground">{p.id}</span>
+                                          </div>
+                                          <div className="flex justify-between items-center py-0.5">
+                                            <span className="text-muted-foreground">Key Milestone</span>
+                                            <span className="font-semibold text-primary">{p.milestone || "04_3_0 (Exworks)"}</span>
+                                          </div>
                                         </div>
                                       </div>
                                     </div>
 
+                                    {/* 2. Hitos del Cronograma */}
                                     <div className="space-y-1.5 bg-card/60 p-3 rounded-lg border border-border/60">
                                       <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold flex items-center gap-1 mb-1">
-                                        <Package className="h-3.5 w-3.5 text-primary" /> Steel Specifications
+                                        <CalendarDays className="h-3.5 w-3.5 text-primary" />
+                                        {t("flanges.projects.scheduleMilestones" as never) || "Schedule Milestones"}
+                                      </span>
+                                      <div className="space-y-1 text-[12px]">
+                                        <div className="py-1 border-b border-border/30 space-y-1">
+                                          <div className="flex justify-between items-center">
+                                            <span className="text-muted-foreground">{lang === "es" ? "Order Intake (Entrada Pedido)" : "Order Intake"}</span>
+                                            <span className="font-medium text-foreground font-mono">{formatDate(p.orderIntakeDate || p.exworksSchedule?.[0]?.month)}</span>
+                                          </div>
+                                        </div>
+                                        <div className="flex justify-between items-center py-0.5 border-b border-border/30">
+                                          <span className="text-muted-foreground">Install Start</span>
+                                          <span className="font-medium text-foreground font-mono">{formatDate(p.installationStartDate)}</span>
+                                        </div>
+                                        <div className="flex justify-between items-center py-0.5 border-b border-border/30">
+                                          <span className="text-muted-foreground">AC Install</span>
+                                          <span className="font-medium text-foreground font-mono">{formatDate(p.acInstallationStart)}</span>
+                                        </div>
+                                        <div className="flex justify-between items-center py-0.5">
+                                          <span className="text-muted-foreground">Subst. Compl.</span>
+                                          <span className="font-medium text-foreground font-mono">{formatDate(p.substComplDate)}</span>
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    {/* 3. Especificaciones (BOM / Specs) */}
+                                    <div className="space-y-1.5 bg-card/60 p-3 rounded-lg border border-border/60">
+                                      <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold flex items-center gap-1 mb-1">
+                                        <Package className="h-3.5 w-3.5 text-primary" /> 
+                                        {lang === "es" ? "Especificaciones Acero" : "Steel Specifications"}
                                       </span>
                                       <div className="space-y-1.5 text-[12px]">
                                         <div className="flex justify-between items-center py-0.5 border-b border-border/30">
                                           <span className="text-muted-foreground">Total Required (T)</span>
-                                          <span className="font-mono font-bold text-foreground">{fmt(p.steelRequiredT)} t</span>
+                                          <span className="font-mono font-bold text-foreground">{fmt(Math.round(p.steelRequiredT))} t</span>
                                         </div>
                                         <div className="flex justify-between items-center py-0.5 border-b border-border/30">
-                                          <span className="text-muted-foreground">Assigned Contracts</span>
-                                          <span className="font-mono font-bold text-foreground">{p.contractAssignments?.length || 0}</span>
+                                          <span className="text-muted-foreground">Tower Model</span>
+                                          <span className="font-medium text-foreground">{p.towerType || "Generic"}</span>
+                                        </div>
+                                        <div className="flex justify-between items-center py-0.5 border-b border-border/30">
+                                          <span className="text-muted-foreground">Towers</span>
+                                          <span className="font-mono font-bold text-foreground">{p.numTowers}x</span>
+                                        </div>
+                                        <div className="flex justify-between items-center py-0.5">
+                                          <span className="text-muted-foreground">Main Manufacturer</span>
+                                          <span className="font-medium text-foreground truncate max-w-[130px]">{p.supplier1Name || "Unassigned"}</span>
+                                        </div>
                                         </div>
                                       </div>
-                                    </div>
 
                                     {/* CBAM Editing Card */}
                                     {(() => {
@@ -694,6 +763,316 @@ function ProjectsPage() {
                                         );
                                       }
                                       return null;
+                                    })()}
+
+                                    {/* 4. Contratos Asignados — Manual Assignment */}
+                                    {(() => {
+                                      const pAssignments = assignments.filter((a: any) => a.projectKey === p.id);
+                                      const form = assignForm[p.id] || { towerModel: "", towerManufacturer: "", towerManufacturerCountry: "", contractId: "", numTowers: 1, open: false, saving: false };
+
+                                      // Compute assigned towers per model
+                                      const assignedByModel: Record<string, number> = {};
+                                      for (const a of pAssignments) {
+                                        assignedByModel[a.towerModel] = (assignedByModel[a.towerModel] || 0) + (a.numTowersAssigned || 0);
+                                      }
+
+                                      // Tower list for the project
+                                      const towerList = (p.towers && p.towers.length > 0 ? p.towers : [{ model: p.towerType || "Generic", count: p.numTowers || 1 }]) as { model: string; count: number }[];
+
+                                      // Total towers in project
+                                      const totalTowers = towerList.reduce((s: number, t: any) => s + (t.count || 0), 0);
+                                      const totalAssigned = pAssignments.reduce((s: number, a: any) => s + (a.numTowersAssigned || 0), 0);
+                                      const allAssigned = totalAssigned >= totalTowers;
+
+                                      // Remaining for selected tower model in the form
+                                      const selectedTowerTotal = towerList.find((t: any) => t.model === form.towerModel)?.count || 0;
+                                      const selectedTowerAssigned = assignedByModel[form.towerModel] || 0;
+                                      const selectedTowerRemaining = Math.max(0, selectedTowerTotal - selectedTowerAssigned);
+
+                                      const openForm = () => {
+                                        // Find first tower model that still has remaining capacity
+                                        const firstAvailableTower = towerList.find((t: any) => (assignedByModel[t.model] || 0) < t.count);
+                                        if (!firstAvailableTower) return;
+                                        const remaining = firstAvailableTower.count - (assignedByModel[firstAvailableTower.model] || 0);
+                                        setAssignForm(prev => ({
+                                          ...prev,
+                                          [p.id]: {
+                                            towerModel: firstAvailableTower.model,
+                                            towerManufacturer: p.supplier1Name?.split("-")[0] || "",
+                                            towerManufacturerCountry: p.towerManufacturerCountry || "",
+                                            contractId: contracts.find((c: any) => c.status === "active")?.id || "",
+                                            numTowers: remaining,
+                                            open: true,
+                                            saving: false,
+                                          }
+                                        }));
+                                      };
+
+                                      const closeForm = () => setAssignForm(prev => ({ ...prev, [p.id]: { ...form, open: false } }));
+
+                                      const handleSave = async () => {
+                                        if (!form.contractId || !form.towerModel) return;
+                                        setAssignForm(prev => ({ ...prev, [p.id]: { ...form, saving: true } }));
+                                        try {
+                                          const selectedContract = contracts.find((c: any) => c.id === form.contractId);
+                                          const result = await saveProjectAssignment({
+                                            data: {
+                                              projectKey: p.id,
+                                              towerModel: form.towerModel,
+                                              towerManufacturer: form.towerManufacturer,
+                                              towerManufacturerCountry: form.towerManufacturerCountry,
+                                              contractId: form.contractId,
+                                              numTowersAssigned: form.numTowers,
+                                              supplierCountry: selectedContract?.supplierCountry || "",
+                                            }
+                                          });
+                                          const newAssignment = {
+                                            id: result.id,
+                                            projectKey: p.id,
+                                            towerModel: form.towerModel,
+                                            towerManufacturer: form.towerManufacturer,
+                                            towerManufacturerCountry: form.towerManufacturerCountry,
+                                            contractId: form.contractId,
+                                            numTowersAssigned: form.numTowers,
+                                            cbamApplies: result.cbamApplies,
+                                            cbamCost: null,
+                                          };
+                                          setAssignments(prev => [...prev.filter((a: any) => a.id !== result.id), newAssignment]);
+                                          toast.success(t("steel.projects.assignments.saved" as never) || "Asignación guardada");
+                                          closeForm();
+                                        } catch (err: any) {
+                                          console.error("Error saving assignment:", err);
+                                          toast.error((lang === "es" ? "Error al guardar: " : "Error saving: ") + (err?.message || (lang === "es" ? "Error desconocido" : "Unknown error")));
+                                          setAssignForm(prev => ({ ...prev, [p.id]: { ...form, saving: false } }));
+                                        }
+                                      };
+
+                                      const handleDelete = async (id: string) => {
+                                        try {
+                                          await deleteProjectAssignment({ data: { id } });
+                                          setAssignments(prev => prev.filter((a: any) => a.id !== id));
+                                          toast.success(t("steel.projects.assignments.deleted" as never) || "Asignación eliminada");
+                                        } catch (err: any) {
+                                          console.error("Error deleting assignment:", err);
+                                          toast.error((lang === "es" ? "Error al eliminar: " : "Error deleting: ") + (err?.message || (lang === "es" ? "Error desconocido" : "Unknown error")));
+                                        }
+                                      };
+
+                                      const handleCbamCostSave = async (id: string) => {
+                                        try {
+                                          const val = cbamEditing[id];
+                                          const cost = val === "" ? null : parseFloat(val);
+                                          await updateCbamCost({ data: { id, cbamCost: isNaN(cost as number) ? null : cost } });
+                                          setAssignments(prev => prev.map((a: any) => a.id === id ? { ...a, cbamCost: cost } : a));
+                                          setCbamEditing(prev => { const n = { ...prev }; delete n[id]; return n; });
+                                          toast.success(t("steel.projects.cbamSaved" as never) || "CBAM Cost saved");
+                                        } catch (err: any) {
+                                          console.error("Error saving CBAM cost:", err);
+                                          toast.error((lang === "es" ? "Error al guardar coste CBAM: " : "Error saving CBAM cost: ") + (err?.message || (lang === "es" ? "Error desconocido" : "Unknown error")));
+                                        }
+                                      };
+
+                                      return (
+                                        <div className="space-y-2 bg-card/60 p-3 rounded-lg border border-border/60 flex flex-col gap-2">
+                                          {/* Header */}
+                                          <div className="flex items-center justify-between">
+                                            <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold flex items-center gap-1">
+                                              <Scale className="h-3.5 w-3.5 text-primary" />
+                                              {t("steel.projects.assignedContracts" as never) || "Assigned Contracts"}
+                                            </span>
+                                            {!form.open && (
+                                              allAssigned ? (
+                                                <span className="text-[9.5px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-700 px-2 py-0.5 rounded-full">
+                                                  {t("steel.projects.complete" as never) || "Complete"}
+                                                </span>
+                                              ) : (
+                                                <button
+                                                  onClick={openForm}
+                                                  className="text-[10px] font-semibold text-primary bg-primary/10 hover:bg-primary/20 px-2 py-0.5 rounded-full transition-colors flex items-center gap-1"
+                                                >
+                                                  <Check className="h-3 w-3" /> {t("steel.projects.assignments.add" as never) || "+ Añadir"}
+                                                </button>
+                                              )
+                                            )}
+                                          </div>
+
+                                          {/* Capacity summary per tower model */}
+                                          {towerList.length > 0 && (
+                                            <div className="space-y-0.5">
+                                              {towerList.map((towerItem: any) => {
+                                                const assigned = assignedByModel[towerItem.model] || 0;
+                                                const pct = Math.min(100, Math.round((assigned / towerItem.count) * 100));
+                                                const isComplete = assigned >= towerItem.count;
+                                                return (
+                                                  <div key={towerItem.model}>
+                                                    <div className="flex justify-between text-[9.5px] text-muted-foreground mb-0.5">
+                                                      <span className="truncate max-w-[120px] font-mono">{towerItem.model}</span>
+                                                      <span className={isComplete ? "text-emerald-600 dark:text-emerald-400 font-bold" : "font-semibold"}>
+                                                        {assigned}/{towerItem.count}
+                                                      </span>
+                                                    </div>
+                                                    <div className="w-full h-1 bg-muted/40 rounded-full overflow-hidden">
+                                                      <div
+                                                        className={`h-full rounded-full transition-all ${isComplete ? 'bg-emerald-500' : 'bg-primary'}`}
+                                                        style={{ width: `${pct}%` }}
+                                                      />
+                                                    </div>
+                                                  </div>
+                                                );
+                                              })}
+                                            </div>
+                                          )}
+
+                                          {/* Inline assignment form */}
+                                          {form.open && (
+                                            <div className="bg-muted/30 border border-border/60 rounded-lg p-2.5 space-y-2">
+                                              {/* Tower model selector */}
+                                              <div>
+                                                <label className="text-[10px] uppercase text-muted-foreground font-semibold mb-1 block">{t("steel.projects.table.towers" as never) || "Tower Models"}</label>
+                                                <Select
+                                                  value={form.towerModel}
+                                                  onValueChange={(val) => {
+                                                    const tower = towerList.find((t: any) => t.model === val);
+                                                    const towerAssigned = assignedByModel[val] || 0;
+                                                    const remaining = tower ? Math.max(0, tower.count - towerAssigned) : 1;
+                                                    setAssignForm(prev => ({
+                                                      ...prev,
+                                                      [p.id]: {
+                                                        ...form,
+                                                        towerModel: val,
+                                                        numTowers: remaining,
+                                                      }
+                                                    }));
+                                                  }}
+                                                >
+                                                  <SelectTrigger className="h-7 text-[11px]">
+                                                    <SelectValue placeholder={t("steel.projects.selectTower" as never) || "Select tower"} />
+                                                  </SelectTrigger>
+                                                  <SelectContent>
+                                                    {towerList.map((towerItem: any) => {
+                                                      const tAssigned = assignedByModel[towerItem.model] || 0;
+                                                      const tRemaining = towerItem.count - tAssigned;
+                                                      return (
+                                                        <SelectItem key={towerItem.model} value={towerItem.model} className="text-[11px]" disabled={tRemaining <= 0}>
+                                                          {towerItem.model} — {tAssigned}/{towerItem.count} {t("steel.projects.assigned" as never) || "assigned"}{tRemaining <= 0 ? " ✓" : ` (${tRemaining} avail)`}
+                                                        </SelectItem>
+                                                      );
+                                                    })}
+                                                  </SelectContent>
+                                                </Select>
+                                              </div>
+
+                                              {/* Contract selector */}
+                                              <div>
+                                                <label className="text-[10px] uppercase text-muted-foreground font-semibold mb-1 block">{t("steel.projects.table.contracts" as never) || "Contracts"}</label>
+                                                <Select
+                                                  value={form.contractId}
+                                                  onValueChange={(val) => setAssignForm(prev => ({ ...prev, [p.id]: { ...form, contractId: val } }))}
+                                                >
+                                                  <SelectTrigger className="h-7 text-[11px]">
+                                                    <SelectValue placeholder={t("steel.projects.selectContract" as never) || "Select Contract"} />
+                                                  </SelectTrigger>
+                                                  <SelectContent>
+                                                    {contracts.filter((c: any) => c.status === "active").map((c: any) => (
+                                                      <SelectItem key={c.id} value={c.id} className="text-[11px]">
+                                                        {c.supplierName} ({c.supplierCountry}) — {c.contractName}
+                                                      </SelectItem>
+                                                    ))}
+                                                  </SelectContent>
+                                                </Select>
+                                              </div>
+
+                                              {/* Number of towers */}
+                                              <div>
+                                                <label className="text-[10px] uppercase text-muted-foreground font-semibold mb-1 flex items-center justify-between">
+                                                  <span>{t("steel.projects.towersToAssign" as never) || "Towers"}</span>
+                                                  {form.towerModel && (
+                                                    <span className="text-primary font-bold">{selectedTowerRemaining} {t("steel.projects.avail" as never) || "avail"}</span>
+                                                  )}
+                                                </label>
+                                                <input
+                                                  type="number"
+                                                  min={1}
+                                                  max={selectedTowerRemaining}
+                                                  value={form.numTowers}
+                                                  onChange={(e) => {
+                                                    const val = parseInt(e.target.value) || 1;
+                                                    setAssignForm(prev => ({ ...prev, [p.id]: { ...form, numTowers: Math.min(val, selectedTowerRemaining) } }));
+                                                  }}
+                                                  className="w-full h-7 px-2 text-[11px] rounded border border-input bg-background focus:outline-none focus:ring-1 focus:ring-primary"
+                                                />
+                                              </div>
+
+                                              {/* Actions */}
+                                              <div className="flex gap-1.5 pt-1">
+                                                <Button size="sm" className="h-6 text-[10px] px-3 flex-1" onClick={handleSave} disabled={form.saving || !form.contractId || !form.towerModel}>
+                                                  {form.saving ? t("steel.projects.saving" as never) || "Saving..." : t("steel.projects.confirm" as never) || "Confirm"}
+                                                </Button>
+                                                <Button size="sm" variant="ghost" className="h-6 text-[10px] px-2" onClick={closeForm}>
+                                                  <X className="h-3 w-3" />
+                                                </Button>
+                                              </div>
+                                            </div>
+                                          )}
+
+                                          {/* Saved assignments list */}
+                                          {pAssignments.length > 0 ? (
+                                            <div className="space-y-1.5">
+                                              {pAssignments.map((a: any) => {
+                                                const c = contracts.find((ct: any) => ct.id === a.contractId);
+                                                const isEditingCbam = a.id in cbamEditing;
+                                                return (
+                                                  <div key={a.id} className="bg-background border border-border/60 rounded-lg p-2 space-y-1.5">
+                                                    <div className="flex items-start justify-between gap-1">
+                                                      <div className="flex-1 min-w-0">
+                                                        <div className="text-[10.5px] font-mono font-semibold text-foreground truncate">{a.towerModel}</div>
+                                                        <div className="text-[10px] text-muted-foreground truncate">{c?.supplierName || a.contractId} · {a.numTowersAssigned}x {t("steel.projects.towers" as never) || "towers"}</div>
+                                                      </div>
+                                                      <div className="flex items-center gap-1 shrink-0">
+                                                        {a.cbamApplies && (
+                                                          <span className="text-[9px] font-bold bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400 border border-orange-300 dark:border-orange-700 px-1.5 py-0.5 rounded-full">
+                                                            ⚠ CBAM
+                                                          </span>
+                                                        )}
+                                                        <button onClick={() => handleDelete(a.id)} className="text-muted-foreground hover:text-destructive transition-colors">
+                                                          <X className="h-3.5 w-3.5" />
+                                                        </button>
+                                                      </div>
+                                                    </div>
+                                                    {/* CBAM cost field */}
+                                                    {a.cbamApplies && (
+                                                      <div className="flex items-center gap-1.5 pt-1 border-t border-border/40">
+                                                        <span className="text-[9.5px] text-muted-foreground whitespace-nowrap">{t("steel.projects.cbamCost" as never) || "CBAM Cost"} (€):</span>
+                                                        <input
+                                                          type="number"
+                                                          min={0}
+                                                          placeholder="0.00"
+                                                          value={isEditingCbam ? cbamEditing[a.id] : (a.cbamCost ?? "")}
+                                                          onChange={(e) => setCbamEditing(prev => ({ ...prev, [a.id]: e.target.value }))}
+                                                          onBlur={() => isEditingCbam && handleCbamCostSave(a.id)}
+                                                          onFocus={() => setCbamEditing(prev => ({ ...prev, [a.id]: a.cbamCost?.toString() ?? "" }))}
+                                                          className="flex-1 h-5 px-1.5 text-[10px] rounded border border-orange-300 dark:border-orange-700 bg-orange-50 dark:bg-orange-900/20 focus:outline-none focus:ring-1 focus:ring-orange-400"
+                                                        />
+                                                        {isEditingCbam && (
+                                                          <button onClick={() => handleCbamCostSave(a.id)} className="text-[9px] font-semibold text-orange-700 dark:text-orange-400 hover:underline">
+                                                            {t("steel.projects.save" as never) || "Save"}
+                                                          </button>
+                                                        )}
+                                                      </div>
+                                                    )}
+                                                  </div>
+                                                );
+                                              })}
+                                            </div>
+                                          ) : (
+                                            !form.open && (
+                                              <p className="text-muted-foreground italic text-[11px]">
+                                                {t("steel.projects.noAssignments" as never) || "No assignments"}
+                                              </p>
+                                            )
+                                          )}
+                                        </div>
+                                      );
                                     })()}
 
                                   </div>

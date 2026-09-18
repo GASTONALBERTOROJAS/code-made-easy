@@ -9,7 +9,8 @@ import {
   dbSteelContractQuotas,
   dbSteelContractSurcharges,
   dbSteelContractHistory,
-  dbSteelAllocationRules
+  dbSteelAllocationRules,
+  dbSteelProjectAssignments
 } from "@/db/migrations/schema";
 import { eq, and } from "drizzle-orm";
 import { type TowerBatchSurcharges } from "@/lib/types";
@@ -469,3 +470,94 @@ export const updateContractTowerBatchSurcharges = createServerFn({ method: "POST
     return { success: true };
   });
 
+
+// ---- EU country list for CBAM calculation (ISO2 codes) ----
+const EU_COUNTRIES = new Set([
+  'AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE',
+  'IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE'
+]);
+
+// Full country name → ISO2
+const COUNTRY_NAME_TO_ISO2: Record<string, string> = {
+  'Austria': 'AT', 'Belgium': 'BE', 'Bulgaria': 'BG', 'Croatia': 'HR',
+  'Cyprus': 'CY', 'Czech Republic': 'CZ', 'Czechia': 'CZ', 'Denmark': 'DK',
+  'Estonia': 'EE', 'Finland': 'FI', 'France': 'FR', 'Germany': 'DE',
+  'Greece': 'GR', 'Hungary': 'HU', 'Ireland': 'IE', 'Italy': 'IT',
+  'Latvia': 'LV', 'Lithuania': 'LT', 'Luxembourg': 'LU', 'Malta': 'MT',
+  'Netherlands': 'NL', 'Poland': 'PL', 'Portugal': 'PT', 'Romania': 'RO',
+  'Slovakia': 'SK', 'Slovenia': 'SI', 'Spain': 'ES', 'Sweden': 'SE',
+  // Non-EU common values
+  'China': 'CN', 'Turkey': 'TR', 'South Korea': 'KR', 'Korea': 'KR',
+  'Vietnam': 'VN', 'Indonesia': 'ID', 'United States': 'US', 'USA': 'US',
+  'Canada': 'CA', 'Mexico': 'MX', 'India': 'IN',
+};
+
+function toISO2(country: string): string {
+  if (!country) return '';
+  const trimmed = country.trim();
+  // Already ISO2
+  if (trimmed.length === 2) return trimmed.toUpperCase();
+  // Map full name to ISO2
+  return COUNTRY_NAME_TO_ISO2[trimmed] || trimmed.toUpperCase();
+}
+
+export const getProjectAssignments = createServerFn({ method: "GET" })
+  .handler(async () => {
+    const rows = await db.select().from(dbSteelProjectAssignments);
+    return rows;
+  });
+
+export const saveProjectAssignment = createServerFn({ method: "POST" })
+  .inputValidator((d: {
+    id?: string;
+    projectKey: string;
+    towerModel: string;
+    towerManufacturer: string;
+    towerManufacturerCountry: string;
+    contractId: string;
+    numTowersAssigned: number;
+    supplierCountry: string;
+  }) => d)
+  .handler(async ({ data }) => {
+    const manufacturerISO2 = toISO2(data.towerManufacturerCountry);
+    const supplierISO2 = toISO2(data.supplierCountry);
+    const cbamApplies = !EU_COUNTRIES.has(supplierISO2) && EU_COUNTRIES.has(manufacturerISO2);
+    const id = data.id || crypto.randomUUID();
+
+    await db.delete(dbSteelProjectAssignments).where(
+      eq(dbSteelProjectAssignments.id, id)
+    );
+
+    await db.insert(dbSteelProjectAssignments).values({
+      id,
+      projectKey: data.projectKey,
+      towerModel: data.towerModel,
+      towerManufacturer: data.towerManufacturer,
+      towerManufacturerCountry: data.towerManufacturerCountry,
+      contractId: data.contractId,
+      numTowersAssigned: data.numTowersAssigned,
+      cbamApplies,
+      cbamCost: null,
+    });
+
+    return { success: true, id, cbamApplies };
+  });
+
+export const deleteProjectAssignment = createServerFn({ method: "POST" })
+  .inputValidator((d: { id: string }) => d)
+  .handler(async ({ data }) => {
+    await db.delete(dbSteelProjectAssignments).where(
+      eq(dbSteelProjectAssignments.id, data.id)
+    );
+    return { success: true };
+  });
+
+export const updateCbamCost = createServerFn({ method: "POST" })
+  .inputValidator((d: { id: string; cbamCost: number | null }) => d)
+  .handler(async ({ data }) => {
+    await db
+      .update(dbSteelProjectAssignments)
+      .set({ cbamCost: data.cbamCost })
+      .where(eq(dbSteelProjectAssignments.id, data.id));
+    return { success: true };
+  });

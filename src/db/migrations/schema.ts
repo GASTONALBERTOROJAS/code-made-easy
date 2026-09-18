@@ -137,6 +137,17 @@ export const dbSteelAllocationRules = schema03Entrega.table("db_steel_allocation
 	contractId: text("contract_id").references(() => dbSteelContracts.id, { onDelete: "cascade" }),
 	priority: bigint("priority", { mode: "number" }),
 });
+export const dbSteelProjectAssignments = schema03Entrega.table("db_steel_project_assignments", {
+	id: text("id").primaryKey(), // UUID
+	projectKey: text("project_key").notNull(),
+	towerModel: text("tower_model"),
+	towerManufacturer: text("tower_manufacturer"),
+	towerManufacturerCountry: text("tower_manufacturer_country"),
+	contractId: text("contract_id").references(() => dbSteelContracts.id, { onDelete: "cascade" }),
+	numTowersAssigned: bigint("num_towers_assigned", { mode: "number" }),
+	cbamApplies: boolean("cbam_applies").default(false),
+	cbamCost: real("cbam_cost"),
+});
 
 // --- FLANGES TABLES ---
 export const dbFlangesContracts = schema03Entrega.table("db_flanges_contracts", {
