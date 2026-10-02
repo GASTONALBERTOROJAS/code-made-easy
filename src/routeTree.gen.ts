@@ -32,6 +32,7 @@ import { Route as ProjectsIdRouteImport } from './routes/projects/$id'
 import { Route as PortalQuoteRouteImport } from './routes/portal/quote'
 import { Route as InternalsSuppliersRouteImport } from './routes/internals/suppliers'
 import { Route as InternalsRulesRouteImport } from './routes/internals/rules'
+import { Route as InternalsPricelistsRouteImport } from './routes/internals/pricelists'
 import { Route as FlangesSuppliersRouteImport } from './routes/flanges/suppliers'
 import { Route as FlangesRulesRouteImport } from './routes/flanges/rules'
 import { Route as FlangesCatalogRouteImport } from './routes/flanges/catalog'
@@ -165,6 +166,11 @@ const InternalsRulesRoute = InternalsRulesRouteImport.update({
   path: '/rules',
   getParentRoute: () => InternalsRoute,
 } as any)
+const InternalsPricelistsRoute = InternalsPricelistsRouteImport.update({
+  id: '/pricelists',
+  path: '/pricelists',
+  getParentRoute: () => InternalsRoute,
+} as any)
 const FlangesSuppliersRoute = FlangesSuppliersRouteImport.update({
   id: '/flanges/suppliers',
   path: '/flanges/suppliers',
@@ -268,6 +274,7 @@ export interface FileRoutesByFullPath {
   '/flanges/catalog': typeof FlangesCatalogRoute
   '/flanges/rules': typeof FlangesRulesRoute
   '/flanges/suppliers': typeof FlangesSuppliersRoute
+  '/internals/pricelists': typeof InternalsPricelistsRoute
   '/internals/rules': typeof InternalsRulesRoute
   '/internals/suppliers': typeof InternalsSuppliersRoute
   '/portal/quote': typeof PortalQuoteRoute
@@ -307,6 +314,7 @@ export interface FileRoutesByTo {
   '/flanges/catalog': typeof FlangesCatalogRoute
   '/flanges/rules': typeof FlangesRulesRoute
   '/flanges/suppliers': typeof FlangesSuppliersRoute
+  '/internals/pricelists': typeof InternalsPricelistsRoute
   '/internals/rules': typeof InternalsRulesRoute
   '/internals/suppliers': typeof InternalsSuppliersRoute
   '/portal/quote': typeof PortalQuoteRoute
@@ -350,6 +358,7 @@ export interface FileRoutesById {
   '/flanges/catalog': typeof FlangesCatalogRoute
   '/flanges/rules': typeof FlangesRulesRoute
   '/flanges/suppliers': typeof FlangesSuppliersRoute
+  '/internals/pricelists': typeof InternalsPricelistsRoute
   '/internals/rules': typeof InternalsRulesRoute
   '/internals/suppliers': typeof InternalsSuppliersRoute
   '/portal/quote': typeof PortalQuoteRoute
@@ -394,6 +403,7 @@ export interface FileRouteTypes {
     | '/flanges/catalog'
     | '/flanges/rules'
     | '/flanges/suppliers'
+    | '/internals/pricelists'
     | '/internals/rules'
     | '/internals/suppliers'
     | '/portal/quote'
@@ -433,6 +443,7 @@ export interface FileRouteTypes {
     | '/flanges/catalog'
     | '/flanges/rules'
     | '/flanges/suppliers'
+    | '/internals/pricelists'
     | '/internals/rules'
     | '/internals/suppliers'
     | '/portal/quote'
@@ -475,6 +486,7 @@ export interface FileRouteTypes {
     | '/flanges/catalog'
     | '/flanges/rules'
     | '/flanges/suppliers'
+    | '/internals/pricelists'
     | '/internals/rules'
     | '/internals/suppliers'
     | '/portal/quote'
@@ -687,6 +699,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InternalsRulesRouteImport
       parentRoute: typeof InternalsRoute
     }
+    '/internals/pricelists': {
+      id: '/internals/pricelists'
+      path: '/pricelists'
+      fullPath: '/internals/pricelists'
+      preLoaderRoute: typeof InternalsPricelistsRouteImport
+      parentRoute: typeof InternalsRoute
+    }
     '/flanges/suppliers': {
       id: '/flanges/suppliers'
       path: '/flanges/suppliers'
@@ -824,6 +843,7 @@ const ConversionRouteWithChildren = ConversionRoute._addFileChildren(
 )
 
 interface InternalsRouteChildren {
+  InternalsPricelistsRoute: typeof InternalsPricelistsRoute
   InternalsRulesRoute: typeof InternalsRulesRoute
   InternalsSuppliersRoute: typeof InternalsSuppliersRoute
   InternalsIndexRoute: typeof InternalsIndexRoute
@@ -834,6 +854,7 @@ interface InternalsRouteChildren {
 }
 
 const InternalsRouteChildren: InternalsRouteChildren = {
+  InternalsPricelistsRoute: InternalsPricelistsRoute,
   InternalsRulesRoute: InternalsRulesRoute,
   InternalsSuppliersRoute: InternalsSuppliersRoute,
   InternalsIndexRoute: InternalsIndexRoute,

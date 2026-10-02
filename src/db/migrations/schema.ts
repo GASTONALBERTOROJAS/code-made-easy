@@ -437,11 +437,16 @@ export const dbInternalsSuppliers = schema03Entrega.table("db_internals_supplier
 	id: text("id").primaryKey(), // UUID
 	name: text("name"),
 	notes: text("notes"),
+	categories: text("categories"), // JSON string array of categories e.g. '["LV-Cables", "MV-Cables"]'
+	country: text("country"), // ISO 2-letter country code
+	incoterm: text("incoterm").default("EXW"),
+	status: text("status").default("active"), // "active" | "qualified" | "inactive"
 });
 
 export const dbInternalsSupplierContacts = schema03Entrega.table("db_internals_supplier_contacts", {
 	id: text("id").primaryKey(), // UUID
 	supplierId: text("supplier_id").references(() => dbInternalsSuppliers.id, { onDelete: "cascade" }),
+	name: text("name"),
 	country: text("country"),
 	phone: text("phone"),
 	email: text("email"),
@@ -470,6 +475,95 @@ export const dbInternalsProjectAssignments = schema03Entrega.table("db_internals
 	status: text("status").notNull().default("validated"), // 'draft' | 'validated'
 	source: text("source").notNull().default("manual"), // 'manual' | 'auto'
 	createdAt: date("created_at").defaultNow(),
+});
+
+export const dbInternalsTowerBomItems = schema03Entrega.table("db_internals_tower_bom_items", {
+	id: text("id").primaryKey(), // UUID or BOM-LV-..., BOM-MV-..., BOM-BOLT-...
+	towerModel: text("tower_model").notNull(), // e.g. "TCS164B-00 (N20)", "TS105-04", "TS78-00"
+	towerModelNormalized: text("tower_model_normalized").notNull(), // normalized to match db_tower_bom.mappedFromKey e.g. "TCS164-00", "TS105-04"
+	fullTowerName: text("full_tower_name"), // Full canonical Nordex tower name e.g. "Tower N155/5.X IECS TS105-04 TiN 50HZ NCV"
+	category: text("category").notNull(), // "LV-Cables" | "MV-Cables" | "Tower Bolts"
+	subCategory: text("sub_category"), // "D4K-Supply", "D4K-MV", "Flange Set"
+	componentName: text("component_name").notNull(), // "D4k_TS78_Supply", "HV-set M36x200"
+	sapCode: text("sap_code"), // "8039973-00", "26804"
+	nxDoc: text("nx_doc"), // "2029790IN", "E0003872351"
+	norm: text("norm").default("IEC"), // "IEC" | "UL" | "Universal"
+	flangeLocation: text("flange_location"), // "Flange 2", "Flange 3", "Foot Flange", null
+	quantity: real("quantity").default(1), // 1 for cable set, 120, 116 for bolts
+	lengthM: real("length_m").default(0), // Length in meters for cables
+	cuContentKg: real("cu_content_kg").default(0), // Copper weight kg for cables
+	totalWeightKg: real("total_weight_kg").default(0), // Total weight kg for bolts
+	capMaterialName: text("cap_material_name"), // "protective cap SW70-2-G140-M45-PE Black"
+	capSapCode: text("cap_sap_code"), // "41615"
+	capNxDoc: text("cap_nx_doc"), // "E0003888803"
+	platform: text("platform").default("Delta 4000"),
+	voltageClassKv: text("voltage_class_kv"), // "30"
+	crossSectionMm2: text("cross_section_mm2"), // "3x70"
+	comments: text("comments"),
+	createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const dbInternalsPricelists = schema03Entrega.table("db_internals_pricelists", {
+	id: text("id").primaryKey(), // UUID or PL-2027-...
+	supplierId: text("supplier_id"),
+	supplierName: text("supplier_name").notNull(),
+	supplierCountry: text("supplier_country"),
+	category: text("category").notNull().default("LV-Cables"),
+	year: bigint("year", { mode: "number" }).notNull().default(2027),
+	round: text("round").notNull().default("Round 1"), // "Round 1", "Round 2", "Final / Awarded"
+	currency: text("currency").notNull().default("EUR"),
+	status: text("status").notNull().default("active"), // "draft", "negotiation", "approved", "active"
+	isAwarded: boolean("is_awarded").default(false),
+	awardedSow: real("awarded_sow").default(0), // Share of wallet e.g. 0.46, 0.54
+	notes: text("notes"),
+	createdAt: timestamp("created_at").defaultNow(),
+	updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const dbInternalsPricelistItems = schema03Entrega.table("db_internals_pricelist_items", {
+	id: text("id").primaryKey(), // UUID
+	pricelistId: text("pricelist_id").references(() => dbInternalsPricelists.id, { onDelete: "cascade" }),
+	towerModel: text("tower_model").notNull(), // e.g. "TS78-00", "TS105-01", "TCS164B-01"
+	fullTowerName: text("full_tower_name"), // e.g. "Tower N155/5.X IECS TS105-04 TiN 50HZ NCV"
+	componentName: text("component_name").notNull(), // e.g. "D4k_TS78_Supply"
+	sapCode: text("sap_code"), // e.g. "8039973-00"
+	nxDoc: text("nx_doc"), // e.g. "2029790IN"
+	norm: text("norm").default("IEC"), // "IEC" | "UL/CSA"
+	cuContentKg: real("cu_content_kg").default(0), // Weight in kg of pure copper
+	hollowPrice: real("hollow_price").notNull().default(0), // Manufacturing / Hollow price in currency
+	unitPriceExw: real("unit_price_exw"), // Hollow + Copper at reference rate
+	freightCost: real("freight_cost").default(0), // Estimated freight per unit
+	tariffRate: real("tariff_rate").default(0), // Tariff percentage (e.g. 0.037)
+	quantity: real("quantity").default(1),
+	flangeLocation: text("flange_location"),
+	hollowPriceDapGermany: real("hollow_price_dap_germany"),
+	hollowPriceDapTurkey: real("hollow_price_dap_turkey"),
+	hollowPriceDapChina: real("hollow_price_dap_china"),
+	hollowPriceDapSpain: real("hollow_price_dap_spain"),
+	salesPriceDapGermany: real("sales_price_dap_germany"),
+	salesPriceDapTurkey: real("sales_price_dap_turkey"),
+	salesPriceDapChina: real("sales_price_dap_china"),
+	salesPriceDapSpain: real("sales_price_dap_spain"),
+	fcaPrice: real("fca_price"),
+	createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const dbInternalsMarketIndices = schema03Entrega.table("db_internals_market_indices", {
+	id: text("id").primaryKey(), // "copper_lme", "eur_rmb", "usd_eur"
+	name: text("name").notNull(), // e.g. "Copper LME Cash", "EUR/RMB", "USD/EUR"
+	rate: real("rate").notNull(), // e.g. 1245.55
+	unit: text("unit").notNull(), // "EUR/100kg", "EUR/RMB", "USD/EUR"
+	source: text("source"), // "LME", "Oanda"
+	updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const dbInternalsTariffs = schema03Entrega.table("db_internals_tariffs", {
+	id: text("id").primaryKey(), // UUID
+	originCountry: text("origin_country").notNull(), // "CN", "PL", "DE", "US"
+	destinationRegion: text("destination_region").notNull(), // "DEU/DNK", "ESP/PRT", "TUR", "CHN", "APAC", "US"
+	tariffRate: real("tariff_rate").notNull().default(0), // e.g. 0.037
+	commodityCode: text("commodity_code").default("8544.49"),
+	notes: text("notes"),
 });
 
 // --- CONVERSION TABLES ---

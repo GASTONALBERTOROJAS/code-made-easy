@@ -97,6 +97,7 @@ export function AppSidebar() {
           subItems: [
             { url: "/internals", search: { tab: "overview" }, label: t("nav.internals.dashboard" as never) },
             { url: "/internals", search: { tab: "towers" }, label: t("nav.internals.towers" as never) },
+            { url: "/internals/pricelists", label: t("nav.internals.pricelists" as never) || "Price List" },
             { url: "/internals/projects", label: t("nav.internals.projects" as never) },
             { url: "/internals/contracts", label: t("nav.internals.contracts" as never) },
             { url: "/internals/rules", label: t("nav.internals.rules" as never) },

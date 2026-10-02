@@ -262,11 +262,26 @@ export interface SupplierContact {
   name?: string;
 }
 
+export const INTERNALS_CATEGORIES = [
+  "LV-Cables",
+  "MV-Cables",
+  "Tower Bolts",
+  "Busbars",
+  "Ladders & Lifts",
+  "Internal Platforms",
+  "Electrical & Lighting",
+] as const;
+
+export type InternalsCategory = typeof INTERNALS_CATEGORIES[number];
+
 export interface Supplier {
   country?: string;
   region?: string;
   email?: string;
   incoterm?: string;
+  status?: string;
+  active?: boolean;
+  categories?: string[];
   components?: any;
   activeContracts?: number;
   id: string;
