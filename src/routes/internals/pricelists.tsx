@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -27,7 +27,11 @@ import {
   Download,
   Percent,
   Plus,
+  Upload,
+  FileCheck,
+  Check,
 } from "lucide-react";
+import * as XLSX from "xlsx";
 import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -58,6 +62,8 @@ import {
   getInternalsMarketIndices,
   updateInternalsMarketIndex,
   getInternalsComparisonMatrix,
+  getInternalsPvoSimulation,
+  importInternalsPricelistItems,
   updateInternalsPricelistItem,
   updateInternalsPricelistMeta,
   createInternalsPricelist,
@@ -66,17 +72,19 @@ import {
   type PricelistItem,
   type MarketIndex,
   type ComparisonMatrixRow,
+  type PvoSimulationResult,
 } from "@/functions/internals-pricelists";
 import { getInternalsSuppliers } from "@/functions/internals-suppliers";
 
 export const Route = createFileRoute("/internals/pricelists")({
   loader: async () => {
-    const [pricelistsData, marketIndices, matrixData, suppliersData, towerBomData] = await Promise.all([
+    const [pricelistsData, marketIndices, matrixData, suppliersData, towerBomData, pvoData] = await Promise.all([
       getInternalsPricelists(),
       getInternalsMarketIndices(),
-      getInternalsComparisonMatrix({ data: { category: "LV-Cables", destinationRegion: "DEU/DNK" } }),
+      getInternalsComparisonMatrix({ data: { category: "LV-Cables", destinationRegion: "DEU/DNK", roundFilter: "Latest / Final" } }),
       getInternalsSuppliers(),
       getInternalsTowerBom({ data: {} }),
+      getInternalsPvoSimulation({ data: { category: "LV-Cables" } }),
     ]);
     return {
       pricelists: pricelistsData.pricelists,
@@ -85,13 +93,14 @@ export const Route = createFileRoute("/internals/pricelists")({
       matrix: matrixData,
       suppliers: suppliersData,
       towerBom: towerBomData,
+      pvo: pvoData,
     };
   },
   component: InternalsPriceListPage,
   head: () => ({
     meta: [
-      { title: "Price List — Internals | VEGA ERP" },
-      { name: "description", content: "Component price lists, copper indexation & landed cost benchmarking." },
+      { title: "Price List & Sourcing Benchmark — Internals | VEGA ERP" },
+      { name: "description", content: "Component price lists, copper indexation, multi-round negotiation & Master Schedule PVO benchmarking." },
     ],
   }),
 });
@@ -100,32 +109,106 @@ function InternalsPriceListPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const loaderData = Route.useLoaderData();
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // State
+  // Filters & Global State
   const [activeCategory, setActiveCategory] = useState<string>("LV-Cables");
   const [destRegion, setDestRegion] = useState<string>("DEU/DNK");
   const [normFilter, setNormFilter] = useState<string>("ALL");
+  const [roundFilter, setRoundFilter] = useState<string>("Latest / Final");
   const [searchTerm, setSearchTerm] = useState<string>("");
 
-  // Copper rate override state (for live what-if simulation)
+  // Copper Rate State (Live Hedging Simulation)
   const [copperRateInput, setCopperRateInput] = useState<string>(
     loaderData.marketIndices.find((m) => m.id === "copper_lme")?.rate.toString() || "1245.55"
   );
   const [isEditingCopper, setIsEditingCopper] = useState(false);
 
-  // Selected pricelist details modal
+  // Selected Pricelist Details Modal State
   const [selectedPricelistId, setSelectedPricelistId] = useState<string | null>(null);
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [editingHollowPrice, setEditingHollowPrice] = useState<string>("");
 
-  // SOW Simulator state
-  const [sowLynxeo, setSowLynxeo] = useState<number>(46);
-  const [sowFarEast, setSowFarEast] = useState<number>(54);
+  // SOW Dual Sourcing Sliders State (percentages summing to 100)
+  const [sowLynxeo, setSowLynxeo] = useState<number>(54);
+  const [sowFarEast, setSowFarEast] = useState<number>(46);
 
-  // Tower BOM Catalog state
+  // Excel Bulk Import Modal State
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [importTargetPricelistId, setImportTargetPricelistId] = useState<string>("");
+  const [importPreviewItems, setImportPreviewItems] = useState<any[]>([]);
+  const [importFileName, setImportFileName] = useState<string>("");
+
+  // Tower BOM State
   const [bomSearchTerm, setBomSearchTerm] = useState<string>("");
   const [bomTowerFilter, setBomTowerFilter] = useState<string>("ALL");
   const [bomCategoryFilter, setBomCategoryFilter] = useState<string>("ALL");
+
+  // Create Pricelist Dialog State
+  const [isNewPricelistOpen, setIsNewPricelistOpen] = useState(false);
+  const [newPlSupplierId, setNewPlSupplierId] = useState("");
+  const [newPlYear, setNewPlYear] = useState<number>(2027);
+  const [newPlRound, setNewPlRound] = useState<string>("Round 2");
+  const [newPlCurrency, setNewPlCurrency] = useState<string>("EUR");
+  const [newPlNotes, setNewPlNotes] = useState<string>("");
+
+  // --- QUERIES ---
+  const { data: pricelistsData, refetch: refetchPricelists } = useQuery({
+    queryKey: ["internals-pricelists", activeCategory],
+    queryFn: () => getInternalsPricelists(),
+    initialData: { pricelists: loaderData.pricelists, categories: loaderData.categories },
+  });
+
+  const { data: marketIndices, refetch: refetchIndices } = useQuery({
+    queryKey: ["internals-market-indices"],
+    queryFn: () => getInternalsMarketIndices(),
+    initialData: loaderData.marketIndices,
+  });
+
+  const currentCopper = useMemo(() => {
+    const idx = marketIndices.find((m) => m.id === "copper_lme");
+    return idx ? idx.rate : 1245.55;
+  }, [marketIndices]);
+
+  const { data: matrixData, isFetching: isMatrixLoading, refetch: refetchMatrix } = useQuery({
+    queryKey: ["internals-matrix", activeCategory, destRegion, currentCopper, normFilter, roundFilter],
+    queryFn: () =>
+      getInternalsComparisonMatrix({
+        data: {
+          category: activeCategory,
+          destinationRegion: destRegion,
+          copperRateOverride: currentCopper,
+          normFilter: normFilter === "ALL" ? undefined : normFilter,
+          roundFilter: roundFilter,
+        },
+      }),
+    initialData: loaderData.matrix,
+  });
+
+  const { data: pvoData, isFetching: isPvoLoading, refetch: refetchPvo } = useQuery({
+    queryKey: ["internals-pvo-sim", activeCategory, currentCopper, sowLynxeo, sowFarEast],
+    queryFn: () =>
+      getInternalsPvoSimulation({
+        data: {
+          category: activeCategory,
+          copperRateOverride: currentCopper,
+          allocations: {
+            "Lynxeo": sowLynxeo / 100,
+            "Far East Cable": sowFarEast / 100,
+          },
+        },
+      }),
+    initialData: loaderData.pvo,
+  });
+
+  const { data: detailsData, isFetching: isDetailsLoading, refetch: refetchDetails } = useQuery({
+    queryKey: ["internals-pricelist-details", selectedPricelistId],
+    queryFn: () =>
+      selectedPricelistId
+        ? getInternalsPricelistDetails({ data: { pricelistId: selectedPricelistId } })
+        : Promise.resolve({ header: null, items: [] }),
+    enabled: !!selectedPricelistId,
+  });
 
   const { data: towerBomData } = useQuery({
     queryKey: ["internals-tower-bom"],
@@ -133,6 +216,262 @@ function InternalsPriceListPage() {
     initialData: loaderData.towerBom,
   });
 
+  const { data: dbSuppliers } = useQuery({
+    queryKey: ["internals-suppliers-all"],
+    queryFn: () => getInternalsSuppliers(),
+    initialData: loaderData.suppliers,
+  });
+
+  const categorySuppliers = useMemo(() => {
+    if (!dbSuppliers) return [];
+    return dbSuppliers.filter(
+      (s) => s.categories && s.categories.includes(activeCategory)
+    );
+  }, [dbSuppliers, activeCategory]);
+
+  // --- MUTATIONS ---
+  const updateCopperMutation = useMutation({
+    mutationFn: (newRate: number) =>
+      updateInternalsMarketIndex({ data: { id: "copper_lme", rate: newRate } }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["internals-market-indices"] });
+      queryClient.invalidateQueries({ queryKey: ["internals-matrix"] });
+      queryClient.invalidateQueries({ queryKey: ["internals-pvo-sim"] });
+      setIsEditingCopper(false);
+      toast.success("Tasa de Cobre LME actualizada y cálculo recalculado.");
+    },
+    onError: (err: any) => {
+      toast.error(err.message || "Error al actualizar cobre");
+    },
+  });
+
+  const updateItemMutation = useMutation({
+    mutationFn: (data: { id: string; hollowPrice: number }) =>
+      updateInternalsPricelistItem({ data }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["internals-pricelist-details", selectedPricelistId] });
+      queryClient.invalidateQueries({ queryKey: ["internals-matrix"] });
+      setEditingItemId(null);
+      toast.success("Precio base (Hollow) guardado exitosamente.");
+    },
+    onError: (err: any) => {
+      toast.error(err.message || "Error al guardar precio");
+    },
+  });
+
+  const createPricelistMutation = useMutation({
+    mutationFn: (data: {
+      supplierId?: string;
+      supplierName: string;
+      supplierCountry?: string;
+      category: string;
+      year: number;
+      round: string;
+      currency: string;
+      notes?: string;
+    }) => createInternalsPricelist({ data }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["internals-pricelists"] });
+      queryClient.invalidateQueries({ queryKey: ["internals-matrix"] });
+      setIsNewPricelistOpen(false);
+      setNewPlSupplierId("");
+      setNewPlNotes("");
+      toast.success("Nueva lista de precios creada exitosamente.");
+    },
+    onError: (err: any) => {
+      toast.error(err.message || "Error al crear la lista de precios");
+    },
+  });
+
+  const importItemsMutation = useMutation({
+    mutationFn: (data: { pricelistId: string; items: any[] }) =>
+      importInternalsPricelistItems({ data }),
+    onSuccess: (res: any) => {
+      queryClient.invalidateQueries({ queryKey: ["internals-pricelists"] });
+      queryClient.invalidateQueries({ queryKey: ["internals-matrix"] });
+      queryClient.invalidateQueries({ queryKey: ["internals-pricelist-details"] });
+      setIsImportModalOpen(false);
+      setImportPreviewItems([]);
+      setImportFileName("");
+      toast.success(`Importación completada: ${res.insertedCount} nuevas líneas, ${res.updatedCount} actualizadas.`);
+    },
+    onError: (err: any) => {
+      toast.error(err.message || "Error en la importación");
+    },
+  });
+
+  // --- HANDLERS ---
+  const handleSaveCopper = () => {
+    const val = parseFloat(copperRateInput);
+    if (isNaN(val) || val <= 0) {
+      toast.error("Introduce un valor numérico válido para el cobre.");
+      return;
+    }
+    updateCopperMutation.mutate(val);
+  };
+
+  const handleCreatePricelist = () => {
+    const sup = categorySuppliers.find((s) => s.id === newPlSupplierId);
+    if (!sup) {
+      toast.error("Selecciona un proveedor válido.");
+      return;
+    }
+    createPricelistMutation.mutate({
+      supplierId: sup.id,
+      supplierName: sup.name,
+      supplierCountry: sup.country || "Germany",
+      category: activeCategory,
+      year: newPlYear,
+      round: newPlRound,
+      currency: newPlCurrency,
+      notes: newPlNotes,
+    });
+  };
+
+  // Excel File Parser for Bulk Quote Import
+  const handleExcelFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImportFileName(file.name);
+
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try {
+        const bstr = evt.target?.result;
+        const wb = XLSX.read(bstr, { type: "binary" });
+        // Use active or best matching sheet
+        const sheetName = wb.SheetNames.find(s => s.toLowerCase().includes("27") || s.toLowerCase().includes("prysmian") || s.toLowerCase().includes("lynxeo")) || wb.SheetNames[0];
+        const ws = wb.Sheets[sheetName];
+        const rows: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1 });
+
+        // Auto-detect header row
+        let headerRowIdx = 2;
+        for (let r = 0; r < Math.min(rows.length, 10); r++) {
+          const rowStr = JSON.stringify(rows[r] || []).toLowerCase();
+          if (rowStr.includes("tower") || rowStr.includes("hollow") || rowStr.includes("name")) {
+            headerRowIdx = r;
+            break;
+          }
+        }
+
+        const headers = (rows[headerRowIdx] || []).map((h: any) => String(h || "").trim().toLowerCase());
+        const towerIdx = headers.findIndex(h => h.includes("tower") || h === "torre");
+        const nameIdx = headers.findIndex(h => h.includes("name") || h.includes("component") || h.includes("material"));
+        const sapIdx = headers.findIndex(h => h.includes("sap"));
+        const nxIdx = headers.findIndex(h => h.includes("nx"));
+        const normIdx = headers.findIndex(h => h.includes("norm"));
+        const cuKgIdx = headers.findIndex(h => h.includes("cu-content") || h.includes("cu-zahl") || h.includes("cobre"));
+        const hollowIdx = headers.findIndex(h => h.includes("hollow") || h.includes("base") || h.includes("fca"));
+        const dapDEIdx = headers.findIndex(h => h.includes("dap de") || h.includes("deu/dnk") || h.includes("rostock"));
+        const dapESIdx = headers.findIndex(h => h.includes("dap es") || h.includes("esp/prt") || h.includes("vicarli"));
+        const dapTRIdx = headers.findIndex(h => h.includes("dap türkei") || h.includes("dap tur"));
+        const dapCNIdx = headers.findIndex(h => h.includes("dap chn") || h.includes("dap china"));
+
+        const parsedItems: any[] = [];
+        for (let r = headerRowIdx + 1; r < rows.length; r++) {
+          const row = rows[r] || [];
+          const tower = towerIdx >= 0 ? String(row[towerIdx] || "").trim() : "";
+          const name = nameIdx >= 0 ? String(row[nameIdx] || "").trim() : "";
+          if (!tower || !name) continue;
+
+          parsedItems.push({
+            towerModel: tower,
+            componentName: name,
+            sapCode: sapIdx >= 0 && row[sapIdx] ? String(row[sapIdx]).trim() : null,
+            nxDoc: nxIdx >= 0 && row[nxIdx] ? String(row[nxIdx]).trim() : null,
+            norm: normIdx >= 0 && row[normIdx] ? String(row[normIdx]).trim() : "IEC",
+            cuContentKg: cuKgIdx >= 0 ? Number(row[cuKgIdx]) || 0 : 0,
+            hollowPrice: hollowIdx >= 0 ? Number(row[hollowIdx]) || 1000 : 1000,
+            salesPriceDapGermany: dapDEIdx >= 0 ? Number(row[dapDEIdx]) || null : null,
+            salesPriceDapSpain: dapESIdx >= 0 ? Number(row[dapESIdx]) || null : null,
+            salesPriceDapTurkey: dapTRIdx >= 0 ? Number(row[dapTRIdx]) || null : null,
+            salesPriceDapChina: dapCNIdx >= 0 ? Number(row[dapCNIdx]) || null : null,
+          });
+        }
+
+        setImportPreviewItems(parsedItems);
+        toast.info(`Excel leído: ${parsedItems.length} referencias de torre detectadas.`);
+      } catch (err: any) {
+        toast.error("Error al procesar el archivo Excel: " + err.message);
+      }
+    };
+    reader.readAsBinaryString(file);
+  };
+
+  const handleConfirmImport = () => {
+    if (!importTargetPricelistId) {
+      toast.error("Selecciona la lista de precios destino.");
+      return;
+    }
+    if (importPreviewItems.length === 0) {
+      toast.error("No hay líneas válidas para importar.");
+      return;
+    }
+    importItemsMutation.mutate({
+      pricelistId: importTargetPricelistId,
+      items: importPreviewItems,
+    });
+  };
+
+  // Export Comparison Matrix to Excel (Peter Hennin Buyer Template)
+  const handleExportMatrixToExcel = () => {
+    if (!matrixData?.rows || matrixData.rows.length === 0) {
+      toast.error("No hay datos en la matriz para exportar.");
+      return;
+    }
+
+    const exportRows = matrixData.rows.map((r) => {
+      const rowObj: Record<string, any> = {
+        "Modelo de Torre": r.fullTowerName || r.towerModel,
+        "Código Torre": r.towerModel,
+        "Componente": r.componentName,
+        "SAP Code": r.sapCode,
+        "NX-Doc": r.nxDoc,
+        "Norma": r.norm,
+        "Cobre (kg)": r.cuContentKg,
+        "Mejor Precio Landed": r.lowestLandedPrice,
+        "Mejor Proveedor": r.lowestSupplier,
+      };
+
+      matrixData.suppliers.forEach((sup) => {
+        const q = r.quotes[sup.name];
+        if (q) {
+          rowObj[`${sup.name} - Landed DAP (€)`] = q.landedDap;
+          rowObj[`${sup.name} - Hollow Base (€)`] = q.hollowPrice;
+          rowObj[`${sup.name} - Cobre (€)`] = q.cuPrice;
+          rowObj[`${sup.name} - vs Top (%)`] = q.deltaPercent ? `+${q.deltaPercent}%` : "0%";
+          rowObj[`${sup.name} - YoY vs 2026 (%)`] = q.deltaYoYPercent ? `${q.deltaYoYPercent > 0 ? "+" : ""}${q.deltaYoYPercent}%` : "-";
+        } else {
+          rowObj[`${sup.name} - Landed DAP (€)`] = "-";
+        }
+      });
+
+      return rowObj;
+    });
+
+    const ws = XLSX.utils.json_to_sheet(exportRows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Matrix_Benchmark");
+    XLSX.writeFile(wb, `VEGA_PriceList_Benchmark_${activeCategory}_${destRegion.replace("/", "_")}.xlsx`);
+    toast.success("Archivo Excel exportado exitosamente.");
+  };
+
+  // Filtered rows for matrix view
+  const filteredMatrixRows = useMemo(() => {
+    if (!matrixData?.rows) return [];
+    if (!searchTerm.trim()) return matrixData.rows;
+    const term = searchTerm.toLowerCase();
+    return matrixData.rows.filter(
+      (r) =>
+        r.towerModel.toLowerCase().includes(term) ||
+        (r.fullTowerName && r.fullTowerName.toLowerCase().includes(term)) ||
+        r.componentName.toLowerCase().includes(term) ||
+        r.sapCode.toLowerCase().includes(term) ||
+        r.nxDoc.toLowerCase().includes(term)
+    );
+  }, [matrixData?.rows, searchTerm]);
+
+  // Filtered BOM items for Catalog Tab
   const uniqueBomTowers = useMemo(() => {
     if (!towerBomData) return [];
     const map = new Map<string, { model: string; fullName: string }>();
@@ -163,202 +502,21 @@ function InternalsPriceListPage() {
     });
   }, [towerBomData, bomSearchTerm, bomTowerFilter, bomCategoryFilter]);
 
-  // Queries
-  const { data: pricelistsData, refetch: refetchPricelists } = useQuery({
-    queryKey: ["internals-pricelists", activeCategory],
-    queryFn: () => getInternalsPricelists(),
-    initialData: { pricelists: loaderData.pricelists, categories: loaderData.categories },
-  });
-
-  const { data: marketIndices, refetch: refetchIndices } = useQuery({
-    queryKey: ["internals-market-indices"],
-    queryFn: () => getInternalsMarketIndices(),
-    initialData: loaderData.marketIndices,
-  });
-
-  const currentCopper = useMemo(() => {
-    const idx = marketIndices.find((m) => m.id === "copper_lme");
-    return idx ? idx.rate : 1245.55;
-  }, [marketIndices]);
-
-  const { data: matrixData, isFetching: isMatrixLoading, refetch: refetchMatrix } = useQuery({
-    queryKey: ["internals-matrix", activeCategory, destRegion, currentCopper, normFilter],
-    queryFn: () =>
-      getInternalsComparisonMatrix({
-        data: {
-          category: activeCategory,
-          destinationRegion: destRegion,
-          copperRateOverride: currentCopper,
-          normFilter: normFilter === "ALL" ? undefined : normFilter,
-        },
-      }),
-    initialData: loaderData.matrix,
-  });
-
-  const { data: detailsData, isFetching: isDetailsLoading, refetch: refetchDetails } = useQuery({
-    queryKey: ["internals-pricelist-details", selectedPricelistId],
-    queryFn: () =>
-      selectedPricelistId
-        ? getInternalsPricelistDetails({ data: { pricelistId: selectedPricelistId } })
-        : Promise.resolve({ header: null, items: [] }),
-    enabled: !!selectedPricelistId,
-  });
-
-  // Suppliers query & category filtering
-  const { data: dbSuppliers } = useQuery({
-    queryKey: ["internals-suppliers-all"],
-    queryFn: () => getInternalsSuppliers(),
-    initialData: loaderData.suppliers,
-  });
-
-  const categorySuppliers = useMemo(() => {
-    if (!dbSuppliers) return [];
-    return dbSuppliers.filter(
-      (s) => s.categories && s.categories.includes(activeCategory)
-    );
-  }, [dbSuppliers, activeCategory]);
-
-  // New Pricelist Dialog state
-  const [isNewPricelistOpen, setIsNewPricelistOpen] = useState(false);
-  const [newPlSupplierId, setNewPlSupplierId] = useState("");
-  const [newPlYear, setNewPlYear] = useState<number>(2027);
-  const [newPlRound, setNewPlRound] = useState<string>("Round 1");
-  const [newPlCurrency, setNewPlCurrency] = useState<string>("EUR");
-  const [newPlNotes, setNewPlNotes] = useState<string>("");
-
-  const createPricelistMutation = useMutation({
-    mutationFn: (data: {
-      supplierId?: string;
-      supplierName: string;
-      supplierCountry?: string;
-      category: string;
-      year: number;
-      round: string;
-      currency: string;
-      notes?: string;
-    }) => createInternalsPricelist({ data }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["internals-pricelists"] });
-      queryClient.invalidateQueries({ queryKey: ["internals-matrix"] });
-      setIsNewPricelistOpen(false);
-      setNewPlSupplierId("");
-      setNewPlNotes("");
-      toast.success("Nueva lista de precios creada exitosamente con plantilla de torres.");
-    },
-    onError: (err: any) => {
-      toast.error(err.message || "Error al crear la lista de precios");
-    },
-  });
-
-  const handleCreatePricelist = () => {
-    const supplier = categorySuppliers.find((s) => s.id === newPlSupplierId);
-    if (!supplier) {
-      toast.error("Selecciona un proveedor válido.");
-      return;
-    }
-    createPricelistMutation.mutate({
-      supplierId: supplier.id,
-      supplierName: supplier.name,
-      supplierCountry: supplier.country || "Germany",
-      category: activeCategory,
-      year: newPlYear,
-      round: newPlRound,
-      currency: newPlCurrency,
-      notes: newPlNotes,
-    });
-  };
-
-  // Mutations
-  const updateCopperMutation = useMutation({
-    mutationFn: (newRate: number) =>
-      updateInternalsMarketIndex({ data: { id: "copper_lme", rate: newRate } }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["internals-market-indices"] });
-      queryClient.invalidateQueries({ queryKey: ["internals-matrix"] });
-      setIsEditingCopper(false);
-      toast.success("Cotización de Cobre actualizada exitosamente.");
-    },
-    onError: (err: any) => {
-      toast.error(err.message || "Error al actualizar cobre");
-    },
-  });
-
-  const updateItemMutation = useMutation({
-    mutationFn: (params: { id: string; hollowPrice: number }) =>
-      updateInternalsPricelistItem({ data: params }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["internals-pricelist-details"] });
-      queryClient.invalidateQueries({ queryKey: ["internals-matrix"] });
-      setEditingItemId(null);
-      toast.success("Precio base (Hollow) actualizado.");
-    },
-    onError: (err: any) => {
-      toast.error(err.message || "Error al guardar precio");
-    },
-  });
-
-  // Handlers
-  const handleSaveCopper = () => {
-    const val = parseFloat(copperRateInput);
-    if (isNaN(val) || val <= 0) {
-      toast.error("Introduce un valor numérico válido para el cobre.");
-      return;
-    }
-    updateCopperMutation.mutate(val);
-  };
-
-  const handleSaveItemPrice = (itemId: string) => {
-    const val = parseFloat(editingHollowPrice);
-    if (isNaN(val) || val < 0) {
-      toast.error("Introduce un precio válido.");
-      return;
-    }
-    updateItemMutation.mutate({ id: itemId, hollowPrice: val });
-  };
-
-  // Filtered rows for matrix view
-  const filteredMatrixRows = useMemo(() => {
-    if (!matrixData?.rows) return [];
-    if (!searchTerm.trim()) return matrixData.rows;
-    const term = searchTerm.toLowerCase();
-    return matrixData.rows.filter(
-      (r) =>
-        r.towerModel.toLowerCase().includes(term) ||
-        (r.fullTowerName && r.fullTowerName.toLowerCase().includes(term)) ||
-        r.componentName.toLowerCase().includes(term) ||
-        r.sapCode.toLowerCase().includes(term) ||
-        r.nxDoc.toLowerCase().includes(term)
-    );
-  }, [matrixData?.rows, searchTerm]);
-
-  // SOW Calculation estimates
-  const sowSimulation = useMemo(() => {
-    const basePvo = 4872500; // Baseline PVO in EUR
-    const lynxeoAvgDelta = -0.0307; // -3.07% negotiated YoY
-    const farEastAvgDelta = +0.0470; // +4.70%
-    const lynxeoVol = basePvo * (sowLynxeo / 100);
-    const farEastVol = basePvo * (sowFarEast / 100);
-
-    const projectedCost =
-      lynxeoVol * (1 + lynxeoAvgDelta) + farEastVol * (1 + farEastAvgDelta);
-    const netSavings = basePvo - projectedCost;
-    const netSavingsPercent = (netSavings / basePvo) * 100;
-
-    return {
-      lynxeoCost: lynxeoVol * (1 + lynxeoAvgDelta),
-      farEastCost: farEastVol * (1 + farEastAvgDelta),
-      totalProjectedCost: projectedCost,
-      netSavings,
-      netSavingsPercent,
-    };
-  }, [sowLynxeo, sowFarEast]);
-
   return (
     <PageShell
-      title="Price List"
-      subtitle="Base de datos de cotizaciones, materias primas indexadas y comparativa Landed Cost multi-proveedor."
+      title="Price List & Sourcing Benchmark"
+      subtitle="Base de datos de cotizaciones, materias primas indexadas, comparativa Landed Cost multi-ronda y PVO Master Schedule."
       actions={
         <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleExportMatrixToExcel}
+            className="text-xs font-medium gap-1.5"
+          >
+            <Download className="w-3.5 h-3.5 text-primary" />
+            Exportar Excel
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -366,16 +524,17 @@ function InternalsPriceListPage() {
               refetchPricelists();
               refetchIndices();
               refetchMatrix();
+              refetchPvo();
               toast.info("Datos recargados");
             }}
           >
-            <RefreshCw className="w-4 h-4 mr-1.5" />
+            <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
             Actualizar
           </Button>
         </div>
       }
     >
-      {/* 1. TOP MARKET INDICES & CATEGORY BAR */}
+      {/* 1. TOP MARKET INDICES & CATEGORY WIDGETS */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
         {/* Component Category Selector */}
         <Card className="p-4 bg-card/60 backdrop-blur-sm border-border flex flex-col justify-between">
@@ -404,7 +563,7 @@ function InternalsPriceListPage() {
             </SelectContent>
           </Select>
           <div className="text-[11px] text-muted-foreground mt-2">
-            {pricelistsData?.pricelists.filter((p) => p.category === activeCategory).length || 0} listas de precios vinculadas
+            {pricelistsData?.pricelists.filter((p) => p.category === activeCategory).length || 0} listas de precios registradas
           </div>
         </Card>
 
@@ -416,7 +575,7 @@ function InternalsPriceListPage() {
               Cobre LME Cash (Hedging)
             </span>
             <Badge variant="outline" className="text-[10px] text-amber-600 bg-amber-50 dark:bg-amber-950/40">
-              LME Oficial
+              Oficial LME
             </Badge>
           </div>
           {isEditingCopper ? (
@@ -448,7 +607,7 @@ function InternalsPriceListPage() {
             </div>
           )}
           <div className="text-[11px] text-muted-foreground">
-            Recalcula el coste del metal de forma global
+            Recalcula el coste del metal de forma global en tiempo real
           </div>
         </Card>
 
@@ -482,21 +641,25 @@ function InternalsPriceListPage() {
             </Badge>
           </div>
           <div className="text-2xl font-bold tracking-tight text-foreground mt-1">
-            6 Proveedores
+            {matrixData?.suppliers.length || 0} Proveedores
             <span className="text-xs font-normal text-emerald-600 ml-1.5 font-medium">Dual Sourcing</span>
           </div>
           <div className="text-[11px] text-muted-foreground">
-            Lynxeo (46% SOW) · Far East (54% SOW)
+            Lynxeo ({sowLynxeo}% SOW) · Far East ({sowFarEast}% SOW)
           </div>
         </Card>
       </div>
 
       {/* 2. MAIN TABS INTERFACE */}
       <Tabs defaultValue="matrix" className="w-full">
-        <TabsList className="grid grid-cols-4 max-w-2xl mb-4 bg-muted/60">
+        <TabsList className="grid grid-cols-4 max-w-3xl mb-4 bg-muted/60">
           <TabsTrigger value="matrix" className="text-xs font-medium">
             <Layers className="w-3.5 h-3.5 mr-1.5" />
-            Comparador Proveedores
+            Comparador & Benchmark
+          </TabsTrigger>
+          <TabsTrigger value="pvo_simulator" className="text-xs font-medium">
+            <Calculator className="w-3.5 h-3.5 mr-1.5 text-emerald-600" />
+            PVO & Demanda Master Schedule
           </TabsTrigger>
           <TabsTrigger value="pricelists" className="text-xs font-medium">
             <FileSpreadsheet className="w-3.5 h-3.5 mr-1.5" />
@@ -506,14 +669,10 @@ function InternalsPriceListPage() {
             <Building className="w-3.5 h-3.5 mr-1.5" />
             BOM de Torres ({towerBomData?.length || 0})
           </TabsTrigger>
-          <TabsTrigger value="simulator" className="text-xs font-medium">
-            <Sliders className="w-3.5 h-3.5 mr-1.5" />
-            Simulador SOW & Ahorros
-          </TabsTrigger>
         </TabsList>
 
         {/* ============================================================== */}
-        {/* TAB 1: COMPARADOR MULTI-PROVEEDOR (MATRIX & LANDED BENCHMARK) */}
+        {/* TAB 1: COMPARADOR MULTI-PROVEEDOR (MATRIX & LANDED BENCHMARK)  */}
         {/* ============================================================== */}
         <TabsContent value="matrix" className="space-y-4">
           {/* Controls & Filters Bar */}
@@ -547,6 +706,25 @@ function InternalsPriceListPage() {
                       <SelectItem value="CHN">🇨🇳 China Local</SelectItem>
                       <SelectItem value="APAC">🌏 Asia Pacífico</SelectItem>
                       <SelectItem value="US">🇺🇸 Estados Unidos (UL)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Round Filter */}
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium text-muted-foreground flex items-center gap-1">
+                    Ronda:
+                  </span>
+                  <Select value={roundFilter} onValueChange={(val) => setRoundFilter(val)}>
+                    <SelectTrigger className="w-40 text-xs h-9">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {matrixData?.availableRounds.map((r) => (
+                        <SelectItem key={r} value={r} className="text-xs">
+                          {r}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>
@@ -608,8 +786,8 @@ function InternalsPriceListPage() {
                     {/* Dynamic Supplier Columns */}
                     {matrixData?.suppliers.map((sup) => (
                       <th
-                        key={sup.name}
-                        className={`p-3 font-semibold text-center border-l min-w-[170px] ${
+                        key={`${sup.name}_${sup.round}`}
+                        className={`p-3 font-semibold text-center border-l min-w-[190px] ${
                           sup.isAwarded
                             ? "bg-emerald-50/50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400"
                             : "text-muted-foreground"
@@ -624,7 +802,7 @@ function InternalsPriceListPage() {
                           )}
                         </div>
                         <div className="text-[10px] font-normal text-muted-foreground">
-                          {sup.country} · Landed DAP
+                          {sup.country} · {sup.round}
                         </div>
                       </th>
                     ))}
@@ -702,7 +880,7 @@ function InternalsPriceListPage() {
                           const quote = row.quotes[sup.name];
                           return (
                             <td
-                              key={sup.name}
+                              key={`${sup.name}_${sup.round}`}
                               className={`p-3 text-center border-l ${
                                 quote?.isLowest
                                   ? "bg-emerald-500/10 font-bold text-emerald-700 dark:text-emerald-300"
@@ -719,16 +897,38 @@ function InternalsPriceListPage() {
                                       </Badge>
                                     )}
                                   </div>
-                                  <div className="text-[10px] text-muted-foreground">
+                                  <div className="text-[10px] text-muted-foreground flex items-center justify-center gap-1 mt-0.5">
                                     {quote.cuPrice > 0 ? (
                                       <span>H: {quote.hollowPrice.toFixed(0)}€ + Cu: {quote.cuPrice.toFixed(0)}€</span>
                                     ) : (
                                       <span>Base: {quote.hollowPrice.toFixed(0)}€</span>
                                     )}
+                                    {quote.isDirectDap && (
+                                      <Badge variant="outline" className="text-[8px] py-0 px-1 border-blue-400 text-blue-600">
+                                        DAP Oficial
+                                      </Badge>
+                                    )}
                                   </div>
-                                  {!quote.isLowest && quote.deltaPercent > 0 && (
-                                    <div className="text-[10px] text-amber-600">+{quote.deltaPercent}%</div>
-                                  )}
+
+                                  <div className="flex items-center justify-center gap-2 mt-0.5">
+                                    {!quote.isLowest && quote.deltaPercent > 0 && (
+                                      <span className="text-[10px] text-amber-600 font-medium">+{quote.deltaPercent}%</span>
+                                    )}
+                                    {quote.deltaYoYPercent !== null && (
+                                      <span
+                                        className={`text-[10px] font-semibold flex items-center ${
+                                          quote.deltaYoYPercent < 0
+                                            ? "text-emerald-600"
+                                            : quote.deltaYoYPercent > 0
+                                            ? "text-rose-600"
+                                            : "text-muted-foreground"
+                                        }`}
+                                      >
+                                        YoY: {quote.deltaYoYPercent > 0 ? "+" : ""}{quote.deltaYoYPercent}%
+                                        {quote.deltaYoYPercent < 0 ? " 📉" : " 📈"}
+                                      </span>
+                                    )}
+                                  </div>
                                 </div>
                               ) : (
                                 <span className="text-muted-foreground">-</span>
@@ -746,227 +946,84 @@ function InternalsPriceListPage() {
         </TabsContent>
 
         {/* ============================================================== */}
-        {/* TAB 2: PRICELISTS MANAGER (CARDS & DETAIL MODAL)              */}
+        {/* TAB 2: PVO & DEMANDA REAL MASTER SCHEDULE                       */}
         {/* ============================================================== */}
-        <TabsContent value="pricelists" className="space-y-4">
-          {/* Header Action Bar */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-4 bg-card/60 backdrop-blur-sm border rounded-lg">
-            <div>
-              <h2 className="text-sm font-bold text-foreground flex items-center gap-1.5">
-                Listas de Precios de {activeCategory}
-              </h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {categorySuppliers.length} proveedor(es) homologado(s) en la base de datos para esta categoría.
-              </p>
-            </div>
-
-            <Button
-              size="sm"
-              className="text-xs gap-1.5 bg-primary text-primary-foreground font-medium shadow-xs"
-              onClick={() => {
-                if (categorySuppliers.length > 0) {
-                  setNewPlSupplierId(categorySuppliers[0].id);
-                } else {
-                  setNewPlSupplierId("");
-                }
-                setIsNewPricelistOpen(true);
-              }}
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Nueva Lista de Precios
-            </Button>
-          </div>
-
-          {/* Cards Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {pricelistsData?.pricelists
-              .filter((pl) => pl.category === activeCategory)
-              .map((pl) => (
-                <Card key={pl.id} className="p-5 border-border flex flex-col justify-between hover:shadow-md transition-shadow">
-                  <div>
-                    <div className="flex items-start justify-between gap-2 mb-2">
-                      <div>
-                        <h3 className="font-bold text-base text-foreground flex items-center gap-1.5">
-                          {pl.supplierName}
-                          <span className="text-xs font-normal text-muted-foreground">({pl.supplierCountry})</span>
-                        </h3>
-                        <div className="text-xs text-muted-foreground mt-0.5">{pl.round} · Campaña {pl.year}</div>
-                      </div>
-                      {pl.isAwarded ? (
-                        <Badge className="bg-emerald-600 text-white text-xs">
-                          <Award className="w-3 h-3 mr-1" />
-                          {Math.round(pl.awardedSow * 100)}% SOW
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline" className="text-xs text-muted-foreground">
-                          {pl.status}
-                        </Badge>
-                      )}
-                    </div>
-
-                    <p className="text-xs text-muted-foreground mt-2 line-clamp-2">
-                      {pl.notes || "Lista de precios oficial cargada desde Excel del comprador."}
-                    </p>
-                  </div>
-
-                  <div className="pt-4 mt-4 border-t border-border flex items-center justify-between">
-                    <div className="text-xs">
-                      <span className="font-bold text-foreground">{pl.itemCount}</span>{" "}
-                      <span className="text-muted-foreground">torres cotizadas</span>
-                    </div>
-                    <Button
-                      variant="default"
-                      size="sm"
-                      className="text-xs"
-                      onClick={() => setSelectedPricelistId(pl.id)}
-                    >
-                      <Eye className="w-3.5 h-3.5 mr-1" />
-                      Ver / Editar Líneas
-                    </Button>
-                  </div>
-                </Card>
-              ))}
-          </div>
-
-          {/* Empty state when no pricelists for activeCategory */}
-          {pricelistsData?.pricelists.filter((pl) => pl.category === activeCategory).length === 0 && (
-            <div className="text-center py-12 border rounded-lg bg-card/30">
-              <FileSpreadsheet className="w-10 h-10 mx-auto mb-2 text-muted-foreground opacity-30" />
-              <h4 className="text-sm font-semibold">No hay listas de precios activas para {activeCategory}</h4>
-              <p className="text-xs text-muted-foreground mt-1 max-w-md mx-auto">
-                Crea una nueva lista de precios para uno de los proveedores homologados en esta categoría para empezar a cargar ofertas.
-              </p>
-            </div>
-          )}
-
-          {/* Modal: Create New Pricelist */}
-          <Dialog open={isNewPricelistOpen} onOpenChange={setIsNewPricelistOpen}>
-            <DialogContent className="sm:max-w-[500px]">
-              <DialogHeader>
-                <DialogTitle className="text-base font-bold flex items-center gap-2">
-                  <FileSpreadsheet className="w-4 h-4 text-primary" />
-                  Nueva Lista de Precios — {activeCategory}
-                </DialogTitle>
-                <DialogDescription className="text-xs text-muted-foreground">
-                  Crea una nueva ronda u oferta para un proveedor registrado en la categoría.
-                </DialogDescription>
-              </DialogHeader>
-
-              <div className="space-y-4 py-2">
-                {/* Supplier select */}
-                <div className="grid gap-1.5">
-                  <Label className="text-xs font-semibold">
-                    Proveedor Homologado <span className="text-danger">*</span>
-                  </Label>
-                  {categorySuppliers.length > 0 ? (
-                    <Select value={newPlSupplierId} onValueChange={setNewPlSupplierId}>
-                      <SelectTrigger className="h-9 text-xs">
-                        <SelectValue placeholder="Selecciona un proveedor..." />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {categorySuppliers.map((s) => (
-                          <SelectItem key={s.id} value={s.id} className="text-xs">
-                            {s.name} ({s.country || "Global"}) — Incoterm: {s.incoterm || "EXW"}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  ) : (
-                    <div className="p-3 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-md text-xs text-amber-800 dark:text-amber-300">
-                      ⚠️ No hay proveedores registrados que suministren <strong>{activeCategory}</strong>.
-                      Ve a la pantalla de <strong>Proveedores</strong> para asociar esta categoría a un proveedor existente o dar de alta uno nuevo.
-                    </div>
-                  )}
-                </div>
-
-                {/* Year & Round */}
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="grid gap-1.5">
-                    <Label className="text-xs font-semibold">Año / Campaña</Label>
-                    <Input
-                      type="number"
-                      value={newPlYear}
-                      onChange={(e) => setNewPlYear(parseInt(e.target.value) || 2027)}
-                      className="h-9 text-xs"
-                    />
-                  </div>
-
-                  <div className="grid gap-1.5">
-                    <Label className="text-xs font-semibold">Ronda de Negociación</Label>
-                    <Select value={newPlRound} onValueChange={setNewPlRound}>
-                      <SelectTrigger className="h-9 text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="Round 1" className="text-xs">Ronda 1 (RFQ Inicial)</SelectItem>
-                        <SelectItem value="Round 2" className="text-xs">Ronda 2 (Negociación)</SelectItem>
-                        <SelectItem value="Round 3" className="text-xs">Ronda 3 (Ajuste Final)</SelectItem>
-                        <SelectItem value="Final / Awarded" className="text-xs">Final / Adjudicado</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-
-                {/* Currency */}
-                <div className="grid gap-1.5">
-                  <Label className="text-xs font-semibold">Moneda de Cotización</Label>
-                  <Select value={newPlCurrency} onValueChange={setNewPlCurrency}>
-                    <SelectTrigger className="h-9 text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="EUR" className="text-xs">EUR (€) — Euro</SelectItem>
-                      <SelectItem value="USD" className="text-xs">USD ($) — Dólar Americano</SelectItem>
-                      <SelectItem value="RMB" className="text-xs">RMB (¥) — Yuan Chino</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {/* Notes */}
-                <div className="grid gap-1.5">
-                  <Label className="text-xs font-semibold">Observaciones / Alcance</Label>
-                  <Input
-                    placeholder="Ej. Oferta incluye flete a puerto o condiciones especiales..."
-                    value={newPlNotes}
-                    onChange={(e) => setNewPlNotes(e.target.value)}
-                    className="h-9 text-xs"
-                  />
-                </div>
-              </div>
-
-              <DialogFooter className="border-t pt-3">
-                <Button variant="outline" size="sm" onClick={() => setIsNewPricelistOpen(false)}>
-                  Cancelar
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={handleCreatePricelist}
-                  disabled={!newPlSupplierId || createPricelistMutation.isPending}
-                >
-                  {createPricelistMutation.isPending ? "Creando..." : "Crear Lista de Precios"}
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-        </TabsContent>
-
-        {/* ============================================================== */}
-        {/* TAB 3: SOW SIMULATOR & YOY SAVINGS                            */}
-        {/* ============================================================== */}
-        <TabsContent value="simulator" className="space-y-6">
+        <TabsContent value="pvo_simulator" className="space-y-6">
+          {/* Header Card with Real Demand from Master Schedule */}
           <Card className="p-6 border-border">
-            <h3 className="text-base font-bold text-foreground flex items-center gap-2 mb-2">
-              <Calculator className="w-5 h-5 text-primary" />
-              Simulador de Adjudicación Dual Sourcing (Share of Wallet)
-            </h3>
-            <p className="text-xs text-muted-foreground mb-6">
-              Ajusta los porcentajes de cuota de mercado entre los proveedores adjudicados para evaluar en tiempo real el
-              impacto en el Purchasing Volume (PVO) y el ahorro Year-over-Year (YoY) respecto a la campaña 2026.
-            </p>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+              <div>
+                <h3 className="text-base font-bold text-foreground flex items-center gap-2">
+                  <Calculator className="w-5 h-5 text-emerald-600" />
+                  Purchasing Volume Obligation (PVO) — Demanda Master Schedule 2027
+                </h3>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Calculado en tiempo real cruzando los proyectos reales de entrega de aerogeneradores con los precios Landed DAP por región.
+                </p>
+              </div>
+              <Badge className="bg-emerald-600 text-white font-mono text-xs px-3 py-1 self-start sm:self-auto">
+                {pvoData?.totalWtg.toLocaleString("es-ES")} Aerogeneradores Planificados
+              </Badge>
+            </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
+            {/* Regional Demand & 100% PVO Table */}
+            <div className="overflow-x-auto border rounded-lg mb-6">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-muted/70 border-b">
+                  <tr>
+                    <th className="p-3 font-semibold">Región / Hub de Entrega</th>
+                    <th className="p-3 font-semibold text-center w-28">Demanda (WTG)</th>
+                    {pvoData?.suppliers.map((sup) => (
+                      <th key={sup} className="p-3 font-semibold text-right">
+                        100% PVO {sup}
+                      </th>
+                    ))}
+                    <th className="p-3 font-semibold text-center w-36">Mejor Oferta Regional</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {pvoData?.regionalBreakdown.map((r) => (
+                    <tr key={r.region} className="hover:bg-muted/30">
+                      <td className="p-3 font-medium text-foreground">
+                        {r.regionName}
+                        <Badge variant="outline" className="ml-2 font-mono text-[10px]">{r.region}</Badge>
+                      </td>
+                      <td className="p-3 text-center font-bold font-mono">
+                        {r.wtgCount} torres
+                      </td>
+                      {pvoData.suppliers.map((sup) => {
+                        const pvo = r.supplierPvo[sup] || 0;
+                        const isBest = sup === r.lowestSupplier;
+                        return (
+                          <td
+                            key={sup}
+                            className={`p-3 text-right font-mono ${
+                              isBest ? "font-bold text-emerald-600 bg-emerald-50/40 dark:bg-emerald-950/20" : ""
+                            }`}
+                          >
+                            {(pvo / 1_000_000).toFixed(2)} M€
+                          </td>
+                        );
+                      })}
+                      <td className="p-3 text-center">
+                        <Badge className="bg-emerald-600/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-[11px]">
+                          ★ {r.lowestSupplier}
+                        </Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Dual Sourcing Simulator & Savings KPI Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center pt-2 border-t">
               {/* Sliders */}
               <div className="space-y-6 bg-muted/30 p-5 rounded-lg border border-border">
+                <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-1">
+                  Reparto de Cuota de Mercado (Dual Sourcing)
+                </div>
+
                 {/* Lynxeo Slider */}
                 <div>
                   <div className="flex justify-between items-center mb-2">
@@ -1021,7 +1078,7 @@ function InternalsPriceListPage() {
                 <Card className="p-4 bg-card border-border">
                   <div className="text-xs text-muted-foreground">Volumen Total Proyectado</div>
                   <div className="text-2xl font-bold text-foreground mt-1">
-                    {(sowSimulation.totalProjectedCost / 1_000_000).toFixed(2)} M€
+                    {((pvoData?.totalProjectedCost || 0) / 1_000_000).toFixed(2)} M€
                   </div>
                   <div className="text-[11px] text-muted-foreground mt-1">Demanda contratada 2027</div>
                 </Card>
@@ -1029,41 +1086,344 @@ function InternalsPriceListPage() {
                 <Card className="p-4 bg-emerald-50 dark:bg-emerald-950/20 border-emerald-500/30">
                   <div className="text-xs text-emerald-700 dark:text-emerald-400 font-medium">Ahorro Neto Estimado (YoY)</div>
                   <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
-                    {(sowSimulation.netSavings / 1_000).toFixed(0)} k€
+                    {((pvoData?.netSavings || 0) / 1_000).toFixed(0)} k€
                   </div>
                   <div className="text-[11px] text-emerald-600/80 font-medium mt-1">
-                    {sowSimulation.netSavingsPercent.toFixed(1)}% vs. Contrato 2026
+                    {pvoData?.netSavingsPercent.toFixed(1)}% vs. Contrato 2026
                   </div>
                 </Card>
 
-                <Card className="p-4 bg-card border-border">
-                  <div className="text-xs text-muted-foreground">Gasto Asignado Lynxeo</div>
-                  <div className="text-lg font-bold text-emerald-600 mt-1">
-                    {(sowSimulation.lynxeoCost / 1_000_000).toFixed(2)} M€
-                  </div>
-                  <div className="text-[11px] text-muted-foreground">Cuota: {sowLynxeo}%</div>
-                </Card>
-
-                <Card className="p-4 bg-card border-border">
-                  <div className="text-xs text-muted-foreground">Gasto Asignado Far East</div>
-                  <div className="text-lg font-bold text-blue-600 mt-1">
-                    {(sowSimulation.farEastCost / 1_000_000).toFixed(2)} M€
-                  </div>
-                  <div className="text-[11px] text-muted-foreground">Cuota: {sowFarEast}%</div>
-                </Card>
+                {pvoData?.spendPerSupplier.map((s) => (
+                  <Card key={s.supplierName} className="p-4 bg-card border-border">
+                    <div className="text-xs text-muted-foreground">Gasto Asignado {s.supplierName}</div>
+                    <div className="text-lg font-bold text-foreground mt-1">
+                      {(s.spendAmount / 1_000_000).toFixed(2)} M€
+                    </div>
+                    <div className="text-[11px] text-muted-foreground">Cuota: {s.sow}%</div>
+                  </Card>
+                ))}
               </div>
             </div>
           </Card>
         </TabsContent>
 
         {/* ============================================================== */}
-        {/* TAB 4: MASTER TOWER BOM (663 COMPONENTS FROM EXCEL)           */}
+        {/* TAB 3: PRICELISTS MANAGER & EXCEL IMPORT                       */}
+        {/* ============================================================== */}
+        <TabsContent value="pricelists" className="space-y-4">
+          {/* Header Action Bar */}
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-4 bg-card/60 backdrop-blur-sm border rounded-lg">
+            <div>
+              <h2 className="text-sm font-bold text-foreground flex items-center gap-1.5">
+                Listas de Precios de {activeCategory}
+              </h2>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {categorySuppliers.length} proveedor(es) homologado(s) en la base de datos para esta categoría.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-xs gap-1.5"
+                onClick={() => {
+                  if (pricelistsData?.pricelists && pricelistsData.pricelists.length > 0) {
+                    setImportTargetPricelistId(pricelistsData.pricelists[0].id);
+                  }
+                  setIsImportModalOpen(true);
+                }}
+              >
+                <Upload className="w-3.5 h-3.5 text-primary" />
+                Cargar Oferta Excel
+              </Button>
+
+              <Button
+                size="sm"
+                className="text-xs gap-1.5 bg-primary text-primary-foreground font-medium shadow-xs"
+                onClick={() => {
+                  if (categorySuppliers.length > 0) {
+                    setNewPlSupplierId(categorySuppliers[0].id);
+                  } else {
+                    setNewPlSupplierId("");
+                  }
+                  setIsNewPricelistOpen(true);
+                }}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Nueva Lista de Precios
+              </Button>
+            </div>
+          </div>
+
+          {/* Cards Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {pricelistsData?.pricelists
+              .filter((pl) => pl.category === activeCategory)
+              .map((pl) => (
+                <Card key={pl.id} className="p-5 border-border flex flex-col justify-between hover:shadow-md transition-shadow">
+                  <div>
+                    <div className="flex items-start justify-between gap-2 mb-2">
+                      <div>
+                        <h3 className="font-bold text-base text-foreground flex items-center gap-1.5">
+                          {pl.supplierName}
+                          <span className="text-xs font-normal text-muted-foreground">({pl.supplierCountry})</span>
+                        </h3>
+                        <div className="text-xs text-muted-foreground mt-0.5">{pl.round} · Campaña {pl.year}</div>
+                      </div>
+                      {pl.isAwarded ? (
+                        <Badge className="bg-emerald-600 text-white text-xs">
+                          <Award className="w-3 h-3 mr-1" />
+                          {Math.round(pl.awardedSow * 100)}% SOW
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline" className="text-xs text-muted-foreground">
+                          {pl.status}
+                        </Badge>
+                      )}
+                    </div>
+
+                    <p className="text-xs text-muted-foreground mt-2 line-clamp-2">
+                      {pl.notes || "Lista de precios oficial cargada desde Excel del comprador."}
+                    </p>
+                  </div>
+
+                  <div className="pt-4 mt-4 border-t border-border flex items-center justify-between">
+                    <div className="text-xs">
+                      <span className="font-bold text-foreground">{pl.itemCount}</span>{" "}
+                      <span className="text-muted-foreground">torres cotizadas</span>
+                    </div>
+                    <Button
+                      variant="default"
+                      size="sm"
+                      className="text-xs"
+                      onClick={() => setSelectedPricelistId(pl.id)}
+                    >
+                      <Eye className="w-3.5 h-3.5 mr-1" />
+                      Ver / Editar Líneas
+                    </Button>
+                  </div>
+                </Card>
+              ))}
+          </div>
+
+          {/* Modal: Bulk Import Excel */}
+          <Dialog open={isImportModalOpen} onOpenChange={setIsImportModalOpen}>
+            <DialogContent className="sm:max-w-[650px] max-h-[85vh] flex flex-col">
+              <DialogHeader>
+                <DialogTitle className="text-base font-bold flex items-center gap-2">
+                  <Upload className="w-4 h-4 text-primary" />
+                  Cargar Oferta de Proveedor desde Excel (.xlsx)
+                </DialogTitle>
+                <DialogDescription className="text-xs text-muted-foreground">
+                  Sube el archivo Excel proporcionado por el proveedor (ej. plantilla Prysmian, Lynxeo o formato estándar).
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="space-y-4 py-2 flex-1 overflow-y-auto">
+                {/* Target Pricelist Select */}
+                <div className="grid gap-1.5">
+                  <Label className="text-xs font-semibold">Lista de Precios Destino</Label>
+                  <Select value={importTargetPricelistId} onValueChange={setImportTargetPricelistId}>
+                    <SelectTrigger className="h-9 text-xs">
+                      <SelectValue placeholder="Selecciona la lista destino..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {pricelistsData?.pricelists
+                        .filter((p) => p.category === activeCategory)
+                        .map((p) => (
+                          <SelectItem key={p.id} value={p.id} className="text-xs">
+                            {p.supplierName} ({p.round} · {p.year})
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* File Upload Box */}
+                <div
+                  className="border-2 border-dashed border-border rounded-lg p-6 text-center hover:bg-muted/20 transition-colors cursor-pointer"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <input
+                    type="file"
+                    ref={fileInputRef}
+                    onChange={handleExcelFileSelect}
+                    accept=".xlsx, .xls, .csv"
+                    className="hidden"
+                  />
+                  <FileSpreadsheet className="w-10 h-10 mx-auto mb-2 text-primary opacity-60" />
+                  <p className="text-xs font-medium text-foreground">
+                    {importFileName ? importFileName : "Haz clic para seleccionar o arrastra el archivo Excel"}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground mt-1">
+                    Detecta automáticamente columnas de Torre, SAP, NX Doc, Hollow y DAP Regionales
+                  </p>
+                </div>
+
+                {/* Preview Table */}
+                {importPreviewItems.length > 0 && (
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-semibold">
+                        Previsualización de Líneas ({importPreviewItems.length} detectadas)
+                      </span>
+                      <Badge className="bg-emerald-600 text-white text-[10px]">Listo para Importar</Badge>
+                    </div>
+                    <div className="max-h-48 overflow-y-auto border rounded-md">
+                      <table className="w-full text-xs text-left">
+                        <thead className="bg-muted sticky top-0 border-b">
+                          <tr>
+                            <th className="p-2">Torre</th>
+                            <th className="p-2">Componente</th>
+                            <th className="p-2">SAP</th>
+                            <th className="p-2 text-right">Hollow</th>
+                            <th className="p-2 text-right">DAP Alemania</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y">
+                          {importPreviewItems.slice(0, 15).map((it, idx) => (
+                            <tr key={idx} className="hover:bg-muted/30">
+                              <td className="p-2 font-mono">{it.towerModel}</td>
+                              <td className="p-2 truncate max-w-[180px]">{it.componentName}</td>
+                              <td className="p-2 font-mono text-muted-foreground">{it.sapCode || "-"}</td>
+                              <td className="p-2 text-right font-mono">{it.hollowPrice} €</td>
+                              <td className="p-2 text-right font-mono text-emerald-600">{it.salesPriceDapGermany || "-"} €</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <DialogFooter className="border-t pt-3">
+                <Button variant="outline" size="sm" onClick={() => setIsImportModalOpen(false)}>
+                  Cancelar
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={handleConfirmImport}
+                  disabled={!importTargetPricelistId || importPreviewItems.length === 0 || importItemsMutation.isPending}
+                >
+                  {importItemsMutation.isPending ? "Guardando..." : "Confirmar e Importar"}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+
+          {/* Modal: Create New Pricelist */}
+          <Dialog open={isNewPricelistOpen} onOpenChange={setIsNewPricelistOpen}>
+            <DialogContent className="sm:max-w-[500px]">
+              <DialogHeader>
+                <DialogTitle className="text-base font-bold flex items-center gap-2">
+                  <FileSpreadsheet className="w-4 h-4 text-primary" />
+                  Nueva Lista de Precios — {activeCategory}
+                </DialogTitle>
+                <DialogDescription className="text-xs text-muted-foreground">
+                  Crea una nueva ronda u oferta para un proveedor registrado en la categoría.
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="space-y-4 py-2">
+                <div className="grid gap-1.5">
+                  <Label className="text-xs font-semibold">Proveedor Homologado *</Label>
+                  {categorySuppliers.length > 0 ? (
+                    <Select value={newPlSupplierId} onValueChange={setNewPlSupplierId}>
+                      <SelectTrigger className="h-9 text-xs">
+                        <SelectValue placeholder="Selecciona un proveedor..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {categorySuppliers.map((s) => (
+                          <SelectItem key={s.id} value={s.id} className="text-xs">
+                            {s.name} ({s.country || "Global"}) — Incoterm: {s.incoterm || "EXW"}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <div className="p-3 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-md text-xs text-amber-800 dark:text-amber-300">
+                      No hay proveedores registrados para {activeCategory}.
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="grid gap-1.5">
+                    <Label className="text-xs font-semibold">Año / Campaña</Label>
+                    <Input
+                      type="number"
+                      value={newPlYear}
+                      onChange={(e) => setNewPlYear(parseInt(e.target.value) || 2027)}
+                      className="h-9 text-xs"
+                    />
+                  </div>
+
+                  <div className="grid gap-1.5">
+                    <Label className="text-xs font-semibold">Ronda de Negociación</Label>
+                    <Select value={newPlRound} onValueChange={setNewPlRound}>
+                      <SelectTrigger className="h-9 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Round 1" className="text-xs">Ronda 1 (RFQ Inicial)</SelectItem>
+                        <SelectItem value="Round 2" className="text-xs">Ronda 2 (Negociación)</SelectItem>
+                        <SelectItem value="Round 3" className="text-xs">Ronda 3 (Ajuste Final)</SelectItem>
+                        <SelectItem value="Final / Awarded" className="text-xs">Final / Adjudicado</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="grid gap-1.5">
+                  <Label className="text-xs font-semibold">Moneda de Cotización</Label>
+                  <Select value={newPlCurrency} onValueChange={setNewPlCurrency}>
+                    <SelectTrigger className="h-9 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="EUR" className="text-xs">EUR (€) — Euro</SelectItem>
+                      <SelectItem value="USD" className="text-xs">USD ($) — Dólar Americano</SelectItem>
+                      <SelectItem value="RMB" className="text-xs">RMB (¥) — Yuan Chino</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="grid gap-1.5">
+                  <Label className="text-xs font-semibold">Observaciones / Alcance</Label>
+                  <Input
+                    placeholder="Ej. Oferta con precio DAP entregado en destino..."
+                    value={newPlNotes}
+                    onChange={(e) => setNewPlNotes(e.target.value)}
+                    className="h-9 text-xs"
+                  />
+                </div>
+              </div>
+
+              <DialogFooter className="border-t pt-3">
+                <Button variant="outline" size="sm" onClick={() => setIsNewPricelistOpen(false)}>
+                  Cancelar
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={handleCreatePricelist}
+                  disabled={!newPlSupplierId || createPricelistMutation.isPending}
+                >
+                  {createPricelistMutation.isPending ? "Creando..." : "Crear Lista de Precios"}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </TabsContent>
+
+        {/* ============================================================== */}
+        {/* TAB 4: MASTER TOWER BOM (663 COMPONENTS FROM EXCEL)            */}
         {/* ============================================================== */}
         <TabsContent value="catalog" className="space-y-4">
           <Card className="p-4 bg-card/40 border-border">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex flex-wrap items-center gap-3">
-                {/* Search */}
                 <div className="relative w-64">
                   <Search className="w-4 h-4 absolute left-2.5 top-2.5 text-muted-foreground" />
                   <Input
@@ -1074,7 +1434,6 @@ function InternalsPriceListPage() {
                   />
                 </div>
 
-                {/* Filter by Category */}
                 <Select value={bomCategoryFilter} onValueChange={setBomCategoryFilter}>
                   <SelectTrigger className="w-44 h-9 text-xs">
                     <SelectValue placeholder="Categoría" />
@@ -1088,7 +1447,6 @@ function InternalsPriceListPage() {
                   </SelectContent>
                 </Select>
 
-                {/* Filter by Tower Model */}
                 <Select value={bomTowerFilter} onValueChange={setBomTowerFilter}>
                   <SelectTrigger className="w-80 h-9 text-xs">
                     <SelectValue placeholder="Modelo Canónico de Torre" />
@@ -1113,7 +1471,6 @@ function InternalsPriceListPage() {
             </div>
           </Card>
 
-          {/* BOM Table */}
           <Card className="overflow-hidden border-border">
             <div className="overflow-x-auto max-h-[620px]">
               <table className="w-full text-left text-xs border-collapse">
@@ -1303,7 +1660,7 @@ function InternalsPriceListPage() {
                     <td className="p-2 text-center">
                       {editingItemId === it.id ? (
                         <div className="flex items-center justify-center gap-1">
-                          <Button size="sm" className="h-6 px-2 text-[10px]" onClick={() => handleSaveItemPrice(it.id)} disabled={updateItemMutation.isPending}>
+                          <Button size="sm" className="h-6 px-2 text-[10px]" onClick={() => updateItemMutation.mutate({ id: it.id, hollowPrice: parseFloat(editingHollowPrice) || 0 })} disabled={updateItemMutation.isPending}>
                             Guardar
                           </Button>
                           <Button size="sm" variant="ghost" className="h-6 px-1.5 text-[10px]" onClick={() => setEditingItemId(null)}>
