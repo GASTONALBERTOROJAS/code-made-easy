@@ -266,10 +266,13 @@ export const INTERNALS_CATEGORIES = [
   "LV-Cables",
   "MV-Cables",
   "Tower Bolts",
+  "Cable Clamps",
   "Busbars",
   "Ladders & Lifts",
   "Internal Platforms",
   "Electrical & Lighting",
+  "HVAC",
+  "General",
 ] as const;
 
 export type InternalsCategory = typeof INTERNALS_CATEGORIES[number];

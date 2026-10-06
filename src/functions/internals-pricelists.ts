@@ -12,6 +12,7 @@ import {
   dbInternalsTowerBomItems,
   dbMasterSchedule03Entrega,
 } from "@/db/migrations/schema";
+import { INTERNALS_CATEGORIES } from "@/lib/types";
 
 // --- TYPES ---
 export interface PricelistHeader {
@@ -85,6 +86,27 @@ export interface ComparisonSupplierQuote {
   deltaYoYPercent: number | null;
 }
 
+export interface ComparisonMatrixSubItem {
+  componentName: string;
+  sapCode: string;
+  nxDoc: string;
+  norm: string;
+  flangeLocation?: string | null;
+  quantity: number;
+  cuContentKg: number;
+  hollowPrice: number;
+  quotes: Record<
+    string,
+    {
+      supplierName: string;
+      unitPrice: number;
+      lineTotal: number;
+      hollowPrice: number;
+      cuPrice: number;
+    }
+  >;
+}
+
 export interface ComparisonMatrixRow {
   towerModel: string;
   fullTowerName?: string | null;
@@ -95,6 +117,9 @@ export interface ComparisonMatrixRow {
   cuContentKg: number;
   flangeLocation?: string | null;
   quantity?: number;
+  itemCount?: number;
+  totalQuantity?: number;
+  subItems?: ComparisonMatrixSubItem[];
   quotes: Record<string, ComparisonSupplierQuote>;
   lowestLandedPrice: number;
   lowestSupplier: string;
@@ -169,6 +194,8 @@ export const importPricelistItemsSchema = z.object({
       hollowPrice: z.number().default(0),
       unitPriceExw: z.number().optional().nullable(),
       freightCost: z.number().optional().nullable().default(0),
+      quantity: z.number().optional().nullable().default(1),
+      flangeLocation: z.string().optional().nullable(),
       salesPriceDapGermany: z.number().optional().nullable(),
       salesPriceDapSpain: z.number().optional().nullable(),
       salesPriceDapTurkey: z.number().optional().nullable(),
@@ -213,16 +240,7 @@ export const getInternalsPricelists = createServerFn({ method: "GET" })
         .selectDistinct({ category: dbInternalsPricelists.category })
         .from(dbInternalsPricelists);
 
-      const standardCategories = [
-        "LV-Cables",
-        "MV-Cables",
-        "Tower Bolts",
-        "Cable Clamps",
-        "Busbars",
-        "Ladders & Lifts",
-        "Internal Platforms",
-        "Electrical & Lighting",
-      ];
+      const standardCategories = Array.from(INTERNALS_CATEGORIES);
 
       const categories = Array.from(
         new Set([...standardCategories, ...categoriesResult.map((c) => c.category)])
@@ -347,6 +365,7 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
     copperRateOverride?: number;
     normFilter?: string;
     roundFilter?: string; // "ALL" | "Latest / Final" | "Round 1" | "Round 2" | "Contract 2026"
+    groupBy?: "tower" | "component";
   }) => d)
   .handler(async ({ data }): Promise<{
     rows: ComparisonMatrixRow[];
@@ -354,11 +373,14 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
     availableRounds: string[];
     currentCopperRate: number;
     destinationRegion: string;
+    groupBy: "tower" | "component";
   }> => {
     try {
       const category = data.category || "LV-Cables";
       const destRegion = data.destinationRegion || "DEU/DNK";
       const roundFilter = data.roundFilter || "Latest / Final";
+      const isModularCategory = category === "Cable Clamps" || category === "Tower Bolts";
+      const groupBy: "tower" | "component" = data.groupBy || (isModularCategory ? "tower" : "component");
 
       // 1. Get current copper rate
       let copperRate = data.copperRateOverride;
@@ -393,10 +415,9 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
       // Filter pricelists to include based on roundFilter
       let targetPricelists = allPricelists;
       if (roundFilter === "Latest / Final") {
-        // Group by supplierName and pick the latest 2027/awarded round
         const latestBySupplier = new Map<string, typeof dbInternalsPricelists.$inferSelect>();
         for (const pl of allPricelists) {
-          if (pl.year === 2026) continue; // skip 2026 baselines from active columns
+          if (pl.year === 2026) continue;
           if (!latestBySupplier.has(pl.supplierName)) {
             latestBySupplier.set(pl.supplierName, pl);
           } else {
@@ -456,6 +477,7 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
           availableRounds,
           currentCopperRate: copperRate,
           destinationRegion: destRegion,
+          groupBy,
         };
       }
 
@@ -464,7 +486,264 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
         .from(dbInternalsPricelistItems)
         .where(sql`${dbInternalsPricelistItems.pricelistId} IN (${sql.join(targetPlIds.map(id => sql`${id}`), sql`, `)})`);
 
-      // Group items by towerModel and componentName
+      // Helper function to calculate item landed DAP
+      const calcItemQuote = (it: typeof dbInternalsPricelistItems.$inferSelect, pl: typeof dbInternalsPricelists.$inferSelect) => {
+        const cuKg = Number(it.cuContentKg || 0);
+        const hollow = Number(it.hollowPrice || 0);
+        const cuPrice = Math.round(((cuKg * copperRate) / 100) * 100) / 100;
+        const exwPrice = Math.round((hollow + cuPrice) * 100) / 100;
+
+        let isDirectDap = false;
+        let landedDap = 0;
+        let freight = 0;
+        let tariffAmount = 0;
+
+        const origin = pl.supplierCountry === "China" ? "CN" : pl.supplierCountry === "Poland" ? "PL" : "DE";
+        const tariffKey = `${origin}_${destRegion}`;
+        const tariffRate = tariffMap[tariffKey] ?? (origin === "CN" ? 0.037 : 0.0);
+
+        if (destRegion === "DEU/DNK" && it.salesPriceDapGermany && Number(it.salesPriceDapGermany) > 0) {
+          landedDap = Number(it.salesPriceDapGermany);
+          isDirectDap = true;
+        } else if (destRegion === "ESP/PRT" && it.salesPriceDapSpain && Number(it.salesPriceDapSpain) > 0) {
+          landedDap = Number(it.salesPriceDapSpain);
+          isDirectDap = true;
+        } else if (destRegion === "TUR" && it.salesPriceDapTurkey && Number(it.salesPriceDapTurkey) > 0) {
+          landedDap = Number(it.salesPriceDapTurkey);
+          isDirectDap = true;
+        } else if (destRegion === "CHN" && it.salesPriceDapChina && Number(it.salesPriceDapChina) > 0) {
+          landedDap = Number(it.salesPriceDapChina);
+          isDirectDap = true;
+        } else {
+          if (category === "Cable Clamps") {
+            freight = 0.25;
+          } else if (category === "Tower Bolts") {
+            freight = 5.0;
+          } else {
+            if (origin === "CN") {
+              freight = destRegion.includes("DE") || destRegion.includes("ES") ? 145 : 95;
+            } else if (origin === "PL") {
+              freight = destRegion.includes("DE") ? 45 : 75;
+            } else {
+              freight = 40;
+            }
+          }
+          tariffAmount = Math.round(exwPrice * tariffRate * 100) / 100;
+          landedDap = Math.round((exwPrice + freight + tariffAmount) * 100) / 100;
+        }
+
+        return {
+          hollow,
+          cuKg,
+          cuPrice,
+          exwPrice,
+          freight,
+          tariffRate,
+          tariffAmount,
+          landedDap,
+          isDirectDap,
+        };
+      };
+
+      // ==============================================================
+      // BRANCH A: GROUP BY TOWER MODEL (KIT COMPLETO / MODULAR VIEW)
+      // ==============================================================
+      if (groupBy === "tower") {
+        const towerGroups: Record<string, typeof items> = {};
+        for (const it of items) {
+          if (data.normFilter && it.norm && it.norm !== data.normFilter) {
+            continue;
+          }
+          if (!towerGroups[it.towerModel]) {
+            towerGroups[it.towerModel] = [];
+          }
+          towerGroups[it.towerModel].push(it);
+        }
+
+        const rows: ComparisonMatrixRow[] = [];
+
+        for (const [tModel, tItems] of Object.entries(towerGroups)) {
+          const firstIt = tItems[0];
+          const subItemMap = new Map<string, ComparisonMatrixSubItem>();
+          let totalTowerPieces = 0;
+
+          // Collect distinct sub-items for this tower
+          for (const it of tItems) {
+            if (!subItemMap.has(it.componentName)) {
+              const qty = Number(it.quantity || 1);
+              totalTowerPieces += qty;
+              subItemMap.set(it.componentName, {
+                componentName: it.componentName,
+                sapCode: it.sapCode || "-",
+                nxDoc: it.nxDoc || "-",
+                norm: it.norm || "Universal",
+                flangeLocation: it.flangeLocation || null,
+                quantity: qty,
+                cuContentKg: Number(it.cuContentKg || 0),
+                hollowPrice: Number(it.hollowPrice || 0),
+                quotes: {},
+              });
+            }
+          }
+
+          // Build per-supplier aggregated tower quotes and fill subItem quotes
+          const towerQuotes: Record<string, ComparisonSupplierQuote> = {};
+
+          for (const sup of supplierMetas) {
+            let towerTotalLanded = 0;
+            let towerTotalHollow = 0;
+            let towerTotalCu = 0;
+            let towerTotalExw = 0;
+            let towerTotalFreight = 0;
+            let towerTotalTariff = 0;
+            let towerBaseline2026 = 0;
+            let hasAnyQuote = false;
+            let hasDirectDap = false;
+            let representativePl: typeof dbInternalsPricelists.$inferSelect | undefined;
+
+            for (const sub of subItemMap.values()) {
+              const matchedItem = tItems.find((it) => {
+                const pl = plMap[it.pricelistId || ""];
+                return pl && pl.supplierName === sup.name && it.componentName === sub.componentName;
+              });
+
+              if (matchedItem) {
+                hasAnyQuote = true;
+                const pl = plMap[matchedItem.pricelistId || ""];
+                representativePl = pl;
+                const qty = sub.quantity;
+                const qCalc = calcItemQuote(matchedItem, pl);
+
+                if (qCalc.isDirectDap) hasDirectDap = true;
+
+                sub.quotes[sup.name] = {
+                  supplierName: sup.name,
+                  unitPrice: qCalc.landedDap,
+                  lineTotal: Math.round(qCalc.landedDap * qty * 100) / 100,
+                  hollowPrice: qCalc.hollow,
+                  cuPrice: qCalc.cuPrice,
+                };
+
+                towerTotalLanded += qCalc.landedDap * qty;
+                towerTotalHollow += qCalc.hollow * qty;
+                towerTotalCu += qCalc.cuPrice * qty;
+                towerTotalExw += qCalc.exwPrice * qty;
+                towerTotalFreight += qCalc.freight * qty;
+                towerTotalTariff += qCalc.tariffAmount * qty;
+
+                // Baseline 2026 YoY
+                const bKey = `${matchedItem.towerModel}_${matchedItem.componentName}_${sup.name}`;
+                const bPrice = baselineMap.get(bKey);
+                if (bPrice && bPrice > 0) {
+                  towerBaseline2026 += bPrice * qty;
+                }
+              }
+            }
+
+            if (hasAnyQuote && representativePl) {
+              const roundedLanded = Math.round(towerTotalLanded * 100) / 100;
+              let deltaYoYPercent: number | null = null;
+              if (towerBaseline2026 > 0 && roundedLanded > 0) {
+                deltaYoYPercent = Math.round(((roundedLanded - towerBaseline2026) / towerBaseline2026) * 1000) / 10;
+              }
+
+              towerQuotes[sup.name] = {
+                pricelistId: representativePl.id,
+                supplierName: sup.name,
+                supplierCountry: sup.country || "",
+                currency: representativePl.currency,
+                round: sup.round,
+                year: representativePl.year,
+                hollowPrice: Math.round(towerTotalHollow * 100) / 100,
+                cuPrice: Math.round(towerTotalCu * 100) / 100,
+                exwPrice: Math.round(towerTotalExw * 100) / 100,
+                freight: Math.round(towerTotalFreight * 100) / 100,
+                tariffRate: 0,
+                tariffAmount: Math.round(towerTotalTariff * 100) / 100,
+                landedDap: roundedLanded,
+                isLowest: false,
+                deltaPercent: 0,
+                isAwarded: sup.isAwarded,
+                awardedSow: sup.awardedSow,
+                isDirectDap: hasDirectDap,
+                baseline2026Price: towerBaseline2026 > 0 ? Math.round(towerBaseline2026 * 100) / 100 : null,
+                deltaYoYPercent,
+              };
+            }
+          }
+
+          let genericKitName = "Kit Completo de Componentes de Torre";
+          if (category === "Cable Clamps") {
+            genericKitName = `Kit de Abrazaderas (${subItemMap.size} tipos / ${totalTowerPieces} uds)`;
+          } else if (category === "Tower Bolts") {
+            genericKitName = `Juego de Tornillería de Torre (${subItemMap.size} tipos / ${totalTowerPieces} uds)`;
+          } else if (category === "LV-Cables") {
+            genericKitName = `Kit de Cables BT (${firstIt.componentName})`;
+          } else if (category === "MV-Cables") {
+            genericKitName = `Kit de Cables MT (${firstIt.componentName})`;
+          }
+
+          rows.push({
+            towerModel: tModel,
+            fullTowerName: firstIt.fullTowerName || tModel,
+            componentName: genericKitName,
+            sapCode: subItemMap.size === 1 ? Array.from(subItemMap.values())[0].sapCode : "Kit Completo",
+            nxDoc: firstIt.nxDoc || "-",
+            norm: firstIt.norm || "Universal",
+            cuContentKg: Math.round(Array.from(subItemMap.values()).reduce((sum, s) => sum + s.cuContentKg * s.quantity, 0) * 100) / 100,
+            flangeLocation: firstIt.flangeLocation || null,
+            quantity: totalTowerPieces,
+            itemCount: subItemMap.size,
+            totalQuantity: totalTowerPieces,
+            subItems: Array.from(subItemMap.values()),
+            quotes: towerQuotes,
+            lowestLandedPrice: 0,
+            lowestSupplier: "",
+          });
+        }
+
+        // Compute lowest supplier & delta for each tower row
+        for (const r of rows) {
+          let minPrice = Infinity;
+          let minSup = "";
+
+          for (const [sup, q] of Object.entries(r.quotes)) {
+            if (q.landedDap > 0 && q.landedDap < minPrice) {
+              minPrice = q.landedDap;
+              minSup = sup;
+            }
+          }
+
+          if (minPrice < Infinity) {
+            r.lowestLandedPrice = minPrice;
+            r.lowestSupplier = minSup;
+            if (r.quotes[minSup]) {
+              r.quotes[minSup].isLowest = true;
+            }
+
+            for (const q of Object.values(r.quotes)) {
+              if (minPrice > 0) {
+                q.deltaPercent = Math.round(((q.landedDap - minPrice) / minPrice) * 1000) / 10;
+              }
+            }
+          }
+        }
+
+        rows.sort((a, b) => a.towerModel.localeCompare(b.towerModel));
+
+        return {
+          rows,
+          suppliers: supplierMetas,
+          availableRounds,
+          currentCopperRate: copperRate,
+          destinationRegion: destRegion,
+          groupBy,
+        };
+      }
+
+      // ==============================================================
+      // BRANCH B: GROUP BY COMPONENT (INDIVIDUAL LINE ITEMS)
+      // ==============================================================
       const grouped: Record<string, ComparisonMatrixRow> = {};
 
       for (const it of items) {
@@ -487,65 +766,22 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
             cuContentKg: Number(it.cuContentKg || 0),
             flangeLocation: it.flangeLocation || null,
             quantity: Number(it.quantity || 1),
+            itemCount: 1,
+            totalQuantity: Number(it.quantity || 1),
             quotes: {},
             lowestLandedPrice: 0,
             lowestSupplier: "",
           };
         }
 
-        const cuKg = Number(it.cuContentKg || 0);
-        const hollow = Number(it.hollowPrice || 0);
-        const cuPrice = Math.round(((cuKg * copperRate) / 100) * 100) / 100;
-        const exwPrice = Math.round((hollow + cuPrice) * 100) / 100;
-
-        // Check if supplier quoted direct regional DAP
-        let isDirectDap = false;
-        let landedDap = 0;
-        let freight = 0;
-        let tariffAmount = 0;
-        let tariffRate = 0;
-
-        const origin = pl.supplierCountry === "China" ? "CN" : pl.supplierCountry === "Poland" ? "PL" : "DE";
-        const tariffKey = `${origin}_${destRegion}`;
-        tariffRate = tariffMap[tariffKey] ?? (origin === "CN" ? 0.037 : 0.0);
-
-        if (destRegion === "DEU/DNK" && it.salesPriceDapGermany && Number(it.salesPriceDapGermany) > 0) {
-          landedDap = Number(it.salesPriceDapGermany);
-          isDirectDap = true;
-        } else if (destRegion === "ESP/PRT" && it.salesPriceDapSpain && Number(it.salesPriceDapSpain) > 0) {
-          landedDap = Number(it.salesPriceDapSpain);
-          isDirectDap = true;
-        } else if (destRegion === "TUR" && it.salesPriceDapTurkey && Number(it.salesPriceDapTurkey) > 0) {
-          landedDap = Number(it.salesPriceDapTurkey);
-          isDirectDap = true;
-        } else if (destRegion === "CHN" && it.salesPriceDapChina && Number(it.salesPriceDapChina) > 0) {
-          landedDap = Number(it.salesPriceDapChina);
-          isDirectDap = true;
-        } else {
-          // Calculate Estimated Freight & Tariff
-          if (category === "Cable Clamps") {
-            freight = 0.25;
-          } else if (category === "Tower Bolts") {
-            freight = 5.0;
-          } else {
-            if (origin === "CN") {
-              freight = destRegion.includes("DE") || destRegion.includes("ES") ? 145 : 95;
-            } else if (origin === "PL") {
-              freight = destRegion.includes("DE") ? 45 : 75;
-            } else {
-              freight = 40;
-            }
-          }
-          tariffAmount = Math.round(exwPrice * tariffRate * 100) / 100;
-          landedDap = Math.round((exwPrice + freight + tariffAmount) * 100) / 100;
-        }
+        const qCalc = calcItemQuote(it, pl);
 
         // Check 2026 Baseline & compute YoY Delta
         const bKey = `${it.towerModel}_${it.componentName}_${pl.supplierName}`;
         const baseline2026Price = baselineMap.get(bKey) ?? null;
         let deltaYoYPercent: number | null = null;
-        if (baseline2026Price && baseline2026Price > 0 && landedDap > 0) {
-          deltaYoYPercent = Math.round(((landedDap - baseline2026Price) / baseline2026Price) * 1000) / 10;
+        if (baseline2026Price && baseline2026Price > 0 && qCalc.landedDap > 0) {
+          deltaYoYPercent = Math.round(((qCalc.landedDap - baseline2026Price) / baseline2026Price) * 1000) / 10;
         }
 
         grouped[key].quotes[pl.supplierName] = {
@@ -555,24 +791,24 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
           currency: pl.currency,
           round: pl.round,
           year: pl.year,
-          hollowPrice: hollow,
-          cuPrice,
-          exwPrice,
-          freight,
-          tariffRate,
-          tariffAmount,
-          landedDap,
+          hollowPrice: qCalc.hollow,
+          cuPrice: qCalc.cuPrice,
+          exwPrice: qCalc.exwPrice,
+          freight: qCalc.freight,
+          tariffRate: qCalc.tariffRate,
+          tariffAmount: qCalc.tariffAmount,
+          landedDap: qCalc.landedDap,
           isLowest: false,
           deltaPercent: 0,
           isAwarded: Boolean(pl.isAwarded),
           awardedSow: Number(pl.awardedSow || 0),
-          isDirectDap,
+          isDirectDap: qCalc.isDirectDap,
           baseline2026Price,
           deltaYoYPercent,
         };
       }
 
-      // 5. Compute lowest and deltas
+      // Compute lowest and deltas
       const rows: ComparisonMatrixRow[] = Object.values(grouped);
       for (const r of rows) {
         let minPrice = Infinity;
@@ -609,10 +845,11 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
         availableRounds,
         currentCopperRate: copperRate,
         destinationRegion: destRegion,
+        groupBy,
       };
     } catch (err) {
       console.error("Error generating comparison matrix:", err);
-      return { rows: [], suppliers: [], availableRounds: ["Latest / Final"], currentCopperRate: 1245.55, destinationRegion: "DEU/DNK" };
+      return { rows: [], suppliers: [], availableRounds: ["Latest / Final"], currentCopperRate: 1245.55, destinationRegion: "DEU/DNK", groupBy: "tower" };
     }
   });
 
@@ -870,6 +1107,8 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
               nxDoc: item.nxDoc,
               norm: item.norm,
               unitPriceExw: item.unitPriceExw,
+              quantity: item.quantity !== undefined && item.quantity !== null ? item.quantity : 1,
+              flangeLocation: item.flangeLocation,
               salesPriceDapGermany: item.salesPriceDapGermany,
               salesPriceDapSpain: item.salesPriceDapSpain,
               salesPriceDapTurkey: item.salesPriceDapTurkey,
@@ -890,6 +1129,8 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
             cuContentKg: item.cuContentKg,
             hollowPrice: item.hollowPrice,
             unitPriceExw: item.unitPriceExw || item.hollowPrice,
+            quantity: item.quantity !== undefined && item.quantity !== null ? item.quantity : 1,
+            flangeLocation: item.flangeLocation,
             salesPriceDapGermany: item.salesPriceDapGermany,
             salesPriceDapSpain: item.salesPriceDapSpain,
             salesPriceDapTurkey: item.salesPriceDapTurkey,

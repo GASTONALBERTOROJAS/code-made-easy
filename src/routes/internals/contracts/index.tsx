@@ -43,7 +43,7 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import { REGIONS, COUNTRY_NAMES } from "@/lib/constants";
-import { getEffectiveStatus, type Contract, type MonthlyQuota } from "@/lib/types";
+import { getEffectiveStatus, type Contract, type MonthlyQuota, INTERNALS_CATEGORIES } from "@/lib/types";
 import { getMasterScheduleProjects } from "@/functions/projects";
 import { type Project } from "@/lib/types";
 import { useI18n } from "@/lib/i18n";
@@ -129,7 +129,6 @@ const PAYMENT_TERMS = ["Net 30 days", "Net 45 days", "Net 60 days", "EOM + 30 da
 // ============================================================
 function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb = [], catalogDb = [] }: { onAdd: (c: Contract) => void, contracts: Contract[], manufacturersDb?: { id: string, name: string, country: string, region: string }[], suppliersDb?: any[], catalogDb?: any[] }) {
   const { t, lang } = useI18n();
-  const INTERNALS_CATEGORIES = ["Access & Safety", "Electrical", "Lighting", "Lifting", "HVAC", "Bolting", "General"];
   const [open, setOpen] = useState(false);
   const [activeStep, setActiveStep] = useState(0);
   const steps = ["general", "pricing", "logistics"];

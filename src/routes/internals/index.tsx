@@ -129,7 +129,7 @@ const suppliers: Supplier[] = [
   { id: "S-010", name: "TurkSteel Internals", email: "info@turksteel.tr", country: "🇹🇷 TR", region: "MEA", incoterm: "DAP", role: "Both", components: ["Platforms", "Internal ladder kit", "Bolting M36 set"], active: true },
 ];
 
-import { type Tower } from "@/lib/types";
+import { type Tower, INTERNALS_CATEGORIES } from "@/lib/types";
 
 
 // ============ Mock data: Projects ============
@@ -253,7 +253,7 @@ function InternalsDashboard() {
   const [newCatDestination, setNewCatDestination] = useState("Fábrica");
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
   const [editingCatData, setEditingCatData] = useState({ name: "", category: "", defaultUnit: "", destination: "Fábrica" });
-  const categories = ["Access & Safety", "Electrical", "Lighting", "Lifting", "HVAC", "Bolting", "General"];
+  const categories = Array.from(INTERNALS_CATEGORIES);
   const standardUnits = ["Set", "Unit", "Piece", "Kg", "Meter", "Liter", "Kit"];
 
   const handleAddCatalog = async () => {
@@ -1047,7 +1047,7 @@ function InternalsDashboard() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap gap-1">
-                          {s.components.map((c, i) => (
+                          {(s.components as string[]).map((c: string, i: number) => (
                             <span key={i} className="px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[10.5px]">
                               {c}
                             </span>
@@ -1414,7 +1414,7 @@ function TowerFormDialog({
     setIsSubmitting(false);
   };
 
-  const categories = ["Access & Safety", "Electrical", "Lighting", "Lifting", "HVAC", "Bolting", "General"];
+  const categories = Array.from(INTERNALS_CATEGORIES);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -1823,20 +1823,38 @@ function ProjectDetail({ project, onBack }: { project: Project; onBack: () => vo
 
   // Deterministic mock unit prices per category — for presentation purposes.
   const priceByCategory: Record<string, number> = {
+    "LV-Cables": 6200,
+    "MV-Cables": 8400,
+    "Tower Bolts": 38,
+    "Cable Clamps": 1500,
+    Busbars: 4500,
+    "Ladders & Lifts": 28400,
+    "Internal Platforms": 5200,
+    "Electrical & Lighting": 1450,
+    HVAC: 3200,
+    General: 2100,
     Lifting: 28400,
     "Access & Safety": 4800,
     Electrical: 6200,
     Lighting: 1450,
     Bolting: 38,
-    HVAC: 3200,
   };
   const supplierForCategory: Record<string, string> = {
+    "LV-Cables": "Lynxeo",
+    "MV-Cables": "Prysmian",
+    "Tower Bolts": "Nord-Lock Group",
+    "Cable Clamps": "Niedax Group",
+    Busbars: "Schneider Electric",
+    "Ladders & Lifts": "Hailo Wind Systems",
+    "Internal Platforms": "TurkSteel Internals",
+    "Electrical & Lighting": "R. Stahl",
+    HVAC: "Niedax Group",
+    General: "TurkSteel Internals",
     Lifting: "Avanti Wind Systems",
     "Access & Safety": "Hailo Wind Systems",
     Electrical: "Schneider Electric",
     Lighting: "R. Stahl",
     Bolting: "Nord-Lock Group",
-    HVAC: "Niedax Group",
   };
 
   type PriceItem = {
@@ -2031,7 +2049,7 @@ function ExtraDialogContent({
     setDirectToPark(false);
   };
 
-  const categories = ["Access & Safety", "Electrical", "Lighting", "Lifting", "HVAC", "Bolting"];
+  const categories = Array.from(INTERNALS_CATEGORIES);
 
   return (
     <DialogContent className="sm:max-w-[520px]">

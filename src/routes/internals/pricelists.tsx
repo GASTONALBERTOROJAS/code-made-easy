@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef } from "react";
+import { useState, useMemo, useRef, Fragment } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -23,6 +23,8 @@ import {
   RefreshCw,
   Award,
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
   Calculator,
   Download,
   Percent,
@@ -81,7 +83,7 @@ export const Route = createFileRoute("/internals/pricelists")({
     const [pricelistsData, marketIndices, matrixData, suppliersData, towerBomData, pvoData] = await Promise.all([
       getInternalsPricelists(),
       getInternalsMarketIndices(),
-      getInternalsComparisonMatrix({ data: { category: "LV-Cables", destinationRegion: "DEU/DNK", roundFilter: "Latest / Final" } }),
+      getInternalsComparisonMatrix({ data: { category: "LV-Cables", destinationRegion: "DEU/DNK", roundFilter: "Latest / Final", groupBy: "tower" } }),
       getInternalsSuppliers(),
       getInternalsTowerBom({ data: {} }),
       getInternalsPvoSimulation({ data: { category: "LV-Cables" } }),
@@ -105,6 +107,19 @@ export const Route = createFileRoute("/internals/pricelists")({
   }),
 });
 
+const CATEGORY_NAMES_MAP: Record<string, string> = {
+  "LV-Cables": "⚡ Cables de Baja Tensión (LV-Cables)",
+  "MV-Cables": "🔌 Cables de Media Tensión (MV-Cables)",
+  "Tower Bolts": "🔩 Tornillería de Torre (Tower Bolts)",
+  "Cable Clamps": "🗜️ Abrazaderas de Cable (Cable Clamps)",
+  "Busbars": "⚡ Barras Conductoras (Busbars)",
+  "Ladders & Lifts": "🪜 Escaleras y Elevadores (Ladders & Lifts)",
+  "Internal Platforms": "🏗️ Plataformas Interiores (Internal Platforms)",
+  "Electrical & Lighting": "💡 Instalación Eléctrica e Iluminación (Electrical & Lighting)",
+  "HVAC": "❄️ Ventilación y Climatización (HVAC)",
+  "General": "📦 Componentes Generales (General)",
+};
+
 function InternalsPriceListPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -117,6 +132,36 @@ function InternalsPriceListPage() {
   const [normFilter, setNormFilter] = useState<string>("ALL");
   const [roundFilter, setRoundFilter] = useState<string>("Latest / Final");
   const [searchTerm, setSearchTerm] = useState<string>("");
+  const [viewMode, setViewMode] = useState<"tower" | "component">("tower");
+  const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
+
+  const toggleRowExpand = (towerModel: string) => {
+    setExpandedRows((prev) => {
+      const next = new Set(prev);
+      if (next.has(towerModel)) {
+        next.delete(towerModel);
+      } else {
+        next.add(towerModel);
+      }
+      return next;
+    });
+  };
+
+  const handleCategoryChange = (cat: string) => {
+    setActiveCategory(cat);
+    if (cat === "Cable Clamps" || cat === "Tower Bolts") {
+      setViewMode("tower");
+    }
+    setExpandedRows(new Set());
+  };
+
+  const handleToggleExpandAll = () => {
+    if (expandedRows.size >= filteredMatrixRows.length && filteredMatrixRows.length > 0) {
+      setExpandedRows(new Set());
+    } else {
+      setExpandedRows(new Set(filteredMatrixRows.map((r) => r.towerModel)));
+    }
+  };
 
   // Copper Rate State (Live Hedging Simulation)
   const [copperRateInput, setCopperRateInput] = useState<string>(
@@ -171,7 +216,7 @@ function InternalsPriceListPage() {
   }, [marketIndices]);
 
   const { data: matrixData, isFetching: isMatrixLoading, refetch: refetchMatrix } = useQuery({
-    queryKey: ["internals-matrix", activeCategory, destRegion, currentCopper, normFilter, roundFilter],
+    queryKey: ["internals-matrix", activeCategory, destRegion, currentCopper, normFilter, roundFilter, viewMode],
     queryFn: () =>
       getInternalsComparisonMatrix({
         data: {
@@ -180,6 +225,7 @@ function InternalsPriceListPage() {
           copperRateOverride: currentCopper,
           normFilter: normFilter === "ALL" ? undefined : normFilter,
           roundFilter: roundFilter,
+          groupBy: viewMode,
         },
       }),
     initialData: loaderData.matrix,
@@ -339,58 +385,162 @@ function InternalsPriceListPage() {
       try {
         const bstr = evt.target?.result;
         const wb = XLSX.read(bstr, { type: "binary" });
-        // Use active or best matching sheet
-        const sheetName = wb.SheetNames.find(s => s.toLowerCase().includes("27") || s.toLowerCase().includes("prysmian") || s.toLowerCase().includes("lynxeo")) || wb.SheetNames[0];
-        const ws = wb.Sheets[sheetName];
-        const rows: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1 });
 
-        // Auto-detect header row
-        let headerRowIdx = 2;
-        for (let r = 0; r < Math.min(rows.length, 10); r++) {
-          const rowStr = JSON.stringify(rows[r] || []).toLowerCase();
-          if (rowStr.includes("tower") || rowStr.includes("hollow") || rowStr.includes("name")) {
-            headerRowIdx = r;
-            break;
+        // Check if file is a multi-column clamp/hardware matrix (e.g. id-Technik Cable Clamps)
+        let isClampMatrix = false;
+        let targetSheetName = wb.SheetNames[0];
+
+        for (const sName of wb.SheetNames) {
+          const wsTest = wb.Sheets[sName];
+          const testRows: any[][] = XLSX.utils.sheet_to_json(wsTest, { header: 1 });
+          for (let r = 0; r < Math.min(testRows.length, 15); r++) {
+            const rowStr = JSON.stringify(testRows[r] || []).toLowerCase();
+            if (rowStr.includes("k 26/38") || rowStr.includes("k 50/75") || rowStr.includes("rubber-inlay")) {
+              isClampMatrix = true;
+              targetSheetName = sName;
+              break;
+            }
+          }
+          if (isClampMatrix) break;
+        }
+
+        if (!isClampMatrix) {
+          targetSheetName = wb.SheetNames.find(s => s.toLowerCase().includes("27") || s.toLowerCase().includes("prysmian") || s.toLowerCase().includes("lynxeo") || s.toLowerCase().includes("zerbst")) || wb.SheetNames[0];
+        }
+
+        const ws = wb.Sheets[targetSheetName];
+        const rows: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1 });
+        const parsedItems: any[] = [];
+
+        if (isClampMatrix) {
+          // --- FORMAT A: ID-TECHNIK MULTI-COLUMN CLAMP MATRIX ---
+          let clampHeaderRowIdx = -1;
+          for (let r = 0; r < Math.min(rows.length, 15); r++) {
+            const rowStr = JSON.stringify(rows[r] || []).toLowerCase();
+            if (rowStr.includes("k 26/38") || rowStr.includes("k 50/75")) {
+              clampHeaderRowIdx = r;
+              break;
+            }
+          }
+
+          if (clampHeaderRowIdx >= 0) {
+            const headerRow = rows[clampHeaderRowIdx] || [];
+            let sapRowIdx = -1;
+            for (let r = clampHeaderRowIdx + 1; r < Math.min(rows.length, clampHeaderRowIdx + 3); r++) {
+              const rStr = JSON.stringify(rows[r] || []).toLowerCase();
+              if (rStr.includes("sap") || rStr.includes("8012615") || rStr.includes("8021810")) {
+                sapRowIdx = r;
+                break;
+              }
+            }
+
+            let priceRowIdx = -1;
+            for (let r = clampHeaderRowIdx - 1; r >= 0; r--) {
+              const rStr = JSON.stringify(rows[r] || []).toLowerCase();
+              if (rStr.includes("2026") || rStr.includes("final") || rStr.includes("2027") || rStr.includes("until")) {
+                priceRowIdx = r;
+                break;
+              }
+            }
+
+            const sapRow = sapRowIdx >= 0 ? rows[sapRowIdx] || [] : [];
+            const priceRow = priceRowIdx >= 0 ? rows[priceRowIdx] || [] : [];
+
+            interface ClampColDef {
+              colIdx: number;
+              name: string;
+              sapCode: string | null;
+              unitPrice: number;
+            }
+            const clampCols: ClampColDef[] = [];
+            for (let c = 3; c < headerRow.length; c++) {
+              const rawName = String(headerRow[c] || "").trim();
+              if (!rawName || rawName.toLowerCase() === "total") continue;
+              const sapVal = sapRow[c] ? String(sapRow[c]).trim() : null;
+              const priceVal = priceRow[c] !== undefined && Number(priceRow[c]) > 0 ? Number(priceRow[c]) : 5.0;
+              clampCols.push({
+                colIdx: c,
+                name: rawName,
+                sapCode: sapVal,
+                unitPrice: priceVal,
+              });
+            }
+
+            const startRow = Math.max(clampHeaderRowIdx, sapRowIdx) + 1;
+            for (let r = startRow; r < rows.length; r++) {
+              const row = rows[r] || [];
+              const bomDoc = row[1] ? String(row[1]).trim() : null;
+              const tower = row[2] ? String(row[2]).trim() : "";
+              if (!tower || tower.toLowerCase().includes("total") || tower.toLowerCase().includes("windchill")) continue;
+
+              for (const col of clampCols) {
+                const qty = Number(row[col.colIdx]) || 0;
+                if (qty > 0) {
+                  parsedItems.push({
+                    towerModel: tower,
+                    componentName: `Abrazadera ${col.name}`,
+                    sapCode: col.sapCode,
+                    nxDoc: bomDoc,
+                    norm: "Universal",
+                    quantity: qty,
+                    cuContentKg: 0,
+                    hollowPrice: col.unitPrice,
+                    salesPriceDapGermany: col.unitPrice,
+                  });
+                }
+              }
+            }
+          }
+        } else {
+          // --- FORMAT B: STANDARD COLUMNAR FORMAT (PETER HENNING / NORDEX BOM) ---
+          let headerRowIdx = 2;
+          for (let r = 0; r < Math.min(rows.length, 10); r++) {
+            const rowStr = JSON.stringify(rows[r] || []).toLowerCase();
+            if (rowStr.includes("tower") || rowStr.includes("hollow") || rowStr.includes("name") || rowStr.includes("material")) {
+              headerRowIdx = r;
+              break;
+            }
+          }
+
+          const headers = (rows[headerRowIdx] || []).map((h: any) => String(h || "").trim().toLowerCase());
+          const towerIdx = headers.findIndex(h => h.includes("tower") || h === "torre");
+          const nameIdx = headers.findIndex(h => h.includes("name") || h.includes("component") || h.includes("material"));
+          const sapIdx = headers.findIndex(h => h.includes("sap"));
+          const nxIdx = headers.findIndex(h => h.includes("nx"));
+          const normIdx = headers.findIndex(h => h.includes("norm"));
+          const cuKgIdx = headers.findIndex(h => h.includes("cu-content") || h.includes("cu-zahl") || h.includes("cobre"));
+          const hollowIdx = headers.findIndex(h => h.includes("hollow") || h.includes("base") || h.includes("fca"));
+          const qtyIdx = headers.findIndex(h => h === "qty" || h.includes("quantity") || h.includes("cant"));
+          const dapDEIdx = headers.findIndex(h => h.includes("dap de") || h.includes("deu/dnk") || h.includes("rostock"));
+          const dapESIdx = headers.findIndex(h => h.includes("dap es") || h.includes("esp/prt") || h.includes("vicarli"));
+          const dapTRIdx = headers.findIndex(h => h.includes("dap türkei") || h.includes("dap tur"));
+          const dapCNIdx = headers.findIndex(h => h.includes("dap chn") || h.includes("dap china"));
+
+          for (let r = headerRowIdx + 1; r < rows.length; r++) {
+            const row = rows[r] || [];
+            const tower = towerIdx >= 0 ? String(row[towerIdx] || "").trim() : "";
+            const name = nameIdx >= 0 ? String(row[nameIdx] || "").trim() : "";
+            if (!tower || !name) continue;
+
+            parsedItems.push({
+              towerModel: tower,
+              componentName: name,
+              sapCode: sapIdx >= 0 && row[sapIdx] ? String(row[sapIdx]).trim() : null,
+              nxDoc: nxIdx >= 0 && row[nxIdx] ? String(row[nxIdx]).trim() : null,
+              norm: normIdx >= 0 && row[normIdx] ? String(row[normIdx]).trim() : "IEC",
+              cuContentKg: cuKgIdx >= 0 ? Number(row[cuKgIdx]) || 0 : 0,
+              hollowPrice: hollowIdx >= 0 ? Number(row[hollowIdx]) || 1000 : 1000,
+              quantity: qtyIdx >= 0 ? Number(row[qtyIdx]) || 1 : 1,
+              salesPriceDapGermany: dapDEIdx >= 0 ? Number(row[dapDEIdx]) || null : null,
+              salesPriceDapSpain: dapESIdx >= 0 ? Number(row[dapESIdx]) || null : null,
+              salesPriceDapTurkey: dapTRIdx >= 0 ? Number(row[dapTRIdx]) || null : null,
+              salesPriceDapChina: dapCNIdx >= 0 ? Number(row[dapCNIdx]) || null : null,
+            });
           }
         }
 
-        const headers = (rows[headerRowIdx] || []).map((h: any) => String(h || "").trim().toLowerCase());
-        const towerIdx = headers.findIndex(h => h.includes("tower") || h === "torre");
-        const nameIdx = headers.findIndex(h => h.includes("name") || h.includes("component") || h.includes("material"));
-        const sapIdx = headers.findIndex(h => h.includes("sap"));
-        const nxIdx = headers.findIndex(h => h.includes("nx"));
-        const normIdx = headers.findIndex(h => h.includes("norm"));
-        const cuKgIdx = headers.findIndex(h => h.includes("cu-content") || h.includes("cu-zahl") || h.includes("cobre"));
-        const hollowIdx = headers.findIndex(h => h.includes("hollow") || h.includes("base") || h.includes("fca"));
-        const dapDEIdx = headers.findIndex(h => h.includes("dap de") || h.includes("deu/dnk") || h.includes("rostock"));
-        const dapESIdx = headers.findIndex(h => h.includes("dap es") || h.includes("esp/prt") || h.includes("vicarli"));
-        const dapTRIdx = headers.findIndex(h => h.includes("dap türkei") || h.includes("dap tur"));
-        const dapCNIdx = headers.findIndex(h => h.includes("dap chn") || h.includes("dap china"));
-
-        const parsedItems: any[] = [];
-        for (let r = headerRowIdx + 1; r < rows.length; r++) {
-          const row = rows[r] || [];
-          const tower = towerIdx >= 0 ? String(row[towerIdx] || "").trim() : "";
-          const name = nameIdx >= 0 ? String(row[nameIdx] || "").trim() : "";
-          if (!tower || !name) continue;
-
-          parsedItems.push({
-            towerModel: tower,
-            componentName: name,
-            sapCode: sapIdx >= 0 && row[sapIdx] ? String(row[sapIdx]).trim() : null,
-            nxDoc: nxIdx >= 0 && row[nxIdx] ? String(row[nxIdx]).trim() : null,
-            norm: normIdx >= 0 && row[normIdx] ? String(row[normIdx]).trim() : "IEC",
-            cuContentKg: cuKgIdx >= 0 ? Number(row[cuKgIdx]) || 0 : 0,
-            hollowPrice: hollowIdx >= 0 ? Number(row[hollowIdx]) || 1000 : 1000,
-            salesPriceDapGermany: dapDEIdx >= 0 ? Number(row[dapDEIdx]) || null : null,
-            salesPriceDapSpain: dapESIdx >= 0 ? Number(row[dapESIdx]) || null : null,
-            salesPriceDapTurkey: dapTRIdx >= 0 ? Number(row[dapTRIdx]) || null : null,
-            salesPriceDapChina: dapCNIdx >= 0 ? Number(row[dapCNIdx]) || null : null,
-          });
-        }
-
         setImportPreviewItems(parsedItems);
-        toast.info(`Excel leído: ${parsedItems.length} referencias de torre detectadas.`);
+        toast.info(`Excel leído (${targetSheetName}): ${parsedItems.length} referencias procesadas.`);
       } catch (err: any) {
         toast.error("Error al procesar el archivo Excel: " + err.message);
       }
@@ -542,22 +692,14 @@ function InternalsPriceListPage() {
             <Layers className="w-3.5 h-3.5 text-primary" />
             Componente / Categoría
           </div>
-          <Select value={activeCategory} onValueChange={(val) => setActiveCategory(val)}>
-            <SelectTrigger className="w-full font-semibold">
+          <Select value={activeCategory} onValueChange={(val) => handleCategoryChange(val)}>
+            <SelectTrigger className="w-full font-semibold text-xs">
               <SelectValue placeholder="Selecciona componente" />
             </SelectTrigger>
             <SelectContent>
               {pricelistsData?.categories.map((c) => (
-                <SelectItem key={c} value={c} className="font-medium">
-                  {c === "LV-Cables"
-                    ? "⚡ Cables de Baja Tensión (LV-Cables)"
-                    : c === "MV-Cables"
-                    ? "🔌 Cables de Media Tensión (MV-Cables)"
-                    : c === "Tower Bolts"
-                    ? "🔩 Tornillería de Torre (Tower Bolts)"
-                    : c === "Cable Clamps"
-                    ? "🗜️ Abrazaderas de Cable (Cable Clamps)"
-                    : c}
+                <SelectItem key={c} value={c} className="font-medium text-xs">
+                  {CATEGORY_NAMES_MAP[c] || c}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -567,69 +709,145 @@ function InternalsPriceListPage() {
           </div>
         </Card>
 
-        {/* Copper LME Rate Widget */}
-        <Card className="p-4 bg-card/60 backdrop-blur-sm border-border flex flex-col justify-between border-l-4 border-l-amber-500">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-              <Coins className="w-3.5 h-3.5 text-amber-500" />
-              Cobre LME Cash (Hedging)
-            </span>
-            <Badge variant="outline" className="text-[10px] text-amber-600 bg-amber-50 dark:bg-amber-950/40">
-              Oficial LME
-            </Badge>
-          </div>
-          {isEditingCopper ? (
-            <div className="flex items-center gap-2 mt-1">
-              <Input
-                type="number"
-                step="0.01"
-                className="h-8 text-base font-bold"
-                value={copperRateInput}
-                onChange={(e) => setCopperRateInput(e.target.value)}
-                autoFocus
-              />
-              <Button size="sm" className="h-8 px-2.5" onClick={handleSaveCopper} disabled={updateCopperMutation.isPending}>
-                <Save className="w-3.5 h-3.5" />
-              </Button>
-              <Button size="sm" variant="ghost" className="h-8 px-2" onClick={() => setIsEditingCopper(false)}>
-                ✕
-              </Button>
+        {/* Card 2: Material Index Benchmark */}
+        {activeCategory === "Cable Clamps" ? (
+          <Card className="p-4 bg-card/60 backdrop-blur-sm border-border flex flex-col justify-between border-l-4 border-l-purple-500">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-purple-500" />
+                Materia Prima: Poliamida PA6
+              </span>
+              <Badge variant="outline" className="text-[10px] text-purple-600 bg-purple-50 dark:bg-purple-950/40">
+                ICIS Plásticos
+              </Badge>
             </div>
-          ) : (
-            <div className="flex items-baseline justify-between mt-1">
-              <div className="text-2xl font-bold tracking-tight text-foreground">
-                {currentCopper.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                <span className="text-xs font-normal text-muted-foreground ml-1.5">€/100kg</span>
+            <div className="text-2xl font-bold tracking-tight text-foreground mt-1">
+              2.85
+              <span className="text-xs font-normal text-muted-foreground ml-1.5">€/kg granulado</span>
+            </div>
+            <div className="text-[11px] text-muted-foreground">
+              Polímero ignífugo sin halógenos según norma IEC 61914
+            </div>
+          </Card>
+        ) : activeCategory === "Tower Bolts" ? (
+          <Card className="p-4 bg-card/60 backdrop-blur-sm border-border flex flex-col justify-between border-l-4 border-l-blue-500">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-blue-500" />
+                Materia Prima: Acero 10.9
+              </span>
+              <Badge variant="outline" className="text-[10px] text-blue-600 bg-blue-50 dark:bg-blue-950/40">
+                S&P Steel
+              </Badge>
+            </div>
+            <div className="text-2xl font-bold tracking-tight text-foreground mt-1">
+              920.00
+              <span className="text-xs font-normal text-muted-foreground ml-1.5">€/t alambrón</span>
+            </div>
+            <div className="text-[11px] text-muted-foreground">
+              Indexación a chatarra acerera, aleaciones y recargos energéticos
+            </div>
+          </Card>
+        ) : (
+          <Card className="p-4 bg-card/60 backdrop-blur-sm border-border flex flex-col justify-between border-l-4 border-l-amber-500">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                <Coins className="w-3.5 h-3.5 text-amber-500" />
+                Cobre LME Cash (Hedging)
+              </span>
+              <Badge variant="outline" className="text-[10px] text-amber-600 bg-amber-50 dark:bg-amber-950/40">
+                Oficial LME
+              </Badge>
+            </div>
+            {isEditingCopper ? (
+              <div className="flex items-center gap-2 mt-1">
+                <Input
+                  type="number"
+                  step="0.01"
+                  className="h-8 text-base font-bold"
+                  value={copperRateInput}
+                  onChange={(e) => setCopperRateInput(e.target.value)}
+                  autoFocus
+                />
+                <Button size="sm" className="h-8 px-2.5" onClick={handleSaveCopper} disabled={updateCopperMutation.isPending}>
+                  <Save className="w-3.5 h-3.5" />
+                </Button>
+                <Button size="sm" variant="ghost" className="h-8 px-2" onClick={() => setIsEditingCopper(false)}>
+                  ✕
+                </Button>
               </div>
-              <Button variant="ghost" size="sm" className="h-7 text-xs text-muted-foreground hover:text-foreground" onClick={() => setIsEditingCopper(true)}>
-                <Edit className="w-3 h-3 mr-1" /> Editar
-              </Button>
+            ) : (
+              <div className="flex items-baseline justify-between mt-1">
+                <div className="text-2xl font-bold tracking-tight text-foreground">
+                  {currentCopper.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  <span className="text-xs font-normal text-muted-foreground ml-1.5">€/100kg</span>
+                </div>
+                <Button variant="ghost" size="sm" className="h-7 text-xs text-muted-foreground hover:text-foreground" onClick={() => setIsEditingCopper(true)}>
+                  <Edit className="w-3 h-3 mr-1" /> Editar
+                </Button>
+              </div>
+            )}
+            <div className="text-[11px] text-muted-foreground">
+              Recalcula el coste del metal de forma global en tiempo real
             </div>
-          )}
-          <div className="text-[11px] text-muted-foreground">
-            Recalcula el coste del metal de forma global en tiempo real
-          </div>
-        </Card>
+          </Card>
+        )}
 
-        {/* Divisas EUR/RMB */}
-        <Card className="p-4 bg-card/60 backdrop-blur-sm border-border flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-              <Globe className="w-3.5 h-3.5 text-blue-500" />
-              Tipo de Cambio EUR/RMB
-            </span>
-            <Badge variant="secondary" className="text-[10px]">Oanda</Badge>
-          </div>
-          <div className="text-2xl font-bold tracking-tight text-foreground mt-1">
-            7.8364
-            <span className="text-xs font-normal text-muted-foreground ml-1.5">RMB por €</span>
-          </div>
-          <div className="text-[11px] text-muted-foreground">
-            Aplica a cotizaciones de origen China (Far East / Baosheng)
-          </div>
-        </Card>
+        {/* Card 3: Fabricante / Divisas */}
+        {activeCategory === "Cable Clamps" ? (
+          <Card className="p-4 bg-card/60 backdrop-blur-sm border-border flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                <Building className="w-3.5 h-3.5 text-blue-500" />
+                Fabricante Homologado
+              </span>
+              <Badge variant="secondary" className="text-[10px]">Tier 1</Badge>
+            </div>
+            <div className="text-2xl font-bold tracking-tight text-foreground mt-1">
+              id-Technik
+              <span className="text-xs font-normal text-muted-foreground ml-1.5">Alemania</span>
+            </div>
+            <div className="text-[11px] text-muted-foreground">
+              K 26/38 · K 50/75 · K 66/90 · Rubber-inlay con kits validados
+            </div>
+          </Card>
+        ) : activeCategory === "Tower Bolts" ? (
+          <Card className="p-4 bg-card/60 backdrop-blur-sm border-border flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                <Building className="w-3.5 h-3.5 text-blue-500" />
+                Proveedores Homologados
+              </span>
+              <Badge variant="secondary" className="text-[10px]">Multi-Sourcing</Badge>
+            </div>
+            <div className="text-2xl font-bold tracking-tight text-foreground mt-1">
+              Zerbst · Dokka
+              <span className="text-xs font-normal text-muted-foreground ml-1.5">DE / NO</span>
+            </div>
+            <div className="text-[11px] text-muted-foreground">
+              Tornillería HV de bridas T1-T5 y foot flange con recubrimiento tZn
+            </div>
+          </Card>
+        ) : (
+          <Card className="p-4 bg-card/60 backdrop-blur-sm border-border flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                <Globe className="w-3.5 h-3.5 text-blue-500" />
+                Tipo de Cambio EUR/RMB
+              </span>
+              <Badge variant="secondary" className="text-[10px]">Oanda</Badge>
+            </div>
+            <div className="text-2xl font-bold tracking-tight text-foreground mt-1">
+              7.8364
+              <span className="text-xs font-normal text-muted-foreground ml-1.5">RMB por €</span>
+            </div>
+            <div className="text-[11px] text-muted-foreground">
+              Aplica a cotizaciones de origen China (Far East / Baosheng)
+            </div>
+          </Card>
+        )}
 
-        {/* Proveedores Activos & Campaña */}
+        {/* Card 4: Proveedores Activos & Campaña */}
         <Card className="p-4 bg-card/60 backdrop-blur-sm border-border flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
@@ -637,15 +855,21 @@ function InternalsPriceListPage() {
               Campaña de Contratación
             </span>
             <Badge className="bg-emerald-600/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 text-[10px]">
-              2027 Awarded
+              {activeCategory === "Cable Clamps" ? "2024-2026 Final" : activeCategory === "Tower Bolts" ? "2027 Rev. 09" : "2027 Awarded"}
             </Badge>
           </div>
           <div className="text-2xl font-bold tracking-tight text-foreground mt-1">
             {matrixData?.suppliers.length || 0} Proveedores
-            <span className="text-xs font-normal text-emerald-600 ml-1.5 font-medium">Dual Sourcing</span>
+            <span className="text-xs font-normal text-emerald-600 ml-1.5 font-medium">
+              {activeCategory === "Cable Clamps" ? "id-Technik" : activeCategory === "Tower Bolts" ? "Zerbst / Hiten" : "Dual Sourcing"}
+            </span>
           </div>
           <div className="text-[11px] text-muted-foreground">
-            Lynxeo ({sowLynxeo}% SOW) · Far East ({sowFarEast}% SOW)
+            {activeCategory === "Cable Clamps"
+              ? "Kits completos por modelo de torre calculados en tiempo real"
+              : activeCategory === "Tower Bolts"
+              ? "Juegos completos por brida de torre con cálculo Landed DAP"
+              : `Lynxeo (${sowLynxeo}% SOW) · Far East (${sowFarEast}% SOW)`}
           </div>
         </Card>
       </div>
@@ -749,11 +973,63 @@ function InternalsPriceListPage() {
                     ))}
                   </div>
                 </div>
+
+                {/* View Mode Toggle */}
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs text-muted-foreground">Vista:</span>
+                  <div className="flex border rounded-md overflow-hidden bg-background">
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("tower")}
+                      className={`text-xs px-2.5 py-1 flex items-center gap-1 transition-colors cursor-pointer ${
+                        viewMode === "tower"
+                          ? "bg-primary text-primary-foreground font-semibold"
+                          : "text-muted-foreground hover:bg-muted"
+                      }`}
+                      title="Agrupar por modelo de torre calculando el precio total del kit de componentes"
+                    >
+                      <Building className="w-3 h-3" /> Modelo de Torre (Kit)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("component")}
+                      className={`text-xs px-2.5 py-1 flex items-center gap-1 transition-colors cursor-pointer ${
+                        viewMode === "component"
+                          ? "bg-primary text-primary-foreground font-semibold"
+                          : "text-muted-foreground hover:bg-muted"
+                      }`}
+                      title="Mostrar líneas individuales de cada componente"
+                    >
+                      <Layers className="w-3 h-3" /> Componentes
+                    </button>
+                  </div>
+                </div>
+
+                {viewMode === "tower" && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleToggleExpandAll}
+                    className="h-8 text-xs text-muted-foreground hover:text-foreground gap-1"
+                  >
+                    {expandedRows.size >= filteredMatrixRows.length && filteredMatrixRows.length > 0 ? (
+                      <>
+                        <ChevronUp className="w-3.5 h-3.5" /> Colapsar Todo
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown className="w-3.5 h-3.5" /> Expandir Todo
+                      </>
+                    )}
+                  </Button>
+                )}
               </div>
 
               {/* Status summary */}
               <div className="text-xs text-muted-foreground flex items-center gap-2">
-                <span>Mostrando <strong>{filteredMatrixRows.length}</strong> referencias de torre</span>
+                <span>
+                  Mostrando <strong>{filteredMatrixRows.length}</strong> {viewMode === "tower" ? "modelos de torre" : "líneas de componente"}
+                </span>
                 <Badge variant="outline" className="text-[11px] text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30">
                   <CheckCircle2 className="w-3 h-3 mr-1" /> Mejor precio resaltado en verde
                 </Badge>
@@ -767,9 +1043,17 @@ function InternalsPriceListPage() {
               <table className="w-full text-left text-xs border-collapse">
                 <thead className="bg-muted/80 backdrop-blur-sm sticky top-0 z-10 border-b border-border shadow-xs">
                   <tr>
-                    <th className="p-3 font-semibold text-muted-foreground min-w-[170px]">Torre / Modelo</th>
-                    <th className="p-3 font-semibold text-muted-foreground min-w-[190px]">Componente / SAP</th>
-                    {activeCategory === "Tower Bolts" ? (
+                    <th className="p-3 font-semibold text-muted-foreground min-w-[200px]">
+                      {viewMode === "tower" ? "Torre / Modelo (BOM)" : "Torre / Modelo"}
+                    </th>
+                    <th className="p-3 font-semibold text-muted-foreground min-w-[200px]">
+                      {viewMode === "tower" ? "Kit / Configuración" : "Componente / SAP"}
+                    </th>
+                    {viewMode === "tower" ? (
+                      <th className="p-3 font-semibold text-muted-foreground text-center w-28">
+                        Piezas Kit
+                      </th>
+                    ) : activeCategory === "Tower Bolts" ? (
                       <>
                         <th className="p-3 font-semibold text-muted-foreground text-center w-28">Brida</th>
                         <th className="p-3 font-semibold text-muted-foreground text-center w-24">QTY</th>
@@ -804,139 +1088,273 @@ function InternalsPriceListPage() {
                         <div className="text-[10px] font-normal text-muted-foreground">
                           {sup.country} · {sup.round}
                         </div>
+                        <div className="text-[9px] font-mono text-muted-foreground/80 mt-0.5">
+                          {viewMode === "tower" ? "Total Kit Landed DAP" : "Precio Landed DAP"}
+                        </div>
                       </th>
                     ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
                   {filteredMatrixRows.map((row, rIdx) => {
+                    const isExpanded = expandedRows.has(row.towerModel);
+                    const hasSubItems = row.subItems && row.subItems.length > 0;
+
                     return (
-                      <tr key={rIdx} className="hover:bg-muted/30 transition-colors">
-                        {/* Tower */}
-                        <td className="p-3 text-foreground min-w-[240px]">
-                          <div className="font-semibold text-[13px] leading-snug text-foreground">
-                            {row.fullTowerName || row.towerModel}
-                          </div>
-                          <div className="flex items-center gap-1.5 mt-1">
-                            <Badge variant="secondary" className="font-mono text-[11px] py-0 px-1.5 font-medium">
-                              {row.towerModel}
-                            </Badge>
-                            {row.norm && (
-                              <Badge variant="outline" className="text-[10px] py-0 px-1 font-normal">
-                                {row.norm}
-                              </Badge>
-                            )}
-                          </div>
-                        </td>
-
-                        {/* Component Name & SAP */}
-                        <td className="p-3">
-                          <div className="font-medium text-foreground truncate max-w-[200px]" title={row.componentName}>
-                            {row.componentName}
-                          </div>
-                          <div className="text-[11px] text-muted-foreground font-mono flex items-center gap-2">
-                            <span>SAP: {row.sapCode}</span>
-                            <span>NX: {row.nxDoc}</span>
-                          </div>
-                        </td>
-
-                        {/* Raw Material / Specs */}
-                        {activeCategory === "Tower Bolts" ? (
-                          <>
-                            <td className="p-3 text-center">
-                              <span className="bg-muted px-2 py-0.5 rounded text-[11px] font-medium">
-                                {row.flangeLocation || "Flange"}
-                              </span>
-                            </td>
-                            <td className="p-3 text-center font-mono font-bold text-primary">
-                              {row.quantity || 1} uds
-                            </td>
-                          </>
-                        ) : activeCategory === "Cable Clamps" ? (
-                          <>
-                            <td className="p-3 text-center">
-                              <span className="bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 px-2 py-0.5 rounded text-[11px] font-medium">
-                                Poliamida PA6
-                              </span>
-                            </td>
-                            <td className="p-3 text-center font-mono font-bold text-primary">
-                              {row.quantity || 1} uds
-                            </td>
-                          </>
-                        ) : (
-                          <td className="p-3 text-center font-mono font-medium">
-                            {row.cuContentKg > 0 ? (
-                              <span className="text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded">
-                                {row.cuContentKg} kg
-                              </span>
-                            ) : (
-                              <span className="text-muted-foreground">-</span>
-                            )}
-                          </td>
-                        )}
-
-                        {/* Dynamic Supplier Quotes */}
-                        {matrixData?.suppliers.map((sup) => {
-                          const quote = row.quotes[sup.name];
-                          return (
-                            <td
-                              key={`${sup.name}_${sup.round}`}
-                              className={`p-3 text-center border-l ${
-                                quote?.isLowest
-                                  ? "bg-emerald-500/10 font-bold text-emerald-700 dark:text-emerald-300"
-                                  : ""
-                              }`}
-                            >
-                              {quote ? (
-                                <div>
-                                  <div className="text-sm font-bold flex items-center justify-center gap-1">
-                                    {quote.landedDap.toLocaleString("es-ES", { minimumFractionDigits: 2 })} €
-                                    {quote.isLowest && (
-                                      <Badge className="bg-emerald-600 text-white text-[9px] px-1 py-0 h-3.5">
-                                        ★ Top
+                      <Fragment key={row.towerModel || rIdx}>
+                        <tr className="hover:bg-muted/30 transition-colors">
+                          {/* Tower */}
+                          <td className="p-3 text-foreground min-w-[240px]">
+                            {viewMode === "tower" && hasSubItems ? (
+                              <button
+                                type="button"
+                                onClick={() => toggleRowExpand(row.towerModel)}
+                                className="flex items-start gap-2 text-left group w-full cursor-pointer"
+                              >
+                                <div
+                                  className={`mt-0.5 p-1 rounded-md transition-colors ${
+                                    isExpanded
+                                      ? "bg-primary text-primary-foreground"
+                                      : "bg-muted text-muted-foreground group-hover:bg-primary/20 group-hover:text-primary"
+                                  }`}
+                                >
+                                  {isExpanded ? (
+                                    <ChevronDown className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <ChevronRight className="w-3.5 h-3.5" />
+                                  )}
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <div className="font-semibold text-[13px] leading-snug text-foreground">
+                                    {row.fullTowerName || row.towerModel}
+                                  </div>
+                                  <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                                    <Badge variant="secondary" className="font-mono text-[11px] py-0 px-1.5 font-medium">
+                                      {row.towerModel}
+                                    </Badge>
+                                    {row.norm && (
+                                      <Badge variant="outline" className="text-[10px] py-0 px-1 font-normal">
+                                        {row.norm}
                                       </Badge>
                                     )}
-                                  </div>
-                                  <div className="text-[10px] text-muted-foreground flex items-center justify-center gap-1 mt-0.5">
-                                    {quote.cuPrice > 0 ? (
-                                      <span>H: {quote.hollowPrice.toFixed(0)}€ + Cu: {quote.cuPrice.toFixed(0)}€</span>
-                                    ) : (
-                                      <span>Base: {quote.hollowPrice.toFixed(0)}€</span>
-                                    )}
-                                    {quote.isDirectDap && (
-                                      <Badge variant="outline" className="text-[8px] py-0 px-1 border-blue-400 text-blue-600">
-                                        DAP Oficial
-                                      </Badge>
-                                    )}
-                                  </div>
-
-                                  <div className="flex items-center justify-center gap-2 mt-0.5">
-                                    {!quote.isLowest && quote.deltaPercent > 0 && (
-                                      <span className="text-[10px] text-amber-600 font-medium">+{quote.deltaPercent}%</span>
-                                    )}
-                                    {quote.deltaYoYPercent !== null && (
-                                      <span
-                                        className={`text-[10px] font-semibold flex items-center ${
-                                          quote.deltaYoYPercent < 0
-                                            ? "text-emerald-600"
-                                            : quote.deltaYoYPercent > 0
-                                            ? "text-rose-600"
-                                            : "text-muted-foreground"
-                                        }`}
-                                      >
-                                        YoY: {quote.deltaYoYPercent > 0 ? "+" : ""}{quote.deltaYoYPercent}%
-                                        {quote.deltaYoYPercent < 0 ? " 📉" : " 📈"}
-                                      </span>
-                                    )}
+                                    <span className="text-[11px] text-primary font-medium hover:underline">
+                                      {isExpanded
+                                        ? "Ocultar BOM"
+                                        : `Ver BOM (${row.subItems?.length || 0} modelos · ${row.totalQuantity || row.quantity || 1} uds)`}
+                                    </span>
                                   </div>
                                 </div>
+                              </button>
+                            ) : (
+                              <div>
+                                <div className="font-semibold text-[13px] leading-snug text-foreground">
+                                  {row.fullTowerName || row.towerModel}
+                                </div>
+                                <div className="flex items-center gap-1.5 mt-1">
+                                  <Badge variant="secondary" className="font-mono text-[11px] py-0 px-1.5 font-medium">
+                                    {row.towerModel}
+                                  </Badge>
+                                  {row.norm && (
+                                    <Badge variant="outline" className="text-[10px] py-0 px-1 font-normal">
+                                      {row.norm}
+                                    </Badge>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                          </td>
+
+                          {/* Component Name & SAP */}
+                          <td className="p-3">
+                            <div className="font-medium text-foreground truncate max-w-[220px]" title={row.componentName}>
+                              {row.componentName}
+                            </div>
+                            <div className="text-[11px] text-muted-foreground font-mono flex items-center gap-2">
+                              <span>SAP: {row.sapCode}</span>
+                              {row.nxDoc && row.nxDoc !== "-" && <span>NX: {row.nxDoc}</span>}
+                            </div>
+                          </td>
+
+                          {/* Raw Material / Specs */}
+                          {viewMode === "tower" ? (
+                            <td className="p-3 text-center">
+                              <Badge className="bg-primary/10 text-primary font-bold text-xs px-2 py-0.5 font-mono">
+                                {row.totalQuantity || row.quantity || 1} uds / kit
+                              </Badge>
+                              <div className="text-[10px] text-muted-foreground mt-0.5">
+                                {row.itemCount ? `${row.itemCount} tipos distintos` : "Kit único"}
+                              </div>
+                            </td>
+                          ) : activeCategory === "Tower Bolts" ? (
+                            <>
+                              <td className="p-3 text-center">
+                                <span className="bg-muted px-2 py-0.5 rounded text-[11px] font-medium">
+                                  {row.flangeLocation || "Flange"}
+                                </span>
+                              </td>
+                              <td className="p-3 text-center font-mono font-bold text-primary">
+                                {row.quantity || 1} uds
+                              </td>
+                            </>
+                          ) : activeCategory === "Cable Clamps" ? (
+                            <>
+                              <td className="p-3 text-center">
+                                <span className="bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 px-2 py-0.5 rounded text-[11px] font-medium">
+                                  Poliamida PA6
+                                </span>
+                              </td>
+                              <td className="p-3 text-center font-mono font-bold text-primary">
+                                {row.quantity || 1} uds
+                              </td>
+                            </>
+                          ) : (
+                            <td className="p-3 text-center font-mono font-medium">
+                              {row.cuContentKg > 0 ? (
+                                <span className="text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded">
+                                  {row.cuContentKg} kg
+                                </span>
                               ) : (
                                 <span className="text-muted-foreground">-</span>
                               )}
                             </td>
-                          );
-                        })}
-                      </tr>
+                          )}
+
+                          {/* Dynamic Supplier Quotes */}
+                          {matrixData?.suppliers.map((sup) => {
+                            const quote = row.quotes[sup.name];
+                            return (
+                              <td
+                                key={`${sup.name}_${sup.round}`}
+                                className={`p-3 text-center border-l ${
+                                  quote?.isLowest
+                                    ? "bg-emerald-500/10 font-bold text-emerald-700 dark:text-emerald-300"
+                                    : ""
+                                }`}
+                              >
+                                {quote ? (
+                                  <div>
+                                    <div className="text-sm font-bold flex items-center justify-center gap-1">
+                                      {quote.landedDap.toLocaleString("es-ES", { minimumFractionDigits: 2 })} €
+                                      {quote.isLowest && (
+                                        <Badge className="bg-emerald-600 text-white text-[9px] px-1 py-0 h-3.5">
+                                          ★ Top
+                                        </Badge>
+                                      )}
+                                    </div>
+                                    <div className="text-[10px] text-muted-foreground flex items-center justify-center gap-1 mt-0.5">
+                                      {quote.cuPrice > 0 ? (
+                                        <span>H: {quote.hollowPrice.toFixed(0)}€ + Cu: {quote.cuPrice.toFixed(0)}€</span>
+                                      ) : (
+                                        <span>Base: {quote.hollowPrice.toFixed(0)}€</span>
+                                      )}
+                                      {quote.isDirectDap && (
+                                        <Badge variant="outline" className="text-[8px] py-0 px-1 border-blue-400 text-blue-600">
+                                          DAP Oficial
+                                        </Badge>
+                                      )}
+                                    </div>
+
+                                    {viewMode === "tower" && row.totalQuantity && row.totalQuantity > 1 && (
+                                      <div className="text-[10px] text-muted-foreground font-mono">
+                                        Media: {(quote.landedDap / row.totalQuantity).toFixed(2)} €/ud
+                                      </div>
+                                    )}
+
+                                    <div className="flex items-center justify-center gap-2 mt-0.5">
+                                      {!quote.isLowest && quote.deltaPercent > 0 && (
+                                        <span className="text-[10px] text-amber-600 font-medium">+{quote.deltaPercent}%</span>
+                                      )}
+                                      {quote.deltaYoYPercent !== null && (
+                                        <span
+                                          className={`text-[10px] font-semibold flex items-center ${
+                                            quote.deltaYoYPercent < 0
+                                              ? "text-emerald-600"
+                                              : quote.deltaYoYPercent > 0
+                                              ? "text-rose-600"
+                                              : "text-muted-foreground"
+                                          }`}
+                                        >
+                                          YoY: {quote.deltaYoYPercent > 0 ? "+" : ""}{quote.deltaYoYPercent}%
+                                          {quote.deltaYoYPercent < 0 ? " 📉" : " 📈"}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <span className="text-muted-foreground">-</span>
+                                )}
+                              </td>
+                            );
+                          })}
+                        </tr>
+
+                        {/* Nested Expandable Row with BOM Sub-Table */}
+                        {viewMode === "tower" && isExpanded && hasSubItems && (
+                          <tr className="bg-muted/15 border-b border-border/80">
+                            <td colSpan={3 + (matrixData?.suppliers.length || 0)} className="p-3 pl-8">
+                              <div className="bg-card/90 backdrop-blur-xs rounded-lg border border-border/80 p-3 shadow-xs">
+                                <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-border/50">
+                                  <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                                    <Layers className="w-3.5 h-3.5 text-primary" />
+                                    Desglose BOM de Componentes — {row.towerModel} ({row.subItems?.length || 0} referencias):
+                                  </span>
+                                  <span className="text-[11px] text-muted-foreground">
+                                    Total piezas en kit: <strong className="text-foreground font-mono">{row.totalQuantity || row.quantity} uds</strong>
+                                  </span>
+                                </div>
+                                <div className="overflow-x-auto">
+                                  <table className="w-full text-left text-xs border-collapse">
+                                    <thead>
+                                      <tr className="border-b text-[10px] text-muted-foreground uppercase bg-muted/40">
+                                        <th className="p-2 font-semibold">Componente / Modelo</th>
+                                        <th className="p-2 font-semibold">SAP / NX-Doc</th>
+                                        <th className="p-2 font-semibold text-center">Cantidad / Torre</th>
+                                        {matrixData?.suppliers.map((sup) => (
+                                          <th key={sup.name} className="p-2 font-semibold text-center border-l min-w-[130px]">
+                                            {sup.name}
+                                          </th>
+                                        ))}
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-border/40">
+                                      {row.subItems?.map((sub, sIdx) => (
+                                        <tr key={sIdx} className="hover:bg-muted/30">
+                                          <td className="p-2 font-medium text-foreground">{sub.componentName}</td>
+                                          <td className="p-2 font-mono text-[11px] text-muted-foreground">
+                                            {sub.sapCode} · {sub.nxDoc}
+                                          </td>
+                                          <td className="p-2 text-center font-mono font-bold text-primary">
+                                            {sub.quantity} uds
+                                          </td>
+                                          {matrixData?.suppliers.map((sup) => {
+                                            const sq = sub.quotes[sup.name];
+                                            return (
+                                              <td key={sup.name} className="p-2 text-center border-l font-mono">
+                                                {sq ? (
+                                                  <div>
+                                                    <span className="font-semibold text-foreground">
+                                                      {sq.lineTotal.toLocaleString("es-ES", { minimumFractionDigits: 2 })} €
+                                                    </span>
+                                                    <span className="text-[10px] text-muted-foreground block">
+                                                      ({sq.unitPrice.toFixed(2)} €/ud)
+                                                    </span>
+                                                  </div>
+                                                ) : (
+                                                  <span className="text-muted-foreground">-</span>
+                                                )}
+                                              </td>
+                                            );
+                                          })}
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
                     );
                   })}
                 </tbody>
