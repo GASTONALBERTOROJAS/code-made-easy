@@ -197,6 +197,7 @@ function InternalsPriceListPage() {
   const [newPlYear, setNewPlYear] = useState<number>(2027);
   const [newPlRound, setNewPlRound] = useState<string>("Round 2");
   const [newPlCurrency, setNewPlCurrency] = useState<string>("EUR");
+  const [newPlIncoterm, setNewPlIncoterm] = useState<string>("EXW");
   const [newPlNotes, setNewPlNotes] = useState<string>("");
 
   // --- QUERIES ---
@@ -323,6 +324,7 @@ function InternalsPriceListPage() {
       queryClient.invalidateQueries({ queryKey: ["internals-matrix"] });
       setIsNewPricelistOpen(false);
       setNewPlSupplierId("");
+      setNewPlIncoterm("EXW");
       setNewPlNotes("");
       toast.success("Nueva lista de precios creada exitosamente.");
     },
@@ -365,6 +367,10 @@ function InternalsPriceListPage() {
       toast.error("Selecciona un proveedor válido.");
       return;
     }
+    const combinedNotes = newPlNotes
+      ? `Incoterm: ${newPlIncoterm}. ${newPlNotes}`
+      : `Incoterm: ${newPlIncoterm}`;
+
     createPricelistMutation.mutate({
       supplierId: sup.id,
       supplierName: sup.name,
@@ -373,7 +379,7 @@ function InternalsPriceListPage() {
       year: newPlYear,
       round: newPlRound,
       currency: newPlCurrency,
-      notes: newPlNotes,
+      notes: combinedNotes,
     });
   };
 
@@ -2146,14 +2152,23 @@ function InternalsPriceListPage() {
                 <div className="grid gap-1.5">
                   <Label className="text-xs font-semibold">Proveedor Homologado *</Label>
                   {categorySuppliers.length > 0 ? (
-                    <Select value={newPlSupplierId} onValueChange={setNewPlSupplierId}>
+                    <Select
+                      value={newPlSupplierId}
+                      onValueChange={(val) => {
+                        setNewPlSupplierId(val);
+                        const sup = categorySuppliers.find((s) => s.id === val);
+                        if (sup?.incoterm) {
+                          setNewPlIncoterm(sup.incoterm);
+                        }
+                      }}
+                    >
                       <SelectTrigger className="h-9 text-xs">
                         <SelectValue placeholder="Selecciona un proveedor..." />
                       </SelectTrigger>
                       <SelectContent>
                         {categorySuppliers.map((s) => (
                           <SelectItem key={s.id} value={s.id} className="text-xs">
-                            {s.name} ({s.country || "Global"}) — Incoterm: {s.incoterm || "EXW"}
+                            {s.name}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -2163,6 +2178,38 @@ function InternalsPriceListPage() {
                       No hay proveedores registrados para {activeCategory}.
                     </div>
                   )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="grid gap-1.5">
+                    <Label className="text-xs font-semibold">Incoterm</Label>
+                    <Select value={newPlIncoterm} onValueChange={setNewPlIncoterm}>
+                      <SelectTrigger className="h-9 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="EXW" className="text-xs">EXW — En Fábrica</SelectItem>
+                        <SelectItem value="FCA" className="text-xs">FCA — Franco Transportista</SelectItem>
+                        <SelectItem value="DAP" className="text-xs">DAP — Entregado en Destino</SelectItem>
+                        <SelectItem value="DDP" className="text-xs">DDP — Entregado con Aranceles</SelectItem>
+                        <SelectItem value="CIF" className="text-xs">CIF — Cost, Insurance & Freight</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="grid gap-1.5">
+                    <Label className="text-xs font-semibold">Moneda de Cotización</Label>
+                    <Select value={newPlCurrency} onValueChange={setNewPlCurrency}>
+                      <SelectTrigger className="h-9 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="EUR" className="text-xs">EUR (€) — Euro</SelectItem>
+                        <SelectItem value="USD" className="text-xs">USD ($) — Dólar Americano</SelectItem>
+                        <SelectItem value="RMB" className="text-xs">RMB (¥) — Yuan Chino</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
@@ -2190,20 +2237,6 @@ function InternalsPriceListPage() {
                       </SelectContent>
                     </Select>
                   </div>
-                </div>
-
-                <div className="grid gap-1.5">
-                  <Label className="text-xs font-semibold">Moneda de Cotización</Label>
-                  <Select value={newPlCurrency} onValueChange={setNewPlCurrency}>
-                    <SelectTrigger className="h-9 text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="EUR" className="text-xs">EUR (€) — Euro</SelectItem>
-                      <SelectItem value="USD" className="text-xs">USD ($) — Dólar Americano</SelectItem>
-                      <SelectItem value="RMB" className="text-xs">RMB (¥) — Yuan Chino</SelectItem>
-                    </SelectContent>
-                  </Select>
                 </div>
 
                 <div className="grid gap-1.5">
