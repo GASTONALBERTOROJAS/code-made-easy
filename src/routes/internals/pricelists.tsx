@@ -83,7 +83,7 @@ export const Route = createFileRoute("/internals/pricelists")({
     const [pricelistsData, marketIndices, matrixData, suppliersData, towerBomData, pvoData] = await Promise.all([
       getInternalsPricelists(),
       getInternalsMarketIndices(),
-      getInternalsComparisonMatrix({ data: { category: "LV-Cables", destinationRegion: "DEU/DNK", roundFilter: "Latest / Final", groupBy: "tower" } }),
+      getInternalsComparisonMatrix({ data: { category: "LV-Cables", destinationRegion: "DE", roundFilter: "Latest / Final", groupBy: "tower" } }),
       getInternalsSuppliers(),
       getInternalsTowerBom({ data: {} }),
       getInternalsPvoSimulation({ data: { category: "LV-Cables" } }),
@@ -128,7 +128,7 @@ function InternalsPriceListPage() {
 
   // Filters & Global State
   const [activeCategory, setActiveCategory] = useState<string>("LV-Cables");
-  const [destRegion, setDestRegion] = useState<string>("DEU/DNK");
+  const [destRegion, setDestRegion] = useState<string>("DE");
   const [normFilter, setNormFilter] = useState<string>("ALL");
   const [roundFilter, setRoundFilter] = useState<string>("Latest / Final");
   const [searchTerm, setSearchTerm] = useState<string>("");
@@ -1147,12 +1147,18 @@ function InternalsPriceListPage() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="DEU/DNK">🇩🇪 / 🇩🇰 Alemania / Dinamarca</SelectItem>
-                      <SelectItem value="ESP/PRT">🇪🇸 / 🇵🇹 España / Portugal</SelectItem>
-                      <SelectItem value="TUR">🇹🇷 Turquía (Arancel 24.7%)</SelectItem>
-                      <SelectItem value="CHN">🇨🇳 China Local</SelectItem>
-                      <SelectItem value="APAC">🌏 Asia Pacífico</SelectItem>
-                      <SelectItem value="US">🇺🇸 Estados Unidos (UL)</SelectItem>
+                      <SelectItem value="DE">Alemania</SelectItem>
+                      <SelectItem value="ES">España</SelectItem>
+                      <SelectItem value="DK">Dinamarca</SelectItem>
+                      <SelectItem value="PL">Polonia</SelectItem>
+                      <SelectItem value="PT">Portugal</SelectItem>
+                      <SelectItem value="FR">Francia</SelectItem>
+                      <SelectItem value="SE">Suecia</SelectItem>
+                      <SelectItem value="TR">Turquía</SelectItem>
+                      <SelectItem value="CN">China</SelectItem>
+                      <SelectItem value="US">Estados Unidos</SelectItem>
+                      <SelectItem value="IN">India</SelectItem>
+                      <SelectItem value="BR">Brasil</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>

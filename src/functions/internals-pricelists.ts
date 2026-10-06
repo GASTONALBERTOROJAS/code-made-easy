@@ -377,7 +377,7 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
   }> => {
     try {
       const category = data.category || "LV-Cables";
-      const destRegion = data.destinationRegion || "DEU/DNK";
+      const destRegion = data.destinationRegion || "DE";
       const roundFilter = data.roundFilter || "Latest / Final";
       const isModularCategory = category === "Cable Clamps" || category === "Tower Bolts";
       const groupBy: "tower" | "component" = data.groupBy || (isModularCategory ? "tower" : "component");
@@ -498,20 +498,35 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
         let freight = 0;
         let tariffAmount = 0;
 
-        const origin = pl.supplierCountry === "China" ? "CN" : pl.supplierCountry === "Poland" ? "PL" : "DE";
+        const origin = pl.supplierCountry === "China" ? "CN" : pl.supplierCountry === "Poland" ? "PL" : (pl.supplierCountry === "Spain" ? "ES" : "DE");
         const tariffKey = `${origin}_${destRegion}`;
-        const tariffRate = tariffMap[tariffKey] ?? (origin === "CN" ? 0.037 : 0.0);
 
-        if (destRegion === "DEU/DNK" && it.salesPriceDapGermany && Number(it.salesPriceDapGermany) > 0) {
+        const isGermany = destRegion === "DE" || destRegion === "DEU" || destRegion === "Germany" || destRegion === "Alemania" || destRegion === "DEU/DNK";
+        const isSpain = destRegion === "ES" || destRegion === "ESP" || destRegion === "Spain" || destRegion === "España" || destRegion === "ESP/PRT";
+        const isDenmark = destRegion === "DK" || destRegion === "DNK" || destRegion === "Denmark" || destRegion === "Dinamarca";
+        const isPoland = destRegion === "PL" || destRegion === "POL" || destRegion === "Poland" || destRegion === "Polonia";
+        const isPortugal = destRegion === "PT" || destRegion === "PRT" || destRegion === "Portugal";
+        const isFrance = destRegion === "FR" || destRegion === "FRA" || destRegion === "France" || destRegion === "Francia";
+        const isSweden = destRegion === "SE" || destRegion === "SWE" || destRegion === "Sweden" || destRegion === "Suecia";
+        const isTurkey = destRegion === "TR" || destRegion === "TUR" || destRegion === "Turkey" || destRegion === "Turquía";
+        const isChina = destRegion === "CN" || destRegion === "CHN" || destRegion === "China";
+        const isUS = destRegion === "US" || destRegion === "USA" || destRegion === "United States" || destRegion === "Estados Unidos";
+        const isIndia = destRegion === "IN" || destRegion === "IND" || destRegion === "India";
+        const isBrazil = destRegion === "BR" || destRegion === "BRA" || destRegion === "Brazil" || destRegion === "Brasil";
+        const isEU = isGermany || isSpain || isDenmark || isPoland || isPortugal || isFrance || isSweden;
+
+        const tariffRate = tariffMap[tariffKey] ?? (isTurkey ? 0.247 : (origin === "CN" && isEU ? 0.037 : 0.0));
+
+        if (isGermany && it.salesPriceDapGermany && Number(it.salesPriceDapGermany) > 0) {
           landedDap = Number(it.salesPriceDapGermany);
           isDirectDap = true;
-        } else if (destRegion === "ESP/PRT" && it.salesPriceDapSpain && Number(it.salesPriceDapSpain) > 0) {
+        } else if (isSpain && it.salesPriceDapSpain && Number(it.salesPriceDapSpain) > 0) {
           landedDap = Number(it.salesPriceDapSpain);
           isDirectDap = true;
-        } else if (destRegion === "TUR" && it.salesPriceDapTurkey && Number(it.salesPriceDapTurkey) > 0) {
+        } else if (isTurkey && it.salesPriceDapTurkey && Number(it.salesPriceDapTurkey) > 0) {
           landedDap = Number(it.salesPriceDapTurkey);
           isDirectDap = true;
-        } else if (destRegion === "CHN" && it.salesPriceDapChina && Number(it.salesPriceDapChina) > 0) {
+        } else if (isChina && it.salesPriceDapChina && Number(it.salesPriceDapChina) > 0) {
           landedDap = Number(it.salesPriceDapChina);
           isDirectDap = true;
         } else {
@@ -521,11 +536,12 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
             freight = 5.0;
           } else {
             if (origin === "CN") {
-              freight = destRegion.includes("DE") || destRegion.includes("ES") ? 145 : 95;
+              freight = isEU ? 145 : (isUS ? 185 : (isIndia ? 120 : (isBrazil ? 190 : 95)));
             } else if (origin === "PL") {
-              freight = destRegion.includes("DE") ? 45 : 75;
+              freight = isPoland ? 30 : (isGermany || isDenmark ? 45 : (isSpain || isPortugal ? 75 : 55));
             } else {
-              freight = 40;
+              // Origin DE / Western Europe
+              freight = isGermany ? 35 : (isDenmark ? 45 : (isSpain || isPortugal ? 75 : (isFrance ? 60 : (isSweden ? 75 : 65))));
             }
           }
           tariffAmount = Math.round(exwPrice * tariffRate * 100) / 100;
@@ -849,7 +865,7 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
       };
     } catch (err) {
       console.error("Error generating comparison matrix:", err);
-      return { rows: [], suppliers: [], availableRounds: ["Latest / Final"], currentCopperRate: 1245.55, destinationRegion: "DEU/DNK", groupBy: "tower" };
+      return { rows: [], suppliers: [], availableRounds: ["Latest / Final"], currentCopperRate: 1245.55, destinationRegion: "DE", groupBy: "tower" };
     }
   });
 
