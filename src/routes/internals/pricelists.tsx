@@ -578,12 +578,10 @@ function InternalsPriceListPage() {
         "NX Doc",
         "Norm",
         "Quantity",
-        "Hollow Price EUR",
+        "Incoterm (EXW/FCA/DAP)",
+        "Offered Price EUR",
         "Cu Content Kg",
-        "DAP Germany EUR",
-        "DAP Spain EUR",
-        "DAP Turkey EUR",
-        "DAP China EUR"
+        "Lead Time Weeks"
       ],
       [
         "TS105",
@@ -592,12 +590,10 @@ function InternalsPriceListPage() {
         "NX-DOC-10293",
         "IEC",
         1,
+        "FCA",
         3850.00,
         182.50,
-        4120.00,
-        4200.00,
-        5130.00,
-        3950.00
+        6
       ],
       [
         "TS105-01",
@@ -606,12 +602,10 @@ function InternalsPriceListPage() {
         "NX-DOC-10293",
         "IEC",
         1,
+        "FCA",
         3850.00,
         182.50,
-        4120.00,
-        4200.00,
-        5130.00,
-        3950.00
+        6
       ],
       [
         "TS125-01",
@@ -620,12 +614,10 @@ function InternalsPriceListPage() {
         "NX-DOC-10294",
         "IEC",
         1,
+        "FCA",
         4420.00,
         215.00,
-        4710.00,
-        4810.00,
-        5870.00,
-        4520.00
+        6
       ],
       [
         "TS105",
@@ -634,12 +626,10 @@ function InternalsPriceListPage() {
         "NX-DOC-09941",
         "IEC",
         120,
+        "DAP",
         18.50,
         0,
-        19.80,
-        20.10,
-        24.60,
-        17.90
+        4
       ],
       [
         "TS105",
@@ -648,12 +638,10 @@ function InternalsPriceListPage() {
         "NX-DOC-09942",
         "IEC",
         96,
+        "DAP",
         12.30,
         0,
-        13.20,
-        13.50,
-        16.40,
-        12.10
+        4
       ]
     ];
     const ws = XLSX.utils.aoa_to_sheet(wsData);
@@ -749,12 +737,10 @@ function InternalsPriceListPage() {
         "Quantity": item.quantity || 1,
         "Cu Content Kg": item.cuContentKg || 0,
         "Flange Location": item.flangeLocation || "",
-        "Incoterm (EXW/FCA/DAP) [PROVEEDOR]": "",
-        "Base Hollow Price EUR [PROVEEDOR]": "",
-        "DAP Germany EUR [PROVEEDOR]": "",
-        "DAP Spain EUR [PROVEEDOR]": "",
-        "DAP Turkey EUR [PROVEEDOR]": "",
-        "Delivery Lead Time Weeks [PROVEEDOR]": "",
+        "Incoterm (EXW / FCA / DAP) [PROVEEDOR]": "",
+        "Precio Ofertado EUR [PROVEEDOR]": "",
+        "Plazo Entrega Semanas [PROVEEDOR]": "",
+        "Comentarios / Notas [PROVEEDOR]": "",
       }));
 
       if (rfqRows.length === 0) {
@@ -776,12 +762,10 @@ function InternalsPriceListPage() {
             "Quantity": 1,
             "Cu Content Kg": activeCategory.includes("Cable") ? 180 : 0,
             "Flange Location": activeCategory.includes("Bolt") ? "Foot Flange" : "",
-            "Incoterm (EXW/FCA/DAP) [PROVEEDOR]": "",
-            "Base Hollow Price EUR [PROVEEDOR]": "",
-            "DAP Germany EUR [PROVEEDOR]": "",
-            "DAP Spain EUR [PROVEEDOR]": "",
-            "DAP Turkey EUR [PROVEEDOR]": "",
-            "Delivery Lead Time Weeks [PROVEEDOR]": "",
+            "Incoterm (EXW / FCA / DAP) [PROVEEDOR]": "",
+            "Precio Ofertado EUR [PROVEEDOR]": "",
+            "Plazo Entrega Semanas [PROVEEDOR]": "",
+            "Comentarios / Notas [PROVEEDOR]": "",
           });
         });
       }
@@ -1978,8 +1962,7 @@ function InternalsPriceListPage() {
                               <th className="p-2">Componente</th>
                               <th className="p-2">SAP</th>
                               <th className="p-2 text-center">Cant.</th>
-                              <th className="p-2 text-right">Precio Base</th>
-                              <th className="p-2 text-right">DAP Alemania</th>
+                              <th className="p-2 text-right">Precio Ofertado</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y">
@@ -1989,8 +1972,7 @@ function InternalsPriceListPage() {
                                 <td className="p-2 truncate max-w-[180px]">{it.componentName}</td>
                                 <td className="p-2 font-mono text-muted-foreground">{it.sapCode || "-"}</td>
                                 <td className="p-2 text-center font-mono font-semibold text-primary">{it.quantity || 1}</td>
-                                <td className="p-2 text-right font-mono">{it.hollowPrice?.toFixed(2)} €</td>
-                                <td className="p-2 text-right font-mono text-emerald-600 font-semibold">{it.salesPriceDapGermany ? `${it.salesPriceDapGermany.toFixed(2)} €` : "-"}</td>
+                                <td className="p-2 text-right font-mono font-semibold text-emerald-600">{it.hollowPrice?.toFixed(2)} €</td>
                               </tr>
                             ))}
                           </tbody>
@@ -2026,10 +2008,10 @@ function InternalsPriceListPage() {
                             <th className="p-2">Tower Model *</th>
                             <th className="p-2">Component Name *</th>
                             <th className="p-2">SAP Number</th>
-                            <th className="p-2">Quantity</th>
-                            <th className="p-2 text-right">Hollow Price *</th>
+                            <th className="p-2 text-center">Quantity</th>
+                            <th className="p-2 text-center">Incoterm</th>
+                            <th className="p-2 text-right">Precio Ofertado *</th>
                             <th className="p-2 text-right">Cu Content Kg</th>
-                            <th className="p-2 text-right">DAP Germany</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-border font-mono">
@@ -2038,24 +2020,24 @@ function InternalsPriceListPage() {
                             <td className="p-2 text-foreground">LV-Cable Set 3x240mm²</td>
                             <td className="p-2 text-muted-foreground">8014520</td>
                             <td className="p-2 text-center">1</td>
-                            <td className="p-2 text-right">3,850.00 €</td>
+                            <td className="p-2 text-center font-bold text-primary">FCA</td>
+                            <td className="p-2 text-right text-emerald-600 font-semibold">3,850.00 €</td>
                             <td className="p-2 text-right">182.50 kg</td>
-                            <td className="p-2 text-right text-emerald-600">4,120.00 €</td>
                           </tr>
                           <tr className="hover:bg-muted/20">
                             <td className="p-2 font-semibold">TS105</td>
                             <td className="p-2 text-foreground">Tower Bolts Foot Flange M48</td>
                             <td className="p-2 text-muted-foreground">8025110</td>
                             <td className="p-2 text-center">120</td>
-                            <td className="p-2 text-right">18.50 €</td>
+                            <td className="p-2 text-center font-bold text-primary">DAP</td>
+                            <td className="p-2 text-right text-emerald-600 font-semibold">18.50 €</td>
                             <td className="p-2 text-right">0 kg</td>
-                            <td className="p-2 text-right text-emerald-600">19.80 €</td>
                           </tr>
                         </tbody>
                       </table>
                     </div>
                     <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
-                      <span className="font-semibold text-foreground">(*) Columnas obligatorias:</span> Torre, Nombre de Componente y Precio Base (Hollow). El sistema tolera variantes de nombre en la cabecera (ej. "Torre", "Material", "Precio FCA", etc.).
+                      <span className="font-semibold text-foreground">ℹ️ Región y Landed Cost:</span> Las regiones de suministro no se eligen en este Excel; se configuran en el ERP al registrar al proveedor. El motor del ERP calcula automáticamente el coste de entrega a los destinos autorizados.
                     </div>
                   </Card>
 
