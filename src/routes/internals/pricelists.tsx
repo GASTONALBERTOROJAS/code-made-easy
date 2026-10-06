@@ -183,6 +183,8 @@ function InternalsPriceListPage() {
   const [importTargetPricelistId, setImportTargetPricelistId] = useState<string>("");
   const [importPreviewItems, setImportPreviewItems] = useState<any[]>([]);
   const [importFileName, setImportFileName] = useState<string>("");
+  const [importDetectedFormat, setImportDetectedFormat] = useState<string>("");
+  const [importModalTab, setImportModalTab] = useState<"upload" | "templates">("upload");
 
   // Tower BOM State
   const [bomSearchTerm, setBomSearchTerm] = useState<string>("");
@@ -339,6 +341,7 @@ function InternalsPriceListPage() {
       setIsImportModalOpen(false);
       setImportPreviewItems([]);
       setImportFileName("");
+      setImportDetectedFormat("");
       toast.success(`Importación completada: ${res.insertedCount} nuevas líneas, ${res.updatedCount} actualizadas.`);
     },
     onError: (err: any) => {
@@ -413,6 +416,7 @@ function InternalsPriceListPage() {
         const parsedItems: any[] = [];
 
         if (isClampMatrix) {
+          setImportDetectedFormat("Matriz Multi-Columna (Abrazaderas / Modular Kits)");
           // --- FORMAT A: ID-TECHNIK MULTI-COLUMN CLAMP MATRIX ---
           let clampHeaderRowIdx = -1;
           for (let r = 0; r < Math.min(rows.length, 15); r++) {
@@ -492,6 +496,7 @@ function InternalsPriceListPage() {
             }
           }
         } else {
+          setImportDetectedFormat("Tabular Estándar (Cables / Tornillería por Columnas)");
           // --- FORMAT B: STANDARD COLUMNAR FORMAT (PETER HENNING / NORDEX BOM) ---
           let headerRowIdx = 2;
           for (let r = 0; r < Math.min(rows.length, 10); r++) {
@@ -561,6 +566,119 @@ function InternalsPriceListPage() {
       pricelistId: importTargetPricelistId,
       items: importPreviewItems,
     });
+  };
+
+  const handleDownloadTabularTemplate = () => {
+    const wb = XLSX.utils.book_new();
+    const wsData = [
+      [
+        "Tower Model",
+        "Component Name",
+        "SAP Number",
+        "NX Doc",
+        "Norm",
+        "Quantity",
+        "Hollow Price EUR",
+        "Cu Content Kg",
+        "DAP Germany EUR",
+        "DAP Spain EUR",
+        "DAP Turkey EUR",
+        "DAP China EUR"
+      ],
+      [
+        "TS105",
+        "LV-Cable Set 3x240mm² 0.6/1kV",
+        "8014520",
+        "NX-DOC-10293",
+        "IEC",
+        1,
+        3850.00,
+        182.50,
+        4120.00,
+        4200.00,
+        5130.00,
+        3950.00
+      ],
+      [
+        "TS105-01",
+        "LV-Cable Set 3x240mm² 0.6/1kV",
+        "8014520",
+        "NX-DOC-10293",
+        "IEC",
+        1,
+        3850.00,
+        182.50,
+        4120.00,
+        4200.00,
+        5130.00,
+        3950.00
+      ],
+      [
+        "TS125-01",
+        "LV-Cable Set 3x240mm² 0.6/1kV",
+        "8014521",
+        "NX-DOC-10294",
+        "IEC",
+        1,
+        4420.00,
+        215.00,
+        4710.00,
+        4810.00,
+        5870.00,
+        4520.00
+      ],
+      [
+        "TS105",
+        "Tower Bolts Foot Flange M48x380 10.9",
+        "8025110",
+        "NX-DOC-09941",
+        "IEC",
+        120,
+        18.50,
+        0,
+        19.80,
+        20.10,
+        24.60,
+        17.90
+      ],
+      [
+        "TS105",
+        "Tower Bolts Flange T1-T2 M36x300 10.9",
+        "8025111",
+        "NX-DOC-09942",
+        "IEC",
+        96,
+        12.30,
+        0,
+        13.20,
+        13.50,
+        16.40,
+        12.10
+      ]
+    ];
+    const ws = XLSX.utils.aoa_to_sheet(wsData);
+    XLSX.utils.book_append_sheet(wb, ws, "Pricelist_Template");
+    XLSX.writeFile(wb, "Plantilla_Nordex_Precios_Tabular.xlsx");
+    toast.success("Plantilla Tabular descargada con éxito.");
+  };
+
+  const handleDownloadMatrixTemplate = () => {
+    const wb = XLSX.utils.book_new();
+    const wsData = [
+      ["Price List 2026 - Modular Kits / Cable Clamps", "", "", "", "", "", ""],
+      ["Windchill Status", "Valid until: 31.12.2026", "Unit Price EUR DAP Germany:", 4.85, 7.20, 1.45, 9.60],
+      ["Windchill ID", "Nordex BOM Doc", "Tower Model", "Clamp K 26/38", "Clamp K 50/75", "Rubber-inlay 50/75", "Clamp K 75/100"],
+      ["SAP Material", "", "SAP Number", "8012615", "8021810", "8034501", "8021811"],
+      ["W-001201", "NX-DOC-08451", "TS105", 48, 24, 24, 0],
+      ["W-001202", "NX-DOC-08452", "TS105-01", 48, 24, 24, 0],
+      ["W-001203", "NX-DOC-08453", "TS105-04", 48, 24, 24, 0],
+      ["W-001204", "NX-DOC-08454", "TS125-01", 60, 30, 30, 6],
+      ["W-001205", "NX-DOC-08455", "TS140-01", 72, 36, 36, 12]
+    ];
+    const ws = XLSX.utils.aoa_to_sheet(wsData);
+    XLSX.utils.book_append_sheet(wb, ws, "Clamps_Matrix");
+    XLSX.writeFile(wb, "Plantilla_Nordex_Precios_Matriz_Clamps.xlsx");
+    toast.success("Plantilla Matriz descargada con éxito.");
   };
 
   // Export Comparison Matrix to Excel (Peter Hennin Buyer Template)
@@ -1627,106 +1745,277 @@ function InternalsPriceListPage() {
 
           {/* Modal: Bulk Import Excel */}
           <Dialog open={isImportModalOpen} onOpenChange={setIsImportModalOpen}>
-            <DialogContent className="sm:max-w-[650px] max-h-[85vh] flex flex-col">
+            <DialogContent className="sm:max-w-[780px] max-h-[88vh] flex flex-col">
               <DialogHeader>
                 <DialogTitle className="text-base font-bold flex items-center gap-2">
                   <Upload className="w-4 h-4 text-primary" />
                   Cargar Oferta de Proveedor desde Excel (.xlsx)
                 </DialogTitle>
                 <DialogDescription className="text-xs text-muted-foreground">
-                  Sube el archivo Excel proporcionado por el proveedor (ej. plantilla Prysmian, Lynxeo o formato estándar).
+                  Importa listas de precios en formato tabular estándar (Cables/Tornillería) o formato matriz multi-columna (Abrazaderas).
                 </DialogDescription>
               </DialogHeader>
 
-              <div className="space-y-4 py-2 flex-1 overflow-y-auto">
-                {/* Target Pricelist Select */}
-                <div className="grid gap-1.5">
-                  <Label className="text-xs font-semibold">Lista de Precios Destino</Label>
-                  <Select value={importTargetPricelistId} onValueChange={setImportTargetPricelistId}>
-                    <SelectTrigger className="h-9 text-xs">
-                      <SelectValue placeholder="Selecciona la lista destino..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {pricelistsData?.pricelists
-                        .filter((p) => p.category === activeCategory)
-                        .map((p) => (
-                          <SelectItem key={p.id} value={p.id} className="text-xs">
-                            {p.supplierName} ({p.round} · {p.year})
-                          </SelectItem>
-                        ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {/* File Upload Box */}
-                <div
-                  className="border-2 border-dashed border-border rounded-lg p-6 text-center hover:bg-muted/20 transition-colors cursor-pointer"
-                  onClick={() => fileInputRef.current?.click()}
+              {/* Sub-Tabs: Upload vs Format Guide */}
+              <div className="flex border-b pb-2 gap-2 mt-1">
+                <button
+                  type="button"
+                  onClick={() => setImportModalTab("upload")}
+                  className={`text-xs px-3 py-1.5 rounded-md font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
+                    importModalTab === "upload"
+                      ? "bg-primary text-primary-foreground shadow-xs"
+                      : "text-muted-foreground hover:bg-muted"
+                  }`}
                 >
-                  <input
-                    type="file"
-                    ref={fileInputRef}
-                    onChange={handleExcelFileSelect}
-                    accept=".xlsx, .xls, .csv"
-                    className="hidden"
-                  />
-                  <FileSpreadsheet className="w-10 h-10 mx-auto mb-2 text-primary opacity-60" />
-                  <p className="text-xs font-medium text-foreground">
-                    {importFileName ? importFileName : "Haz clic para seleccionar o arrastra el archivo Excel"}
-                  </p>
-                  <p className="text-[11px] text-muted-foreground mt-1">
-                    Detecta automáticamente columnas de Torre, SAP, NX Doc, Hollow y DAP Regionales
-                  </p>
-                </div>
+                  <Upload className="w-3.5 h-3.5" /> Subir Archivo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setImportModalTab("templates")}
+                  className={`text-xs px-3 py-1.5 rounded-md font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
+                    importModalTab === "templates"
+                      ? "bg-primary text-primary-foreground shadow-xs"
+                      : "text-muted-foreground hover:bg-muted"
+                  }`}
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" /> Formatos Admitidos & Plantillas de Ejemplo
+                </button>
+              </div>
 
-                {/* Preview Table */}
-                {importPreviewItems.length > 0 && (
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-semibold">
-                        Previsualización de Líneas ({importPreviewItems.length} detectadas)
-                      </span>
-                      <Badge className="bg-emerald-600 text-white text-[10px]">Listo para Importar</Badge>
+              {importModalTab === "upload" ? (
+                <div className="space-y-4 py-2 flex-1 overflow-y-auto">
+                  {/* Target Pricelist Select */}
+                  <div className="grid gap-1.5">
+                    <Label className="text-xs font-semibold">Lista de Precios Destino</Label>
+                    <Select value={importTargetPricelistId} onValueChange={setImportTargetPricelistId}>
+                      <SelectTrigger className="h-9 text-xs">
+                        <SelectValue placeholder="Selecciona la lista destino..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {pricelistsData?.pricelists
+                          .filter((p) => p.category === activeCategory)
+                          .map((p) => (
+                            <SelectItem key={p.id} value={p.id} className="text-xs">
+                              {p.supplierName} ({p.round} · {p.year})
+                            </SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {/* File Upload Box */}
+                  <div
+                    className="border-2 border-dashed border-border rounded-lg p-6 text-center hover:bg-muted/20 transition-colors cursor-pointer"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <input
+                      type="file"
+                      ref={fileInputRef}
+                      onChange={handleExcelFileSelect}
+                      accept=".xlsx, .xls, .csv"
+                      className="hidden"
+                    />
+                    <FileSpreadsheet className="w-10 h-10 mx-auto mb-2 text-primary opacity-60" />
+                    <p className="text-xs font-medium text-foreground">
+                      {importFileName ? importFileName : "Haz clic para seleccionar o arrastra el archivo Excel"}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground mt-1">
+                      Detecta automáticamente el formato (Tabular o Matriz de Abrazaderas)
+                    </p>
+                  </div>
+
+                  {/* Format Detected Indicator */}
+                  {importDetectedFormat && (
+                    <div className="p-3 rounded-lg border bg-muted/40 flex items-center justify-between text-xs">
+                      <div className="flex items-center gap-2">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <div>
+                          <span className="font-semibold text-foreground">Formato detectado: </span>
+                          <span className="text-primary font-medium">{importDetectedFormat}</span>
+                        </div>
+                      </div>
+                      <Badge variant="secondary" className="font-mono text-[11px] font-semibold">
+                        {importPreviewItems.length} líneas
+                      </Badge>
                     </div>
-                    <div className="max-h-48 overflow-y-auto border rounded-md">
-                      <table className="w-full text-xs text-left">
-                        <thead className="bg-muted sticky top-0 border-b">
+                  )}
+
+                  {/* Preview Table */}
+                  {importPreviewItems.length > 0 && (
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-xs font-semibold">
+                          Previsualización de Líneas ({importPreviewItems.length} detectadas)
+                        </span>
+                        <Badge className="bg-emerald-600 text-white text-[10px]">Listo para Importar</Badge>
+                      </div>
+                      <div className="max-h-48 overflow-y-auto border rounded-md">
+                        <table className="w-full text-xs text-left">
+                          <thead className="bg-muted sticky top-0 border-b">
+                            <tr>
+                              <th className="p-2">Torre</th>
+                              <th className="p-2">Componente</th>
+                              <th className="p-2">SAP</th>
+                              <th className="p-2 text-center">Cant.</th>
+                              <th className="p-2 text-right">Precio Base</th>
+                              <th className="p-2 text-right">DAP Alemania</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y">
+                            {importPreviewItems.slice(0, 15).map((it, idx) => (
+                              <tr key={idx} className="hover:bg-muted/30">
+                                <td className="p-2 font-mono font-medium">{it.towerModel}</td>
+                                <td className="p-2 truncate max-w-[180px]">{it.componentName}</td>
+                                <td className="p-2 font-mono text-muted-foreground">{it.sapCode || "-"}</td>
+                                <td className="p-2 text-center font-mono font-semibold text-primary">{it.quantity || 1}</td>
+                                <td className="p-2 text-right font-mono">{it.hollowPrice?.toFixed(2)} €</td>
+                                <td className="p-2 text-right font-mono text-emerald-600 font-semibold">{it.salesPriceDapGermany ? `${it.salesPriceDapGermany.toFixed(2)} €` : "-"}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                /* Templates & Format Guide Tab */
+                <div className="space-y-4 py-2 flex-1 overflow-y-auto pr-1">
+                  {/* Case 1: Tabular Format */}
+                  <Card className="p-4 border-border space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-sm text-foreground">Caso 1: Formato Tabular Estándar</span>
+                          <Badge variant="outline" className="text-[10px]">Cables · Tornillería · Equipos</Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          Estructura tradicional por columnas donde cada fila representa una línea de producto o kit asignado a una torre.
+                        </p>
+                      </div>
+                      <Button size="sm" variant="outline" onClick={handleDownloadTabularTemplate} className="gap-1.5 text-xs shrink-0 cursor-pointer">
+                        <Download className="w-3.5 h-3.5 text-primary" /> Descargar Plantilla (.xlsx)
+                      </Button>
+                    </div>
+
+                    <div className="overflow-x-auto border rounded-md">
+                      <table className="w-full text-[11px] text-left">
+                        <thead className="bg-muted font-mono border-b text-foreground">
                           <tr>
-                            <th className="p-2">Torre</th>
-                            <th className="p-2">Componente</th>
-                            <th className="p-2">SAP</th>
-                            <th className="p-2 text-right">Hollow</th>
-                            <th className="p-2 text-right">DAP Alemania</th>
+                            <th className="p-2">Tower Model *</th>
+                            <th className="p-2">Component Name *</th>
+                            <th className="p-2">SAP Number</th>
+                            <th className="p-2">Quantity</th>
+                            <th className="p-2 text-right">Hollow Price *</th>
+                            <th className="p-2 text-right">Cu Content Kg</th>
+                            <th className="p-2 text-right">DAP Germany</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y">
-                          {importPreviewItems.slice(0, 15).map((it, idx) => (
-                            <tr key={idx} className="hover:bg-muted/30">
-                              <td className="p-2 font-mono">{it.towerModel}</td>
-                              <td className="p-2 truncate max-w-[180px]">{it.componentName}</td>
-                              <td className="p-2 font-mono text-muted-foreground">{it.sapCode || "-"}</td>
-                              <td className="p-2 text-right font-mono">{it.hollowPrice} €</td>
-                              <td className="p-2 text-right font-mono text-emerald-600">{it.salesPriceDapGermany || "-"} €</td>
-                            </tr>
-                          ))}
+                        <tbody className="divide-y divide-border font-mono">
+                          <tr className="hover:bg-muted/20">
+                            <td className="p-2 font-semibold">TS105</td>
+                            <td className="p-2 text-foreground">LV-Cable Set 3x240mm²</td>
+                            <td className="p-2 text-muted-foreground">8014520</td>
+                            <td className="p-2 text-center">1</td>
+                            <td className="p-2 text-right">3,850.00 €</td>
+                            <td className="p-2 text-right">182.50 kg</td>
+                            <td className="p-2 text-right text-emerald-600">4,120.00 €</td>
+                          </tr>
+                          <tr className="hover:bg-muted/20">
+                            <td className="p-2 font-semibold">TS105</td>
+                            <td className="p-2 text-foreground">Tower Bolts Foot Flange M48</td>
+                            <td className="p-2 text-muted-foreground">8025110</td>
+                            <td className="p-2 text-center">120</td>
+                            <td className="p-2 text-right">18.50 €</td>
+                            <td className="p-2 text-right">0 kg</td>
+                            <td className="p-2 text-right text-emerald-600">19.80 €</td>
+                          </tr>
                         </tbody>
                       </table>
                     </div>
-                  </div>
-                )}
-              </div>
+                    <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
+                      <span className="font-semibold text-foreground">(*) Columnas obligatorias:</span> Torre, Nombre de Componente y Precio Base (Hollow). El sistema tolera variantes de nombre en la cabecera (ej. "Torre", "Material", "Precio FCA", etc.).
+                    </div>
+                  </Card>
+
+                  {/* Case 2: Multi-Column Matrix Format */}
+                  <Card className="p-4 border-border space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-sm text-foreground">Caso 2: Formato Matriz Multi-Columna</span>
+                          <Badge variant="outline" className="text-[10px]">Abrazaderas (Clamps) · Hardware Kits</Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          Estructura horizontal (estilo ID-Technik). Los precios unitarios (€/ud) y códigos SAP se sitúan en las cabeceras por columna, y en las filas se detallan las cantidades por modelo de torre.
+                        </p>
+                      </div>
+                      <Button size="sm" variant="default" onClick={handleDownloadMatrixTemplate} className="gap-1.5 text-xs shrink-0 cursor-pointer">
+                        <Download className="w-3.5 h-3.5" /> Descargar Plantilla (.xlsx)
+                      </Button>
+                    </div>
+
+                    <div className="overflow-x-auto border rounded-md">
+                      <table className="w-full text-[11px] text-left">
+                        <tbody className="divide-y divide-border font-mono">
+                          <tr className="bg-muted/50 font-semibold text-muted-foreground">
+                            <td className="p-1.5 border-r">Fila 2: Precios Unitarios</td>
+                            <td className="p-1.5">Unit Price:</td>
+                            <td className="p-1.5 font-bold text-emerald-600">4.85 €</td>
+                            <td className="p-1.5 font-bold text-emerald-600">7.20 €</td>
+                            <td className="p-1.5 font-bold text-emerald-600">1.45 €</td>
+                          </tr>
+                          <tr className="bg-muted font-bold text-foreground">
+                            <td className="p-1.5 border-r">Fila 3: Componente</td>
+                            <td className="p-1.5">Tower Model</td>
+                            <td className="p-1.5">Clamp K 26/38</td>
+                            <td className="p-1.5">Clamp K 50/75</td>
+                            <td className="p-1.5">Rubber-inlay</td>
+                          </tr>
+                          <tr className="bg-muted/30 text-muted-foreground">
+                            <td className="p-1.5 border-r">Fila 4: SAP</td>
+                            <td className="p-1.5">SAP Number</td>
+                            <td className="p-1.5">8012615</td>
+                            <td className="p-1.5">8021810</td>
+                            <td className="p-1.5">8034501</td>
+                          </tr>
+                          <tr className="hover:bg-muted/20">
+                            <td className="p-1.5 border-r text-muted-foreground">Filas 5+: Cantidades</td>
+                            <td className="p-1.5 font-semibold text-foreground">TS105</td>
+                            <td className="p-1.5 font-bold text-primary">48 uds</td>
+                            <td className="p-1.5 font-bold text-primary">24 uds</td>
+                            <td className="p-1.5 font-bold text-primary">24 uds</td>
+                          </tr>
+                          <tr className="hover:bg-muted/20">
+                            <td className="p-1.5 border-r text-muted-foreground">Filas 5+: Cantidades</td>
+                            <td className="p-1.5 font-semibold text-foreground">TS125-01</td>
+                            <td className="p-1.5 font-bold text-primary">60 uds</td>
+                            <td className="p-1.5 font-bold text-primary">30 uds</td>
+                            <td className="p-1.5 font-bold text-primary">30 uds</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                    <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
+                      <span className="font-semibold text-foreground">ℹ️ Cómo lo calcula el ERP:</span> El sistema multiplica cada cantidad por su precio unitario de cabecera y suma todas las abrazaderas para obtener el precio total del kit por torre.
+                    </div>
+                  </Card>
+                </div>
+              )}
 
               <DialogFooter className="border-t pt-3">
                 <Button variant="outline" size="sm" onClick={() => setIsImportModalOpen(false)}>
-                  Cancelar
+                  Cerrar
                 </Button>
-                <Button
-                  size="sm"
-                  onClick={handleConfirmImport}
-                  disabled={!importTargetPricelistId || importPreviewItems.length === 0 || importItemsMutation.isPending}
-                >
-                  {importItemsMutation.isPending ? "Guardando..." : "Confirmar e Importar"}
-                </Button>
+                {importModalTab === "upload" && (
+                  <Button
+                    size="sm"
+                    onClick={handleConfirmImport}
+                    disabled={!importTargetPricelistId || importPreviewItems.length === 0 || importItemsMutation.isPending}
+                  >
+                    {importItemsMutation.isPending ? "Guardando..." : "Confirmar e Importar"}
+                  </Button>
+                )}
               </DialogFooter>
             </DialogContent>
           </Dialog>
