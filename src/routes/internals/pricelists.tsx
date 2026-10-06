@@ -681,6 +681,118 @@ function InternalsPriceListPage() {
     toast.success("Plantilla Matriz descargada con éxito.");
   };
 
+  // Generate Official RFQ Template for Suppliers using Nordex Catalog Towers
+  const handleDownloadOfficialRfqTemplate = () => {
+    const wb = XLSX.utils.book_new();
+
+    if (activeCategory === "Cable Clamps") {
+      // 1. Matriz Clamps con Torres reales del Catálogo
+      const distinctTowers = Array.from(
+        new Set([
+          ...(towerBomData || []).map((b) => b.towerModel),
+          ...(matrixData?.rows || []).map((r) => r.towerModel),
+          "TS105",
+          "TS105-01",
+          "TS105-04",
+          "TS125-01",
+          "TS140-01",
+          "TS149-01",
+          "TS164-00",
+        ])
+      ).filter(Boolean);
+
+      const wsData: any[][] = [
+        ["NORDEX SE - OFFICIAL RFQ TEMPLATE: CABLE CLAMPS & MODULAR HARDWARE 2026/2027", "", "", "", "", "", ""],
+        ["Supplier Name:", "[ FILL SUPPLIER NAME ]", "Offered Incoterm:", "[ EXW / FCA / DAP ]", "Offer Validity:", "[ 31.12.2027 ]", ""],
+        ["Windchill Status", "Valid until: 31.12.2027", "UNIT PRICE (EUR) [TO FILL]:", "", "", "", ""],
+        ["Windchill ID", "Nordex BOM Doc", "Tower Model", "Clamp K 26/38", "Clamp K 50/75", "Rubber-inlay 50/75", "Clamp K 75/100"],
+        ["SAP Material", "", "SAP Number", "8012615", "8021810", "8034501", "8021811"],
+      ];
+
+      distinctTowers.forEach((tower, idx) => {
+        const existingRow = matrixData?.rows.find((r) => r.towerModel === tower);
+        const subK26 = existingRow?.subItems?.find((s) => s.componentName.includes("26/38"))?.quantity || (tower.includes("140") || tower.includes("164") ? 72 : tower.includes("125") ? 60 : 48);
+        const subK50 = existingRow?.subItems?.find((s) => s.componentName.includes("50/75"))?.quantity || (tower.includes("140") || tower.includes("164") ? 36 : tower.includes("125") ? 30 : 24);
+        const subRubber = subK50;
+        const subK75 = tower.includes("140") || tower.includes("164") ? 12 : tower.includes("125") ? 6 : 0;
+
+        wsData.push([
+          `W-00${1200 + idx}`,
+          `NX-DOC-0845${(idx % 9) + 1}`,
+          tower,
+          subK26,
+          subK50,
+          subRubber,
+          subK75,
+        ]);
+      });
+
+      const ws = XLSX.utils.aoa_to_sheet(wsData);
+      XLSX.utils.book_append_sheet(wb, ws, "Clamps_RFQ_Matrix");
+      XLSX.writeFile(wb, `Nordex_RFQ_Oficial_Cable_Clamps_Torres_Catalogo.xlsx`);
+      toast.success("Plantilla RFQ oficial de Cable Clamps generada con torres de catálogo.");
+    } else {
+      // 2. Tabular RFQ con Torres y Componentes reales del Catálogo
+      const relevantBom = (towerBomData || []).filter(
+        (b) => b.category === activeCategory || (activeCategory === "LV-Cables" && b.category.includes("Cable"))
+      );
+
+      const itemsToExport = relevantBom.length > 0 ? relevantBom : (matrixData?.rows || []);
+
+      const rfqRows: any[] = itemsToExport.map((item: any) => ({
+        "Tower Model": item.towerModel,
+        "Full Tower Name": item.fullTowerName || item.towerModel,
+        "Component Name": item.componentName,
+        "SAP Number": item.sapCode || "",
+        "NX Doc": item.nxDoc || "",
+        "Norm": item.norm || "IEC",
+        "Quantity": item.quantity || 1,
+        "Cu Content Kg": item.cuContentKg || 0,
+        "Flange Location": item.flangeLocation || "",
+        "Incoterm (EXW/FCA/DAP) [PROVEEDOR]": "",
+        "Base Hollow Price EUR [PROVEEDOR]": "",
+        "DAP Germany EUR [PROVEEDOR]": "",
+        "DAP Spain EUR [PROVEEDOR]": "",
+        "DAP Turkey EUR [PROVEEDOR]": "",
+        "Delivery Lead Time Weeks [PROVEEDOR]": "",
+      }));
+
+      if (rfqRows.length === 0) {
+        const distinctTowers = Array.from(
+          new Set(
+            (towerBomData || [])
+              .map((b) => b.towerModel)
+              .concat(["TS105", "TS105-01", "TS105-04", "TS125-01", "TS140-01", "TS149-01", "TS164-00"])
+          )
+        );
+        distinctTowers.forEach((tw) => {
+          rfqRows.push({
+            "Tower Model": tw,
+            "Full Tower Name": `Tower ${tw}`,
+            "Component Name": `${activeCategory} Kit for ${tw}`,
+            "SAP Number": "",
+            "NX Doc": "",
+            "Norm": "IEC",
+            "Quantity": 1,
+            "Cu Content Kg": activeCategory.includes("Cable") ? 180 : 0,
+            "Flange Location": activeCategory.includes("Bolt") ? "Foot Flange" : "",
+            "Incoterm (EXW/FCA/DAP) [PROVEEDOR]": "",
+            "Base Hollow Price EUR [PROVEEDOR]": "",
+            "DAP Germany EUR [PROVEEDOR]": "",
+            "DAP Spain EUR [PROVEEDOR]": "",
+            "DAP Turkey EUR [PROVEEDOR]": "",
+            "Delivery Lead Time Weeks [PROVEEDOR]": "",
+          });
+        });
+      }
+
+      const ws = XLSX.utils.json_to_sheet(rfqRows);
+      XLSX.utils.book_append_sheet(wb, ws, "RFQ_Template");
+      XLSX.writeFile(wb, `Nordex_RFQ_Oficial_${activeCategory.replace(/\s+/g, "_")}_Torres_Catalogo.xlsx`);
+      toast.success(`Plantilla RFQ oficial para ${activeCategory} generada con torres de catálogo.`);
+    }
+  };
+
   // Export Comparison Matrix to Excel (Peter Hennin Buyer Template)
   const handleExportMatrixToExcel = () => {
     if (!matrixData?.rows || matrixData.rows.length === 0) {
@@ -777,13 +889,22 @@ function InternalsPriceListPage() {
       actions={
         <div className="flex items-center gap-2">
           <Button
+            variant="default"
+            size="sm"
+            onClick={handleDownloadOfficialRfqTemplate}
+            className="text-xs font-medium gap-1.5 cursor-pointer shadow-xs bg-primary text-primary-foreground hover:bg-primary/90"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            Plantilla RFQ Oficial ({activeCategory})
+          </Button>
+          <Button
             variant="outline"
             size="sm"
             onClick={handleExportMatrixToExcel}
             className="text-xs font-medium gap-1.5"
           >
             <Download className="w-3.5 h-3.5 text-primary" />
-            Exportar Excel
+            Exportar Benchmark
           </Button>
           <Button
             variant="outline"
