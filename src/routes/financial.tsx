@@ -579,7 +579,7 @@ function FinancialPage() {
               tab === "overview" ? "bg-card text-foreground shadow-[var(--shadow-sm)]" : "hover:text-foreground"
             }`}
           >
-            {dict.financial.tab.overview}
+            {t("financial.tab.overview" as never)}
           </button>
           <button
             onClick={() => handleTabChange("salesForecast")}
@@ -609,7 +609,7 @@ function FinancialPage() {
               tab === "fx" ? "bg-card text-foreground shadow-[var(--shadow-sm)]" : "hover:text-foreground"
             }`}
           >
-            {dict.financial.tab.fx}
+            {t("financial.tab.fx" as never)}
           </button>
         </div>
 

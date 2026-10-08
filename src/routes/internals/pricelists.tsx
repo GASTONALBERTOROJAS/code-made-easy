@@ -910,7 +910,13 @@ function InternalsPriceListPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => setIsImportModalOpen(true)}
+            onClick={() => {
+              const catPls = pricelistsData?.pricelists.filter((p) => p.category === activeCategory) || [];
+              if (catPls.length > 0) {
+                setImportTargetPricelistId(catPls[0].id);
+              }
+              setIsImportModalOpen(true);
+            }}
             className="text-xs font-medium gap-1.5 cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5 text-primary" />
@@ -919,7 +925,17 @@ function InternalsPriceListPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => setIsNewPricelistOpen(true)}
+            onClick={() => {
+              if (categorySuppliers.length > 0) {
+                setNewPlSupplierId(categorySuppliers[0].id);
+                if (categorySuppliers[0].incoterm) {
+                  setNewPlIncoterm(categorySuppliers[0].incoterm);
+                }
+              } else {
+                setNewPlSupplierId("");
+              }
+              setIsNewPricelistOpen(true);
+            }}
             className="text-xs font-medium gap-1.5 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5 text-primary" />
@@ -1900,411 +1916,6 @@ function InternalsPriceListPage() {
                 </Card>
               ))}
           </div>
-
-          {/* Modal: Bulk Import Excel */}
-          <Dialog open={isImportModalOpen} onOpenChange={setIsImportModalOpen}>
-            <DialogContent className="sm:max-w-[780px] max-h-[88vh] flex flex-col">
-              <DialogHeader>
-                <DialogTitle className="text-base font-bold flex items-center gap-2">
-                  <Upload className="w-4 h-4 text-primary" />
-                  Cargar Oferta de Proveedor desde Excel (.xlsx)
-                </DialogTitle>
-                <DialogDescription className="text-xs text-muted-foreground">
-                  Importa listas de precios en formato tabular estándar (Cables/Tornillería) o formato matriz multi-columna (Abrazaderas).
-                </DialogDescription>
-              </DialogHeader>
-
-              {/* Sub-Tabs: Upload vs Format Guide */}
-              <div className="flex border-b pb-2 gap-2 mt-1">
-                <button
-                  type="button"
-                  onClick={() => setImportModalTab("upload")}
-                  className={`text-xs px-3 py-1.5 rounded-md font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
-                    importModalTab === "upload"
-                      ? "bg-primary text-primary-foreground shadow-xs"
-                      : "text-muted-foreground hover:bg-muted"
-                  }`}
-                >
-                  <Upload className="w-3.5 h-3.5" /> Subir Archivo
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setImportModalTab("templates")}
-                  className={`text-xs px-3 py-1.5 rounded-md font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
-                    importModalTab === "templates"
-                      ? "bg-primary text-primary-foreground shadow-xs"
-                      : "text-muted-foreground hover:bg-muted"
-                  }`}
-                >
-                  <FileSpreadsheet className="w-3.5 h-3.5" /> Formatos Admitidos & Plantillas de Ejemplo
-                </button>
-              </div>
-
-              {importModalTab === "upload" ? (
-                <div className="space-y-4 py-2 flex-1 overflow-y-auto">
-                  {/* Target Pricelist Select */}
-                  <div className="grid gap-1.5">
-                    <Label className="text-xs font-semibold">Lista de Precios Destino</Label>
-                    <Select value={importTargetPricelistId} onValueChange={setImportTargetPricelistId}>
-                      <SelectTrigger className="h-9 text-xs">
-                        <SelectValue placeholder="Selecciona la lista destino..." />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {pricelistsData?.pricelists
-                          .filter((p) => p.category === activeCategory)
-                          .map((p) => (
-                            <SelectItem key={p.id} value={p.id} className="text-xs">
-                              {p.supplierName} ({p.round} · {p.year})
-                            </SelectItem>
-                          ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  {/* File Upload Box */}
-                  <div
-                    className="border-2 border-dashed border-border rounded-lg p-6 text-center hover:bg-muted/20 transition-colors cursor-pointer"
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    <input
-                      type="file"
-                      ref={fileInputRef}
-                      onChange={handleExcelFileSelect}
-                      accept=".xlsx, .xls, .csv"
-                      className="hidden"
-                    />
-                    <FileSpreadsheet className="w-10 h-10 mx-auto mb-2 text-primary opacity-60" />
-                    <p className="text-xs font-medium text-foreground">
-                      {importFileName ? importFileName : "Haz clic para seleccionar o arrastra el archivo Excel"}
-                    </p>
-                    <p className="text-[11px] text-muted-foreground mt-1">
-                      Detecta automáticamente el formato (Tabular o Matriz de Abrazaderas)
-                    </p>
-                  </div>
-
-                  {/* Format Detected Indicator */}
-                  {importDetectedFormat && (
-                    <div className="p-3 rounded-lg border bg-muted/40 flex items-center justify-between text-xs">
-                      <div className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                        <div>
-                          <span className="font-semibold text-foreground">Formato detectado: </span>
-                          <span className="text-primary font-medium">{importDetectedFormat}</span>
-                        </div>
-                      </div>
-                      <Badge variant="secondary" className="font-mono text-[11px] font-semibold">
-                        {importPreviewItems.length} líneas
-                      </Badge>
-                    </div>
-                  )}
-
-                  {/* Preview Table */}
-                  {importPreviewItems.length > 0 && (
-                    <div>
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-xs font-semibold">
-                          Previsualización de Líneas ({importPreviewItems.length} detectadas)
-                        </span>
-                        <Badge className="bg-emerald-600 text-white text-[10px]">Listo para Importar</Badge>
-                      </div>
-                      <div className="max-h-48 overflow-y-auto border rounded-md">
-                        <table className="w-full text-xs text-left">
-                          <thead className="bg-muted sticky top-0 border-b">
-                            <tr>
-                              <th className="p-2">Torre</th>
-                              <th className="p-2">Componente</th>
-                              <th className="p-2">SAP</th>
-                              <th className="p-2 text-center">Cant.</th>
-                              <th className="p-2 text-right">Precio Ofertado</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y">
-                            {importPreviewItems.slice(0, 15).map((it, idx) => (
-                              <tr key={idx} className="hover:bg-muted/30">
-                                <td className="p-2 font-mono font-medium">{it.towerModel}</td>
-                                <td className="p-2 truncate max-w-[180px]">{it.componentName}</td>
-                                <td className="p-2 font-mono text-muted-foreground">{it.sapCode || "-"}</td>
-                                <td className="p-2 text-center font-mono font-semibold text-primary">{it.quantity || 1}</td>
-                                <td className="p-2 text-right font-mono font-semibold text-emerald-600">{it.hollowPrice?.toFixed(2)} €</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                /* Templates & Format Guide Tab */
-                <div className="space-y-4 py-2 flex-1 overflow-y-auto pr-1">
-                  {/* Case 1: Tabular Format */}
-                  <Card className="p-4 border-border space-y-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-sm text-foreground">Caso 1: Formato Tabular Estándar</span>
-                          <Badge variant="outline" className="text-[10px]">Cables · Tornillería · Equipos</Badge>
-                        </div>
-                        <p className="text-xs text-muted-foreground mt-1">
-                          Estructura tradicional por columnas donde cada fila representa una línea de producto o kit asignado a una torre.
-                        </p>
-                      </div>
-                      <Button size="sm" variant="outline" onClick={handleDownloadTabularTemplate} className="gap-1.5 text-xs shrink-0 cursor-pointer">
-                        <Download className="w-3.5 h-3.5 text-primary" /> Descargar Plantilla (.xlsx)
-                      </Button>
-                    </div>
-
-                    <div className="overflow-x-auto border rounded-md">
-                      <table className="w-full text-[11px] text-left">
-                        <thead className="bg-muted font-mono border-b text-foreground">
-                          <tr>
-                            <th className="p-2">Tower Model *</th>
-                            <th className="p-2">Component Name *</th>
-                            <th className="p-2">SAP Number</th>
-                            <th className="p-2 text-center">Quantity</th>
-                            <th className="p-2 text-center">Incoterm</th>
-                            <th className="p-2 text-right">Precio Ofertado *</th>
-                            <th className="p-2 text-right">Cu Content Kg</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border font-mono">
-                          <tr className="hover:bg-muted/20">
-                            <td className="p-2 font-semibold">TS105</td>
-                            <td className="p-2 text-foreground">LV-Cable Set 3x240mm²</td>
-                            <td className="p-2 text-muted-foreground">8014520</td>
-                            <td className="p-2 text-center">1</td>
-                            <td className="p-2 text-center font-bold text-primary">FCA</td>
-                            <td className="p-2 text-right text-emerald-600 font-semibold">3,850.00 €</td>
-                            <td className="p-2 text-right">182.50 kg</td>
-                          </tr>
-                          <tr className="hover:bg-muted/20">
-                            <td className="p-2 font-semibold">TS105</td>
-                            <td className="p-2 text-foreground">Tower Bolts Foot Flange M48</td>
-                            <td className="p-2 text-muted-foreground">8025110</td>
-                            <td className="p-2 text-center">120</td>
-                            <td className="p-2 text-center font-bold text-primary">DAP</td>
-                            <td className="p-2 text-right text-emerald-600 font-semibold">18.50 €</td>
-                            <td className="p-2 text-right">0 kg</td>
-                          </tr>
-                        </tbody>
-                      </table>
-                    </div>
-                    <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
-                      <span className="font-semibold text-foreground">ℹ️ Región y Landed Cost:</span> Las regiones de suministro no se eligen en este Excel; se configuran en el ERP al registrar al proveedor. El motor del ERP calcula automáticamente el coste de entrega a los destinos autorizados.
-                    </div>
-                  </Card>
-
-                  {/* Case 2: Multi-Column Matrix Format */}
-                  <Card className="p-4 border-border space-y-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-sm text-foreground">Caso 2: Formato Matriz Multi-Columna</span>
-                          <Badge variant="outline" className="text-[10px]">Abrazaderas (Clamps) · Hardware Kits</Badge>
-                        </div>
-                        <p className="text-xs text-muted-foreground mt-1">
-                          Estructura horizontal (estilo ID-Technik). Los precios unitarios (€/ud) y códigos SAP se sitúan en las cabeceras por columna, y en las filas se detallan las cantidades por modelo de torre.
-                        </p>
-                      </div>
-                      <Button size="sm" variant="default" onClick={handleDownloadMatrixTemplate} className="gap-1.5 text-xs shrink-0 cursor-pointer">
-                        <Download className="w-3.5 h-3.5" /> Descargar Plantilla (.xlsx)
-                      </Button>
-                    </div>
-
-                    <div className="overflow-x-auto border rounded-md">
-                      <table className="w-full text-[11px] text-left">
-                        <tbody className="divide-y divide-border font-mono">
-                          <tr className="bg-muted/50 font-semibold text-muted-foreground">
-                            <td className="p-1.5 border-r">Fila 2: Precios Unitarios</td>
-                            <td className="p-1.5">Unit Price:</td>
-                            <td className="p-1.5 font-bold text-emerald-600">4.85 €</td>
-                            <td className="p-1.5 font-bold text-emerald-600">7.20 €</td>
-                            <td className="p-1.5 font-bold text-emerald-600">1.45 €</td>
-                          </tr>
-                          <tr className="bg-muted font-bold text-foreground">
-                            <td className="p-1.5 border-r">Fila 3: Componente</td>
-                            <td className="p-1.5">Tower Model</td>
-                            <td className="p-1.5">Clamp K 26/38</td>
-                            <td className="p-1.5">Clamp K 50/75</td>
-                            <td className="p-1.5">Rubber-inlay</td>
-                          </tr>
-                          <tr className="bg-muted/30 text-muted-foreground">
-                            <td className="p-1.5 border-r">Fila 4: SAP</td>
-                            <td className="p-1.5">SAP Number</td>
-                            <td className="p-1.5">8012615</td>
-                            <td className="p-1.5">8021810</td>
-                            <td className="p-1.5">8034501</td>
-                          </tr>
-                          <tr className="hover:bg-muted/20">
-                            <td className="p-1.5 border-r text-muted-foreground">Filas 5+: Cantidades</td>
-                            <td className="p-1.5 font-semibold text-foreground">TS105</td>
-                            <td className="p-1.5 font-bold text-primary">48 uds</td>
-                            <td className="p-1.5 font-bold text-primary">24 uds</td>
-                            <td className="p-1.5 font-bold text-primary">24 uds</td>
-                          </tr>
-                          <tr className="hover:bg-muted/20">
-                            <td className="p-1.5 border-r text-muted-foreground">Filas 5+: Cantidades</td>
-                            <td className="p-1.5 font-semibold text-foreground">TS125-01</td>
-                            <td className="p-1.5 font-bold text-primary">60 uds</td>
-                            <td className="p-1.5 font-bold text-primary">30 uds</td>
-                            <td className="p-1.5 font-bold text-primary">30 uds</td>
-                          </tr>
-                        </tbody>
-                      </table>
-                    </div>
-                    <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
-                      <span className="font-semibold text-foreground">ℹ️ Cómo lo calcula el ERP:</span> El sistema multiplica cada cantidad por su precio unitario de cabecera y suma todas las abrazaderas para obtener el precio total del kit por torre.
-                    </div>
-                  </Card>
-                </div>
-              )}
-
-              <DialogFooter className="border-t pt-3">
-                <Button variant="outline" size="sm" onClick={() => setIsImportModalOpen(false)}>
-                  Cerrar
-                </Button>
-                {importModalTab === "upload" && (
-                  <Button
-                    size="sm"
-                    onClick={handleConfirmImport}
-                    disabled={!importTargetPricelistId || importPreviewItems.length === 0 || importItemsMutation.isPending}
-                  >
-                    {importItemsMutation.isPending ? "Guardando..." : "Confirmar e Importar"}
-                  </Button>
-                )}
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-
-          {/* Modal: Create New Pricelist */}
-          <Dialog open={isNewPricelistOpen} onOpenChange={setIsNewPricelistOpen}>
-            <DialogContent className="sm:max-w-[500px]">
-              <DialogHeader>
-                <DialogTitle className="text-base font-bold flex items-center gap-2">
-                  <FileSpreadsheet className="w-4 h-4 text-primary" />
-                  Nueva Lista de Precios — {activeCategory}
-                </DialogTitle>
-                <DialogDescription className="text-xs text-muted-foreground">
-                  Crea una nueva ronda u oferta para un proveedor registrado en la categoría.
-                </DialogDescription>
-              </DialogHeader>
-
-              <div className="space-y-4 py-2">
-                <div className="grid gap-1.5">
-                  <Label className="text-xs font-semibold">Proveedor Homologado *</Label>
-                  {categorySuppliers.length > 0 ? (
-                    <Select
-                      value={newPlSupplierId}
-                      onValueChange={(val) => {
-                        setNewPlSupplierId(val);
-                        const sup = categorySuppliers.find((s) => s.id === val);
-                        if (sup?.incoterm) {
-                          setNewPlIncoterm(sup.incoterm);
-                        }
-                      }}
-                    >
-                      <SelectTrigger className="h-9 text-xs">
-                        <SelectValue placeholder="Selecciona un proveedor..." />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {categorySuppliers.map((s) => (
-                          <SelectItem key={s.id} value={s.id} className="text-xs">
-                            {s.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  ) : (
-                    <div className="p-3 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-md text-xs text-amber-800 dark:text-amber-300">
-                      No hay proveedores registrados para {activeCategory}.
-                    </div>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="grid gap-1.5">
-                    <Label className="text-xs font-semibold">Incoterm</Label>
-                    <Select value={newPlIncoterm} onValueChange={setNewPlIncoterm}>
-                      <SelectTrigger className="h-9 text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="EXW" className="text-xs">EXW — En Fábrica</SelectItem>
-                        <SelectItem value="FCA" className="text-xs">FCA — Franco Transportista</SelectItem>
-                        <SelectItem value="DAP" className="text-xs">DAP — Entregado en Destino</SelectItem>
-                        <SelectItem value="DDP" className="text-xs">DDP — Entregado con Aranceles</SelectItem>
-                        <SelectItem value="CIF" className="text-xs">CIF — Cost, Insurance & Freight</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="grid gap-1.5">
-                    <Label className="text-xs font-semibold">Moneda de Cotización</Label>
-                    <Select value={newPlCurrency} onValueChange={setNewPlCurrency}>
-                      <SelectTrigger className="h-9 text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="EUR" className="text-xs">EUR (€) — Euro</SelectItem>
-                        <SelectItem value="USD" className="text-xs">USD ($) — Dólar Americano</SelectItem>
-                        <SelectItem value="RMB" className="text-xs">RMB (¥) — Yuan Chino</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="grid gap-1.5">
-                    <Label className="text-xs font-semibold">Año / Campaña</Label>
-                    <Input
-                      type="number"
-                      value={newPlYear}
-                      onChange={(e) => setNewPlYear(parseInt(e.target.value) || 2027)}
-                      className="h-9 text-xs"
-                    />
-                  </div>
-
-                  <div className="grid gap-1.5">
-                    <Label className="text-xs font-semibold">Ronda de Negociación</Label>
-                    <Select value={newPlRound} onValueChange={setNewPlRound}>
-                      <SelectTrigger className="h-9 text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="Round 1" className="text-xs">Ronda 1 (RFQ Inicial)</SelectItem>
-                        <SelectItem value="Round 2" className="text-xs">Ronda 2 (Negociación)</SelectItem>
-                        <SelectItem value="Round 3" className="text-xs">Ronda 3 (Ajuste Final)</SelectItem>
-                        <SelectItem value="Final / Awarded" className="text-xs">Final / Adjudicado</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-
-                <div className="grid gap-1.5">
-                  <Label className="text-xs font-semibold">Observaciones / Alcance</Label>
-                  <Input
-                    placeholder="Ej. Oferta con precio DAP entregado en destino..."
-                    value={newPlNotes}
-                    onChange={(e) => setNewPlNotes(e.target.value)}
-                    className="h-9 text-xs"
-                  />
-                </div>
-              </div>
-
-              <DialogFooter className="border-t pt-3">
-                <Button variant="outline" size="sm" onClick={() => setIsNewPricelistOpen(false)}>
-                  Cancelar
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={handleCreatePricelist}
-                  disabled={!newPlSupplierId || createPricelistMutation.isPending}
-                >
-                  {createPricelistMutation.isPending ? "Creando..." : "Crear Lista de Precios"}
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
         </TabsContent>
 
         {/* ============================================================== */}
@@ -2488,6 +2099,411 @@ function InternalsPriceListPage() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* Modal: Bulk Import Excel */}
+      <Dialog open={isImportModalOpen} onOpenChange={setIsImportModalOpen}>
+        <DialogContent className="sm:max-w-[780px] max-h-[88vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <Upload className="w-4 h-4 text-primary" />
+              Cargar Oferta de Proveedor desde Excel (.xlsx)
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Importa listas de precios en formato tabular estándar (Cables/Tornillería) o formato matriz multi-columna (Abrazaderas).
+            </DialogDescription>
+          </DialogHeader>
+
+          {/* Sub-Tabs: Upload vs Format Guide */}
+          <div className="flex border-b pb-2 gap-2 mt-1">
+            <button
+              type="button"
+              onClick={() => setImportModalTab("upload")}
+              className={`text-xs px-3 py-1.5 rounded-md font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
+                importModalTab === "upload"
+                  ? "bg-primary text-primary-foreground shadow-xs"
+                  : "text-muted-foreground hover:bg-muted"
+              }`}
+            >
+              <Upload className="w-3.5 h-3.5" /> Subir Archivo
+            </button>
+            <button
+              type="button"
+              onClick={() => setImportModalTab("templates")}
+              className={`text-xs px-3 py-1.5 rounded-md font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
+                importModalTab === "templates"
+                  ? "bg-primary text-primary-foreground shadow-xs"
+                  : "text-muted-foreground hover:bg-muted"
+              }`}
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" /> Formatos Admitidos & Plantillas de Ejemplo
+            </button>
+          </div>
+
+          {importModalTab === "upload" ? (
+            <div className="space-y-4 py-2 flex-1 overflow-y-auto">
+              {/* Target Pricelist Select */}
+              <div className="grid gap-1.5">
+                <Label className="text-xs font-semibold">Lista de Precios Destino</Label>
+                <Select value={importTargetPricelistId} onValueChange={setImportTargetPricelistId}>
+                  <SelectTrigger className="h-9 text-xs">
+                    <SelectValue placeholder="Selecciona la lista destino..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {pricelistsData?.pricelists
+                      .filter((p) => p.category === activeCategory)
+                      .map((p) => (
+                        <SelectItem key={p.id} value={p.id} className="text-xs">
+                          {p.supplierName} ({p.round} · {p.year})
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* File Upload Box */}
+              <div
+                className="border-2 border-dashed border-border rounded-lg p-6 text-center hover:bg-muted/20 transition-colors cursor-pointer"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  onChange={handleExcelFileSelect}
+                  accept=".xlsx, .xls, .csv"
+                  className="hidden"
+                />
+                <FileSpreadsheet className="w-10 h-10 mx-auto mb-2 text-primary opacity-60" />
+                <p className="text-xs font-medium text-foreground">
+                  {importFileName ? importFileName : "Haz clic para seleccionar o arrastra el archivo Excel"}
+                </p>
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  Detecta automáticamente el formato (Tabular o Matriz de Abrazaderas)
+                </p>
+              </div>
+
+              {/* Format Detected Indicator */}
+              {importDetectedFormat && (
+                <div className="p-3 rounded-lg border bg-muted/40 flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <div>
+                      <span className="font-semibold text-foreground">Formato detectado: </span>
+                      <span className="text-primary font-medium">{importDetectedFormat}</span>
+                    </div>
+                  </div>
+                  <Badge variant="secondary" className="font-mono text-[11px] font-semibold">
+                    {importPreviewItems.length} líneas
+                  </Badge>
+                </div>
+              )}
+
+              {/* Preview Table */}
+              {importPreviewItems.length > 0 && (
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-semibold">
+                      Previsualización de Líneas ({importPreviewItems.length} detectadas)
+                    </span>
+                    <Badge className="bg-emerald-600 text-white text-[10px]">Listo para Importar</Badge>
+                  </div>
+                  <div className="max-h-48 overflow-y-auto border rounded-md">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-muted sticky top-0 border-b">
+                        <tr>
+                          <th className="p-2">Torre</th>
+                          <th className="p-2">Componente</th>
+                          <th className="p-2">SAP</th>
+                          <th className="p-2 text-center">Cant.</th>
+                          <th className="p-2 text-right">Precio Ofertado</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y">
+                        {importPreviewItems.slice(0, 15).map((it, idx) => (
+                          <tr key={idx} className="hover:bg-muted/30">
+                            <td className="p-2 font-mono font-medium">{it.towerModel}</td>
+                            <td className="p-2 truncate max-w-[180px]">{it.componentName}</td>
+                            <td className="p-2 font-mono text-muted-foreground">{it.sapCode || "-"}</td>
+                            <td className="p-2 text-center font-mono font-semibold text-primary">{it.quantity || 1}</td>
+                            <td className="p-2 text-right font-mono font-semibold text-emerald-600">{it.hollowPrice?.toFixed(2)} €</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            /* Templates & Format Guide Tab */
+            <div className="space-y-4 py-2 flex-1 overflow-y-auto pr-1">
+              {/* Case 1: Tabular Format */}
+              <Card className="p-4 border-border space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-sm text-foreground">Caso 1: Formato Tabular Estándar</span>
+                      <Badge variant="outline" className="text-[10px]">Cables · Tornillería · Equipos</Badge>
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Estructura tradicional por columnas donde cada fila representa una línea de producto o kit asignado a una torre.
+                    </p>
+                  </div>
+                  <Button size="sm" variant="outline" onClick={handleDownloadTabularTemplate} className="gap-1.5 text-xs shrink-0 cursor-pointer">
+                    <Download className="w-3.5 h-3.5 text-primary" /> Descargar Plantilla (.xlsx)
+                  </Button>
+                </div>
+
+                <div className="overflow-x-auto border rounded-md">
+                  <table className="w-full text-[11px] text-left">
+                    <thead className="bg-muted font-mono border-b text-foreground">
+                      <tr>
+                        <th className="p-2">Tower Model *</th>
+                        <th className="p-2">Component Name *</th>
+                        <th className="p-2">SAP Number</th>
+                        <th className="p-2 text-center">Quantity</th>
+                        <th className="p-2 text-center">Incoterm</th>
+                        <th className="p-2 text-right">Precio Ofertado *</th>
+                        <th className="p-2 text-right">Cu Content Kg</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border font-mono">
+                      <tr className="hover:bg-muted/20">
+                        <td className="p-2 font-semibold">TS105</td>
+                        <td className="p-2 text-foreground">LV-Cable Set 3x240mm²</td>
+                        <td className="p-2 text-muted-foreground">8014520</td>
+                        <td className="p-2 text-center">1</td>
+                        <td className="p-2 text-center font-bold text-primary">FCA</td>
+                        <td className="p-2 text-right text-emerald-600 font-semibold">3,850.00 €</td>
+                        <td className="p-2 text-right">182.50 kg</td>
+                      </tr>
+                      <tr className="hover:bg-muted/20">
+                        <td className="p-2 font-semibold">TS105</td>
+                        <td className="p-2 text-foreground">Tower Bolts Foot Flange M48</td>
+                        <td className="p-2 text-muted-foreground">8025110</td>
+                        <td className="p-2 text-center">120</td>
+                        <td className="p-2 text-center font-bold text-primary">DAP</td>
+                        <td className="p-2 text-right text-emerald-600 font-semibold">18.50 €</td>
+                        <td className="p-2 text-right">0 kg</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
+                  <span className="font-semibold text-foreground">ℹ️ Región y Landed Cost:</span> Las regiones de suministro no se eligen en este Excel; se configuran en el ERP al registrar al proveedor. El motor del ERP calcula automáticamente el coste de entrega a los destinos autorizados.
+                </div>
+              </Card>
+
+              {/* Case 2: Multi-Column Matrix Format */}
+              <Card className="p-4 border-border space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-sm text-foreground">Caso 2: Formato Matriz Multi-Columna</span>
+                      <Badge variant="outline" className="text-[10px]">Abrazaderas (Clamps) · Hardware Kits</Badge>
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Estructura horizontal (estilo ID-Technik). Los precios unitarios (€/ud) y códigos SAP se sitúan en las cabeceras por columna, y en las filas se detallan las cantidades por modelo de torre.
+                    </p>
+                  </div>
+                  <Button size="sm" variant="default" onClick={handleDownloadMatrixTemplate} className="gap-1.5 text-xs shrink-0 cursor-pointer">
+                    <Download className="w-3.5 h-3.5" /> Descargar Plantilla (.xlsx)
+                  </Button>
+                </div>
+
+                <div className="overflow-x-auto border rounded-md">
+                  <table className="w-full text-[11px] text-left">
+                    <tbody className="divide-y divide-border font-mono">
+                      <tr className="bg-muted/50 font-semibold text-muted-foreground">
+                        <td className="p-1.5 border-r">Fila 2: Precios Unitarios</td>
+                        <td className="p-1.5">Unit Price:</td>
+                        <td className="p-1.5 font-bold text-emerald-600">4.85 €</td>
+                        <td className="p-1.5 font-bold text-emerald-600">7.20 €</td>
+                        <td className="p-1.5 font-bold text-emerald-600">1.45 €</td>
+                      </tr>
+                      <tr className="bg-muted font-bold text-foreground">
+                        <td className="p-1.5 border-r">Fila 3: Componente</td>
+                        <td className="p-1.5">Tower Model</td>
+                        <td className="p-1.5">Clamp K 26/38</td>
+                        <td className="p-1.5">Clamp K 50/75</td>
+                        <td className="p-1.5">Rubber-inlay</td>
+                      </tr>
+                      <tr className="bg-muted/30 text-muted-foreground">
+                        <td className="p-1.5 border-r">Fila 4: SAP</td>
+                        <td className="p-1.5">SAP Number</td>
+                        <td className="p-1.5">8012615</td>
+                        <td className="p-1.5">8021810</td>
+                        <td className="p-1.5">8034501</td>
+                      </tr>
+                      <tr className="hover:bg-muted/20">
+                        <td className="p-1.5 border-r text-muted-foreground">Filas 5+: Cantidades</td>
+                        <td className="p-1.5 font-semibold text-foreground">TS105</td>
+                        <td className="p-1.5 font-bold text-primary">48 uds</td>
+                        <td className="p-1.5 font-bold text-primary">24 uds</td>
+                        <td className="p-1.5 font-bold text-primary">24 uds</td>
+                      </tr>
+                      <tr className="hover:bg-muted/20">
+                        <td className="p-1.5 border-r text-muted-foreground">Filas 5+: Cantidades</td>
+                        <td className="p-1.5 font-semibold text-foreground">TS125-01</td>
+                        <td className="p-1.5 font-bold text-primary">60 uds</td>
+                        <td className="p-1.5 font-bold text-primary">30 uds</td>
+                        <td className="p-1.5 font-bold text-primary">30 uds</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
+                  <span className="font-semibold text-foreground">ℹ️ Cómo lo calcula el ERP:</span> El sistema multiplica cada cantidad por su precio unitario de cabecera y suma todas las abrazaderas para obtener el precio total del kit por torre.
+                </div>
+              </Card>
+            </div>
+          )}
+
+          <DialogFooter className="border-t pt-3">
+            <Button variant="outline" size="sm" onClick={() => setIsImportModalOpen(false)}>
+              Cerrar
+            </Button>
+            {importModalTab === "upload" && (
+              <Button
+                size="sm"
+                onClick={handleConfirmImport}
+                disabled={!importTargetPricelistId || importPreviewItems.length === 0 || importItemsMutation.isPending}
+              >
+                {importItemsMutation.isPending ? "Guardando..." : "Confirmar e Importar"}
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal: Create New Pricelist */}
+      <Dialog open={isNewPricelistOpen} onOpenChange={setIsNewPricelistOpen}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <FileSpreadsheet className="w-4 h-4 text-primary" />
+              Nueva Lista de Precios — {activeCategory}
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Crea una nueva ronda u oferta para un proveedor registrado en la categoría.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            <div className="grid gap-1.5">
+              <Label className="text-xs font-semibold">Proveedor Homologado *</Label>
+              {categorySuppliers.length > 0 ? (
+                <Select
+                  value={newPlSupplierId}
+                  onValueChange={(val) => {
+                    setNewPlSupplierId(val);
+                    const sup = categorySuppliers.find((s) => s.id === val);
+                    if (sup?.incoterm) {
+                      setNewPlIncoterm(sup.incoterm);
+                    }
+                  }}
+                >
+                  <SelectTrigger className="h-9 text-xs">
+                    <SelectValue placeholder="Selecciona un proveedor..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {categorySuppliers.map((s) => (
+                      <SelectItem key={s.id} value={s.id} className="text-xs">
+                        {s.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <div className="p-3 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-md text-xs text-amber-800 dark:text-amber-300">
+                  No hay proveedores registrados para {activeCategory}.
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1.5">
+                <Label className="text-xs font-semibold">Incoterm</Label>
+                <Select value={newPlIncoterm} onValueChange={setNewPlIncoterm}>
+                  <SelectTrigger className="h-9 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="EXW" className="text-xs">EXW — En Fábrica</SelectItem>
+                    <SelectItem value="FCA" className="text-xs">FCA — Franco Transportista</SelectItem>
+                    <SelectItem value="DAP" className="text-xs">DAP — Entregado en Destino</SelectItem>
+                    <SelectItem value="DDP" className="text-xs">DDP — Entregado con Aranceles</SelectItem>
+                    <SelectItem value="CIF" className="text-xs">CIF — Cost, Insurance & Freight</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="grid gap-1.5">
+                <Label className="text-xs font-semibold">Moneda de Cotización</Label>
+                <Select value={newPlCurrency} onValueChange={setNewPlCurrency}>
+                  <SelectTrigger className="h-9 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="EUR" className="text-xs">EUR (€) — Euro</SelectItem>
+                    <SelectItem value="USD" className="text-xs">USD ($) — Dólar Americano</SelectItem>
+                    <SelectItem value="RMB" className="text-xs">RMB (¥) — Yuan Chino</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1.5">
+                <Label className="text-xs font-semibold">Año / Campaña</Label>
+                <Input
+                  type="number"
+                  value={newPlYear}
+                  onChange={(e) => setNewPlYear(parseInt(e.target.value) || 2027)}
+                  className="h-9 text-xs"
+                />
+              </div>
+
+              <div className="grid gap-1.5">
+                <Label className="text-xs font-semibold">Ronda de Negociación</Label>
+                <Select value={newPlRound} onValueChange={setNewPlRound}>
+                  <SelectTrigger className="h-9 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Round 1" className="text-xs">Ronda 1 (RFQ Inicial)</SelectItem>
+                    <SelectItem value="Round 2" className="text-xs">Ronda 2 (Negociación)</SelectItem>
+                    <SelectItem value="Round 3" className="text-xs">Ronda 3 (Ajuste Final)</SelectItem>
+                    <SelectItem value="Final / Awarded" className="text-xs">Final / Adjudicado</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label className="text-xs font-semibold">Observaciones / Alcance</Label>
+              <Input
+                placeholder="Ej. Oferta con precio DAP entregado en destino..."
+                value={newPlNotes}
+                onChange={(e) => setNewPlNotes(e.target.value)}
+                className="h-9 text-xs"
+              />
+            </div>
+          </div>
+
+          <DialogFooter className="border-t pt-3">
+            <Button variant="outline" size="sm" onClick={() => setIsNewPricelistOpen(false)}>
+              Cancelar
+            </Button>
+            <Button
+              size="sm"
+              onClick={handleCreatePricelist}
+              disabled={!newPlSupplierId || createPricelistMutation.isPending}
+            >
+              {createPricelistMutation.isPending ? "Creando..." : "Crear Lista de Precios"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* 3. DETAIL / EDIT ITEMS MODAL */}
       <Dialog open={!!selectedPricelistId} onOpenChange={(open) => !open && setSelectedPricelistId(null)}>
