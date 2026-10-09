@@ -34,6 +34,10 @@ import {
   FileCheck,
   Check,
   Wrench,
+  MoreHorizontal,
+  HelpCircle,
+  Info,
+  X,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { PageShell } from "@/components/page-shell";
@@ -42,7 +46,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Dialog,
   DialogContent,
@@ -122,6 +135,21 @@ const CATEGORY_NAMES_MAP: Record<string, string> = {
   "General": "📦 Componentes Generales (General)",
 };
 
+const DESTINATION_OPTIONS = [
+  { value: "DE", label: "Alemania (Rostock Hub)", flag: "🇩🇪" },
+  { value: "ES", label: "España (Vicarli Hub)", flag: "🇪🇸" },
+  { value: "DK", label: "Dinamarca (Esbjerg Hub)", flag: "🇩🇰" },
+  { value: "PL", label: "Polonia (Szczecin Hub)", flag: "🇵🇱" },
+  { value: "PT", label: "Portugal", flag: "🇵🇹" },
+  { value: "FR", label: "Francia", flag: "🇫🇷" },
+  { value: "SE", label: "Suecia", flag: "🇸🇪" },
+  { value: "TR", label: "Turquía (Izmir Hub)", flag: "🇹🇷" },
+  { value: "CN", label: "China (Tianjin Hub)", flag: "🇨🇳" },
+  { value: "US", label: "Estados Unidos (Des Moines)", flag: "🇺🇸" },
+  { value: "IN", label: "India (Chennai Hub)", flag: "🇮🇳" },
+  { value: "BR", label: "Brasil", flag: "🇧🇷" },
+];
+
 function InternalsPriceListPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -187,11 +215,6 @@ function InternalsPriceListPage() {
   const [importFileName, setImportFileName] = useState<string>("");
   const [importDetectedFormat, setImportDetectedFormat] = useState<string>("");
   const [importModalTab, setImportModalTab] = useState<"upload" | "templates">("upload");
-
-  // Tower BOM State
-  const [bomSearchTerm, setBomSearchTerm] = useState<string>("");
-  const [bomTowerFilter, setBomTowerFilter] = useState<string>("ALL");
-  const [bomCategoryFilter, setBomCategoryFilter] = useState<string>("ALL");
 
   // Create Pricelist Dialog State
   const [isNewPricelistOpen, setIsNewPricelistOpen] = useState(false);
@@ -860,36 +883,28 @@ function InternalsPriceListPage() {
     return { name: best[0], wins: best[1], total: filteredMatrixRows.length };
   }, [matrixData?.suppliers, filteredMatrixRows]);
 
-  // Filtered BOM items for Catalog Tab
-  const uniqueBomTowers = useMemo(() => {
-    if (!towerBomData) return [];
-    const map = new Map<string, { model: string; fullName: string }>();
-    towerBomData.forEach((b) => {
-      if (b.towerModel && !map.has(b.towerModel)) {
-        map.set(b.towerModel, {
-          model: b.towerModel,
-          fullName: b.fullTowerName || b.towerModel,
-        });
-      }
-    });
-    return Array.from(map.values()).sort((a, b) => a.fullName.localeCompare(b.fullName));
-  }, [towerBomData]);
+  // Active Category Helpers & Coverage Metrics
+  const isCopperCategory = useMemo(() => {
+    return activeCategory === "LV-Cables" || activeCategory === "MV-Cables" || activeCategory === "Busbars";
+  }, [activeCategory]);
 
-  const filteredBomItems = useMemo(() => {
-    if (!towerBomData) return [];
-    return towerBomData.filter((item) => {
-      const matchSearch =
-        !bomSearchTerm ||
-        item.componentName.toLowerCase().includes(bomSearchTerm.toLowerCase()) ||
-        (item.sapCode && item.sapCode.toLowerCase().includes(bomSearchTerm.toLowerCase())) ||
-        (item.nxDoc && item.nxDoc.toLowerCase().includes(bomSearchTerm.toLowerCase())) ||
-        item.towerModel.toLowerCase().includes(bomSearchTerm.toLowerCase()) ||
-        (item.fullTowerName && item.fullTowerName.toLowerCase().includes(bomSearchTerm.toLowerCase()));
-      const matchTower = bomTowerFilter === "ALL" || item.towerModel === bomTowerFilter;
-      const matchCat = bomCategoryFilter === "ALL" || item.category === bomCategoryFilter;
-      return matchSearch && matchTower && matchCat;
-    });
-  }, [towerBomData, bomSearchTerm, bomTowerFilter, bomCategoryFilter]);
+  const activeCategoryPricelists = useMemo(() => {
+    return (pricelistsData?.pricelists || []).filter((pl) => pl.category === activeCategory);
+  }, [pricelistsData?.pricelists, activeCategory]);
+
+  const coverageStats = useMemo(() => {
+    const rows = matrixData?.rows || [];
+    if (rows.length === 0) {
+      return { total: 0, covered: 0, missing: 0, percent: 0 };
+    }
+    const covered = rows.filter(
+      (r) => r.lowestLandedPrice > 0 && !!r.lowestSupplier
+    ).length;
+    const total = rows.length;
+    const missing = Math.max(0, total - covered);
+    const percent = total > 0 ? Math.round((covered / total) * 100) : 0;
+    return { total, covered, missing, percent };
+  }, [matrixData?.rows]);
 
   return (
     <PageShell
@@ -899,31 +914,6 @@ function InternalsPriceListPage() {
         <div className="flex items-center gap-2 flex-wrap">
           <Button
             variant="default"
-            size="sm"
-            onClick={handleDownloadOfficialRfqTemplate}
-            className="text-xs font-semibold gap-1.5 cursor-pointer shadow-xs bg-primary text-primary-foreground hover:bg-primary/90"
-            title="Descarga la plantilla Excel con todas las torres del catálogo para licitar esta categoría"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
-            Descargar RFQ Oficial ({activeCategory})
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              const catPls = pricelistsData?.pricelists.filter((p) => p.category === activeCategory) || [];
-              if (catPls.length > 0) {
-                setImportTargetPricelistId(catPls[0].id);
-              }
-              setIsImportModalOpen(true);
-            }}
-            className="text-xs font-medium gap-1.5 cursor-pointer"
-          >
-            <Upload className="w-3.5 h-3.5 text-primary" />
-            Cargar Oferta Excel
-          </Button>
-          <Button
-            variant="outline"
             size="sm"
             onClick={() => {
               if (categorySuppliers.length > 0) {
@@ -936,20 +926,93 @@ function InternalsPriceListPage() {
               }
               setIsNewPricelistOpen(true);
             }}
-            className="text-xs font-medium gap-1.5 cursor-pointer"
+            className="text-xs font-semibold gap-1.5 cursor-pointer shadow-xs bg-primary text-primary-foreground hover:bg-primary/90"
           >
-            <Plus className="w-3.5 h-3.5 text-primary" />
-            Nueva Lista
+            <Plus className="w-3.5 h-3.5" />
+            Nueva Oferta
           </Button>
+
           <Button
             variant="outline"
             size="sm"
-            onClick={handleExportMatrixToExcel}
-            className="text-xs font-medium gap-1.5 cursor-pointer"
+            onClick={() => {
+              const catPls = pricelistsData?.pricelists.filter((p) => p.category === activeCategory) || [];
+              if (catPls.length > 0) {
+                setImportTargetPricelistId(catPls[0].id);
+              }
+              setIsImportModalOpen(true);
+            }}
+            className="text-xs font-medium gap-1.5 cursor-pointer bg-card hover:bg-muted"
           >
-            <Download className="w-3.5 h-3.5 text-muted-foreground" />
-            Exportar Benchmark
+            <Upload className="w-3.5 h-3.5 text-primary" />
+            Cargar Oferta (Excel)
           </Button>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-xs font-medium gap-1.5 cursor-pointer bg-card hover:bg-muted text-muted-foreground hover:text-foreground"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-primary" />
+                Plantillas & Exportar
+                <ChevronDown className="w-3.5 h-3.5 opacity-60 ml-0.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-64">
+              <DropdownMenuLabel className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                Plantillas para Proveedores
+              </DropdownMenuLabel>
+              <DropdownMenuItem
+                onClick={handleDownloadOfficialRfqTemplate}
+                className="text-xs cursor-pointer gap-2 py-2"
+              >
+                <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                <div>
+                  <div className="font-medium text-foreground">RFQ Oficial ({activeCategory})</div>
+                  <div className="text-[10px] text-muted-foreground">Con torres del catálogo Nordex</div>
+                </div>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={handleDownloadTabularTemplate}
+                className="text-xs cursor-pointer gap-2 py-2"
+              >
+                <FileCheck className="w-4 h-4 text-blue-600" />
+                <div>
+                  <div className="font-medium text-foreground">Plantilla Tabular Básica</div>
+                  <div className="text-[10px] text-muted-foreground">Formato estándar de cables/tornillería</div>
+                </div>
+              </DropdownMenuItem>
+              {activeCategory === "Cable Clamps" && (
+                <DropdownMenuItem
+                  onClick={handleDownloadMatrixTemplate}
+                  className="text-xs cursor-pointer gap-2 py-2"
+                >
+                  <Layers className="w-4 h-4 text-purple-600" />
+                  <div>
+                    <div className="font-medium text-foreground">Plantilla Matriz Abrazaderas</div>
+                    <div className="text-[10px] text-muted-foreground">Formato multimodelo con goma</div>
+                  </div>
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                Exportación de Datos
+              </DropdownMenuLabel>
+              <DropdownMenuItem
+                onClick={handleExportMatrixToExcel}
+                className="text-xs cursor-pointer gap-2 py-2"
+              >
+                <Download className="w-4 h-4 text-primary" />
+                <div>
+                  <div className="font-medium text-foreground">Exportar Benchmark a Excel</div>
+                  <div className="text-[10px] text-muted-foreground">Comparativa completa con Landed DAP</div>
+                </div>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
           <Button
             variant="ghost"
             size="sm"
@@ -960,7 +1023,7 @@ function InternalsPriceListPage() {
               refetchPvo();
               toast.info("Datos recargados");
             }}
-            className="text-xs font-medium h-9 w-9 p-0"
+            className="text-xs font-medium h-9 w-9 p-0 cursor-pointer"
             title="Recargar datos"
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -1016,105 +1079,112 @@ function InternalsPriceListPage() {
         </div>
       </div>
 
-      {/* 2. EXECUTIVE SOURCING SUMMARY CARDS */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-        {/* Card 1: Torres Nordex en Catálogo */}
+      {/* 2. EXECUTIVE SOURCING SUMMARY STRIP */}
+      <div className={`grid grid-cols-1 md:grid-cols-3 ${isCopperCategory ? "lg:grid-cols-4" : ""} gap-4 mb-6`}>
+        {/* Card 1: Cobertura de Torres */}
         <Card className="p-4 bg-card/60 backdrop-blur-sm border-border flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-              <Building className="w-3.5 h-3.5 text-blue-500" />
-              Torres en Catálogo
+              <CheckCircle2 className="w-3.5 h-3.5 text-blue-500" />
+              Cobertura de Ofertas
             </span>
-            <Badge variant="secondary" className="text-[10px]">Nordex BOM</Badge>
-          </div>
-          <div className="text-2xl font-bold tracking-tight text-foreground mt-1">
-            {filteredMatrixRows.length} Torres
-          </div>
-          <div className="text-[11px] text-muted-foreground">
-            Modelos de aerogenerador configurados para {activeCategory}
-          </div>
-        </Card>
-
-        {/* Card 2: Proveedores en Competición */}
-        <Card className="p-4 bg-card/60 backdrop-blur-sm border-border flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-              <Building2 className="w-3.5 h-3.5 text-emerald-500" />
-              Proveedores Homologados
-            </span>
-            <Badge className="bg-emerald-600/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 text-[10px]">
-              {roundFilter}
+            <Badge
+              variant={coverageStats.percent === 100 ? "default" : "secondary"}
+              className={`text-[10px] ${
+                coverageStats.percent === 100
+                  ? "bg-emerald-600/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                  : ""
+              }`}
+            >
+              {coverageStats.percent}% cubierto
             </Badge>
           </div>
-          <div className="text-2xl font-bold tracking-tight text-foreground mt-1 truncate">
-            {matrixData?.suppliers.length || 0} Proveedores
+          <div className="mt-2">
+            <div className="text-2xl font-bold tracking-tight text-foreground">
+              {coverageStats.covered}
+              <span className="text-xs font-normal text-muted-foreground ml-1.5">
+                / {coverageStats.total} torres cotizadas
+              </span>
+            </div>
+            <Progress
+              value={coverageStats.percent}
+              className="h-1.5 mt-2 bg-muted"
+            />
           </div>
-          <div className="text-[11px] text-muted-foreground truncate" title={matrixData?.suppliers.map((s) => s.name).join(", ")}>
-            {matrixData?.suppliers.map((s) => s.name).join(", ") || "Sin ofertas registradas"}
+          <div className="text-[11px] text-muted-foreground mt-2">
+            {coverageStats.missing === 0 && coverageStats.total > 0 ? (
+              <span className="text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
+                ✓ Catálogo completo con ofertas registradas
+              </span>
+            ) : (
+              <span>
+                {coverageStats.missing} torre(s) sin cotización en {activeCategory}
+              </span>
+            )}
           </div>
         </Card>
 
-        {/* Card 3: Mejor Oferta Landed Cost */}
+        {/* Card 2: Mejor Oferta Landed & Destino Integrado */}
         <Card className="p-4 bg-card/60 backdrop-blur-sm border-border flex flex-col justify-between border-l-4 border-l-emerald-500">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
               <Award className="w-3.5 h-3.5 text-emerald-500" />
-              Mejor Oferta ({destRegion})
+              Proveedor Recomendado
             </span>
-            <Badge variant="outline" className="text-[10px] text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40">
-              Top Sourcing
-            </Badge>
+            <div className="w-36">
+              <Select value={destRegion} onValueChange={(val) => setDestRegion(val)}>
+                <SelectTrigger className="h-6 text-[11px] px-2 bg-background border-muted" title="Cambiar puerto/país de entrega Landed DAP">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="max-h-60">
+                  {DESTINATION_OPTIONS.map((d) => (
+                    <SelectItem key={d.value} value={d.value} className="text-xs">
+                      <span className="mr-1">{d.flag}</span> {d.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
-          <div className="text-2xl font-bold tracking-tight text-foreground mt-1 truncate">
-            {bestSupplierOverall?.name || "En evaluación"}
+          <div className="text-2xl font-bold tracking-tight text-foreground mt-2 truncate">
+            {bestSupplierOverall?.name || "Sin ofertas"}
           </div>
-          <div className="text-[11px] text-muted-foreground">
-            {bestSupplierOverall && bestSupplierOverall.wins > 0
-              ? `Líder en ${bestSupplierOverall.wins} de ${bestSupplierOverall.total} torres (Landed DAP ${destRegion})`
-              : `Calculando costes de flete y aranceles hacia ${destRegion}`}
+          <div className="text-[11px] text-muted-foreground mt-1">
+            {bestSupplierOverall && bestSupplierOverall.wins > 0 ? (
+              <span>
+                Líder en <strong className="text-foreground">{bestSupplierOverall.wins}</strong> de {bestSupplierOverall.total} torres (Landed DAP {destRegion})
+              </span>
+            ) : (
+              <span>Calculando costes de transporte y aranceles a {destRegion}</span>
+            )}
           </div>
         </Card>
 
-        {/* Card 4: Parámetro Clave de Coste */}
-        {activeCategory === "Cable Clamps" ? (
-          <Card className="p-4 bg-card/60 backdrop-blur-sm border-border flex flex-col justify-between border-l-4 border-l-purple-500">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-purple-500" />
-                Materia Prima: Poliamida PA6
-              </span>
-              <Badge variant="outline" className="text-[10px] text-purple-600 bg-purple-50 dark:bg-purple-950/40">
-                ICIS Plásticos
-              </Badge>
-            </div>
-            <div className="text-2xl font-bold tracking-tight text-foreground mt-1">
-              2.85
-              <span className="text-xs font-normal text-muted-foreground ml-1.5">€/kg</span>
-            </div>
-            <div className="text-[11px] text-muted-foreground">
-              Polímero ignífugo sin halógenos según norma IEC 61914
-            </div>
-          </Card>
-        ) : activeCategory === "Tower Bolts" ? (
-          <Card className="p-4 bg-card/60 backdrop-blur-sm border-border flex flex-col justify-between border-l-4 border-l-blue-500">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-blue-500" />
-                Materia Prima: Acero 10.9
-              </span>
-              <Badge variant="outline" className="text-[10px] text-blue-600 bg-blue-50 dark:bg-blue-950/40">
-                S&P Steel
-              </Badge>
-            </div>
-            <div className="text-2xl font-bold tracking-tight text-foreground mt-1">
-              920.00
-              <span className="text-xs font-normal text-muted-foreground ml-1.5">€/t</span>
-            </div>
-            <div className="text-[11px] text-muted-foreground">
-              Indexación a alambrón, aleaciones y recargos energéticos
-            </div>
-          </Card>
-        ) : (
+        {/* Card 3: Proveedores en Competición */}
+        <Card className="p-4 bg-card/60 backdrop-blur-sm border-border flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+              <Building2 className="w-3.5 h-3.5 text-blue-500" />
+              Proveedores en Competición
+            </span>
+            <Badge className="bg-primary/10 text-primary border-primary/20 text-[10px]">
+              {roundFilter}
+            </Badge>
+          </div>
+          <div className="text-2xl font-bold tracking-tight text-foreground mt-2">
+            {matrixData?.suppliers.length || 0}
+            <span className="text-xs font-normal text-muted-foreground ml-1.5">ofertantes</span>
+          </div>
+          <div
+            className="text-[11px] text-muted-foreground truncate mt-1"
+            title={matrixData?.suppliers.map((s) => s.name).join(", ")}
+          >
+            {matrixData?.suppliers.map((s) => s.name).join(", ") || "Sin proveedores en esta ronda"}
+          </div>
+        </Card>
+
+        {/* Card 4 (Conditional): Cobre LME Cash (Hedging) */}
+        {isCopperCategory && (
           <Card className="p-4 bg-card/60 backdrop-blur-sm border-border flex flex-col justify-between border-l-4 border-l-amber-500">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
@@ -1122,15 +1192,15 @@ function InternalsPriceListPage() {
                 Cobre LME Cash (Hedging)
               </span>
               <Badge variant="outline" className="text-[10px] text-amber-600 bg-amber-50 dark:bg-amber-950/40">
-                LME
+                LME Index
               </Badge>
             </div>
             {isEditingCopper ? (
-              <div className="flex items-center gap-2 mt-1">
+              <div className="flex items-center gap-2 mt-2">
                 <Input
                   type="number"
                   step="0.01"
-                  className="h-8 text-base font-bold"
+                  className="h-8 text-base font-bold bg-background"
                   value={copperRateInput}
                   onChange={(e) => setCopperRateInput(e.target.value)}
                   autoFocus
@@ -1143,18 +1213,23 @@ function InternalsPriceListPage() {
                 </Button>
               </div>
             ) : (
-              <div className="flex items-baseline justify-between mt-1">
+              <div className="flex items-baseline justify-between mt-2">
                 <div className="text-2xl font-bold tracking-tight text-foreground">
                   {currentCopper.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   <span className="text-xs font-normal text-muted-foreground ml-1.5">€/100kg</span>
                 </div>
-                <Button variant="ghost" size="sm" className="h-7 text-xs text-muted-foreground hover:text-foreground" onClick={() => setIsEditingCopper(true)}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                  onClick={() => setIsEditingCopper(true)}
+                >
                   <Edit className="w-3 h-3 mr-1" /> Editar
                 </Button>
               </div>
             )}
-            <div className="text-[11px] text-muted-foreground">
-              Recalcula el coste del metal de forma global en tiempo real
+            <div className="text-[11px] text-muted-foreground mt-1">
+              Recalcula el recargo de metal de forma global en tiempo real
             </div>
           </Card>
         )}
@@ -1162,22 +1237,18 @@ function InternalsPriceListPage() {
 
       {/* 3. MAIN TABS INTERFACE */}
       <Tabs defaultValue="matrix" className="w-full">
-        <TabsList className="grid grid-cols-4 max-w-3xl mb-4 bg-muted/60">
-          <TabsTrigger value="matrix" className="text-xs font-medium">
+        <TabsList className="grid grid-cols-3 max-w-xl mb-4 bg-muted/60 p-1">
+          <TabsTrigger value="matrix" className="text-xs font-medium cursor-pointer">
             <Layers className="w-3.5 h-3.5 mr-1.5" />
-            Torres & Proveedores (Benchmark)
+            Comparativa & Benchmark
           </TabsTrigger>
-          <TabsTrigger value="pvo_simulator" className="text-xs font-medium">
-            <Calculator className="w-3.5 h-3.5 mr-1.5 text-emerald-600" />
-            PVO & Demanda Master Schedule
-          </TabsTrigger>
-          <TabsTrigger value="pricelists" className="text-xs font-medium">
+          <TabsTrigger value="pricelists" className="text-xs font-medium cursor-pointer">
             <FileSpreadsheet className="w-3.5 h-3.5 mr-1.5" />
-            Listas de Precios ({pricelistsData?.pricelists.length || 0})
+            Ofertas de Proveedores ({activeCategoryPricelists.length})
           </TabsTrigger>
-          <TabsTrigger value="catalog" className="text-xs font-medium">
-            <Building className="w-3.5 h-3.5 mr-1.5" />
-            Catálogo de Ingeniería ({towerBomData?.length || 0})
+          <TabsTrigger value="pvo_simulator" className="text-xs font-medium cursor-pointer">
+            <Calculator className="w-3.5 h-3.5 mr-1.5 text-emerald-600" />
+            Demanda Anual & PVO
           </TabsTrigger>
         </TabsList>
 
@@ -1186,53 +1257,83 @@ function InternalsPriceListPage() {
         {/* ============================================================== */}
         <TabsContent value="matrix" className="space-y-4">
           {/* Controls & Filters Bar */}
-          <Card className="p-4 bg-card/40 border-border">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex flex-wrap items-center gap-3">
-                {/* Search */}
-                <div className="relative w-64">
-                  <Search className="w-4 h-4 absolute left-2.5 top-2.5 text-muted-foreground" />
+          <Card className="p-3.5 bg-card/60 backdrop-blur-sm border-border">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              {/* Primary Search & View Mode */}
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="relative w-64 sm:w-72">
+                  <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-muted-foreground" />
                   <Input
-                    placeholder="Buscar torre, SAP, NX Doc..."
+                    placeholder="Buscar por torre, SAP o doc..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="pl-8 text-xs h-9"
+                    className="pl-8 text-xs h-8 bg-background"
                   />
+                  {searchTerm && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchTerm("")}
+                      className="absolute right-2.5 top-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  )}
                 </div>
 
-                {/* Destination Hub (Landed Cost Engine) */}
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-medium text-muted-foreground flex items-center gap-1">
-                    <Filter className="w-3.5 h-3.5" /> Destino (Landed DAP):
-                  </span>
-                  <Select value={destRegion} onValueChange={(val) => setDestRegion(val)}>
-                    <SelectTrigger className="w-44 text-xs h-9">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="DE">Alemania</SelectItem>
-                      <SelectItem value="ES">España</SelectItem>
-                      <SelectItem value="DK">Dinamarca</SelectItem>
-                      <SelectItem value="PL">Polonia</SelectItem>
-                      <SelectItem value="PT">Portugal</SelectItem>
-                      <SelectItem value="FR">Francia</SelectItem>
-                      <SelectItem value="SE">Suecia</SelectItem>
-                      <SelectItem value="TR">Turquía</SelectItem>
-                      <SelectItem value="CN">China</SelectItem>
-                      <SelectItem value="US">Estados Unidos</SelectItem>
-                      <SelectItem value="IN">India</SelectItem>
-                      <SelectItem value="BR">Brasil</SelectItem>
-                    </SelectContent>
-                  </Select>
+                {/* View Mode Toggle */}
+                <div className="flex items-center rounded-lg border bg-background p-0.5 shadow-2xs">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("tower")}
+                    className={`text-xs px-2.5 py-1 rounded-md flex items-center gap-1.5 transition-all cursor-pointer font-medium ${
+                      viewMode === "tower"
+                        ? "bg-primary text-primary-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                    }`}
+                    title="Agrupar por modelo de torre calculando el precio total del kit de componentes"
+                  >
+                    <Building className="w-3 h-3" /> Modelo de Torre (Kit)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("component")}
+                    className={`text-xs px-2.5 py-1 rounded-md flex items-center gap-1.5 transition-all cursor-pointer font-medium ${
+                      viewMode === "component"
+                        ? "bg-primary text-primary-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                    }`}
+                    title="Mostrar líneas individuales de cada componente"
+                  >
+                    <Layers className="w-3 h-3" /> Componentes
+                  </button>
                 </div>
 
-                {/* Round Filter */}
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-medium text-muted-foreground flex items-center gap-1">
-                    Ronda:
-                  </span>
+                {viewMode === "tower" && filteredMatrixRows.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleToggleExpandAll}
+                    className="h-8 text-xs text-muted-foreground hover:text-foreground gap-1 px-2.5 cursor-pointer"
+                  >
+                    {expandedRows.size >= filteredMatrixRows.length ? (
+                      <>
+                        <ChevronUp className="w-3.5 h-3.5" /> Colapsar Todo
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown className="w-3.5 h-3.5" /> Expandir BOM ({filteredMatrixRows.length})
+                      </>
+                    )}
+                  </Button>
+                )}
+              </div>
+
+              {/* Secondary Filters: Ronda & Norma */}
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] font-medium text-muted-foreground">Ronda:</span>
                   <Select value={roundFilter} onValueChange={(val) => setRoundFilter(val)}>
-                    <SelectTrigger className="w-40 text-xs h-9">
+                    <SelectTrigger className="w-36 text-xs h-8 bg-background">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -1245,150 +1346,181 @@ function InternalsPriceListPage() {
                   </Select>
                 </div>
 
-                {/* Norm Filter */}
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs text-muted-foreground">Norma:</span>
+                <div className="flex items-center gap-1">
+                  <span className="text-[11px] font-medium text-muted-foreground">Norma:</span>
                   <div className="flex border rounded-md overflow-hidden bg-background">
                     {["ALL", "IEC", "UL/CSA"].map((n) => (
                       <button
                         key={n}
                         type="button"
                         onClick={() => setNormFilter(n)}
-                        className={`text-xs px-2.5 py-1 transition-colors ${
+                        className={`text-[11px] px-2 py-0.5 transition-colors cursor-pointer ${
                           normFilter === n
                             ? "bg-primary text-primary-foreground font-semibold"
                             : "text-muted-foreground hover:bg-muted"
                         }`}
                       >
-                        {n}
+                        {n === "ALL" ? "Todas" : n}
                       </button>
                     ))}
                   </div>
                 </div>
 
-                {/* View Mode Toggle */}
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs text-muted-foreground">Vista:</span>
-                  <div className="flex border rounded-md overflow-hidden bg-background">
-                    <button
-                      type="button"
-                      onClick={() => setViewMode("tower")}
-                      className={`text-xs px-2.5 py-1 flex items-center gap-1 transition-colors cursor-pointer ${
-                        viewMode === "tower"
-                          ? "bg-primary text-primary-foreground font-semibold"
-                          : "text-muted-foreground hover:bg-muted"
-                      }`}
-                      title="Agrupar por modelo de torre calculando el precio total del kit de componentes"
-                    >
-                      <Building className="w-3 h-3" /> Modelo de Torre (Kit)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setViewMode("component")}
-                      className={`text-xs px-2.5 py-1 flex items-center gap-1 transition-colors cursor-pointer ${
-                        viewMode === "component"
-                          ? "bg-primary text-primary-foreground font-semibold"
-                          : "text-muted-foreground hover:bg-muted"
-                      }`}
-                      title="Mostrar líneas individuales de cada componente"
-                    >
-                      <Layers className="w-3 h-3" /> Componentes
-                    </button>
-                  </div>
-                </div>
-
-                {viewMode === "tower" && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleToggleExpandAll}
-                    className="h-8 text-xs text-muted-foreground hover:text-foreground gap-1"
-                  >
-                    {expandedRows.size >= filteredMatrixRows.length && filteredMatrixRows.length > 0 ? (
-                      <>
-                        <ChevronUp className="w-3.5 h-3.5" /> Colapsar Todo
-                      </>
-                    ) : (
-                      <>
-                        <ChevronDown className="w-3.5 h-3.5" /> Expandir Todo
-                      </>
-                    )}
-                  </Button>
-                )}
-              </div>
-
-              {/* Status summary */}
-              <div className="text-xs text-muted-foreground flex items-center gap-2">
-                <span>
-                  Mostrando <strong>{filteredMatrixRows.length}</strong> {viewMode === "tower" ? "modelos de torre" : "líneas de componente"}
-                </span>
-                <Badge variant="outline" className="text-[11px] text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30">
-                  <CheckCircle2 className="w-3 h-3 mr-1" /> Mejor precio resaltado en verde
+                <Badge variant="outline" className="text-[11px] text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 border-emerald-500/20 py-0.5 ml-1" title="Landed DAP: Precio entregado en destino incluyendo flete y aranceles">
+                  <CheckCircle2 className="w-3 h-3 mr-1" /> Landed DAP {destRegion}
                 </Badge>
               </div>
             </div>
           </Card>
 
-          {/* Large Side-by-Side Matrix Table */}
-          <Card className="overflow-hidden border-border">
-            <div className="overflow-x-auto max-h-[620px]">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead className="bg-muted/80 backdrop-blur-sm sticky top-0 z-10 border-b border-border shadow-xs">
-                  <tr>
-                    <th className="p-3 font-semibold text-muted-foreground min-w-[200px]">
-                      {viewMode === "tower" ? "Torre / Modelo (BOM)" : "Torre / Modelo"}
-                    </th>
-                    <th className="p-3 font-semibold text-muted-foreground min-w-[200px]">
-                      {viewMode === "tower" ? "Kit / Configuración" : "Componente / SAP"}
-                    </th>
-                    {viewMode === "tower" ? (
-                      <th className="p-3 font-semibold text-muted-foreground text-center w-28">
-                        Piezas Kit
-                      </th>
-                    ) : activeCategory === "Tower Bolts" ? (
-                      <>
-                        <th className="p-3 font-semibold text-muted-foreground text-center w-28">Brida</th>
-                        <th className="p-3 font-semibold text-muted-foreground text-center w-24">QTY</th>
-                      </>
-                    ) : activeCategory === "Cable Clamps" ? (
-                      <>
-                        <th className="p-3 font-semibold text-muted-foreground text-center w-28">Material</th>
-                        <th className="p-3 font-semibold text-muted-foreground text-center w-24">QTY / Torre</th>
-                      </>
-                    ) : (
-                      <th className="p-3 font-semibold text-muted-foreground text-center w-24">Cobre (kg)</th>
-                    )}
+          {/* Onboarding Empty State if 0 Pricelists */}
+          {activeCategoryPricelists.length === 0 ? (
+            <Card className="p-8 border-dashed border-2 text-center bg-card/40 my-2">
+              <div className="max-w-xl mx-auto space-y-4">
+                <div className="w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center mx-auto">
+                  <FileSpreadsheet className="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-foreground">
+                    No hay ofertas registradas para {CATEGORY_NAMES_MAP[activeCategory] || activeCategory}
+                  </h3>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Para comenzar el benchmark comparativo, descarga la plantilla RFQ oficial o importa la oferta recibida de un proveedor.
+                  </p>
+                </div>
 
-                    {/* Dynamic Supplier Columns */}
-                    {matrixData?.suppliers.map((sup) => (
-                      <th
-                        key={`${sup.name}_${sup.round}`}
-                        className={`p-3 font-semibold text-center border-l min-w-[190px] ${
-                          sup.isAwarded
-                            ? "bg-emerald-50/50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400"
-                            : "text-muted-foreground"
-                        }`}
-                      >
-                        <div className="flex items-center justify-center gap-1">
-                          <span>{sup.name}</span>
-                          {sup.isAwarded && (
-                            <Badge className="bg-emerald-600 text-white text-[9px] px-1 py-0 h-4">
-                              {(sup.awardedSow * 100).toFixed(0)}% SOW
-                            </Badge>
-                          )}
-                        </div>
-                        <div className="text-[10px] font-normal text-muted-foreground">
-                          {sup.country} · {sup.round}
-                        </div>
-                        <div className="text-[9px] font-mono text-muted-foreground/80 mt-0.5">
-                          {viewMode === "tower" ? "Total Kit Landed DAP" : "Precio Landed DAP"}
-                        </div>
+                {/* 3 Steps Guide */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-left pt-2">
+                  <div className="p-3.5 rounded-lg border bg-background/60 shadow-2xs">
+                    <div className="text-[10px] font-bold text-primary uppercase tracking-wider">Paso 1</div>
+                    <div className="text-xs font-semibold text-foreground mt-1">Descargar RFQ</div>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      Excel oficial con todos los modelos de torre y SAP de Nordex.
+                    </p>
+                  </div>
+                  <div className="p-3.5 rounded-lg border bg-background/60 shadow-2xs">
+                    <div className="text-[10px] font-bold text-primary uppercase tracking-wider">Paso 2</div>
+                    <div className="text-xs font-semibold text-foreground mt-1">Enviar a Licitación</div>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      Los proveedores completan sus precios y condiciones de entrega.
+                    </p>
+                  </div>
+                  <div className="p-3.5 rounded-lg border bg-background/60 shadow-2xs">
+                    <div className="text-[10px] font-bold text-primary uppercase tracking-wider">Paso 3</div>
+                    <div className="text-xs font-semibold text-foreground mt-1">Cargar Oferta</div>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      El sistema calcula automáticamente el Landed Cost DAP y ranking.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-center gap-2 pt-2">
+                  <Button
+                    variant="default"
+                    size="sm"
+                    onClick={handleDownloadOfficialRfqTemplate}
+                    className="gap-1.5 text-xs font-semibold cursor-pointer shadow-xs"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    Descargar RFQ Oficial
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      if (categorySuppliers.length > 0) {
+                        setNewPlSupplierId(categorySuppliers[0].id);
+                      }
+                      setIsNewPricelistOpen(true);
+                    }}
+                    className="gap-1.5 text-xs cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5 text-primary" />
+                    Crear Oferta Manual
+                  </Button>
+                </div>
+              </div>
+            </Card>
+          ) : (
+            <Card className="overflow-hidden border-border">
+              <div className="overflow-x-auto max-h-[620px]">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="bg-muted/80 backdrop-blur-sm sticky top-0 z-10 border-b border-border shadow-xs">
+                    <tr>
+                      <th className="p-3 font-semibold text-muted-foreground min-w-[200px]">
+                        {viewMode === "tower" ? "Torre / Modelo (BOM)" : "Torre / Modelo"}
                       </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {filteredMatrixRows.map((row, rIdx) => {
+                      <th className="p-3 font-semibold text-muted-foreground min-w-[200px]">
+                        {viewMode === "tower" ? "Kit / Configuración" : "Componente / SAP"}
+                      </th>
+                      {viewMode === "tower" ? (
+                        <th className="p-3 font-semibold text-muted-foreground text-center w-28">
+                          Piezas Kit
+                        </th>
+                      ) : activeCategory === "Tower Bolts" ? (
+                        <>
+                          <th className="p-3 font-semibold text-muted-foreground text-center w-28">Brida</th>
+                          <th className="p-3 font-semibold text-muted-foreground text-center w-24">QTY</th>
+                        </>
+                      ) : activeCategory === "Cable Clamps" ? (
+                        <>
+                          <th className="p-3 font-semibold text-muted-foreground text-center w-28">Material</th>
+                          <th className="p-3 font-semibold text-muted-foreground text-center w-24">QTY / Torre</th>
+                        </>
+                      ) : (
+                        <th className="p-3 font-semibold text-muted-foreground text-center w-24">Cobre (kg)</th>
+                      )}
+
+                      {/* Dynamic Supplier Columns */}
+                      {matrixData?.suppliers.map((sup) => (
+                        <th
+                          key={`${sup.name}_${sup.round}`}
+                          className={`p-3 font-semibold text-center border-l min-w-[190px] ${
+                            sup.isAwarded
+                              ? "bg-emerald-50/50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400"
+                              : "text-muted-foreground"
+                          }`}
+                        >
+                          <div className="flex items-center justify-center gap-1">
+                            <span>{sup.name}</span>
+                            {sup.isAwarded && (
+                              <Badge className="bg-emerald-600 text-white text-[9px] px-1 py-0 h-4">
+                                {(sup.awardedSow * 100).toFixed(0)}% SOW
+                              </Badge>
+                            )}
+                          </div>
+                          <div className="text-[10px] font-normal text-muted-foreground">
+                            {sup.country} · {sup.round}
+                          </div>
+                          <div className="text-[9px] font-mono text-muted-foreground/80 mt-0.5">
+                            {viewMode === "tower" ? "Total Kit Landed DAP" : "Precio Landed DAP"}
+                          </div>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {filteredMatrixRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={12} className="p-12 text-center text-muted-foreground">
+                          <Search className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                          <p className="text-sm font-semibold text-foreground">No se encontraron torres con los filtros seleccionados</p>
+                          <p className="text-xs text-muted-foreground mt-1">Prueba a cambiar el término de búsqueda o restablecer la norma y ronda.</p>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="text-xs mt-3 cursor-pointer"
+                            onClick={() => {
+                              setSearchTerm("");
+                              setNormFilter("ALL");
+                            }}
+                          >
+                            Restablecer Filtros
+                          </Button>
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredMatrixRows.map((row, rIdx) => {
                     const isExpanded = expandedRows.has(row.towerModel);
                     const hasSubItems = row.subItems && row.subItems.length > 0;
 
@@ -1648,15 +1780,156 @@ function InternalsPriceListPage() {
                         )}
                       </Fragment>
                     );
-                  })}
-                </tbody>
+                  })
+                )}
+              </tbody>
               </table>
             </div>
           </Card>
+        )}
+      </TabsContent>
+
+        {/* ============================================================== */}
+        {/* TAB 2: PRICELISTS MANAGER & EXCEL IMPORT                       */}
+        {/* ============================================================== */}
+        <TabsContent value="pricelists" className="space-y-4">
+          {/* Header Action Bar */}
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-4 bg-card/60 backdrop-blur-sm border rounded-lg">
+            <div>
+              <h2 className="text-sm font-bold text-foreground flex items-center gap-1.5">
+                Listas de Precios de {activeCategory}
+              </h2>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {categorySuppliers.length} proveedor(es) homologado(s) en la base de datos para esta categoría.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-xs gap-1.5 cursor-pointer"
+                onClick={() => {
+                  if (activeCategoryPricelists.length > 0) {
+                    setImportTargetPricelistId(activeCategoryPricelists[0].id);
+                  }
+                  setIsImportModalOpen(true);
+                }}
+              >
+                <Upload className="w-3.5 h-3.5 text-primary" />
+                Cargar Oferta Excel
+              </Button>
+
+              <Button
+                size="sm"
+                className="text-xs gap-1.5 bg-primary text-primary-foreground font-medium shadow-xs cursor-pointer"
+                onClick={() => {
+                  if (categorySuppliers.length > 0) {
+                    setNewPlSupplierId(categorySuppliers[0].id);
+                  } else {
+                    setNewPlSupplierId("");
+                  }
+                  setIsNewPricelistOpen(true);
+                }}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Nueva Lista de Precios
+              </Button>
+            </div>
+          </div>
+
+          {/* Cards Grid or Empty State */}
+          {activeCategoryPricelists.length === 0 ? (
+            <Card className="p-10 text-center border-dashed border-2 flex flex-col items-center justify-center bg-card/40">
+              <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mb-4">
+                <FileSpreadsheet className="w-6 h-6 text-primary" />
+              </div>
+              <h3 className="text-base font-bold text-foreground">
+                No hay ofertas registradas para {activeCategory}
+              </h3>
+              <p className="text-xs text-muted-foreground max-w-md mt-1 mb-6">
+                Aún no se han importado listas de precios de proveedores para esta familia en la campaña actual. Puedes cargar una plantilla Excel enviada por el proveedor o dar de alta una nueva lista manual.
+              </p>
+              <div className="flex items-center gap-3">
+                <Button
+                  size="sm"
+                  className="text-xs gap-1.5 cursor-pointer"
+                  onClick={() => {
+                    if (categorySuppliers.length > 0) {
+                      setNewPlSupplierId(categorySuppliers[0].id);
+                    } else {
+                      setNewPlSupplierId("");
+                    }
+                    setIsNewPricelistOpen(true);
+                  }}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Nueva Lista de Precios
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="text-xs gap-1.5 cursor-pointer"
+                  onClick={() => setIsImportModalOpen(true)}
+                >
+                  <Upload className="w-3.5 h-3.5 text-primary" />
+                  Cargar Oferta Excel
+                </Button>
+              </div>
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {activeCategoryPricelists.map((pl) => (
+                <Card key={pl.id} className="p-5 border-border flex flex-col justify-between hover:shadow-md transition-shadow">
+                  <div>
+                    <div className="flex items-start justify-between gap-2 mb-2">
+                      <div>
+                        <h3 className="font-bold text-base text-foreground flex items-center gap-1.5">
+                          {pl.supplierName}
+                          <span className="text-xs font-normal text-muted-foreground">({pl.supplierCountry})</span>
+                        </h3>
+                        <div className="text-xs text-muted-foreground mt-0.5">{pl.round} · Campaña {pl.year}</div>
+                      </div>
+                      {pl.isAwarded ? (
+                        <Badge className="bg-emerald-600 text-white text-xs">
+                          <Award className="w-3 h-3 mr-1" />
+                          {Math.round(pl.awardedSow * 100)}% SOW
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline" className="text-xs text-muted-foreground">
+                          {pl.status}
+                        </Badge>
+                      )}
+                    </div>
+
+                    <p className="text-xs text-muted-foreground mt-2 line-clamp-2">
+                      {pl.notes || "Lista de precios oficial cargada desde Excel del comprador."}
+                    </p>
+                  </div>
+
+                  <div className="pt-4 mt-4 border-t border-border flex items-center justify-between">
+                    <div className="text-xs">
+                      <span className="font-bold text-foreground">{pl.itemCount}</span>{" "}
+                      <span className="text-muted-foreground">torres cotizadas</span>
+                    </div>
+                    <Button
+                      variant="default"
+                      size="sm"
+                      className="text-xs cursor-pointer"
+                      onClick={() => setSelectedPricelistId(pl.id)}
+                    >
+                      <Eye className="w-3.5 h-3.5 mr-1" />
+                      Ver / Editar Líneas
+                    </Button>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
         </TabsContent>
 
         {/* ============================================================== */}
-        {/* TAB 2: PVO & DEMANDA REAL MASTER SCHEDULE                       */}
+        {/* TAB 3: PVO & DEMANDA REAL MASTER SCHEDULE                       */}
         {/* ============================================================== */}
         <TabsContent value="pvo_simulator" className="space-y-6">
           {/* Header Card with Real Demand from Master Schedule */}
@@ -1813,288 +2086,6 @@ function InternalsPriceListPage() {
                   </Card>
                 ))}
               </div>
-            </div>
-          </Card>
-        </TabsContent>
-
-        {/* ============================================================== */}
-        {/* TAB 3: PRICELISTS MANAGER & EXCEL IMPORT                       */}
-        {/* ============================================================== */}
-        <TabsContent value="pricelists" className="space-y-4">
-          {/* Header Action Bar */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-4 bg-card/60 backdrop-blur-sm border rounded-lg">
-            <div>
-              <h2 className="text-sm font-bold text-foreground flex items-center gap-1.5">
-                Listas de Precios de {activeCategory}
-              </h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {categorySuppliers.length} proveedor(es) homologado(s) en la base de datos para esta categoría.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                className="text-xs gap-1.5"
-                onClick={() => {
-                  if (pricelistsData?.pricelists && pricelistsData.pricelists.length > 0) {
-                    setImportTargetPricelistId(pricelistsData.pricelists[0].id);
-                  }
-                  setIsImportModalOpen(true);
-                }}
-              >
-                <Upload className="w-3.5 h-3.5 text-primary" />
-                Cargar Oferta Excel
-              </Button>
-
-              <Button
-                size="sm"
-                className="text-xs gap-1.5 bg-primary text-primary-foreground font-medium shadow-xs"
-                onClick={() => {
-                  if (categorySuppliers.length > 0) {
-                    setNewPlSupplierId(categorySuppliers[0].id);
-                  } else {
-                    setNewPlSupplierId("");
-                  }
-                  setIsNewPricelistOpen(true);
-                }}
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Nueva Lista de Precios
-              </Button>
-            </div>
-          </div>
-
-          {/* Cards Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {pricelistsData?.pricelists
-              .filter((pl) => pl.category === activeCategory)
-              .map((pl) => (
-                <Card key={pl.id} className="p-5 border-border flex flex-col justify-between hover:shadow-md transition-shadow">
-                  <div>
-                    <div className="flex items-start justify-between gap-2 mb-2">
-                      <div>
-                        <h3 className="font-bold text-base text-foreground flex items-center gap-1.5">
-                          {pl.supplierName}
-                          <span className="text-xs font-normal text-muted-foreground">({pl.supplierCountry})</span>
-                        </h3>
-                        <div className="text-xs text-muted-foreground mt-0.5">{pl.round} · Campaña {pl.year}</div>
-                      </div>
-                      {pl.isAwarded ? (
-                        <Badge className="bg-emerald-600 text-white text-xs">
-                          <Award className="w-3 h-3 mr-1" />
-                          {Math.round(pl.awardedSow * 100)}% SOW
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline" className="text-xs text-muted-foreground">
-                          {pl.status}
-                        </Badge>
-                      )}
-                    </div>
-
-                    <p className="text-xs text-muted-foreground mt-2 line-clamp-2">
-                      {pl.notes || "Lista de precios oficial cargada desde Excel del comprador."}
-                    </p>
-                  </div>
-
-                  <div className="pt-4 mt-4 border-t border-border flex items-center justify-between">
-                    <div className="text-xs">
-                      <span className="font-bold text-foreground">{pl.itemCount}</span>{" "}
-                      <span className="text-muted-foreground">torres cotizadas</span>
-                    </div>
-                    <Button
-                      variant="default"
-                      size="sm"
-                      className="text-xs"
-                      onClick={() => setSelectedPricelistId(pl.id)}
-                    >
-                      <Eye className="w-3.5 h-3.5 mr-1" />
-                      Ver / Editar Líneas
-                    </Button>
-                  </div>
-                </Card>
-              ))}
-          </div>
-        </TabsContent>
-
-        {/* ============================================================== */}
-        {/* TAB 4: MASTER TOWER BOM (663 COMPONENTS FROM EXCEL)            */}
-        {/* ============================================================== */}
-        <TabsContent value="catalog" className="space-y-4">
-          <Card className="p-4 bg-card/40 border-border">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="relative w-64">
-                  <Search className="w-4 h-4 absolute left-2.5 top-2.5 text-muted-foreground" />
-                  <Input
-                    placeholder="Buscar componente, SAP, NX Doc..."
-                    value={bomSearchTerm}
-                    onChange={(e) => setBomSearchTerm(e.target.value)}
-                    className="pl-8 h-9 text-xs"
-                  />
-                </div>
-
-                <Select value={bomCategoryFilter} onValueChange={setBomCategoryFilter}>
-                  <SelectTrigger className="w-44 h-9 text-xs">
-                    <SelectValue placeholder="Categoría" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="ALL">Todas las Categorías</SelectItem>
-                    <SelectItem value="LV-Cables">LV-Cables</SelectItem>
-                    <SelectItem value="MV-Cables">MV-Cables</SelectItem>
-                    <SelectItem value="Tower Bolts">Tower Bolts</SelectItem>
-                    <SelectItem value="Cable Clamps">Cable Clamps</SelectItem>
-                  </SelectContent>
-                </Select>
-
-                <Select value={bomTowerFilter} onValueChange={setBomTowerFilter}>
-                  <SelectTrigger className="w-80 h-9 text-xs">
-                    <SelectValue placeholder="Modelo Canónico de Torre" />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-72">
-                    <SelectItem value="ALL">Todas las Torres ({uniqueBomTowers.length})</SelectItem>
-                    {uniqueBomTowers.map((tm) => (
-                      <SelectItem key={tm.model} value={tm.model} className="text-xs">
-                        <span className="font-medium">{tm.fullName}</span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="text-xs text-muted-foreground flex items-center gap-2">
-                <span>Total: <strong>{filteredBomItems.length}</strong> componentes en BOM</span>
-                <Badge variant="outline" className="text-[11px] text-blue-600 bg-blue-50 dark:bg-blue-950/30">
-                  <Layers className="w-3 h-3 mr-1" /> Vinculado a Master Schedule
-                </Badge>
-              </div>
-            </div>
-          </Card>
-
-          <Card className="overflow-hidden border-border">
-            <div className="overflow-x-auto max-h-[620px]">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead className="bg-muted/80 backdrop-blur-sm sticky top-0 z-10 border-b border-border shadow-xs">
-                  <tr>
-                    <th className="p-3 font-semibold text-muted-foreground min-w-[160px]">Modelo de Torre</th>
-                    <th className="p-3 font-semibold text-muted-foreground w-28">Categoría</th>
-                    <th className="p-3 font-semibold text-muted-foreground min-w-[220px]">Componente & Ensamblaje</th>
-                    <th className="p-3 font-semibold text-muted-foreground min-w-[170px]">Códigos Oficiales</th>
-                    <th className="p-3 font-semibold text-muted-foreground text-center w-28">Brida / Ubic.</th>
-                    <th className="p-3 font-semibold text-muted-foreground text-center w-24">QTY / Longitud</th>
-                    <th className="p-3 font-semibold text-muted-foreground text-center w-28">Materia Prima</th>
-                    <th className="p-3 font-semibold text-muted-foreground min-w-[180px]">Tapa / Protección</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {filteredBomItems.map((item) => (
-                    <tr key={item.id} className="hover:bg-muted/30 transition-colors">
-                      <td className="p-3 text-foreground min-w-[260px]">
-                        <div className="font-semibold text-xs text-foreground leading-snug">
-                          {item.fullTowerName || item.towerModel}
-                        </div>
-                        <div className="flex items-center gap-1.5 mt-1">
-                          <Badge variant="secondary" className="font-mono text-[10px] py-0 px-1.5 font-medium">
-                            {item.towerModel}
-                          </Badge>
-                          {item.norm && item.norm !== "Universal" && (
-                            <Badge variant="outline" className="text-[9px] py-0 px-1 font-normal">
-                              {item.norm}
-                            </Badge>
-                          )}
-                          <span className="text-[10px] text-muted-foreground font-sans">
-                            {item.platform || "Delta 4000"}
-                          </span>
-                        </div>
-                      </td>
-
-                      <td className="p-3">
-                        <Badge
-                          variant="secondary"
-                          className={`text-[10px] ${
-                            item.category === "LV-Cables"
-                              ? "bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300"
-                              : item.category === "MV-Cables"
-                              ? "bg-purple-100 dark:bg-purple-950/50 text-purple-800 dark:text-purple-300"
-                              : item.category === "Cable Clamps"
-                              ? "bg-teal-100 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300"
-                              : "bg-blue-100 dark:bg-blue-950/50 text-blue-800 dark:text-blue-300"
-                          }`}
-                        >
-                          {item.category}
-                        </Badge>
-                        <div className="text-[10px] text-muted-foreground mt-0.5">
-                          {item.subCategory || "-"}
-                        </div>
-                      </td>
-
-                      <td className="p-3 font-medium text-foreground">
-                        <div className="truncate max-w-[240px]" title={item.componentName}>
-                          {item.componentName}
-                        </div>
-                        {item.voltageClassKv && (
-                          <div className="text-[10px] text-muted-foreground">
-                            {item.voltageClassKv} kV · {item.crossSectionMm2}
-                          </div>
-                        )}
-                      </td>
-
-                      <td className="p-3 font-mono text-[11px]">
-                        <div>SAP: <strong className="text-foreground">{item.sapCode || "-"}</strong></div>
-                        <div className="text-muted-foreground">NX: {item.nxDoc || "-"}</div>
-                      </td>
-
-                      <td className="p-3 text-center">
-                        {item.flangeLocation ? (
-                          <span className="inline-block px-2 py-0.5 rounded bg-muted font-medium text-[11px]">
-                            {item.flangeLocation}
-                          </span>
-                        ) : (
-                          <span className="text-muted-foreground">-</span>
-                        )}
-                      </td>
-
-                      <td className="p-3 text-center font-mono font-medium">
-                        {item.category === "Tower Bolts" ? (
-                          <span className="font-bold text-primary">{item.quantity} sets</span>
-                        ) : (
-                          <span>{item.lengthM} m</span>
-                        )}
-                      </td>
-
-                      <td className="p-3 text-center font-mono">
-                        {item.cuContentKg && item.cuContentKg > 0 ? (
-                          <span className="text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded font-medium text-[11px]">
-                            {item.cuContentKg} kg Cu
-                          </span>
-                        ) : item.totalWeightKg && item.totalWeightKg > 0 ? (
-                          <span className="text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded text-[11px]">
-                            {item.totalWeightKg} kg
-                          </span>
-                        ) : (
-                          <span className="text-muted-foreground">-</span>
-                        )}
-                      </td>
-
-                      <td className="p-3 text-[11px]">
-                        {item.capMaterialName ? (
-                          <div>
-                            <div className="truncate max-w-[170px] text-foreground font-medium" title={item.capMaterialName}>
-                              {item.capMaterialName}
-                            </div>
-                            <div className="text-muted-foreground font-mono text-[10px]">
-                              SAP: {item.capSapCode || "-"}
-                            </div>
-                          </div>
-                        ) : (
-                          <span className="text-muted-foreground">-</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
             </div>
           </Card>
         </TabsContent>
