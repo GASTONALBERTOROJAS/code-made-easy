@@ -25,6 +25,10 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
     model: rfq.model ?? "",
     qty: rfq.qty ?? 0,
     steel: rfq.steelTonnage ?? 0,
+    grossSteel: rfq.grossSteelTonnage ?? Math.round((rfq.steelTonnage ?? 0) * 1.05),
+    scrapRate: rfq.steelTonnage && rfq.steelTonnage > 0
+      ? Number(((((rfq.grossSteelTonnage ?? Math.round(rfq.steelTonnage * 1.05)) - rfq.steelTonnage) / rfq.steelTonnage) * 100).toFixed(1))
+      : 5.0,
     flanges: rfq.flangesTonnage ?? 0,
     steelProvider: rfq.steelProvider ?? "",
     steelContract: rfq.steelContract ?? "",
@@ -37,7 +41,26 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
 });
 
 export const createConversionRfq = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: any }) => {
-  await db.insert(dbConversionRfqs).values({ id: data.id, project: data.project, manufacturerId: data.manufacturerId ?? null, manufacturerName: data.manufacturerName, status: "Pendiente", capable: null, date: new Date().toISOString().split("T")[0], model: data.model ?? null, qty: data.qty ?? 0, steelTonnage: data.steelTonnage ?? 0, flangesTonnage: data.flangesTonnage ?? 0, steelProvider: data.steelProvider ?? null, steelContract: data.steelContract ?? null, logisticsCostLadder: data.logisticsCostLadder ?? 0, logisticsCostPlatform: data.logisticsCostPlatform ?? 0, logisticsCostLift: data.logisticsCostLift ?? 0, createdAt: new Date().toISOString().split("T")[0] });
+  await db.insert(dbConversionRfqs).values({
+    id: data.id,
+    project: data.project,
+    manufacturerId: data.manufacturerId ?? null,
+    manufacturerName: data.manufacturerName,
+    status: "Pendiente",
+    capable: null,
+    date: new Date().toISOString().split("T")[0],
+    model: data.model ?? null,
+    qty: data.qty ?? 0,
+    steelTonnage: data.steelTonnage ?? 0,
+    grossSteelTonnage: data.grossSteelTonnage ?? Math.round((data.steelTonnage ?? 0) * 1.05),
+    flangesTonnage: data.flangesTonnage ?? 0,
+    steelProvider: data.steelProvider ?? null,
+    steelContract: data.steelContract ?? null,
+    logisticsCostLadder: data.logisticsCostLadder ?? 0,
+    logisticsCostPlatform: data.logisticsCostPlatform ?? 0,
+    logisticsCostLift: data.logisticsCostLift ?? 0,
+    createdAt: new Date().toISOString().split("T")[0]
+  });
   if (data.bomItems?.length > 0) { await db.insert(dbConversionRfqBomItems).values(data.bomItems.map((b: any, i: number) => ({ id: b.id || crypto.randomUUID(), rfqId: data.id, name: b.name, type: b.type, qty: Number(b.qty) || 0, unitPrice: b.unitPrice ?? 0, totalPrice: b.totalPrice ?? 0, currency: b.currency ?? "EUR", assignedContractId: b.assignedContractId ?? null, sortOrder: i }))); }
   if (data.conversionItems?.length > 0) { await db.insert(dbConversionRfqConversionItems).values(data.conversionItems.map((c: any, i: number) => ({ id: c.id || crypto.randomUUID(), rfqId: data.id, name: c.name, cost: 0, sortOrder: i }))); }
   
@@ -53,8 +76,14 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
   return { success: true, id: data.id };
 });
 
-export const submitRfqPortalQuote = createServerFn({ method: "POST" }).inputValidator((d: { rfqId: string; conversionItems: { id: string; cost: number }[] }) => d).handler(async ({ data }) => {
-  await db.update(dbConversionRfqs).set({ status: "En Revisión", capable: true }).where(eq(dbConversionRfqs.id, data.rfqId));
+export const submitRfqPortalQuote = createServerFn({ method: "POST" })
+  .inputValidator((d: { rfqId: string; grossSteelTonnage?: number; conversionItems: { id: string; cost: number }[] }) => d)
+  .handler(async ({ data }) => {
+    const updatePayload: any = { status: "En Revisión", capable: true };
+    if (data.grossSteelTonnage !== undefined && data.grossSteelTonnage !== null) {
+      updatePayload.grossSteelTonnage = Number(data.grossSteelTonnage);
+    }
+    await db.update(dbConversionRfqs).set(updatePayload).where(eq(dbConversionRfqs.id, data.rfqId));
   for (const item of data.conversionItems) { await db.update(dbConversionRfqConversionItems).set({ cost: item.cost }).where(eq(dbConversionRfqConversionItems.id, item.id)); }
   
   await db.insert(dbConversionRfqAuditLog).values({
@@ -185,7 +214,7 @@ export const getRfqByToken = createServerFn({ method: "GET" })
   });
 
 export const submitQuoteByToken = createServerFn({ method: "POST" })
-  .inputValidator((d: { token: string; conversionItems: { id: string; cost: number }[] }) => d)
+  .inputValidator((d: { token: string; grossSteelTonnage?: number; conversionItems: { id: string; cost: number }[] }) => d)
   .handler(async ({ data }) => {
     // Re-verify token
     const rfqQuery = await db.select().from(dbConversionRfqs).where(eq(dbConversionRfqs.accessToken, data.token));
@@ -206,12 +235,17 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     }
 
     // Process update
+    const updateFields: any = { 
+      status: "Cotizado", 
+      capable: true,
+      submittedAt: new Date().toISOString()
+    };
+    if (data.grossSteelTonnage !== undefined && data.grossSteelTonnage !== null) {
+      updateFields.grossSteelTonnage = Number(data.grossSteelTonnage);
+    }
+
     await db.update(dbConversionRfqs)
-      .set({ 
-        status: "Cotizado", 
-        capable: true,
-        submittedAt: new Date().toISOString()
-      })
+      .set(updateFields)
       .where(eq(dbConversionRfqs.id, rfq.id));
       
     for (const item of data.conversionItems) { 

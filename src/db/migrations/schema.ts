@@ -599,6 +599,7 @@ export const dbConversionRfqs = schema03Entrega.table("db_conversion_rfqs", {
 	model: text("model"),
 	qty: bigint("qty", { mode: "number" }),
 	steelTonnage: bigint("steel_tonnage", { mode: "number" }),
+	grossSteelTonnage: bigint("gross_steel_tonnage", { mode: "number" }),
 	flangesTonnage: bigint("flanges_tonnage", { mode: "number" }),
 	steelProvider: text("steel_provider"),
 	steelContract: text("steel_contract"),

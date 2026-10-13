@@ -147,7 +147,9 @@ interface Rfq {
   rejectionReason?: string; // 'capacity', 'costs', 'leadTime'
   model?: string;
   qty?: number;
-  steel?: number;
+  steel?: number; // Net weight (NX)
+  grossSteel?: number; // Gross weight (input by TM)
+  scrapRate?: number; // Scrap % calculated from gross vs net
   flanges?: number;
   steelProvider?: string;
   steelContract?: string;
@@ -427,6 +429,7 @@ function ConversionPage() {
   // Portal Simulator State
   const [isSimulatingPortal, setIsSimulatingPortal] = useState(false);
   const [portalInputs, setPortalInputs] = useState<Record<string, number>>({});
+  const [portalGrossSteel, setPortalGrossSteel] = useState<number>(0);
 
   // Audit Logs State
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
@@ -937,6 +940,7 @@ function ConversionPage() {
       const manuObj = manufacturers.find((m) => m.name === manuName);
       const newId = `RFQ-${new Date().getFullYear()}-${String(rfqs.length + 1 + index).padStart(3, "0")}`;
 
+      const estGrossSteel = Math.round(newRfqSteel * 1.05);
       const newRfq: Rfq = {
         id: newId,
         project: newRfqProjectName,
@@ -947,6 +951,8 @@ function ConversionPage() {
         model: newRfqModel,
         qty: newRfqQty,
         steel: newRfqSteel,
+        grossSteel: estGrossSteel,
+        scrapRate: 5.0,
         flanges: newRfqFlanges,
         steelProvider: newRfqProvider,
         steelContract: newRfqContract,
@@ -968,6 +974,7 @@ function ConversionPage() {
             model: newRfqModel,
             qty: newRfqQty,
             steelTonnage: newRfqSteel,
+            grossSteelTonnage: estGrossSteel,
             flangesTonnage: newRfqFlanges,
             steelProvider: newRfqProvider,
             steelContract: newRfqContract,
@@ -1572,7 +1579,7 @@ function ConversionPage() {
                           <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1">
                             Project / Supplier
                           </TableHead>
-                          <TableHead className="w-24 text-center text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1">
+                          <TableHead className="w-32 text-center text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1">
                             Volume
                           </TableHead>
                           <TableHead className="w-28 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1">
@@ -1731,12 +1738,19 @@ function ConversionPage() {
                                           </div>
                                         </TableCell>
                                         <TableCell className="py-1 text-center">
-                                          <Badge
-                                            variant="outline"
-                                            className="font-mono text-[10.5px] py-0 h-4.5 bg-background text-foreground/80 border-border"
-                                          >
-                                            {rfq.qty}
-                                          </Badge>
+                                          <div className="flex flex-col items-center justify-center gap-0.5">
+                                            <Badge
+                                              variant="outline"
+                                              className="font-mono text-[10.5px] py-0 h-4.5 bg-background text-foreground/80 border-border"
+                                            >
+                                              {rfq.qty} WTG
+                                            </Badge>
+                                            {rfq.steel ? (
+                                              <span className="text-[9.5px] text-muted-foreground font-mono leading-none whitespace-nowrap">
+                                                {rfq.steel}t net · <span className="text-primary font-medium">{rfq.grossSteel || Math.round(rfq.steel * 1.05)}t gross</span>
+                                              </span>
+                                            ) : null}
+                                          </div>
                                         </TableCell>
                                         <TableCell className="py-1">
                                           <div className="flex items-center gap-1.5 text-[11px]">
@@ -2089,6 +2103,29 @@ function ConversionPage() {
                     )}
                   </div>
                 </div>
+                <div>
+                  <span className="text-[11px] text-muted-foreground uppercase tracking-wider">
+                    Net Weight (NX)
+                  </span>
+                  <div className="text-sm font-semibold font-mono mt-0.5">
+                    {selectedRfq.steel ? `${selectedRfq.steel.toLocaleString()} t` : "-"}
+                  </div>
+                </div>
+                <div>
+                  <span className="text-[11px] text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                    <span>Gross Weight (TM)</span>
+                    <span className="text-[10px] text-primary bg-primary/10 px-1.5 py-0.2 rounded font-mono font-medium">
+                      +{selectedRfq.scrapRate ?? 5.0}% scrap
+                    </span>
+                  </span>
+                  <div className="text-sm font-semibold font-mono mt-0.5 text-primary">
+                    {selectedRfq.grossSteel
+                      ? `${selectedRfq.grossSteel.toLocaleString()} t`
+                      : selectedRfq.steel
+                      ? `${Math.round(selectedRfq.steel * 1.05).toLocaleString()} t`
+                      : "-"}
+                  </div>
+                </div>
               </div>
 
               {/* Status Alert for Rejections */}
@@ -2411,7 +2448,10 @@ function ConversionPage() {
                 {selectedRfq.status === "Pendiente" && (
                   <div className="flex items-center gap-2">
                     <Button
-                      onClick={() => setIsSimulatingPortal(true)}
+                      onClick={() => {
+                        setPortalGrossSteel(selectedRfq.grossSteel || Math.round((selectedRfq.steel || 0) * 1.05));
+                        setIsSimulatingPortal(true);
+                      }}
                       className="bg-amber-600 hover:bg-amber-700 text-white text-xs h-9 px-4 rounded-lg flex items-center gap-2"
                     >
                       <Activity className="h-4 w-4" />
@@ -2471,6 +2511,62 @@ function ConversionPage() {
           </SheetHeader>
           {selectedRfq && (
             <div className="space-y-4">
+              {/* Technical Specifications & Steel Demand */}
+              <div className="p-4 bg-muted/30 rounded-xl border border-border space-y-3">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Technical Specifications & Steel Demand
+                </h3>
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <span className="text-muted-foreground block text-[11px]">Turbines (WTG)</span>
+                    <span className="font-semibold text-sm">{selectedRfq.qty}</span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block text-[11px]">Tower Model</span>
+                    <span className="font-semibold text-sm">{selectedRfq.model || "-"}</span>
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-border/60 space-y-2">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="text-muted-foreground">Net Weight (NX Theoretical)</span>
+                    <span className="font-mono font-bold">{selectedRfq.steel ? `${selectedRfq.steel.toLocaleString()} t` : "-"}</span>
+                  </div>
+
+                  <div className="p-3 bg-background rounded-lg border border-border space-y-1.5">
+                    <div className="flex justify-between items-center text-xs">
+                      <label className="font-semibold text-foreground flex items-center gap-1.5">
+                        <span>Gross Weight (input by TM)</span>
+                        {(() => {
+                          const net = selectedRfq.steel || 0;
+                          const scrap = net > 0 ? (((portalGrossSteel - net) / net) * 100).toFixed(1) : "0.0";
+                          return (
+                            <span className="text-[10px] text-primary bg-primary/10 px-1.5 py-0.5 rounded font-mono font-medium">
+                              {Number(scrap) >= 0 ? `+${scrap}%` : `${scrap}%`} scrap
+                            </span>
+                          );
+                        })()}
+                      </label>
+                    </div>
+                    <div className="relative flex items-center">
+                      <Input
+                        type="number"
+                        required
+                        value={portalGrossSteel || ""}
+                        onChange={(e) => setPortalGrossSteel(Number(e.target.value))}
+                        placeholder="e.g. 1050"
+                        className="h-8 text-xs font-mono font-bold pr-7 bg-muted/20"
+                      />
+                      <span className="absolute right-2 text-xs text-muted-foreground font-medium pointer-events-none">t</span>
+                    </div>
+                    <p className="text-[10px] text-muted-foreground leading-tight">
+                      Gross steel required including cutting, beveling & process scrap (default +5%).
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Conversion Cost Items */}
               <div className="p-4 bg-muted/50 rounded-xl border border-border">
                 <h3 className="text-sm font-semibold mb-2">
                   Completar Cotización para {selectedRfq.project}
@@ -2530,6 +2626,7 @@ function ConversionPage() {
                     await submitRfqPortalQuote({
                       data: {
                         rfqId: selectedRfq.id,
+                        grossSteelTonnage: portalGrossSteel,
                         conversionItems: (updatedItems || []).map((item) => ({
                           id: item.id,
                           cost: item.cost || 0,
@@ -2541,11 +2638,18 @@ function ConversionPage() {
                   }
 
                   // Update local state
+                  const calculatedScrap =
+                    selectedRfq.steel && selectedRfq.steel > 0
+                      ? Number((((portalGrossSteel - selectedRfq.steel) / selectedRfq.steel) * 100).toFixed(1))
+                      : 5.0;
+
                   setRfqs(
                     rfqs.map((r) =>
                       r.id === selectedRfq.id
                         ? {
                           ...r,
+                          grossSteel: portalGrossSteel,
+                          scrapRate: calculatedScrap,
                           status: "En Revisión",
                           capable: true,
                           conversionItems: updatedItems,
@@ -3210,7 +3314,7 @@ function ConversionPage() {
                 )}
                 {newRfqSteel > 0 && (
                   <Badge variant="secondary" className="text-xs font-mono">
-                    {newRfqSteel.toLocaleString()}t Steel
+                    {newRfqSteel.toLocaleString()}t Net (NX) · ~{Math.round(newRfqSteel * 1.05).toLocaleString()}t Gross (+5%)
                   </Badge>
                 )}
               </div>

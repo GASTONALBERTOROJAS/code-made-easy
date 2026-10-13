@@ -31,6 +31,7 @@ function PortalQuotePage() {
   const { lang, t } = useI18n();
 
   const [costs, setCosts] = useState<Record<string, number>>({});
+  const [grossSteel, setGrossSteel] = useState<number>(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
   
@@ -41,6 +42,11 @@ function PortalQuotePage() {
         initial[item.id] = Number(item.cost) || 0;
       });
       setCosts(initial);
+    }
+    if (data?.rfq) {
+      const net = Number(data.rfq.steelTonnage) || 0;
+      const initialGross = Number(data.rfq.grossSteelTonnage) || Math.round(net * 1.05);
+      setGrossSteel(initialGross);
     }
   }, [data]);
 
@@ -84,6 +90,10 @@ function PortalQuotePage() {
   if (!data) return null;
 
   const { rfq, bomItems, conversionItems } = data;
+  const netSteel = Number(rfq?.steelTonnage) || 0;
+  const scrapPercent = netSteel > 0
+    ? Number((((grossSteel - netSteel) / netSteel) * 100).toFixed(1))
+    : 5.0;
 
   const handleSubmit = async () => {
     if (!search.token) return;
@@ -94,7 +104,13 @@ function PortalQuotePage() {
         cost: costs[item.id] || 0
       }));
       
-      await submitQuoteByToken({ data: { token: search.token as string, conversionItems: updates } });
+      await submitQuoteByToken({
+        data: {
+          token: search.token as string,
+          grossSteelTonnage: grossSteel,
+          conversionItems: updates
+        }
+      });
       setSuccess(true);
     } catch (e: any) {
       alert("Error: " + e.message);
@@ -153,9 +169,37 @@ function PortalQuotePage() {
                 <div className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Torres (Cant.)</div>
                 <div className="font-bold text-primary text-lg">{rfq.qty}</div>
               </div>
-              <div className="flex justify-between items-center">
-                <div className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Acero Requerido</div>
-                <div className="font-bold">{rfq.steelTonnage} t</div>
+              <div className="pt-2 border-t border-border/50 space-y-2">
+                <div className="flex justify-between items-center">
+                  <div className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">
+                    Net Weight (NX)
+                  </div>
+                  <div className="font-bold font-mono text-sm">{netSteel.toLocaleString()} t</div>
+                </div>
+                <div className="p-3 bg-muted/40 rounded-lg border border-border/60 space-y-1.5">
+                  <div className="flex justify-between items-center text-xs">
+                    <label className="font-semibold text-foreground flex items-center gap-1.5">
+                      <span>Gross Weight (TM)</span>
+                      <span className="text-[10px] text-primary bg-primary/10 px-1.5 py-0.5 rounded font-mono font-medium">
+                        {scrapPercent >= 0 ? `+${scrapPercent}%` : `${scrapPercent}%`} scrap
+                      </span>
+                    </label>
+                  </div>
+                  <div className="relative flex items-center">
+                    <Input
+                      type="number"
+                      required
+                      value={grossSteel || ""}
+                      onChange={(e) => setGrossSteel(Number(e.target.value))}
+                      placeholder="e.g. 1050"
+                      className="h-8 text-xs font-mono font-bold pr-7 bg-background"
+                    />
+                    <span className="absolute right-2 text-xs text-muted-foreground font-medium pointer-events-none">t</span>
+                  </div>
+                  <p className="text-[10px] text-muted-foreground leading-tight">
+                    Required steel plate tonnage including cutting, beveling & process scrap (Default +5%).
+                  </p>
+                </div>
               </div>
             </CardContent>
           </Card>

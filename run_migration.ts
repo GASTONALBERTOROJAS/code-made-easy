@@ -56,6 +56,7 @@ async function run() {
     
     await db.execute(sql`
       ALTER TABLE "03_entrega"."db_conversion_manufacturers" DROP COLUMN IF EXISTS "email";
+      ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "gross_steel_tonnage" bigint;
     `);
 
     await db.execute(sql`
