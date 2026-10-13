@@ -909,7 +909,7 @@ function InternalsPriceListPage() {
   return (
     <PageShell
       title="Price List & Sourcing Benchmark"
-      subtitle="Base de datos de cotizaciones, materias primas indexadas, comparativa Landed Cost multi-ronda y PVO Master Schedule."
+      subtitle="Quotation database, indexed raw materials, multi-round Landed Cost benchmark, and Master Schedule PVO."
       actions={
         <div className="flex items-center gap-2 flex-wrap">
           <Button
@@ -929,7 +929,7 @@ function InternalsPriceListPage() {
             className="text-xs font-semibold gap-1.5 cursor-pointer shadow-xs bg-primary text-primary-foreground hover:bg-primary/90"
           >
             <Plus className="w-3.5 h-3.5" />
-            Nueva Oferta
+            New Offer
           </Button>
 
           <Button
@@ -945,7 +945,7 @@ function InternalsPriceListPage() {
             className="text-xs font-medium gap-1.5 cursor-pointer bg-card hover:bg-muted"
           >
             <Upload className="w-3.5 h-3.5 text-primary" />
-            Cargar Oferta (Excel)
+            Upload Offer (Excel)
           </Button>
 
           <DropdownMenu>
@@ -956,13 +956,13 @@ function InternalsPriceListPage() {
                 className="text-xs font-medium gap-1.5 cursor-pointer bg-card hover:bg-muted text-muted-foreground hover:text-foreground"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5 text-primary" />
-                Plantillas & Exportar
+                Templates & Export
                 <ChevronDown className="w-3.5 h-3.5 opacity-60 ml-0.5" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-64">
               <DropdownMenuLabel className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                Plantillas para Proveedores
+                Supplier Templates
               </DropdownMenuLabel>
               <DropdownMenuItem
                 onClick={handleDownloadOfficialRfqTemplate}
@@ -970,8 +970,8 @@ function InternalsPriceListPage() {
               >
                 <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
                 <div>
-                  <div className="font-medium text-foreground">RFQ Oficial ({activeCategory})</div>
-                  <div className="text-[10px] text-muted-foreground">Con torres del catálogo Nordex</div>
+                  <div className="font-medium text-foreground">Official RFQ ({activeCategory})</div>
+                  <div className="text-[10px] text-muted-foreground">With Nordex catalog tower models</div>
                 </div>
               </DropdownMenuItem>
               <DropdownMenuItem
@@ -980,8 +980,8 @@ function InternalsPriceListPage() {
               >
                 <FileCheck className="w-4 h-4 text-blue-600" />
                 <div>
-                  <div className="font-medium text-foreground">Plantilla Tabular Básica</div>
-                  <div className="text-[10px] text-muted-foreground">Formato estándar de cables/tornillería</div>
+                  <div className="font-medium text-foreground">Basic Tabular Template</div>
+                  <div className="text-[10px] text-muted-foreground">Standard format for cables/fasteners</div>
                 </div>
               </DropdownMenuItem>
               {activeCategory === "Cable Clamps" && (
@@ -991,14 +991,14 @@ function InternalsPriceListPage() {
                 >
                   <Layers className="w-4 h-4 text-purple-600" />
                   <div>
-                    <div className="font-medium text-foreground">Plantilla Matriz Abrazaderas</div>
-                    <div className="text-[10px] text-muted-foreground">Formato multimodelo con goma</div>
+                    <div className="font-medium text-foreground">Clamp Matrix Template</div>
+                    <div className="text-[10px] text-muted-foreground">Multi-model format with rubber inlay</div>
                   </div>
                 </DropdownMenuItem>
               )}
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                Exportación de Datos
+                Data Export
               </DropdownMenuLabel>
               <DropdownMenuItem
                 onClick={handleExportMatrixToExcel}
@@ -1006,8 +1006,8 @@ function InternalsPriceListPage() {
               >
                 <Download className="w-4 h-4 text-primary" />
                 <div>
-                  <div className="font-medium text-foreground">Exportar Benchmark a Excel</div>
-                  <div className="text-[10px] text-muted-foreground">Comparativa completa con Landed DAP</div>
+                  <div className="font-medium text-foreground">Export Benchmark to Excel</div>
+                  <div className="text-[10px] text-muted-foreground">Complete comparison with Landed DAP</div>
                 </div>
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -1021,10 +1021,10 @@ function InternalsPriceListPage() {
               refetchIndices();
               refetchMatrix();
               refetchPvo();
-              toast.info("Datos recargados");
+              toast.info("Data reloaded");
             }}
             className="text-xs font-medium h-9 w-9 p-0 cursor-pointer"
-            title="Recargar datos"
+            title="Reload data"
           >
             <RefreshCw className="w-3.5 h-3.5" />
           </Button>
@@ -1036,7 +1036,7 @@ function InternalsPriceListPage() {
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
             <Layers className="w-3.5 h-3.5 text-primary" />
-            Seleccionar Familia de Internos:
+            Select Internals Family:
           </span>
           <Link
             to="/internals"
@@ -1044,7 +1044,7 @@ function InternalsPriceListPage() {
             className="text-xs text-primary hover:underline flex items-center gap-1 font-medium transition-colors"
           >
             <Wrench className="w-3.5 h-3.5" />
-            ¿Añadir o quitar piezas a las torres? Gestionar en Torres & Componentes →
+            Add or edit BOM items? Manage in Towers & Components →
           </Link>
         </div>
         <div className="flex items-center gap-2 overflow-x-auto pb-1.5 scrollbar-none">
@@ -1071,7 +1071,7 @@ function InternalsPriceListPage() {
                       : "text-muted-foreground"
                   }`}
                 >
-                  {count} {count === 1 ? "oferta" : "ofertas"}
+                  {count} {count === 1 ? "offer" : "offers"}
                 </Badge>
               </button>
             );
@@ -1086,7 +1086,7 @@ function InternalsPriceListPage() {
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
               <CheckCircle2 className="w-3.5 h-3.5 text-blue-500" />
-              Cobertura de Ofertas
+              Offer Coverage
             </span>
             <Badge
               variant={coverageStats.percent === 100 ? "default" : "secondary"}
@@ -1096,14 +1096,14 @@ function InternalsPriceListPage() {
                   : ""
               }`}
             >
-              {coverageStats.percent}% cubierto
+              {coverageStats.percent}% covered
             </Badge>
           </div>
           <div className="mt-2">
             <div className="text-2xl font-bold tracking-tight text-foreground">
               {coverageStats.covered}
               <span className="text-xs font-normal text-muted-foreground ml-1.5">
-                / {coverageStats.total} torres cotizadas
+                / {coverageStats.total} towers quoted
               </span>
             </div>
             <Progress
@@ -1114,11 +1114,11 @@ function InternalsPriceListPage() {
           <div className="text-[11px] text-muted-foreground mt-2">
             {coverageStats.missing === 0 && coverageStats.total > 0 ? (
               <span className="text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
-                ✓ Catálogo completo con ofertas registradas
+                ✓ Full catalog with registered quotes
               </span>
             ) : (
               <span>
-                {coverageStats.missing} torre(s) sin cotización en {activeCategory}
+                {coverageStats.missing} tower(s) without quote in {activeCategory}
               </span>
             )}
           </div>
@@ -1129,11 +1129,11 @@ function InternalsPriceListPage() {
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
               <Award className="w-3.5 h-3.5 text-emerald-500" />
-              Proveedor Recomendado
+              Recommended Supplier
             </span>
             <div className="w-36">
               <Select value={destRegion} onValueChange={(val) => setDestRegion(val)}>
-                <SelectTrigger className="h-6 text-[11px] px-2 bg-background border-muted" title="Cambiar puerto/país de entrega Landed DAP">
+                <SelectTrigger className="h-6 text-[11px] px-2 bg-background border-muted" title="Change Landed DAP delivery port/country">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="max-h-60">
@@ -1147,15 +1147,15 @@ function InternalsPriceListPage() {
             </div>
           </div>
           <div className="text-2xl font-bold tracking-tight text-foreground mt-2 truncate">
-            {bestSupplierOverall?.name || "Sin ofertas"}
+            {bestSupplierOverall?.name || "No quotes"}
           </div>
           <div className="text-[11px] text-muted-foreground mt-1">
             {bestSupplierOverall && bestSupplierOverall.wins > 0 ? (
               <span>
-                Líder en <strong className="text-foreground">{bestSupplierOverall.wins}</strong> de {bestSupplierOverall.total} torres (Landed DAP {destRegion})
+                Leading on <strong className="text-foreground">{bestSupplierOverall.wins}</strong> of {bestSupplierOverall.total} towers (Landed DAP {destRegion})
               </span>
             ) : (
-              <span>Calculando costes de transporte y aranceles a {destRegion}</span>
+              <span>Calculating freight and customs to {destRegion}</span>
             )}
           </div>
         </Card>
@@ -1165,7 +1165,7 @@ function InternalsPriceListPage() {
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
               <Building2 className="w-3.5 h-3.5 text-blue-500" />
-              Proveedores en Competición
+              Competing Suppliers
             </span>
             <Badge className="bg-primary/10 text-primary border-primary/20 text-[10px]">
               {roundFilter}
@@ -1173,13 +1173,13 @@ function InternalsPriceListPage() {
           </div>
           <div className="text-2xl font-bold tracking-tight text-foreground mt-2">
             {matrixData?.suppliers.length || 0}
-            <span className="text-xs font-normal text-muted-foreground ml-1.5">ofertantes</span>
+            <span className="text-xs font-normal text-muted-foreground ml-1.5">bidders</span>
           </div>
           <div
             className="text-[11px] text-muted-foreground truncate mt-1"
             title={matrixData?.suppliers.map((s) => s.name).join(", ")}
           >
-            {matrixData?.suppliers.map((s) => s.name).join(", ") || "Sin proveedores en esta ronda"}
+            {matrixData?.suppliers.map((s) => s.name).join(", ") || "No suppliers in this round"}
           </div>
         </Card>
 
@@ -1189,7 +1189,7 @@ function InternalsPriceListPage() {
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
                 <Coins className="w-3.5 h-3.5 text-amber-500" />
-                Cobre LME Cash (Hedging)
+                Copper LME Cash (Hedging)
               </span>
               <Badge variant="outline" className="text-[10px] text-amber-600 bg-amber-50 dark:bg-amber-950/40">
                 LME Index
@@ -1215,7 +1215,7 @@ function InternalsPriceListPage() {
             ) : (
               <div className="flex items-baseline justify-between mt-2">
                 <div className="text-2xl font-bold tracking-tight text-foreground">
-                  {currentCopper.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  {currentCopper.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   <span className="text-xs font-normal text-muted-foreground ml-1.5">€/100kg</span>
                 </div>
                 <Button
@@ -1224,12 +1224,12 @@ function InternalsPriceListPage() {
                   className="h-7 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
                   onClick={() => setIsEditingCopper(true)}
                 >
-                  <Edit className="w-3 h-3 mr-1" /> Editar
+                  <Edit className="w-3 h-3 mr-1" /> Edit
                 </Button>
               </div>
             )}
             <div className="text-[11px] text-muted-foreground mt-1">
-              Recalcula el recargo de metal de forma global en tiempo real
+              Recalculates metal surcharge globally in real-time
             </div>
           </Card>
         )}
@@ -1240,15 +1240,15 @@ function InternalsPriceListPage() {
         <TabsList className="grid grid-cols-3 max-w-xl mb-4 bg-muted/60 p-1">
           <TabsTrigger value="matrix" className="text-xs font-medium cursor-pointer">
             <Layers className="w-3.5 h-3.5 mr-1.5" />
-            Comparativa & Benchmark
+            Comparison & Benchmark
           </TabsTrigger>
           <TabsTrigger value="pricelists" className="text-xs font-medium cursor-pointer">
             <FileSpreadsheet className="w-3.5 h-3.5 mr-1.5" />
-            Ofertas de Proveedores ({activeCategoryPricelists.length})
+            Supplier Offers ({activeCategoryPricelists.length})
           </TabsTrigger>
           <TabsTrigger value="pvo_simulator" className="text-xs font-medium cursor-pointer">
             <Calculator className="w-3.5 h-3.5 mr-1.5 text-emerald-600" />
-            Demanda Anual & PVO
+            Annual Demand & PVO
           </TabsTrigger>
         </TabsList>
 
@@ -1264,7 +1264,7 @@ function InternalsPriceListPage() {
                 <div className="relative w-64 sm:w-72">
                   <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-muted-foreground" />
                   <Input
-                    placeholder="Buscar por torre, SAP o doc..."
+                    placeholder="Search by tower, SAP or doc..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     className="pl-8 text-xs h-8 bg-background"
@@ -1290,9 +1290,9 @@ function InternalsPriceListPage() {
                         ? "bg-primary text-primary-foreground shadow-xs"
                         : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
                     }`}
-                    title="Agrupar por modelo de torre calculando el precio total del kit de componentes"
+                    title="Group by tower model and calculate total component kit price"
                   >
-                    <Building className="w-3 h-3" /> Modelo de Torre (Kit)
+                    <Building className="w-3 h-3" /> Tower Model (Kit)
                   </button>
                   <button
                     type="button"
@@ -1302,9 +1302,9 @@ function InternalsPriceListPage() {
                         ? "bg-primary text-primary-foreground shadow-xs"
                         : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
                     }`}
-                    title="Mostrar líneas individuales de cada componente"
+                    title="Show individual component item lines"
                   >
-                    <Layers className="w-3 h-3" /> Componentes
+                    <Layers className="w-3 h-3" /> Components
                   </button>
                 </div>
 
@@ -1317,11 +1317,11 @@ function InternalsPriceListPage() {
                   >
                     {expandedRows.size >= filteredMatrixRows.length ? (
                       <>
-                        <ChevronUp className="w-3.5 h-3.5" /> Colapsar Todo
+                        <ChevronUp className="w-3.5 h-3.5" /> Collapse All
                       </>
                     ) : (
                       <>
-                        <ChevronDown className="w-3.5 h-3.5" /> Expandir BOM ({filteredMatrixRows.length})
+                        <ChevronDown className="w-3.5 h-3.5" /> Expand BOM ({filteredMatrixRows.length})
                       </>
                     )}
                   </Button>
@@ -1331,7 +1331,7 @@ function InternalsPriceListPage() {
               {/* Secondary Filters: Ronda & Norma */}
               <div className="flex flex-wrap items-center gap-2">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] font-medium text-muted-foreground">Ronda:</span>
+                  <span className="text-[11px] font-medium text-muted-foreground">Round:</span>
                   <Select value={roundFilter} onValueChange={(val) => setRoundFilter(val)}>
                     <SelectTrigger className="w-36 text-xs h-8 bg-background">
                       <SelectValue />
@@ -1347,7 +1347,7 @@ function InternalsPriceListPage() {
                 </div>
 
                 <div className="flex items-center gap-1">
-                  <span className="text-[11px] font-medium text-muted-foreground">Norma:</span>
+                  <span className="text-[11px] font-medium text-muted-foreground">Standard:</span>
                   <div className="flex border rounded-md overflow-hidden bg-background">
                     {["ALL", "IEC", "UL/CSA"].map((n) => (
                       <button
@@ -1360,13 +1360,13 @@ function InternalsPriceListPage() {
                             : "text-muted-foreground hover:bg-muted"
                         }`}
                       >
-                        {n === "ALL" ? "Todas" : n}
+                        {n === "ALL" ? "All" : n}
                       </button>
                     ))}
                   </div>
                 </div>
 
-                <Badge variant="outline" className="text-[11px] text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 border-emerald-500/20 py-0.5 ml-1" title="Landed DAP: Precio entregado en destino incluyendo flete y aranceles">
+                <Badge variant="outline" className="text-[11px] text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 border-emerald-500/20 py-0.5 ml-1" title="Landed DAP: Delivery price at destination including freight and customs">
                   <CheckCircle2 className="w-3 h-3 mr-1" /> Landed DAP {destRegion}
                 </Badge>
               </div>
@@ -1382,34 +1382,34 @@ function InternalsPriceListPage() {
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-foreground">
-                    No hay ofertas registradas para {CATEGORY_NAMES_MAP[activeCategory] || activeCategory}
+                    No offers recorded for {CATEGORY_NAMES_MAP[activeCategory] || activeCategory}
                   </h3>
                   <p className="text-xs text-muted-foreground mt-1">
-                    Para comenzar el benchmark comparativo, descarga la plantilla RFQ oficial o importa la oferta recibida de un proveedor.
+                    To start benchmarking, download the official RFQ template or import a supplier offer.
                   </p>
                 </div>
 
                 {/* 3 Steps Guide */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-left pt-2">
                   <div className="p-3.5 rounded-lg border bg-background/60 shadow-2xs">
-                    <div className="text-[10px] font-bold text-primary uppercase tracking-wider">Paso 1</div>
-                    <div className="text-xs font-semibold text-foreground mt-1">Descargar RFQ</div>
+                    <div className="text-[10px] font-bold text-primary uppercase tracking-wider">Step 1</div>
+                    <div className="text-xs font-semibold text-foreground mt-1">Download RFQ</div>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Excel oficial con todos los modelos de torre y SAP de Nordex.
+                      Official Excel template with all Nordex tower models and SAP codes.
                     </p>
                   </div>
                   <div className="p-3.5 rounded-lg border bg-background/60 shadow-2xs">
-                    <div className="text-[10px] font-bold text-primary uppercase tracking-wider">Paso 2</div>
-                    <div className="text-xs font-semibold text-foreground mt-1">Enviar a Licitación</div>
+                    <div className="text-[10px] font-bold text-primary uppercase tracking-wider">Step 2</div>
+                    <div className="text-xs font-semibold text-foreground mt-1">Send to Tender</div>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Los proveedores completan sus precios y condiciones de entrega.
+                      Suppliers fill in their unit prices and delivery incoterms.
                     </p>
                   </div>
                   <div className="p-3.5 rounded-lg border bg-background/60 shadow-2xs">
-                    <div className="text-[10px] font-bold text-primary uppercase tracking-wider">Paso 3</div>
-                    <div className="text-xs font-semibold text-foreground mt-1">Cargar Oferta</div>
+                    <div className="text-[10px] font-bold text-primary uppercase tracking-wider">Step 3</div>
+                    <div className="text-xs font-semibold text-foreground mt-1">Upload Offer</div>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      El sistema calcula automáticamente el Landed Cost DAP y ranking.
+                      The system automatically computes Landed DAP Cost and rankings.
                     </p>
                   </div>
                 </div>
@@ -1422,7 +1422,7 @@ function InternalsPriceListPage() {
                     className="gap-1.5 text-xs font-semibold cursor-pointer shadow-xs"
                   >
                     <FileSpreadsheet className="w-3.5 h-3.5" />
-                    Descargar RFQ Oficial
+                    Download Official RFQ
                   </Button>
                   <Button
                     variant="outline"
@@ -1436,7 +1436,7 @@ function InternalsPriceListPage() {
                     className="gap-1.5 text-xs cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5 text-primary" />
-                    Crear Oferta Manual
+                    Create Manual Offer
                   </Button>
                 </div>
               </div>
@@ -1448,27 +1448,27 @@ function InternalsPriceListPage() {
                   <thead className="bg-muted/80 backdrop-blur-sm sticky top-0 z-10 border-b border-border shadow-xs">
                     <tr>
                       <th className="p-3 font-semibold text-muted-foreground min-w-[200px]">
-                        {viewMode === "tower" ? "Torre / Modelo (BOM)" : "Torre / Modelo"}
+                        {viewMode === "tower" ? "Tower / Model (BOM)" : "Tower / Model"}
                       </th>
                       <th className="p-3 font-semibold text-muted-foreground min-w-[200px]">
-                        {viewMode === "tower" ? "Kit / Configuración" : "Componente / SAP"}
+                        {viewMode === "tower" ? "Kit / Configuration" : "Component / SAP"}
                       </th>
                       {viewMode === "tower" ? (
                         <th className="p-3 font-semibold text-muted-foreground text-center w-28">
-                          Piezas Kit
+                          Kit Items
                         </th>
                       ) : activeCategory === "Tower Bolts" ? (
                         <>
-                          <th className="p-3 font-semibold text-muted-foreground text-center w-28">Brida</th>
+                          <th className="p-3 font-semibold text-muted-foreground text-center w-28">Flange</th>
                           <th className="p-3 font-semibold text-muted-foreground text-center w-24">QTY</th>
                         </>
                       ) : activeCategory === "Cable Clamps" ? (
                         <>
                           <th className="p-3 font-semibold text-muted-foreground text-center w-28">Material</th>
-                          <th className="p-3 font-semibold text-muted-foreground text-center w-24">QTY / Torre</th>
+                          <th className="p-3 font-semibold text-muted-foreground text-center w-24">QTY / Tower</th>
                         </>
                       ) : (
-                        <th className="p-3 font-semibold text-muted-foreground text-center w-24">Cobre (kg)</th>
+                        <th className="p-3 font-semibold text-muted-foreground text-center w-24">Copper (kg)</th>
                       )}
 
                       {/* Dynamic Supplier Columns */}
@@ -1493,7 +1493,7 @@ function InternalsPriceListPage() {
                             {sup.country} · {sup.round}
                           </div>
                           <div className="text-[9px] font-mono text-muted-foreground/80 mt-0.5">
-                            {viewMode === "tower" ? "Total Kit Landed DAP" : "Precio Landed DAP"}
+                            {viewMode === "tower" ? "Total Kit Landed DAP" : "Landed DAP Price"}
                           </div>
                         </th>
                       ))}
@@ -1504,8 +1504,8 @@ function InternalsPriceListPage() {
                       <tr>
                         <td colSpan={12} className="p-12 text-center text-muted-foreground">
                           <Search className="w-8 h-8 mx-auto mb-2 opacity-30" />
-                          <p className="text-sm font-semibold text-foreground">No se encontraron torres con los filtros seleccionados</p>
-                          <p className="text-xs text-muted-foreground mt-1">Prueba a cambiar el término de búsqueda o restablecer la norma y ronda.</p>
+                          <p className="text-sm font-semibold text-foreground">No towers found matching the selected filters</p>
+                          <p className="text-xs text-muted-foreground mt-1">Try changing your search term or resetting standard and round filters.</p>
                           <Button
                             variant="outline"
                             size="sm"
@@ -1515,7 +1515,7 @@ function InternalsPriceListPage() {
                               setNormFilter("ALL");
                             }}
                           >
-                            Restablecer Filtros
+                            Reset Filters
                           </Button>
                         </td>
                       </tr>
@@ -1563,8 +1563,8 @@ function InternalsPriceListPage() {
                                     )}
                                     <span className="text-[11px] text-primary font-medium hover:underline">
                                       {isExpanded
-                                        ? "Ocultar BOM"
-                                        : `Ver BOM (${row.subItems?.length || 0} modelos · ${row.totalQuantity || row.quantity || 1} uds)`}
+                                        ? "Hide BOM"
+                                        : `View BOM (${row.subItems?.length || 0} items · ${row.totalQuantity || row.quantity || 1} pcs)`}
                                     </span>
                                   </div>
                                 </div>
@@ -1603,10 +1603,10 @@ function InternalsPriceListPage() {
                           {viewMode === "tower" ? (
                             <td className="p-3 text-center">
                               <Badge className="bg-primary/10 text-primary font-bold text-xs px-2 py-0.5 font-mono">
-                                {row.totalQuantity || row.quantity || 1} uds / kit
+                                {row.totalQuantity || row.quantity || 1} pcs / kit
                               </Badge>
                               <div className="text-[10px] text-muted-foreground mt-0.5">
-                                {row.itemCount ? `${row.itemCount} tipos distintos` : "Kit único"}
+                                {row.itemCount ? `${row.itemCount} distinct items` : "Single kit"}
                               </div>
                             </td>
                           ) : activeCategory === "Tower Bolts" ? (
@@ -1617,18 +1617,18 @@ function InternalsPriceListPage() {
                                 </span>
                               </td>
                               <td className="p-3 text-center font-mono font-bold text-primary">
-                                {row.quantity || 1} uds
+                                {row.quantity || 1} pcs
                               </td>
                             </>
                           ) : activeCategory === "Cable Clamps" ? (
                             <>
                               <td className="p-3 text-center">
                                 <span className="bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 px-2 py-0.5 rounded text-[11px] font-medium">
-                                  Poliamida PA6
+                                  Polyamide PA6
                                 </span>
                               </td>
                               <td className="p-3 text-center font-mono font-bold text-primary">
-                                {row.quantity || 1} uds
+                                {row.quantity || 1} pcs
                               </td>
                             </>
                           ) : (
@@ -1658,7 +1658,7 @@ function InternalsPriceListPage() {
                                 {quote ? (
                                   <div>
                                     <div className="text-sm font-bold flex items-center justify-center gap-1">
-                                      {quote.landedDap.toLocaleString("es-ES", { minimumFractionDigits: 2 })} €
+                                      {quote.landedDap.toLocaleString("en-US", { minimumFractionDigits: 2 })} €
                                       {quote.isLowest && (
                                         <Badge className="bg-emerald-600 text-white text-[9px] px-1 py-0 h-3.5">
                                           ★ Top
@@ -1673,14 +1673,14 @@ function InternalsPriceListPage() {
                                       )}
                                       {quote.isDirectDap && (
                                         <Badge variant="outline" className="text-[8px] py-0 px-1 border-blue-400 text-blue-600">
-                                          DAP Oficial
+                                          Official DAP
                                         </Badge>
                                       )}
                                     </div>
 
                                     {viewMode === "tower" && row.totalQuantity && row.totalQuantity > 1 && (
                                       <div className="text-[10px] text-muted-foreground font-mono">
-                                        Media: {(quote.landedDap / row.totalQuantity).toFixed(2)} €/ud
+                                        Avg: {(quote.landedDap / row.totalQuantity).toFixed(2)} €/pc
                                       </div>
                                     )}
 
@@ -1720,19 +1720,19 @@ function InternalsPriceListPage() {
                                 <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-border/50">
                                   <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
                                     <Layers className="w-3.5 h-3.5 text-primary" />
-                                    Desglose BOM de Componentes — {row.towerModel} ({row.subItems?.length || 0} referencias):
+                                    Component BOM Breakdown — {row.towerModel} ({row.subItems?.length || 0} items):
                                   </span>
                                   <span className="text-[11px] text-muted-foreground">
-                                    Total piezas en kit: <strong className="text-foreground font-mono">{row.totalQuantity || row.quantity} uds</strong>
+                                    Total pieces in kit: <strong className="text-foreground font-mono">{row.totalQuantity || row.quantity} pcs</strong>
                                   </span>
                                 </div>
                                 <div className="overflow-x-auto">
                                   <table className="w-full text-left text-xs border-collapse">
                                     <thead>
                                       <tr className="border-b text-[10px] text-muted-foreground uppercase bg-muted/40">
-                                        <th className="p-2 font-semibold">Componente / Modelo</th>
+                                        <th className="p-2 font-semibold">Component / Model</th>
                                         <th className="p-2 font-semibold">SAP / NX-Doc</th>
-                                        <th className="p-2 font-semibold text-center">Cantidad / Torre</th>
+                                        <th className="p-2 font-semibold text-center">Quantity / Tower</th>
                                         {matrixData?.suppliers.map((sup) => (
                                           <th key={sup.name} className="p-2 font-semibold text-center border-l min-w-[130px]">
                                             {sup.name}
@@ -1748,7 +1748,7 @@ function InternalsPriceListPage() {
                                             {sub.sapCode} · {sub.nxDoc}
                                           </td>
                                           <td className="p-2 text-center font-mono font-bold text-primary">
-                                            {sub.quantity} uds
+                                            {sub.quantity} pcs
                                           </td>
                                           {matrixData?.suppliers.map((sup) => {
                                             const sq = sub.quotes[sup.name];
@@ -1757,10 +1757,10 @@ function InternalsPriceListPage() {
                                                 {sq ? (
                                                   <div>
                                                     <span className="font-semibold text-foreground">
-                                                      {sq.lineTotal.toLocaleString("es-ES", { minimumFractionDigits: 2 })} €
+                                                      {sq.lineTotal.toLocaleString("en-US", { minimumFractionDigits: 2 })} €
                                                     </span>
                                                     <span className="text-[10px] text-muted-foreground block">
-                                                      ({sq.unitPrice.toFixed(2)} €/ud)
+                                                      ({sq.unitPrice.toFixed(2)} €/pc)
                                                     </span>
                                                   </div>
                                                 ) : (
@@ -1797,10 +1797,10 @@ function InternalsPriceListPage() {
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-4 bg-card/60 backdrop-blur-sm border rounded-lg">
             <div>
               <h2 className="text-sm font-bold text-foreground flex items-center gap-1.5">
-                Listas de Precios de {activeCategory}
+                {activeCategory} Price Lists
               </h2>
               <p className="text-xs text-muted-foreground mt-0.5">
-                {categorySuppliers.length} proveedor(es) homologado(s) en la base de datos para esta categoría.
+                {categorySuppliers.length} approved supplier(s) in database for this category.
               </p>
             </div>
 
@@ -1817,7 +1817,7 @@ function InternalsPriceListPage() {
                 }}
               >
                 <Upload className="w-3.5 h-3.5 text-primary" />
-                Cargar Oferta Excel
+                Upload Offer (Excel)
               </Button>
 
               <Button
@@ -1833,7 +1833,7 @@ function InternalsPriceListPage() {
                 }}
               >
                 <Plus className="w-3.5 h-3.5" />
-                Nueva Lista de Precios
+                New Price List
               </Button>
             </div>
           </div>
@@ -1845,10 +1845,10 @@ function InternalsPriceListPage() {
                 <FileSpreadsheet className="w-6 h-6 text-primary" />
               </div>
               <h3 className="text-base font-bold text-foreground">
-                No hay ofertas registradas para {activeCategory}
+                No offers recorded for {activeCategory}
               </h3>
               <p className="text-xs text-muted-foreground max-w-md mt-1 mb-6">
-                Aún no se han importado listas de precios de proveedores para esta familia en la campaña actual. Puedes cargar una plantilla Excel enviada por el proveedor o dar de alta una nueva lista manual.
+                No supplier price lists have been imported yet for this family in the current campaign. You can upload an Excel offer or create a new manual list.
               </p>
               <div className="flex items-center gap-3">
                 <Button
@@ -1864,7 +1864,7 @@ function InternalsPriceListPage() {
                   }}
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  Nueva Lista de Precios
+                  New Price List
                 </Button>
                 <Button
                   variant="outline"
@@ -1873,7 +1873,7 @@ function InternalsPriceListPage() {
                   onClick={() => setIsImportModalOpen(true)}
                 >
                   <Upload className="w-3.5 h-3.5 text-primary" />
-                  Cargar Oferta Excel
+                  Upload Offer (Excel)
                 </Button>
               </div>
             </Card>
@@ -1888,7 +1888,7 @@ function InternalsPriceListPage() {
                           {pl.supplierName}
                           <span className="text-xs font-normal text-muted-foreground">({pl.supplierCountry})</span>
                         </h3>
-                        <div className="text-xs text-muted-foreground mt-0.5">{pl.round} · Campaña {pl.year}</div>
+                        <div className="text-xs text-muted-foreground mt-0.5">{pl.round} · Campaign {pl.year}</div>
                       </div>
                       {pl.isAwarded ? (
                         <Badge className="bg-emerald-600 text-white text-xs">
@@ -1903,14 +1903,14 @@ function InternalsPriceListPage() {
                     </div>
 
                     <p className="text-xs text-muted-foreground mt-2 line-clamp-2">
-                      {pl.notes || "Lista de precios oficial cargada desde Excel del comprador."}
+                      {pl.notes || "Official price list uploaded by procurement buyer."}
                     </p>
                   </div>
 
                   <div className="pt-4 mt-4 border-t border-border flex items-center justify-between">
                     <div className="text-xs">
                       <span className="font-bold text-foreground">{pl.itemCount}</span>{" "}
-                      <span className="text-muted-foreground">torres cotizadas</span>
+                      <span className="text-muted-foreground">towers quoted</span>
                     </div>
                     <Button
                       variant="default"
@@ -1919,7 +1919,7 @@ function InternalsPriceListPage() {
                       onClick={() => setSelectedPricelistId(pl.id)}
                     >
                       <Eye className="w-3.5 h-3.5 mr-1" />
-                      Ver / Editar Líneas
+                      View / Edit Lines
                     </Button>
                   </div>
                 </Card>
@@ -1938,14 +1938,14 @@ function InternalsPriceListPage() {
               <div>
                 <h3 className="text-base font-bold text-foreground flex items-center gap-2">
                   <Calculator className="w-5 h-5 text-emerald-600" />
-                  Purchasing Volume Obligation (PVO) — Demanda Master Schedule 2027
+                  Purchasing Volume Obligation (PVO) — Master Schedule Demand 2027
                 </h3>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Calculado en tiempo real cruzando los proyectos reales de entrega de aerogeneradores con los precios Landed DAP por región.
+                  Calculated in real-time by cross-referencing planned wind turbine deliveries with Landed DAP prices per region.
                 </p>
               </div>
               <Badge className="bg-emerald-600 text-white font-mono text-xs px-3 py-1 self-start sm:self-auto">
-                {pvoData?.totalWtg.toLocaleString("es-ES")} Aerogeneradores Planificados
+                {pvoData?.totalWtg.toLocaleString("en-US")} Planned Wind Turbines
               </Badge>
             </div>
 
@@ -1954,14 +1954,14 @@ function InternalsPriceListPage() {
               <table className="w-full text-xs text-left">
                 <thead className="bg-muted/70 border-b">
                   <tr>
-                    <th className="p-3 font-semibold">Región / Hub de Entrega</th>
-                    <th className="p-3 font-semibold text-center w-28">Demanda (WTG)</th>
+                    <th className="p-3 font-semibold">Region / Delivery Hub</th>
+                    <th className="p-3 font-semibold text-center w-28">Demand (WTG)</th>
                     {pvoData?.suppliers.map((sup) => (
                       <th key={sup} className="p-3 font-semibold text-right">
                         100% PVO {sup}
                       </th>
                     ))}
-                    <th className="p-3 font-semibold text-center w-36">Mejor Oferta Regional</th>
+                    <th className="p-3 font-semibold text-center w-36">Best Regional Offer</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
@@ -1972,7 +1972,7 @@ function InternalsPriceListPage() {
                         <Badge variant="outline" className="ml-2 font-mono text-[10px]">{r.region}</Badge>
                       </td>
                       <td className="p-3 text-center font-bold font-mono">
-                        {r.wtgCount} torres
+                        {r.wtgCount} towers
                       </td>
                       {pvoData.suppliers.map((sup) => {
                         const pvo = r.supplierPvo[sup] || 0;
@@ -2004,7 +2004,7 @@ function InternalsPriceListPage() {
               {/* Sliders */}
               <div className="space-y-6 bg-muted/30 p-5 rounded-lg border border-border">
                 <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-1">
-                  Reparto de Cuota de Mercado (Dual Sourcing)
+                  Market Share Allocation (Dual Sourcing)
                 </div>
 
                 {/* Lynxeo Slider */}
@@ -2012,7 +2012,7 @@ function InternalsPriceListPage() {
                   <div className="flex justify-between items-center mb-2">
                     <span className="text-sm font-semibold flex items-center gap-2">
                       <span className="w-3 h-3 rounded-full bg-emerald-500 inline-block" />
-                      Lynxeo (Polonia / UE)
+                      Lynxeo (Poland / EU)
                     </span>
                     <span className="text-base font-bold text-emerald-600">{sowLynxeo}%</span>
                   </div>
@@ -2027,7 +2027,7 @@ function InternalsPriceListPage() {
                     }}
                   />
                   <div className="text-[11px] text-muted-foreground mt-1">
-                    Proveedor primario europeo · Menor flete y 0% arancel en UE
+                    Primary European supplier · Lower freight & 0% tariff in EU
                   </div>
                 </div>
 
@@ -2051,7 +2051,7 @@ function InternalsPriceListPage() {
                     }}
                   />
                   <div className="text-[11px] text-muted-foreground mt-1">
-                    Proveedor asiático · Menor coste de fabricación (Hollow)
+                    Asian supplier · Lower manufacturing cost (Hollow)
                   </div>
                 </div>
               </div>
@@ -2059,30 +2059,30 @@ function InternalsPriceListPage() {
               {/* Real-time KPI Card */}
               <div className="grid grid-cols-2 gap-4">
                 <Card className="p-4 bg-card border-border">
-                  <div className="text-xs text-muted-foreground">Volumen Total Proyectado</div>
+                  <div className="text-xs text-muted-foreground">Total Projected Spend</div>
                   <div className="text-2xl font-bold text-foreground mt-1">
                     {((pvoData?.totalProjectedCost || 0) / 1_000_000).toFixed(2)} M€
                   </div>
-                  <div className="text-[11px] text-muted-foreground mt-1">Demanda contratada 2027</div>
+                  <div className="text-[11px] text-muted-foreground mt-1">Contracted demand 2027</div>
                 </Card>
 
                 <Card className="p-4 bg-emerald-50 dark:bg-emerald-950/20 border-emerald-500/30">
-                  <div className="text-xs text-emerald-700 dark:text-emerald-400 font-medium">Ahorro Neto Estimado (YoY)</div>
+                  <div className="text-xs text-emerald-700 dark:text-emerald-400 font-medium">Estimated Net Savings (YoY)</div>
                   <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
                     {((pvoData?.netSavings || 0) / 1_000).toFixed(0)} k€
                   </div>
                   <div className="text-[11px] text-emerald-600/80 font-medium mt-1">
-                    {pvoData?.netSavingsPercent.toFixed(1)}% vs. Contrato 2026
+                    {pvoData?.netSavingsPercent.toFixed(1)}% vs. 2026 Contract
                   </div>
                 </Card>
 
                 {pvoData?.spendPerSupplier.map((s) => (
                   <Card key={s.supplierName} className="p-4 bg-card border-border">
-                    <div className="text-xs text-muted-foreground">Gasto Asignado {s.supplierName}</div>
+                    <div className="text-xs text-muted-foreground">Allocated Spend: {s.supplierName}</div>
                     <div className="text-lg font-bold text-foreground mt-1">
                       {(s.spendAmount / 1_000_000).toFixed(2)} M€
                     </div>
-                    <div className="text-[11px] text-muted-foreground">Cuota: {s.sow}%</div>
+                    <div className="text-[11px] text-muted-foreground">Share: {s.sow}%</div>
                   </Card>
                 ))}
               </div>
@@ -2097,10 +2097,10 @@ function InternalsPriceListPage() {
           <DialogHeader>
             <DialogTitle className="text-base font-bold flex items-center gap-2">
               <Upload className="w-4 h-4 text-primary" />
-              Cargar Oferta de Proveedor desde Excel (.xlsx)
+              Upload Supplier Offer from Excel (.xlsx)
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              Importa listas de precios en formato tabular estándar (Cables/Tornillería) o formato matriz multi-columna (Abrazaderas).
+              Import price lists in standard tabular format (Cables/Fasteners) or multi-column matrix format (Clamps).
             </DialogDescription>
           </DialogHeader>
 
@@ -2115,7 +2115,7 @@ function InternalsPriceListPage() {
                   : "text-muted-foreground hover:bg-muted"
               }`}
             >
-              <Upload className="w-3.5 h-3.5" /> Subir Archivo
+              <Upload className="w-3.5 h-3.5" /> Upload File
             </button>
             <button
               type="button"
@@ -2126,7 +2126,7 @@ function InternalsPriceListPage() {
                   : "text-muted-foreground hover:bg-muted"
               }`}
             >
-              <FileSpreadsheet className="w-3.5 h-3.5" /> Formatos Admitidos & Plantillas de Ejemplo
+              <FileSpreadsheet className="w-3.5 h-3.5" /> Supported Formats & Example Templates
             </button>
           </div>
 
@@ -2134,10 +2134,10 @@ function InternalsPriceListPage() {
             <div className="space-y-4 py-2 flex-1 overflow-y-auto">
               {/* Target Pricelist Select */}
               <div className="grid gap-1.5">
-                <Label className="text-xs font-semibold">Lista de Precios Destino</Label>
+                <Label className="text-xs font-semibold">Target Price List</Label>
                 <Select value={importTargetPricelistId} onValueChange={setImportTargetPricelistId}>
                   <SelectTrigger className="h-9 text-xs">
-                    <SelectValue placeholder="Selecciona la lista destino..." />
+                    <SelectValue placeholder="Select target price list..." />
                   </SelectTrigger>
                   <SelectContent>
                     {pricelistsData?.pricelists
@@ -2165,10 +2165,10 @@ function InternalsPriceListPage() {
                 />
                 <FileSpreadsheet className="w-10 h-10 mx-auto mb-2 text-primary opacity-60" />
                 <p className="text-xs font-medium text-foreground">
-                  {importFileName ? importFileName : "Haz clic para seleccionar o arrastra el archivo Excel"}
+                  {importFileName ? importFileName : "Click to select or drag and drop Excel file"}
                 </p>
                 <p className="text-[11px] text-muted-foreground mt-1">
-                  Detecta automáticamente el formato (Tabular o Matriz de Abrazaderas)
+                  Automatically detects format (Tabular or Clamp Matrix)
                 </p>
               </div>
 
@@ -2178,12 +2178,12 @@ function InternalsPriceListPage() {
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                     <div>
-                      <span className="font-semibold text-foreground">Formato detectado: </span>
+                      <span className="font-semibold text-foreground">Detected format: </span>
                       <span className="text-primary font-medium">{importDetectedFormat}</span>
                     </div>
                   </div>
                   <Badge variant="secondary" className="font-mono text-[11px] font-semibold">
-                    {importPreviewItems.length} líneas
+                    {importPreviewItems.length} lines
                   </Badge>
                 </div>
               )}
@@ -2193,19 +2193,19 @@ function InternalsPriceListPage() {
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-xs font-semibold">
-                      Previsualización de Líneas ({importPreviewItems.length} detectadas)
+                      Line Items Preview ({importPreviewItems.length} detected)
                     </span>
-                    <Badge className="bg-emerald-600 text-white text-[10px]">Listo para Importar</Badge>
+                    <Badge className="bg-emerald-600 text-white text-[10px]">Ready to Import</Badge>
                   </div>
                   <div className="max-h-48 overflow-y-auto border rounded-md">
                     <table className="w-full text-xs text-left">
                       <thead className="bg-muted sticky top-0 border-b">
                         <tr>
-                          <th className="p-2">Torre</th>
-                          <th className="p-2">Componente</th>
+                          <th className="p-2">Tower</th>
+                          <th className="p-2">Component</th>
                           <th className="p-2">SAP</th>
-                          <th className="p-2 text-center">Cant.</th>
-                          <th className="p-2 text-right">Precio Ofertado</th>
+                          <th className="p-2 text-center">Qty</th>
+                          <th className="p-2 text-right">Quoted Price</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y">
@@ -2232,15 +2232,15 @@ function InternalsPriceListPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm text-foreground">Caso 1: Formato Tabular Estándar</span>
-                      <Badge variant="outline" className="text-[10px]">Cables · Tornillería · Equipos</Badge>
+                      <span className="font-bold text-sm text-foreground">Case 1: Standard Tabular Format</span>
+                      <Badge variant="outline" className="text-[10px]">Cables · Fasteners · Equipment</Badge>
                     </div>
                     <p className="text-xs text-muted-foreground mt-1">
-                      Estructura tradicional por columnas donde cada fila representa una línea de producto o kit asignado a una torre.
+                      Traditional column-based structure where each row represents a product item or kit assigned to a tower.
                     </p>
                   </div>
                   <Button size="sm" variant="outline" onClick={handleDownloadTabularTemplate} className="gap-1.5 text-xs shrink-0 cursor-pointer">
-                    <Download className="w-3.5 h-3.5 text-primary" /> Descargar Plantilla (.xlsx)
+                    <Download className="w-3.5 h-3.5 text-primary" /> Download Template (.xlsx)
                   </Button>
                 </div>
 
@@ -2253,7 +2253,7 @@ function InternalsPriceListPage() {
                         <th className="p-2">SAP Number</th>
                         <th className="p-2 text-center">Quantity</th>
                         <th className="p-2 text-center">Incoterm</th>
-                        <th className="p-2 text-right">Precio Ofertado *</th>
+                        <th className="p-2 text-right">Quoted Price *</th>
                         <th className="p-2 text-right">Cu Content Kg</th>
                       </tr>
                     </thead>
@@ -2280,7 +2280,7 @@ function InternalsPriceListPage() {
                   </table>
                 </div>
                 <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
-                  <span className="font-semibold text-foreground">ℹ️ Región y Landed Cost:</span> Las regiones de suministro no se eligen en este Excel; se configuran en el ERP al registrar al proveedor. El motor del ERP calcula automáticamente el coste de entrega a los destinos autorizados.
+                  <span className="font-semibold text-foreground">ℹ️ Region & Landed Cost:</span> Supply regions are not selected in this Excel; they are configured in the ERP when onboarding the supplier. The ERP engine automatically computes delivery cost to authorized destinations.
                 </div>
               </Card>
 
@@ -2289,15 +2289,15 @@ function InternalsPriceListPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm text-foreground">Caso 2: Formato Matriz Multi-Columna</span>
-                      <Badge variant="outline" className="text-[10px]">Abrazaderas (Clamps) · Hardware Kits</Badge>
+                      <span className="font-bold text-sm text-foreground">Case 2: Multi-Column Matrix Format</span>
+                      <Badge variant="outline" className="text-[10px]">Clamps · Hardware Kits</Badge>
                     </div>
                     <p className="text-xs text-muted-foreground mt-1">
-                      Estructura horizontal (estilo ID-Technik). Los precios unitarios (€/ud) y códigos SAP se sitúan en las cabeceras por columna, y en las filas se detallan las cantidades por modelo de torre.
+                      Horizontal matrix structure (ID-Technik style). Unit prices (€/pc) and SAP codes are located in column headers, while rows detail quantities per tower model.
                     </p>
                   </div>
                   <Button size="sm" variant="default" onClick={handleDownloadMatrixTemplate} className="gap-1.5 text-xs shrink-0 cursor-pointer">
-                    <Download className="w-3.5 h-3.5" /> Descargar Plantilla (.xlsx)
+                    <Download className="w-3.5 h-3.5" /> Download Template (.xlsx)
                   </Button>
                 </div>
 
@@ -2305,45 +2305,45 @@ function InternalsPriceListPage() {
                   <table className="w-full text-[11px] text-left">
                     <tbody className="divide-y divide-border font-mono">
                       <tr className="bg-muted/50 font-semibold text-muted-foreground">
-                        <td className="p-1.5 border-r">Fila 2: Precios Unitarios</td>
+                        <td className="p-1.5 border-r">Row 2: Unit Prices</td>
                         <td className="p-1.5">Unit Price:</td>
                         <td className="p-1.5 font-bold text-emerald-600">4.85 €</td>
                         <td className="p-1.5 font-bold text-emerald-600">7.20 €</td>
                         <td className="p-1.5 font-bold text-emerald-600">1.45 €</td>
                       </tr>
                       <tr className="bg-muted font-bold text-foreground">
-                        <td className="p-1.5 border-r">Fila 3: Componente</td>
+                        <td className="p-1.5 border-r">Row 3: Component</td>
                         <td className="p-1.5">Tower Model</td>
                         <td className="p-1.5">Clamp K 26/38</td>
                         <td className="p-1.5">Clamp K 50/75</td>
                         <td className="p-1.5">Rubber-inlay</td>
                       </tr>
                       <tr className="bg-muted/30 text-muted-foreground">
-                        <td className="p-1.5 border-r">Fila 4: SAP</td>
+                        <td className="p-1.5 border-r">Row 4: SAP</td>
                         <td className="p-1.5">SAP Number</td>
                         <td className="p-1.5">8012615</td>
                         <td className="p-1.5">8021810</td>
                         <td className="p-1.5">8034501</td>
                       </tr>
                       <tr className="hover:bg-muted/20">
-                        <td className="p-1.5 border-r text-muted-foreground">Filas 5+: Cantidades</td>
+                        <td className="p-1.5 border-r text-muted-foreground">Rows 5+: Quantities</td>
                         <td className="p-1.5 font-semibold text-foreground">TS105</td>
-                        <td className="p-1.5 font-bold text-primary">48 uds</td>
-                        <td className="p-1.5 font-bold text-primary">24 uds</td>
-                        <td className="p-1.5 font-bold text-primary">24 uds</td>
+                        <td className="p-1.5 font-bold text-primary">48 pcs</td>
+                        <td className="p-1.5 font-bold text-primary">24 pcs</td>
+                        <td className="p-1.5 font-bold text-primary">24 pcs</td>
                       </tr>
                       <tr className="hover:bg-muted/20">
-                        <td className="p-1.5 border-r text-muted-foreground">Filas 5+: Cantidades</td>
+                        <td className="p-1.5 border-r text-muted-foreground">Rows 5+: Quantities</td>
                         <td className="p-1.5 font-semibold text-foreground">TS125-01</td>
-                        <td className="p-1.5 font-bold text-primary">60 uds</td>
-                        <td className="p-1.5 font-bold text-primary">30 uds</td>
-                        <td className="p-1.5 font-bold text-primary">30 uds</td>
+                        <td className="p-1.5 font-bold text-primary">60 pcs</td>
+                        <td className="p-1.5 font-bold text-primary">30 pcs</td>
+                        <td className="p-1.5 font-bold text-primary">30 pcs</td>
                       </tr>
                     </tbody>
                   </table>
                 </div>
                 <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
-                  <span className="font-semibold text-foreground">ℹ️ Cómo lo calcula el ERP:</span> El sistema multiplica cada cantidad por su precio unitario de cabecera y suma todas las abrazaderas para obtener el precio total del kit por torre.
+                  <span className="font-semibold text-foreground">ℹ️ How ERP calculates this:</span> The system multiplies each quantity by its column header unit price and sums all clamps to obtain the total kit price per tower.
                 </div>
               </Card>
             </div>
@@ -2351,7 +2351,7 @@ function InternalsPriceListPage() {
 
           <DialogFooter className="border-t pt-3">
             <Button variant="outline" size="sm" onClick={() => setIsImportModalOpen(false)}>
-              Cerrar
+              Close
             </Button>
             {importModalTab === "upload" && (
               <Button
@@ -2359,7 +2359,7 @@ function InternalsPriceListPage() {
                 onClick={handleConfirmImport}
                 disabled={!importTargetPricelistId || importPreviewItems.length === 0 || importItemsMutation.isPending}
               >
-                {importItemsMutation.isPending ? "Guardando..." : "Confirmar e Importar"}
+                {importItemsMutation.isPending ? "Saving..." : "Confirm & Import"}
               </Button>
             )}
           </DialogFooter>
@@ -2372,16 +2372,16 @@ function InternalsPriceListPage() {
           <DialogHeader>
             <DialogTitle className="text-base font-bold flex items-center gap-2">
               <FileSpreadsheet className="w-4 h-4 text-primary" />
-              Nueva Lista de Precios — {activeCategory}
+              New Price List — {activeCategory}
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              Crea una nueva ronda u oferta para un proveedor registrado en la categoría.
+              Create a new round or offer for a supplier registered in this category.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-2">
             <div className="grid gap-1.5">
-              <Label className="text-xs font-semibold">Proveedor Homologado *</Label>
+              <Label className="text-xs font-semibold">Approved Supplier *</Label>
               {categorySuppliers.length > 0 ? (
                 <Select
                   value={newPlSupplierId}
@@ -2394,7 +2394,7 @@ function InternalsPriceListPage() {
                   }}
                 >
                   <SelectTrigger className="h-9 text-xs">
-                    <SelectValue placeholder="Selecciona un proveedor..." />
+                    <SelectValue placeholder="Select a supplier..." />
                   </SelectTrigger>
                   <SelectContent>
                     {categorySuppliers.map((s) => (
@@ -2406,7 +2406,7 @@ function InternalsPriceListPage() {
                 </Select>
               ) : (
                 <div className="p-3 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-md text-xs text-amber-800 dark:text-amber-300">
-                  No hay proveedores registrados para {activeCategory}.
+                  No approved suppliers found for {activeCategory}.
                 </div>
               )}
             </div>
@@ -2419,25 +2419,25 @@ function InternalsPriceListPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="EXW" className="text-xs">EXW — En Fábrica</SelectItem>
-                    <SelectItem value="FCA" className="text-xs">FCA — Franco Transportista</SelectItem>
-                    <SelectItem value="DAP" className="text-xs">DAP — Entregado en Destino</SelectItem>
-                    <SelectItem value="DDP" className="text-xs">DDP — Entregado con Aranceles</SelectItem>
+                    <SelectItem value="EXW" className="text-xs">EXW — Ex Works</SelectItem>
+                    <SelectItem value="FCA" className="text-xs">FCA — Free Carrier</SelectItem>
+                    <SelectItem value="DAP" className="text-xs">DAP — Delivered at Place</SelectItem>
+                    <SelectItem value="DDP" className="text-xs">DDP — Delivered Duty Paid</SelectItem>
                     <SelectItem value="CIF" className="text-xs">CIF — Cost, Insurance & Freight</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
 
               <div className="grid gap-1.5">
-                <Label className="text-xs font-semibold">Moneda de Cotización</Label>
+                <Label className="text-xs font-semibold">Quotation Currency</Label>
                 <Select value={newPlCurrency} onValueChange={setNewPlCurrency}>
                   <SelectTrigger className="h-9 text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="EUR" className="text-xs">EUR (€) — Euro</SelectItem>
-                    <SelectItem value="USD" className="text-xs">USD ($) — Dólar Americano</SelectItem>
-                    <SelectItem value="RMB" className="text-xs">RMB (¥) — Yuan Chino</SelectItem>
+                    <SelectItem value="USD" className="text-xs">USD ($) — US Dollar</SelectItem>
+                    <SelectItem value="RMB" className="text-xs">RMB (¥) — Chinese Yuan</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -2445,7 +2445,7 @@ function InternalsPriceListPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="grid gap-1.5">
-                <Label className="text-xs font-semibold">Año / Campaña</Label>
+                <Label className="text-xs font-semibold">Year / Campaign</Label>
                 <Input
                   type="number"
                   value={newPlYear}
@@ -2455,25 +2455,25 @@ function InternalsPriceListPage() {
               </div>
 
               <div className="grid gap-1.5">
-                <Label className="text-xs font-semibold">Ronda de Negociación</Label>
+                <Label className="text-xs font-semibold">Negotiation Round</Label>
                 <Select value={newPlRound} onValueChange={setNewPlRound}>
                   <SelectTrigger className="h-9 text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Round 1" className="text-xs">Ronda 1 (RFQ Inicial)</SelectItem>
-                    <SelectItem value="Round 2" className="text-xs">Ronda 2 (Negociación)</SelectItem>
-                    <SelectItem value="Round 3" className="text-xs">Ronda 3 (Ajuste Final)</SelectItem>
-                    <SelectItem value="Final / Awarded" className="text-xs">Final / Adjudicado</SelectItem>
+                    <SelectItem value="Round 1" className="text-xs">Round 1 (Initial RFQ)</SelectItem>
+                    <SelectItem value="Round 2" className="text-xs">Round 2 (Negotiation)</SelectItem>
+                    <SelectItem value="Round 3" className="text-xs">Round 3 (Final Adjustment)</SelectItem>
+                    <SelectItem value="Final / Awarded" className="text-xs">Final / Awarded</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
             </div>
 
             <div className="grid gap-1.5">
-              <Label className="text-xs font-semibold">Observaciones / Alcance</Label>
+              <Label className="text-xs font-semibold">Notes / Scope</Label>
               <Input
-                placeholder="Ej. Oferta con precio DAP entregado en destino..."
+                placeholder="E.g. Offer with Landed DAP price at destination..."
                 value={newPlNotes}
                 onChange={(e) => setNewPlNotes(e.target.value)}
                 className="h-9 text-xs"
@@ -2483,14 +2483,14 @@ function InternalsPriceListPage() {
 
           <DialogFooter className="border-t pt-3">
             <Button variant="outline" size="sm" onClick={() => setIsNewPricelistOpen(false)}>
-              Cancelar
+              Cancel
             </Button>
             <Button
               size="sm"
               onClick={handleCreatePricelist}
               disabled={!newPlSupplierId || createPricelistMutation.isPending}
             >
-              {createPricelistMutation.isPending ? "Creando..." : "Crear Lista de Precios"}
+              {createPricelistMutation.isPending ? "Creating..." : "Create Price List"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -2501,11 +2501,11 @@ function InternalsPriceListPage() {
         <DialogContent className="max-w-4xl max-h-[85vh] flex flex-col">
           <DialogHeader>
             <DialogTitle className="text-base flex items-center justify-between">
-              <span>Líneas de Precio: {detailsData?.header?.supplierName} ({detailsData?.header?.round})</span>
-              <Badge variant="outline" className="font-mono text-xs">{detailsData?.items.length || 0} referencias</Badge>
+              <span>Price Lines: {detailsData?.header?.supplierName} ({detailsData?.header?.round})</span>
+              <Badge variant="outline" className="font-mono text-xs">{detailsData?.items.length || 0} items</Badge>
             </DialogTitle>
             <DialogDescription className="text-xs">
-              Edita el coste de fabricación base (Hollow Price) para cada modelo de torre. El precio EXW final se recalcula automáticamente con el cobre LME.
+              Edit base manufacturing cost (Hollow Price) for each tower model. Final EXW price is automatically recalculated with LME copper index.
             </DialogDescription>
           </DialogHeader>
 
@@ -2513,12 +2513,12 @@ function InternalsPriceListPage() {
             <table className="w-full text-xs text-left">
               <thead className="bg-muted sticky top-0 border-b">
                 <tr>
-                  <th className="p-2 font-semibold">Torre</th>
-                  <th className="p-2 font-semibold">Componente / SAP</th>
-                  <th className="p-2 font-semibold text-center">Cobre (kg)</th>
-                  <th className="p-2 font-semibold text-right">Precio Hollow</th>
-                  <th className="p-2 font-semibold text-right">Precio EXW Calc.</th>
-                  <th className="p-2 font-semibold text-center">Acción</th>
+                  <th className="p-2 font-semibold">Tower</th>
+                  <th className="p-2 font-semibold">Component / SAP</th>
+                  <th className="p-2 font-semibold text-center">Copper (kg)</th>
+                  <th className="p-2 font-semibold text-right">Hollow Price</th>
+                  <th className="p-2 font-semibold text-right">Calc. EXW Price</th>
+                  <th className="p-2 font-semibold text-center">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -2548,17 +2548,17 @@ function InternalsPriceListPage() {
                           autoFocus
                         />
                       ) : (
-                        <span className="font-bold">{it.hollowPrice.toLocaleString("es-ES", { minimumFractionDigits: 2 })} €</span>
+                        <span className="font-bold">{it.hollowPrice.toLocaleString("en-US", { minimumFractionDigits: 2 })} €</span>
                       )}
                     </td>
                     <td className="p-2 text-right font-mono font-medium text-emerald-600">
-                      {(it.hollowPrice + (it.cuContentKg * currentCopper) / 100).toLocaleString("es-ES", { minimumFractionDigits: 2 })} €
+                      {(it.hollowPrice + (it.cuContentKg * currentCopper) / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })} €
                     </td>
                     <td className="p-2 text-center">
                       {editingItemId === it.id ? (
                         <div className="flex items-center justify-center gap-1">
                           <Button size="sm" className="h-6 px-2 text-[10px]" onClick={() => updateItemMutation.mutate({ id: it.id, hollowPrice: parseFloat(editingHollowPrice) || 0 })} disabled={updateItemMutation.isPending}>
-                            Guardar
+                            Save
                           </Button>
                           <Button size="sm" variant="ghost" className="h-6 px-1.5 text-[10px]" onClick={() => setEditingItemId(null)}>
                             ✕
@@ -2574,7 +2574,7 @@ function InternalsPriceListPage() {
                             setEditingHollowPrice(it.hollowPrice.toString());
                           }}
                         >
-                          <Edit className="w-3 h-3 mr-1" /> Editar
+                          <Edit className="w-3 h-3 mr-1" /> Edit
                         </Button>
                       )}
                     </td>
@@ -2586,10 +2586,10 @@ function InternalsPriceListPage() {
 
           <DialogFooter className="border-t pt-3 flex justify-between items-center sm:justify-between">
             <span className="text-xs text-muted-foreground">
-              Cobre de referencia aplicado: <strong>{currentCopper} €/100kg</strong>
+              Reference copper rate applied: <strong>{currentCopper} €/100kg</strong>
             </span>
             <Button variant="outline" size="sm" onClick={() => setSelectedPricelistId(null)}>
-              Cerrar
+              Close
             </Button>
           </DialogFooter>
         </DialogContent>

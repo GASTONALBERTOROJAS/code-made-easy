@@ -30,7 +30,7 @@ const ICONS: Record<RoleId, typeof Factory> = {
 };
 
 function RolePicker() {
-  const { t, lang, setLang } = useI18n();
+  const { t } = useI18n();
   const { setRole } = useRole();
   const navigate = useNavigate();
 
@@ -52,10 +52,6 @@ function RolePicker() {
             <div className="text-[15px] font-semibold tracking-tight">{t("app.name")}</div>
             <div className="text-[11.5px] text-muted-foreground">{t("app.tagline")}</div>
           </div>
-        </div>
-        <div className="flex h-9 items-center rounded-md border border-border bg-card p-0.5 text-[12px] font-medium">
-          <button onClick={() => setLang("es")} className={`px-2.5 h-8 rounded transition-colors ${lang === "es" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>ES</button>
-          <button onClick={() => setLang("en")} className={`px-2.5 h-8 rounded transition-colors ${lang === "en" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>EN</button>
         </div>
       </header>
 

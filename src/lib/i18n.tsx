@@ -4029,27 +4029,27 @@ const dict = {
 type Key = keyof (typeof dict)["es"];
 
 const I18nContext = createContext<{ lang: Lang; setLang: (l: Lang) => void; t: (k: Key, params?: Record<string, string | number>) => string }>({
-  lang: "es",
+  lang: "en",
   setLang: () => {},
   t: (k) => k,
 });
 
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>("es");
+  const [lang, setLangState] = useState<Lang>("en");
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const saved = window.localStorage.getItem("vega.lang") as Lang | null;
-    if (saved === "es" || saved === "en") setLangState(saved);
+    window.localStorage.setItem("vega.lang", "en");
+    setLangState("en");
   }, []);
 
   const setLang = (l: Lang) => {
-    setLangState(l);
-    if (typeof window !== "undefined") window.localStorage.setItem("vega.lang", l);
+    setLangState("en");
+    if (typeof window !== "undefined") window.localStorage.setItem("vega.lang", "en");
   };
 
   const t = (k: Key, params?: Record<string, string | number>) => {
-    let str: string = dict[lang][k] ?? k;
+    let str: string = (dict["en"] as Record<string, string>)[k] ?? (dict["es"] as Record<string, string>)[k] ?? k;
     if (params) {
       Object.entries(params).forEach(([paramKey, paramVal]) => {
         str = str.replaceAll(`{{${paramKey}}}`, String(paramVal));
@@ -4058,7 +4058,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     return str;
   };
 
-  return <I18nContext.Provider value={{ lang, setLang, t }}>{children}</I18nContext.Provider>;
+  return <I18nContext.Provider value={{ lang: "en", setLang, t }}>{children}</I18nContext.Provider>;
 }
 
 export const useI18n = () => useContext(I18nContext);

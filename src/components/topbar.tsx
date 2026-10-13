@@ -8,7 +8,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 
 export function Topbar() {
-  const { t, lang, setLang } = useI18n();
+  const { t } = useI18n();
   const { def, setRole } = useRole();
   const navigate = useNavigate();
   return (
@@ -42,21 +42,6 @@ export function Topbar() {
             placeholder={t("topbar.search")}
             className="h-9 w-[280px] rounded-md border-border bg-background pl-9 text-[13px] focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary"
           />
-        </div>
-
-        <div className="flex h-9 items-center rounded-md border border-border bg-background p-0.5 text-[12px] font-medium">
-          <button
-            onClick={() => setLang("es")}
-            className={`px-2.5 h-8 rounded transition-colors ${lang === "es" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-          >
-            ES
-          </button>
-          <button
-            onClick={() => setLang("en")}
-            className={`px-2.5 h-8 rounded transition-colors ${lang === "en" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-          >
-            EN
-          </button>
         </div>
 
         <NotificationBell />
