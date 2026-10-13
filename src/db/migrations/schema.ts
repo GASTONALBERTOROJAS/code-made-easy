@@ -601,6 +601,8 @@ export const dbConversionRfqs = schema03Entrega.table("db_conversion_rfqs", {
 	steelTonnage: bigint("steel_tonnage", { mode: "number" }),
 	grossSteelTonnage: bigint("gross_steel_tonnage", { mode: "number" }),
 	flangesTonnage: bigint("flanges_tonnage", { mode: "number" }),
+	flangeCurrency: text("flange_currency").default("EUR"),
+	flangeExchangeRate: real("flange_exchange_rate").default(1.0),
 	steelProvider: text("steel_provider"),
 	steelContract: text("steel_contract"),
 	logisticsCostLadder: bigint("logistics_cost_ladder", { mode: "number" }).default(0),

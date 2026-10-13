@@ -32,6 +32,8 @@ function PortalQuotePage() {
 
   const [costs, setCosts] = useState<Record<string, number>>({});
   const [grossSteel, setGrossSteel] = useState<number>(0);
+  const [flangeCurrency, setFlangeCurrency] = useState<string>("EUR");
+  const [flangeFxRate, setFlangeFxRate] = useState<number>(1.0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
   
@@ -47,6 +49,10 @@ function PortalQuotePage() {
       const net = Number(data.rfq.steelTonnage) || 0;
       const initialGross = Number(data.rfq.grossSteelTonnage) || Math.round(net * 1.05);
       setGrossSteel(initialGross);
+      const cur = data.rfq.flangeCurrency || "EUR";
+      setFlangeCurrency(cur);
+      const fx = Number(data.rfq.flangeExchangeRate) || (cur === "USD" ? 1.08 : cur === "RMB" ? 7.82 : 1.0);
+      setFlangeFxRate(fx);
     }
   }, [data]);
 
@@ -91,6 +97,7 @@ function PortalQuotePage() {
 
   const { rfq, bomItems, conversionItems } = data;
   const netSteel = Number(rfq?.steelTonnage) || 0;
+  const totalWTG = Number(rfq?.qty) || 1;
   const scrapPercent = netSteel > 0
     ? Number((((grossSteel - netSteel) / netSteel) * 100).toFixed(1))
     : 5.0;
@@ -108,6 +115,8 @@ function PortalQuotePage() {
         data: {
           token: search.token as string,
           grossSteelTonnage: grossSteel,
+          flangeCurrency,
+          flangeExchangeRate: flangeFxRate,
           conversionItems: updates
         }
       });
@@ -119,7 +128,8 @@ function PortalQuotePage() {
     }
   };
 
-  const totalCost = Object.values(costs).reduce((sum, cost) => sum + (Number(cost) || 0), 0);
+  const costPerTower = Object.values(costs).reduce((sum, cost) => sum + (Number(cost) || 0), 0);
+  const totalProjectCost = costPerTower * totalWTG;
 
   return (
     <div className="min-h-screen bg-muted/20 pb-20">
@@ -166,8 +176,8 @@ function PortalQuotePage() {
                 <div className="font-medium">{rfq.model}</div>
               </div>
               <div className="pt-2 border-t border-border/50 flex justify-between items-center">
-                <div className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Torres (Cant.)</div>
-                <div className="font-bold text-primary text-lg">{rfq.qty}</div>
+                <div className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Volumen del Proyecto</div>
+                <div className="font-bold text-primary text-lg">{totalWTG} Torres (WTG)</div>
               </div>
               <div className="pt-2 border-t border-border/50 space-y-2">
                 <div className="flex justify-between items-center">
@@ -201,6 +211,64 @@ function PortalQuotePage() {
                   </p>
                 </div>
               </div>
+
+              {/* Flanges Contract Currency & Exchange Rate (TM Key-in) */}
+              <div className="pt-2 border-t border-border/50 space-y-2">
+                <div className="flex justify-between items-center text-xs">
+                  <span className="font-semibold text-muted-foreground uppercase tracking-wider text-[11px]">
+                    Flanges Contract Currency
+                  </span>
+                  <select
+                    value={flangeCurrency}
+                    onChange={(e) => {
+                      const newCur = e.target.value;
+                      setFlangeCurrency(newCur);
+                      if (newCur === "EUR") setFlangeFxRate(1.0);
+                      else if (newCur === "USD" && flangeFxRate === 1.0) setFlangeFxRate(1.08);
+                      else if (newCur === "RMB" && flangeFxRate === 1.0) setFlangeFxRate(7.82);
+                    }}
+                    className="h-7 text-xs bg-background border border-border rounded px-2 font-semibold text-foreground focus:ring-1 focus:ring-primary shadow-xs"
+                  >
+                    <option value="EUR">EUR (€)</option>
+                    <option value="USD">USD ($)</option>
+                    <option value="RMB">RMB (¥)</option>
+                  </select>
+                </div>
+
+                {flangeCurrency !== "EUR" ? (
+                  <div className="p-3 bg-muted/40 rounded-lg border border-border/60 space-y-1.5">
+                    <div className="flex justify-between items-center text-xs">
+                      <label className="font-semibold text-foreground flex items-center gap-1.5">
+                        <span>Exchange Rate (Key-in by TM)</span>
+                        <span className="text-[10px] text-primary bg-primary/10 px-1.5 py-0.5 rounded font-mono font-medium">
+                          EUR / {flangeCurrency}
+                        </span>
+                      </label>
+                    </div>
+                    <div className="relative flex items-center">
+                      <Input
+                        type="number"
+                        step="0.0001"
+                        required
+                        value={flangeFxRate || ""}
+                        onChange={(e) => setFlangeFxRate(Number(e.target.value))}
+                        placeholder={flangeCurrency === "USD" ? "1.0800" : "7.8200"}
+                        className="h-8 text-xs font-mono font-bold pr-16 bg-background"
+                      />
+                      <span className="absolute right-2 text-xs text-muted-foreground font-medium pointer-events-none">
+                        {flangeCurrency}/€
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-muted-foreground leading-tight">
+                      Key in the exchange rate applied to convert flange contract costs into your EUR quote.
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-[10.5px] text-muted-foreground">
+                    Contract denominated in EUR. No foreign exchange conversion required (1.00).
+                  </p>
+                )}
+              </div>
             </CardContent>
           </Card>
 
@@ -212,15 +280,21 @@ function PortalQuotePage() {
               <Table>
                 <TableHeader className="bg-muted/30">
                   <TableRow>
-                    <TableHead className="text-xs">Componente</TableHead>
-                    <TableHead className="text-xs text-right">Cant.</TableHead>
+                    <TableHead className="text-xs">Componente / Suministro</TableHead>
+                    <TableHead className="text-xs text-right">Referencia</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {bomItems.map((b: any) => (
                     <TableRow key={b.id}>
                       <TableCell className="text-xs font-medium py-2">{b.name}</TableCell>
-                      <TableCell className="text-xs text-right py-2">{b.qty}</TableCell>
+                      <TableCell className="text-xs text-right py-2 text-muted-foreground font-mono">
+                        {b.type === "flanges"
+                          ? `Flanges (${flangeCurrency})`
+                          : b.type === "steel"
+                          ? "Heavy Plate"
+                          : "Nordex Spec"}
+                      </TableCell>
                     </TableRow>
                   ))}
                   {bomItems.length === 0 && (
@@ -242,12 +316,18 @@ function PortalQuotePage() {
                 <div>
                   <CardTitle className="text-lg text-primary">Costos de Conversión</CardTitle>
                   <CardDescription className="mt-1">
-                    Ingresa tus costos unitarios (por torre) para cada proceso de manufactura.
+                    Ingresa tus costos unitarios por torre (€/tower) para cada proceso de manufactura.
                   </CardDescription>
                 </div>
-                <div className="bg-primary text-primary-foreground px-4 py-2 rounded-lg text-right">
-                  <div className="text-xs opacity-80 uppercase tracking-wider">Costo Total por Torre</div>
-                  <div className="text-xl font-bold">€ {totalCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                <div className="flex items-center gap-3">
+                  <div className="bg-muted/60 border border-border px-3.5 py-2 rounded-lg text-right">
+                    <div className="text-[10.5px] text-muted-foreground uppercase tracking-wider font-semibold">Total Proyecto ({totalWTG} WTG)</div>
+                    <div className="text-lg font-bold text-foreground">€ {totalProjectCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                  </div>
+                  <div className="bg-primary text-primary-foreground px-4 py-2 rounded-lg text-right shadow-sm">
+                    <div className="text-[10.5px] opacity-80 uppercase tracking-wider font-semibold">Coste por Torre</div>
+                    <div className="text-xl font-bold">€ {costPerTower.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                  </div>
                 </div>
               </div>
             </CardHeader>
@@ -255,30 +335,39 @@ function PortalQuotePage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Proceso / Material</TableHead>
-                    <TableHead className="text-right w-40">Costo Unitario (€)</TableHead>
+                    <TableHead>Proceso / Operación</TableHead>
+                    <TableHead className="text-right w-44">Costo por Torre (€/tower)</TableHead>
+                    <TableHead className="text-right w-44">Total Proyecto (€)</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {conversionItems.map((item: any) => (
-                    <TableRow key={item.id} className="hover:bg-muted/20">
-                      <TableCell className="font-medium text-sm">{item.name}</TableCell>
-                      <TableCell>
-                        <div className="relative">
-                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">€</span>
-                          <Input 
-                            type="number"
-                            className="pl-7 text-right h-9"
-                            value={costs[item.id] === 0 ? "" : costs[item.id]}
-                            onChange={(e) => {
-                              const val = parseFloat(e.target.value);
-                              setCosts(prev => ({ ...prev, [item.id]: isNaN(val) ? 0 : val }));
-                            }}
-                          />
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                  {conversionItems.map((item: any) => {
+                    const itemUnitCost = Number(costs[item.id]) || 0;
+                    const itemTotalCost = itemUnitCost * totalWTG;
+                    return (
+                      <TableRow key={item.id} className="hover:bg-muted/20">
+                        <TableCell className="font-medium text-sm">{item.name}</TableCell>
+                        <TableCell>
+                          <div className="relative">
+                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">€</span>
+                            <Input 
+                              type="number"
+                              className="pl-7 text-right h-9 font-mono font-medium"
+                              value={costs[item.id] === 0 ? "" : costs[item.id]}
+                              onChange={(e) => {
+                                const val = parseFloat(e.target.value);
+                                setCosts(prev => ({ ...prev, [item.id]: isNaN(val) ? 0 : val }));
+                              }}
+                              placeholder="0.00"
+                            />
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-right font-mono font-medium text-xs text-muted-foreground pr-4">
+                          € {itemTotalCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
             </CardContent>

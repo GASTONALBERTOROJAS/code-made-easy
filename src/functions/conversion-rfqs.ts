@@ -30,6 +30,8 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
       ? Number(((((rfq.grossSteelTonnage ?? Math.round(rfq.steelTonnage * 1.05)) - rfq.steelTonnage) / rfq.steelTonnage) * 100).toFixed(1))
       : 5.0,
     flanges: rfq.flangesTonnage ?? 0,
+    flangeCurrency: rfq.flangeCurrency ?? "EUR",
+    flangeExchangeRate: rfq.flangeExchangeRate ?? 1.0,
     steelProvider: rfq.steelProvider ?? "",
     steelContract: rfq.steelContract ?? "",
     logisticsCostLadder: rfq.logisticsCostLadder ?? 0,
@@ -54,6 +56,8 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
     steelTonnage: data.steelTonnage ?? 0,
     grossSteelTonnage: data.grossSteelTonnage ?? Math.round((data.steelTonnage ?? 0) * 1.05),
     flangesTonnage: data.flangesTonnage ?? 0,
+    flangeCurrency: data.flangeCurrency ?? "EUR",
+    flangeExchangeRate: data.flangeExchangeRate ?? 1.0,
     steelProvider: data.steelProvider ?? null,
     steelContract: data.steelContract ?? null,
     logisticsCostLadder: data.logisticsCostLadder ?? 0,
@@ -77,11 +81,17 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
 });
 
 export const submitRfqPortalQuote = createServerFn({ method: "POST" })
-  .inputValidator((d: { rfqId: string; grossSteelTonnage?: number; conversionItems: { id: string; cost: number }[] }) => d)
+  .inputValidator((d: { rfqId: string; grossSteelTonnage?: number; flangeCurrency?: string; flangeExchangeRate?: number; conversionItems: { id: string; cost: number }[] }) => d)
   .handler(async ({ data }) => {
     const updatePayload: any = { status: "En Revisión", capable: true };
     if (data.grossSteelTonnage !== undefined && data.grossSteelTonnage !== null) {
       updatePayload.grossSteelTonnage = Number(data.grossSteelTonnage);
+    }
+    if (data.flangeCurrency) {
+      updatePayload.flangeCurrency = data.flangeCurrency;
+    }
+    if (data.flangeExchangeRate !== undefined && data.flangeExchangeRate !== null) {
+      updatePayload.flangeExchangeRate = Number(data.flangeExchangeRate);
     }
     await db.update(dbConversionRfqs).set(updatePayload).where(eq(dbConversionRfqs.id, data.rfqId));
   for (const item of data.conversionItems) { await db.update(dbConversionRfqConversionItems).set({ cost: item.cost }).where(eq(dbConversionRfqConversionItems.id, item.id)); }
@@ -214,7 +224,7 @@ export const getRfqByToken = createServerFn({ method: "GET" })
   });
 
 export const submitQuoteByToken = createServerFn({ method: "POST" })
-  .inputValidator((d: { token: string; grossSteelTonnage?: number; conversionItems: { id: string; cost: number }[] }) => d)
+  .inputValidator((d: { token: string; grossSteelTonnage?: number; flangeCurrency?: string; flangeExchangeRate?: number; conversionItems: { id: string; cost: number }[] }) => d)
   .handler(async ({ data }) => {
     // Re-verify token
     const rfqQuery = await db.select().from(dbConversionRfqs).where(eq(dbConversionRfqs.accessToken, data.token));
@@ -242,6 +252,12 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     };
     if (data.grossSteelTonnage !== undefined && data.grossSteelTonnage !== null) {
       updateFields.grossSteelTonnage = Number(data.grossSteelTonnage);
+    }
+    if (data.flangeCurrency) {
+      updateFields.flangeCurrency = data.flangeCurrency;
+    }
+    if (data.flangeExchangeRate !== undefined && data.flangeExchangeRate !== null) {
+      updateFields.flangeExchangeRate = Number(data.flangeExchangeRate);
     }
 
     await db.update(dbConversionRfqs)

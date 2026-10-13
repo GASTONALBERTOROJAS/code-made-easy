@@ -57,6 +57,8 @@ async function run() {
     await db.execute(sql`
       ALTER TABLE "03_entrega"."db_conversion_manufacturers" DROP COLUMN IF EXISTS "email";
       ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "gross_steel_tonnage" bigint;
+      ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "flange_currency" text DEFAULT 'EUR';
+      ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "flange_exchange_rate" real DEFAULT 1.0;
     `);
 
     await db.execute(sql`
