@@ -531,6 +531,10 @@ function ConversionPage() {
   // New RFQ dynamic tables state
   const [newRfqBOM, setNewRfqBOM] = useState<RfqItem[]>([]);
   const [newRfqConversionItems, setNewRfqConversionItems] = useState<RfqConversionItem[]>([]);
+  const [rfqModalTab, setRfqModalTab] = useState<"scope" | "bom">("scope");
+  const totalBomSum = useMemo(() => {
+    return newRfqBOM.reduce((sum, item) => sum + (Number(item.totalPrice) || 0), 0);
+  }, [newRfqBOM]);
 
   // Incomplete alert state
   const [incompleteProjectWarning, setIncompleteProjectWarning] = useState<string | null>(null);
@@ -918,11 +922,11 @@ function ConversionPage() {
     setIsSubmitting(true);
     try {
     if (!newRfqProjectName) {
-      alert("Por favor selecciona un proyecto.");
+      alert("Please select a project.");
       return;
     }
     if (newRfqManufacturers.length === 0) {
-      alert("Por favor selecciona al menos un torrero (fabricante) para enviarle la cotización.");
+      alert("Please select at least one qualified manufacturer to dispatch the RFQ.");
       return;
     }
 
@@ -3172,558 +3176,681 @@ function ConversionPage() {
         </SheetContent>
       </Sheet>
 
-      {/* DIALOG SHEET 3: CREATE NEW RFQ */}
+      {/* DIALOG SHEET 3: CREATE NEW RFQ - 1-SCREEN COMPACT SPLIT VIEW */}
       <Sheet open={isCreatingRfq} onOpenChange={setIsCreatingRfq}>
-        <SheetContent className="sm:max-w-3xl w-[90vw] overflow-y-auto bg-background border-border text-foreground">
-          <SheetHeader className="mb-6 border-b border-border pb-4">
-            <SheetTitle className="text-foreground">{t("conversion.create.title")}</SheetTitle>
-            <SheetDescription className="text-muted-foreground">
-              Create a Request for Quotation (RFQ) and dispatch it to selected qualified manufacturers.
-            </SheetDescription>
-          </SheetHeader>
-          <form onSubmit={handleCreateRfq} className="space-y-6">
-            {/* 1. PROJECT DROPDOWN SELECT */}
-            <div className="space-y-1.5">
-              <label className="text-xs text-muted-foreground">{t("conversion.col.project")}</label>
-              <select
-                required
-                value={newRfqProjectName}
-                onChange={(e) => setNewRfqProjectName(e.target.value)}
-                className="w-full h-9 bg-background rounded-md border border-border text-foreground px-2 focus:ring-primary"
-              >
-                <option value="">-- Select Project --</option>
-                {projectsDB.map((p) => (
-                  <option key={p.name} value={p.name}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+        <SheetContent className="w-[96vw] max-w-[1440px] sm:max-w-[1440px] h-full flex flex-col p-0 overflow-hidden bg-background border-l border-border text-foreground shadow-2xl">
+          <SheetHeader className="px-6 py-3 border-b border-border bg-muted/20 flex flex-row items-center justify-between shrink-0 space-y-0">
+            <div className="flex items-center gap-3">
+              <div className="h-9 w-9 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
+                <FileText className="h-4.5 w-4.5" />
+              </div>
+              <div>
+                <SheetTitle className="text-base font-bold text-foreground">
+                  Create & Dispatch RFQs
+                </SheetTitle>
+                <SheetDescription className="text-xs text-muted-foreground">
+                  Configure project demand, assign qualified manufacturers, and review BOM items.
+                </SheetDescription>
+              </div>
             </div>
-
-            {/* Incomplete warning panel */}
-            {incompleteProjectWarning && (
-              <div className="p-4 rounded-xl bg-yellow-950/20 border border-yellow-500/20 space-y-3">
-                <div className="flex gap-2">
-                  <AlertTriangle className="h-5 w-5 text-yellow-500 shrink-0" />
-                  <div className="space-y-1">
-                    <div className="text-sm font-bold text-yellow-400">
-                      ⚠️ Attention! This project is incomplete
-                    </div>
-                    <p className="text-xs text-yellow-200/80">
-                      Missing technical specifications or cost data:{" "}
-                      <strong>{incompleteProjectWarning}</strong>. Cannot pre-load all fields.
-                    </p>
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => setReminderSent(true)}
-                    disabled={reminderSent}
-                    className={`text-xs h-8 px-3 rounded-lg flex items-center gap-1.5 ${reminderSent
-                        ? "bg-muted border border-zinc-700 text-zinc-500"
-                        : "bg-yellow-600 hover:bg-yellow-500 text-foreground"
-                      }`}
-                  >
-                    <Send className="h-3 w-3" />
-                    {reminderSent ? "✅ Reminder Sent!" : "Send Reminder to Dept."}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setBypassWarning(true)}
-                    className="text-xs h-8 px-3 hover:bg-muted/50 text-yellow-300 font-semibold"
-                  >
-                    {t("conversion.create.proceedBtn")}
-                  </Button>
-                </div>
+            {newRfqProjectName && (
+              <div className="flex items-center gap-2">
+                <Badge variant="outline" className="text-xs bg-primary/5 text-primary border-primary/20 font-medium">
+                  {newRfqProjectName}
+                </Badge>
+                {newRfqModel && (
+                  <Badge variant="secondary" className="text-xs font-mono">
+                    {newRfqModel}
+                  </Badge>
+                )}
+                {newRfqQty > 0 && (
+                  <Badge variant="secondary" className="text-xs">
+                    {newRfqQty} Towers
+                  </Badge>
+                )}
+                {newRfqSteel > 0 && (
+                  <Badge variant="secondary" className="text-xs font-mono">
+                    {newRfqSteel.toLocaleString()}t Steel
+                  </Badge>
+                )}
               </div>
             )}
+          </SheetHeader>
 
-            {/* 2. MULTI-SELECT MANUFACTURERS (TORREROS) */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs text-muted-foreground">
-                  Manufacturers (Active only)
-                </label>
-                {newRfqModel && (
-                  <span className="text-[10px] text-muted-foreground bg-muted px-2 py-0.5 rounded-full border border-border">
-                    Master Schedule Requirement:{" "}
-                    <span className="font-semibold text-primary">{newRfqModel}</span>
-                  </span>
-                )}
-              </div>
-              <div className="p-3 bg-muted/50 border border-border rounded-xl space-y-2 max-h-36 overflow-y-auto">
-                {manufacturers
-                  .filter((m) => m.active)
-                  .map((m) => {
-                    const cap = capabilities.find((c) => c.manufacturerId === m.id);
-                    // Default to capable if no cap found or no model selected yet
-                    const isCapable =
-                      !newRfqModel || (cap && cap.supportedModels.includes(newRfqModel));
+          <form onSubmit={handleCreateRfq} className="flex-1 min-h-0 flex flex-col overflow-hidden">
+            <div className="flex-1 min-h-0 grid grid-cols-12 divide-x divide-border overflow-hidden">
+              {/* LEFT COLUMN: 4 cols (~33%) - PROJECT & CONTRACTS & MANUFACTURERS */}
+              <div className="col-span-12 lg:col-span-4 flex flex-col min-h-0 p-4 gap-3.5 bg-muted/10 overflow-y-auto">
+                {/* 1. PROJECT DROPDOWN SELECT */}
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-foreground flex items-center justify-between">
+                    <span>Project (Master Schedule)</span>
+                    <span className="text-[10px] text-muted-foreground font-normal">Required</span>
+                  </label>
+                  <select
+                    required
+                    value={newRfqProjectName}
+                    onChange={(e) => setNewRfqProjectName(e.target.value)}
+                    className="w-full h-8 text-xs bg-background rounded-md border border-border text-foreground px-2 focus:ring-1 focus:ring-primary shadow-xs"
+                  >
+                    <option value="">-- Select Project --</option>
+                    {projectsDB.map((p) => (
+                      <option key={p.name} value={p.name}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-                    return (
-                      <label
-                        key={m.id}
-                        className={`flex items-center justify-between text-xs cursor-pointer ${isCapable
-                            ? "text-muted-foreground hover:text-foreground"
-                            : "text-muted-foreground/40 cursor-not-allowed"
-                          }`}
-                      >
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="checkbox"
-                            disabled={!isCapable}
-                            checked={newRfqManufacturers.includes(m.name)}
-                            onChange={(e) => {
-                              if (e.target.checked) {
-                                setNewRfqManufacturers([...newRfqManufacturers, m.name]);
-                              } else {
-                                setNewRfqManufacturers(
-                                  newRfqManufacturers.filter((name) => name !== m.name),
-                                );
-                              }
-                            }}
-                            className="rounded border-border bg-muted text-primary focus:ring-primary disabled:opacity-50"
-                          />
-                          <span>
-                            {m.name} <span className="text-[10px] opacity-70">({m.region})</span>
-                          </span>
+                {/* Incomplete warning panel */}
+                {incompleteProjectWarning && (
+                  <div className="p-2.5 rounded-lg bg-yellow-950/20 border border-yellow-500/20 space-y-2">
+                    <div className="flex gap-2">
+                      <AlertTriangle className="h-4 w-4 text-yellow-500 shrink-0 mt-0.5" />
+                      <div className="space-y-0.5">
+                        <div className="text-xs font-bold text-yellow-400">
+                          Incomplete Technical Specs
                         </div>
-
-                        {!isCapable && (
-                          <span className="text-[9px] font-medium px-1.5 py-0.5 rounded-sm bg-red-500/10 text-red-500 border border-red-500/20">
-                            No Capacity
-                          </span>
-                        )}
-                      </label>
-                    );
-                  })}
-              </div>
-            </div>
-
-            {/* 3. STEEL PROVIDER SELECT */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs text-muted-foreground">
-                  {t("conversion.detail.steelProvider")}
-                </label>
-                {newRfqProjectName && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (isSteelLocked) {
-                        setConfirmDialog({
-                          open: true,
-                          title: "Atención",
-                          desc: "⚠️ ¿Estás seguro de querer sobreescribir el proveedor de acero asignado por defecto a este proyecto?",
-                          onConfirm: () => setIsSteelLocked(false)
-                        });
-                      } else {
-                        setIsSteelLocked(true);
-                      }
-                    }}
-                    className={`flex items-center gap-1.5 text-[10px] px-2 py-0.5 rounded transition-colors ${isSteelLocked
-                        ? "text-amber-500 bg-amber-500/10 hover:bg-amber-500/20"
-                        : "text-emerald-500 bg-emerald-500/10 hover:bg-emerald-500/20"
-                      }`}
-                  >
-                    {isSteelLocked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
-                    {isSteelLocked ? "Desbloquear" : "Bloqueado"}
-                  </button>
+                        <p className="text-[11px] text-yellow-200/80 leading-tight">
+                          Missing data: <strong>{incompleteProjectWarning}</strong>. Cannot pre-load all fields.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex gap-2 pt-0.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => setReminderSent(true)}
+                        disabled={reminderSent}
+                        className={`text-[11px] h-6 px-2.5 rounded flex items-center gap-1 ${
+                          reminderSent
+                            ? "bg-muted border border-zinc-700 text-zinc-500"
+                            : "bg-yellow-600 hover:bg-yellow-500 text-foreground"
+                        }`}
+                      >
+                        <Send className="h-3 w-3" />
+                        {reminderSent ? "Reminder Sent!" : "Remind Dept."}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setBypassWarning(true)}
+                        className="text-[11px] h-6 px-2 text-yellow-300 font-medium hover:bg-yellow-500/10"
+                      >
+                        Proceed Anyway
+                      </Button>
+                    </div>
+                  </div>
                 )}
-              </div>
-              <select
-                required
-                disabled={isSteelLocked && !!newRfqProjectName}
-                value={newRfqProvider}
-                onChange={(e) => {
-                  setNewRfqProvider(e.target.value);
-                  setNewRfqContract(""); // reset contract
-                }}
-                className="w-full h-9 bg-background rounded-md border border-border text-foreground px-2 focus:ring-primary disabled:opacity-50 disabled:bg-muted"
-              >
-                <option value="">-- Seleccionar Proveedor --</option>
-                {steelProvidersDB.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </select>
-            </div>
 
-            {/* 4. STEEL CONTRACT SELECT */}
-            <div className="space-y-1.5">
-              <label className="text-xs text-muted-foreground">
-                {t("conversion.detail.steelContract")} (Solo activos de este proveedor)
-              </label>
-              <select
-                required
-                disabled={isSteelLocked && !!newRfqProjectName}
-                value={newRfqContract}
-                onChange={(e) => setNewRfqContract(e.target.value)}
-                className="w-full h-9 bg-background rounded-md border border-border text-foreground px-2 focus:ring-primary disabled:opacity-50 disabled:bg-muted"
-              >
-                <option value="">-- Seleccionar Contrato --</option>
-                {filteredContracts.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.contractName}
-                  </option>
-                ))}
-                <option value="SPOT">SPOT</option>
-              </select>
-            </div>
+                {/* 2. TARGET MANUFACTURERS (TORREROS) */}
+                <div className="space-y-1.5 flex flex-col">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                      <Factory className="h-3.5 w-3.5 text-muted-foreground" />
+                      <span>Target Manufacturers</span>
+                    </label>
+                    <span className="text-[10px] text-muted-foreground font-mono bg-muted/60 px-1.5 py-0.5 rounded border border-border/50">
+                      {newRfqManufacturers.length} selected
+                    </span>
+                  </div>
+                  <div className="p-2 bg-background border border-border rounded-lg space-y-1 max-h-[170px] overflow-y-auto shadow-xs">
+                    {manufacturers
+                      .filter((m) => m.active)
+                      .map((m) => {
+                        const cap = capabilities.find((c) => c.manufacturerId === m.id);
+                        const isCapable =
+                          !newRfqModel || (cap && cap.supportedModels.includes(newRfqModel));
+                        const isChecked = newRfqManufacturers.includes(m.name);
 
-            {/* 4b. FLANGES CONTRACT SELECT */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs text-muted-foreground">
-                  {t("conversion.detail.flangesContract")} (Asignados por Compras)
-                </label>
-                {newRfqProjectName && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (isFlangesLocked) {
-                        setConfirmDialog({
-                          open: true,
-                          title: "Atención",
-                          desc: "⚠️ ¿Estás seguro de querer sobreescribir el contrato de bridas asignado por defecto a este proyecto?",
-                          onConfirm: () => setIsFlangesLocked(false)
-                        });
-                      } else {
-                        setIsFlangesLocked(true);
-                      }
-                    }}
-                    className={`flex items-center gap-1.5 text-[10px] px-2 py-0.5 rounded transition-colors ${isFlangesLocked
-                        ? "text-amber-500 bg-amber-500/10 hover:bg-amber-500/20"
-                        : "text-emerald-500 bg-emerald-500/10 hover:bg-emerald-500/20"
-                      }`}
-                  >
-                    {isFlangesLocked ? (
-                      <Lock className="h-3 w-3" />
-                    ) : (
-                      <Unlock className="h-3 w-3" />
-                    )}
-                    {isFlangesLocked ? "Desbloquear" : "Bloqueado"}
-                  </button>
-                )}
-              </div>
-              <select
-                required
-                disabled={isFlangesLocked && !!newRfqProjectName}
-                value={newRfqFlangesContract}
-                onChange={(e) => setNewRfqFlangesContract(e.target.value)}
-                className="w-full h-9 bg-background rounded-md border border-border text-foreground px-2 focus:ring-primary disabled:opacity-50 disabled:bg-muted"
-              >
-                <option value="">-- Seleccionar Contrato de Bridas --</option>
-                {projectsDB
-                  .find((p) => p.name === newRfqProjectName)
-                  ?.flangesAssignments?.map((a: any) => (
-                    <option key={a.contractId} value={a.contractId}>
-                      {a.contractId}
-                    </option>
-                  ))}
-                <option value="SPOT">SPOT</option>
-              </select>
-            </div>
-
-            {/* 5. DYNAMIC PRE-LOADED/EDITABLE DETAILS */}
-            <div className="space-y-6 border-t border-border pt-4">
-              <div className="flex items-center justify-between">
-                <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                  Materiales a Suministrar (BOM)
-                </h4>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    setNewRfqBOM([
-                      ...newRfqBOM,
-                      {
-                        id: `extra-${Date.now()}`,
-                        name: "",
-                        qty: 1,
-                        type: "extra",
-                        unitPrice: 0,
-                        totalPrice: 0,
-                      },
-                    ])
-                  }
-                  className="h-7 text-xs border-border hover:bg-muted/50 text-primary"
-                >
-                  <Plus className="h-3 w-3 mr-1" /> Ítem Adicional
-                </Button>
-              </div>
-              <div className="border border-border rounded-lg overflow-hidden">
-                <Table>
-                  <TableHeader className="bg-muted/50">
-                    <TableRow className="border-b border-border hover:bg-transparent">
-                      <TableHead className="h-8 text-xs font-semibold text-muted-foreground min-w-[250px]">
-                        Componente
-                      </TableHead>
-                      <TableHead className="h-8 text-xs font-semibold text-muted-foreground w-24">
-                        Cant.
-                      </TableHead>
-                      <TableHead className="h-8 text-xs font-semibold text-muted-foreground w-32 text-right">
-                        Precio Unit. (€)
-                      </TableHead>
-                      <TableHead className="h-8 text-xs font-semibold text-muted-foreground w-32 text-right">
-                        Total (€)
-                      </TableHead>
-                      <TableHead className="h-8 text-xs font-semibold text-muted-foreground w-12"></TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {newRfqBOM.length === 0 && (
-                      <TableRow className="border-b border-border/50 hover:bg-transparent">
-                        <TableCell
-                          colSpan={5}
-                          className="text-center text-xs text-muted-foreground h-12"
-                        >
-                          Selecciona un proyecto para precargar el BOM
-                        </TableCell>
-                      </TableRow>
-                    )}
-
-                    {["steel", "flanges", "doorframes", "internals", "extra"].map((category) => {
-                      const items = newRfqBOM.filter((i: any) => i.type === category);
-                      if (items.length === 0) return null;
-
-                      const titleMap: Record<string, string> = {
-                        steel: "Acero",
-                        flanges: "Bridas",
-                        doorframes: "Marcos de Puerta",
-                        internals: "Componentes Internos",
-                        extra: "Ítems Adicionales",
-                      };
-
-                      return (
-                        <Fragment key={category}>
-                          <TableRow className="bg-muted/30">
-                            <TableCell
-                              colSpan={5}
-                              className="py-1 px-4 text-xs font-semibold text-primary uppercase tracking-wider"
-                            >
-                              {titleMap[category]}
-                            </TableCell>
-                          </TableRow>
-                          {items.map((item: any) => {
-                            const idx = newRfqBOM.findIndex((i) => i.id === item.id);
-                            return (
-                              <TableRow
-                                key={item.id}
-                                className="border-b border-border/50 hover:bg-transparent"
-                              >
-                                <TableCell className="p-2">
-                                  <Input
-                                    title={item.name}
-                                    value={item.name}
-                                    onChange={(e) => {
-                                      const newBom = [...newRfqBOM];
-                                      newBom[idx].name = e.target.value;
-                                      setNewRfqBOM(newBom);
-                                    }}
-                                    placeholder="Nombre del componente"
-                                    className="h-8 text-xs border-border bg-muted/50 text-foreground w-full"
-                                  />
-                                </TableCell>
-                                <TableCell className="p-2">
-                                  <Input
-                                    type="number"
-                                    value={item.qty || ""}
-                                    onChange={(e) => {
-                                      const newBom = [...newRfqBOM];
-                                      const newQty = Number(e.target.value);
-                                      newBom[idx].qty = newQty;
-                                      newBom[idx].totalPrice =
-                                        newQty * Number(newBom[idx].unitPrice || 0);
-                                      setNewRfqBOM(newBom);
-                                    }}
-                                    className="h-8 text-xs border-border bg-muted/50 text-foreground text-center"
-                                  />
-                                </TableCell>
-                                <TableCell className="p-2">
-                                  <div className="relative flex items-center">
-                                    <span className="absolute left-3 text-xs text-muted-foreground">
-                                      {getCurrencySymbol(item.currency || "EUR")}
-                                    </span>
-                                    <Input
-                                      type="number"
-                                      value={item.unitPrice || ""}
-                                      onChange={(e) => {
-                                        const newBom = [...newRfqBOM];
-                                        const price = Number(e.target.value);
-                                        newBom[idx].unitPrice = price;
-                                        newBom[idx].totalPrice =
-                                          price * Number(newBom[idx].qty || 0);
-                                        setNewRfqBOM(newBom);
-                                      }}
-                                      placeholder="0.00"
-                                      className="h-8 text-xs border-border bg-muted/50 text-foreground w-full text-right pl-6"
-                                    />
-                                  </div>
-                                </TableCell>
-                                <TableCell className="p-2 text-right align-middle text-xs font-semibold text-foreground">
-                                  {item.totalPrice
-                                    ? `${getCurrencySymbol(item.currency || "EUR")} ${item.totalPrice.toLocaleString()}`
-                                    : `${getCurrencySymbol(item.currency || "EUR")} 0`}
-                                </TableCell>
-                                <TableCell className="p-2 text-center">
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    onClick={() =>
-                                      setNewRfqBOM(newRfqBOM.filter((i) => i.id !== item.id))
-                                    }
-                                    className="h-6 w-6 text-red-400 hover:bg-red-400/10 rounded"
-                                  >
-                                    <XCircle className="h-4 w-4" />
-                                  </Button>
-                                </TableCell>
-                              </TableRow>
-                            );
-                          })}
-                        </Fragment>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
-
-              <div className="flex items-center justify-between pt-4 border-t border-border/50">
-                <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                  Desglose de Cotización de Conversión
-                </h4>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    setNewRfqConversionItems([
-                      ...newRfqConversionItems,
-                      { id: `c-extra-${Date.now()}`, name: "" },
-                    ])
-                  }
-                  className="h-7 text-xs border-border hover:bg-muted/50 text-primary"
-                >
-                  <Plus className="h-3 w-3 mr-1" /> Ítem Adicional
-                </Button>
-              </div>
-              <div className="border border-border rounded-lg overflow-hidden">
-                <Table>
-                  <TableHeader className="bg-muted/50">
-                    <TableRow className="border-b border-border hover:bg-transparent">
-                      <TableHead className="h-8 text-xs font-semibold text-muted-foreground">
-                        Concepto a Cotizar por el Torrero
-                      </TableHead>
-                      <TableHead className="h-8 text-xs font-semibold text-muted-foreground w-32 text-right">
-                        Cotización (€)
-                      </TableHead>
-                      <TableHead className="h-8 text-xs font-semibold text-muted-foreground w-12"></TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {newRfqConversionItems.length === 0 && (
-                      <TableRow className="border-b border-border/50 hover:bg-transparent">
-                        <TableCell
-                          colSpan={3}
-                          className="text-center text-xs text-muted-foreground h-12"
-                        >
-                          Selecciona un proyecto para cargar el desglose
-                        </TableCell>
-                      </TableRow>
-                    )}
-
-                    {(() => {
-                      const groups: Record<
-                        string,
-                        { idx: number; item: any; cleanName: string }[]
-                      > = {};
-                      newRfqConversionItems.forEach((item, idx) => {
-                        const parts = item.name.split(": ");
-                        const category = parts.length > 1 ? parts[0] : "Otros";
-                        const cleanName = parts.length > 1 ? parts.slice(1).join(": ") : item.name;
-                        if (!groups[category]) groups[category] = [];
-                        groups[category].push({ idx, item, cleanName });
-                      });
-
-                      return Object.entries(groups).map(([category, items]) => (
-                        <Fragment key={category}>
-                          <TableRow className="bg-muted/30">
-                            <TableCell
-                              colSpan={3}
-                              className="py-1 px-4 text-xs font-semibold text-primary uppercase tracking-wider"
-                            >
-                              {category}
-                            </TableCell>
-                          </TableRow>
-                          {items.map(({ idx, item, cleanName }) => (
-                            <TableRow
-                              key={item.id}
-                              className="border-b border-border/50 hover:bg-transparent"
-                            >
-                              <TableCell className="p-2">
-                                <Input
-                                  value={cleanName}
-                                  onChange={(e) => {
-                                    const newItems = [...newRfqConversionItems];
-                                    const newVal = e.target.value;
-                                    newItems[idx].name =
-                                      category !== "Otros" ? `${category}: ${newVal}` : newVal;
-                                    setNewRfqConversionItems(newItems);
-                                  }}
-                                  placeholder="Concepto a cotizar"
-                                  className="h-8 text-xs border-transparent hover:border-border focus:border-primary bg-transparent focus:bg-muted/50 text-foreground"
-                                />
-                              </TableCell>
-                              <TableCell className="p-2 text-right">
-                                <Input
-                                  disabled
-                                  placeholder="A cotizar"
-                                  className="h-8 text-xs text-right border-border bg-muted/20 text-muted-foreground/70"
-                                />
-                              </TableCell>
-                              <TableCell className="p-2 text-center">
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  onClick={() =>
-                                    setNewRfqConversionItems(
-                                      newRfqConversionItems.filter((i) => i.id !== item.id),
-                                    )
+                        return (
+                          <label
+                            key={m.id}
+                            className={`flex items-center justify-between text-xs px-2 py-1.5 rounded transition-colors select-none ${
+                              isCapable
+                                ? isChecked
+                                  ? "bg-primary/10 border border-primary/30 text-foreground cursor-pointer font-medium"
+                                  : "hover:bg-muted/60 text-muted-foreground hover:text-foreground cursor-pointer"
+                                : "text-muted-foreground/40 cursor-not-allowed bg-muted/10"
+                            }`}
+                          >
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="checkbox"
+                                disabled={!isCapable}
+                                checked={isChecked}
+                                onChange={(e) => {
+                                  if (e.target.checked) {
+                                    setNewRfqManufacturers([...newRfqManufacturers, m.name]);
+                                  } else {
+                                    setNewRfqManufacturers(
+                                      newRfqManufacturers.filter((name) => name !== m.name),
+                                    );
                                   }
-                                  className="h-6 w-6 text-red-400 hover:bg-red-400/10 rounded"
-                                >
-                                  <XCircle className="h-4 w-4" />
-                                </Button>
+                                }}
+                                className="rounded border-border text-primary focus:ring-primary disabled:opacity-40"
+                              />
+                              <span>
+                                {m.name} <span className="text-[10px] opacity-70">({m.region})</span>
+                              </span>
+                            </div>
+
+                            {!isCapable && (
+                              <span className="text-[9px] font-medium px-1.5 py-0.5 rounded bg-red-500/10 text-red-400 border border-red-500/20">
+                                No Capacity
+                              </span>
+                            )}
+                          </label>
+                        );
+                      })}
+                  </div>
+                </div>
+
+                {/* 3. SUPPLY CHAIN ALLOCATION */}
+                <div className="space-y-2.5 pt-2 border-t border-border">
+                  <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                    Supply Chain Allocation
+                  </span>
+
+                  {/* Steel Provider */}
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-muted-foreground">Steel Supplier</span>
+                      {newRfqProjectName && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isSteelLocked) {
+                              setConfirmDialog({
+                                open: true,
+                                title: "Override Warning",
+                                desc: "Are you sure you want to override the default steel supplier allocated to this project?",
+                                onConfirm: () => setIsSteelLocked(false),
+                              });
+                            } else {
+                              setIsSteelLocked(true);
+                            }
+                          }}
+                          className={`flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded transition-colors ${
+                            isSteelLocked
+                              ? "text-amber-500 bg-amber-500/10 hover:bg-amber-500/20"
+                              : "text-emerald-500 bg-emerald-500/10 hover:bg-emerald-500/20"
+                          }`}
+                        >
+                          {isSteelLocked ? <Lock className="h-2.5 w-2.5" /> : <Unlock className="h-2.5 w-2.5" />}
+                          {isSteelLocked ? "Locked" : "Unlocked"}
+                        </button>
+                      )}
+                    </div>
+                    <select
+                      required
+                      disabled={isSteelLocked && !!newRfqProjectName}
+                      value={newRfqProvider}
+                      onChange={(e) => {
+                        setNewRfqProvider(e.target.value);
+                        setNewRfqContract("");
+                      }}
+                      className="w-full h-8 text-xs bg-background rounded-md border border-border text-foreground px-2 focus:ring-1 focus:ring-primary disabled:opacity-50 disabled:bg-muted"
+                    >
+                      <option value="">-- Select Steel Supplier --</option>
+                      {steelProvidersDB.map((p) => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Steel Contract */}
+                  <div className="space-y-1">
+                    <span className="text-xs text-muted-foreground">Steel Contract</span>
+                    <select
+                      required
+                      disabled={isSteelLocked && !!newRfqProjectName}
+                      value={newRfqContract}
+                      onChange={(e) => setNewRfqContract(e.target.value)}
+                      className="w-full h-8 text-xs bg-background rounded-md border border-border text-foreground px-2 focus:ring-1 focus:ring-primary disabled:opacity-50 disabled:bg-muted"
+                    >
+                      <option value="">-- Select Steel Contract --</option>
+                      {filteredContracts.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.contractName}
+                        </option>
+                      ))}
+                      <option value="SPOT">SPOT</option>
+                    </select>
+                  </div>
+
+                  {/* Flanges Contract */}
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-muted-foreground">Flanges Contract</span>
+                      {newRfqProjectName && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isFlangesLocked) {
+                              setConfirmDialog({
+                                open: true,
+                                title: "Override Warning",
+                                desc: "Are you sure you want to override the default flanges contract allocated to this project?",
+                                onConfirm: () => setIsFlangesLocked(false),
+                              });
+                            } else {
+                              setIsFlangesLocked(true);
+                            }
+                          }}
+                          className={`flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded transition-colors ${
+                            isFlangesLocked
+                              ? "text-amber-500 bg-amber-500/10 hover:bg-amber-500/20"
+                              : "text-emerald-500 bg-emerald-500/10 hover:bg-emerald-500/20"
+                          }`}
+                        >
+                          {isFlangesLocked ? (
+                            <Lock className="h-2.5 w-2.5" />
+                          ) : (
+                            <Unlock className="h-2.5 w-2.5" />
+                          )}
+                          {isFlangesLocked ? "Locked" : "Unlocked"}
+                        </button>
+                      )}
+                    </div>
+                    <select
+                      required
+                      disabled={isFlangesLocked && !!newRfqProjectName}
+                      value={newRfqFlangesContract}
+                      onChange={(e) => setNewRfqFlangesContract(e.target.value)}
+                      className="w-full h-8 text-xs bg-background rounded-md border border-border text-foreground px-2 focus:ring-1 focus:ring-primary disabled:opacity-50 disabled:bg-muted"
+                    >
+                      <option value="">-- Select Flanges Contract --</option>
+                      {projectsDB
+                        .find((p) => p.name === newRfqProjectName)
+                        ?.flangesAssignments?.map((a: any) => (
+                          <option key={a.contractId} value={a.contractId}>
+                            {a.contractId}
+                          </option>
+                        ))}
+                      <option value="SPOT">SPOT</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {/* RIGHT COLUMN: 8 cols (~67%) - TABBED WORKBENCH */}
+              <div className="col-span-12 lg:col-span-8 flex flex-col min-h-0 bg-background overflow-hidden">
+                <Tabs
+                  value={rfqModalTab}
+                  onValueChange={(val) => setRfqModalTab(val as "scope" | "bom")}
+                  className="flex-1 min-h-0 flex flex-col"
+                >
+                  {/* Tabs Header Strip */}
+                  <div className="px-4 py-2 border-b border-border bg-muted/20 flex items-center justify-between shrink-0">
+                    <TabsList className="h-8 bg-muted/60 p-0.5">
+                      <TabsTrigger value="scope" className="text-xs h-7 px-3 flex items-center gap-1.5">
+                        <Wrench className="h-3.5 w-3.5 text-primary" />
+                        <span>Conversion Scope</span>
+                        <Badge variant="secondary" className="text-[10px] h-4 px-1.5 ml-1">
+                          {newRfqConversionItems.length}
+                        </Badge>
+                      </TabsTrigger>
+                      <TabsTrigger value="bom" className="text-xs h-7 px-3 flex items-center gap-1.5">
+                        <ClipboardList className="h-3.5 w-3.5 text-blue-500" />
+                        <span>Materials BOM</span>
+                        <Badge variant="secondary" className="text-[10px] h-4 px-1.5 ml-1">
+                          {newRfqBOM.length}
+                        </Badge>
+                      </TabsTrigger>
+                    </TabsList>
+
+                    {rfqModalTab === "scope" ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          setNewRfqConversionItems([
+                            ...newRfqConversionItems,
+                            { id: `c-extra-${Date.now()}`, name: "" },
+                          ])
+                        }
+                        className="h-7 text-xs border-border hover:bg-muted/50 text-primary"
+                      >
+                        <Plus className="h-3 w-3 mr-1" /> Add Custom Package
+                      </Button>
+                    ) : (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          setNewRfqBOM([
+                            ...newRfqBOM,
+                            {
+                              id: `extra-${Date.now()}`,
+                              name: "",
+                              qty: 1,
+                              type: "extra",
+                              unitPrice: 0,
+                              totalPrice: 0,
+                            },
+                          ])
+                        }
+                        className="h-7 text-xs border-border hover:bg-muted/50 text-primary"
+                      >
+                        <Plus className="h-3 w-3 mr-1" /> Add BOM Component
+                      </Button>
+                    )}
+                  </div>
+
+                  {/* TAB 1: CONVERSION SCOPE */}
+                  <TabsContent value="scope" className="flex-1 min-h-0 flex flex-col p-4 m-0 overflow-hidden space-y-2">
+                    <div className="flex items-center justify-between text-xs text-muted-foreground px-1 shrink-0">
+                      <span>Standard work breakdown items to be priced by the selected tower fabricators:</span>
+                      <span className="font-mono text-[11px]">{newRfqConversionItems.length} items configured</span>
+                    </div>
+
+                    <div className="flex-1 min-h-0 overflow-y-auto border border-border rounded-lg bg-card/40">
+                      <Table className="relative w-full border-collapse">
+                        <TableHeader className="sticky top-0 z-10 bg-muted/95 backdrop-blur-sm border-b border-border shadow-xs">
+                          <TableRow className="h-7 border-none hover:bg-transparent">
+                            <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1 pl-3">
+                              Fabrication & Assembly Scope Package
+                            </TableHead>
+                            <TableHead className="w-36 text-right text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1">
+                              Quote (€)
+                            </TableHead>
+                            <TableHead className="w-10 py-1"></TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {newRfqConversionItems.length === 0 ? (
+                            <TableRow>
+                              <TableCell colSpan={3} className="h-32 text-center text-xs text-muted-foreground">
+                                Select a project to populate the standard conversion scope packages.
                               </TableCell>
                             </TableRow>
-                          ))}
-                        </Fragment>
-                      ));
-                    })()}
-                  </TableBody>
-                </Table>
+                          ) : (
+                            (() => {
+                              const groups: Record<
+                                string,
+                                { idx: number; item: any; cleanName: string }[]
+                              > = {};
+                              newRfqConversionItems.forEach((item, idx) => {
+                                const parts = item.name.split(": ");
+                                const category = parts.length > 1 ? parts[0] : "Other Scope";
+                                const cleanName =
+                                  parts.length > 1 ? parts.slice(1).join(": ") : item.name;
+                                if (!groups[category]) groups[category] = [];
+                                groups[category].push({ idx, item, cleanName });
+                              });
+
+                              return Object.entries(groups).map(([category, items]) => (
+                                <Fragment key={category}>
+                                  <TableRow className="bg-muted/40 h-6">
+                                    <TableCell
+                                      colSpan={3}
+                                      className="py-1 px-3 text-[11px] font-bold text-primary uppercase tracking-wider"
+                                    >
+                                      {category}
+                                    </TableCell>
+                                  </TableRow>
+                                  {items.map(({ idx, item, cleanName }) => (
+                                    <TableRow
+                                      key={item.id}
+                                      className="h-8 border-b border-border/50 hover:bg-muted/20"
+                                    >
+                                      <TableCell className="p-1 pl-3">
+                                        <Input
+                                          value={cleanName}
+                                          onChange={(e) => {
+                                            const newItems = [...newRfqConversionItems];
+                                            const newVal = e.target.value;
+                                            newItems[idx].name =
+                                              category !== "Other Scope"
+                                                ? `${category}: ${newVal}`
+                                                : newVal;
+                                            setNewRfqConversionItems(newItems);
+                                          }}
+                                          placeholder="Scope description"
+                                          className="h-7 text-xs border-transparent hover:border-border focus:border-primary bg-transparent focus:bg-background text-foreground"
+                                        />
+                                      </TableCell>
+                                      <TableCell className="p-1 text-right">
+                                        <Input
+                                          disabled
+                                          placeholder="To be quoted"
+                                          className="h-7 text-xs text-right border-border bg-muted/20 text-muted-foreground/70"
+                                        />
+                                      </TableCell>
+                                      <TableCell className="p-1 text-center">
+                                        <Button
+                                          type="button"
+                                          variant="ghost"
+                                          size="icon"
+                                          onClick={() =>
+                                            setNewRfqConversionItems(
+                                              newRfqConversionItems.filter((i) => i.id !== item.id),
+                                            )
+                                          }
+                                          className="h-6 w-6 text-red-400 hover:bg-red-400/10 rounded"
+                                        >
+                                          <XCircle className="h-3.5 w-3.5" />
+                                        </Button>
+                                      </TableCell>
+                                    </TableRow>
+                                  ))}
+                                </Fragment>
+                              ));
+                            })()
+                          )}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  </TabsContent>
+
+                  {/* TAB 2: MATERIALS BOM */}
+                  <TabsContent value="bom" className="flex-1 min-h-0 flex flex-col p-4 m-0 overflow-hidden space-y-2">
+                    <div className="flex items-center justify-between text-xs text-muted-foreground px-1 shrink-0">
+                      <span>Bill of materials supplied to the tower fabricator for manufacturing:</span>
+                      <span className="font-mono text-[11px]">
+                        Total Value:{" "}
+                        <strong className="text-foreground">
+                          €{totalBomSum.toLocaleString()}
+                        </strong>
+                      </span>
+                    </div>
+
+                    <div className="flex-1 min-h-0 overflow-y-auto border border-border rounded-lg bg-card/40">
+                      <Table className="relative w-full border-collapse">
+                        <TableHeader className="sticky top-0 z-10 bg-muted/95 backdrop-blur-sm border-b border-border shadow-xs">
+                          <TableRow className="h-7 border-none hover:bg-transparent">
+                            <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1 pl-3 min-w-[220px]">
+                              Component
+                            </TableHead>
+                            <TableHead className="w-20 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1 text-center">
+                              Qty
+                            </TableHead>
+                            <TableHead className="w-28 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1 text-right">
+                              Unit Price (€)
+                            </TableHead>
+                            <TableHead className="w-28 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1 text-right">
+                              Total (€)
+                            </TableHead>
+                            <TableHead className="w-10 py-1"></TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {newRfqBOM.length === 0 ? (
+                            <TableRow>
+                              <TableCell colSpan={5} className="h-32 text-center text-xs text-muted-foreground">
+                                Select a project to preload the Bill of Materials (BOM).
+                              </TableCell>
+                            </TableRow>
+                          ) : (
+                            ["steel", "flanges", "doorframes", "internals", "extra"].map((category) => {
+                              const items = newRfqBOM.filter((i: any) => i.type === category);
+                              if (items.length === 0) return null;
+
+                              const titleMap: Record<string, string> = {
+                                steel: "Steel Plates",
+                                flanges: "Forged Flanges",
+                                doorframes: "Door Frames",
+                                internals: "Internal Components",
+                                extra: "Additional Components",
+                              };
+
+                              return (
+                                <Fragment key={category}>
+                                  <TableRow className="bg-muted/40 h-6">
+                                    <TableCell
+                                      colSpan={5}
+                                      className="py-1 px-3 text-[11px] font-bold text-primary uppercase tracking-wider"
+                                    >
+                                      {titleMap[category]}
+                                    </TableCell>
+                                  </TableRow>
+                                  {items.map((item: any) => {
+                                    const idx = newRfqBOM.findIndex((i) => i.id === item.id);
+                                    return (
+                                      <TableRow
+                                        key={item.id}
+                                        className="h-8 border-b border-border/50 hover:bg-muted/20"
+                                      >
+                                        <TableCell className="p-1 pl-3">
+                                          <Input
+                                            title={item.name}
+                                            value={item.name}
+                                            onChange={(e) => {
+                                              const newBom = [...newRfqBOM];
+                                              newBom[idx].name = e.target.value;
+                                              setNewRfqBOM(newBom);
+                                            }}
+                                            placeholder="Component name"
+                                            className="h-7 text-xs border-transparent hover:border-border focus:border-primary bg-transparent focus:bg-background text-foreground"
+                                          />
+                                        </TableCell>
+                                        <TableCell className="p-1">
+                                          <Input
+                                            type="number"
+                                            value={item.qty || ""}
+                                            onChange={(e) => {
+                                              const newBom = [...newRfqBOM];
+                                              const newQty = Number(e.target.value);
+                                              newBom[idx].qty = newQty;
+                                              newBom[idx].totalPrice =
+                                                newQty * Number(newBom[idx].unitPrice || 0);
+                                              setNewRfqBOM(newBom);
+                                            }}
+                                            className="h-7 text-xs border-border bg-background/50 text-foreground text-center"
+                                          />
+                                        </TableCell>
+                                        <TableCell className="p-1">
+                                          <div className="relative flex items-center">
+                                            <span className="absolute left-2 text-[11px] text-muted-foreground">
+                                              {getCurrencySymbol(item.currency || "EUR")}
+                                            </span>
+                                            <Input
+                                              type="number"
+                                              value={item.unitPrice || ""}
+                                              onChange={(e) => {
+                                                const newBom = [...newRfqBOM];
+                                                const price = Number(e.target.value);
+                                                newBom[idx].unitPrice = price;
+                                                newBom[idx].totalPrice =
+                                                  price * Number(newBom[idx].qty || 0);
+                                                setNewRfqBOM(newBom);
+                                              }}
+                                              placeholder="0.00"
+                                              className="h-7 text-xs border-border bg-background/50 text-foreground w-full text-right pl-5"
+                                            />
+                                          </div>
+                                        </TableCell>
+                                        <TableCell className="p-1 text-right align-middle text-xs font-mono font-semibold text-foreground">
+                                          {item.totalPrice
+                                            ? `${getCurrencySymbol(item.currency || "EUR")} ${item.totalPrice.toLocaleString()}`
+                                            : `${getCurrencySymbol(item.currency || "EUR")} 0`}
+                                        </TableCell>
+                                        <TableCell className="p-1 text-center">
+                                          <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon"
+                                            onClick={() =>
+                                              setNewRfqBOM(newRfqBOM.filter((i) => i.id !== item.id))
+                                            }
+                                            className="h-6 w-6 text-red-400 hover:bg-red-400/10 rounded"
+                                          >
+                                            <XCircle className="h-3.5 w-3.5" />
+                                          </Button>
+                                        </TableCell>
+                                      </TableRow>
+                                    );
+                                  })}
+                                </Fragment>
+                              );
+                            })
+                          )}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  </TabsContent>
+                </Tabs>
               </div>
             </div>
 
-            <SheetFooter className="mt-8 pt-4 border-t border-border">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setIsCreatingRfq(false)}
-                className="border-border hover:bg-muted/50 text-foreground"
-              >
-                Volver
-              </Button>
-              <Button type="submit" disabled={isSubmitting} className="bg-primary hover:bg-primary/90 text-foreground">
-                {t("conversion.create.submitBtn")}
-              </Button>
-            </SheetFooter>
+            {/* 3. PINNED BOTTOM FOOTER */}
+            <div className="px-6 py-2.5 border-t border-border bg-muted/30 flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                <span>
+                  Project:{" "}
+                  <strong className="text-foreground">
+                    {newRfqProjectName || "None selected"}
+                  </strong>
+                </span>
+                <span>•</span>
+                <span>
+                  Suppliers:{" "}
+                  <strong className="text-foreground">{newRfqManufacturers.length}</strong>
+                </span>
+                <span>•</span>
+                <span>
+                  BOM Total:{" "}
+                  <strong className="text-foreground font-mono">
+                    €{totalBomSum.toLocaleString()}
+                  </strong>
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsCreatingRfq(false)}
+                  className="h-8 text-xs border-border hover:bg-muted text-foreground"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={isSubmitting}
+                  className="h-8 text-xs bg-primary hover:bg-primary/90 text-primary-foreground font-medium shadow-sm"
+                >
+                  {isSubmitting ? (
+                    <span className="flex items-center gap-1.5">
+                      <Clock className="h-3.5 w-3.5 animate-spin" />
+                      Dispatching...
+                    </span>
+                  ) : (
+                    <span className="flex items-center gap-1.5">
+                      <Send className="h-3.5 w-3.5" />
+                      Create & Dispatch RFQs
+                    </span>
+                  )}
+                </Button>
+              </div>
+            </div>
           </form>
         </SheetContent>
       </Sheet>
