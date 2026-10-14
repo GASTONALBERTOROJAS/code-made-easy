@@ -22,11 +22,9 @@ const ICONS: Record<RoleId, typeof Factory> = {
   conversion: GitMerge,
   awarding: Trophy,
   logistics: Truck,
-  suppliers: Users,
   admin: UserCog,
   financial: Coins,
   flanges: Factory,
-  
 };
 
 function RolePicker() {
@@ -69,7 +67,7 @@ function RolePicker() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {ROLES.map((r) => {
               const Icon = ICONS[r.id];
               return (

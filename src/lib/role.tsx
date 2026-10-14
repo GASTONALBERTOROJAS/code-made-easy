@@ -7,7 +7,6 @@ export type RoleId =
   | "conversion"
   | "awarding"
   | "logistics"
-  | "suppliers"
   | "admin"
   | "financial"
   | "flanges";
@@ -25,19 +24,18 @@ export type RoleDef = {
 export const ROLES: RoleDef[] = [
   {
     id: "director",
-    routes: ["/dashboard", "/projects", "/steel", "/flanges", "/internals", "/conversion", "/awarding", "/suppliers", "/logistics", "/financial"],
+    routes: ["/dashboard", "/projects", "/steel", "/flanges", "/internals", "/conversion", "/awarding", "/logistics", "/financial"],
     defaultRoute: "/dashboard",
     accent: "var(--color-primary)",
   },
-  { id: "steel",      routes: ["/dashboard", "/steel", "/suppliers", "/projects"],      defaultRoute: "/steel",      accent: "var(--color-chart-1)" },
-  { id: "flanges",    routes: ["/dashboard", "/flanges", "/suppliers", "/projects"],    defaultRoute: "/flanges",    accent: "var(--color-chart-4)" },
-  { id: "internals",  routes: ["/dashboard", "/internals", "/suppliers", "/projects"],  defaultRoute: "/internals",  accent: "var(--color-chart-5)" },
-  { id: "conversion", routes: ["/dashboard", "/conversion", "/projects"],               defaultRoute: "/conversion", accent: "var(--color-warning)" },
-  { id: "awarding",   routes: ["/dashboard", "/awarding", "/projects"],                 defaultRoute: "/awarding",   accent: "var(--color-success)" },
-  { id: "logistics",  routes: ["/dashboard", "/logistics", "/suppliers", "/projects"],  defaultRoute: "/logistics",  accent: "var(--color-info)" },
-  { id: "suppliers",  routes: ["/dashboard", "/suppliers", "/projects"],                defaultRoute: "/suppliers",  accent: "var(--color-chart-2)" },
-  { id: "admin",      routes: ["/dashboard", "/users", "/settings"],                    defaultRoute: "/users",      accent: "var(--color-muted-foreground)" },
-  { id: "financial",  routes: ["/dashboard", "/financial", "/projects"],                defaultRoute: "/financial",  accent: "var(--color-chart-3)" },
+  { id: "steel",      routes: ["/dashboard", "/steel", "/projects"],      defaultRoute: "/steel",      accent: "var(--color-chart-1)" },
+  { id: "flanges",    routes: ["/dashboard", "/flanges", "/projects"],    defaultRoute: "/flanges",    accent: "var(--color-chart-4)" },
+  { id: "internals",  routes: ["/dashboard", "/internals", "/projects"],  defaultRoute: "/internals",  accent: "var(--color-chart-5)" },
+  { id: "conversion", routes: ["/dashboard", "/conversion", "/projects"], defaultRoute: "/conversion", accent: "var(--color-warning)" },
+  { id: "awarding",   routes: ["/dashboard", "/awarding", "/projects"],   defaultRoute: "/awarding",   accent: "var(--color-success)" },
+  { id: "logistics",  routes: ["/dashboard", "/logistics", "/projects"],  defaultRoute: "/logistics",  accent: "var(--color-info)" },
+  { id: "admin",      routes: ["/dashboard", "/users", "/settings"],      defaultRoute: "/users",      accent: "var(--color-muted-foreground)" },
+  { id: "financial",  routes: ["/dashboard", "/financial", "/projects"],  defaultRoute: "/financial",  accent: "var(--color-chart-3)" },
 ];
 
 const Ctx = createContext<{ role: RoleId | null; setRole: (r: RoleId | null) => void; def: RoleDef | null }>({
