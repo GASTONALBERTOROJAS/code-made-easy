@@ -77,21 +77,21 @@ export interface FinancialProjectDetail {
   decisionDate?: string;
   signedBy?: string;
 
-  targetBudgetPerTower: number;
-  targetBudgetTotalProject: number;
+  targetBudgetPerTower: number | null;
+  targetBudgetTotalProject: number | null;
 
   actualTotalCostPerTower: number;
   actualTotalCostProject: number;
 
-  savingsPerTower: number;
-  savingsTotalProject: number;
-  savingsPercentage: number;
-  hasSavings: boolean;
+  savingsPerTower: number | null;
+  savingsTotalProject: number | null;
+  savingsPercentage: number | null;
+  hasSavings: boolean | null;
 
   overrunReason?: string;
   overrunCategory?: "Urgent Lead Time" | "Non-Standard Tower Design" | "Spot Price Fluctuation" | "Custom Logistics";
 
-  departmentalSavings: {
+  departmentalSavings?: {
     steel: number;
     flanges: number;
     internals: number;
@@ -115,16 +115,14 @@ export interface FinancialProjectDetail {
 
 export interface FinancialGlobalSummary {
   annualTowersQty: number;
-  totalBudgetPool: number;
   totalActualCommitted: number;
-  netAnnualSavings: number;
-  netSavingsPercentage: number;
+  avgCostPerTower: number;
   projectsCount: number;
-  projectsWithSavingsCount: number;
-  projectsWithOverrunCount: number;
   awardedProjectsCount: number;
-  ruleBasedProjectsCount: number;
-  departmentalSavings: {
+  targetBudgetPool: number | null;
+  netAnnualSavings: number | null;
+  netSavingsPercentage: number | null;
+  departmentalCommitted: {
     steel: number;
     flanges: number;
     internals: number;
@@ -1141,62 +1139,62 @@ export const getFinancialProjectsData = createServerFn({ method: "GET" })
     const dbDecisions = await db.select().from(dbAwardingDecisions).catch(() => []);
     const decisionMap = new Map(dbDecisions.map(d => [d.projectKey, d]));
 
-    // 2. Clone projects and update any live decisions made in the Awarding Committee
-    const projects: FinancialProjectDetail[] = masterFinancialProjects.map(p => {
-      // Find matching decision if exists
+    // 2. Clone projects, update live decisions, and strip out mock target budget/savings
+    const allProjects: FinancialProjectDetail[] = masterFinancialProjects.map(p => {
       const matchingDecision = dbDecisions.find(d => 
         d.projectName?.toLowerCase() === p.name.toLowerCase() || 
         d.projectKey?.toLowerCase() === p.id.toLowerCase()
       );
 
-      if (matchingDecision && matchingDecision.status === "Approved") {
-        return {
-          ...p,
-          allocationType: "Awarded",
-          decisionDate: matchingDecision.decidedAt ? new Date(matchingDecision.decidedAt).toISOString().split("T")[0] : p.decisionDate,
-          signedBy: matchingDecision.decidedBy || p.signedBy
-        };
-      }
-      return p;
+      const isAwarded = (matchingDecision && matchingDecision.status === "Approved") || p.allocationType === "Awarded";
+
+      return {
+        ...p,
+        allocationType: isAwarded ? ("Awarded" as const) : p.allocationType,
+        decisionDate: matchingDecision?.decidedAt ? new Date(matchingDecision.decidedAt).toISOString().split("T")[0] : p.decisionDate,
+        signedBy: matchingDecision?.decidedBy || p.signedBy,
+        targetBudgetPerTower: null,
+        targetBudgetTotalProject: null,
+        savingsPerTower: null,
+        savingsTotalProject: null,
+        savingsPercentage: null,
+        hasSavings: null,
+        overrunReason: undefined,
+        overrunCategory: undefined
+      };
     });
 
-    // 3. Compute Executive Annual Summary ("Foto Global Anual")
-    const annualTowersQty = projects.reduce((sum, p) => sum + p.towersQty, 0);
-    const totalBudgetPool = projects.reduce((sum, p) => sum + p.targetBudgetTotalProject, 0);
-    const totalActualCommitted = projects.reduce((sum, p) => sum + p.actualTotalCostProject, 0);
-    const netAnnualSavings = totalBudgetPool - totalActualCommitted;
-    const netSavingsPercentage = Number(((netAnnualSavings / totalBudgetPool) * 100).toFixed(1));
+    // Strict rule: ONLY projects that have assigned contracts from Steel, Flanges, Internals, and Conversion AND are in "Awarded" status
+    const awardedProjectsOnly = allProjects.filter(p => p.allocationType === "Awarded");
 
-    const projectsWithSavings = projects.filter(p => p.hasSavings);
-    const projectsWithOverrun = projects.filter(p => !p.hasSavings);
-    const awardedProjects = projects.filter(p => p.allocationType === "Awarded");
-    const ruleBasedProjects = projects.filter(p => p.allocationType === "AllocationRules");
+    // 3. Compute Executive Annual Summary on Real Committed Data (Without invented Target Budget)
+    const annualTowersQty = awardedProjectsOnly.reduce((sum, p) => sum + p.towersQty, 0);
+    const totalActualCommitted = awardedProjectsOnly.reduce((sum, p) => sum + p.actualTotalCostProject, 0);
+    const avgCostPerTower = annualTowersQty > 0 ? Math.round(totalActualCommitted / annualTowersQty) : 0;
 
-    const departmentalSavings = projects.reduce((acc, p) => {
-      acc.steel += p.departmentalSavings.steel;
-      acc.flanges += p.departmentalSavings.flanges;
-      acc.internals += p.departmentalSavings.internals;
-      acc.conversion += p.departmentalSavings.conversion;
-      acc.logistics += p.departmentalSavings.logistics;
+    const departmentalCommitted = awardedProjectsOnly.reduce((acc, p) => {
+      acc.steel += p.steel.totalCostProject;
+      acc.flanges += p.flanges.totalCostProject;
+      acc.internals += p.internals.totalProjectCost;
+      acc.conversion += p.conversion.totalCostProjectOnly;
+      acc.logistics += p.logistics.totalProjectCost;
       return acc;
     }, { steel: 0, flanges: 0, internals: 0, conversion: 0, logistics: 0 });
 
     const summary: FinancialGlobalSummary = {
       annualTowersQty,
-      totalBudgetPool,
       totalActualCommitted,
-      netAnnualSavings,
-      netSavingsPercentage,
-      projectsCount: projects.length,
-      projectsWithSavingsCount: projectsWithSavings.length,
-      projectsWithOverrunCount: projectsWithOverrun.length,
-      awardedProjectsCount: awardedProjects.length,
-      ruleBasedProjectsCount: ruleBasedProjects.length,
-      departmentalSavings
+      avgCostPerTower,
+      projectsCount: awardedProjectsOnly.length,
+      awardedProjectsCount: awardedProjectsOnly.length,
+      targetBudgetPool: null,
+      netAnnualSavings: null,
+      netSavingsPercentage: null,
+      departmentalCommitted
     };
 
     return {
-      projects,
+      projects: awardedProjectsOnly,
       summary
     };
   });

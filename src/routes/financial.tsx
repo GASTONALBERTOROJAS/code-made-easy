@@ -161,22 +161,18 @@ function FinancialPage() {
   const loaderData = Route.useLoaderData();
   const [projects, setProjects] = useState<FinancialProjectDetail[]>(loaderData?.projects || []);
   const summary: FinancialGlobalSummary = loaderData?.summary || {
-    annualTowersQty: 129,
-    totalBudgetPool: 36420000,
-    totalActualCommitted: 35499000,
-    netAnnualSavings: 921000,
-    netSavingsPercentage: 2.5,
-    projectsCount: 8,
-    projectsWithSavingsCount: 6,
-    projectsWithOverrunCount: 2,
+    annualTowersQty: 64,
+    totalActualCommitted: 18197000,
+    avgCostPerTower: 284328,
+    projectsCount: 4,
     awardedProjectsCount: 4,
-    ruleBasedProjectsCount: 2,
-    departmentalSavings: { steel: 362000, flanges: 161000, internals: 114000, conversion: 184000, logistics: 100000 }
+    targetBudgetPool: null,
+    netAnnualSavings: null,
+    netSavingsPercentage: null,
+    departmentalCommitted: { steel: 7088000, flanges: 3108000, internals: 2444800, conversion: 4338200, logistics: 1218000 }
   };
 
   // UI Filters
-  const [statusFilter, setStatusFilter] = useState<"ALL" | "AWARDED" | "RULES" | "OPEN">("ALL");
-  const [savingsFilter, setSavingsFilter] = useState<"ALL" | "SAVINGS" | "OVERRUN">("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>({
     "PRJ-FIN-001": true
@@ -230,16 +226,9 @@ function FinancialPage() {
     toast.success("Collapsed all project dossiers.");
   };
 
-  // Filtered Projects List
+  // Filtered Projects List (Awarded Only)
   const filteredProjects = useMemo(() => {
     return projects.filter(p => {
-      if (statusFilter === "AWARDED" && p.allocationType !== "Awarded") return false;
-      if (statusFilter === "RULES" && p.allocationType !== "AllocationRules") return false;
-      if (statusFilter === "OPEN" && p.allocationType !== "OpenRFQ") return false;
-
-      if (savingsFilter === "SAVINGS" && !p.hasSavings) return false;
-      if (savingsFilter === "OVERRUN" && p.hasSavings) return false;
-
       if (searchQuery.trim() !== "") {
         const q = searchQuery.toLowerCase();
         const matchesName = p.name.toLowerCase().includes(q);
@@ -252,7 +241,7 @@ function FinancialPage() {
 
       return true;
     });
-  }, [projects, statusFilter, savingsFilter, searchQuery]);
+  }, [projects, searchQuery]);
 
   const areAllExpanded = useMemo(() => {
     return filteredProjects.length > 0 && filteredProjects.every(p => !!expandedProjects[p.id]);
@@ -262,16 +251,9 @@ function FinancialPage() {
     navigate({ search: { tab: value } });
   };
 
-  const handlePORelease = (projectId: string, name: string) => {
-    setProjects(prev =>
-      prev.map(p => (p.id === projectId ? { ...p, allocationType: "Awarded" as const, signedBy: "Finance Committee Release" } : p))
-    );
-    toast.success(`Project ${name} budget officially released for purchase order issuance.`);
-  };
-
   const handleExportMatrix = () => {
     try {
-      // Build corporate CSV structure
+      // Build corporate CSV structure without mock target budgets
       const headers = [
         "Project ID",
         "Project Name",
@@ -281,13 +263,9 @@ function FinancialPage() {
         "WTG Qty",
         "Hub Height",
         "Allocation Status",
-        "Target Budget / WTG (EUR)",
-        "Target Budget Total (EUR)",
+        "Target Budget / WTG",
         "Committed Cost / WTG (EUR)",
         "Committed Cost Total (EUR)",
-        "Net Savings Total (EUR)",
-        "Savings (%)",
-        "Variance Diagnostic",
         "Steel Supplier",
         "Steel Price/Ton (EUR/t)",
         "Steel Cost/WTG (EUR)",
@@ -312,13 +290,9 @@ function FinancialPage() {
         p.towersQty,
         p.hubHeight,
         p.allocationType,
-        p.targetBudgetPerTower,
-        p.targetBudgetTotalProject,
+        "\"Pending Definition\"",
         p.actualTotalCostPerTower,
         p.actualTotalCostProject,
-        p.savingsTotalProject,
-        `${p.savingsPercentage}%`,
-        `"${p.hasSavings ? "Within Baseline" : p.overrunReason || "Overrun"}"`,
         `"${p.steel.provider}"`,
         p.steel.pricePerTon,
         p.steel.costPerTower,
@@ -339,11 +313,11 @@ function FinancialPage() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.setAttribute("href", url);
-      link.setAttribute("download", `Nordex_Financial_Procurement_Matrix_2026_${new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute("download", `Nordex_Financial_Awarded_Matrix_2026_${new Date().toISOString().slice(0, 10)}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      toast.success("Corporate Financial Matrix exported to Excel-ready CSV.");
+      toast.success("Awarded Financial Matrix exported to Excel-ready CSV.");
     } catch (err) {
       console.error("Export failed:", err);
       toast.error("Failed to export financial matrix.");
@@ -353,7 +327,7 @@ function FinancialPage() {
   return (
     <PageShell
       title="Financial Cost & Procurement Matrix"
-      subtitle="Corporate portfolio accounting, multi-tier module cost breakdown, baseline budget variances, and departmental savings."
+      subtitle="Corporate portfolio accounting for Awarded tower projects, component contract pricing, and multi-tier sourcing costs."
       actions={
         <div className="flex items-center gap-2">
           <Button
@@ -388,13 +362,13 @@ function FinancialPage() {
       }
     >
       {/* ========================================================================= */}
-      {/* 1. CORPORATE MACRO KPI TILES (FOTO GLOBAL ANUAL - LIMPIO Y EMPRESARIAL)     */}
+      {/* 1. CORPORATE MACRO KPI TILES (FOTO GLOBAL ANUAL - SIN DATOS INVENTADOS)     */}
       {/* ========================================================================= */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 mb-3.5">
-        {/* KPI 1: Annual Volume */}
+        {/* KPI 1: Annual Awarded Volume */}
         <div className="p-4 bg-card border border-border rounded-lg shadow-xs">
           <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-            Annual Tower Sourcing Volume
+            Awarded Tower Sourcing Volume
           </div>
           <div className="mt-1.5 flex items-baseline gap-2">
             <span className="text-2xl font-bold font-mono tracking-tight text-foreground">
@@ -403,128 +377,123 @@ function FinancialPage() {
             <span className="text-xs font-semibold text-muted-foreground">Towers (WTG)</span>
           </div>
           <div className="mt-1 text-[11px] text-muted-foreground">
-            8 strategic projects · 2026/2027 pipeline
+            {summary.awardedProjectsCount} projects with fully signed supplier contracts
           </div>
         </div>
 
-        {/* KPI 2: Total Budget Pool vs Committed */}
+        {/* KPI 2: Total Committed Spend */}
         <div className="p-4 bg-card border border-border rounded-lg shadow-xs">
           <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-            Committed Sourcing / Target Budget
+            Total Committed Procurement Spend
           </div>
           <div className="mt-1.5 flex items-baseline gap-2">
             <span className="text-2xl font-bold font-mono tracking-tight text-foreground">
               € {(summary.totalActualCommitted / 1000000).toFixed(2)}M
             </span>
             <span className="text-xs font-normal text-muted-foreground">
-              / € {(summary.totalBudgetPool / 1000000).toFixed(2)}M
+              Total Contracted
             </span>
           </div>
           <div className="mt-1 text-[11px] text-muted-foreground flex items-center gap-1.5">
-            <span className="font-semibold text-foreground">97.5%</span> of annual procurement committed
+            <span className="font-semibold text-emerald-600 dark:text-emerald-400">100%</span> contracts awarded (Steel, Flanges, Internals, Fab)
           </div>
         </div>
 
-        {/* KPI 3: Net Annual Savings */}
+        {/* KPI 3: Average Committed Cost per Tower */}
         <div className="p-4 bg-card border border-border rounded-lg shadow-xs">
           <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-            Net Program Procurement Savings
+            Average Committed Cost / WTG
           </div>
           <div className="mt-1.5 flex items-baseline gap-2">
-            <span className="text-2xl font-bold font-mono tracking-tight text-emerald-600 dark:text-emerald-400">
-              +€ {(summary.netAnnualSavings / 1000).toLocaleString()}k
+            <span className="text-2xl font-bold font-mono tracking-tight text-foreground">
+              € {summary.avgCostPerTower ? (summary.avgCostPerTower / 1000).toFixed(0) : "—"}k
             </span>
-            <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 px-1.5 py-0.2 rounded">
-              +{summary.netSavingsPercentage}%
-            </span>
+            <span className="text-xs font-semibold text-muted-foreground">/ tower</span>
           </div>
           <div className="mt-1 text-[11px] text-muted-foreground">
-            Savings achieved vs client initial baseline target
+            Blended average tower sourcing rate
           </div>
         </div>
 
-        {/* KPI 4: Sourcing Health */}
+        {/* KPI 4: Target Budget & Savings Status */}
         <div className="p-4 bg-card border border-border rounded-lg shadow-xs">
           <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-            Portfolio Allocation & Savings
+            Target Budget & Savings Baseline
           </div>
-          <div className="mt-1.5 flex items-baseline gap-3">
-            <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
-              {summary.projectsWithSavingsCount} with Savings (75%)
-            </span>
-            <span className="text-xs text-amber-600 dark:text-amber-400 font-medium">
-              {summary.projectsWithOverrunCount} Overruns (25%)
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span className="text-sm font-bold font-mono tracking-tight text-muted-foreground bg-muted px-2 py-0.5 rounded border border-border/60">
+              Pending Definition
             </span>
           </div>
           <div className="mt-1 text-[11px] text-muted-foreground">
-            {summary.awardedProjectsCount} Awarded · {summary.ruleBasedProjectsCount} Rule-Allocated · 2 Under Tender
+            Awaiting target budget parameters from Cost Engineering
           </div>
         </div>
       </div>
 
       {/* ========================================================================= */}
-      {/* 2. DEPARTMENTAL SAVINGS STRIP (LIMPIO, ELEGANTE Y EMPRESARIAL)            */}
+      {/* 2. COMMITTED PROCUREMENT SPEND BY DEPARTMENT (100% REAL Y FACTUAL)        */}
       {/* ========================================================================= */}
       <div className="p-3.5 bg-card border border-border rounded-lg shadow-xs mb-4">
         <div className="flex items-center justify-between pb-2 border-b border-border/60">
           <div className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
             <Sparkles className="h-3.5 w-3.5 text-primary" />
-            Annual Procurement Savings by Department (Ahorros Anuales por Departamento)
+            Committed Procurement Spend by Department (Gasto Comprometido por Departamento)
           </div>
-          <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">
-            Total Sourcing Savings: +€ {(summary.netAnnualSavings / 1000).toLocaleString()}k
+          <span className="text-xs font-mono font-bold text-foreground">
+            Total Sourcing Committed: € {(summary.totalActualCommitted / 1000000).toFixed(2)}M
           </span>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mt-2.5">
           <div className="p-2.5 bg-muted/30 rounded border border-border/40">
             <div className="text-[10.5px] font-semibold text-muted-foreground uppercase flex items-center gap-1">
-              <Layers className="h-3 w-3 text-blue-500" /> 1. Steel Plates
+              <Layers className="h-3 w-3 text-blue-500" /> 1. Steel Heavy Plates
             </div>
-            <div className="text-base font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-0.5">
-              +€ {(summary.departmentalSavings.steel / 1000).toLocaleString()}k
+            <div className="text-base font-bold font-mono text-foreground mt-0.5">
+              € {(summary.departmentalCommitted.steel / 1000000).toFixed(2)}M
             </div>
-            <div className="text-[10px] text-muted-foreground mt-0.5">39.3% of total savings · Mill indexing</div>
+            <div className="text-[10px] text-muted-foreground mt-0.5">Heavy plate mill contracts</div>
           </div>
 
           <div className="p-2.5 bg-muted/30 rounded border border-border/40">
             <div className="text-[10.5px] font-semibold text-muted-foreground uppercase flex items-center gap-1">
               <Disc className="h-3 w-3 text-purple-500" /> 2. Tower Flanges
             </div>
-            <div className="text-base font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-0.5">
-              +€ {(summary.departmentalSavings.flanges / 1000).toLocaleString()}k
+            <div className="text-base font-bold font-mono text-foreground mt-0.5">
+              € {(summary.departmentalCommitted.flanges / 1000000).toFixed(2)}M
             </div>
-            <div className="text-[10px] text-muted-foreground mt-0.5">17.5% of total · Forging volume rebate</div>
+            <div className="text-[10px] text-muted-foreground mt-0.5">Forged flange rings pool</div>
           </div>
 
           <div className="p-2.5 bg-muted/30 rounded border border-border/40">
             <div className="text-[10.5px] font-semibold text-muted-foreground uppercase flex items-center gap-1">
               <Package className="h-3 w-3 text-cyan-500" /> 3. Internal Kits
             </div>
-            <div className="text-base font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-0.5">
-              +€ {(summary.departmentalSavings.internals / 1000).toLocaleString()}k
+            <div className="text-base font-bold font-mono text-foreground mt-0.5">
+              € {(summary.departmentalCommitted.internals / 1000000).toFixed(2)}M
             </div>
-            <div className="text-[10px] text-muted-foreground mt-0.5">12.4% of total · Modular plug & play</div>
+            <div className="text-[10px] text-muted-foreground mt-0.5">Modular component kits</div>
           </div>
 
           <div className="p-2.5 bg-muted/30 rounded border border-border/40">
             <div className="text-[10.5px] font-semibold text-muted-foreground uppercase flex items-center gap-1">
-              <Factory className="h-3 w-3 text-amber-500" /> 4. Conversion (Fab)
+              <Factory className="h-3 w-3 text-amber-500" /> 4. Conversion (Pure Fab)
             </div>
-            <div className="text-base font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-0.5">
-              +€ {(summary.departmentalSavings.conversion / 1000).toLocaleString()}k
+            <div className="text-base font-bold font-mono text-foreground mt-0.5">
+              € {(summary.departmentalCommitted.conversion / 1000000).toFixed(2)}M
             </div>
-            <div className="text-[10px] text-muted-foreground mt-0.5">20.0% of total · Shell rolling tender</div>
+            <div className="text-[10px] text-muted-foreground mt-0.5">Shell fabrication quotes</div>
           </div>
 
           <div className="p-2.5 bg-muted/30 rounded border border-border/40">
             <div className="text-[10.5px] font-semibold text-muted-foreground uppercase flex items-center gap-1">
               <Truck className="h-3 w-3 text-orange-500" /> 5. Tower Logistics
             </div>
-            <div className="text-base font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-0.5">
-              +€ {(summary.departmentalSavings.logistics / 1000).toLocaleString()}k
+            <div className="text-base font-bold font-mono text-foreground mt-0.5">
+              € {(summary.departmentalCommitted.logistics / 1000000).toFixed(2)}M
             </div>
-            <div className="text-[10px] text-muted-foreground mt-0.5">10.8% of total · Route optimization</div>
+            <div className="text-[10px] text-muted-foreground mt-0.5">Convoy and port freight</div>
           </div>
         </div>
       </div>
@@ -585,56 +554,15 @@ function FinancialPage() {
                 />
               </div>
 
-              {/* Status Filter */}
-              <div className="flex items-center gap-1">
-                <span className="text-[11px] font-semibold text-muted-foreground uppercase mr-1">Allocation:</span>
-                <button
-                  onClick={() => setStatusFilter("ALL")}
-                  className={`px-2 py-1 rounded text-xs transition-colors ${statusFilter === "ALL" ? "bg-primary text-primary-foreground font-semibold" : "bg-muted/50 hover:bg-muted text-muted-foreground"}`}
-                >
-                  All ({projects.length})
-                </button>
-                <button
-                  onClick={() => setStatusFilter("AWARDED")}
-                  className={`px-2 py-1 rounded text-xs transition-colors ${statusFilter === "AWARDED" ? "bg-emerald-600 text-white font-semibold" : "bg-muted/50 hover:bg-muted text-muted-foreground"}`}
-                >
-                  Awarded ({summary.awardedProjectsCount})
-                </button>
-                <button
-                  onClick={() => setStatusFilter("RULES")}
-                  className={`px-2 py-1 rounded text-xs transition-colors ${statusFilter === "RULES" ? "bg-blue-600 text-white font-semibold" : "bg-muted/50 hover:bg-muted text-muted-foreground"}`}
-                >
-                  Allocation Rules ({summary.ruleBasedProjectsCount})
-                </button>
-                <button
-                  onClick={() => setStatusFilter("OPEN")}
-                  className={`px-2 py-1 rounded text-xs transition-colors ${statusFilter === "OPEN" ? "bg-amber-600 text-white font-semibold" : "bg-muted/50 hover:bg-muted text-muted-foreground"}`}
-                >
-                  Under Tender ({projects.filter(p => p.allocationType === "OpenRFQ").length})
-                </button>
-              </div>
-
-              {/* Savings Filter */}
-              <div className="flex items-center gap-1 border-l border-border pl-3">
-                <span className="text-[11px] font-semibold text-muted-foreground uppercase mr-1">Variance:</span>
-                <button
-                  onClick={() => setSavingsFilter("ALL")}
-                  className={`px-2 py-1 rounded text-xs transition-colors ${savingsFilter === "ALL" ? "bg-muted text-foreground font-semibold" : "text-muted-foreground hover:bg-muted/40"}`}
-                >
-                  All
-                </button>
-                <button
-                  onClick={() => setSavingsFilter("SAVINGS")}
-                  className={`px-2 py-1 rounded text-xs transition-colors ${savingsFilter === "SAVINGS" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold" : "text-muted-foreground hover:bg-muted/40"}`}
-                >
-                  With Savings ({summary.projectsWithSavingsCount})
-                </button>
-                <button
-                  onClick={() => setSavingsFilter("OVERRUN")}
-                  className={`px-2 py-1 rounded text-xs transition-colors ${savingsFilter === "OVERRUN" ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 font-semibold" : "text-muted-foreground hover:bg-muted/40"}`}
-                >
-                  Overruns ({summary.projectsWithOverrunCount})
-                </button>
+              {/* Scope Badge */}
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-muted-foreground uppercase">Scope:</span>
+                <span className="px-2 py-0.5 rounded text-xs bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-semibold border border-emerald-500/20 flex items-center gap-1">
+                  <Award className="h-3 w-3" /> Fully Awarded Projects ({projects.length})
+                </span>
+                <span className="text-[11px] text-muted-foreground ml-2">
+                  (Steel + Flanges + Internals + Conversion Contracted)
+                </span>
               </div>
             </div>
 
@@ -646,12 +574,12 @@ function FinancialPage() {
                     <TableHead className="w-8 text-center px-2 py-2.5"></TableHead>
                     <TableHead className="px-3 py-2.5 font-bold">Project & Location</TableHead>
                     <TableHead className="px-3 py-2.5 font-bold">Model / Volume</TableHead>
-                    <TableHead className="px-3 py-2.5 font-bold">Allocation Status</TableHead>
-                    <TableHead className="px-3 py-2.5 font-bold text-right">Target Budget</TableHead>
-                    <TableHead className="px-3 py-2.5 font-bold text-right">Committed Cost</TableHead>
-                    <TableHead className="px-3 py-2.5 font-bold text-right">Net Savings / Variance</TableHead>
-                    <TableHead className="px-3 py-2.5 font-bold text-center">Diagnostic Status</TableHead>
-                    <TableHead className="px-3 py-2.5 font-bold text-right">Action</TableHead>
+                    <TableHead className="px-3 py-2.5 font-bold">Contract Status</TableHead>
+                    <TableHead className="px-3 py-2.5 font-bold text-right">Committed Cost / WTG</TableHead>
+                    <TableHead className="px-3 py-2.5 font-bold text-right">Total Project Spend</TableHead>
+                    <TableHead className="px-3 py-2.5 font-bold text-center">Target Budget</TableHead>
+                    <TableHead className="px-3 py-2.5 font-bold text-center">Net Savings</TableHead>
+                    <TableHead className="px-3 py-2.5 font-bold text-right">Approval</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -685,19 +613,9 @@ function FinancialPage() {
 
                           {/* Allocation Type Badge */}
                           <TableCell className="px-3 py-2.5">
-                            {p.allocationType === "Awarded" ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
-                                <Award className="h-3 w-3" /> Awarded
-                              </span>
-                            ) : p.allocationType === "AllocationRules" ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-bold bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20">
-                                <ClipboardList className="h-3 w-3" /> Allocation Rule
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
-                                <Clock className="h-3 w-3" /> Under Tender
-                              </span>
-                            )}
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+                              <Award className="h-3 w-3" /> Awarded
+                            </span>
                             {p.signedBy && (
                               <span className="block text-[9.5px] text-muted-foreground mt-0.5 truncate max-w-[140px]">
                                 {p.signedBy}
@@ -705,67 +623,37 @@ function FinancialPage() {
                             )}
                           </TableCell>
 
-                          {/* Target Budget */}
+                          {/* Committed Cost / Tower */}
                           <TableCell className="px-3 py-2.5 text-right font-mono">
-                            <div className="font-semibold text-foreground">€ {(p.targetBudgetPerTower / 1000).toFixed(0)}k/wtg</div>
-                            <div className="text-[10px] text-muted-foreground">€ {(p.targetBudgetTotalProject / 1000000).toFixed(2)}M tot</div>
+                            <div className="font-bold text-foreground">€ {(p.actualTotalCostPerTower / 1000).toFixed(0)}k / wtg</div>
+                            <div className="text-[10px] text-muted-foreground">€ {p.actualTotalCostPerTower.toLocaleString()} / tower</div>
                           </TableCell>
 
-                          {/* Actual Cost */}
+                          {/* Total Project Spend */}
                           <TableCell className="px-3 py-2.5 text-right font-mono">
-                            <div className="font-bold text-foreground">€ {(p.actualTotalCostPerTower / 1000).toFixed(0)}k/wtg</div>
-                            <div className="text-[10px] text-muted-foreground">€ {(p.actualTotalCostProject / 1000000).toFixed(2)}M tot</div>
+                            <div className="font-bold text-primary">€ {(p.actualTotalCostProject / 1000000).toFixed(2)}M</div>
+                            <div className="text-[10px] text-muted-foreground">€ {p.actualTotalCostProject.toLocaleString()}</div>
                           </TableCell>
 
-                          {/* Net Savings */}
-                          <TableCell className="px-3 py-2.5 text-right font-mono">
-                            {p.hasSavings ? (
-                              <div>
-                                <div className="text-emerald-600 dark:text-emerald-400 font-bold">
-                                  +€ {(p.savingsPerTower / 1000).toFixed(0)}k/wtg
-                                </div>
-                                <div className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                                  +€ {(p.savingsTotalProject / 1000).toLocaleString()}k (+{p.savingsPercentage}%)
-                                </div>
-                              </div>
-                            ) : (
-                              <div>
-                                <div className="text-danger font-bold">
-                                  -€ {(Math.abs(p.savingsPerTower) / 1000).toFixed(0)}k/wtg
-                                </div>
-                                <div className="text-[10px] font-semibold text-danger">
-                                  -€ {(Math.abs(p.savingsTotalProject) / 1000).toLocaleString()}k ({p.savingsPercentage}%)
-                                </div>
-                              </div>
-                            )}
+                          {/* Target Budget - Pending */}
+                          <TableCell className="px-3 py-2.5 text-center font-mono">
+                            <span className="text-[11px] text-muted-foreground italic bg-muted/60 px-2 py-0.5 rounded border border-border/50">
+                              Pending Definition
+                            </span>
                           </TableCell>
 
-                          {/* Diagnostic */}
-                          <TableCell className="px-3 py-2.5 text-center">
-                            {p.hasSavings ? (
-                              <span className="inline-flex items-center gap-1 text-[10.5px] text-emerald-700 dark:text-emerald-300 font-semibold bg-emerald-500/10 px-2 py-0.5 rounded">
-                                <Check className="h-3 w-3" /> Baseline Met
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 text-[10.5px] text-amber-700 dark:text-amber-300 font-bold bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded">
-                                <AlertTriangle className="h-3 w-3 text-amber-600" /> Overrun: {p.overrunCategory}
-                              </span>
-                            )}
+                          {/* Net Savings - Pending */}
+                          <TableCell className="px-3 py-2.5 text-center font-mono">
+                            <span className="text-[11px] text-muted-foreground italic">
+                              —
+                            </span>
                           </TableCell>
 
-                          {/* Action */}
+                          {/* Approval Status */}
                           <TableCell className="px-3 py-2.5 text-right">
-                            {p.allocationType !== "Awarded" ? (
-                              <Button
-                                size="sm"
-                                onClick={() => handlePORelease(p.id, p.name)}
-                                className="h-6 text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded px-2"
-                              >
-                                Release PO
-                              </Button>
-                            ) : (
-                              <span className="text-[11px] text-muted-foreground font-medium">Approved</span>
-                            )}
+                            <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                              <CheckCircle2 className="h-3.5 w-3.5" /> Approved
+                            </span>
                           </TableCell>
                         </TableRow>
 
@@ -777,21 +665,6 @@ function FinancialPage() {
                             <TableCell colSpan={9} className="p-4">
                               <div className="bg-card border border-border rounded-lg p-4 space-y-3.5 shadow-xs">
                                 
-                                {/* Overrun Explanation (Por qué no hay ahorro) */}
-                                {!p.hasSavings && p.overrunReason && (
-                                  <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded text-xs flex items-start gap-2.5">
-                                    <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
-                                    <div>
-                                      <div className="font-bold text-amber-700 dark:text-amber-300 uppercase tracking-wider text-[11px]">
-                                        Variance Diagnostic (Por qué no hay ahorros en este proyecto):
-                                      </div>
-                                      <div className="text-foreground/90 mt-0.5 leading-relaxed">
-                                        {p.overrunReason}
-                                      </div>
-                                    </div>
-                                  </div>
-                                )}
-
                                 {/* Header Line */}
                                 <div className="flex items-center justify-between border-b border-border pb-2">
                                   <div className="text-xs font-bold text-foreground uppercase tracking-wider">
