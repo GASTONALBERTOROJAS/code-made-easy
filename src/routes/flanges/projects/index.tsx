@@ -1804,12 +1804,12 @@ function ProjectsPage() {
                                                     <SelectValue placeholder={t("flanges.projects.selectTower")} />
                                                   </SelectTrigger>
                                                   <SelectContent>
-                                                    {towerList.map((t: any) => {
-                                                      const tAssigned = assignedByModel[t.model] || 0;
-                                                      const tRemaining = t.count - tAssigned;
+                                                    {towerList.map((towerItem: any) => {
+                                                      const tAssigned = assignedByModel[towerItem.model] || 0;
+                                                      const tRemaining = towerItem.count - tAssigned;
                                                       return (
-                                                        <SelectItem key={t.model} value={t.model} className="text-[11px]" disabled={tRemaining <= 0}>
-                                                          {t.model} — {tAssigned}/{t.count} {t("flanges.projects.assigned")}{tRemaining <= 0 ? " ✓" : ` (${tRemaining} ${t("flanges.projects.avail")})`}
+                                                        <SelectItem key={towerItem.model} value={towerItem.model} className="text-[11px]" disabled={tRemaining <= 0}>
+                                                          {towerItem.model} — {tAssigned}/{towerItem.count} {t("flanges.projects.assigned")}{tRemaining <= 0 ? " ✓" : ` (${tRemaining} ${t("flanges.projects.avail")})`}
                                                         </SelectItem>
                                                       );
                                                     })}
