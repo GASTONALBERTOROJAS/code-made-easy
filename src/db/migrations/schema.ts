@@ -741,3 +741,21 @@ export const dbTowerBOM = schema03Entrega.table("db_tower_bom", {
   mappedFromKey: text("mapped_from_key"), // To track which short key it was mapped from (e.g. "TCS164-00")
   updatedAt: timestamp("updated_at", { mode: "string" }).defaultNow(),
 });
+
+// Executive Awarding: Executive Sign-off and Committee Decision Matrix
+export const dbAwardingDecisions = schema03Entrega.table("db_awarding_decisions", {
+  id: text("id").primaryKey(),
+  projectKey: text("project_key").notNull().unique(),
+  projectName: text("project_name").notNull(),
+  status: text("status").notNull().default("pending"), // 'pending' | 'approved' | 'revision_requested'
+  approvedBy: text("approved_by"),
+  approvedAt: timestamp("approved_at", { mode: "string" }),
+  targetBudgetEur: real("target_budget_eur"),
+  finalAwardedEur: real("final_awarded_eur"),
+  awardedManufacturer: text("awarded_manufacturer"),
+  rationale: text("rationale"),
+  executiveNotes: text("executive_notes"),
+  createdAt: timestamp("created_at", { mode: "string" }).defaultNow(),
+  updatedAt: timestamp("updated_at", { mode: "string" }).defaultNow(),
+});
+

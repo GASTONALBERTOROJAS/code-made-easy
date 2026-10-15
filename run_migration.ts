@@ -74,6 +74,24 @@ async function run() {
     `);
 
     await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS "03_entrega"."db_awarding_decisions" (
+        "id" text PRIMARY KEY NOT NULL,
+        "project_key" text NOT NULL UNIQUE,
+        "project_name" text NOT NULL,
+        "status" text NOT NULL DEFAULT 'pending',
+        "approved_by" text,
+        "approved_at" timestamp,
+        "target_budget_eur" real,
+        "final_awarded_eur" real,
+        "awarded_manufacturer" text,
+        "rationale" text,
+        "executive_notes" text,
+        "created_at" timestamp DEFAULT now(),
+        "updated_at" timestamp DEFAULT now()
+      );
+    `);
+
+    await db.execute(sql`
       DO $$ BEGIN
         ALTER TABLE "03_entrega"."db_conversion_manufacturer_contacts" 
         ADD CONSTRAINT "db_conversion_manufacturer_contacts_manufacturer_id_db_conversion_manufacturers_id_fk" 
