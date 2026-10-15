@@ -7,7 +7,6 @@ export type RoleId =
   | "conversion"
   | "awarding"
   | "logistics"
-  | "admin"
   | "financial"
   | "flanges";
 
@@ -34,7 +33,6 @@ export const ROLES: RoleDef[] = [
   { id: "conversion", routes: ["/dashboard", "/conversion", "/projects"], defaultRoute: "/conversion", accent: "var(--color-warning)" },
   { id: "awarding",   routes: ["/dashboard", "/awarding", "/projects"],   defaultRoute: "/awarding",   accent: "var(--color-success)" },
   { id: "logistics",  routes: ["/dashboard", "/logistics", "/projects"],  defaultRoute: "/logistics",  accent: "var(--color-info)" },
-  { id: "admin",      routes: ["/dashboard", "/users", "/settings"],      defaultRoute: "/users",      accent: "var(--color-muted-foreground)" },
   { id: "financial",  routes: ["/dashboard", "/financial", "/projects"],  defaultRoute: "/financial",  accent: "var(--color-chart-3)" },
 ];
 
