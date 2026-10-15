@@ -97,7 +97,7 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
   // Define top strategic projects for committee review
   const flagshipProjects = [
     {
-      name: "Wilfersdorf Wind Farm",
+      name: "Wilfersdorf Teil 01",
       country: "Austria",
       region: "Central Europe",
       towerModel: "N149/4.X TS120",

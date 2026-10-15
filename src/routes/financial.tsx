@@ -188,7 +188,7 @@ function FinancialPage() {
   const [calcMaturity, setCalcMaturity] = useState("6 months");
 
   // Sales Calculation Parameters (Editable)
-  const [activeCalcProjectName, setActiveCalcProjectName] = useState(projects[0]?.name || "Wilfersdorf Wind Farm");
+  const [activeCalcProjectName, setActiveCalcProjectName] = useState(projects[0]?.name || "Wilfersdorf Teil 01");
   const [turbineSalesPrice, setTurbineSalesPrice] = useState(1.32);
   const [baseSteelPrice, setBaseSteelPrice] = useState(620);
   const [logisticsFactor, setLogisticsFactor] = useState(1.05);

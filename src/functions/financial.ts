@@ -135,7 +135,7 @@ export interface FinancialGlobalSummary {
 const masterFinancialProjects: FinancialProjectDetail[] = [
   {
     id: "PRJ-FIN-001",
-    name: "Wilfersdorf Wind Farm",
+    name: "Wilfersdorf Teil 01",
     country: "Austria",
     countryFlag: "🇦🇹",
     region: "Central Europe",
