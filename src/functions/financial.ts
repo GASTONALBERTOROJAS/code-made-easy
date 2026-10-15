@@ -1,0 +1,1202 @@
+import { createServerFn } from "@tanstack/react-start";
+import { db } from "@/db";
+import { dbAwardingDecisions, dbConversionProjects, dbConversionRfqs } from "@/db/migrations/schema";
+
+export interface FinancialModuleSteel {
+  provider: string;
+  contractId: string;
+  totalCostProject: number;
+  costPerTower: number;
+  pricePerTon: number;
+  weightPerTowerTons: number;
+  grossWeightPerTowerTons: number;
+  currency: "EUR" | "USD";
+  steelGrade: string;
+}
+
+export interface FinancialModuleFlanges {
+  provider: string;
+  contractId: string;
+  totalCostProject: number;
+  costPerTower: number;
+  pricePerTon: number;
+  weightPerTowerTons: number;
+  flangeRingsQty: number;
+  currency: "EUR" | "USD" | "RMB";
+}
+
+export interface FinancialModuleConversion {
+  manufacturer: string;
+  plantLocation: string;
+  rfqId: string;
+  costPerTowerOnly: number;
+  totalCostProjectOnly: number;
+  status: "Cotizado" | "En Revisión" | "Confirmado";
+}
+
+export interface FinancialInternalComponentItem {
+  id: string;
+  name: string;
+  category: "ladder" | "platform" | "lift" | "electrical";
+  provider: string;
+  componentCost: number;
+  logisticsCost: number;
+  currency: "EUR" | "USD" | "CNY";
+  fxRateToEur: number;
+}
+
+export interface FinancialModuleInternals {
+  components: FinancialInternalComponentItem[];
+  totalEquipmentCostPerTower: number;
+  totalLogisticsCostPerTower: number;
+  totalInternalsCostPerTower: number;
+  totalProjectCost: number;
+}
+
+export interface FinancialRiskOpportunity {
+  type: "risk" | "opportunity";
+  title: string;
+  impactEur: number;
+  description: string;
+  mitigationOrAction?: string;
+  department: "Steel" | "Flanges" | "Internals" | "Conversion" | "Logistics" | "FX";
+}
+
+export interface FinancialProjectDetail {
+  id: string;
+  name: string;
+  country: string;
+  countryFlag: string;
+  region: string;
+  towerModel: string;
+  towersQty: number;
+  hubHeight: string;
+  year: number;
+
+  allocationType: "Awarded" | "AllocationRules" | "OpenRFQ";
+  decisionDate?: string;
+  signedBy?: string;
+
+  targetBudgetPerTower: number;
+  targetBudgetTotalProject: number;
+
+  actualTotalCostPerTower: number;
+  actualTotalCostProject: number;
+
+  savingsPerTower: number;
+  savingsTotalProject: number;
+  savingsPercentage: number;
+  hasSavings: boolean;
+
+  overrunReason?: string;
+  overrunCategory?: "Urgent Lead Time" | "Non-Standard Tower Design" | "Spot Price Fluctuation" | "Custom Logistics";
+
+  departmentalSavings: {
+    steel: number;
+    flanges: number;
+    internals: number;
+    conversion: number;
+    logistics: number;
+  };
+
+  steel: FinancialModuleSteel;
+  flanges: FinancialModuleFlanges;
+  conversion: FinancialModuleConversion;
+  internals: FinancialModuleInternals;
+  logistics: {
+    provider: string;
+    costPerTower: number;
+    totalProjectCost: number;
+    scope: string;
+  };
+
+  risksAndOpportunities: FinancialRiskOpportunity[];
+}
+
+export interface FinancialGlobalSummary {
+  annualTowersQty: number;
+  totalBudgetPool: number;
+  totalActualCommitted: number;
+  netAnnualSavings: number;
+  netSavingsPercentage: number;
+  projectsCount: number;
+  projectsWithSavingsCount: number;
+  projectsWithOverrunCount: number;
+  awardedProjectsCount: number;
+  ruleBasedProjectsCount: number;
+  departmentalSavings: {
+    steel: number;
+    flanges: number;
+    internals: number;
+    conversion: number;
+    logistics: number;
+  };
+}
+
+// Master reference portfolio with comprehensive multi-tier cost data
+const masterFinancialProjects: FinancialProjectDetail[] = [
+  {
+    id: "PRJ-FIN-001",
+    name: "Wilfersdorf Wind Farm",
+    country: "Austria",
+    countryFlag: "🇦🇹",
+    region: "Central Europe",
+    towerModel: "N149/4.X TS120",
+    towersQty: 14,
+    hubHeight: "120m",
+    year: 2026,
+    allocationType: "Awarded",
+    decisionDate: "2026-10-14",
+    signedBy: "VP Steel Towers & CFO Committee",
+    targetBudgetPerTower: 295000,
+    targetBudgetTotalProject: 4130000,
+    actualTotalCostPerTower: 281000,
+    actualTotalCostProject: 3934000,
+    savingsPerTower: 14000,
+    savingsTotalProject: 196000,
+    savingsPercentage: 4.7,
+    hasSavings: true,
+    departmentalSavings: {
+      steel: 72000,
+      flanges: 35000,
+      internals: 28000,
+      conversion: 47000,
+      logistics: 14000
+    },
+    steel: {
+      provider: "ArcelorMittal (CIF Bilbao)",
+      contractId: "CTR-2024-899-AM",
+      totalCostProject: 1568000,
+      costPerTower: 112000,
+      pricePerTon: 615,
+      weightPerTowerTons: 182.1,
+      grossWeightPerTowerTons: 191.2,
+      currency: "EUR",
+      steelGrade: "Heavy Plate S355ML Thermo-Mechanical"
+    },
+    flanges: {
+      provider: "Iraeta Forgings",
+      contractId: "CTR-2024-301-IF",
+      totalCostProject: 679000,
+      costPerTower: 48500,
+      pricePerTon: 1260,
+      weightPerTowerTons: 38.5,
+      flangeRingsQty: 4,
+      currency: "EUR"
+    },
+    conversion: {
+      manufacturer: "Titan Wind Energy",
+      plantLocation: "Varde, Denmark",
+      rfqId: "RFQ-2026-001",
+      costPerTowerOnly: 68300,
+      totalCostProjectOnly: 956200,
+      status: "Confirmado"
+    },
+    internals: {
+      totalEquipmentCostPerTower: 33700,
+      totalLogisticsCostPerTower: 4500,
+      totalInternalsCostPerTower: 38200,
+      totalProjectCost: 534800,
+      components: [
+        {
+          id: "INT-LAD-01",
+          name: "Aluminium Safety Ladder & Rail",
+          category: "ladder",
+          provider: "Hailo Wind Systems",
+          componentCost: 11200,
+          logisticsCost: 1400,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        },
+        {
+          id: "INT-PLT-01",
+          name: "Modular Rest & Yaw Platforms",
+          category: "platform",
+          provider: "Hailo Wind Systems",
+          componentCost: 10800,
+          logisticsCost: 1600,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        },
+        {
+          id: "INT-LFT-01",
+          name: "Service Lift (Dual Cable Traction)",
+          category: "lift",
+          provider: "Avanti Wind Systems",
+          componentCost: 8500,
+          logisticsCost: 1100,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        },
+        {
+          id: "INT-ELC-01",
+          name: "Electrical Kit & LED Tower Lighting",
+          category: "electrical",
+          provider: "Zarges Industrial",
+          componentCost: 3200,
+          logisticsCost: 400,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        }
+      ]
+    },
+    logistics: {
+      provider: "Nordex Heavy Haul Network",
+      costPerTower: 14000,
+      totalProjectCost: 196000,
+      scope: "Direct highway convoy from Varde to Wilfersdorf site"
+    },
+    risksAndOpportunities: [
+      {
+        type: "opportunity",
+        title: "Early Delivery Slot Incentive",
+        impactEur: 28000,
+        description: "Titan Wind confirmed 3-week buffer ahead of winter COD date, saving potential delay liquidated damages.",
+        department: "Conversion"
+      },
+      {
+        type: "risk",
+        title: "Austrian Heavy Transit Night Curfew",
+        impactEur: -12000,
+        description: "Road escort and police transit permits required between 22:00 and 05:00.",
+        mitigationOrAction: "Pre-booked certified regional transport corridor with fixed fees.",
+        department: "Logistics"
+      }
+    ]
+  },
+  {
+    id: "PRJ-FIN-002",
+    name: "Cuxhaven Coastal Park",
+    country: "Germany",
+    countryFlag: "🇩🇪",
+    region: "North Europe",
+    towerModel: "N163/5.X TS148",
+    towersQty: 22,
+    hubHeight: "148m",
+    year: 2026,
+    allocationType: "Awarded",
+    decisionDate: "2026-10-12",
+    signedBy: "Awarding Committee Chairman",
+    targetBudgetPerTower: 340000,
+    targetBudgetTotalProject: 7480000,
+    actualTotalCostPerTower: 327500,
+    actualTotalCostProject: 7205000,
+    savingsPerTower: 12500,
+    savingsTotalProject: 275000,
+    savingsPercentage: 3.7,
+    hasSavings: true,
+    departmentalSavings: {
+      steel: 110000,
+      flanges: 44000,
+      internals: 38000,
+      conversion: 61000,
+      logistics: 22000
+    },
+    steel: {
+      provider: "Dillinger Hütte",
+      contractId: "CTR-2024-502-DH",
+      totalCostProject: 2948000,
+      costPerTower: 134000,
+      pricePerTon: 614,
+      weightPerTowerTons: 218.2,
+      grossWeightPerTowerTons: 229.1,
+      currency: "EUR",
+      steelGrade: "Heavy Plate S355NL Offshore Standard"
+    },
+    flanges: {
+      provider: "Forgital Group",
+      contractId: "CTR-2024-402-FG",
+      totalCostProject: 1276000,
+      costPerTower: 58000,
+      pricePerTon: 1288,
+      weightPerTowerTons: 45.0,
+      flangeRingsQty: 5,
+      currency: "EUR"
+    },
+    conversion: {
+      manufacturer: "Windar Renovables",
+      plantLocation: "Avilés, Spain",
+      rfqId: "RFQ-2026-003",
+      costPerTowerOnly: 74500,
+      totalCostProjectOnly: 1639000,
+      status: "Confirmado"
+    },
+    internals: {
+      totalEquipmentCostPerTower: 39500,
+      totalLogisticsCostPerTower: 5000,
+      totalInternalsCostPerTower: 44500,
+      totalProjectCost: 979000,
+      components: [
+        {
+          id: "INT-LAD-02",
+          name: "High-Rise Ladder with Pivot Arrest",
+          category: "ladder",
+          provider: "Avanti Wind Systems",
+          componentCost: 13400,
+          logisticsCost: 1600,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        },
+        {
+          id: "INT-PLT-02",
+          name: "Heavy-Load Aluminium Platforms",
+          category: "platform",
+          provider: "Avanti Wind Systems",
+          componentCost: 12100,
+          logisticsCost: 1800,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        },
+        {
+          id: "INT-LFT-02",
+          name: "Cabin Service Lift (Heated Engine)",
+          category: "lift",
+          provider: "Avanti Wind Systems",
+          componentCost: 10200,
+          logisticsCost: 1200,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        },
+        {
+          id: "INT-ELC-02",
+          name: "Offshore-Grade Cabling Kit",
+          category: "electrical",
+          provider: "Hailo Wind Systems",
+          componentCost: 3800,
+          logisticsCost: 400,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        }
+      ]
+    },
+    logistics: {
+      provider: "Sea Cargo Express",
+      costPerTower: 16500,
+      totalProjectCost: 363000,
+      scope: "Quayside vessel transport from Avilés to Cuxhaven Port"
+    },
+    risksAndOpportunities: [
+      {
+        type: "opportunity",
+        title: "Maritime Direct Quay Discharge",
+        impactEur: 45000,
+        description: "Zero road transit permits required across Germany; parts land straight at Cuxhaven staging hub.",
+        department: "Logistics"
+      },
+      {
+        type: "risk",
+        title: "North Sea Autumn Weather Stoppage",
+        impactEur: -18000,
+        description: "Potential 48-hour marine discharge waiting time if swell exceeds 2.5m.",
+        mitigationOrAction: "Guaranteed weather insurance clause embedded in charterparty.",
+        department: "Logistics"
+      }
+    ]
+  },
+  {
+    id: "PRJ-FIN-003",
+    name: "Celada Fusión",
+    country: "Spain",
+    countryFlag: "🇪🇸",
+    region: "South Europe",
+    towerModel: "N149/5.X TS105",
+    towersQty: 18,
+    hubHeight: "105m",
+    year: 2026,
+    allocationType: "AllocationRules",
+    decisionDate: "2026-09-28",
+    signedBy: "Allocation Engine (Iberia Region Rule)",
+    targetBudgetPerTower: 275000,
+    targetBudgetTotalProject: 4950000,
+    actualTotalCostPerTower: 262000,
+    actualTotalCostProject: 4716000,
+    savingsPerTower: 13000,
+    savingsTotalProject: 234000,
+    savingsPercentage: 4.7,
+    hasSavings: true,
+    departmentalSavings: {
+      steel: 95000,
+      flanges: 41000,
+      internals: 26000,
+      conversion: 54000,
+      logistics: 18000
+    },
+    steel: {
+      provider: "ArcelorMittal (Gijón / Avilés)",
+      contractId: "CTR-2024-899-AM",
+      totalCostProject: 1908000,
+      costPerTower: 106000,
+      pricePerTon: 642,
+      weightPerTowerTons: 165.0,
+      grossWeightPerTowerTons: 173.2,
+      currency: "EUR",
+      steelGrade: "Heavy Plate S355J2+N Normalized"
+    },
+    flanges: {
+      provider: "Iraeta Forgings",
+      contractId: "CTR-2024-301-IF",
+      totalCostProject: 756000,
+      costPerTower: 42000,
+      pricePerTon: 1235,
+      weightPerTowerTons: 34.0,
+      flangeRingsQty: 4,
+      currency: "EUR"
+    },
+    conversion: {
+      manufacturer: "GRI Renewable Industries",
+      plantLocation: "Sevilla, Spain",
+      rfqId: "RFQ-2026-004",
+      costPerTowerOnly: 62000,
+      totalCostProjectOnly: 1116000,
+      status: "Confirmado"
+    },
+    internals: {
+      totalEquipmentCostPerTower: 31200,
+      totalLogisticsCostPerTower: 3800,
+      totalInternalsCostPerTower: 35000,
+      totalProjectCost: 630000,
+      components: [
+        {
+          id: "INT-LAD-03",
+          name: "Standard Safety Ladder",
+          category: "ladder",
+          provider: "Hailo Wind Systems",
+          componentCost: 10500,
+          logisticsCost: 1200,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        },
+        {
+          id: "INT-PLT-03",
+          name: "Hot-Dip Galvanized Platforms",
+          category: "platform",
+          provider: "Hailo Wind Systems",
+          componentCost: 9900,
+          logisticsCost: 1400,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        },
+        {
+          id: "INT-LFT-03",
+          name: "Compact Internal Service Lift",
+          category: "lift",
+          provider: "Hailo Wind Systems",
+          componentCost: 8000,
+          logisticsCost: 900,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        },
+        {
+          id: "INT-ELC-03",
+          name: "LED Cable Kit & Junction Boxes",
+          category: "electrical",
+          provider: "WEC Towers",
+          componentCost: 2800,
+          logisticsCost: 300,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        }
+      ]
+    },
+    logistics: {
+      provider: "Transbiaga Transportes Especiales",
+      costPerTower: 11000,
+      totalProjectCost: 198000,
+      scope: "Domestic inland road transit from Sevilla to Palencia (380 km)"
+    },
+    risksAndOpportunities: [
+      {
+        type: "opportunity",
+        title: "100% Domestic Sourcing (Zero CBAM Exposure)",
+        impactEur: 32000,
+        description: "Zero maritime customs, zero carbon boundary tariff liabilities under EU CBAM framework.",
+        department: "Steel"
+      }
+    ]
+  },
+  {
+    id: "PRJ-FIN-004",
+    name: "Östergötland Vind",
+    country: "Sweden",
+    countryFlag: "🇸🇪",
+    region: "Nordics",
+    towerModel: "N163/6.X TS164",
+    towersQty: 16,
+    hubHeight: "164m",
+    year: 2027,
+    allocationType: "Awarded",
+    decisionDate: "2026-10-08",
+    signedBy: "President Steel Towers Division",
+    targetBudgetPerTower: 365000,
+    targetBudgetTotalProject: 5840000,
+    actualTotalCostPerTower: 358000,
+    actualTotalCostProject: 5728000,
+    savingsPerTower: 7000,
+    savingsTotalProject: 112000,
+    savingsPercentage: 1.9,
+    hasSavings: true,
+    departmentalSavings: {
+      steel: 48000,
+      flanges: 21000,
+      internals: 16000,
+      conversion: 19000,
+      logistics: 8000
+    },
+    steel: {
+      provider: "SSAB Heavy Plate",
+      contractId: "CTR-2025-012-SSAB",
+      totalCostProject: 2368000,
+      costPerTower: 148000,
+      pricePerTon: 616,
+      weightPerTowerTons: 240.2,
+      grossWeightPerTowerTons: 252.0,
+      currency: "EUR",
+      steelGrade: "Fossil-Free Arctic Low Carbon S355ML"
+    },
+    flanges: {
+      provider: "Iraeta Forgings",
+      contractId: "CTR-2024-301-IF",
+      totalCostProject: 1024000,
+      costPerTower: 64000,
+      pricePerTon: 1333,
+      weightPerTowerTons: 48.0,
+      flangeRingsQty: 6,
+      currency: "EUR"
+    },
+    conversion: {
+      manufacturer: "Valmont SM",
+      plantLocation: "Rødekro, Denmark",
+      rfqId: "RFQ-2026-009",
+      costPerTowerOnly: 79000,
+      totalCostProjectOnly: 1264000,
+      status: "Confirmado"
+    },
+    internals: {
+      totalEquipmentCostPerTower: 42600,
+      totalLogisticsCostPerTower: 5400,
+      totalInternalsCostPerTower: 48000,
+      totalProjectCost: 768000,
+      components: [
+        {
+          id: "INT-LAD-04",
+          name: "Heated Rail Arctic Safety Ladder",
+          category: "ladder",
+          provider: "Avanti Wind Systems",
+          componentCost: 14500,
+          logisticsCost: 1800,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        },
+        {
+          id: "INT-PLT-04",
+          name: "Anti-Ice Perforated Platforms",
+          category: "platform",
+          provider: "Avanti Wind Systems",
+          componentCost: 13200,
+          logisticsCost: 1900,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        },
+        {
+          id: "INT-LFT-04",
+          name: "Cold-Climate Double Service Lift",
+          category: "lift",
+          provider: "Avanti Wind Systems",
+          componentCost: 11100,
+          logisticsCost: 1300,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        },
+        {
+          id: "INT-ELC-04",
+          name: "Subzero Lighting & Heating Harness",
+          category: "electrical",
+          provider: "WEC Towers",
+          componentCost: 3800,
+          logisticsCost: 400,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        }
+      ]
+    },
+    logistics: {
+      provider: "Nordic RoRo Baltic Line",
+      costPerTower: 18000,
+      totalProjectCost: 288000,
+      scope: "Ferry vessel RoRo from Rødekro to Norrköping Port + site escort"
+    },
+    risksAndOpportunities: [
+      {
+        type: "risk",
+        title: "Arctic Painting Specification C5-M Lead Time",
+        impactEur: -15000,
+        description: "Paint curing at low temperatures requires controlled booth humidity in Valmont plant.",
+        department: "Conversion"
+      }
+    ]
+  },
+  {
+    id: "PRJ-FIN-005",
+    name: "Munsterland Wind",
+    country: "Germany",
+    countryFlag: "🇩🇪",
+    region: "Central Europe",
+    towerModel: "N133/4.8 TS110",
+    towersQty: 8,
+    hubHeight: "110m",
+    year: 2027,
+    allocationType: "AllocationRules",
+    decisionDate: "2026-09-15",
+    signedBy: "Allocation Engine (Central Europe Capacity Rule)",
+    targetBudgetPerTower: 265000,
+    targetBudgetTotalProject: 2120000,
+    actualTotalCostPerTower: 251000,
+    actualTotalCostProject: 2008000,
+    savingsPerTower: 14000,
+    savingsTotalProject: 112000,
+    savingsPercentage: 5.3,
+    hasSavings: true,
+    departmentalSavings: {
+      steel: 45000,
+      flanges: 22000,
+      internals: 15000,
+      conversion: 20000,
+      logistics: 10000
+    },
+    steel: {
+      provider: "Salzgitter Flachstahl",
+      contractId: "CTR-2024-309-SZ",
+      totalCostProject: 784000,
+      costPerTower: 98000,
+      pricePerTon: 644,
+      weightPerTowerTons: 152.0,
+      grossWeightPerTowerTons: 159.6,
+      currency: "EUR",
+      steelGrade: "Heavy Plate S355 Domestic Rail Delivery"
+    },
+    flanges: {
+      provider: "Taewoong Heavy Forgings",
+      contractId: "CTR-2024-811-TW",
+      totalCostProject: 316000,
+      costPerTower: 39500,
+      pricePerTon: 1274,
+      weightPerTowerTons: 31.0,
+      flangeRingsQty: 4,
+      currency: "USD"
+    },
+    conversion: {
+      manufacturer: "GRI Renewable Industries (Poland)",
+      plantLocation: "Dobre Miasto, Poland",
+      rfqId: "RFQ-2026-011",
+      costPerTowerOnly: 59000,
+      totalCostProjectOnly: 472000,
+      status: "Confirmado"
+    },
+    internals: {
+      totalEquipmentCostPerTower: 28500,
+      totalLogisticsCostPerTower: 3500,
+      totalInternalsCostPerTower: 32000,
+      totalProjectCost: 256000,
+      components: [
+        {
+          id: "INT-LAD-05",
+          name: "Aluminium Modular Ladder",
+          category: "ladder",
+          provider: "Hailo Wind Systems",
+          componentCost: 9800,
+          logisticsCost: 1100,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        },
+        {
+          id: "INT-PLT-05",
+          name: "Standard Section Platforms",
+          category: "platform",
+          provider: "Hailo Wind Systems",
+          componentCost: 9100,
+          logisticsCost: 1300,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        },
+        {
+          id: "INT-LFT-05",
+          name: "Standard Traction Service Lift",
+          category: "lift",
+          provider: "Hailo Wind Systems",
+          componentCost: 7100,
+          logisticsCost: 850,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        },
+        {
+          id: "INT-ELC-05",
+          name: "Standard Tower Electrics Kit",
+          category: "electrical",
+          provider: "WEC Towers",
+          componentCost: 2500,
+          logisticsCost: 250,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        }
+      ]
+    },
+    logistics: {
+      provider: "European Heavy Logistics Corridor",
+      costPerTower: 12500,
+      totalProjectCost: 100000,
+      scope: "Direct rail/truck freight from Dobre Miasto to Munsterland site"
+    },
+    risksAndOpportunities: [
+      {
+        type: "opportunity",
+        title: "Rail Freight Subsidy Approval",
+        impactEur: 12000,
+        description: "Green logistics transport corridor eligible for German modal-shift transport bonus.",
+        department: "Logistics"
+      }
+    ]
+  },
+  {
+    id: "PRJ-FIN-006",
+    name: "Baltic Eagle Onshore",
+    country: "Poland",
+    countryFlag: "🇵🇱",
+    region: "East Europe",
+    towerModel: "N163/6.X TS164",
+    towersQty: 26,
+    hubHeight: "164m",
+    year: 2026,
+    allocationType: "AllocationRules",
+    decisionDate: "2026-09-10",
+    signedBy: "Allocation Engine (Baltic Regional Sourcing)",
+    targetBudgetPerTower: 350000,
+    targetBudgetTotalProject: 9100000,
+    actualTotalCostPerTower: 338000,
+    actualTotalCostProject: 8788000,
+    savingsPerTower: 12000,
+    savingsTotalProject: 312000,
+    savingsPercentage: 3.4,
+    hasSavings: true,
+    departmentalSavings: {
+      steel: 120000,
+      flanges: 52000,
+      internals: 42000,
+      conversion: 71000,
+      logistics: 27000
+    },
+    steel: {
+      provider: "Huta Częstochowa / ArcelorMittal",
+      contractId: "CTR-2024-712-HC",
+      totalCostProject: 3510000,
+      costPerTower: 135000,
+      pricePerTon: 622,
+      weightPerTowerTons: 217.0,
+      grossWeightPerTowerTons: 227.8,
+      currency: "EUR",
+      steelGrade: "Heavy Plate S355NL Polish Mill"
+    },
+    flanges: {
+      provider: "Forgital Group",
+      contractId: "CTR-2024-402-FG",
+      totalCostProject: 1534000,
+      costPerTower: 59000,
+      pricePerTon: 1282,
+      weightPerTowerTons: 46.0,
+      flangeRingsQty: 5,
+      currency: "EUR"
+    },
+    conversion: {
+      manufacturer: "Baltic Towers (Gdańsk)",
+      plantLocation: "Gdańsk Quay, Poland",
+      rfqId: "RFQ-2026-014",
+      costPerTowerOnly: 76000,
+      totalCostProjectOnly: 1976000,
+      status: "Confirmado"
+    },
+    internals: {
+      totalEquipmentCostPerTower: 40500,
+      totalLogisticsCostPerTower: 4500,
+      totalInternalsCostPerTower: 45000,
+      totalProjectCost: 1170000,
+      components: [
+        {
+          id: "INT-LAD-06",
+          name: "High-Rise Safety Ladder",
+          category: "ladder",
+          provider: "Hailo Wind Systems",
+          componentCost: 13800,
+          logisticsCost: 1500,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        },
+        {
+          id: "INT-PLT-06",
+          name: "Galvanized Rest Platforms",
+          category: "platform",
+          provider: "Hailo Wind Systems",
+          componentCost: 12500,
+          logisticsCost: 1600,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        },
+        {
+          id: "INT-LFT-06",
+          name: "Dual Motor Rack & Pinion Lift",
+          category: "lift",
+          provider: "Avanti Wind Systems",
+          componentCost: 10500,
+          logisticsCost: 1100,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        },
+        {
+          id: "INT-ELC-06",
+          name: "Cold Protection Power Harness",
+          category: "electrical",
+          provider: "Zarges Industrial",
+          componentCost: 3700,
+          logisticsCost: 300,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        }
+      ]
+    },
+    logistics: {
+      provider: "Polish Inland Heavy Haul",
+      costPerTower: 13000,
+      totalProjectCost: 338000,
+      scope: "Direct highway transport from Gdańsk plant to Koszalin wind farm"
+    },
+    risksAndOpportunities: [
+      {
+        type: "opportunity",
+        title: "Gdańsk New Line Volume Kickback",
+        impactEur: 38000,
+        description: "New production line bonus secured for series delivery of 26 WTGs.",
+        department: "Conversion"
+      }
+    ]
+  },
+  {
+    id: "PRJ-FIN-007",
+    name: "Vardar Wind",
+    country: "North Macedonia",
+    countryFlag: "🇲🇰",
+    region: "Balkans / South East Europe",
+    towerModel: "N149/4.X TS120",
+    towersQty: 10,
+    hubHeight: "120m",
+    year: 2026,
+    allocationType: "OpenRFQ",
+    decisionDate: undefined,
+    signedBy: undefined,
+    targetBudgetPerTower: 280000,
+    targetBudgetTotalProject: 2800000,
+    actualTotalCostPerTower: 294000,
+    actualTotalCostProject: 2940000,
+    savingsPerTower: -14000,
+    savingsTotalProject: -140000,
+    savingsPercentage: -5.0,
+    hasSavings: false,
+    overrunReason: "Urgent PPA delivery window in Q3 2026 required booking express Turkish spot production slots with high inland road transit tolls through Greece.",
+    overrunCategory: "Urgent Lead Time",
+    departmentalSavings: {
+      steel: -28000,
+      flanges: -12000,
+      internals: -8000,
+      conversion: -42000,
+      logistics: -50000
+    },
+    steel: {
+      provider: "Erdemir / Isdemir (Turkey)",
+      contractId: "CTR-2025-SPOT-ER",
+      totalCostProject: 1180000,
+      costPerTower: 118000,
+      pricePerTon: 648,
+      weightPerTowerTons: 182.1,
+      grossWeightPerTowerTons: 191.2,
+      currency: "USD",
+      steelGrade: "Spot Market Heavy Plate S355"
+    },
+    flanges: {
+      provider: "FlangeCorp Europe",
+      contractId: "CTR-2025-FC-11",
+      totalCostProject: 510000,
+      costPerTower: 51000,
+      pricePerTon: 1324,
+      weightPerTowerTons: 38.5,
+      flangeRingsQty: 4,
+      currency: "EUR"
+    },
+    conversion: {
+      manufacturer: "Ates Celik (Turkey)",
+      plantLocation: "Bergama / Aliaga, Turkey",
+      rfqId: "RFQ-2026-021",
+      costPerTowerOnly: 74000,
+      totalCostProjectOnly: 740000,
+      status: "En Revisión"
+    },
+    internals: {
+      totalEquipmentCostPerTower: 32000,
+      totalLogisticsCostPerTower: 6000,
+      totalInternalsCostPerTower: 38000,
+      totalProjectCost: 380000,
+      components: [
+        {
+          id: "INT-LAD-07",
+          name: "Standard Safety Ladder",
+          category: "ladder",
+          provider: "Hailo Wind Systems",
+          componentCost: 10500,
+          logisticsCost: 1800,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        },
+        {
+          id: "INT-PLT-07",
+          name: "Rest Platforms (Export Pack)",
+          category: "platform",
+          provider: "Hailo Wind Systems",
+          componentCost: 10100,
+          logisticsCost: 2100,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        },
+        {
+          id: "INT-LFT-07",
+          name: "Service Lift (Express Air Cargo Components)",
+          category: "lift",
+          provider: "Avanti Wind Systems",
+          componentCost: 8400,
+          logisticsCost: 1600,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        },
+        {
+          id: "INT-ELC-07",
+          name: "Tower Electrics Harness",
+          category: "electrical",
+          provider: "Zarges Industrial",
+          componentCost: 3000,
+          logisticsCost: 500,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        }
+      ]
+    },
+    logistics: {
+      provider: "Balkan Trans Express",
+      costPerTower: 23000,
+      totalProjectCost: 230000,
+      scope: "Multimodal transit: Aliaga Port RoRo to Thessaloniki + heavy road escort to Vardar"
+    },
+    risksAndOpportunities: [
+      {
+        type: "risk",
+        title: "Balkan Cross-Border Toll & Customs Delay",
+        impactEur: -24000,
+        description: "Non-EU border crossing between Greece and North Macedonia carries potential 3-day customs clearance queues.",
+        mitigationOrAction: "Pre-cleared TIR Carnet transit bond through accredited North Macedonian logistics agent.",
+        department: "Logistics"
+      },
+      {
+        type: "risk",
+        title: "USD Currency Surcharge on Erdemir Steel",
+        impactEur: -18000,
+        description: "Turkish plate invoiced in USD ($695/t); spot EUR/USD depreciation risk.",
+        mitigationOrAction: "Finance executing forward hedge FX contract FW-2026-004.",
+        department: "FX"
+      }
+    ]
+  },
+  {
+    id: "PRJ-FIN-008",
+    name: "Ebro Delta Repowering",
+    country: "Spain",
+    countryFlag: "🇪🇸",
+    region: "South Europe",
+    towerModel: "N133/4.8 TS110",
+    towersQty: 15,
+    hubHeight: "110m",
+    year: 2026,
+    allocationType: "OpenRFQ",
+    decisionDate: undefined,
+    signedBy: undefined,
+    targetBudgetPerTower: 270000,
+    targetBudgetTotalProject: 4050000,
+    actualTotalCostPerTower: 282000,
+    actualTotalCostProject: 4230000,
+    savingsPerTower: -12000,
+    savingsTotalProject: -180000,
+    savingsPercentage: -4.4,
+    hasSavings: false,
+    overrunReason: "Severe coastal saline atmospheric conditions (C5-M high durability) required specialized 4-coat epoxy paint and offshore-grade internal stainless steel brackets.",
+    overrunCategory: "Non-Standard Tower Design",
+    departmentalSavings: {
+      steel: -25000,
+      flanges: -15000,
+      internals: -30000,
+      conversion: -85000,
+      logistics: -25000
+    },
+    steel: {
+      provider: "ArcelorMittal (Gijón)",
+      contractId: "CTR-2024-899-AM",
+      totalCostProject: 1590000,
+      costPerTower: 106000,
+      pricePerTon: 697,
+      weightPerTowerTons: 152.0,
+      grossWeightPerTowerTons: 159.6,
+      currency: "EUR",
+      steelGrade: "Heavy Plate S355 with 3.2 Marine Certification"
+    },
+    flanges: {
+      provider: "Iraeta Forgings",
+      contractId: "CTR-2024-301-IF",
+      totalCostProject: 690000,
+      costPerTower: 46000,
+      pricePerTon: 1483,
+      weightPerTowerTons: 31.0,
+      flangeRingsQty: 4,
+      currency: "EUR"
+    },
+    conversion: {
+      manufacturer: "Haizea Wind Group (Bilbao)",
+      plantLocation: "Bilbao Port, Spain",
+      rfqId: "RFQ-2026-025",
+      costPerTowerOnly: 73000,
+      totalCostProjectOnly: 1095000,
+      status: "En Revisión"
+    },
+    internals: {
+      totalEquipmentCostPerTower: 36500,
+      totalLogisticsCostPerTower: 3500,
+      totalInternalsCostPerTower: 40000,
+      totalProjectCost: 600000,
+      components: [
+        {
+          id: "INT-LAD-08",
+          name: "Anodized Anti-Corrosion Marine Ladder",
+          category: "ladder",
+          provider: "Hailo Wind Systems",
+          componentCost: 12100,
+          logisticsCost: 1100,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        },
+        {
+          id: "INT-PLT-08",
+          name: "Stainless 316 Reinforced Platforms",
+          category: "platform",
+          provider: "Hailo Wind Systems",
+          componentCost: 12300,
+          logisticsCost: 1300,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        },
+        {
+          id: "INT-LFT-08",
+          name: "Sealed Motor Service Lift",
+          category: "lift",
+          provider: "Avanti Wind Systems",
+          componentCost: 8900,
+          logisticsCost: 850,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        },
+        {
+          id: "INT-ELC-08",
+          name: "IP67 Submersible Cable Harness",
+          category: "electrical",
+          provider: "Zarges Industrial",
+          componentCost: 3200,
+          logisticsCost: 250,
+          currency: "EUR",
+          fxRateToEur: 1.0
+        }
+      ]
+    },
+    logistics: {
+      provider: "Transbiaga Special Convoy",
+      costPerTower: 17000,
+      totalProjectCost: 255000,
+      scope: "Direct road escort from Bilbao Port to Tarragona coastal site"
+    },
+    risksAndOpportunities: [
+      {
+        type: "risk",
+        title: "Special Coastal Environmental Permit",
+        impactEur: -20000,
+        description: "Ebro Delta natural park restrictions limit heavy axle road movement during bird nesting season (April-June).",
+        mitigationOrAction: "Staged pre-delivery storage buffer contracted at Tortosa logistics hub.",
+        department: "Logistics"
+      }
+    ]
+  }
+];
+
+export const getFinancialProjectsData = createServerFn({ method: "GET" })
+  .handler(async () => {
+    // 1. Check if decisions exist in dbAwardingDecisions to dynamically reflect live decisions
+    const dbDecisions = await db.select().from(dbAwardingDecisions).catch(() => []);
+    const decisionMap = new Map(dbDecisions.map(d => [d.projectKey, d]));
+
+    // 2. Clone projects and update any live decisions made in the Awarding Committee
+    const projects: FinancialProjectDetail[] = masterFinancialProjects.map(p => {
+      // Find matching decision if exists
+      const matchingDecision = dbDecisions.find(d => 
+        d.projectName?.toLowerCase() === p.name.toLowerCase() || 
+        d.projectKey?.toLowerCase() === p.id.toLowerCase()
+      );
+
+      if (matchingDecision && matchingDecision.status === "Approved") {
+        return {
+          ...p,
+          allocationType: "Awarded",
+          decisionDate: matchingDecision.decidedAt ? new Date(matchingDecision.decidedAt).toISOString().split("T")[0] : p.decisionDate,
+          signedBy: matchingDecision.decidedBy || p.signedBy
+        };
+      }
+      return p;
+    });
+
+    // 3. Compute Executive Annual Summary ("Foto Global Anual")
+    const annualTowersQty = projects.reduce((sum, p) => sum + p.towersQty, 0);
+    const totalBudgetPool = projects.reduce((sum, p) => sum + p.targetBudgetTotalProject, 0);
+    const totalActualCommitted = projects.reduce((sum, p) => sum + p.actualTotalCostProject, 0);
+    const netAnnualSavings = totalBudgetPool - totalActualCommitted;
+    const netSavingsPercentage = Number(((netAnnualSavings / totalBudgetPool) * 100).toFixed(1));
+
+    const projectsWithSavings = projects.filter(p => p.hasSavings);
+    const projectsWithOverrun = projects.filter(p => !p.hasSavings);
+    const awardedProjects = projects.filter(p => p.allocationType === "Awarded");
+    const ruleBasedProjects = projects.filter(p => p.allocationType === "AllocationRules");
+
+    const departmentalSavings = projects.reduce((acc, p) => {
+      acc.steel += p.departmentalSavings.steel;
+      acc.flanges += p.departmentalSavings.flanges;
+      acc.internals += p.departmentalSavings.internals;
+      acc.conversion += p.departmentalSavings.conversion;
+      acc.logistics += p.departmentalSavings.logistics;
+      return acc;
+    }, { steel: 0, flanges: 0, internals: 0, conversion: 0, logistics: 0 });
+
+    const summary: FinancialGlobalSummary = {
+      annualTowersQty,
+      totalBudgetPool,
+      totalActualCommitted,
+      netAnnualSavings,
+      netSavingsPercentage,
+      projectsCount: projects.length,
+      projectsWithSavingsCount: projectsWithSavings.length,
+      projectsWithOverrunCount: projectsWithOverrun.length,
+      awardedProjectsCount: awardedProjects.length,
+      ruleBasedProjectsCount: ruleBasedProjects.length,
+      departmentalSavings
+    };
+
+    return {
+      projects,
+      summary
+    };
+  });
