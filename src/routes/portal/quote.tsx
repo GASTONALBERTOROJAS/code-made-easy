@@ -64,11 +64,11 @@ function PortalQuotePage() {
             <div className="mx-auto w-12 h-12 bg-danger/10 rounded-full flex items-center justify-center mb-4">
               <Lock className="w-6 h-6 text-danger" />
             </div>
-            <CardTitle className="text-xl">Acceso Denegado</CardTitle>
+            <CardTitle className="text-xl">Access Denied</CardTitle>
             <CardDescription className="text-base mt-2">{error}</CardDescription>
           </CardHeader>
           <CardContent className="text-center text-sm text-muted-foreground">
-            El enlace que has utilizado es inválido, ha caducado, o la cotización ya fue enviada y el período de gracia expiró. Por favor contacta a Nordex Supply Chain.
+            The quotation link accessed is invalid, has expired, or the quotation was already submitted and the 24-hour editing grace period has closed. Please contact Nordex Global Supply Chain.
           </CardContent>
         </Card>
       </div>
@@ -83,9 +83,9 @@ function PortalQuotePage() {
             <div className="mx-auto w-12 h-12 bg-success/10 rounded-full flex items-center justify-center mb-4">
               <CheckCircle2 className="w-6 h-6 text-success" />
             </div>
-            <CardTitle className="text-xl">Cotización Enviada Exitosamente</CardTitle>
+            <CardTitle className="text-xl">Quotation Successfully Submitted</CardTitle>
             <CardDescription className="text-base mt-2">
-              Nordex ha recibido tus costos. Puedes volver a utilizar este enlace para hacer modificaciones durante las próximas 24 horas.
+              Nordex has received your quotation. You may revisit this link to make adjustments during the next 24 hours.
             </CardDescription>
           </CardHeader>
         </Card>
@@ -142,11 +142,11 @@ function PortalQuotePage() {
             </div>
             <div>
               <h1 className="text-xl font-bold">Nordex Supply Chain</h1>
-              <p className="text-primary-foreground/80 text-sm">Portal Seguro de Proveedores</p>
+              <p className="text-primary-foreground/80 text-sm">Secure Supplier Quotation Portal</p>
             </div>
           </div>
           <div className="text-right">
-            <div className="text-sm text-primary-foreground/80">Proveedor</div>
+            <div className="text-sm text-primary-foreground/80">Supplier / Manufacturer</div>
             <div className="font-semibold">{rfq.manufacturerName}</div>
           </div>
         </div>
@@ -159,25 +159,25 @@ function PortalQuotePage() {
             <CardHeader className="pb-3 border-b border-border/50 bg-muted/30">
               <CardTitle className="text-base flex items-center gap-2">
                 <Factory className="w-4 h-4 text-primary" />
-                Detalles del Requerimiento
+                Project & RFQ Requirements
               </CardTitle>
             </CardHeader>
             <CardContent className="pt-4 space-y-4">
               <div>
-                <div className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">ID RFQ</div>
+                <div className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">RFQ Identifier</div>
                 <div className="font-medium">{rfq.id}</div>
               </div>
               <div>
-                <div className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Proyecto / Destino</div>
+                <div className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Project / Destination</div>
                 <div className="font-medium">{rfq.project}</div>
               </div>
               <div>
-                <div className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Modelo de Torre</div>
+                <div className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Tower Model</div>
                 <div className="font-medium">{rfq.model}</div>
               </div>
               <div className="pt-2 border-t border-border/50 flex justify-between items-center">
-                <div className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Volumen del Proyecto</div>
-                <div className="font-bold text-primary text-lg">{totalWTG} Torres (WTG)</div>
+                <div className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Project Volume</div>
+                <div className="font-bold text-primary text-lg">{totalWTG} Towers (WTG)</div>
               </div>
               <div className="pt-2 border-t border-border/50 space-y-2">
                 <div className="flex justify-between items-center">
@@ -274,14 +274,14 @@ function PortalQuotePage() {
 
           <Card>
             <CardHeader className="pb-3 border-b border-border/50 bg-muted/30">
-              <CardTitle className="text-base">Lista de Materiales (BOM)</CardTitle>
+              <CardTitle className="text-base">Bill of Materials (BOM Reference)</CardTitle>
             </CardHeader>
             <CardContent className="pt-0 p-0">
               <Table>
                 <TableHeader className="bg-muted/30">
                   <TableRow>
-                    <TableHead className="text-xs">Componente / Suministro</TableHead>
-                    <TableHead className="text-xs text-right">Referencia</TableHead>
+                    <TableHead className="text-xs">Component / Scope</TableHead>
+                    <TableHead className="text-xs text-right">Reference / Spec</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -299,7 +299,7 @@ function PortalQuotePage() {
                   ))}
                   {bomItems.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={2} className="text-center text-xs text-muted-foreground py-4">No hay items</TableCell>
+                      <TableCell colSpan={2} className="text-center text-xs text-muted-foreground py-4">No items listed</TableCell>
                     </TableRow>
                   )}
                 </TableBody>
@@ -314,18 +314,18 @@ function PortalQuotePage() {
             <CardHeader className="bg-primary/5 pb-4">
               <div className="flex justify-between items-start">
                 <div>
-                  <CardTitle className="text-lg text-primary">Costos de Conversión</CardTitle>
+                  <CardTitle className="text-lg text-primary">Tower Conversion Costs</CardTitle>
                   <CardDescription className="mt-1">
-                    Ingresa tus costos unitarios por torre (€/tower) para cada proceso de manufactura.
+                    Enter your unit manufacturing costs per tower (€/tower) for each fabrication process.
                   </CardDescription>
                 </div>
                 <div className="flex items-center gap-3">
                   <div className="bg-muted/60 border border-border px-3.5 py-2 rounded-lg text-right">
-                    <div className="text-[10.5px] text-muted-foreground uppercase tracking-wider font-semibold">Total Proyecto ({totalWTG} WTG)</div>
+                    <div className="text-[10.5px] text-muted-foreground uppercase tracking-wider font-semibold">Project Total ({totalWTG} WTG)</div>
                     <div className="text-lg font-bold text-foreground">€ {totalProjectCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                   </div>
                   <div className="bg-primary text-primary-foreground px-4 py-2 rounded-lg text-right shadow-sm">
-                    <div className="text-[10.5px] opacity-80 uppercase tracking-wider font-semibold">Coste por Torre</div>
+                    <div className="text-[10.5px] opacity-80 uppercase tracking-wider font-semibold">Cost per Tower</div>
                     <div className="text-xl font-bold">€ {costPerTower.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                   </div>
                 </div>
@@ -335,9 +335,9 @@ function PortalQuotePage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Proceso / Operación</TableHead>
-                    <TableHead className="text-right w-44">Costo por Torre (€/tower)</TableHead>
-                    <TableHead className="text-right w-44">Total Proyecto (€)</TableHead>
+                    <TableHead>Manufacturing Process / Operation</TableHead>
+                    <TableHead className="text-right w-44">Cost per Tower (€/tower)</TableHead>
+                    <TableHead className="text-right w-44">Project Total (€)</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -373,10 +373,10 @@ function PortalQuotePage() {
             </CardContent>
             <div className="p-6 bg-muted/10 border-t flex justify-end">
               <Button size="lg" className="w-full sm:w-auto shadow-md" onClick={handleSubmit} disabled={isSubmitting}>
-                {isSubmitting ? "Enviando..." : (
+                {isSubmitting ? "Submitting Quotation..." : (
                   <>
                     <Send className="w-4 h-4 mr-2" />
-                    Enviar Cotización Oficial
+                    Submit Official Quotation
                   </>
                 )}
               </Button>
