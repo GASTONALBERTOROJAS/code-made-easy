@@ -112,7 +112,22 @@ function getProjectComponents(project: any, towersCatalog: any[]) {
   const aggregatedComponents = new Map<string, { name: string; category?: string; qtyPerTower: number; totalQty: number; unit?: string; destination?: string }>();
 
   towersToProcess.forEach((tw: any) => {
-    const towerMatch = towersCatalog.find((t: any) => tw.model && (tw.model.includes(t.model) || t.model.includes(tw.model)));
+    const rawModel = (tw.model || "").trim().toUpperCase();
+    
+    // 1. Exact or substring match
+    let towerMatch = towersCatalog.find((t: any) => {
+      const catModel = (t.model || "").trim().toUpperCase();
+      return rawModel && catModel && (rawModel.includes(catModel) || catModel.includes(rawModel));
+    });
+
+    // 2. Token match (e.g. TCS164-00, TS105-04, TS125-01, TS78, etc.)
+    if (!towerMatch && rawModel) {
+      const matchKey = rawModel.match(/T[C]?S\d+[-]?\d*/i);
+      if (matchKey) {
+        const token = matchKey[0].toUpperCase();
+        towerMatch = towersCatalog.find((t: any) => (t.model || "").toUpperCase().includes(token));
+      }
+    }
     
     if (towerMatch && towerMatch.components) {
       towerMatch.components.forEach((c: any) => {
@@ -148,6 +163,69 @@ function getProjectComponents(project: any, towersCatalog: any[]) {
   }
 
   return Array.from(aggregatedComponents.values());
+}
+
+function normalizeToken(str: string): string {
+  return (str || "").toLowerCase().replace(/[^a-z0-9]/g, " ").trim();
+}
+
+function tokensOverlap(tokA: string, tokB: string): boolean {
+  const normA = normalizeToken(tokA);
+  const normB = normalizeToken(tokB);
+  if (!normA || !normB) return false;
+  if (normA.includes(normB) || normB.includes(normA)) return true;
+  
+  const wordsA = normA.split(" ").filter(w => w.length >= 3);
+  const wordsB = normB.split(" ").filter(w => w.length >= 3);
+  return wordsA.some(wa => wordsB.some(wb => wa === wb || (wa.length > 4 && wb.length > 4 && (wa.includes(wb) || wb.includes(wa)))));
+}
+
+function getContractCompatibility(contract: any, project: any, projectComponents: any[]) {
+  if (!contract) return null;
+  
+  // 1. Scope check (internal components match)
+  const contractPrices = contract.currencies || [];
+  const contractItemTokens: string[] = contractPrices.flatMap((cp: any) => [
+    cp.componentName?.toLowerCase()?.trim(),
+    cp.componentCategory?.toLowerCase()?.trim()
+  ]).filter(Boolean);
+
+  let scopeMatches: string[] = [];
+  let isScopeMatch = true;
+
+  if (contractItemTokens.length > 0) {
+    scopeMatches = projectComponents
+      .map((c: any) => c.name)
+      .filter((name: string) => {
+        return contractItemTokens.some((tok: string) => tokensOverlap(name, tok));
+      });
+    isScopeMatch = scopeMatches.length > 0;
+  }
+
+  // 2. Factory / Tower Manufacturer check
+  const projFactories: string[] = [project.supplier1Name, project.supplier2Name]
+    .filter((f: any) => f && f !== "-" && f !== "Unassigned" && f !== "Sin asignar");
+
+  const contractManufacturers: string[] = (contract.allowedManufacturers || []).map((m: any) => (m.manufacturerId || "").toLowerCase().trim());
+
+  let isFactoryMatch = true;
+  let matchingFactories: string[] = [];
+  if (projFactories.length > 0 && contractManufacturers.length > 0) {
+    matchingFactories = projFactories.filter((pf: string) => 
+      contractManufacturers.some((cm: string) => tokensOverlap(pf, cm))
+    );
+    isFactoryMatch = matchingFactories.length > 0;
+  }
+
+  return {
+    isScopeMatch,
+    scopeMatches,
+    contractItemTokens,
+    isFactoryMatch,
+    projFactories,
+    matchingFactories,
+    allowedManufacturers: contract.allowedManufacturers || []
+  };
 }
 
 function InternalsProjectsDashboard() {
@@ -1189,6 +1267,7 @@ function InternalsProjectsDashboard() {
                                   const projectTowers = p.towers && p.towers.length > 0 
                                     ? p.towers 
                                     : [{ model: p.towerType || "Generic", count: Number(p.numTowers) || 1 }];
+                                  const projectComponents = getProjectComponents(p, towersCatalog);
 
                                   const currentChosenModel = selectedModelByProject[p.id] !== undefined 
                                     ? selectedModelByProject[p.id] 
@@ -1335,9 +1414,18 @@ function InternalsProjectsDashboard() {
                                               .filter((c: any) => c.status === "active")
                                               .map((c: any) => {
                                                 const isBlocked = c.paymentTerms === "Pendiente de asignacion" || c.paymentTerms === "Pending assignment";
+                                                const compat = getContractCompatibility(c, p, projectComponents);
+                                                let statusText = "✓ Match";
+                                                if (isBlocked) {
+                                                  statusText = lang === "es" ? "⚠️ Pago pendiente" : "⚠️ Payment pending";
+                                                } else if (!compat?.isScopeMatch) {
+                                                  statusText = lang === "es" ? "⚠️ Sin alcance" : "⚠️ Scope mismatch";
+                                                } else if (!compat?.isFactoryMatch) {
+                                                  statusText = lang === "es" ? "⚠️ Fábrica no autorizada" : "⚠️ Factory mismatch";
+                                                }
                                                 return (
                                                   <option key={c.id} value={c.id} disabled={isBlocked}>
-                                                    {c.contractName || c.id} {c.supplierName ? `(${c.supplierName})` : ""} {isBlocked ? `⚠️ ${t("internals.projects.drawer.paymentPendingWarning")}` : ""}
+                                                    {c.contractName || c.id} {c.supplierName ? `(${c.supplierName})` : ""} [{statusText}]
                                                   </option>
                                                 );
                                               })}
@@ -1374,6 +1462,83 @@ function InternalsProjectsDashboard() {
                                             <span>{t("internals.projects.drawer.assignBtn")}</span>
                                           </Button>
                                         </div>
+
+                                        {/* 3. Live Contract Validation & Compatibility Feedback */}
+                                        {(() => {
+                                          const selContract = contracts.find((c: any) => c.id === selectedContractByProject[p.id]);
+                                          if (!selContract) return null;
+                                          const compat = getContractCompatibility(selContract, p, projectComponents);
+                                          return (
+                                            <div className="mt-2 p-2 rounded-md border text-[11px] space-y-1.5 bg-muted/30 border-border/70 shadow-2xs">
+                                              <div className="flex items-center justify-between pb-1 border-b border-border/40 font-medium">
+                                                <span className="text-foreground font-semibold truncate max-w-[210px]" title={selContract.contractName}>
+                                                  {selContract.contractName} {selContract.supplierName ? `(${selContract.supplierName})` : ""}
+                                                </span>
+                                                <span className="text-[10px] font-mono text-muted-foreground uppercase">{selContract.incoterm || "DAP"}</span>
+                                              </div>
+                                              
+                                              {/* Scope Check */}
+                                              <div className="flex items-start gap-1.5">
+                                                {compat?.isScopeMatch ? (
+                                                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                                                ) : (
+                                                  <AlertCircle className="h-3.5 w-3.5 text-amber-600 shrink-0 mt-0.5" />
+                                                )}
+                                                <div className="leading-tight">
+                                                  {compat?.isScopeMatch ? (
+                                                    <span className="text-emerald-700 font-medium">
+                                                      {lang === "es" ? "Alcance compatible: " : "Scope match: "}
+                                                      <span className="font-normal text-muted-foreground">
+                                                        {compat.scopeMatches.length > 0 
+                                                          ? `${compat.scopeMatches.length} ${lang === "es" ? "componentes cubiertos" : "components covered"} (${compat.scopeMatches.slice(0, 3).join(", ")}${compat.scopeMatches.length > 3 ? "..." : ""})`
+                                                          : (lang === "es" ? "Alcance general" : "General scope")}
+                                                      </span>
+                                                    </span>
+                                                  ) : (
+                                                    <span className="text-amber-700 font-medium">
+                                                      {lang === "es" ? "⚠️ Desajuste de alcance: " : "⚠️ Scope mismatch: "}
+                                                      <span className="font-normal text-amber-800">
+                                                        {lang === "es" 
+                                                          ? "El contrato especifica componentes que no figuran en este proyecto." 
+                                                          : "Contract specifies components not present in this project BOM."}
+                                                      </span>
+                                                    </span>
+                                                  )}
+                                                </div>
+                                              </div>
+
+                                              {/* Factory Check */}
+                                              <div className="flex items-start gap-1.5">
+                                                {compat?.isFactoryMatch ? (
+                                                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                                                ) : (
+                                                  <AlertCircle className="h-3.5 w-3.5 text-amber-600 shrink-0 mt-0.5" />
+                                                )}
+                                                <div className="leading-tight">
+                                                  {compat?.isFactoryMatch ? (
+                                                    <span className="text-emerald-700 font-medium">
+                                                      {lang === "es" ? "Fábrica autorizada: " : "Factory authorized: "}
+                                                      <span className="font-normal text-muted-foreground">
+                                                        {compat.matchingFactories.length > 0 
+                                                          ? compat.matchingFactories.join(", ")
+                                                          : (lang === "es" ? "Fábricas del contrato compatibles" : "Contract factories compatible")}
+                                                      </span>
+                                                    </span>
+                                                  ) : (
+                                                    <span className="text-amber-700 font-medium">
+                                                      {lang === "es" ? "⚠️ Fábrica no autorizada: " : "⚠️ Factory mismatch: "}
+                                                      <span className="font-normal text-amber-800">
+                                                        {lang === "es"
+                                                          ? `La fábrica del proyecto (${compat?.projFactories.join(", ") || "-"}) no figura entre los fabricantes autorizados del contrato.`
+                                                          : `Project factory (${compat?.projFactories.join(", ") || "-"}) is not among contract authorized manufacturers.`}
+                                                      </span>
+                                                    </span>
+                                                  )}
+                                                </div>
+                                              </div>
+                                            </div>
+                                          );
+                                        })()}
                                       </div>
                                     </div>
                                   );
