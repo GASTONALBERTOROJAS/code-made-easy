@@ -495,16 +495,19 @@ function ConversionPage() {
   // Initialize mock capabilities to simulate Master Schedule technical limitations
   useEffect(() => {
     if (capabilities.length === 0 && manufacturers.length > 0) {
+      const allProjectModels = Array.from(new Set((allProjects || []).map((p: any) => p.towerModel || p.model).filter(Boolean)));
       const mocks = manufacturers.map((m: any, idx: number) => ({
         manufacturerId: m.id,
         totalSections: 100 + idx * 20,
         assignedSections: idx * 15,
-        // MOCK: Manufacturers with even indexes support SG-145 120m and V150 110m
-        supportedModels: idx % 2 === 0 ? ["SG-145 120m", "V150 110m"] : ["GE-137 90m"],
+        // Support project models so fabricators can be selected for RFQs
+        supportedModels: idx % 3 !== 2
+          ? Array.from(new Set([...allProjectModels, "SG-145 120m", "V150 110m"]))
+          : ["GE-137 90m"],
       }));
       setCapabilities(mocks);
     }
-  }, [manufacturers, capabilities.length]);
+  }, [manufacturers, capabilities.length, allProjects]);
 
   // Filters State for RFQ Table
   const [rfqFilter, setRfqFilter] = useState<"all" | "pending" | "answered">("all");
@@ -3553,7 +3556,7 @@ function ConversionPage() {
                       .map((m) => {
                         const cap = capabilities.find((c) => c.manufacturerId === m.id);
                         const isCapable =
-                          !newRfqModel || (cap && cap.supportedModels.includes(newRfqModel));
+                          !newRfqModel || (cap && cap.supportedModels.some((sm: string) => sm === newRfqModel || newRfqModel.includes(sm) || sm.includes(newRfqModel)));
                         const isChecked = newRfqManufacturers.includes(m.name);
 
                         return (
