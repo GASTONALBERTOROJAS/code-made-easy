@@ -134,7 +134,12 @@ function ProjectsPage() {
     projects.forEach((p: any) => {
       totalWtgs += Number(p.numTowers) || 1;
       totalSteelReqT += Number(p.steelRequiredT) || 0;
-      totalAssignedT += (p.contractAssignments || []).reduce((sum: number, a: any) => sum + (Number(a.tonnageAssigned) || 0), 0);
+      const pAss = assignments.filter((a: any) => a.projectKey === p.id);
+      const pManualTowers = pAss.reduce((s: number, a: any) => s + (Number(a.numTowersAssigned) || 0), 0);
+      const pTotalTowers = Number(p.numTowers) || 1;
+      const pManualT = (pManualTowers / pTotalTowers) * (Number(p.steelRequiredT) || 0);
+      const pAutoT = (p.contractAssignments || []).reduce((sum: number, a: any) => sum + (Number(a.tonnageAssigned) || 0), 0);
+      totalAssignedT += Math.max(pManualT, pAutoT);
     });
 
     const coveragePct = totalSteelReqT > 0 ? Math.round((totalAssignedT / totalSteelReqT) * 100) : 0;
@@ -146,20 +151,22 @@ function ProjectsPage() {
       totalAssignedT,
       coveragePct
     };
-  }, [projects]);
+  }, [projects, assignments]);
 
   const filtered = useMemo(() => {
     let result = [...projects];
 
     if (assignmentFilter === "assigned") {
       result = result.filter((p: any) => {
+        const pAss = assignments.filter((a: any) => a.projectKey === p.id);
         const assigned = (p.contractAssignments || []).reduce((sum: number, a: any) => sum + (Number(a.tonnageAssigned) || 0), 0);
-        return assigned > 0;
+        return pAss.length > 0 || assigned > 0;
       });
     } else if (assignmentFilter === "unassigned") {
       result = result.filter((p: any) => {
+        const pAss = assignments.filter((a: any) => a.projectKey === p.id);
         const assigned = (p.contractAssignments || []).reduce((sum: number, a: any) => sum + (Number(a.tonnageAssigned) || 0), 0);
-        return assigned === 0;
+        return pAss.length === 0 && assigned === 0;
       });
     }
 
@@ -217,7 +224,7 @@ function ProjectsPage() {
     });
 
     return result;
-  }, [projects, q, assignmentFilter, countryFilter, statusFilter, sortField, sortDirection]);
+  }, [projects, q, assignmentFilter, countryFilter, statusFilter, sortField, sortDirection, assignments]);
 
   const masterSchedule = useMemo(() => {
     const data: Record<string, Record<string, Record<string, { total: number, uncovered: number }>>> = {};
@@ -523,10 +530,18 @@ function ProjectsPage() {
                     {filtered.map((p: any) => {
                       const hasSupplier1 = p.supplier1Name && p.supplier1Name !== "-" && p.supplier1Name !== "Sin Asignar";
                       const hasSupplier2 = p.supplier2Name && p.supplier2Name !== "-" && p.supplier2Name !== "Sin Asignar";
-                      const assignedTonnage = (p.contractAssignments || []).reduce((sum: number, a: any) => sum + (Number(a.tonnageAssigned) || 0), 0);
+                      
+                      const pManualAssignments = assignments.filter((a: any) => a.projectKey === p.id);
+                      const manualTowersAssigned = pManualAssignments.reduce((sum: number, a: any) => sum + (Number(a.numTowersAssigned) || 0), 0);
+                      const totalTowersCount = Number(p.numTowers) || 1;
                       const requiredTonnage = Number(p.steelRequiredT) || 0;
+                      const manualAssignedT = totalTowersCount > 0 ? (manualTowersAssigned / totalTowersCount) * requiredTonnage : 0;
 
-                      const isFullyCovered = assignedTonnage >= requiredTonnage && requiredTonnage > 0;
+                      const autoAssignedT = (p.contractAssignments || []).reduce((sum: number, a: any) => sum + (Number(a.tonnageAssigned) || 0), 0);
+                      const assignedTonnage = Math.max(manualAssignedT, autoAssignedT);
+
+                      const isFullyCoveredByTowers = manualTowersAssigned >= totalTowersCount && totalTowersCount > 0;
+                      const isFullyCovered = (assignedTonnage >= requiredTonnage && requiredTonnage > 0) || isFullyCoveredByTowers;
                       const isPartiallyCovered = assignedTonnage > 0 && !isFullyCovered;
                       const coverageRatio = requiredTonnage > 0 ? Math.round((Math.min(assignedTonnage, requiredTonnage) / requiredTonnage) * 100) : 0;
 
@@ -629,15 +644,29 @@ function ProjectsPage() {
                                   </span>
                                 )}
 
-                                {p.contractAssignments && p.contractAssignments.length > 0 && (
-                                  <div className="flex flex-wrap gap-1">
-                                    {p.contractAssignments.map((a: any, i: number) => (
-                                      <Badge key={i} variant="outline" className="text-[9.5px] px-1.5 py-0 leading-tight bg-primary/5 text-primary border-primary/20">
-                                        {a.contractName || a.contractId} ({fmt(Math.round(a.tonnageAssigned))}t)
-                                      </Badge>
-                                    ))}
-                                  </div>
-                                )}
+                                {(() => {
+                                  const displayAssignments = (p.contractAssignments && p.contractAssignments.length > 0)
+                                    ? p.contractAssignments
+                                    : pManualAssignments.map((ma: any) => {
+                                        const c = contracts.find((cnt: any) => cnt.id === ma.contractId);
+                                        const tVal = (Number(ma.numTowersAssigned || 0) / Math.max(1, totalTowersCount)) * requiredTonnage;
+                                        return {
+                                          contractName: c?.contractName || ma.contractId,
+                                          tonnageAssigned: tVal
+                                        };
+                                      });
+
+                                  if (displayAssignments.length === 0) return null;
+                                  return (
+                                    <div className="flex flex-wrap gap-1">
+                                      {displayAssignments.map((a: any, i: number) => (
+                                        <Badge key={i} variant="outline" className="text-[9.5px] px-1.5 py-0 leading-tight bg-primary/5 text-primary border-primary/20">
+                                          {a.contractName || a.contractId} ({fmt(Math.round(a.tonnageAssigned))}t)
+                                        </Badge>
+                                      ))}
+                                    </div>
+                                  );
+                                })()}
                               </div>
                             </td>
                           </tr>

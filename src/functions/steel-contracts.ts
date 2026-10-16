@@ -276,14 +276,38 @@ export const getSteelDemandProjects = createServerFn({ method: "GET" }).handler(
   const projects = (await getMasterScheduleProjects()) as any[];
   const contracts = await getSteelContracts();
   const rules = await db.select().from(dbSteelAllocationRules);
+  let savedManualAssignments: any[] = [];
+  try {
+    savedManualAssignments = await db.select().from(dbSteelProjectAssignments);
+  } catch (err) {
+    console.error("Error reading dbSteelProjectAssignments:", err);
+  }
 
   // Assignment logic
   for (const project of projects) {
     let remainingTonnage = project.steelRequiredT;
-    const assignments: { contractId: string, contractName?: string, tonnageAssigned: number }[] = [];
+    const assignments: { contractId: string, contractName?: string, tonnageAssigned: number, source?: string }[] = [];
 
-    // Assignment logic month by month
-    for (const exw of project.exworksSchedule) {
+    // 1. Process manual assignments first (manual priority!)
+    const projManual = savedManualAssignments.filter(
+      (sa: any) => sa.projectKey === project.id || sa.projectKey === project.projectId
+    );
+    for (const ma of projManual) {
+      const contract = contracts.find(c => c.id === ma.contractId);
+      const totalT = Number(project.numTowers) || 1;
+      const tonnage = ((Number(ma.numTowersAssigned) || 0) / Math.max(1, totalT)) * (Number(project.steelRequiredT) || 0);
+      assignments.push({
+        contractId: ma.contractId,
+        contractName: contract?.contractName || ma.contractId,
+        tonnageAssigned: tonnage,
+        source: "manual"
+      });
+      remainingTonnage = Math.max(0, remainingTonnage - tonnage);
+    }
+
+    // 2. Assignment logic month by month (only on remaining tonnage)
+    if (remainingTonnage > 0) {
+      for (const exw of project.exworksSchedule) {
       let monthRemaining = exw.tonnage;
       
       const manufacturers = [project.supplier1Name, project.supplier2Name].filter(m => m && m !== "-");
@@ -360,6 +384,7 @@ export const getSteelDemandProjects = createServerFn({ method: "GET" }).handler(
           }
         }
       }
+    }
     }
 
     (project as any).contractAssignments = assignments;
