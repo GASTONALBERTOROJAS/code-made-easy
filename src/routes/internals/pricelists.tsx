@@ -123,31 +123,31 @@ export const Route = createFileRoute("/internals/pricelists")({
 });
 
 const CATEGORY_NAMES_MAP: Record<string, string> = {
-  "LV-Cables": "⚡ Cables de Baja Tensión (LV-Cables)",
-  "MV-Cables": "🔌 Cables de Media Tensión (MV-Cables)",
-  "Tower Bolts": "🔩 Tornillería de Torre (Tower Bolts)",
-  "Cable Clamps": "🗜️ Abrazaderas de Cable (Cable Clamps)",
-  "Busbars": "⚡ Barras Conductoras (Busbars)",
-  "Ladders & Lifts": "🪜 Escaleras y Elevadores (Ladders & Lifts)",
-  "Internal Platforms": "🏗️ Plataformas Interiores (Internal Platforms)",
-  "Electrical & Lighting": "💡 Instalación Eléctrica e Iluminación (Electrical & Lighting)",
-  "HVAC": "❄️ Ventilación y Climatización (HVAC)",
-  "General": "📦 Componentes Generales (General)",
+  "LV-Cables": "⚡ Low Voltage Cables (LV-Cables)",
+  "MV-Cables": "🔌 Medium Voltage Cables (MV-Cables)",
+  "Tower Bolts": "🔩 Tower Bolts & Fasteners",
+  "Cable Clamps": "🗜️ Cable Clamps",
+  "Busbars": "⚡ Busbars & Conductor Bars",
+  "Ladders & Lifts": "🪜 Ladders & Service Lifts",
+  "Internal Platforms": "🏗️ Internal Platforms & Grids",
+  "Electrical & Lighting": "💡 Electrical Installation & Lighting",
+  "HVAC": "❄️ Ventilation & HVAC",
+  "General": "📦 General Components",
 };
 
 const DESTINATION_OPTIONS = [
-  { value: "DE", label: "Alemania (Rostock Hub)", flag: "🇩🇪" },
-  { value: "ES", label: "España (Vicarli Hub)", flag: "🇪🇸" },
-  { value: "DK", label: "Dinamarca (Esbjerg Hub)", flag: "🇩🇰" },
-  { value: "PL", label: "Polonia (Szczecin Hub)", flag: "🇵🇱" },
+  { value: "DE", label: "Germany (Rostock Hub)", flag: "🇩🇪" },
+  { value: "ES", label: "Spain (Vicarli Hub)", flag: "🇪🇸" },
+  { value: "DK", label: "Denmark (Esbjerg Hub)", flag: "🇩🇰" },
+  { value: "PL", label: "Poland (Szczecin Hub)", flag: "🇵🇱" },
   { value: "PT", label: "Portugal", flag: "🇵🇹" },
-  { value: "FR", label: "Francia", flag: "🇫🇷" },
-  { value: "SE", label: "Suecia", flag: "🇸🇪" },
-  { value: "TR", label: "Turquía (Izmir Hub)", flag: "🇹🇷" },
+  { value: "FR", label: "France", flag: "🇫🇷" },
+  { value: "SE", label: "Sweden", flag: "🇸🇪" },
+  { value: "TR", label: "Turkey (Izmir Hub)", flag: "🇹🇷" },
   { value: "CN", label: "China (Tianjin Hub)", flag: "🇨🇳" },
-  { value: "US", label: "Estados Unidos (Des Moines)", flag: "🇺🇸" },
+  { value: "US", label: "United States (Des Moines)", flag: "🇺🇸" },
   { value: "IN", label: "India (Chennai Hub)", flag: "🇮🇳" },
-  { value: "BR", label: "Brasil", flag: "🇧🇷" },
+  { value: "BR", label: "Brazil", flag: "🇧🇷" },
 ];
 
 function InternalsPriceListPage() {
@@ -312,10 +312,10 @@ function InternalsPriceListPage() {
       queryClient.invalidateQueries({ queryKey: ["internals-matrix"] });
       queryClient.invalidateQueries({ queryKey: ["internals-pvo-sim"] });
       setIsEditingCopper(false);
-      toast.success("Tasa de Cobre LME actualizada y cálculo recalculado.");
+      toast.success("LME copper rate updated and calculation refreshed.");
     },
     onError: (err: any) => {
-      toast.error(err.message || "Error al actualizar cobre");
+      toast.error(err.message || "Error updating copper rate");
     },
   });
 
@@ -326,10 +326,10 @@ function InternalsPriceListPage() {
       queryClient.invalidateQueries({ queryKey: ["internals-pricelist-details", selectedPricelistId] });
       queryClient.invalidateQueries({ queryKey: ["internals-matrix"] });
       setEditingItemId(null);
-      toast.success("Precio base (Hollow) guardado exitosamente.");
+      toast.success("Base hollow price saved successfully.");
     },
     onError: (err: any) => {
-      toast.error(err.message || "Error al guardar precio");
+      toast.error(err.message || "Error saving price");
     },
   });
 
@@ -351,10 +351,10 @@ function InternalsPriceListPage() {
       setNewPlSupplierId("");
       setNewPlIncoterm("EXW");
       setNewPlNotes("");
-      toast.success("Nueva lista de precios creada exitosamente.");
+      toast.success("New price list created successfully.");
     },
     onError: (err: any) => {
-      toast.error(err.message || "Error al crear la lista de precios");
+      toast.error(err.message || "Error creating price list");
     },
   });
 
@@ -369,10 +369,10 @@ function InternalsPriceListPage() {
       setImportPreviewItems([]);
       setImportFileName("");
       setImportDetectedFormat("");
-      toast.success(`Importación completada: ${res.insertedCount} nuevas líneas, ${res.updatedCount} actualizadas.`);
+      toast.success(`Import completed: ${res.insertedCount} new lines, ${res.updatedCount} updated.`);
     },
     onError: (err: any) => {
-      toast.error(err.message || "Error en la importación");
+      toast.error(err.message || "Error during import");
     },
   });
 
@@ -380,7 +380,7 @@ function InternalsPriceListPage() {
   const handleSaveCopper = () => {
     const val = parseFloat(copperRateInput);
     if (isNaN(val) || val <= 0) {
-      toast.error("Introduce un valor numérico válido para el cobre.");
+      toast.error("Please enter a valid numeric value for copper.");
       return;
     }
     updateCopperMutation.mutate(val);
@@ -389,7 +389,7 @@ function InternalsPriceListPage() {
   const handleCreatePricelist = () => {
     const sup = categorySuppliers.find((s) => s.id === newPlSupplierId);
     if (!sup) {
-      toast.error("Selecciona un proveedor válido.");
+      toast.error("Please select a valid supplier.");
       return;
     }
     const combinedNotes = newPlNotes
@@ -447,7 +447,7 @@ function InternalsPriceListPage() {
         const parsedItems: any[] = [];
 
         if (isClampMatrix) {
-          setImportDetectedFormat("Matriz Multi-Columna (Abrazaderas / Modular Kits)");
+          setImportDetectedFormat("Multi-Column Matrix (Cable Clamps / Modular Kits)");
           // --- FORMAT A: ID-TECHNIK MULTI-COLUMN CLAMP MATRIX ---
           let clampHeaderRowIdx = -1;
           for (let r = 0; r < Math.min(rows.length, 15); r++) {
@@ -527,7 +527,7 @@ function InternalsPriceListPage() {
             }
           }
         } else {
-          setImportDetectedFormat("Tabular Estándar (Cables / Tornillería por Columnas)");
+          setImportDetectedFormat("Standard Tabular (Cables / Fasteners by Column)");
           // --- FORMAT B: STANDARD COLUMNAR FORMAT (PETER HENNING / NORDEX BOM) ---
           let headerRowIdx = 2;
           for (let r = 0; r < Math.min(rows.length, 10); r++) {
@@ -576,9 +576,9 @@ function InternalsPriceListPage() {
         }
 
         setImportPreviewItems(parsedItems);
-        toast.info(`Excel leído (${targetSheetName}): ${parsedItems.length} referencias procesadas.`);
+        toast.info(`Excel parsed (${targetSheetName}): ${parsedItems.length} references processed.`);
       } catch (err: any) {
-        toast.error("Error al procesar el archivo Excel: " + err.message);
+        toast.error("Error processing Excel file: " + err.message);
       }
     };
     reader.readAsBinaryString(file);
@@ -586,11 +586,11 @@ function InternalsPriceListPage() {
 
   const handleConfirmImport = () => {
     if (!importTargetPricelistId) {
-      toast.error("Selecciona la lista de precios destino.");
+      toast.error("Please select the target price list.");
       return;
     }
     if (importPreviewItems.length === 0) {
-      toast.error("No hay líneas válidas para importar.");
+      toast.error("No valid lines to import.");
       return;
     }
     importItemsMutation.mutate({
@@ -677,8 +677,8 @@ function InternalsPriceListPage() {
     ];
     const ws = XLSX.utils.aoa_to_sheet(wsData);
     XLSX.utils.book_append_sheet(wb, ws, "Pricelist_Template");
-    XLSX.writeFile(wb, "Plantilla_Nordex_Precios_Tabular.xlsx");
-    toast.success("Plantilla Tabular descargada con éxito.");
+    XLSX.writeFile(wb, "Nordex_Price_List_Template_Tabular.xlsx");
+    toast.success("Tabular template downloaded successfully.");
   };
 
   const handleDownloadMatrixTemplate = () => {
@@ -696,8 +696,8 @@ function InternalsPriceListPage() {
     ];
     const ws = XLSX.utils.aoa_to_sheet(wsData);
     XLSX.utils.book_append_sheet(wb, ws, "Clamps_Matrix");
-    XLSX.writeFile(wb, "Plantilla_Nordex_Precios_Matriz_Clamps.xlsx");
-    toast.success("Plantilla Matriz descargada con éxito.");
+    XLSX.writeFile(wb, "Nordex_Price_List_Template_Clamps_Matrix.xlsx");
+    toast.success("Matrix template downloaded successfully.");
   };
 
   // Generate Official RFQ Template for Suppliers using Nordex Catalog Towers
@@ -705,7 +705,7 @@ function InternalsPriceListPage() {
     const wb = XLSX.utils.book_new();
 
     if (activeCategory === "Cable Clamps") {
-      // 1. Matriz Clamps con Torres reales del Catálogo
+      // 1. Clamps Matrix with catalog tower models
       const distinctTowers = Array.from(
         new Set([
           ...(towerBomData || []).map((b) => b.towerModel),
@@ -748,10 +748,10 @@ function InternalsPriceListPage() {
 
       const ws = XLSX.utils.aoa_to_sheet(wsData);
       XLSX.utils.book_append_sheet(wb, ws, "Clamps_RFQ_Matrix");
-      XLSX.writeFile(wb, `Nordex_RFQ_Oficial_Cable_Clamps_Torres_Catalogo.xlsx`);
-      toast.success("Plantilla RFQ oficial de Cable Clamps generada con torres de catálogo.");
+      XLSX.writeFile(wb, `Nordex_Official_RFQ_Cable_Clamps_Catalog_Towers.xlsx`);
+      toast.success("Official Cable Clamps RFQ template generated with catalog towers.");
     } else {
-      // 2. Tabular RFQ con Torres y Componentes reales del Catálogo
+      // 2. Tabular RFQ with catalog tower models and components
       const relevantBom = (towerBomData || []).filter(
         (b) => b.category === activeCategory || (activeCategory === "LV-Cables" && b.category.includes("Cable"))
       );
@@ -768,10 +768,10 @@ function InternalsPriceListPage() {
         "Quantity": item.quantity || 1,
         "Cu Content Kg": item.cuContentKg || 0,
         "Flange Location": item.flangeLocation || "",
-        "Incoterm (EXW / FCA / DAP) [PROVEEDOR]": "",
-        "Precio Ofertado EUR [PROVEEDOR]": "",
-        "Plazo Entrega Semanas [PROVEEDOR]": "",
-        "Comentarios / Notas [PROVEEDOR]": "",
+        "Incoterm (EXW / FCA / DAP) [SUPPLIER]": "",
+        "Offered Price EUR [SUPPLIER]": "",
+        "Delivery Lead Time Weeks [SUPPLIER]": "",
+        "Comments / Notes [SUPPLIER]": "",
       }));
 
       if (rfqRows.length === 0) {
@@ -793,39 +793,39 @@ function InternalsPriceListPage() {
             "Quantity": 1,
             "Cu Content Kg": activeCategory.includes("Cable") ? 180 : 0,
             "Flange Location": activeCategory.includes("Bolt") ? "Foot Flange" : "",
-            "Incoterm (EXW / FCA / DAP) [PROVEEDOR]": "",
-            "Precio Ofertado EUR [PROVEEDOR]": "",
-            "Plazo Entrega Semanas [PROVEEDOR]": "",
-            "Comentarios / Notas [PROVEEDOR]": "",
+            "Incoterm (EXW / FCA / DAP) [SUPPLIER]": "",
+            "Offered Price EUR [SUPPLIER]": "",
+            "Delivery Lead Time Weeks [SUPPLIER]": "",
+            "Comments / Notes [SUPPLIER]": "",
           });
         });
       }
 
       const ws = XLSX.utils.json_to_sheet(rfqRows);
       XLSX.utils.book_append_sheet(wb, ws, "RFQ_Template");
-      XLSX.writeFile(wb, `Nordex_RFQ_Oficial_${activeCategory.replace(/\s+/g, "_")}_Torres_Catalogo.xlsx`);
-      toast.success(`Plantilla RFQ oficial para ${activeCategory} generada con torres de catálogo.`);
+      XLSX.writeFile(wb, `Nordex_Official_RFQ_${activeCategory.replace(/\s+/g, "_")}_Catalog_Towers.xlsx`);
+      toast.success(`Official RFQ template for ${activeCategory} generated with catalog towers.`);
     }
   };
 
   // Export Comparison Matrix to Excel (Peter Hennin Buyer Template)
   const handleExportMatrixToExcel = () => {
     if (!matrixData?.rows || matrixData.rows.length === 0) {
-      toast.error("No hay datos en la matriz para exportar.");
+      toast.error("No matrix data to export.");
       return;
     }
 
     const exportRows = matrixData.rows.map((r) => {
       const rowObj: Record<string, any> = {
-        "Modelo de Torre": r.fullTowerName || r.towerModel,
-        "Código Torre": r.towerModel,
-        "Componente": r.componentName,
+        "Tower Model": r.fullTowerName || r.towerModel,
+        "Tower Code": r.towerModel,
+        "Component": r.componentName,
         "SAP Code": r.sapCode,
         "NX-Doc": r.nxDoc,
-        "Norma": r.norm,
-        "Cobre (kg)": r.cuContentKg,
-        "Mejor Precio Landed": r.lowestLandedPrice,
-        "Mejor Proveedor": r.lowestSupplier,
+        "Norm": r.norm,
+        "Copper (kg)": r.cuContentKg,
+        "Best Landed Price": r.lowestLandedPrice,
+        "Best Supplier": r.lowestSupplier,
       };
 
       matrixData.suppliers.forEach((sup) => {
@@ -833,7 +833,7 @@ function InternalsPriceListPage() {
         if (q) {
           rowObj[`${sup.name} - Landed DAP (€)`] = q.landedDap;
           rowObj[`${sup.name} - Hollow Base (€)`] = q.hollowPrice;
-          rowObj[`${sup.name} - Cobre (€)`] = q.cuPrice;
+          rowObj[`${sup.name} - Copper (€)`] = q.cuPrice;
           rowObj[`${sup.name} - vs Top (%)`] = q.deltaPercent ? `+${q.deltaPercent}%` : "0%";
           rowObj[`${sup.name} - YoY vs 2026 (%)`] = q.deltaYoYPercent ? `${q.deltaYoYPercent > 0 ? "+" : ""}${q.deltaYoYPercent}%` : "-";
         } else {
@@ -848,7 +848,7 @@ function InternalsPriceListPage() {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Matrix_Benchmark");
     XLSX.writeFile(wb, `VEGA_PriceList_Benchmark_${activeCategory}_${destRegion.replace("/", "_")}.xlsx`);
-    toast.success("Archivo Excel exportado exitosamente.");
+    toast.success("Excel file exported successfully.");
   };
 
   // Filtered rows for matrix view
@@ -1081,7 +1081,7 @@ function InternalsPriceListPage() {
 
       {/* 2. EXECUTIVE SOURCING SUMMARY STRIP */}
       <div className={`grid grid-cols-1 md:grid-cols-3 ${isCopperCategory ? "lg:grid-cols-4" : ""} gap-4 mb-6`}>
-        {/* Card 1: Cobertura de Torres */}
+        {/* Card 1: Tower Coverage */}
         <Card className="p-4 bg-card/60 backdrop-blur-sm border-border flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
@@ -1124,7 +1124,7 @@ function InternalsPriceListPage() {
           </div>
         </Card>
 
-        {/* Card 2: Mejor Oferta Landed & Destino Integrado */}
+        {/* Card 2: Best Landed Offer & Destination */}
         <Card className="p-4 bg-card/60 backdrop-blur-sm border-border flex flex-col justify-between border-l-4 border-l-emerald-500">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
@@ -1160,7 +1160,7 @@ function InternalsPriceListPage() {
           </div>
         </Card>
 
-        {/* Card 3: Proveedores en Competición */}
+        {/* Card 3: Competing Suppliers */}
         <Card className="p-4 bg-card/60 backdrop-blur-sm border-border flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
@@ -1253,7 +1253,7 @@ function InternalsPriceListPage() {
         </TabsList>
 
         {/* ============================================================== */}
-        {/* TAB 1: COMPARADOR MULTI-PROVEEDOR (MATRIX & LANDED BENCHMARK)  */}
+        {/* TAB 1: MULTI-SUPPLIER BENCHMARK & COMPARISON MATRIX            */}
         {/* ============================================================== */}
         <TabsContent value="matrix" className="space-y-4">
           {/* Controls & Filters Bar */}
@@ -1929,7 +1929,7 @@ function InternalsPriceListPage() {
         </TabsContent>
 
         {/* ============================================================== */}
-        {/* TAB 3: PVO & DEMANDA REAL MASTER SCHEDULE                       */}
+        {/* TAB 3: PVO & MASTER SCHEDULE DEMAND                             */}
         {/* ============================================================== */}
         <TabsContent value="pvo_simulator" className="space-y-6">
           {/* Header Card with Real Demand from Master Schedule */}

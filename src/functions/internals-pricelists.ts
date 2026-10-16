@@ -171,7 +171,7 @@ const updatePricelistMetaSchema = z.object({
 
 export const createPricelistSchema = z.object({
   supplierId: z.string().optional(),
-  supplierName: z.string().min(2, "El nombre de proveedor es obligatorio"),
+  supplierName: z.string().min(2, "Supplier name is required"),
   supplierCountry: z.string().optional().default("Germany"),
   category: z.string().default("LV-Cables"),
   year: z.number().default(2027),
@@ -353,7 +353,7 @@ export const updateInternalsMarketIndex = createServerFn({ method: "POST" })
       return { success: true };
     } catch (err: any) {
       console.error("Error updating market index:", err);
-      throw new Error("No se pudo actualizar el índice de mercado: " + err.message);
+      throw new Error("Could not update market index: " + err.message);
     }
   });
 
@@ -688,22 +688,22 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
             }
           }
 
-          let genericKitName = "Kit Completo de Componentes de Torre";
+          let genericKitName = "Complete Tower Component Kit";
           if (category === "Cable Clamps") {
-            genericKitName = `Kit de Abrazaderas (${subItemMap.size} tipos / ${totalTowerPieces} uds)`;
+            genericKitName = `Cable Clamp Kit (${subItemMap.size} types / ${totalTowerPieces} pcs)`;
           } else if (category === "Tower Bolts") {
-            genericKitName = `Juego de Tornillería de Torre (${subItemMap.size} tipos / ${totalTowerPieces} uds)`;
+            genericKitName = `Tower Bolt Set (${subItemMap.size} types / ${totalTowerPieces} pcs)`;
           } else if (category === "LV-Cables") {
-            genericKitName = `Kit de Cables BT (${firstIt.componentName})`;
+            genericKitName = `LV-Cable Kit (${firstIt.componentName})`;
           } else if (category === "MV-Cables") {
-            genericKitName = `Kit de Cables MT (${firstIt.componentName})`;
+            genericKitName = `MV-Cable Kit (${firstIt.componentName})`;
           }
 
           rows.push({
             towerModel: tModel,
             fullTowerName: firstIt.fullTowerName || tModel,
             componentName: genericKitName,
-            sapCode: subItemMap.size === 1 ? Array.from(subItemMap.values())[0].sapCode : "Kit Completo",
+            sapCode: subItemMap.size === 1 ? Array.from(subItemMap.values())[0].sapCode : "Complete Kit",
             nxDoc: firstIt.nxDoc || "-",
             norm: firstIt.norm || "Universal",
             cuContentKg: Math.round(Array.from(subItemMap.values()).reduce((sum, s) => sum + s.cuContentKg * s.quantity, 0) * 100) / 100,
@@ -912,12 +912,12 @@ export const getInternalsPvoSimulation = createServerFn({ method: "POST" })
       }
 
       const regionNames: Record<string, string> = {
-        "DEU/DNK": "Alemania / Dinamarca & Norte de Europa",
-        "ESP/PRT": "España / Portugal & Sur de Europa",
-        "TUR": "Turquía (Aranceles Domésticos)",
-        "CHN": "China Local",
-        "US": "Estados Unidos / Norteamérica",
-        "APAC": "Asia-Pacífico & Resto del Mundo",
+        "DEU/DNK": "Germany / Denmark & Northern Europe",
+        "ESP/PRT": "Spain / Portugal & Southern Europe",
+        "TUR": "Turkey (Domestic Tariffs)",
+        "CHN": "China Domestic",
+        "US": "United States / North America",
+        "APAC": "Asia-Pacific & Rest of World",
       };
 
       // Aggregate demand by region and tower
@@ -1080,7 +1080,7 @@ export const getInternalsPvoSimulation = createServerFn({ method: "POST" })
       };
     } catch (err: any) {
       console.error("Error in PVO simulation engine:", err);
-      throw new Error("No se pudo calcular la simulación PVO: " + err.message);
+      throw new Error("Could not calculate PVO simulation: " + err.message);
     }
   });
 
@@ -1095,7 +1095,7 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
         .where(eq(dbInternalsPricelists.id, data.pricelistId));
 
       if (pl.length === 0) {
-        throw new Error("La lista de precios especificada no existe.");
+        throw new Error("The specified price list does not exist.");
       }
 
       let insertedCount = 0;
@@ -1164,7 +1164,7 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
       return { success: true, insertedCount, updatedCount };
     } catch (err: any) {
       console.error("Error importing pricelist items:", err);
-      throw new Error("Error importando líneas de precio: " + err.message);
+      throw new Error("Error importing price lines: " + err.message);
     }
   });
 
@@ -1189,7 +1189,7 @@ export const updateInternalsPricelistItem = createServerFn({ method: "POST" })
       return { success: true };
     } catch (err: any) {
       console.error("Error updating pricelist item:", err);
-      throw new Error("Error al actualizar precio de la línea: " + err.message);
+      throw new Error("Error updating line price: " + err.message);
     }
   });
 
@@ -1215,7 +1215,7 @@ export const updateInternalsPricelistMeta = createServerFn({ method: "POST" })
       return { success: true };
     } catch (err: any) {
       console.error("Error updating pricelist meta:", err);
-      throw new Error("Error al actualizar la lista de precios: " + err.message);
+      throw new Error("Error updating price list: " + err.message);
     }
   });
 
@@ -1276,7 +1276,7 @@ export const createInternalsPricelist = createServerFn({ method: "POST" })
       return { success: true, id: plId };
     } catch (err: any) {
       console.error("Error creating pricelist:", err);
-      throw new Error("No se pudo crear la lista de precios: " + err.message);
+      throw new Error("Could not create price list: " + err.message);
     }
   });
 
