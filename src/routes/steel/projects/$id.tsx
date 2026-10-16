@@ -229,12 +229,12 @@ function ProjectDetail() {
   return (
     <PageShell 
       title={project.name} 
-      subtitle={`Gestión de Demanda · ${project.customer} · ${COUNTRY_NAMES[project.destination] || project.destination}`}
+      subtitle={`Demand Management · ${project.customer} · ${COUNTRY_NAMES[project.destination] || project.destination}`}
       actions={
         <div className="flex gap-2">
           <Link to="/steel/projects">
             <Button variant="outline" className="h-9 gap-1.5 text-[13px]">
-              <ArrowLeft className="h-4 w-4" /> Volver
+              <ArrowLeft className="h-4 w-4" /> Back
             </Button>
           </Link>
           {project.status !== "approved" && project.status !== "delivered" && (
@@ -658,22 +658,22 @@ function ProjectDetail() {
           {project.conversionPrice && (
             <Card className="p-6 border-0 bg-gradient-to-br from-warning/10 to-warning/5 shadow-[var(--shadow-card)] rounded-2xl">
               <h3 className="text-[16px] font-semibold mb-4 flex items-center gap-2 text-warning-dark">
-                <GitMerge className="h-5 w-5" /> Validación Conversión (FOREX)
+                <GitMerge className="h-5 w-5" /> Conversion Validation (FOREX)
               </h3>
               <p className="text-[13.5px] text-warning-dark/80 mb-5 leading-relaxed">
-                El torrero ha devuelto una cotización. Valida si el precio ofrecido entra dentro de las condiciones de nuestro contrato considerando el tipo de cambio.
+                The fabricator returned a quote. Validate whether the offered price meets our contract conditions considering exchange rates.
               </p>
               
               <div className="grid grid-cols-2 gap-6 bg-white/60 dark:bg-card/60 p-5 rounded-2xl border border-warning/20 backdrop-blur-md">
                 <div>
-                  <p className="text-[11.5px] font-semibold text-muted-foreground uppercase tracking-wider">Precio Contrato <span className="font-normal normal-case">(Estimado)</span></p>
+                  <p className="text-[11.5px] font-semibold text-muted-foreground uppercase tracking-wider">Contract Price <span className="font-normal normal-case">(Estimated)</span></p>
                   <p className="text-3xl font-light mt-2 text-foreground">
                     ~52.50 <span className="text-[15px] font-normal text-muted-foreground ml-1">EUR/t</span>
                   </p>
                   <p className="text-[12px] text-muted-foreground mt-1.5 font-medium">Con recargos aplicados</p>
                 </div>
                 <div>
-                  <p className="text-[11.5px] font-semibold text-warning-dark uppercase tracking-wider">Cotización Torrero</p>
+                  <p className="text-[11.5px] font-semibold text-warning-dark uppercase tracking-wider">Fabricator Quote</p>
                   <p className="text-3xl font-light mt-2 text-warning-dark">
                     {project.conversionPrice} <span className="text-[15px] font-normal opacity-70 ml-1">{project.conversionCurrency}/t</span>
                   </p>
@@ -684,11 +684,11 @@ function ProjectDetail() {
               <div className="mt-5 pt-5 border-t border-warning/20 flex items-center justify-between">
                 <span className="text-[13px] font-semibold">
                   {((project.conversionPrice / 1.10) > 52.50) 
-                    ? <span className="text-danger flex items-center gap-1.5"><AlertTriangle className="h-4.5 w-4.5"/> Desviación negativa detectada</span> 
-                    : <span className="text-success flex items-center gap-1.5"><CheckCircle className="h-4.5 w-4.5"/> Cotización dentro de márgenes</span>}
+                    ? <span className="text-danger flex items-center gap-1.5"><AlertTriangle className="h-4.5 w-4.5"/> Negative deviation detected</span> 
+                    : <span className="text-success flex items-center gap-1.5"><CheckCircle className="h-4.5 w-4.5"/> Quote within approved margins</span>}
                 </span>
                 <Button size="sm" variant="outline" className="h-9 text-[12px] border-warning/30 text-warning-dark hover:bg-warning/20 bg-white/50 rounded-xl">
-                  Revisar Detalles en Conversión
+                  Review Details in Conversion
                 </Button>
               </div>
             </Card>

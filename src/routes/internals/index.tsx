@@ -471,12 +471,12 @@ function InternalsDashboard() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <BookOpen className="h-5 w-5 text-primary" />
-              Catálogo Maestro de Componentes
+              Master Component Catalog
             </DialogTitle>
-            <DialogDescription>Gestiona los componentes predefinidos que estarán disponibles al configurar el BOM de cada torre.</DialogDescription>
+            <DialogDescription>Manage predefined components available when configuring each tower BOM.</DialogDescription>
           </DialogHeader>
           <div className="flex gap-2 items-center bg-muted/30 p-3 rounded-lg border border-border mt-2">
-             <Input placeholder="Nombre del componente..." value={newCatName} onChange={e => setNewCatName(e.target.value)} className="h-8 text-[12px] flex-1" />
+             <Input placeholder="Component name..." value={newCatName} onChange={e => setNewCatName(e.target.value)} className="h-8 text-[12px] flex-1" />
              <select value={newCatCategory} onChange={e => setNewCatCategory(e.target.value)} className="h-8 rounded-md border border-input bg-background px-2 text-[12px] w-[140px]">
                 {categories.map(c => <option key={c} value={c}>{c}</option>)}
              </select>
@@ -487,14 +487,14 @@ function InternalsDashboard() {
                 <option value="Fábrica">{t("internals.towers.destination.factory")}</option>
                 <option value="Parque">{t("internals.towers.destination.site")}</option>
              </select>
-             <Button size="sm" className="h-8 text-[12px]" onClick={handleAddCatalog}>Añadir</Button>
+             <Button size="sm" className="h-8 text-[12px]" onClick={handleAddCatalog}>Add</Button>
           </div>
           <div className="mt-4 border rounded-lg overflow-x-auto">
             <table className="w-full text-left text-[12.5px]">
               <thead className="bg-muted/40 text-[11px] uppercase tracking-wider text-muted-foreground border-b border-border">
                 <tr>
                   <th className="px-4 py-2 font-semibold">Nombre</th>
-                  <th className="px-4 py-2 font-semibold">Categoría</th>
+                  <th className="px-4 py-2 font-semibold">Category</th>
                   <th className="px-4 py-2 font-semibold text-center">Und. Defecto</th>
                   <th className="px-4 py-2 font-semibold text-center">{t("internals.towers.destination")}</th>
                   <th className="px-4 py-2 font-semibold w-10"></th>
@@ -577,7 +577,7 @@ function InternalsDashboard() {
                 ))}
                 {catalogList.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">Catálogo vacío. Añade componentes arriba.</td>
+                    <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">Catalog empty. Add components above.</td>
                   </tr>
                 )}
               </tbody>
@@ -590,19 +590,19 @@ function InternalsDashboard() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <History className="h-5 w-5 text-primary" />
-              Historial de Modificaciones (BOM)
+              Change History (BOM)
             </DialogTitle>
-            <DialogDescription>Registro de auditoría de todas las inserciones, modificaciones y eliminaciones.</DialogDescription>
+            <DialogDescription>Audit trail of all insertions, modifications, and deletions.</DialogDescription>
           </DialogHeader>
           <div className="mt-2 border rounded-lg overflow-x-auto">
             <table className="w-full text-left text-[12.5px]">
               <thead className="bg-muted/40 text-[11px] uppercase tracking-wider text-muted-foreground border-b border-border">
                 <tr>
-                  <th className="px-4 py-2 font-semibold">Fecha</th>
-                  <th className="px-4 py-2 font-semibold">Acción</th>
-                  <th className="px-4 py-2 font-semibold">Torre</th>
-                  <th className="px-4 py-2 font-semibold">Componente</th>
-                  <th className="px-4 py-2 font-semibold">Detalles</th>
+                  <th className="px-4 py-2 font-semibold">Date</th>
+                  <th className="px-4 py-2 font-semibold">Action</th>
+                  <th className="px-4 py-2 font-semibold">Tower</th>
+                  <th className="px-4 py-2 font-semibold">Component</th>
+                  <th className="px-4 py-2 font-semibold">Details</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -621,7 +621,7 @@ function InternalsDashboard() {
                 ))}
                 {historyData.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">No hay registros en el historial.</td>
+                    <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">No records in history.</td>
                   </tr>
                 )}
               </tbody>
@@ -676,9 +676,9 @@ function InternalsDashboard() {
             });
 
             const sourcingRiskData = [
-              { name: 'Múltiples Proveedores', value: multiSourced, color: 'var(--color-success)' },
+              { name: 'Multiple Suppliers', value: multiSourced, color: 'var(--color-success)' },
               { name: 'Single Sourced (1 Prov.)', value: singleSourced, color: 'var(--color-warning)' },
-              { name: 'Sin Proveedor', value: noSource, color: 'var(--color-danger)' }
+              { name: 'No Supplier', value: noSource, color: 'var(--color-danger)' }
             ];
 
             // Chart Data: Demand by Month (Order Intake)
@@ -857,8 +857,8 @@ function InternalsDashboard() {
                               <YAxis stroke="var(--color-muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
                               <Tooltip cursor={{ fill: "var(--color-muted)" }} contentStyle={{ background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: 8, fontSize: 12 }} labelFormatter={formatMonth} />
                           <Legend wrapperStyle={{ fontSize: 11 }} iconSize={8} />
-                          <Bar dataKey="secured" name="Cubiertos (Con Proveedor)" stackId="a" fill="var(--color-success)" radius={[0, 0, 0, 0]} />
-                          <Bar dataKey="atRisk" name="En Riesgo (Sin Proveedor)" stackId="a" fill="var(--color-danger)" radius={[4, 4, 0, 0]} />
+                          <Bar dataKey="secured" name="Covered (With Supplier)" stackId="a" fill="var(--color-success)" radius={[0, 0, 0, 0]} />
+                          <Bar dataKey="atRisk" name="At Risk (No Supplier)" stackId="a" fill="var(--color-danger)" radius={[4, 4, 0, 0]} />
                             </BarChart>
                           );
                         })()}
@@ -919,13 +919,13 @@ function InternalsDashboard() {
                             <Tooltip cursor={{ fill: "var(--color-muted)" }} contentStyle={{ background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: 8, fontSize: 12 }} formatter={(value: number, name: string, props: any) => [`${new Intl.NumberFormat('es-ES', { style: 'currency', currency: props.payload.currency, maximumFractionDigits: 0 }).format(value)}`, name]} />
                             <Legend wrapperStyle={{ fontSize: 11 }} iconSize={8} />
                             <Bar dataKey="material" name="Costo Material" stackId="a" fill="var(--color-primary)" barSize={24} />
-                            <Bar dataKey="freight" name="Flete y Logística" stackId="a" fill="var(--color-warning)" radius={[0, 4, 4, 0]} barSize={24} />
+                            <Bar dataKey="freight" name="Freight & Logistics" stackId="a" fill="var(--color-warning)" radius={[0, 4, 4, 0]} barSize={24} />
                           </BarChart>
                         </ResponsiveContainer>
                       ) : (
                         <div className="w-full h-full flex flex-col items-center justify-center text-muted-foreground">
                           <FileText className="h-12 w-12 mb-3 opacity-20" />
-                          <p className="text-[13px]">No hay contratos activos con precio asignado.</p>
+                          <p className="text-[13px]">No active contracts with pricing assigned.</p>
                         </div>
                       )}
                     </div>
@@ -956,17 +956,17 @@ function InternalsDashboard() {
             <DialogTitle className="flex items-center gap-2">
               <Building2 className="h-5 w-5 text-primary" />
               {drilldownType === "total" && "Todos los Proyectos Activos"}
-              {drilldownType === "critical" && "Proyectos con Plazo Crítico (< 32 semanas)"}
+              {drilldownType === "critical" && "Projects with Critical Lead Time (< 32 weeks)"}
               {drilldownType === "assigned" && "Proyectos con Suministro Asignado (En Curso)"}
-              {drilldownType === "pending" && "Proyectos con Suministro Pendiente (En Riesgo / Retrasados)"}
-              {drilldownType === "suppliers" && "Proveedores de Internos Homologados"}
+              {drilldownType === "pending" && "Projects with Pending Supply (At Risk / Delayed)"}
+              {drilldownType === "suppliers" && "Qualified Internals Suppliers"}
             </DialogTitle>
             <DialogDescription>
-              {drilldownType === "total" && "Listado completo de proyectos de internos actualmente en ejecución."}
+              {drilldownType === "total" && "Complete list of internal projects currently in execution."}
               {drilldownType === "critical" && "Proyectos con plazos de entrega cortos (menos de 32 semanas) que requieren seguimiento urgente."}
-              {drilldownType === "assigned" && "Proyectos que ya cuentan con todos los proveedores asignados y cotizaciones vigentes."}
-              {drilldownType === "pending" && "Proyectos con componentes pendientes de asignación o que presentan desviaciones."}
-              {drilldownType === "suppliers" && "Proveedores de internos homologados en el sistema con sus datos de contacto."}
+              {drilldownType === "assigned" && "Projects with all suppliers allocated and active quotes."}
+              {drilldownType === "pending" && "Projects with unassigned components or schedule deviations."}
+              {drilldownType === "suppliers" && "Internals suppliers qualified in the system with contact details."}
             </DialogDescription>
           </DialogHeader>
 
@@ -975,11 +975,11 @@ function InternalsDashboard() {
               <table className="w-full text-[13px]">
                 <thead className="bg-muted/40">
                   <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground border-b border-border">
-                    <th className="px-4 py-2.5 font-semibold">Código / Proyecto</th>
-                    <th className="px-4 py-2.5 font-semibold">Modelo de Torre</th>
-                    <th className="px-4 py-2.5 font-semibold">Ubicación</th>
+                    <th className="px-4 py-2.5 font-semibold">Code / Project</th>
+                    <th className="px-4 py-2.5 font-semibold">Tower Model</th>
+                    <th className="px-4 py-2.5 font-semibold">Location</th>
                     <th className="px-4 py-2.5 font-semibold text-right">Plazo</th>
-                    <th className="px-4 py-2.5 font-semibold text-center">Estado</th>
+                    <th className="px-4 py-2.5 font-semibold text-center">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -1024,10 +1024,10 @@ function InternalsDashboard() {
               <table className="w-full text-[13px]">
                 <thead className="bg-muted/40">
                   <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground border-b border-border">
-                    <th className="px-4 py-2.5 font-semibold">Proveedor</th>
-                    <th className="px-4 py-2.5 font-semibold">País / Región</th>
+                    <th className="px-4 py-2.5 font-semibold">Supplier</th>
+                    <th className="px-4 py-2.5 font-semibold">Country / Region</th>
                     <th className="px-4 py-2.5 font-semibold">Incoterm</th>
-                    <th className="px-4 py-2.5 font-semibold">Componentes Principales</th>
+                    <th className="px-4 py-2.5 font-semibold">Main Components</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -1157,13 +1157,13 @@ function AddSupplierDialog({ onAdd }: { onAdd: (s: Supplier) => void }) {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button className="h-9 gap-1.5 bg-primary hover:bg-primary-dark text-[13px] px-3">
-          <Plus className="h-4 w-4" strokeWidth={1.75} /> Nuevo Proveedor
+          <Plus className="h-4 w-4" strokeWidth={1.75} /> New Supplier
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-[480px] max-h-[85vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Registrar Proveedor</DialogTitle>
-          <DialogDescription>Añade un nuevo proveedor a la base de datos de Internos.</DialogDescription>
+          <DialogTitle>Register Supplier</DialogTitle>
+          <DialogDescription>Add a new supplier to the Internals database.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 py-4">
           <div className="grid gap-2">
@@ -1176,7 +1176,7 @@ function AddSupplierDialog({ onAdd }: { onAdd: (s: Supplier) => void }) {
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="grid gap-2">
-              <Label htmlFor="country" className="text-[12px]">País</Label>
+              <Label htmlFor="country" className="text-[12px]">Country</Label>
               <Input id="country" value={country} onChange={e => setCountry(e.target.value)} placeholder="Ej. 🇩🇪 DE" className="h-9 text-[13px]" />
             </div>
             <div className="grid gap-2">
@@ -1185,7 +1185,7 @@ function AddSupplierDialog({ onAdd }: { onAdd: (s: Supplier) => void }) {
             </div>
           </div>
           <div className="grid gap-2 mt-2">
-            <Label className="text-[12px]">Componentes que fabrica</Label>
+            <Label className="text-[12px]">Components manufactured</Label>
             <div className="flex flex-wrap gap-2 mt-1">
               {AVAILABLE_COMPONENTS.map(c => (
                 <Badge 
@@ -1203,28 +1203,28 @@ function AddSupplierDialog({ onAdd }: { onAdd: (s: Supplier) => void }) {
             <div className="flex items-center justify-between">
               <Label className="text-[12px]">Descuentos por Cantidad (Opcional)</Label>
               <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-[11px]" onClick={() => setShowDiscounts(!showDiscounts)}>
-                {showDiscounts ? "Ocultar" : <><Plus className="h-3 w-3 mr-1"/> Añadir</>}
+                {showDiscounts ? "Hide" : <><Plus className="h-3 w-3 mr-1"/> Add</>}
               </Button>
             </div>
             {showDiscounts && (
               <div className="space-y-2 border border-border p-3 rounded-md bg-muted/10 mt-1">
                 {discounts.map((d, i) => (
                   <div key={i} className="flex gap-2 items-center">
-                    <Input placeholder="Cant. Mínima (ej. 100)" className="h-8 text-[12px]" value={d.qty} onChange={(e) => updateDiscount(i, 'qty', e.target.value)} />
+                    <Input placeholder="Min. Qty (e.g. 100)" className="h-8 text-[12px]" value={d.qty} onChange={(e) => updateDiscount(i, 'qty', e.target.value)} />
                     <Input placeholder="% Desc. (ej. 5)" className="h-8 text-[12px]" value={d.discount} onChange={(e) => updateDiscount(i, 'discount', e.target.value)} />
                     <Button type="button" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-danger" onClick={() => removeDiscount(i)}><Trash2 className="h-3.5 w-3.5"/></Button>
                   </div>
                 ))}
                 <Button type="button" variant="ghost" size="sm" className="w-full h-8 text-[11px] mt-1 text-primary hover:text-primary-dark" onClick={() => setDiscounts([...discounts, {qty: "", discount: ""}])}>
-                  <Plus className="h-3 w-3 mr-1" /> Añadir escalón de descuento
+                  <Plus className="h-3 w-3 mr-1" /> Add discount tier
                 </Button>
               </div>
             )}
           </div>
         </div>
         <DialogFooter>
-          <Button type="button" variant="outline" className="h-9 text-[13px]" onClick={() => setOpen(false)}>Cancelar</Button>
-          <Button type="button" className="h-9 text-[13px] bg-primary" onClick={handleSave}>Guardar</Button>
+          <Button type="button" variant="outline" className="h-9 text-[13px]" onClick={() => setOpen(false)}>Cancel</Button>
+          <Button type="button" className="h-9 text-[13px] bg-primary" onClick={handleSave}>Save</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -1309,7 +1309,7 @@ function SuppliersPanel() {
                       className="scale-75 origin-left"
                     />
                     <span className={`text-[11px] font-medium ${sp.active ? 'text-success' : 'text-muted-foreground'}`}>
-                      {sp.active ? 'Activo' : 'Inactivo'}
+                      {sp.active ? 'Active' : 'Inactive'}
                     </span>
                   </div>
                 </td>
@@ -2200,10 +2200,10 @@ function RegionsPanel() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Globe2 className="h-5 w-5 text-primary" />
-              Proyectos en la región: {selectedRegion}
+              Projects in region: {selectedRegion}
             </DialogTitle>
             <DialogDescription>
-              Listado completo de parques eólicos activos y suministro de internos contratado en {selectedRegion}.
+              Complete list of active wind farms and internal supply contracted in {selectedRegion}.
             </DialogDescription>
           </DialogHeader>
 

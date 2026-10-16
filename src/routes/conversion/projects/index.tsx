@@ -98,7 +98,7 @@ function ConversionProjectsPage() {
           <div className="relative flex-1 max-w-sm">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Buscar por nombre o modelo..."
+              placeholder="Search by name or model..."
               className="pl-8 bg-background"
               value={searchFilter}
               onChange={(e) => setSearchFilter(e.target.value)}
@@ -122,7 +122,7 @@ function ConversionProjectsPage() {
               {filteredProjects.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                    No se encontraron proyectos.
+                    No projects found.
                   </TableCell>
                 </TableRow>
               ) : (
@@ -153,13 +153,13 @@ function ConversionProjectsPage() {
                           <div className="flex flex-col items-center gap-2">
                             {awardedRfqs.length > 0 ? (
                                <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 hover:bg-emerald-500/20 transition-colors">
-                                 {awardedRfqs.reduce((acc: number, r: any) => acc + (r.qty || 0), 0)} / {project.qtyTowers} Torres
+                                 {awardedRfqs.reduce((acc: number, r: any) => acc + (r.qty || 0), 0)} / {project.qtyTowers} Towers
                                </Badge>
                             ) : (
                                <Badge variant="outline" className="text-muted-foreground border-dashed hover:bg-muted/50 transition-colors">{t("conversion.projects.table.unassigned")}</Badge>
                             )}
                             <span className="text-[10px] text-muted-foreground">
-                              {awardedRfqs.length} prov.
+                              {awardedRfqs.length} mfr.
                             </span>
                           </div>
                         );
@@ -209,7 +209,7 @@ function ConversionProjectsPage() {
                           {selectedProject.projectName}
                         </SheetTitle>
                         <SheetDescription className="sr-only">
-                          Detalles y requerimientos del proyecto de conversión {selectedProject.projectName}
+                          Details and requirements for conversion project {selectedProject.projectName}
                         </SheetDescription>
                       </div>
 
@@ -350,7 +350,7 @@ function ConversionProjectsPage() {
                             Conversion
                             <SupplyStatusBadge status={isFullyCovered ? "Cubierto" : (assignedTowers > 0 ? "En progreso" : "Sin asignar")} />
                           </CardTitle>
-                          <p className="text-xs text-muted-foreground mt-1">{t("conversion.projects.detail.req")} {selectedProject.qtyTowers} torres</p>
+                          <p className="text-xs text-muted-foreground mt-1">{t("conversion.projects.detail.req")} {selectedProject.qtyTowers} towers</p>
                         </CardHeader>
                         <CardContent className="pt-4 space-y-3">
                           {awardedRfqs.length > 0 ? (
@@ -380,27 +380,27 @@ function ConversionProjectsPage() {
                                       </span>
                                     </div>
                                     <span className="text-xs text-primary bg-primary/10 px-2 py-0.5 rounded-full mt-0.5 whitespace-nowrap">
-                                      {rfq.qty} torres
+                                      {rfq.qty} towers
                                     </span>
                                   </div>
                                   <div className="flex flex-col gap-2 mt-2">
                                     <div className="mt-1 mb-2 bg-primary/5 border border-primary/10 rounded-md p-3 flex flex-col gap-1.5">
-                                      <span className="text-[10px] font-semibold text-primary uppercase tracking-wider border-b border-primary/20 pb-1">Trazabilidad Suministro (Aplicado)</span>
+                                      <span className="text-[10px] font-semibold text-primary uppercase tracking-wider border-b border-primary/20 pb-1">Supply Traceability (Applied)</span>
                                       
                                       <div className="flex flex-col gap-1 mt-1 text-xs text-foreground/80">
                                         <div className="flex justify-between items-center pl-2">
-                                          <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-blue-500/50"></span>Acero:</span>
+                                          <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-blue-500/50"></span>Steel:</span>
                                           <div className="flex items-center gap-1">
-                                            {steelDiscrepancy && <AlertTriangle className="w-3 h-3 text-destructive" title="Discrepancia: El contrato aplicado no fue asignado a este proyecto por Compras" />}
+                                            {steelDiscrepancy && <AlertTriangle className="w-3 h-3 text-destructive" title="Discrepancy: The applied contract was not assigned to this project by Procurement" />}
                                             <span className={`font-mono text-[10px] text-right ${steelDiscrepancy ? 'text-destructive font-bold' : ''}`}>
                                               {appliedSteelContract || t("conversion.badge.unassigned")}
                                             </span>
                                           </div>
                                         </div>
                                         <div className="flex justify-between items-center pl-2">
-                                          <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-emerald-500/50"></span>Bridas:</span>
+                                          <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-emerald-500/50"></span>Flanges:</span>
                                           <div className="flex items-center gap-1">
-                                            {flangesDiscrepancy && <AlertTriangle className="w-3 h-3 text-destructive" title="Discrepancia: El contrato aplicado no fue asignado a este proyecto por Compras" />}
+                                            {flangesDiscrepancy && <AlertTriangle className="w-3 h-3 text-destructive" title="Discrepancy: The applied contract was not assigned to this project by Procurement" />}
                                             <span className={`font-mono text-[10px] text-right ${flangesDiscrepancy ? 'text-destructive font-bold' : ''}`}>
                                               {appliedFlangesContract || t("conversion.badge.unassigned")}
                                             </span>
@@ -465,16 +465,16 @@ function ConversionProjectsPage() {
                                 <>
                                   {/* COST BREAKDOWN (MOST PROMINENT) */}
                                   <div className="mt-1 mb-2 bg-blue-500/10 dark:bg-blue-500/10 border border-blue-500/20 rounded-md p-3 flex flex-col gap-1.5">
-                                    <span className="text-[10px] font-semibold text-blue-700 dark:text-blue-400 uppercase tracking-wider border-b border-blue-500/20 pb-1">Costo Estimado Asignado</span>
+                                    <span className="text-[10px] font-semibold text-blue-700 dark:text-blue-400 uppercase tracking-wider border-b border-blue-500/20 pb-1">Estimated Assigned Cost</span>
                                     
                                     <div className="flex flex-col gap-1 mt-1 text-xs text-foreground/80">
                                       <span className="font-semibold text-[10px] uppercase text-blue-700/80 dark:text-blue-400/80 mb-0.5">Desglose por Tonelada:</span>
                                       <div className="flex justify-between items-center pl-2">
-                                        <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-blue-500/50"></span>Precio Base:</span>
+                                        <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-blue-500/50"></span>Base Price:</span>
                                         <span className="font-mono">{basePrice.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / t</span>
                                       </div>
                                       <div className="flex justify-between items-center pl-2">
-                                        <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-blue-500/50"></span>Total Recargos:</span>
+                                        <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-blue-500/50"></span>Total Surcharges:</span>
                                         <span className="font-mono">{surcharges.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / t</span>
                                       </div>
                                       <div className="flex justify-between items-center pl-2">
@@ -483,7 +483,7 @@ function ConversionProjectsPage() {
                                       </div>
                                     </div>
                                     <div className="flex justify-between items-center mt-1 pt-1.5 border-t border-blue-500/20">
-                                      <span className="text-xs font-semibold text-foreground/90">= Costo Unitario Total:</span>
+                                      <span className="text-xs font-semibold text-foreground/90">= Total Unit Cost:</span>
                                       <span className="text-xs font-mono font-bold text-blue-700 dark:text-blue-400">{unitCost.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / t</span>
                                     </div>
                                     <div className="flex justify-between items-center mt-1 pt-1.5 border-t border-blue-500/20">
@@ -496,7 +496,7 @@ function ConversionProjectsPage() {
                                   <div className="flex flex-col gap-3 pt-1">
                                     <div className="text-[10px] flex flex-col gap-1.5">
                                       <span className="font-semibold text-foreground/80 flex items-center justify-between border-b border-border/30 pb-0.5">
-                                        <span>Precios y Recargos</span>
+                                        <span>Prices & Surcharges</span>
                                         <span>{a.contractDetails.primaryCurrency}</span>
                                       </span>
                                       <div className="flex flex-col gap-1 text-muted-foreground">
@@ -505,10 +505,10 @@ function ConversionProjectsPage() {
                                             <span>{p.type || 'Precio Base'}</span>
                                             <span className="font-mono text-foreground">{p.basePrice || 0} {p.currency} / t</span>
                                           </div>
-                                        )) : <span>Sin precios registrados</span>}
+                                        )) : <span>No registered prices</span>}
                                         {a.contractDetails.surcharges?.length > 0 && a.contractDetails.surcharges.map((s: any, idx: number) => (
                                           <div key={`s-${idx}`} className="flex justify-between text-[9px]">
-                                            <span>Recargo: {s.type || s.description}</span>
+                                            <span>Surcharge: {s.type || s.description}</span>
                                             <span className="font-mono">{s.isIndexed ? `Index: ${s.indexSource}` : `${s.amount} ${s.currency}`}</span>
                                           </div>
                                         ))}
@@ -516,15 +516,15 @@ function ConversionProjectsPage() {
                                     </div>
                                     
                                     <div className="text-[10px] flex flex-col gap-1.5">
-                                      <span className="font-semibold text-foreground/80 border-b border-border/30 pb-0.5">Logística para este Proyecto</span>
+                                      <span className="font-semibold text-foreground/80 border-b border-border/30 pb-0.5">Logistics for this Project</span>
                                       <div className="grid grid-cols-2 gap-2 text-muted-foreground">
                                         <div className="flex flex-col">
-                                          <span>Flete: <span className="text-foreground">{a.contractDetails.specificLogistics?.freightCost ? `€ ${a.contractDetails.specificLogistics.freightCost}` : 'Incluido / N/A'}</span></span>
-                                          <span>Tránsito: <span className="text-foreground">{a.contractDetails.specificLogistics?.transitTimeWeeks || 0} sem</span></span>
+                                          <span>Freight: <span className="text-foreground">{a.contractDetails.specificLogistics?.freightCost ? `€ ${a.contractDetails.specificLogistics.freightCost}` : 'Included / N/A'}</span></span>
+                                          <span>Transit: <span className="text-foreground">{a.contractDetails.specificLogistics?.transitTimeWeeks || 0} wks</span></span>
                                         </div>
                                         <div className="flex flex-col">
                                           <span>MOQ: <span className="text-foreground">{a.contractDetails.specificLogistics?.moqT || 0} t</span></span>
-                                          <span>Corte: <span className="text-foreground">{a.contractDetails.orderCutOffDate || '-'}</span></span>
+                                          <span>Cut-off: <span className="text-foreground">{a.contractDetails.orderCutOffDate || '-'}</span></span>
                                         </div>
                                       </div>
                                     </div>
@@ -532,39 +532,39 @@ function ConversionProjectsPage() {
                                   
                                   <Accordion type="single" collapsible className="w-full mt-2 pt-1 border-t border-border/30">
                                     <AccordionItem value="tech-details" className="border-b-0">
-                                      <AccordionTrigger className="text-[10px] py-1.5 hover:no-underline text-foreground/70">Datos del Contrato Marco</AccordionTrigger>
+                                      <AccordionTrigger className="text-[10px] py-1.5 hover:no-underline text-foreground/70">Master Contract Details</AccordionTrigger>
                                       <AccordionContent className="pb-1">
                                         <div className="grid grid-cols-2 gap-x-2 gap-y-3 pt-1 text-[10px] text-muted-foreground bg-black/5 dark:bg-white/5 p-2 rounded">
                                           <div className="flex flex-col">
-                                            <span className="font-semibold text-foreground/80">Vigencia</span>
+                                            <span className="font-semibold text-foreground/80">Validity</span>
                                             <span className="flex flex-col mt-0.5">
-                                              <span>Desde: {a.contractDetails.validFrom ? new Date(a.contractDetails.validFrom).toLocaleDateString('en-GB') : '-'}</span>
-                                              <span>Hasta: {a.contractDetails.validUntil ? new Date(a.contractDetails.validUntil).toLocaleDateString('en-GB') : '-'}</span>
+                                              <span>From: {a.contractDetails.validFrom ? new Date(a.contractDetails.validFrom).toLocaleDateString('en-GB') : '-'}</span>
+                                              <span>To: {a.contractDetails.validUntil ? new Date(a.contractDetails.validUntil).toLocaleDateString('en-GB') : '-'}</span>
                                             </span>
                                           </div>
                                           <div className="flex flex-col">
-                                            <span className="font-semibold text-foreground/80">Incoterm Global</span>
+                                            <span className="font-semibold text-foreground/80">Global Incoterm</span>
                                             <span>{a.contractDetails.globalIncoterm || '-'}</span>
                                           </div>
                                           <div className="flex flex-col">
-                                            <span className="font-semibold text-foreground/80">Capacidad Contrato</span>
+                                            <span className="font-semibold text-foreground/80">Contract Capacity</span>
                                             <span>{a.contractDetails.targetVolumeT?.toLocaleString() || '-'} t</span>
                                           </div>
                                           <div className="flex flex-col">
-                                            <span className="font-semibold text-foreground/80">Pago</span>
+                                            <span className="font-semibold text-foreground/80">Payment</span>
                                             <span className="truncate" title={a.contractDetails.paymentTerms || '-'}>{a.contractDetails.paymentTerms || '-'}</span>
                                           </div>
                                           <div className="flex flex-col">
-                                            <span className="font-semibold text-foreground/80">Disponible (Global)</span>
+                                            <span className="font-semibold text-foreground/80">Available (Global)</span>
                                             <span>{((a.contractDetails.targetVolumeT || 0) - (a.contractDetails.consumedVolumeT || 0)).toLocaleString()} t</span>
                                           </div>
                                           <div className="flex flex-col">
-                                            <span className="font-semibold text-foreground/80">Moneda Base</span>
+                                            <span className="font-semibold text-foreground/80">Base Currency</span>
                                             <span>{a.contractDetails.primaryCurrency || '-'}</span>
                                           </div>
                                           <div className="flex flex-col">
-                                            <span className="font-semibold text-foreground/80">Tiempo Producción</span>
-                                            <span>{a.contractDetails.productionTimeWeeks || 0} semanas</span>
+                                            <span className="font-semibold text-foreground/80">Production Time</span>
+                                            <span>{a.contractDetails.productionTimeWeeks || 0} weeks</span>
                                           </div>
                                           <div className="flex flex-col">
                                             <span className="font-semibold text-foreground/80">Steel types</span>
@@ -572,22 +572,22 @@ function ConversionProjectsPage() {
                                           </div>
                                           
                                           <div className="col-span-2 pt-1 mt-1 border-t border-border/30">
-                                            <span className="font-semibold text-foreground/80 mb-1 block">Límites de Placa</span>
+                                            <span className="font-semibold text-foreground/80 mb-1 block">Plate Limits</span>
                                             <div className="grid grid-cols-2 gap-2">
                                               <div className="flex flex-col">
-                                                <span>Grosor: {a.contractDetails.plateConditions?.minThickness || 0} - {a.contractDetails.plateConditions?.maxThickness || 0} mm</span>
-                                                <span>Ancho máx: {a.contractDetails.plateConditions?.maxWidth || 0} mm</span>
+                                                <span>Thickness: {a.contractDetails.plateConditions?.minThickness || 0} - {a.contractDetails.plateConditions?.maxThickness || 0} mm</span>
+                                                <span>Max width: {a.contractDetails.plateConditions?.maxWidth || 0} mm</span>
                                               </div>
                                               <div className="flex flex-col">
-                                                <span>Largo máx: {a.contractDetails.plateConditions?.maxLength || 0} mm</span>
-                                                <span>Peso máx: {a.contractDetails.plateConditions?.maxWeight || 0} t</span>
+                                                <span>Max length: {a.contractDetails.plateConditions?.maxLength || 0} mm</span>
+                                                <span>Max weight: {a.contractDetails.plateConditions?.maxWeight || 0} t</span>
                                               </div>
                                             </div>
                                           </div>
                                           
                                           <div className="col-span-2 pt-1 mt-1 border-t border-border/30">
-                                            <span className="font-semibold text-foreground/80 mb-1 block">Condiciones Adicionales</span>
-                                            <p className="whitespace-pre-wrap">{a.contractDetails.additionalConditions || 'Ninguna'}</p>
+                                            <span className="font-semibold text-foreground/80 mb-1 block">Additional Conditions</span>
+                                            <p className="whitespace-pre-wrap">{a.contractDetails.additionalConditions || 'None'}</p>
                                           </div>
                                         </div>
 
@@ -616,7 +616,7 @@ function ConversionProjectsPage() {
                         Flanges
                         <SupplyStatusBadge status={selectedProject.flangesStatus} />
                       </CardTitle>
-                      <p className="text-xs text-muted-foreground mt-1">{t("conversion.projects.detail.req")} {selectedProject.flangesRequiredSets?.toLocaleString()} torres</p>
+                      <p className="text-xs text-muted-foreground mt-1">{t("conversion.projects.detail.req")} {selectedProject.flangesRequiredSets?.toLocaleString()} towers</p>
                     </CardHeader>
                     <CardContent className="pt-4 space-y-3">
                       {selectedProject.flangesAssignments?.length > 0 ? (
@@ -643,7 +643,7 @@ function ConversionProjectsPage() {
                                 </span>
                               </div>
                               <span className="text-xs text-emerald-700 bg-emerald-100 dark:text-emerald-300 dark:bg-emerald-900/50 px-2 py-0.5 rounded-full mt-0.5">
-                                {a.assignedQty?.toLocaleString()} torres
+                                {a.assignedQty?.toLocaleString()} towers
                               </span>
                             </div>
 
@@ -652,16 +652,16 @@ function ConversionProjectsPage() {
                                 <>
                                   {/* COST BREAKDOWN (MOST PROMINENT) */}
                                   <div className="mt-1 mb-2 bg-emerald-500/10 dark:bg-emerald-500/10 border border-emerald-500/20 rounded-md p-3 flex flex-col gap-1.5">
-                                    <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider border-b border-emerald-500/20 pb-1">Costo Estimado Asignado</span>
+                                    <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider border-b border-emerald-500/20 pb-1">Estimated Assigned Cost</span>
                                     
                                     <div className="flex flex-col gap-1 mt-1 text-xs text-foreground/80">
-                                      <span className="font-semibold text-[10px] uppercase text-emerald-700/80 dark:text-emerald-400/80 mb-0.5">Desglose por Set:</span>
+                                      <span className="font-semibold text-[10px] uppercase text-emerald-700/80 dark:text-emerald-400/80 mb-0.5">Breakdown per Set:</span>
                                       <div className="flex justify-between items-center pl-2">
-                                        <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-emerald-500/50"></span>Precio Base:</span>
+                                        <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-emerald-500/50"></span>Base Price:</span>
                                         <span className="font-mono">{basePrice.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / set</span>
                                       </div>
                                       <div className="flex justify-between items-center pl-2">
-                                        <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-emerald-500/50"></span>Total Recargos:</span>
+                                        <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-emerald-500/50"></span>Total Surcharges:</span>
                                         <span className="font-mono">{surcharges.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / set</span>
                                       </div>
                                       <div className="flex justify-between items-center pl-2">
@@ -670,11 +670,11 @@ function ConversionProjectsPage() {
                                       </div>
                                     </div>
                                     <div className="flex justify-between items-center mt-1 pt-1.5 border-t border-emerald-500/20">
-                                      <span className="text-xs font-semibold text-foreground/90">= Costo Unitario Total:</span>
+                                      <span className="text-xs font-semibold text-foreground/90">= Total Unit Cost:</span>
                                       <span className="text-xs font-mono font-bold text-emerald-700 dark:text-emerald-400">{unitCost.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / set</span>
                                     </div>
                                     <div className="flex justify-between items-center mt-1 pt-1.5 border-t border-emerald-500/20">
-                                      <span className="text-sm font-bold text-emerald-700 dark:text-emerald-400">Total del Lote ({a.assignedQty?.toLocaleString()} torres)</span>
+                                      <span className="text-sm font-bold text-emerald-700 dark:text-emerald-400">Total del Lote ({a.assignedQty?.toLocaleString()} towers)</span>
                                       <span className="text-sm font-mono font-bold text-emerald-700 dark:text-emerald-400">{totalCost.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'}</span>
                                     </div>
                                   </div>
@@ -683,7 +683,7 @@ function ConversionProjectsPage() {
                                   <div className="flex flex-col gap-3 pt-1">
                                     <div className="text-[10px] flex flex-col gap-1.5">
                                       <span className="font-semibold text-foreground/80 flex items-center justify-between border-b border-border/30 pb-0.5">
-                                        <span>Precios y Recargos</span>
+                                        <span>Prices & Surcharges</span>
                                         <span>{a.contractDetails.primaryCurrency}</span>
                                       </span>
                                       <div className="flex flex-col gap-1 text-muted-foreground">
@@ -692,10 +692,10 @@ function ConversionProjectsPage() {
                                             <span>{p.type || 'Precio Base'}</span>
                                             <span className="font-mono text-foreground">{p.basePrice || 0} {p.currency} / set</span>
                                           </div>
-                                        )) : <span>Sin precios registrados</span>}
+                                        )) : <span>No registered prices</span>}
                                         {a.contractDetails.surcharges?.length > 0 && a.contractDetails.surcharges.map((s: any, idx: number) => (
                                           <div key={`s-${idx}`} className="flex justify-between text-[9px]">
-                                            <span>Recargo: {s.type || s.description}</span>
+                                            <span>Surcharge: {s.type || s.description}</span>
                                             <span className="font-mono">{s.isIndexed ? `Index: ${s.indexSource}` : `${s.amount} ${s.currency}`}</span>
                                           </div>
                                         ))}
@@ -703,15 +703,15 @@ function ConversionProjectsPage() {
                                     </div>
                                     
                                     <div className="text-[10px] flex flex-col gap-1.5">
-                                      <span className="font-semibold text-foreground/80 border-b border-border/30 pb-0.5">Logística para este Proyecto</span>
+                                      <span className="font-semibold text-foreground/80 border-b border-border/30 pb-0.5">Logistics for this Project</span>
                                       <div className="grid grid-cols-2 gap-2 text-muted-foreground">
                                         <div className="flex flex-col">
-                                          <span>Flete: <span className="text-foreground">{a.contractDetails.specificLogistics?.freightCost ? `€ ${a.contractDetails.specificLogistics.freightCost}` : 'Incluido / N/A'}</span></span>
-                                          <span>Tránsito: <span className="text-foreground">{a.contractDetails.specificLogistics?.transitTimeWeeks || 0} sem</span></span>
+                                          <span>Freight: <span className="text-foreground">{a.contractDetails.specificLogistics?.freightCost ? `€ ${a.contractDetails.specificLogistics.freightCost}` : 'Included / N/A'}</span></span>
+                                          <span>Transit: <span className="text-foreground">{a.contractDetails.specificLogistics?.transitTimeWeeks || 0} wks</span></span>
                                         </div>
                                         <div className="flex flex-col">
                                           <span>MOQ: <span className="text-foreground">{a.contractDetails.specificLogistics?.moqT || 0} {t("conversion.projects.table.towers")}</span></span>
-                                          <span>Corte: <span className="text-foreground">{a.contractDetails.orderCutOffDate || '-'}</span></span>
+                                          <span>Cut-off: <span className="text-foreground">{a.contractDetails.orderCutOffDate || '-'}</span></span>
                                         </div>
                                       </div>
                                     </div>
@@ -719,43 +719,43 @@ function ConversionProjectsPage() {
                                   
                                   <Accordion type="single" collapsible className="w-full mt-2 pt-1 border-t border-border/30">
                                     <AccordionItem value="tech-details" className="border-b-0">
-                                      <AccordionTrigger className="text-[10px] py-1.5 hover:no-underline text-foreground/70">Datos del Contrato Marco</AccordionTrigger>
+                                      <AccordionTrigger className="text-[10px] py-1.5 hover:no-underline text-foreground/70">Master Contract Details</AccordionTrigger>
                                       <AccordionContent className="pb-1">
                                         <div className="grid grid-cols-2 gap-x-2 gap-y-3 pt-1 text-[10px] text-muted-foreground bg-black/5 dark:bg-white/5 p-2 rounded">
                                           <div className="flex flex-col">
-                                            <span className="font-semibold text-foreground/80">Vigencia</span>
+                                            <span className="font-semibold text-foreground/80">Validity</span>
                                             <span className="flex flex-col mt-0.5">
-                                              <span>Desde: {a.contractDetails.validFrom ? new Date(a.contractDetails.validFrom).toLocaleDateString('en-GB') : '-'}</span>
-                                              <span>Hasta: {a.contractDetails.validUntil ? new Date(a.contractDetails.validUntil).toLocaleDateString('en-GB') : '-'}</span>
+                                              <span>From: {a.contractDetails.validFrom ? new Date(a.contractDetails.validFrom).toLocaleDateString('en-GB') : '-'}</span>
+                                              <span>To: {a.contractDetails.validUntil ? new Date(a.contractDetails.validUntil).toLocaleDateString('en-GB') : '-'}</span>
                                             </span>
                                           </div>
                                           <div className="flex flex-col">
-                                            <span className="font-semibold text-foreground/80">Incoterm Global</span>
+                                            <span className="font-semibold text-foreground/80">Global Incoterm</span>
                                             <span>{a.contractDetails.globalIncoterm || '-'}</span>
                                           </div>
                                           <div className="flex flex-col">
-                                            <span className="font-semibold text-foreground/80">Capacidad Contrato</span>
+                                            <span className="font-semibold text-foreground/80">Contract Capacity</span>
                                             <span>{a.contractDetails.targetVolumeT?.toLocaleString() || '-'} {t("conversion.projects.table.towers")}</span>
                                           </div>
                                           <div className="flex flex-col">
-                                            <span className="font-semibold text-foreground/80">Pago</span>
+                                            <span className="font-semibold text-foreground/80">Payment</span>
                                             <span className="truncate" title={a.contractDetails.paymentTerms || '-'}>{a.contractDetails.paymentTerms || '-'}</span>
                                           </div>
                                           <div className="flex flex-col">
-                                            <span className="font-semibold text-foreground/80">Disponible (Global)</span>
+                                            <span className="font-semibold text-foreground/80">Available (Global)</span>
                                             <span>{((a.contractDetails.targetVolumeT || 0) - (a.contractDetails.consumedVolumeT || 0)).toLocaleString()} {t("conversion.projects.table.towers")}</span>
                                           </div>
                                           <div className="flex flex-col">
-                                            <span className="font-semibold text-foreground/80">Moneda Base</span>
+                                            <span className="font-semibold text-foreground/80">Base Currency</span>
                                             <span>{a.contractDetails.primaryCurrency || '-'}</span>
                                           </div>
                                           <div className="flex flex-col">
-                                            <span className="font-semibold text-foreground/80">Tiempo Producción</span>
-                                            <span>{a.contractDetails.productionTimeWeeks || 0} semanas</span>
+                                            <span className="font-semibold text-foreground/80">Production Time</span>
+                                            <span>{a.contractDetails.productionTimeWeeks || 0} weeks</span>
                                           </div>
                                           <div className="col-span-2 pt-1 mt-1 border-t border-border/30">
-                                            <span className="font-semibold text-foreground/80 mb-1 block">Condiciones Adicionales</span>
-                                            <p className="whitespace-pre-wrap">{a.contractDetails.additionalConditions || 'Ninguna'}</p>
+                                            <span className="font-semibold text-foreground/80 mb-1 block">Additional Conditions</span>
+                                            <p className="whitespace-pre-wrap">{a.contractDetails.additionalConditions || 'None'}</p>
                                           </div>
                                         </div>
                                       </AccordionContent>
@@ -783,7 +783,7 @@ function ConversionProjectsPage() {
                         Internals
                         <SupplyStatusBadge status={selectedProject.internalsStatus} />
                       </CardTitle>
-                      <p className="text-xs text-muted-foreground mt-1">{t("conversion.projects.detail.req")} {selectedProject.internalsRequiredSets?.toLocaleString()} torres</p>
+                      <p className="text-xs text-muted-foreground mt-1">{t("conversion.projects.detail.req")} {selectedProject.internalsRequiredSets?.toLocaleString()} towers</p>
                     </CardHeader>
                     <CardContent className="pt-4 space-y-3">
                       {selectedProject.internalsAssignments?.length > 0 ? (
@@ -838,7 +838,7 @@ function ConversionProjectsPage() {
                                 </span>
                               </div>
                               <span className="text-xs text-amber-700 bg-amber-100 dark:text-amber-300 dark:bg-amber-900/50 px-2 py-0.5 rounded-full mt-0.5">
-                                {a.assignedQty?.toLocaleString()} torres
+                                {a.assignedQty?.toLocaleString()} towers
                               </span>
                             </div>
 
@@ -847,10 +847,10 @@ function ConversionProjectsPage() {
                                 <>
                                   {/* COST BREAKDOWN (MOST PROMINENT) */}
                                   <div className="mt-1 mb-2 bg-amber-500/10 dark:bg-amber-500/10 border border-amber-500/20 rounded-md p-3 flex flex-col gap-1.5">
-                                    <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-400 uppercase tracking-wider border-b border-amber-500/20 pb-1">Costo Estimado Asignado</span>
+                                    <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-400 uppercase tracking-wider border-b border-amber-500/20 pb-1">Estimated Assigned Cost</span>
                                     
                                     <div className="flex flex-col gap-1 mt-1 text-xs text-foreground/80">
-                                      <span className="font-semibold text-[10px] uppercase text-amber-700/80 dark:text-amber-400/80 mb-0.5">BOM de la Torre (Componentes):</span>
+                                      <span className="font-semibold text-[10px] uppercase text-amber-700/80 dark:text-amber-400/80 mb-0.5">Tower BOM (Components):</span>
                                       
                                       {componentBreakdown.length > 0 ? (
                                         <div className="flex flex-col gap-1 mb-2 mt-2">
@@ -869,19 +869,19 @@ function ConversionProjectsPage() {
                                             </div>
                                           ))}
                                           <div className="flex justify-between items-center pl-2 pt-2 mt-1 border-t border-amber-500/20">
-                                            <span className="font-semibold text-[10px] text-amber-700/90 dark:text-amber-400/90 uppercase tracking-wider">Subtotal Componentes:</span>
+                                            <span className="font-semibold text-[10px] text-amber-700/90 dark:text-amber-400/90 uppercase tracking-wider">Components Subtotal:</span>
                                             <span className="font-mono font-medium">{calculatedBasePrice.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / set</span>
                                           </div>
                                         </div>
                                       ) : (
                                         <div className="flex justify-between items-center pl-2">
-                                          <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-amber-500/50"></span>Precio Base:</span>
+                                          <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-amber-500/50"></span>Base Price:</span>
                                           <span className="font-mono">{calculatedBasePrice.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / set</span>
                                         </div>
                                       )}
 
                                       <div className="flex justify-between items-center pl-2">
-                                        <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-amber-500/50"></span>Total Recargos:</span>
+                                        <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-amber-500/50"></span>Total Surcharges:</span>
                                         <span className="font-mono">{surcharges.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / set</span>
                                       </div>
                                       <div className="flex justify-between items-center pl-2">
@@ -890,11 +890,11 @@ function ConversionProjectsPage() {
                                       </div>
                                     </div>
                                     <div className="flex justify-between items-center mt-1 pt-1.5 border-t border-amber-500/20">
-                                      <span className="text-xs font-semibold text-foreground/90">= Costo Unitario Total:</span>
+                                      <span className="text-xs font-semibold text-foreground/90">= Total Unit Cost:</span>
                                       <span className="text-xs font-mono font-bold text-amber-700 dark:text-amber-400">{unitCost.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / set</span>
                                     </div>
                                     <div className="flex justify-between items-center mt-1 pt-1.5 border-t border-amber-500/20">
-                                      <span className="text-sm font-bold text-amber-700 dark:text-amber-400">Total del Lote ({a.assignedQty?.toLocaleString()} torres)</span>
+                                      <span className="text-sm font-bold text-amber-700 dark:text-amber-400">Total del Lote ({a.assignedQty?.toLocaleString()} towers)</span>
                                       <span className="text-sm font-mono font-bold text-amber-700 dark:text-amber-400">{totalCost.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'}</span>
                                     </div>
                                   </div>
@@ -903,7 +903,7 @@ function ConversionProjectsPage() {
                                   <div className="flex flex-col gap-3 pt-1">
                                     <div className="text-[10px] flex flex-col gap-1.5">
                                       <span className="font-semibold text-foreground/80 flex items-center justify-between border-b border-border/30 pb-0.5">
-                                        <span>Precios y Recargos</span>
+                                        <span>Prices & Surcharges</span>
                                         <span>{a.contractDetails.primaryCurrency}</span>
                                       </span>
                                       <div className="flex flex-col gap-1 text-muted-foreground">
@@ -912,10 +912,10 @@ function ConversionProjectsPage() {
                                             <span>{p.type || 'Precio Base'}</span>
                                             <span className="font-mono text-foreground">{p.basePrice || 0} {p.currency} / set</span>
                                           </div>
-                                        )) : <span>Sin precios registrados</span>}
+                                        )) : <span>No registered prices</span>}
                                         {a.contractDetails.surcharges?.length > 0 && a.contractDetails.surcharges.map((s: any, idx: number) => (
                                           <div key={`s-${idx}`} className="flex justify-between text-[9px]">
-                                            <span>Recargo: {s.type || s.description}</span>
+                                            <span>Surcharge: {s.type || s.description}</span>
                                             <span className="font-mono">{s.isIndexed ? `Index: ${s.indexSource}` : `${s.amount} ${s.currency}`}</span>
                                           </div>
                                         ))}
@@ -923,15 +923,15 @@ function ConversionProjectsPage() {
                                     </div>
                                     
                                     <div className="text-[10px] flex flex-col gap-1.5">
-                                      <span className="font-semibold text-foreground/80 border-b border-border/30 pb-0.5">Logística para este Proyecto</span>
+                                      <span className="font-semibold text-foreground/80 border-b border-border/30 pb-0.5">Logistics for this Project</span>
                                       <div className="grid grid-cols-2 gap-2 text-muted-foreground">
                                         <div className="flex flex-col">
-                                          <span>Flete: <span className="text-foreground">{a.contractDetails.specificLogistics?.freightCost ? `€ ${a.contractDetails.specificLogistics.freightCost}` : 'Incluido / N/A'}</span></span>
-                                          <span>Tránsito: <span className="text-foreground">{a.contractDetails.specificLogistics?.transitTimeWeeks || 0} sem</span></span>
+                                          <span>Freight: <span className="text-foreground">{a.contractDetails.specificLogistics?.freightCost ? `€ ${a.contractDetails.specificLogistics.freightCost}` : 'Included / N/A'}</span></span>
+                                          <span>Transit: <span className="text-foreground">{a.contractDetails.specificLogistics?.transitTimeWeeks || 0} wks</span></span>
                                         </div>
                                         <div className="flex flex-col">
                                           <span>MOQ: <span className="text-foreground">{a.contractDetails.specificLogistics?.moqT || 0} {t("conversion.projects.table.towers")}</span></span>
-                                          <span>Corte: <span className="text-foreground">{a.contractDetails.orderCutOffDate || '-'}</span></span>
+                                          <span>Cut-off: <span className="text-foreground">{a.contractDetails.orderCutOffDate || '-'}</span></span>
                                         </div>
                                       </div>
                                     </div>
@@ -939,43 +939,43 @@ function ConversionProjectsPage() {
                                   
                                   <Accordion type="single" collapsible className="w-full mt-2 pt-1 border-t border-border/30">
                                     <AccordionItem value="tech-details" className="border-b-0">
-                                      <AccordionTrigger className="text-[10px] py-1.5 hover:no-underline text-foreground/70">Datos del Contrato Marco</AccordionTrigger>
+                                      <AccordionTrigger className="text-[10px] py-1.5 hover:no-underline text-foreground/70">Master Contract Details</AccordionTrigger>
                                       <AccordionContent className="pb-1">
                                         <div className="grid grid-cols-2 gap-x-2 gap-y-3 pt-1 text-[10px] text-muted-foreground bg-black/5 dark:bg-white/5 p-2 rounded">
                                           <div className="flex flex-col">
-                                            <span className="font-semibold text-foreground/80">Vigencia</span>
+                                            <span className="font-semibold text-foreground/80">Validity</span>
                                             <span className="flex flex-col mt-0.5">
-                                              <span>Desde: {a.contractDetails.validFrom ? new Date(a.contractDetails.validFrom).toLocaleDateString('en-GB') : '-'}</span>
-                                              <span>Hasta: {a.contractDetails.validUntil ? new Date(a.contractDetails.validUntil).toLocaleDateString('en-GB') : '-'}</span>
+                                              <span>From: {a.contractDetails.validFrom ? new Date(a.contractDetails.validFrom).toLocaleDateString('en-GB') : '-'}</span>
+                                              <span>To: {a.contractDetails.validUntil ? new Date(a.contractDetails.validUntil).toLocaleDateString('en-GB') : '-'}</span>
                                             </span>
                                           </div>
                                           <div className="flex flex-col">
-                                            <span className="font-semibold text-foreground/80">Incoterm Global</span>
+                                            <span className="font-semibold text-foreground/80">Global Incoterm</span>
                                             <span>{a.contractDetails.globalIncoterm || '-'}</span>
                                           </div>
                                           <div className="flex flex-col">
-                                            <span className="font-semibold text-foreground/80">Capacidad Contrato</span>
+                                            <span className="font-semibold text-foreground/80">Contract Capacity</span>
                                             <span>{a.contractDetails.targetVolumeT?.toLocaleString() || '-'} {t("conversion.projects.table.towers")}</span>
                                           </div>
                                           <div className="flex flex-col">
-                                            <span className="font-semibold text-foreground/80">Pago</span>
+                                            <span className="font-semibold text-foreground/80">Payment</span>
                                             <span className="truncate" title={a.contractDetails.paymentTerms || '-'}>{a.contractDetails.paymentTerms || '-'}</span>
                                           </div>
                                           <div className="flex flex-col">
-                                            <span className="font-semibold text-foreground/80">Disponible (Global)</span>
+                                            <span className="font-semibold text-foreground/80">Available (Global)</span>
                                             <span>{((a.contractDetails.targetVolumeT || 0) - (a.contractDetails.consumedVolumeT || 0)).toLocaleString()} {t("conversion.projects.table.towers")}</span>
                                           </div>
                                           <div className="flex flex-col">
-                                            <span className="font-semibold text-foreground/80">Moneda Base</span>
+                                            <span className="font-semibold text-foreground/80">Base Currency</span>
                                             <span>{a.contractDetails.primaryCurrency || '-'}</span>
                                           </div>
                                           <div className="flex flex-col">
-                                            <span className="font-semibold text-foreground/80">Tiempo Producción</span>
-                                            <span>{a.contractDetails.productionTimeWeeks || 0} semanas</span>
+                                            <span className="font-semibold text-foreground/80">Production Time</span>
+                                            <span>{a.contractDetails.productionTimeWeeks || 0} weeks</span>
                                           </div>
                                           <div className="col-span-2 pt-1 mt-1 border-t border-border/30">
-                                            <span className="font-semibold text-foreground/80 mb-1 block">Condiciones Adicionales</span>
-                                            <p className="whitespace-pre-wrap">{a.contractDetails.additionalConditions || 'Ninguna'}</p>
+                                            <span className="font-semibold text-foreground/80 mb-1 block">Additional Conditions</span>
+                                            <p className="whitespace-pre-wrap">{a.contractDetails.additionalConditions || 'None'}</p>
                                           </div>
                                         </div>
                                       </AccordionContent>

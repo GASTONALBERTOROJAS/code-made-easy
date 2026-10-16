@@ -178,7 +178,7 @@ function InternalsProjectDetail() {
                   <TableBody>
                     {bom.components.map((c, i) => {
                       const isAnchorCage = c.name.trim().toUpperCase() === "ANCHOR CAGE";
-                      const destination = isAnchorCage ? "Parque" : (c.destination || "Fábrica");
+                      const destination = isAnchorCage ? "Wind Farm" : (c.destination || "Factory");
                       return (
                         <TableRow key={i} className={isAnchorCage ? "bg-primary/[0.02]" : ""}>
                           <TableCell className="font-medium">

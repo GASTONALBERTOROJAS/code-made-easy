@@ -218,7 +218,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   const [towerPriceRules, setTowerPriceRules] = useState<Array<{ id: string; name: string; towers: string[]; price: string; notes?: string }>>([
     {
       id: "rule-1",
-      name: "Tarifa 1",
+      name: "Rate 1",
       towers: [],
       price: "",
       notes: ""
@@ -451,14 +451,14 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
               currency: contractCurrency,
               basePrice: parseFloat(rule.price.toString()) || 0,
               conditions: tower,
-              incoterm: rule.name || `Combinación ${rIdx + 1}`
+              incoterm: rule.name || `Combination ${rIdx + 1}`
             }))
           )
         : currencies.map(c => ({
             type: c.type,
             currency: contractCurrency,
             basePrice: parseFloat(c.basePrice) || 0,
-            conditions: c.conditions || "Precio base",
+            conditions: c.conditions || "Base price",
             incoterm: isGlobalIncoterm ? undefined : (c.incoterm || undefined)
           })),
       primaryCurrency: contractCurrency,
@@ -514,7 +514,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       setRuleSearchTerms({});
     } catch (e: any) {
       console.error("Save Contract Error:", e);
-      toast.error(e?.message || "Error al guardar el contrato en la base de datos.");
+      toast.error(e?.message || "Error saving contract to database.");
     } finally {
       setIsSaving(false);
     }
@@ -940,7 +940,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                 <Input
                                   value={rule.notes || ""}
                                   onChange={e => updateTowerPriceRule(rule.id, { notes: e.target.value })}
-                                  placeholder="Ej. Torres estándar con chapa hasta 50mm..."
+                                  placeholder="E.g. Standard towers with plate up to 50mm..."
                                   className="h-9 text-[12px] bg-background"
                                 />
                               </div>
@@ -959,7 +959,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                     <Input
                                       value={ruleSearchTerms[rule.id] || ""}
                                       onChange={e => setRuleSearchTerms(prev => ({ ...prev, [rule.id]: e.target.value }))}
-                                      placeholder="Filtrar torres..."
+                                      placeholder="Filter towers..."
                                       className="h-7 text-[11px] pl-6 pr-6 bg-background"
                                     />
                                     {ruleSearchTerms[rule.id] && (
@@ -1037,7 +1037,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                           ? "border-border/30 bg-muted/10 text-muted-foreground/70 opacity-60 hover:opacity-100"
                                           : "border-border/50 bg-background hover:bg-muted/30 text-foreground"
                                       )}
-                                      title={isInOtherRule ? `Actualmente en ${owner?.ruleName}. Haz clic para mover a esta regla.` : undefined}
+                                      title={isInOtherRule ? `Currently in ${owner?.ruleName}. Click to move to this rule.` : undefined}
                                     >
                                       <div className="flex items-center gap-1.5 min-w-0 flex-1">
                                         <Checkbox

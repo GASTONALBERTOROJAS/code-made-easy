@@ -122,7 +122,7 @@ function RulesPage() {
       return { ...r, prioritizedContractIds: mContracts.map(c => c.id) };
     }));
     setHasChanges(true);
-    toast.success("Prioridades asignadas automáticamente basadas en costo logístico estimado");
+    toast.success("Priorities automatically assigned based on estimated logistics cost");
   };
 
   // Group manufacturers by Region -> Country

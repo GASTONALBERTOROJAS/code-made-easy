@@ -303,15 +303,15 @@ function SuppliersPage() {
 
   return (
     <PageShell
-      title="Proveedores — Internals"
-      subtitle="Base de datos centralizada de proveedores de internos y sus componentes/categorías homologadas."
+      title="Suppliers — Internals"
+      subtitle="Centralized database of internals suppliers and their qualified components/categories."
     >
       {/* Top Bar */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
         <div className="relative w-full max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Buscar por nombre, país, categoría o contacto..."
+            placeholder="Search by name, country, category, or contact..."
             value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
             className="pl-9 h-10 shadow-sm text-xs"
@@ -323,16 +323,16 @@ function SuppliersPage() {
             onClick={() => handleOpenDialog()}
             className="bg-primary text-primary-foreground gap-2 h-10 px-4 shadow-sm font-medium whitespace-nowrap text-xs"
           >
-            <Plus className="w-4 h-4" /> Registrar Proveedor
+            <Plus className="w-4 h-4" /> Register Supplier
           </Button>
 
           <DialogContent className="sm:max-w-[650px] max-h-[90vh] overflow-y-auto">
             <DialogHeader className="mb-2">
               <DialogTitle className="text-xl">
-                {editingSupplierId ? "Editar Proveedor de Internos" : "Registrar Nuevo Proveedor"}
+                {editingSupplierId ? "Edit Internals Supplier" : "Register New Supplier"}
               </DialogTitle>
               <DialogDescription className="text-muted-foreground text-xs">
-                Registra la ficha del proveedor, país de origen, Incoterm y las categorías de componentes que suministra.
+                Register supplier profile, origin country, default Incoterm, and supplied component categories.
               </DialogDescription>
             </DialogHeader>
 
@@ -341,22 +341,22 @@ function SuppliersPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div className="grid gap-1.5">
                   <Label className="text-[12px] font-semibold">
-                    Nombre del Proveedor <span className="text-danger">*</span>
+                    Supplier Name <span className="text-danger">*</span>
                   </Label>
                   <Input
                     maxLength={100}
                     value={newName}
                     onChange={e => setNewName(e.target.value)}
                     className="h-9 text-xs"
-                    placeholder="Ej. Prysmian, Lynxeo, Zerbst..."
+                    placeholder="E.g. Prysmian, Lynxeo, Zerbst..."
                   />
                 </div>
 
                 <div className="grid gap-1.5">
-                  <Label className="text-[12px] font-semibold">País de Sede / Fabricación</Label>
+                  <Label className="text-[12px] font-semibold">Headquarters / Manufacturing Country</Label>
                   <Select value={newCountry} onValueChange={setNewCountry}>
                     <SelectTrigger className="h-9 text-xs">
-                      <SelectValue placeholder="Selecciona país" />
+                      <SelectValue placeholder="Select country" />
                     </SelectTrigger>
                     <SelectContent className="max-h-56">
                       {Object.entries(COUNTRY_NAMES)
@@ -374,31 +374,31 @@ function SuppliersPage() {
               {/* Incoterm & Status */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="grid gap-1.5">
-                  <Label className="text-[12px] font-semibold">Incoterm Base / Por Defecto</Label>
+                  <Label className="text-[12px] font-semibold">Default Incoterm</Label>
                   <Select value={newIncoterm} onValueChange={setNewIncoterm}>
                     <SelectTrigger className="h-9 text-xs">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="EXW" className="text-xs">EXW — Ex Works (En Fábrica)</SelectItem>
-                      <SelectItem value="FCA" className="text-xs">FCA — Free Carrier (Franco Transportista)</SelectItem>
-                      <SelectItem value="DAP" className="text-xs">DAP — Delivered at Place (Puesto en Destino)</SelectItem>
-                      <SelectItem value="DDP" className="text-xs">DDP — Delivered Duty Paid (Con Aranceles)</SelectItem>
+                      <SelectItem value="EXW" className="text-xs">EXW — Ex Works (Factory)</SelectItem>
+                      <SelectItem value="FCA" className="text-xs">FCA — Free Carrier</SelectItem>
+                      <SelectItem value="DAP" className="text-xs">DAP — Delivered at Place</SelectItem>
+                      <SelectItem value="DDP" className="text-xs">DDP — Delivered Duty Paid</SelectItem>
                       <SelectItem value="CIF" className="text-xs">CIF — Cost, Insurance & Freight</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
 
                 <div className="grid gap-1.5">
-                  <Label className="text-[12px] font-semibold">Estado de Calificación</Label>
+                  <Label className="text-[12px] font-semibold">Qualification Status</Label>
                   <Select value={newStatus} onValueChange={setNewStatus}>
                     <SelectTrigger className="h-9 text-xs">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="active" className="text-xs">Activo / Homologado</SelectItem>
-                      <SelectItem value="qualified" className="text-xs">En Calificación / Auditoría</SelectItem>
-                      <SelectItem value="inactive" className="text-xs">Inactivo</SelectItem>
+                      <SelectItem value="active" className="text-xs">Active / Qualified</SelectItem>
+                      <SelectItem value="qualified" className="text-xs">Under Qualification / Audit</SelectItem>
+                      <SelectItem value="inactive" className="text-xs">Inactive</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -409,10 +409,10 @@ function SuppliersPage() {
                 <div className="flex items-center justify-between">
                   <Label className="text-[12px] font-semibold flex items-center gap-1.5 text-foreground">
                     <Layers className="w-3.5 h-3.5 text-primary" />
-                    Categorías de Internos Suministradas <span className="text-danger">*</span>
+                    Supplied Internals Categories <span className="text-danger">*</span>
                   </Label>
                   <span className="text-[11px] text-muted-foreground">
-                    {newCategories.length} seleccionada(s)
+                    {newCategories.length} selected
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-1.5 pt-1">
@@ -445,14 +445,14 @@ function SuppliersPage() {
                   })}
                 </div>
                 <p className="text-[11px] text-muted-foreground italic">
-                  * Este proveedor solo aparecerá en las Listas de Precios de las categorías que tenga marcadas.
+                  * This supplier will only appear in Price Lists for selected categories.
                 </p>
               </div>
 
               {/* Contacts Section */}
               <div className="grid gap-3 p-3 bg-muted/20 rounded-md border border-border">
                 <div className="flex items-center justify-between mb-0.5">
-                  <Label className="text-[12px] font-semibold">Contactos del Proveedor</Label>
+                  <Label className="text-[12px] font-semibold">Supplier Contacts</Label>
                   <Button
                     variant="outline"
                     size="sm"
@@ -464,13 +464,13 @@ function SuppliersPage() {
                     }}
                     className="h-7 text-[11px] px-2"
                   >
-                    <Plus className="w-3 h-3 mr-1" /> Añadir Contacto
+                    <Plus className="w-3 h-3 mr-1" /> Add Contact
                   </Button>
                 </div>
 
                 {newContacts.length === 0 ? (
                   <p className="text-[11px] text-muted-foreground text-center py-3 italic">
-                    Sin contactos comerciales asignados aún.
+                    No commercial contacts assigned yet.
                   </p>
                 ) : (
                   newContacts.map((contact, idx) => (
@@ -482,16 +482,16 @@ function SuppliersPage() {
                           setNewContacts(updated);
                         }}
                         className="absolute right-2 top-2 p-1 rounded-md text-muted-foreground hover:text-danger hover:bg-danger/10 opacity-0 group-hover:opacity-100 transition-opacity"
-                        title="Eliminar contacto"
+                        title="Delete contact"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
 
                       <div className="grid grid-cols-3 gap-2 pr-6">
                         <div className="grid gap-1">
-                          <Label className="text-[10px] uppercase text-muted-foreground">Nombre</Label>
+                          <Label className="text-[10px] uppercase text-muted-foreground">Name</Label>
                           <Input
-                            placeholder="Nombre y Apellidos"
+                            placeholder="Full Name"
                             value={contact.name || ""}
                             onChange={e => {
                               const updated = [...newContacts];
@@ -502,7 +502,7 @@ function SuppliersPage() {
                           />
                         </div>
                         <div className="grid gap-1">
-                          <Label className="text-[10px] uppercase text-muted-foreground">Cargo / Rol</Label>
+                          <Label className="text-[10px] uppercase text-muted-foreground">Role / Title</Label>
                           <Input
                             placeholder="Ej. KAM, Sales Lead"
                             value={contact.role || ""}
@@ -515,7 +515,7 @@ function SuppliersPage() {
                           />
                         </div>
                         <div className="grid gap-1">
-                          <Label className="text-[10px] uppercase text-muted-foreground">País</Label>
+                          <Label className="text-[10px] uppercase text-muted-foreground">Country</Label>
                           <select
                             value={contact.country}
                             onChange={e => {
@@ -536,7 +536,7 @@ function SuppliersPage() {
                         <div className="grid gap-1">
                           <Label className="text-[10px] uppercase text-muted-foreground">Email</Label>
                           <Input
-                            placeholder="correo@proveedor.com"
+                            placeholder="contact@supplier.com"
                             value={contact.email}
                             onChange={e => {
                               const updated = [...newContacts];
@@ -547,7 +547,7 @@ function SuppliersPage() {
                           />
                         </div>
                         <div className="grid gap-1">
-                          <Label className="text-[10px] uppercase text-muted-foreground">Teléfono</Label>
+                          <Label className="text-[10px] uppercase text-muted-foreground">Phone</Label>
                           <Input
                             placeholder="+34 600 000 000"
                             value={contact.phone}
@@ -567,22 +567,22 @@ function SuppliersPage() {
 
               {/* Notes */}
               <div className="grid gap-1.5">
-                <Label className="text-[12px] font-semibold">Notas y Observaciones</Label>
+                <Label className="text-[12px] font-semibold">Notes & Observations</Label>
                 <Textarea
                   value={newNotes}
                   onChange={e => setNewNotes(e.target.value)}
                   className="min-h-[70px] resize-none text-[12px]"
-                  placeholder="Información sobre plantas, acuerdos marco o condiciones particulares..."
+                  placeholder="Information about facilities, framework agreements, or special terms..."
                 />
               </div>
             </div>
 
             <DialogFooter className="mt-4 border-t pt-3">
               <Button variant="outline" size="sm" onClick={() => setDialogOpen(false)}>
-                Cancelar
+                Cancel
               </Button>
               <Button size="sm" onClick={handleSave} disabled={!isFormValid}>
-                Guardar Proveedor
+                Save Supplier
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -597,9 +597,9 @@ function SuppliersPage() {
               <tr className="border-b border-border">
                 <th className="px-5 py-3.5 font-semibold text-muted-foreground whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
-                    Proveedor
+                    Supplier
                     <TableFacetedFilter
-                      title="Filtrar Proveedor"
+                      title="Filter Supplier"
                       options={uniqueNames}
                       selectedValues={filterName}
                       onSelectedChange={setFilterName}
@@ -608,9 +608,9 @@ function SuppliersPage() {
                 </th>
                 <th className="px-5 py-3.5 font-semibold text-muted-foreground whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
-                    Categorías Asignadas
+                    Assigned Categories
                     <TableFacetedFilter
-                      title="Filtrar Categoría"
+                      title="Filter Category"
                       options={uniqueCategories}
                       selectedValues={filterCategory}
                       onSelectedChange={setFilterCategory}
@@ -619,9 +619,9 @@ function SuppliersPage() {
                 </th>
                 <th className="px-5 py-3.5 font-semibold text-muted-foreground whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
-                    Sede / País
+                    HQ / Country
                     <TableFacetedFilter
-                      title="Filtrar País"
+                      title="Filter Country"
                       options={uniqueCountries}
                       selectedValues={filterCountry}
                       onSelectedChange={setFilterCountry}
@@ -632,7 +632,7 @@ function SuppliersPage() {
                   <div className="flex items-center gap-1.5">
                     Incoterm
                     <TableFacetedFilter
-                      title="Filtrar Incoterm"
+                      title="Filter Incoterm"
                       options={uniqueIncoterms}
                       selectedValues={filterIncoterm}
                       onSelectedChange={setFilterIncoterm}
@@ -641,9 +641,9 @@ function SuppliersPage() {
                 </th>
                 <th className="px-5 py-3.5 font-semibold text-muted-foreground whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
-                    Estado
+                    Status
                     <TableFacetedFilter
-                      title="Filtrar Estado"
+                      title="Filter Status"
                       options={uniqueStatuses}
                       selectedValues={filterStatus}
                       onSelectedChange={setFilterStatus}
@@ -651,10 +651,10 @@ function SuppliersPage() {
                   </div>
                 </th>
                 <th className="px-5 py-3.5 font-semibold text-muted-foreground whitespace-nowrap">
-                  Contactos
+                  Contacts
                 </th>
                 <th className="px-5 py-3.5 font-semibold text-muted-foreground">
-                  Notas
+                  Notes
                 </th>
                 <th className="px-5 py-3.5 font-semibold text-muted-foreground text-right w-16"></th>
               </tr>
@@ -678,7 +678,7 @@ function SuppliersPage() {
                             {supplier.name}
                             {supplier.activeContracts !== undefined && supplier.activeContracts > 0 && (
                               <Badge variant="secondary" className="text-[10px] px-1 py-0 h-4 bg-blue-500/15 text-blue-700">
-                                {supplier.activeContracts} contrato(s)
+                                {supplier.activeContracts} contract(s)
                               </Badge>
                             )}
                           </div>
@@ -707,7 +707,7 @@ function SuppliersPage() {
                             </Badge>
                           ))
                         ) : (
-                          <span className="text-muted-foreground text-[11px] italic">Sin categorías</span>
+                          <span className="text-muted-foreground text-[11px] italic">No categories</span>
                         )}
                       </div>
                     </td>
@@ -738,7 +738,7 @@ function SuppliersPage() {
                           supplier.status === "inactive" && "border-gray-500/30 text-gray-500"
                         )}
                       >
-                        {supplier.status === "active" ? "Activo" : supplier.status === "qualified" ? "Homologado" : "Inactivo"}
+                        {supplier.status === "active" ? "Active" : supplier.status === "qualified" ? "Qualified" : "Inactive"}
                       </Badge>
                     </td>
 
@@ -786,8 +786,8 @@ function SuppliersPage() {
                 <tr>
                   <td colSpan={8} className="px-6 py-12 text-center text-muted-foreground">
                     <Building2 className="w-10 h-10 mx-auto mb-2 opacity-20" />
-                    <p className="text-sm font-medium">No se encontraron proveedores</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">Prueba a cambiar los filtros o registra uno nuevo.</p>
+                    <p className="text-sm font-medium">No suppliers found</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">Try adjusting filters or register a new supplier.</p>
                   </td>
                 </tr>
               )}
@@ -800,15 +800,15 @@ function SuppliersPage() {
       <AlertDialog open={!!supplierToDelete} onOpenChange={(open) => !open && setSupplierToDelete(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>¿Eliminar proveedor?</AlertDialogTitle>
+            <AlertDialogTitle>Delete supplier?</AlertDialogTitle>
             <AlertDialogDescription className="text-xs">
-              Estás a punto de eliminar a <strong>{supplierToDelete?.name}</strong>. Esta acción no se puede deshacer y retirará el proveedor del catálogo de internos.
+              You are about to delete <strong>{supplierToDelete?.name}</strong>. This action cannot be undone and will remove the supplier from the internals catalog.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={handleDelete} className="bg-danger hover:bg-danger/90 text-white">
-              Eliminar
+              Delete
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -855,7 +855,7 @@ function ConversionPage() {
       const newTotalAwarded = alreadyAwardedQty + awardedQty;
 
       if (newTotalAwarded > projectTotalQty) {
-        alert("La cantidad adjudicada supera el total de torres requeridas por el proyecto.");
+        alert("Awarded quantity exceeds the total towers required by the project.");
         return;
       }
 
@@ -877,14 +877,14 @@ function ConversionPage() {
               data: {
                 rfqId: r.id,
                 status: "No Asignado",
-                rejectionReason: "Capacidad completada por otros postores",
+                rejectionReason: "Capacity fulfilled by other bidders",
               },
             });
           }
           return {
             ...r,
             status: "No Asignado" as const,
-            rejectionReason: "Capacidad completada por otros postores",
+            rejectionReason: "Capacity fulfilled by other bidders",
           };
         }
         return r;
@@ -914,7 +914,7 @@ function ConversionPage() {
       setSplitAwardDialogOpen(false);
       setSplitAwardTarget(null);
 
-      alert(`¡Oferta adjudicada exitosamente! Se asignaron ${awardedQty} torres.`);
+      alert(`Offer awarded successfully! ${awardedQty} towers assigned.`);
 
       if (isFullyAwarded) {
         setIsComparingRfqs(false);
@@ -1183,7 +1183,7 @@ function ConversionPage() {
 
             return (
               <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-                {/* ROW 1: KPIs CONVERSIÓN */}
+                {/* ROW 1: CONVERSION KPIs */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <Card className="relative overflow-hidden border-border/50 bg-card/60 backdrop-blur-xl shadow-[var(--shadow-sm)] transition-all rounded-2xl group">
                     <div
@@ -1388,7 +1388,7 @@ function ConversionPage() {
                                 <div
                                   className="absolute top-0 bottom-0 border-l-2 border-dashed border-rose-600 z-10"
                                   style={{ left: `${(32 / 50) * 100}%` }}
-                                  title="Límite 32 semanas"
+                                  title="32-week limit"
                                 />
                               </div>
 
@@ -1417,16 +1417,16 @@ function ConversionPage() {
                   </Card>
                 </div>
 
-                {/* ACCIONES */}
+                {/* ACTIONS */}
                 <div className="flex justify-end">
-                  {/* Acciones Rápidas */}
+                  {/* Quick Actions */}
                   <Card className="w-full md:w-[400px] bg-white/5 border-white/10 flex flex-col justify-between rounded-2xl border-border/50 backdrop-blur-md shadow-sm">
                     <CardHeader className="bg-muted/10 border-b pb-4">
                       <CardTitle className="text-base font-bold flex items-center gap-2">
                         <TrendingUp className="h-4 w-4 text-primary" />
                         {t("conversion.dash.actions.title")}
                       </CardTitle>
-                      <CardDescription>Accesos directos rápidos</CardDescription>
+                      <CardDescription>Quick shortcuts</CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-3 flex-1 flex flex-col justify-center p-6">
                       <Button
@@ -1959,16 +1959,16 @@ function ConversionPage() {
                       {t("conversion.cap.col.manu")}
                     </TableHead>
                     <TableHead className="font-semibold text-muted-foreground">
-                      Capacidad Remanente (%)
+                      Remaining Capacity (%)
                     </TableHead>
                     <TableHead className="font-semibold text-muted-foreground">
-                      Secciones (Asignadas / Totales)
+                      Sections (Assigned / Total)
                     </TableHead>
                     <TableHead className="font-semibold text-muted-foreground">
                       {t("conversion.cap.col.models")}
                     </TableHead>
                     <TableHead className="font-semibold text-muted-foreground text-right">
-                      Acciones
+                      Actions
                     </TableHead>
                   </TableRow>
                 </TableHeader>
@@ -2567,9 +2567,9 @@ function ConversionPage() {
       <Sheet open={isSimulatingPortal} onOpenChange={setIsSimulatingPortal}>
         <SheetContent className="sm:max-w-xl w-[90vw] overflow-y-auto bg-background border-border text-foreground z-[100]">
           <SheetHeader className="mb-6 border-b border-border pb-4">
-            <SheetTitle className="text-foreground">Portal del Proveedor (Simulador)</SheetTitle>
+            <SheetTitle className="text-foreground">Supplier Portal (Simulator)</SheetTitle>
             <SheetDescription className="text-muted-foreground">
-              Estás simulando la vista que tiene el torrero al abrir el enlace enviado por Nordex.
+              You are simulating the view the tower manufacturer sees when opening the link sent by Nordex.
             </SheetDescription>
           </SheetHeader>
           {selectedRfq && (
@@ -2691,14 +2691,14 @@ function ConversionPage() {
                 <div className="flex justify-between items-center mb-3">
                   <div>
                     <h3 className="text-sm font-semibold">
-                      Completar Cotización para {selectedRfq.project}
+                      Complete Quote for {selectedRfq.project}
                     </h3>
                     <p className="text-xs text-muted-foreground">
-                      Ingresa tus costes unitarios por torre (€/tower) para cada operación.
+                      Enter your unit costs per tower (€/tower) for each operation.
                     </p>
                   </div>
                   <Badge variant="outline" className="font-mono text-xs">
-                    {selectedRfq.qty} Torres (WTG)
+                    {selectedRfq.qty} Towers (WTG)
                   </Badge>
                 </div>
 
@@ -2706,7 +2706,7 @@ function ConversionPage() {
                   <Table>
                     <TableHeader className="bg-muted/40">
                       <TableRow className="h-8">
-                        <TableHead className="text-xs">Operación / Proceso</TableHead>
+                        <TableHead className="text-xs">Operation / Process</TableHead>
                         <TableHead className="text-xs text-right w-36">Coste/Torre (€)</TableHead>
                         <TableHead className="text-xs text-right w-36">Total Proyecto (€)</TableHead>
                       </TableRow>
@@ -2757,7 +2757,7 @@ function ConversionPage() {
                   );
                   if (!allFilled) {
                     alert(
-                      "Por favor, completa todos los campos de cotización con valores válidos antes de enviar.",
+                      "Please fill all quote fields with valid values before submitting.",
                     );
                     return;
                   }
@@ -2814,7 +2814,7 @@ function ConversionPage() {
                 }
               }}
             >
-              Enviar Cotización a Nordex
+              Submit Quote to Nordex
             </Button>
           </SheetFooter>
         </SheetContent>
@@ -2824,27 +2824,27 @@ function ConversionPage() {
       <Dialog open={isSendingEmail} onOpenChange={setIsSendingEmail}>
         <DialogContent className="sm:max-w-md bg-background border-border text-foreground z-[200]">
           <DialogHeader>
-            <DialogTitle>Enviar Enlace Mágico a {selectedRfq?.manufacturerName}</DialogTitle>
+            <DialogTitle>Send Magic Link to {selectedRfq?.manufacturerName}</DialogTitle>
             <DialogDescription>
-              Se enviará un correo electrónico al proveedor con un enlace seguro y único para que
+              An email will be sent to the supplier with a secure and unique link so that
               cotice el RFQ <strong>{selectedRfq?.id}</strong>.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <label className="text-sm font-medium text-foreground">
-                Correo Electrónico del Proveedor
+                Supplier Email Address
               </label>
               <Input
                 type="email"
-                placeholder="ventas@proveedor.com"
+                placeholder="sales@supplier.com"
                 value={emailSupplier}
                 onChange={(e) => setEmailSupplier(e.target.value)}
               />
             </div>
             <div className="space-y-2">
               <label className="text-sm font-medium text-foreground">
-                Días de Validez del Enlace
+                Link Validity (Days)
               </label>
               <Input
                 type="number"
@@ -2874,11 +2874,11 @@ function ConversionPage() {
                   if (res?.previewUrl) {
                     console.log("Magic Link preview:", res.previewUrl);
                     alert(
-                      "¡Correo simulado enviado exitosamente!\nRevisa la consola (o F12) para ver el Preview URL de Ethereal.\nURL: " +
+                      "Simulated email sent successfully!\nCheck console (or F12) for Ethereal Preview URL.\nURL: " +
                       res.previewUrl,
                     );
                   } else {
-                    alert("¡Enviado exitosamente!");
+                    alert("Sent successfully!");
                   }
                   setIsSendingEmail(false);
                   setEmailSupplier("");
@@ -2906,7 +2906,7 @@ function ConversionPage() {
             </SheetTitle>
             <SheetDescription className="text-muted-foreground">
               Compara cotizaciones recibidas lado a lado para un mismo proyecto y adjudica al mejor
-              postor. Los valores más baratos se resaltan en verde y los más caros en rojo.
+              bidder. Lowest prices are highlighted in green and highest in red.
             </SheetDescription>
           </SheetHeader>
 
@@ -3041,8 +3041,8 @@ function ConversionPage() {
                 if (projectRfqs.length === 0)
                   return (
                     <div className="text-sm text-muted-foreground">
-                      No hay RFQs cotizadas para este proyecto. (O la adjudicación ya fue
-                      completada)
+                      No quoted RFQs for this project. (Or allocation was already
+                      completed)
                     </div>
                   );
 
@@ -3119,7 +3119,7 @@ function ConversionPage() {
                                       variant="outline"
                                       className="mt-2 bg-emerald-500/10 text-emerald-400 border-emerald-500/20 text-[10px]"
                                     >
-                                      ★ Más Económico
+                                      ★ Most Economical
                                     </Badge>
                                   )}
                                 </div>
@@ -3157,7 +3157,7 @@ function ConversionPage() {
                             colSpan={projectRfqs.length + 1}
                             className="py-2 px-4 text-xs font-bold text-primary uppercase tracking-wider border-y border-primary/10"
                           >
-                            Conversión y Logística Cotizada
+                            Quoted Conversion & Logistics
                           </TableCell>
                         </TableRow>
 
@@ -3174,7 +3174,7 @@ function ConversionPage() {
                               ],
                             },
                             {
-                              name: "Mano de Obra (Corte & Preparación)",
+                              name: "Labor (Cutting & Preparation)",
                               keys: [
                                 "Labour: Cutting & Bevelling",
                                 "Labour: Rolling",
@@ -3204,7 +3204,7 @@ function ConversionPage() {
                               ],
                             },
                             {
-                              name: "Calidad y Logística",
+                              name: "Quality & Logistics",
                               keys: [
                                 "QC: Measurement & Final Inspection",
                                 "Logistics: Transport Tools Mounting",
@@ -3398,7 +3398,7 @@ function ConversionPage() {
 
                                       if (maxAvailable <= 0) {
                                         alert(
-                                          "Este proyecto ya ha sido adjudicado en su totalidad.",
+                                          "This project has already been fully awarded.",
                                         );
                                         return;
                                       }
@@ -4114,10 +4114,10 @@ function ConversionPage() {
       <Sheet open={isRegisteringCap} onOpenChange={setIsRegisteringCap}>
         <SheetContent className="sm:max-w-md bg-background border-border text-foreground">
           <SheetHeader className="mb-6">
-            <SheetTitle className="text-foreground">Registrar Limitaciones Técnicas</SheetTitle>
+            <SheetTitle className="text-foreground">Register Technical Limitations</SheetTitle>
             <SheetDescription className="text-muted-foreground">
-              Configura los límites de capacidad en tramos y los modelos homologados para el
-              fabricante.
+              Configure section capacity limits and approved models for the
+              manufacturer.
             </SheetDescription>
           </SheetHeader>
           <form onSubmit={handleRegisterCap} className="space-y-4">
@@ -4139,7 +4139,7 @@ function ConversionPage() {
                 }}
                 className="w-full h-9 bg-background rounded-md border border-border text-foreground px-2 focus:ring-primary"
               >
-                <option value="">-- Seleccionar Fabricante --</option>
+                <option value="">-- Select Manufacturer --</option>
                 {manufacturers.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name}
@@ -4150,7 +4150,7 @@ function ConversionPage() {
 
             <div className="space-y-1.5">
               <label className="text-xs text-muted-foreground">
-                Capacidad Total (Secciones de Torre)
+                Total Capacity (Tower Sections)
               </label>
               <Input
                 type="number"
@@ -4163,7 +4163,7 @@ function ConversionPage() {
 
             <div className="space-y-1.5">
               <label className="text-xs text-muted-foreground">
-                Secciones Asignadas Actualmente
+                Currently Assigned Sections
               </label>
               <Input
                 type="number"
@@ -4176,7 +4176,7 @@ function ConversionPage() {
 
             <div className="space-y-3 border-t border-white/10 pt-4">
               <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block">
-                Modelos de Torre Homologados
+                Approved Tower Models
               </label>
               <div className="flex gap-2">
                 <select
@@ -4194,7 +4194,7 @@ function ConversionPage() {
                   onClick={handleAddModel}
                   className="bg-primary hover:bg-primary/90 text-white h-9 px-3 text-xs font-semibold rounded-lg"
                 >
-                  Añadir
+                  Add
                 </Button>
               </div>
 
@@ -4228,7 +4228,7 @@ function ConversionPage() {
                 Volver
               </Button>
               <Button type="submit" disabled={isSubmitting} className="bg-primary hover:bg-primary/90 text-white">
-                Guardar Limitaciones
+                Save Limitations
               </Button>
             </SheetFooter>
           </form>
@@ -4240,14 +4240,14 @@ function ConversionPage() {
           <DialogHeader>
             <DialogTitle>Adjudicar Oferta</DialogTitle>
             <DialogDescription>
-              Confirma la cantidad de torres que deseas adjudicarle a{" "}
+              Confirm the number of towers you wish to award to{" "}
               <strong>{splitAwardTarget?.manuName}</strong> para el proyecto{" "}
               <strong>{splitAwardTarget?.projName}</strong>.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
             <div className="flex justify-between items-center bg-muted/30 p-3 rounded-lg border border-border">
-              <span className="text-sm font-medium text-muted-foreground">Torres Pendientes:</span>
+              <span className="text-sm font-medium text-muted-foreground">Pending Towers:</span>
               <span className="text-lg font-bold text-primary">{splitAwardTarget?.maxQty}</span>
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
@@ -4302,7 +4302,7 @@ function ConversionPage() {
                       setConfirmDialog({
                         open: true,
                         title: "⚠️ ALERTA DE SOBRECAPACIDAD ⚠️",
-                        desc: `Estás adjudicando ${splitAwardQty} secciones, pero la fábrica solo tiene ${free} libres en su plan anual. ¿Estás seguro de que deseas forzar la adjudicación y arriesgar retrasos?`,
+                        desc: `You are awarding ${splitAwardQty} sections, but the factory only has ${free} available in its annual plan. Are you sure you want to force this award and risk delays?`,
                         onConfirm: executeAward
                       });
                       return;
@@ -4320,7 +4320,7 @@ function ConversionPage() {
               }}
               disabled={isSubmitting || splitAwardQty < 1 || splitAwardQty > (splitAwardTarget?.maxQty || 0)}
             >
-              Confirmar Adjudicación
+              Confirm Award
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -4330,9 +4330,9 @@ function ConversionPage() {
       <Dialog open={editRfqOpen} onOpenChange={setEditRfqOpen}>
         <DialogContent className="sm:max-w-[400px] bg-background border-border text-foreground z-[200]">
           <DialogHeader>
-            <DialogTitle>Editar Estado y Cantidad</DialogTitle>
+            <DialogTitle>Edit Status and Quantity</DialogTitle>
             <DialogDescription>
-              Modifica manualmente el registro de esta cotización.
+              Manually modify the record for this quote.
             </DialogDescription>
           </DialogHeader>
           {editRfqData &&
@@ -4363,24 +4363,24 @@ function ConversionPage() {
               return (
                 <div className="space-y-4 py-4">
                   <div className="space-y-2">
-                    <label className="text-sm font-medium">Estado</label>
+                    <label className="text-sm font-medium">Status</label>
                     <select
                       className="w-full h-10 bg-background rounded-md border border-border text-foreground px-3 focus:ring-primary"
                       value={editRfqData.status}
                       onChange={(e) => setEditRfqData({ ...editRfqData, status: e.target.value })}
                     >
-                      <option value="Pendiente">Pendiente</option>
-                      <option value="En Revisión">En Revisión</option>
-                      <option value="Cotizado">Cotizado</option>
-                      <option value="Adjudicado">Adjudicado</option>
+                      <option value="Pendiente">Pending</option>
+                      <option value="En Revisión">Under Review</option>
+                      <option value="Cotizado">Quoted</option>
+                      <option value="Adjudicado">Awarded</option>
                       <option value="No Asignado">No Asignado</option>
-                      <option value="Rechazado">Rechazado</option>
+                      <option value="Rechazado">Rejected</option>
                     </select>
                   </div>
                   <div className="space-y-2">
                     <label className="text-sm font-medium flex justify-between">
-                      <span>Cantidad de Torres</span>
-                      <span className="text-muted-foreground text-[10px]">Máx: {maxAvailable}</span>
+                      <span>Number of Towers</span>
+                      <span className="text-muted-foreground text-[10px]">Max: {maxAvailable}</span>
                     </label>
                     <Input
                       type="number"
@@ -4394,7 +4394,7 @@ function ConversionPage() {
                     />
                     {editRfqData.qty > maxAvailable && (
                       <p className="text-[10px] text-red-400">
-                        No puedes adjudicar {editRfqData.qty} torres. Solo quedan {maxAvailable}{" "}
+                        Cannot award {editRfqData.qty} towers. Only {maxAvailable}{" "}
                         disponibles.
                       </p>
                     )}
@@ -4402,7 +4402,7 @@ function ConversionPage() {
                   {requireJustification && (
                     <div className="space-y-2 p-3 bg-red-950/20 border border-red-500/30 rounded-lg">
                       <label className="text-sm font-medium text-red-400">
-                        Justificación de Edición (Obligatorio)
+                        Edit Justification (Required)
                       </label>
                       <Input
                         placeholder="Motivo del cambio..."
@@ -4414,11 +4414,11 @@ function ConversionPage() {
                       />
                       <p className="text-[10px] text-red-300">
                         {editRfqData.originalStatus === "Adjudicado"
-                          ? "Este RFQ ya estaba adjudicado."
+                          ? "This RFQ was already awarded."
                           : isBackward
-                            ? "Estás retrocediendo el estado de la negociación."
-                            : "Estás reviviendo un RFQ de un estado terminal."}{" "}
-                        El cambio quedará registrado en auditoría.
+                            ? "You are rolling back the negotiation status."
+                            : "You are reviving an RFQ from a terminal status."}{" "}
+                        The change will be recorded in audit logs.
                       </p>
                     </div>
                   )}
@@ -4463,7 +4463,7 @@ function ConversionPage() {
                   requireJustification &&
                   (!editRfqData.justification || editRfqData.justification.trim() === "")
                 ) {
-                  alert("Debes proporcionar una justificación obligatoria.");
+                  alert("You must provide a mandatory justification.");
                   return;
                 }
 
@@ -4497,7 +4497,7 @@ function ConversionPage() {
                 setEditRfqOpen(false);
               }}
             >
-              Guardar Cambios
+              Save Changes
             </Button>
           </DialogFooter>
         </DialogContent>

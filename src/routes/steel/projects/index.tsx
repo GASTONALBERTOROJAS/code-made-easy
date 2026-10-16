@@ -266,7 +266,7 @@ function ProjectsPage() {
     return (
       <div className="flex flex-col gap-1.5 w-full mt-1">
         <div className="flex w-full h-1.5 rounded-full overflow-hidden bg-muted/50">
-          {coveredPct > 0 && <div className="h-full bg-emerald-500" style={{ width: `${coveredPct}%` }} title={`Cubierto: ${fmt(Math.round(covered))}t`} />}
+          {coveredPct > 0 && <div className="h-full bg-emerald-500" style={{ width: `${coveredPct}%` }} title={`Covered: ${fmt(Math.round(covered))}t`} />}
           {uncoveredPct > 0 && <div className="h-full bg-danger" style={{ width: `${uncoveredPct}%` }} title={`Descubierto: ${fmt(Math.round(val.uncovered))}t`} />}
         </div>
         <div className="flex justify-between w-full text-[11px] font-semibold tracking-tight">
@@ -889,7 +889,7 @@ function ProjectsPage() {
                                             cbamCost: null,
                                           };
                                           setAssignments(prev => [...prev.filter((a: any) => a.id !== result.id), newAssignment]);
-                                          toast.success(t("steel.projects.assignments.saved" as never) || "Asignación guardada");
+                                          toast.success(t("steel.projects.assignments.saved" as never) || "Assignment saved");
                                           closeForm();
                                         } catch (err: any) {
                                           console.error("Error saving assignment:", err);
@@ -902,7 +902,7 @@ function ProjectsPage() {
                                         try {
                                           await deleteProjectAssignment({ data: { id } });
                                           setAssignments(prev => prev.filter((a: any) => a.id !== id));
-                                          toast.success(t("steel.projects.assignments.deleted" as never) || "Asignación eliminada");
+                                          toast.success(t("steel.projects.assignments.deleted" as never) || "Assignment deleted");
                                         } catch (err: any) {
                                           console.error("Error deleting assignment:", err);
                                           toast.error((lang === "es" ? "Error al eliminar: " : "Error deleting: ") + (err?.message || (lang === "es" ? "Error desconocido" : "Unknown error")));
@@ -941,7 +941,7 @@ function ProjectsPage() {
                                                   onClick={openForm}
                                                   className="text-[10px] font-semibold text-primary bg-primary/10 hover:bg-primary/20 px-2 py-0.5 rounded-full transition-colors flex items-center gap-1"
                                                 >
-                                                  <Check className="h-3 w-3" /> {t("steel.projects.assignments.add" as never) || "+ Añadir"}
+                                                  <Check className="h-3 w-3" /> {t("steel.projects.assignments.add" as never) || "+ Add"}
                                                 </button>
                                               )
                                             )}
@@ -1275,7 +1275,7 @@ function ProjectsPage() {
             ) : (
               <div className="p-16 text-center text-muted-foreground">
                 <CalendarDays className="h-10 w-10 text-muted-foreground/30 mx-auto mb-4" />
-                No hay datos de planificación mensual para los proyectos actuales.
+                No monthly schedule data for current projects.
               </div>
             )}
           </Card>

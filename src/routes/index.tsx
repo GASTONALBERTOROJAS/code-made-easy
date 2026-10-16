@@ -9,8 +9,8 @@ export const Route = createFileRoute("/")({
   component: RolePicker,
   head: () => ({
     meta: [
-      { title: "VEGA ERP — Selecciona tu área" },
-      { name: "description", content: "Elige tu área de trabajo para acceder al ERP de Steel Towers." },
+      { title: "VEGA ERP — Select your area" },
+      { name: "description", content: "Choose your workspace to access the Steel Towers ERP." },
     ],
   }),
 });

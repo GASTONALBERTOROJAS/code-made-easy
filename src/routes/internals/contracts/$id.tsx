@@ -74,7 +74,7 @@ const PAYMENT_TERMS = [
   "120 Days after arrival",
   "Advance Payment",
   "LC at sight",
-  "Pendiente de asignacion"
+  "Pending assignment"
 ];
 
 function AddSurchargeDialog({ onAdd, availableCurrencies }: { onAdd: (s: any) => void, availableCurrencies: string[] }) {
@@ -111,17 +111,17 @@ function AddSurchargeDialog({ onAdd, availableCurrencies }: { onAdd: (s: any) =>
         <div className="grid gap-4 py-4">
           <div className="grid grid-cols-2 gap-4">
             <div className="grid gap-2">
-              <Label className="text-[12px]">Tipo de Recargo</Label>
+              <Label className="text-[12px]">Surcharge Type</Label>
               <select value={surchargeType} onChange={e => setSurchargeType(e.target.value)} className="h-9 text-[13px] rounded-md border border-input bg-transparent px-3 py-1 shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
-                <option value="thickness">Espesor (Thickness)</option>
-                <option value="width">Ancho (Width)</option>
-                <option value="weight">Peso (Weight)</option>
-                <option value="grade">Calidad (Grade)</option>
-                <option value="custom">Otro / Personalizado</option>
+                <option value="thickness">Thickness</option>
+                <option value="width">Width</option>
+                <option value="weight">Weight</option>
+                <option value="grade">Grade</option>
+                <option value="custom">Other / Custom</option>
               </select>
             </div>
             <div className="grid gap-2">
-              <Label className="text-[12px]">{surchargeType === "custom" ? t("internals.contracts.details.dialog.surcharge.desc" as any) : "Condición"}</Label>
+              <Label className="text-[12px]">{surchargeType === "custom" ? t("internals.contracts.details.dialog.surcharge.desc" as any) : "Condition"}</Label>
               <Input value={condition} onChange={e => setCondition(e.target.value)} placeholder={surchargeType === "custom" ? "Ej. Z-Testing" : "Ej. > 40mm"} className="h-9 text-[13px]" />
             </div>
           </div>
@@ -195,7 +195,7 @@ function ContractDetail() {
   const [draftValidFrom, setDraftValidFrom] = useState(contract?.validFrom || "");
   const [draftValidUntil, setDraftValidUntil] = useState(contract?.validUntil || "");
   const [draftLeadTime, setDraftLeadTime] = useState(String(contract?.productionTimeWeeks || ""));
-  const [draftPaymentTerms, setDraftPaymentTerms] = useState(contract?.paymentTerms || "Pendiente de asignacion");
+  const [draftPaymentTerms, setDraftPaymentTerms] = useState(contract?.paymentTerms || "Pending assignment");
   
   const [draftSteelGrades, setDraftSteelGrades] = useState<string[]>(contract?.towerModels || []);
   const [draftCurrencies, setDraftCurrencies] = useState<any[]>(contract?.currencies || []);
@@ -248,7 +248,7 @@ function ContractDetail() {
     setDraftValidFrom(contract.validFrom.includes("-") ? `${contract.validFrom.split("-")[2]}/${contract.validFrom.split("-")[1]}/${contract.validFrom.split("-")[0]}` : contract.validFrom);
     setDraftValidUntil(contract.validUntil.includes("-") ? `${contract.validUntil.split("-")[2]}/${contract.validUntil.split("-")[1]}/${contract.validUntil.split("-")[0]}` : contract.validUntil);
     setDraftLeadTime(String(contract.productionTimeWeeks));
-    setDraftPaymentTerms(contract.paymentTerms || "Pendiente de asignacion");
+    setDraftPaymentTerms(contract.paymentTerms || "Pending assignment");
     
     setDraftSteelGrades(contract.towerModels || []);
     setDraftCurrencies(contract.currencies || []);
@@ -431,7 +431,7 @@ function ContractDetail() {
         </div>
       }
     >
-      {(contract.paymentTerms === "Pendiente de asignacion" || contract.paymentTerms === "Pending assignment") && (
+      {(contract.paymentTerms === "Pending assignment" || contract.paymentTerms === "Pending assignment") && (
         <div className="mb-6 p-4 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-950 dark:text-amber-100 flex items-start gap-3 shadow-sm">
           <AlertTriangle className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
           <div className="flex-1">
@@ -656,7 +656,7 @@ function ContractDetail() {
                                       <span className="text-[12px] font-semibold text-foreground">{tm ? tm.name : am.manufacturerId}</span>
                                       <button onClick={() => {
                                         setDraftAllowedMfrs(prev => ({ ...prev, [r]: prev[r].filter(x => x.manufacturerId !== am.manufacturerId) }));
-                                      }} className="text-[10px] text-danger hover:underline">Eliminar</button>
+                                      }} className="text-[10px] text-danger hover:underline">Remove</button>
                                     </div>
                                     <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-[11px]">
                                       <div className="flex items-center justify-between">
@@ -804,12 +804,12 @@ function ContractDetail() {
                     >
                       {PAYMENT_TERMS.map(pt => (
                         <option key={pt} value={pt}>
-                          {pt === "Pendiente de asignacion" ? (lang === "en" ? "Pending assignment" : "Pendiente de asignación") : pt}
+                          {pt === "Pending assignment" ? (lang === "en" ? "Pending assignment" : "Pendiente de asignación") : pt}
                         </option>
                       ))}
                     </select>
                   ) : (
-                    (contract.paymentTerms === "Pendiente de asignacion" || contract.paymentTerms === "Pending assignment") ? (
+                    (contract.paymentTerms === "Pending assignment" || contract.paymentTerms === "Pending assignment") ? (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 mt-1">
                         <AlertTriangle className="h-3 w-3" /> {lang === "en" ? "Pending" : "Pendiente"}
                       </span>

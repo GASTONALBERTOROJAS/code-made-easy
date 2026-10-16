@@ -122,7 +122,7 @@ const PREDEFINED_CONDITIONS = [
 
 const AVAILABLE_STEEL_GRADES = ["S355M", "S355ML", "S420M", "S460M", "S500M", "S355J2+N", "S355NL"];
 const INCOTERMS = ["EXW", "FCA", "CPT", "CIP", "DAP", "DPU", "DDP", "FAS", "FOB", "CFR", "CIF"];
-const PAYMENT_TERMS = ["Net 30 days", "Net 45 days", "Net 60 days", "EOM + 30 days", "EOM + 45 days", "EOM + 60 days", "120 Days after arrival", "Advance Payment", "LC at sight", "Pendiente de asignacion"];
+const PAYMENT_TERMS = ["Net 30 days", "Net 45 days", "Net 60 days", "EOM + 30 days", "EOM + 45 days", "EOM + 60 days", "120 Days after arrival", "Advance Payment", "LC at sight", "Pending assignment"];
 
 // ============================================================
 // New Contract Dialog
@@ -508,7 +508,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                         <option value="">{t("internals.contracts.new.paymentTermsPlaceholder" as any)}</option>
                         {PAYMENT_TERMS.map(pt => (
                           <option key={pt} value={pt}>
-                            {pt === "Pendiente de asignacion" ? (lang === "en" ? "Pending assignment" : "Pendiente de asignación") : pt}
+                            {pt === "Pending assignment" ? (lang === "en" ? "Pending assignment" : "Pendiente de asignación") : pt}
                           </option>
                         ))}
                       </select>
@@ -1159,7 +1159,7 @@ function ContractsList() {
                   <td className="px-4 py-4">
                     <div className="flex flex-col gap-1 items-start">
                       <span className="font-mono bg-muted/30 px-2 py-1.5 rounded text-[12px] font-semibold tracking-tight">{c.contractName || c.id}</span>
-                      {(c.paymentTerms === "Pendiente de asignacion" || c.paymentTerms === "Pending assignment") && (
+                      {(c.paymentTerms === "Pending assignment" || c.paymentTerms === "Pending assignment") && (
                         <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-600 border border-amber-500/30 whitespace-nowrap">
                           ⚠️ {t("internals.contracts.badge.pendingPayment" as any)}
                         </span>

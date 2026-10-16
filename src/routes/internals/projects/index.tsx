@@ -143,7 +143,7 @@ function getProjectComponents(project: any, towersCatalog: any[]) {
             qtyPerTower: Number(c.qty) || 1,
             totalQty: addedTotal,
             unit: c.unit || "ud",
-            destination: isAnchorCage ? "Parque" : (c.destination || "Fábrica")
+            destination: isAnchorCage ? "Wind Farm" : (c.destination || "Factory")
           });
         }
       });
@@ -573,7 +573,7 @@ function InternalsProjectsDashboard() {
 
       const contracts = (p.contractAssignments && p.contractAssignments.length > 0)
         ? p.contractAssignments.map((a: any) => `${a.contractName || a.contractId} (${a.setsAssigned} sets)`).join(" | ")
-        : "Sin contrato";
+        : "No contract";
 
       const assignedSets = (p.contractAssignments || []).reduce((sum: number, a: any) => sum + (Number(a.setsAssigned) || 0), 0);
       const reqSets = Number(p.internalsRequiredSets) || totalTowers;
@@ -654,7 +654,7 @@ function InternalsProjectsDashboard() {
                 <p className="text-[12px] font-medium text-muted-foreground">{t("internals.projects.kpi.totalWtgs")}</p>
                 <div className="flex items-baseline gap-1.5 mt-1">
                   <span className="text-2xl font-bold tracking-tight text-foreground">{kpis.totalWtgs.toLocaleString()}</span>
-                  <span className="text-[11.5px] text-muted-foreground">torres</span>
+                  <span className="text-[11.5px] text-muted-foreground">towers</span>
                 </div>
               </div>
               <div className="h-10 w-10 rounded-xl bg-blue-500/10 text-blue-600 flex items-center justify-center shrink-0">

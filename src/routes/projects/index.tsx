@@ -139,9 +139,9 @@ function GlobalProjectsPage() {
               </PopoverTrigger>
               <PopoverContent className="w-[320px] p-0" align="start">
                 <Command>
-                  <CommandInput placeholder="Buscar proyecto..." />
+                  <CommandInput placeholder="Search project..." />
                   <CommandList>
-                    <CommandEmpty>No se encontraron resultados.</CommandEmpty>
+                    <CommandEmpty>No results found.</CommandEmpty>
                     <CommandGroup>
                       {projects.map((p: any) => {
                         const isSelected = selectedProjects.includes(p.id);

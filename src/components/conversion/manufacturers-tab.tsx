@@ -326,7 +326,7 @@ export function ConversionManufacturersTab({
 
               <div className="grid gap-3 p-4 bg-muted/30 rounded-md border border-border">
                 <div className="flex items-center justify-between mb-1">
-                  <Label className="text-[12px] font-semibold">Contactos Operativos</Label>
+                  <Label className="text-[12px] font-semibold">Operational Contacts</Label>
                   <Button 
                     variant="outline" 
                     size="sm" 
@@ -342,7 +342,7 @@ export function ConversionManufacturersTab({
                 </div>
                 
                 {newContacts.length === 0 ? (
-                  <p className="text-[12px] text-muted-foreground text-center py-4 italic">No hay contactos definidos. Añade uno con el botón superior.</p>
+                  <p className="text-[12px] text-muted-foreground text-center py-4 italic">No contacts defined. Add one using the button above.</p>
                 ) : (
                   newContacts.map((contact, idx) => (
                     <div key={idx} className="relative group p-3 rounded-lg border bg-background flex flex-col gap-3">
@@ -353,14 +353,14 @@ export function ConversionManufacturersTab({
                           setNewContacts(updated);
                         }} 
                         className="absolute right-2 top-2 p-1 rounded-md text-muted-foreground hover:text-danger hover:bg-danger/10 opacity-0 group-hover:opacity-100 transition-opacity"
-                        title="Eliminar contacto"
+                        title="Delete contact"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
 
                       <div className="grid grid-cols-[150px_1fr_1fr] gap-3 pr-8">
                         <div className="grid gap-1">
-                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">País</Label>
+                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Country</Label>
                           <select 
                             value={contact.country}
                             onChange={(e) => {
@@ -370,16 +370,16 @@ export function ConversionManufacturersTab({
                             }}
                             className="flex h-8 w-full items-center justify-between rounded-md border border-input bg-background px-2 py-1 text-[12px] shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                           >
-                            <option value="">Seleccione...</option>
+                            <option value="">Select...</option>
                             {selectedCountries.map(code => (
                               <option key={code} value={code}>{COUNTRY_NAMES[code] || code}</option>
                             ))}
                           </select>
                         </div>
                         <div className="grid gap-1">
-                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Nombre</Label>
+                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Name</Label>
                           <Input 
-                            placeholder="Nombre del contacto" 
+                            placeholder="Contact name" 
                             value={contact.name || ""} 
                             onChange={e => {
                               const updated = [...newContacts];
@@ -390,9 +390,9 @@ export function ConversionManufacturersTab({
                           />
                         </div>
                         <div className="grid gap-1">
-                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Cargo</Label>
+                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Role</Label>
                           <Input 
-                            placeholder="Ej. KAM" 
+                            placeholder="E.g. KAM" 
                             value={contact.role || ""} 
                             onChange={e => {
                               const updated = [...newContacts];
@@ -408,7 +408,7 @@ export function ConversionManufacturersTab({
                         <div className="grid gap-1">
                           <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Email</Label>
                           <Input 
-                            placeholder="correo@ejemplo.com" 
+                            placeholder="contact@company.com" 
                             value={contact.email} 
                             onChange={e => {
                               const updated = [...newContacts];
@@ -419,7 +419,7 @@ export function ConversionManufacturersTab({
                           />
                         </div>
                         <div className="grid gap-1">
-                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Teléfono</Label>
+                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Phone</Label>
                           <Input 
                             placeholder="+00 000 000 000" 
                             value={contact.phone} 
@@ -438,18 +438,18 @@ export function ConversionManufacturersTab({
               </div>
 
               <div className="grid gap-2">
-                <Label className="text-[12px] font-semibold">Notas</Label>
+                <Label className="text-[12px] font-semibold">Notes</Label>
                 <Textarea 
                   value={newNotes} 
                   onChange={e => setNewNotes(e.target.value)} 
                   className="min-h-[80px] resize-none text-[13px]" 
-                  placeholder="Información adicional sobre el fabricante..." 
+                  placeholder="Additional information about the fabricator..." 
                 />
               </div>
             </div>
 
             <DialogFooter className="mt-6 border-t pt-4">
-              <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>
+              <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
               <Button onClick={handleSave} disabled={!isFormValid}>{t("conversion.manu.save")}</Button>
             </DialogFooter>
           </DialogContent>
@@ -518,7 +518,7 @@ export function ConversionManufacturersTab({
                           <span className="font-semibold text-[14px] text-foreground">{manufacturer.name}</span>
                           {manufacturer.activeContracts !== undefined && manufacturer.activeContracts > 0 && (
                             <Badge variant="default" className="text-[10px] px-1.5 py-0 h-5 bg-blue-500/15 text-blue-700 hover:bg-blue-500/25 border-0">
-                              {manufacturer.activeContracts} {manufacturer.activeContracts === 1 ? 'Contrato activo' : 'Contratos activos'}
+                              {manufacturer.activeContracts} {manufacturer.activeContracts === 1 ? 'Active contract' : 'Active contracts'}
                             </Badge>
                           )}
                         </div>
@@ -601,14 +601,14 @@ export function ConversionManufacturersTab({
       <AlertDialog open={!!manufacturerToDelete} onOpenChange={(open) => !open && setManufacturerToDelete(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>¿Eliminar fabricante?</AlertDialogTitle>
+            <AlertDialogTitle>Delete fabricator?</AlertDialogTitle>
             <AlertDialogDescription>
-              Estás a punto de eliminar a <strong>{manufacturerToDelete?.name}</strong>. Esta acción no se puede deshacer.
+              You are about to delete <strong>{manufacturerToDelete?.name}</strong>. This action cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} className="bg-danger hover:bg-danger/90 text-white">Eliminar</AlertDialogAction>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete} className="bg-danger hover:bg-danger/90 text-white">Delete</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

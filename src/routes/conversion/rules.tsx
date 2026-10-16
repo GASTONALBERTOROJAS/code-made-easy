@@ -79,9 +79,9 @@ function RulesPage() {
       );
       await updateConversionAllocationRules({ data: rulesToSave as any });
       setHasChanges(false);
-      toast.success("Reglas de asignación guardadas exitosamente");
+      toast.success("Allocation rules saved successfully");
     } catch (e) {
-      toast.error("Error al guardar las reglas");
+      toast.error("Error saving rules");
     } finally {
       setIsSaving(false);
     }
@@ -137,22 +137,22 @@ function RulesPage() {
 
   return (
     <PageShell
-      title="Allocation Rules - Conversión"
-      subtitle="Configura la capacidad técnica de los torreros y sus reglas geográficas de suministro."
+      title="Allocation Rules - Conversion"
+      subtitle="Configure technical capacity of tower manufacturers and geographical supply rules."
     >
       <div className="space-y-6 max-w-[1400px] mx-auto pb-10">
         <Tabs defaultValue="capacity" className="w-full">
           <div className="flex items-center justify-between mb-6">
             <TabsList className="grid w-[400px] grid-cols-2">
-              <TabsTrigger value="capacity">Perfiles de Capacidad</TabsTrigger>
-              <TabsTrigger value="countries">Reglas Geográficas</TabsTrigger>
+              <TabsTrigger value="capacity">Capacity Profiles</TabsTrigger>
+              <TabsTrigger value="countries">Geographical Rules</TabsTrigger>
             </TabsList>
             
             <div className="hidden has-[#countries-tab-content[data-state=active]]:block">
               {hasChanges && (
                 <Button onClick={handleSave} disabled={isSaving} className="bg-success hover:bg-success/90 text-white shadow-md animate-in fade-in zoom-in duration-300 h-9">
                   {isSaving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}
-                  Guardar Cambios
+                  Save Changes
                 </Button>
               )}
             </div>
@@ -167,7 +167,7 @@ function RulesPage() {
               <Card className="shadow-sm border-border">
                 <div className="p-12 text-center text-muted-foreground">
                   <Factory className="h-12 w-12 mx-auto mb-4 opacity-30" />
-                  <p className="text-[15px]">No se encontraron fabricantes en el Master Schedule.</p>
+                  <p className="text-[15px]">No manufacturers found in Master Schedule.</p>
                 </div>
               </Card>
             ) : (
@@ -202,11 +202,11 @@ function RulesPage() {
                               <table className="w-full text-sm text-left">
                                 <thead className="bg-muted/30 border-b border-border/40 text-[10px] uppercase text-muted-foreground tracking-wider font-semibold">
                                   <tr>
-                                    <th className="px-4 py-3 w-[250px] shrink-0 border-r border-border/40">Proveedor</th>
-                                    <th className="px-4 py-3 w-[220px] border-r border-border/40">Prioridad 1</th>
-                                    <th className="px-4 py-3 w-[220px] border-r border-border/40">Prioridad 2</th>
-                                    <th className="px-4 py-3 w-[220px] border-r border-border/40">Prioridad 3</th>
-                                    <th className="px-4 py-3">Prioridad 4+</th>
+                                    <th className="px-4 py-3 w-[250px] shrink-0 border-r border-border/40">Manufacturer</th>
+                                    <th className="px-4 py-3 w-[220px] border-r border-border/40">Priority 1</th>
+                                    <th className="px-4 py-3 w-[220px] border-r border-border/40">Priority 2</th>
+                                    <th className="px-4 py-3 w-[220px] border-r border-border/40">Priority 3</th>
+                                    <th className="px-4 py-3">Priority 4+</th>
                                   </tr>
                                 </thead>
                                 <tbody className="divide-y divide-border/40">
@@ -265,7 +265,7 @@ function RulesPage() {
                                                     <DropdownMenu>
                                                       <DropdownMenuTrigger asChild>
                                                         <Button variant="ghost" size="sm" className="h-7 text-[11px] text-muted-foreground border border-dashed border-border/60 bg-muted/20 hover:bg-muted/40 w-full justify-start mt-1">
-                                                          <Plus className="h-3 w-3 mr-1" /> Añadir Destino
+                                                          <Plus className="h-3 w-3 mr-1" /> Add Destination
                                                         </Button>
                                                       </DropdownMenuTrigger>
                                                       <DropdownMenuContent align="start" className="w-[200px] max-h-[300px] overflow-y-auto">
@@ -284,7 +284,7 @@ function RulesPage() {
                                                     <DropdownMenu>
                                                       <DropdownMenuTrigger asChild>
                                                         <Button variant="ghost" size="sm" className="h-8 text-[11px] text-muted-foreground border border-dashed border-border/60 bg-muted/20 hover:bg-muted/40 w-full justify-start">
-                                                          <Plus className="h-3 w-3 mr-1.5" /> Añadir Destino
+                                                          <Plus className="h-3 w-3 mr-1.5" /> Add Destination
                                                         </Button>
                                                       </DropdownMenuTrigger>
                                                       <DropdownMenuContent align="start" className="w-[200px] max-h-[300px] overflow-y-auto">

@@ -174,19 +174,19 @@ function AddSurchargeDialog({
         <div className="grid gap-4 py-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="grid gap-2">
-              <Label className="text-[12px]">Tipo de Recargo</Label>
+              <Label className="text-[12px]">Surcharge Type</Label>
               <select value={surchargeType} onChange={e => setSurchargeType(e.target.value)} className="h-9 text-[13px] rounded-md border border-input bg-transparent px-3 py-1 shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
-                <option value="thickness">Espesor (Thickness)</option>
-                <option value="width">Ancho (Width)</option>
-                <option value="weight">Peso (Weight)</option>
-                <option value="grade">Calidad (Grade)</option>
+                <option value="thickness">Thickness</option>
+                <option value="width">Width</option>
+                <option value="weight">Weight</option>
+                <option value="grade">Grade</option>
                 <option value="tower_model">{t("steel.contracts.details.dialog.surcharge.typeTowerModel" as never) || "Modelo Torre (Tower Model)"}</option>
-                <option value="custom">Otro / Personalizado</option>
+                <option value="custom">Other / Custom</option>
               </select>
             </div>
             {surchargeType !== "tower_model" && (
               <div className="grid gap-2">
-                <Label className="text-[12px]">{surchargeType === "custom" ? t("steel.contracts.details.dialog.surcharge.desc") : "Condición"}</Label>
+                <Label className="text-[12px]">{surchargeType === "custom" ? t("steel.contracts.details.dialog.surcharge.desc") : "Condition"}</Label>
                 <Input value={condition} onChange={e => setCondition(e.target.value)} placeholder={surchargeType === "custom" ? "Ej. Z-Testing" : "Ej. > 40mm"} className="h-9 text-[13px]" />
               </div>
             )}
@@ -430,7 +430,7 @@ function ContractDetail() {
       setContract({ ...contract, towerBatchSurcharges: draftBatchSurcharges });
       toast.success(lang === "es" ? "Recargos por lote de torres guardados con éxito" : "Tower batch surcharges saved successfully");
     } catch (e: any) {
-      toast.error(e?.message || "Error al actualizar recargos");
+      toast.error(e?.message || "Error updating surcharges");
     } finally {
       setIsSavingBatchQuick(false);
     }
@@ -520,7 +520,7 @@ function ContractDetail() {
       currencies: draftCurrencies.map(c => ({
         currency: c.currency,
         basePrice: parseFloat(c.basePrice) || 0,
-        conditions: c.conditions || "Precio base",
+        conditions: c.conditions || "Base price",
         type: c.type || "Base Price",
         incoterm: c.incoterm
       })),
@@ -898,7 +898,7 @@ function ContractDetail() {
                                       <span className="text-[12px] font-semibold text-foreground">{tm ? tm.name : am.manufacturerId}</span>
                                       <button onClick={() => {
                                         setDraftAllowedMfrs(prev => ({ ...prev, [r]: prev[r].filter(x => x.manufacturerId !== am.manufacturerId) }));
-                                      }} className="text-[10px] text-danger hover:underline">Eliminar</button>
+                                      }} className="text-[10px] text-danger hover:underline">Delete</button>
                                     </div>
                                     <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-[11px]">
                                       <div className="flex items-center justify-between">
@@ -1493,7 +1493,7 @@ function ContractDetail() {
                           : "2026-01";
                         setDraftQuotas([...draftQuotas, { month: nextMonth, maxTonnage: 1000, consumed: 0, regionScope: "Global" }]);
                       }} className="h-7 text-[11px] px-3">
-                        <Plus className="w-3 h-3 mr-1" /> Añadir Cuota
+                        <Plus className="w-3 h-3 mr-1" /> Add Quota
                       </Button>
                     )}
                   </div>
@@ -1523,7 +1523,7 @@ function ContractDetail() {
                             <option value="CA">CA</option>
                           </select>
                           <div className="relative">
-                            <Label className="absolute -top-2 left-3 bg-muted/5 px-1 text-[10px] text-muted-foreground uppercase font-bold tracking-wide">Volumen Máx</Label>
+                            <Label className="absolute -top-2 left-3 bg-muted/5 px-1 text-[10px] text-muted-foreground uppercase font-bold tracking-wide">Max Volume</Label>
                             <Input type="number" min="0" value={q.maxTonnage} onChange={e => {
                               const nq = [...draftQuotas];
                               nq[idx].maxTonnage = e.target.value;
@@ -1533,7 +1533,7 @@ function ContractDetail() {
                           <Button variant="ghost" onClick={() => setDraftQuotas(draftQuotas.filter((_, i) => i !== idx))} className="h-9 w-9 p-0 shrink-0 text-danger hover:text-danger hover:bg-danger/10"><Trash2 className="w-4 h-4" /></Button>
                         </div>
                       ))}
-                      {draftQuotas.length === 0 && <div className="text-center p-4 text-[13px] text-muted-foreground border-2 border-dashed border-muted/30 rounded-xl">No hay cuotas definidas</div>}
+                      {draftQuotas.length === 0 && <div className="text-center p-4 text-[13px] text-muted-foreground border-2 border-dashed border-muted/30 rounded-xl">No quotas defined</div>}
                     </div>
                   ) : (
                     <Accordion type="multiple" defaultValue={Object.keys(quotasByYear)} className="w-full space-y-3">
@@ -1673,31 +1673,31 @@ function ContractDetail() {
               
               <Dialog open={isAddNoteOpen} onOpenChange={setIsAddNoteOpen}>
                 <DialogTrigger asChild>
-                  <Button variant="outline" size="sm" className="h-8 text-[12px]"><Plus className="h-3 w-3 mr-1" /> Añadir Nota</Button>
+                  <Button variant="outline" size="sm" className="h-8 text-[12px]"><Plus className="h-3 w-3 mr-1" /> Add Note</Button>
                 </DialogTrigger>
                 <DialogContent className="sm:max-w-[425px]">
                   <DialogHeader>
-                    <DialogTitle>Añadir Nuevo Evento</DialogTitle>
+                    <DialogTitle>Add New Event</DialogTitle>
                     <DialogDescription>
-                      Registra una nueva negociación, reunión o hito para este contrato.
+                      Record a new negotiation, meeting or milestone for this contract.
                     </DialogDescription>
                   </DialogHeader>
                   <div className="grid gap-4 py-4">
                     <div className="space-y-2">
-                      <Label htmlFor="desc" className="text-[12px]">Descripción del hito</Label>
-                      <Input id="desc" value={newNoteDesc} onChange={(e) => setNewNoteDesc(e.target.value)} placeholder="Ej. Revisión de precios Q4..." className="h-8 text-[13px]" />
+                      <Label htmlFor="desc" className="text-[12px]">Milestone description</Label>
+                      <Input id="desc" value={newNoteDesc} onChange={(e) => setNewNoteDesc(e.target.value)} placeholder="E.g. Q4 price review..." className="h-8 text-[13px]" />
                     </div>
                     <div className="space-y-2">
-                      <Label className="text-[12px]">Estado / Resultado</Label>
+                      <Label className="text-[12px]">Status / Outcome</Label>
                       <div className="flex gap-2">
                         <button onClick={() => setNewNoteOutcome("pending")} className={`flex-1 py-1.5 text-[12px] rounded-md font-medium border ${newNoteOutcome === "pending" ? "border-warning bg-warning/10 text-warning" : "border-border text-muted-foreground hover:bg-muted/50"}`}>En proceso</button>
                         <button onClick={() => setNewNoteOutcome("approved")} className={`flex-1 py-1.5 text-[12px] rounded-md font-medium border ${newNoteOutcome === "approved" ? "border-success bg-success/10 text-success" : "border-border text-muted-foreground hover:bg-muted/50"}`}>Aprobado</button>
-                        <button onClick={() => setNewNoteOutcome("rejected")} className={`flex-1 py-1.5 text-[12px] rounded-md font-medium border ${newNoteOutcome === "rejected" ? "border-danger bg-danger/10 text-danger" : "border-border text-muted-foreground hover:bg-muted/50"}`}>Rechazado</button>
+                        <button onClick={() => setNewNoteOutcome("rejected")} className={`flex-1 py-1.5 text-[12px] rounded-md font-medium border ${newNoteOutcome === "rejected" ? "border-danger bg-danger/10 text-danger" : "border-border text-muted-foreground hover:bg-muted/50"}`}>Rejected</button>
                       </div>
                     </div>
                   </div>
                   <DialogFooter>
-                    <Button variant="outline" onClick={() => setIsAddNoteOpen(false)} className="h-8 text-[12px]">Cancelar</Button>
+                    <Button variant="outline" onClick={() => setIsAddNoteOpen(false)} className="h-8 text-[12px]">Cancel</Button>
                     <Button 
                       className="h-8 text-[12px]"
                       disabled={!newNoteDesc.trim()}
@@ -1717,7 +1717,7 @@ function ContractDetail() {
                         await addContractNegotiation({ data: { contractId: contract.id, ...newRecord } });
                       }}
                     >
-                      Guardar Evento
+                      Save Event
                     </Button>
                   </DialogFooter>
                 </DialogContent>

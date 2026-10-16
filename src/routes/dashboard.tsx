@@ -58,16 +58,16 @@ const priceTrendData = [
   { month: "Ene", steel: 1200, conversion: 35000, target: 1250 },
   { month: "Feb", steel: 1180, conversion: 35000, target: 1250 },
   { month: "Mar", steel: 1150, conversion: 34800, target: 1250 },
-  { month: "Abr", steel: 1120, conversion: 34800, target: 1250 },
+  { month: "Apr", steel: 1120, conversion: 34800, target: 1250 },
   { month: "May", steel: 1190, conversion: 35200, target: 1250 },
   { month: "Jun", steel: 1250, conversion: 35500, target: 1250 },
 ];
 
 const budgetData = [
-  { name: "Acero", value: 60, color: "#ef4444" }, // Red
-  { name: "Conversión", value: 20, color: "#3b82f6" }, // Blue
-  { name: "Bridas", value: 10, color: "#10b981" }, // Green
-  { name: "Internos", value: 10, color: "#8b5cf6" }, // Purple
+  { name: "Steel", value: 60, color: "#ef4444" }, // Red
+  { name: "Conversion", value: 20, color: "#3b82f6" }, // Blue
+  { name: "Flanges", value: 10, color: "#10b981" }, // Green
+  { name: "Internals", value: 10, color: "#8b5cf6" }, // Purple
 ];
 
 const leadTimeData = [
@@ -141,11 +141,11 @@ function Dashboard() {
   return (
     <PageShell
       title="Sourcing Control Tower"
-      subtitle="Centro de Mando Global de Operaciones y Adjudicaciones"
+      subtitle="Global Sourcing Operations & Awards Command Center"
       actions={
         <Button className="h-9 gap-2 shadow-sm rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground font-semibold">
           <Download className="h-4 w-4" />
-          Descargar Reporte Ejecutivo
+          Download Executive Report
         </Button>
       }
     >
@@ -153,33 +153,33 @@ function Dashboard() {
         {/* ROW 1: KPIs FINANCIEROS */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <Kpi
-            label="TCO Promedio (Torre)"
+            label="Average TCO (Tower)"
             value="€315.4k"
-            delta="-2.4% vs T-1"
+            delta="-2.4% vs prev"
             positive={true}
             icon={Euro}
             accent="#10b981" // Emerald
           />
           <Kpi
-            label="Ahorros Generados (Q3)"
+            label="Generated Savings (Q3)"
             value="€1.24M"
-            delta="+14% sobre objetivo"
+            delta="+14% vs target"
             positive={true}
             icon={Target}
             accent="#3b82f6" // Blue
           />
           <Kpi
-            label="Volumen Asegurado"
+            label="Secured Volume"
             value="450 MW"
-            delta="100% de la demanda"
+            delta="100% of demand"
             positive={true}
             icon={Activity}
             accent="#8b5cf6" // Purple
           />
           <Kpi
-            label="Riesgo de Inflación"
-            value="Alerta"
-            delta="+5.1% en Acero"
+            label="Inflation Risk"
+            value="Warning"
+            delta="+5.1% in Steel"
             positive={false}
             icon={TrendingUp}
             accent="#ef4444" // Red
@@ -195,58 +195,58 @@ function Dashboard() {
                 <ShieldAlert className="h-5 w-5 text-rose-500" />
                 <CardTitle className="text-base font-bold">Action Center</CardTitle>
               </div>
-              <CardDescription>Prioridades que requieren tu atención</CardDescription>
+              <CardDescription>Priorities requiring your attention</CardDescription>
             </CardHeader>
             <CardContent className="p-0 flex-1 overflow-y-auto">
               <div className="divide-y divide-border/50">
                 <div className="p-4 hover:bg-muted/20 transition-colors cursor-pointer group">
                   <div className="flex justify-between items-start mb-1">
                     <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400">
-                      Riesgo Crítico
+                      Critical Risk
                     </span>
                     <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                      <Clock className="h-3 w-3" /> Hace 2h
+                      <Clock className="h-3 w-3" /> 2h ago
                     </span>
                   </div>
                   <p className="text-sm font-semibold text-foreground group-hover:text-rose-500 transition-colors">
-                    Patagonia Sur - Retraso Lead Time
+                    Patagonia Sur - Lead Time Delay
                   </p>
                   <p className="text-xs text-muted-foreground mt-1">
-                    El proyecto supera la regla de oro de 32 semanas de Nordex. Requiere Fast-Track.
+                    Project exceeds Nordex 32-week golden rule. Fast-Track required.
                   </p>
                 </div>
 
                 <div className="p-4 hover:bg-muted/20 transition-colors cursor-pointer group">
                   <div className="flex justify-between items-start mb-1">
                     <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400">
-                      Atención
+                      Warning
                     </span>
                     <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                      <Clock className="h-3 w-3" /> Hace 5h
+                      <Clock className="h-3 w-3" /> 5h ago
                     </span>
                   </div>
                   <p className="text-sm font-semibold text-foreground group-hover:text-amber-500 transition-colors">
-                    Wilfersdorf - Sin Contrato de Acero
+                    Wilfersdorf - Missing Steel Contract
                   </p>
                   <p className="text-xs text-muted-foreground mt-1">
-                    La orden de compra no tiene un proveedor de acero asignado.
+                    Purchase order has no steel supplier allocated.
                   </p>
                 </div>
 
                 <div className="p-4 hover:bg-muted/20 transition-colors cursor-pointer group">
                   <div className="flex justify-between items-start mb-1">
                     <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-600 dark:text-blue-400">
-                      Pendiente
+                      Pending
                     </span>
                     <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                      <Clock className="h-3 w-3" /> Ayer
+                      <Clock className="h-3 w-3" /> Yesterday
                     </span>
                   </div>
                   <p className="text-sm font-semibold text-foreground group-hover:text-blue-500 transition-colors">
-                    3 RFQs de Conversión Expirados
+                    3 Expired Conversion RFQs
                   </p>
                   <p className="text-xs text-muted-foreground mt-1">
-                    GRI Towers y CS Wind no han respondido a la ronda 2 de precios.
+                    GRI Towers and CS Wind have not responded to round 2 pricing.
                   </p>
                 </div>
               </div>
@@ -257,10 +257,10 @@ function Dashboard() {
           <Card className="lg:col-span-2 rounded-2xl border-border/50 bg-card/40 backdrop-blur-md shadow-sm">
             <CardHeader className="bg-muted/10 border-b pb-4">
               <CardTitle className="text-base font-bold">
-                Radar de Tiempos de Entrega (Regla de Oro: 32 Semanas)
+                Lead Time Radar (Golden Rule: 32 Weeks)
               </CardTitle>
               <CardDescription>
-                Monitoreo del ciclo de vida de producción de los proyectos adjudicados.
+                Production lifecycle monitoring for awarded projects.
               </CardDescription>
             </CardHeader>
             <CardContent className="pt-6">
@@ -270,7 +270,7 @@ function Dashboard() {
                     <div className="flex justify-between text-sm mb-2">
                       <span className="font-semibold">{item.project}</span>
                       <span className="font-mono text-xs text-muted-foreground">
-                        {item.elapsed + item.remaining} semanas totales (Límite: 32)
+                        {item.elapsed + item.remaining} weeks total (Limit: 32)
                       </span>
                     </div>
                     <div className="relative h-3 w-full bg-muted rounded-full overflow-hidden flex">
@@ -289,14 +289,14 @@ function Dashboard() {
                       <div
                         className="absolute top-0 bottom-0 border-l-2 border-dashed border-rose-600 z-10"
                         style={{ left: `${(32 / 40) * 100}%` }}
-                        title="Límite 32 semanas"
+                        title="32-week Limit"
                       />
                     </div>
                     <div className="flex justify-between text-[10px] text-muted-foreground mt-1">
                       <span>0</span>
                       <span>10</span>
                       <span>20</span>
-                      <span className="text-rose-600 font-bold ml-4">Límite 32</span>
+                      <span className="text-rose-600 font-bold ml-4">Limit 32</span>
                       <span>40</span>
                     </div>
                   </div>
@@ -312,10 +312,10 @@ function Dashboard() {
           <Card className="lg:col-span-2 rounded-2xl border-border/50 bg-card/40 backdrop-blur-md shadow-sm">
             <CardHeader className="bg-muted/10 border-b pb-4">
               <CardTitle className="text-base font-bold">
-                Evolución del Índice de Acero vs Objetivo
+                Steel Index Trend vs Target
               </CardTitle>
               <CardDescription>
-                Fluctuación global del coste de chapa gruesa (Heavy Plate).
+                Global heavy plate cost fluctuation.
               </CardDescription>
             </CardHeader>
             <CardContent className="pt-6">
@@ -361,7 +361,7 @@ function Dashboard() {
                     <Area
                       type="monotone"
                       dataKey="steel"
-                      name="Precio Base Acero"
+                      name="Base Steel Price"
                       stroke="#ef4444"
                       strokeWidth={3}
                       fillOpacity={1}
@@ -385,9 +385,9 @@ function Dashboard() {
           {/* Distribución del Gasto */}
           <Card className="lg:col-span-1 rounded-2xl border-border/50 bg-card/40 backdrop-blur-md shadow-sm">
             <CardHeader className="bg-muted/10 border-b pb-4">
-              <CardTitle className="text-base font-bold">Distribución del TCO Global</CardTitle>
+              <CardTitle className="text-base font-bold">Global TCO Distribution</CardTitle>
               <CardDescription>
-                Desglose porcentual del costo de fabricación de torres.
+                Percentage breakdown of tower manufacturing cost.
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col items-center justify-center pt-6">
@@ -415,7 +415,7 @@ function Dashboard() {
                         backgroundColor: "hsl(var(--card))",
                       }}
                       itemStyle={{ color: "hsl(var(--foreground))" }}
-                      formatter={(val: number) => [`${val}%`, "Participación"]}
+                      formatter={(val: number) => [`${val}%`, "Share"]}
                     />
                   </PieChart>
                 </ResponsiveContainer>
@@ -445,10 +445,10 @@ function Dashboard() {
               <div>
                 <CardTitle className="text-base font-bold flex items-center gap-2">
                   <MapPin className="h-5 w-5 text-primary" />
-                  Mapa de Logística y Suministro
+                  Logistics & Supply Map
                 </CardTitle>
                 <CardDescription>
-                  Trazabilidad visual de proyectos vs. ubicación de torreros (fábricas).
+                  Visual traceability of projects vs. fabricator facility locations.
                 </CardDescription>
               </div>
             </div>
@@ -459,7 +459,7 @@ function Dashboard() {
                 fallback={
                   <div className="h-full w-full flex flex-col items-center justify-center bg-muted/20 gap-4 text-muted-foreground">
                     <div className="h-10 w-10 border-4 border-primary border-t-transparent rounded-full animate-spin" />
-                    <p className="text-sm font-medium">Cargando mapa interactivo...</p>
+                    <p className="text-sm font-medium">Loading interactive map...</p>
                   </div>
                 }
               >
@@ -471,7 +471,7 @@ function Dashboard() {
                       lat: 48.5833,
                       lng: 16.65,
                       active: true,
-                      info: "Req: 12 Torres SG-145",
+                      info: "Req: 12 Towers SG-145",
                     },
                     {
                       id: "2",
@@ -479,7 +479,7 @@ function Dashboard() {
                       lat: -45.8641,
                       lng: -67.4965,
                       active: true,
-                      info: "Req: 28 Torres V150",
+                      info: "Req: 28 Towers V150",
                     },
                     {
                       id: "3",
@@ -487,7 +487,7 @@ function Dashboard() {
                       lat: 37.848,
                       lng: 27.8455,
                       active: true,
-                      info: "Req: 36 Torres N163",
+                      info: "Req: 36 Towers N163",
                     },
                   ]}
                   manufacturers={[

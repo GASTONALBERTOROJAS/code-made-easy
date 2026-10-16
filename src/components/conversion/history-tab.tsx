@@ -71,33 +71,33 @@ export function ConversionHistoryTab({ rfqs }: { rfqs: any[] }) {
         <div className="bg-background border border-border p-3 rounded-lg shadow-xl text-sm z-50">
           <p className="font-bold mb-1 border-b pb-1 text-primary">{data.project}</p>
           <div className="space-y-1 mt-2">
-            <p><span className="text-muted-foreground">Torrero:</span> <span className="font-medium">{data.manufacturer}</span></p>
-            <p><span className="text-muted-foreground">Modelo de Torre:</span> <span className="font-medium text-emerald-600 dark:text-emerald-400">{data.model}</span></p>
-            <p><span className="text-muted-foreground">Altura (Eje X):</span> <span className="font-medium">{data.height}m</span></p>
-            <p><span className="text-muted-foreground">Torres:</span> <span className="font-medium">{data.qty} u.</span></p>
+            <p><span className="text-muted-foreground">Manufacturer:</span> <span className="font-medium">{data.manufacturer}</span></p>
+            <p><span className="text-muted-foreground">Tower Model:</span> <span className="font-medium text-emerald-600 dark:text-emerald-400">{data.model}</span></p>
+            <p><span className="text-muted-foreground">Height (X-Axis):</span> <span className="font-medium">{data.height}m</span></p>
+            <p><span className="text-muted-foreground">Towers:</span> <span className="font-medium">{data.qty} u.</span></p>
             <div className="mt-2 pt-2 border-t text-xs">
               <div className="flex justify-between gap-4">
-                <span className="text-muted-foreground">Conversión:</span> 
+                <span className="text-muted-foreground">Conversion:</span> 
                 <span className="font-medium text-blue-500">{formatCurrency(data.conversionCost)}</span>
               </div>
               <div className="flex justify-between gap-4">
-                <span className="text-muted-foreground">Acero:</span> 
+                <span className="text-muted-foreground">Steel:</span> 
                 <span className="font-medium text-amber-700 dark:text-amber-500">{formatCurrency(data.steelCost)}</span>
               </div>
               <div className="flex justify-between gap-4">
-                <span className="text-muted-foreground">Bridas:</span> 
+                <span className="text-muted-foreground">Flanges:</span> 
                 <span className="font-medium text-emerald-600 dark:text-emerald-400">{formatCurrency(data.flangesCost)}</span>
               </div>
               <div className="flex justify-between gap-4">
-                <span className="text-muted-foreground">Marcos Pta:</span> 
+                <span className="text-muted-foreground">Door Frames:</span> 
                 <span className="font-medium text-amber-500">{formatCurrency(data.doorFramesCost)}</span>
               </div>
               <div className="flex justify-between gap-4">
-                <span className="text-muted-foreground">Internos:</span> 
+                <span className="text-muted-foreground">Internals:</span> 
                 <span className="font-medium text-purple-500">{formatCurrency(data.internalsCost)}</span>
               </div>
               <div className="flex justify-between gap-4 mt-1 pt-1 border-t">
-                <span className="text-muted-foreground font-bold">Torre Completa:</span> 
+                <span className="text-muted-foreground font-bold">Complete Tower (TCO):</span> 
                 <span className="font-black text-foreground">{formatCurrency(data.totalTco)}</span>
               </div>
             </div>
@@ -110,7 +110,7 @@ export function ConversionHistoryTab({ rfqs }: { rfqs: any[] }) {
 
   const handleExportExcel = () => {
     // Definimos las cabeceras del CSV
-    const headers = ["Fecha Adjudicacion", "Proyecto", "Torrero", "Modelo", "Altura (m)", "Cantidad", "Conversion", "Acero", "Bridas", "Internos", "Marcos Puerta", "Torre Completa"];
+    const headers = ["Award Date", "Project", "Manufacturer", "Model", "Height (m)", "Quantity", "Conversion", "Steel", "Flanges", "Internals", "Door Frames", "Total TCO"];
     
     // Mapeamos los datos filtrados (baseData) a filas de CSV
     const csvRows = baseData.map(r => [
@@ -136,7 +136,7 @@ export function ConversionHistoryTab({ rfqs }: { rfqs: any[] }) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.setAttribute("href", url);
-    link.setAttribute("download", `historico_conversion_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute("download", `conversion_history_${new Date().toISOString().split('T')[0]}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

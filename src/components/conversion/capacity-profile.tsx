@@ -51,7 +51,7 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
   const handleDeleteRoute = async (id: string) => {
     await deleteConversionLogisticsRoute({ data: { id } });
     router.invalidate();
-    toast.success("Ruta eliminada");
+    toast.success("Route deleted");
   };
 
   const prevManufacturerRef = useRef<string | null>(null);
@@ -98,27 +98,27 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
 
     // Producción
     if (!formData.sectionsPerYear && !formData.sectionsPerWeek) {
-      missing.push("Producción: Volumen Anual o Semanal");
+      missing.push("Production: Annual or Weekly Volume");
     }
 
     // Límites Físicos
     if (!formData.maxTonnageTon || !formData.maxDiameterM) {
-      missing.push("Límites Físicos: Capacidad Máxima de Producción y Diámetro Máximo");
+      missing.push("Physical Limits: Maximum Production Capacity and Maximum Diameter");
     }
     const hasThickness = ['H1500', 'H2000', 'H2500', 'H2700', 'H2970'].some(h => formData[`maxThickness${h}`]);
     if (!hasThickness) {
-      missing.push("Límites Físicos: Al menos un Espesor Máximo Permitido por Altura");
+      missing.push("Physical Limits: At least one Maximum Allowed Thickness per Height");
     }
 
     // Logística (Restricciones de carretera)
     if (!formData.roadMaxWeightTon || !formData.roadMaxDiameterMm || !formData.roadMaxLengthM) {
-      missing.push("Logística (Entorno): Peso Máximo, Diámetro Máximo y Longitud Máxima");
+      missing.push("Logistics (Environment): Maximum Weight, Maximum Diameter, and Maximum Length");
     }
 
     if (missing.length > 0) {
       toast.error(
         <div className="flex flex-col gap-1">
-          <span className="font-bold">Faltan datos obligatorios:</span>
+          <span className="font-bold">Missing required fields:</span>
           <ul className="list-disc pl-4 text-xs opacity-90">
             {missing.map((m, i) => <li key={i}>{m}</li>)}
           </ul>
@@ -144,10 +144,10 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
       });
 
       await updateConversionCapacity({ data: payload });
-      toast.success("Perfil de capacidad guardado correctamente");
+      toast.success("Capacity profile saved successfully");
       return true;
     } catch (e) {
-      toast.error("Error al guardar perfil");
+      toast.error("Error saving profile");
       return false;
     } finally {
       setIsSaving(false);
@@ -173,7 +173,7 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
       <Card className="w-full md:w-72 shrink-0 p-4 shadow-sm border-primary/10 bg-gradient-to-b from-muted/30 to-background h-[calc(100vh-250px)] flex flex-col">
         <h3 className="font-bold text-xs text-muted-foreground mb-4 uppercase tracking-wider flex items-center gap-2">
           <Factory className="w-4 h-4" />
-          Directorio de Torreros
+          Fabricator Directory
         </h3>
         <div className="flex flex-col gap-1.5 overflow-y-auto pr-2 custom-scrollbar flex-1">
           {manufacturers.map(m => (
@@ -209,14 +209,14 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
                   </div>
                   <div>
                     <CardTitle className="text-xl text-primary">{currentManufacturer?.name}</CardTitle>
-                    <p className="text-xs text-muted-foreground mt-0.5">Configuración técnica y operativa para este proveedor.</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">Technical and operational configuration for this fabricator.</p>
                   </div>
                 </div>
                 
                 <div className="flex items-center gap-4">
                   <div className="flex flex-col items-end gap-1 w-32">
                     <div className="flex justify-between w-full text-xs font-semibold text-muted-foreground">
-                      <span>Completado</span>
+                      <span>Completed</span>
                       <span className={progressPercentage === 100 ? "text-success" : ""}>{progressPercentage}%</span>
                     </div>
                     <Progress value={progressPercentage} className="h-1.5" />
@@ -225,7 +225,7 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
                   {!isEditing ? (
                     <Button onClick={() => setIsEditing(true)} size="sm" className="shadow-sm bg-secondary text-secondary-foreground hover:bg-secondary/80">
                       <Pencil className="w-4 h-4 mr-2" />
-                      Editar Perfil
+                      Edit Profile
                     </Button>
                   ) : (
                     <div className="flex items-center gap-2">
@@ -240,14 +240,14 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
                         variant="ghost" 
                         size="sm"
                       >
-                        <X className="w-4 h-4 mr-1" /> Cancelar
+                        <X className="w-4 h-4 mr-1" /> Cancel
                       </Button>
                       <Button onClick={async () => {
                         const success = await handleSave();
                         if (success) setIsEditing(false);
                       }} disabled={isSaving} size="sm" className="shadow-sm">
                         {isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
-                        Guardar Perfil
+                        Save Profile
                       </Button>
                     </div>
                   )}
@@ -262,16 +262,16 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
                 <div className="bg-muted/30 border-b px-6 py-2 sticky top-0 z-10 backdrop-blur-md">
                   <TabsList className="bg-transparent space-x-2">
                     <TabsTrigger value="produccion" className="data-[state=active]:bg-background data-[state=active]:shadow-sm">
-                      <Activity className="w-4 h-4 mr-2" /> Producción
+                      <Activity className="w-4 h-4 mr-2" /> Production
                     </TabsTrigger>
                     <TabsTrigger value="fisicos" className="data-[state=active]:bg-background data-[state=active]:shadow-sm">
-                      <Ruler className="w-4 h-4 mr-2" /> Límites Físicos
+                      <Ruler className="w-4 h-4 mr-2" /> Physical Limits
                     </TabsTrigger>
                     <TabsTrigger value="logistica" className="data-[state=active]:bg-background data-[state=active]:shadow-sm">
-                      <Truck className="w-4 h-4 mr-2" /> Logística
+                      <Truck className="w-4 h-4 mr-2" /> Logistics
                     </TabsTrigger>
                     <TabsTrigger value="maquinaria" className="data-[state=active]:bg-background data-[state=active]:shadow-sm">
-                      <Wrench className="w-4 h-4 mr-2" /> Maquinaria
+                      <Wrench className="w-4 h-4 mr-2" /> Machinery
                     </TabsTrigger>
                   </TabsList>
                 </div>
@@ -283,20 +283,20 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
                       
                       <div>
                         <div className="border-b border-border pb-2 mb-4">
-                          <h4 className="text-sm font-bold text-foreground uppercase tracking-widest">Volumen de Producción</h4>
+                          <h4 className="text-sm font-bold text-foreground uppercase tracking-widest">Production Volume</h4>
                         </div>
                         <div className="flex flex-col gap-y-1">
                           
                           <div className="flex justify-between items-center py-2.5 border-b border-border/40 hover:bg-muted/20 px-3 -mx-3 transition-colors">
-                            <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Volumen Anual</Label>
+                            <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Annual Volume</Label>
                             <div className="flex items-center gap-3">
                               <Input type="number" readOnly={!isEditing} value={formData.sectionsPerYear || ""} onChange={e => handleChange("sectionsPerYear", e.target.value)} className={`w-20 h-8 text-right font-mono text-sm ${isEditing ? 'border-muted-foreground/30 focus-visible:ring-1 rounded-sm bg-background/50 shadow-inner' : 'border-transparent bg-transparent shadow-none px-0 cursor-default'}`} placeholder="0" />
-                              <span className="text-[11px] text-muted-foreground font-medium w-14 text-right">secciones</span>
+                              <span className="text-[11px] text-muted-foreground font-medium w-14 text-right">sections</span>
                             </div>
                           </div>
 
                           <div className="flex justify-between items-center py-2.5 border-b border-border/40 hover:bg-muted/20 px-3 -mx-3 transition-colors">
-                            <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Volumen Semanal</Label>
+                            <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Weekly Volume</Label>
                             <div className="flex items-center gap-3">
                               <Input type="number" readOnly={!isEditing} value={formData.sectionsPerWeek || ""} onChange={e => handleChange("sectionsPerWeek", e.target.value)} className={`w-20 h-8 text-right font-mono text-sm ${isEditing ? 'border-muted-foreground/30 focus-visible:ring-1 rounded-sm bg-background/50 shadow-inner' : 'border-transparent bg-transparent shadow-none px-0 cursor-default'}`} placeholder="0" />
                               <span className="text-[11px] text-muted-foreground font-medium w-14 text-right">secciones</span>
@@ -304,10 +304,10 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
                           </div>
 
                           <div className="flex justify-between items-center py-2.5 border-b border-border/40 bg-primary/5 hover:bg-primary/10 px-3 -mx-3 transition-colors rounded-sm">
-                            <Label className="text-[11px] font-bold text-primary uppercase tracking-wider">Carga Actual Asignada</Label>
+                            <Label className="text-[11px] font-bold text-primary uppercase tracking-wider">Current Allocated Load</Label>
                             <div className="flex items-center gap-3">
                               <Input type="number" readOnly value={formData.currentLoad || 0} className="w-20 h-8 text-right font-mono text-sm border-transparent bg-transparent shadow-none px-0 text-primary cursor-default font-bold" placeholder="0" />
-                              <span className="text-[11px] text-primary font-bold w-14 text-right">torres</span>
+                              <span className="text-[11px] text-primary font-bold w-14 text-right">towers</span>
                             </div>
                           </div>
 
@@ -316,10 +316,10 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
 
                       <div>
                         <div className="border-b border-border pb-2 mb-4">
-                          <h4 className="text-sm font-bold text-foreground uppercase tracking-widest flex items-center gap-2">Notas u Observaciones</h4>
+                          <h4 className="text-sm font-bold text-foreground uppercase tracking-widest flex items-center gap-2">Notes or Observations</h4>
                         </div>
                         <div className="flex flex-col gap-y-1">
-                          <Input type="text" readOnly={!isEditing} value={formData.notes || ""} onChange={e => handleChange("notes", e.target.value)} placeholder={isEditing ? "Ej: La fábrica cierra 2 semanas en Agosto..." : ""} className={`w-full text-sm h-10 ${isEditing ? 'bg-background/50 border-muted-foreground/30 focus-visible:ring-1 shadow-inner' : 'border-transparent bg-transparent shadow-none px-0 cursor-default'}`} />
+                          <Input type="text" readOnly={!isEditing} value={formData.notes || ""} onChange={e => handleChange("notes", e.target.value)} placeholder={isEditing ? "E.g. Facility closed 2 weeks in August..." : ""} className={`w-full text-sm h-10 ${isEditing ? 'bg-background/50 border-muted-foreground/30 focus-visible:ring-1 shadow-inner' : 'border-transparent bg-transparent shadow-none px-0 cursor-default'}`} />
                         </div>
                       </div>
 
@@ -332,12 +332,12 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
                       
                       <div>
                         <div className="border-b border-border pb-2 mb-4">
-                          <h4 className="text-sm font-bold text-foreground uppercase tracking-widest">Capacidades Generales</h4>
+                          <h4 className="text-sm font-bold text-foreground uppercase tracking-widest">General Capabilities</h4>
                         </div>
                         <div className="flex flex-col gap-y-1">
                           
                           <div className="flex justify-between items-center py-2.5 border-b border-border/40 hover:bg-muted/20 px-3 -mx-3 transition-colors">
-                            <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Capacidad Máxima</Label>
+                            <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Maximum Capacity</Label>
                             <div className="flex items-center gap-3">
                               <Input type="number" readOnly={!isEditing} value={formData.maxTonnageTon || ""} onChange={e => handleChange("maxTonnageTon", e.target.value)} className={`w-20 h-8 text-right font-mono text-sm ${isEditing ? 'border-muted-foreground/30 focus-visible:ring-1 rounded-sm bg-background/50 shadow-inner' : 'border-transparent bg-transparent shadow-none px-0 cursor-default'}`} placeholder="0" />
                               <span className="text-[11px] text-muted-foreground font-medium w-6">ton</span>
@@ -345,7 +345,7 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
                           </div>
 
                           <div className="flex justify-between items-center py-2.5 border-b border-border/40 hover:bg-muted/20 px-3 -mx-3 transition-colors">
-                            <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Diámetro Máximo</Label>
+                            <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Maximum Diameter</Label>
                             <div className="flex items-center gap-3">
                               <Input type="number" step="0.1" readOnly={!isEditing} value={formData.maxDiameterM || ""} onChange={e => handleChange("maxDiameterM", e.target.value)} className={`w-20 h-8 text-right font-mono text-sm ${isEditing ? 'border-muted-foreground/30 focus-visible:ring-1 rounded-sm bg-background/50 shadow-inner' : 'border-transparent bg-transparent shadow-none px-0 cursor-default'}`} placeholder="0" />
                               <span className="text-[11px] text-muted-foreground font-medium w-6">m</span>
@@ -354,8 +354,8 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
 
                           <div className="flex justify-between items-center py-2.5 border-b border-border/40 hover:bg-muted/20 px-3 -mx-3 transition-colors">
                             <div className="space-y-0.5">
-                              <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Acero Alta Resistencia</Label>
-                              <p className="text-[9px] text-muted-foreground leading-tight">Homologado para soldar &gt; S355</p>
+                              <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">High Strength Steel</Label>
+                              <p className="text-[9px] text-muted-foreground leading-tight">Qualified to weld &gt; S355</p>
                             </div>
                             <div className="flex items-center gap-3 w-[116px] justify-end pr-2">
                               <Switch disabled={!isEditing} checked={formData.canWeldS355Plus || false} onCheckedChange={v => handleChange("canWeldS355Plus", v)} />
@@ -367,15 +367,15 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
 
                       <div>
                         <div className="border-b border-border pb-2 mb-4">
-                          <h4 className="text-sm font-bold text-foreground uppercase tracking-widest">Espesores por Altura de Sección</h4>
+                          <h4 className="text-sm font-bold text-foreground uppercase tracking-widest">Thickness by Section Height</h4>
                         </div>
                         
                         <div className="flex flex-col gap-y-1 mb-4">
                           <div className="flex justify-between items-center py-2.5 border-b border-border/40 hover:bg-muted/20 px-3 -mx-3 transition-colors">
-                            <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Configurar Altura</Label>
+                            <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Configure Height</Label>
                             <Select value={selectedHeight} onValueChange={setSelectedHeight}>
                               <SelectTrigger className="w-[124px] h-8 text-xs bg-background/50 shadow-inner border-muted-foreground/30">
-                                <SelectValue placeholder="Seleccione" />
+                                <SelectValue placeholder="Select" />
                               </SelectTrigger>
                               <SelectContent>
                                 <SelectItem value="H1500">1500 mm</SelectItem>
@@ -388,7 +388,7 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
                           </div>
 
                           <div className="flex justify-between items-center py-2.5 border-b border-border/40 hover:bg-muted/20 px-3 -mx-3 transition-colors">
-                            <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Espesor Máx. Permitido</Label>
+                            <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Max Allowed Thickness</Label>
                             <div className="flex items-center gap-3">
                               <Input 
                                 type="number" 
@@ -411,14 +411,14 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
                     <div className="max-w-xl">
                       <div className="border-b border-border pb-2 mb-4">
                         <h4 className="text-sm font-bold text-foreground uppercase tracking-widest" title="Límites absolutos impuestos por la infraestructura local (puentes, túneles, rotondas) al salir de la planta.">
-                          Límites del Entorno (Salida de Fábrica)
+                          Environmental Limits (Factory Gate)
                         </h4>
                       </div>
                       
                       <div className="flex flex-col gap-y-1">
                         
                         <div className="flex justify-between items-center py-2.5 border-b border-border/40 hover:bg-muted/20 px-3 -mx-3 transition-colors">
-                          <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider" title="Peso máximo permitido por puentes o vías locales inmediatas a la fábrica">Peso Máximo Total</Label>
+                          <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider" title="Peso máximo permitido por puentes o vías locales inmediatas a la fábrica">Total Maximum Weight</Label>
                           <div className="flex items-center gap-3">
                             <Input type="number" readOnly={!isEditing} value={formData.roadMaxWeightTon || ""} onChange={e => handleChange("roadMaxWeightTon", e.target.value)} className={`w-20 h-8 text-right font-mono text-sm ${isEditing ? 'border-muted-foreground/30 focus-visible:ring-1 rounded-sm bg-background/50 shadow-inner' : 'border-transparent bg-transparent shadow-none px-0 cursor-default'}`} placeholder="0" />
                             <span className="text-[11px] text-muted-foreground font-medium w-6">ton</span>
@@ -434,7 +434,7 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
                         </div>
 
                         <div className="flex justify-between items-center py-2.5 border-b border-border/40 hover:bg-muted/20 px-3 -mx-3 transition-colors">
-                          <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider" title="Longitud máxima permitida por el radio de giro de calles o rotondas locales">Longitud Máxima</Label>
+                          <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider" title="Longitud máxima permitida por el radio de giro de calles o rotondas locales">Maximum Length</Label>
                           <div className="flex items-center gap-3">
                             <Input type="number" readOnly={!isEditing} value={formData.roadMaxLengthM || ""} onChange={e => handleChange("roadMaxLengthM", e.target.value)} className={`w-20 h-8 text-right font-mono text-sm ${isEditing ? 'border-muted-foreground/30 focus-visible:ring-1 rounded-sm bg-background/50 shadow-inner' : 'border-transparent bg-transparent shadow-none px-0 cursor-default'}`} placeholder="0" />
                             <span className="text-[11px] text-muted-foreground font-medium w-6">m</span>
@@ -446,15 +446,15 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
 
                     <div>
                       <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-4 flex items-center justify-between">
-                        Rutas Logísticas al Puerto
-                        <Badge variant="outline" className="text-xs bg-muted/50">{manufacturerRoutes.length} rutas</Badge>
+                        Logistics Routes to Port
+                        <Badge variant="outline" className="text-xs bg-muted/50">{manufacturerRoutes.length} routes</Badge>
                       </h4>
                       
                       <div className="space-y-4">
                         {/* List of existing routes */}
                         {manufacturerRoutes.length === 0 ? (
                           <div className="text-center p-6 bg-muted/5 border border-dashed rounded-lg text-muted-foreground text-sm">
-                            No hay rutas logísticas registradas para este proveedor.
+                            No logistics routes registered for this fabricator.
                           </div>
                         ) : (
                           <div className="grid gap-3">
@@ -466,15 +466,15 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
                                     <span className="font-semibold text-sm">{route.transportMethod}</span>
                                   </div>
                                   <div className="text-sm">
-                                    <span className="text-muted-foreground text-[10px] uppercase block">Distancia</span>
+                                    <span className="text-muted-foreground text-[10px] uppercase block">Distance</span>
                                     {route.distanceKm ? `${route.distanceKm} km` : '-'}
                                   </div>
                                   <div className="text-sm">
-                                    <span className="text-muted-foreground text-[10px] uppercase block" title="Longitud máxima para sección inferior (Base)">Long. Máx. (Sección Inferior)</span>
+                                    <span className="text-muted-foreground text-[10px] uppercase block" title="Longitud máxima para sección inferior (Base)">Max Length (Bottom Section)</span>
                                     {route.maxLengthBottomM ? `${route.maxLengthBottomM} m` : '-'}
                                   </div>
                                   <div className="text-sm">
-                                    <span className="text-muted-foreground text-[10px] uppercase block" title="Longitud máxima para sección superior (Punta)">Long. Máx. (Sección Superior)</span>
+                                    <span className="text-muted-foreground text-[10px] uppercase block" title="Longitud máxima para sección superior (Punta)">Max Length (Top Section)</span>
                                     {route.maxLengthTopMm ? `${route.maxLengthTopMm} mm` : '-'}
                                   </div>
                                 </div>
@@ -492,20 +492,20 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
                         {isEditing && (
                           <div className="mt-8 max-w-xl">
                             <div className="border-b border-border pb-2 mb-4 flex justify-between items-end">
-                              <h4 className="text-sm font-bold text-primary uppercase tracking-widest">Añadir Nueva Ruta</h4>
+                              <h4 className="text-sm font-bold text-primary uppercase tracking-widest">Add New Route</h4>
                             </div>
                             
                             <div className="flex flex-col gap-y-1">
                               
                               <div className="flex justify-between items-center py-2.5 border-b border-border/40 hover:bg-muted/20 px-3 -mx-3 transition-colors">
-                                <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Medio de Transporte</Label>
+                                <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Transport Mode</Label>
                                 <Select value={newRoute.transportMethod} onValueChange={(v) => setNewRoute({...newRoute, transportMethod: v})}>
                                   <SelectTrigger className="w-[124px] h-8 text-xs bg-background/50 shadow-inner border-muted-foreground/30"><SelectValue /></SelectTrigger>
                                   <SelectContent>
-                                    <SelectItem value="Camión">Camión</SelectItem>
-                                    <SelectItem value="Tren">Tren</SelectItem>
-                                    <SelectItem value="Barcaza">Barcaza</SelectItem>
-                                    <SelectItem value="Buque Especial">Buque Especial</SelectItem>
+                                    <SelectItem value="Truck">Truck</SelectItem>
+                                    <SelectItem value="Train">Train</SelectItem>
+                                    <SelectItem value="Barge">Barge</SelectItem>
+                                    <SelectItem value="Special Vessel">Special Vessel</SelectItem>
                                   </SelectContent>
                                 </Select>
                               </div>
@@ -537,7 +537,7 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
                               <div className="flex justify-end mt-4">
                                 <Button onClick={handleAddRoute} disabled={isSavingRoute || !isRouteFormValid} size="sm" className="w-32">
                                   {isSavingRoute ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Plus className="w-4 h-4 mr-2" />}
-                                  Agregar
+                                  Add Route
                                 </Button>
                               </div>
 
@@ -555,20 +555,20 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
                       {/* Sección: Corte y Conformado */}
                       <div>
                         <div className="border-b border-border pb-2 mb-4">
-                          <h4 className="text-sm font-bold text-foreground uppercase tracking-widest">Corte y Conformado</h4>
+                          <h4 className="text-sm font-bold text-foreground uppercase tracking-widest">Cutting & Forming</h4>
                         </div>
                         <div className="flex flex-col gap-y-1">
                           
                           <div className="flex justify-between items-center py-2.5 border-b border-border/40 hover:bg-muted/20 px-3 -mx-3 transition-colors">
-                            <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Mesas de Corte</Label>
+                            <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Cutting Tables</Label>
                             <div className="flex items-center gap-3">
                               <Input type="number" readOnly={!isEditing} value={formData.cuttingTablesQty || ""} onChange={e => handleChange("cuttingTablesQty", e.target.value)} className={`w-20 h-8 text-right font-mono text-sm ${isEditing ? 'border-muted-foreground/30 focus-visible:ring-1 rounded-sm bg-background/50 shadow-inner' : 'border-transparent bg-transparent shadow-none px-0 cursor-default'}`} placeholder="0" />
-                              <span className="text-[11px] text-muted-foreground font-medium w-5">uds</span>
+                              <span className="text-[11px] text-muted-foreground font-medium w-5">units</span>
                             </div>
                           </div>
 
                           <div className="flex justify-between items-center py-2.5 border-b border-border/40 hover:bg-muted/20 px-3 -mx-3 transition-colors">
-                            <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Máquinas de Doblado</Label>
+                            <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Bending Machines</Label>
                             <div className="flex items-center gap-3">
                               <Input type="number" readOnly={!isEditing} value={formData.bendingMachinesQty || ""} onChange={e => handleChange("bendingMachinesQty", e.target.value)} className={`w-20 h-8 text-right font-mono text-sm ${isEditing ? 'border-muted-foreground/30 focus-visible:ring-1 rounded-sm bg-background/50 shadow-inner' : 'border-transparent bg-transparent shadow-none px-0 cursor-default'}`} placeholder="0" />
                               <span className="text-[11px] text-muted-foreground font-medium w-5">uds</span>
@@ -576,7 +576,7 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
                           </div>
 
                           <div className="flex justify-between items-center py-2.5 border-b border-border/40 hover:bg-muted/20 px-3 -mx-3 transition-colors">
-                            <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Rango Corte Plasma</Label>
+                            <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Plasma Cutting Range</Label>
                             <div className="flex items-center gap-3">
                               <Input type="number" readOnly={!isEditing} value={formData.plasmaCuttingRangeMm || ""} onChange={e => handleChange("plasmaCuttingRangeMm", e.target.value)} className={`w-20 h-8 text-right font-mono text-sm ${isEditing ? 'border-muted-foreground/30 focus-visible:ring-1 rounded-sm bg-background/50 shadow-inner' : 'border-transparent bg-transparent shadow-none px-0 cursor-default'}`} placeholder="0" />
                               <span className="text-[11px] text-muted-foreground font-medium w-5">mm</span>
@@ -589,12 +589,12 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
                       {/* Sección: Tratamiento de Superficies */}
                       <div>
                         <div className="border-b border-border pb-2 mb-4">
-                          <h4 className="text-sm font-bold text-foreground uppercase tracking-widest">Tratamiento de Superficies</h4>
+                          <h4 className="text-sm font-bold text-foreground uppercase tracking-widest">Surface Treatment</h4>
                         </div>
                         <div className="flex flex-col gap-y-1">
                           
                           <div className="flex justify-between items-center py-2.5 border-b border-border/40 hover:bg-muted/20 px-3 -mx-3 transition-colors">
-                            <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Cabinas de Granallado</Label>
+                            <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Blasting Cabins</Label>
                             <div className="flex items-center gap-3">
                               <Input type="number" readOnly={!isEditing} value={formData.blastingCabinsQty || ""} onChange={e => handleChange("blastingCabinsQty", e.target.value)} className={`w-20 h-8 text-right font-mono text-sm ${isEditing ? 'border-muted-foreground/30 focus-visible:ring-1 rounded-sm bg-background/50 shadow-inner' : 'border-transparent bg-transparent shadow-none px-0 cursor-default'}`} placeholder="0" />
                               <span className="text-[11px] text-muted-foreground font-medium w-5">uds</span>
@@ -602,7 +602,7 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
                           </div>
 
                           <div className="flex justify-between items-center py-2.5 border-b border-border/40 hover:bg-muted/20 px-3 -mx-3 transition-colors">
-                            <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Cabinas de Pintura</Label>
+                            <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Painting Cabins</Label>
                             <div className="flex items-center gap-3">
                               <Input type="number" readOnly={!isEditing} value={formData.paintingCabinsQty || ""} onChange={e => handleChange("paintingCabinsQty", e.target.value)} className={`w-20 h-8 text-right font-mono text-sm ${isEditing ? 'border-muted-foreground/30 focus-visible:ring-1 rounded-sm bg-background/50 shadow-inner' : 'border-transparent bg-transparent shadow-none px-0 cursor-default'}`} placeholder="0" />
                               <span className="text-[11px] text-muted-foreground font-medium w-5">uds</span>
@@ -622,8 +622,8 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
         ) : (
           <div className="flex items-center justify-center h-full text-muted-foreground flex-col bg-muted/5 rounded-xl border border-dashed">
             <Factory className="w-16 h-16 mb-4 text-muted-foreground/30" />
-            <h3 className="text-lg font-medium text-foreground mb-1">Ningún Proveedor Seleccionado</h3>
-            <p className="text-sm text-center max-w-sm">Selecciona un proveedor en el menú lateral para visualizar y editar su capacidad técnica, maquinaria y logística.</p>
+            <h3 className="text-lg font-medium text-foreground mb-1">No Fabricator Selected</h3>
+            <p className="text-sm text-center max-w-sm">Select a fabricator from the sidebar to view and edit technical capacity, machinery, and logistics.</p>
           </div>
         )}
       </div>
