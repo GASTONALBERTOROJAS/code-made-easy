@@ -253,15 +253,42 @@ export const getFlangesDemandProjects = createServerFn({ method: "GET" }).handle
   const projects = await getMasterScheduleProjects();
   const contracts = await getFlangesContracts();
   const rules = await db.select().from(dbFlangesAllocationRules);
+  let savedManualAssignments: any[] = [];
+  try {
+    savedManualAssignments = await db.select().from(dbFlangesProjectAssignments);
+  } catch (err) {
+    console.error("Error reading dbFlangesProjectAssignments:", err);
+  }
 
   // Assignment logic
   for (const project of projects) {
     let remainingTonnage = project.flangesRequiredT;
     let remainingSets = project.flangesRequiredSets || 0;
-    const assignments: { contractId: string, contractName?: string, tonnageAssigned: number, setsAssigned: number }[] = [];
+    const assignments: { contractId: string, contractName?: string, tonnageAssigned: number, setsAssigned: number, source?: string }[] = [];
 
-    // Assignment logic month by month
-    for (const exw of project.exworksSchedule) {
+    // 1. Process manual assignments first (manual priority!)
+    const projManual = savedManualAssignments.filter(
+      (sa: any) => sa.projectKey === project.id || sa.projectKey === (project as any).projectId
+    );
+    for (const ma of projManual) {
+      const contract = contracts.find(c => c.id === ma.contractId);
+      const totalSets = Number(project.flangesRequiredSets) || Number(project.numTowers) || 1;
+      const setsAssigned = Number(ma.numTowersAssigned) || 0;
+      const tonnageAssigned = (setsAssigned / Math.max(1, totalSets)) * (Number(project.flangesRequiredT) || 0);
+      assignments.push({
+        contractId: ma.contractId,
+        contractName: contract?.contractName || ma.contractId,
+        tonnageAssigned,
+        setsAssigned,
+        source: "manual"
+      });
+      remainingTonnage = Math.max(0, remainingTonnage - tonnageAssigned);
+      remainingSets = Math.max(0, remainingSets - setsAssigned);
+    }
+
+    // 2. Assignment logic month by month (only on remaining demand)
+    if (remainingTonnage > 0 && remainingSets > 0) {
+      for (const exw of project.exworksSchedule) {
       let monthRemaining = project.steelRequiredT > 0 ? (exw.tonnage / project.steelRequiredT) * project.flangesRequiredT : 0;
       monthRemaining = Math.min(monthRemaining, remainingTonnage);
       
@@ -335,6 +362,7 @@ export const getFlangesDemandProjects = createServerFn({ method: "GET" }).handle
           }
         }
       }
+    }
     }
 
     project.contractAssignments = assignments;
