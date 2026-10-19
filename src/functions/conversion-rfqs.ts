@@ -25,10 +25,10 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
     model: rfq.model ?? "",
     qty: rfq.qty ?? 0,
     steel: rfq.steelTonnage ?? 0,
-    grossSteel: rfq.grossSteelTonnage ?? Math.round((rfq.steelTonnage ?? 0) * 1.05),
+    grossSteel: rfq.grossSteelTonnage ?? Math.round((rfq.steelTonnage ?? 0) * 1.03),
     scrapRate: rfq.steelTonnage && rfq.steelTonnage > 0
-      ? Number(((((rfq.grossSteelTonnage ?? Math.round(rfq.steelTonnage * 1.05)) - rfq.steelTonnage) / rfq.steelTonnage) * 100).toFixed(1))
-      : 5.0,
+      ? Number(((((rfq.grossSteelTonnage ?? Math.round(rfq.steelTonnage * 1.03)) - rfq.steelTonnage) / rfq.steelTonnage) * 100).toFixed(1))
+      : 3.0,
     flanges: rfq.flangesTonnage ?? 0,
     flangeCurrency: rfq.flangeCurrency ?? "EUR",
     flangeExchangeRate: rfq.flangeExchangeRate ?? 1.0,
@@ -54,7 +54,7 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
     model: data.model ?? null,
     qty: data.qty ?? 0,
     steelTonnage: data.steelTonnage ?? 0,
-    grossSteelTonnage: data.grossSteelTonnage ?? Math.round((data.steelTonnage ?? 0) * 1.05),
+    grossSteelTonnage: data.grossSteelTonnage ?? Math.round((data.steelTonnage ?? 0) * 1.03),
     flangesTonnage: data.flangesTonnage ?? 0,
     flangeCurrency: data.flangeCurrency ?? "EUR",
     flangeExchangeRate: data.flangeExchangeRate ?? 1.0,

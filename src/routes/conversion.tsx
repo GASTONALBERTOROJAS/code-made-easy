@@ -947,7 +947,7 @@ function ConversionPage() {
       const manuObj = manufacturers.find((m) => m.name === manuName);
       const newId = `RFQ-${new Date().getFullYear()}-${String(rfqs.length + 1 + index).padStart(3, "0")}`;
 
-      const estGrossSteel = Math.round(newRfqSteel * 1.05);
+      const estGrossSteel = Math.round(newRfqSteel * 1.03);
       const flangeBomItem = newRfqBOM.find((b) => b.type === "flanges");
       const defaultFlangeCur = flangeBomItem?.currency || "EUR";
       const newRfq: Rfq = {
@@ -961,7 +961,7 @@ function ConversionPage() {
         qty: newRfqQty,
         steel: newRfqSteel,
         grossSteel: estGrossSteel,
-        scrapRate: 5.0,
+        scrapRate: 3.0,
         flanges: newRfqFlanges,
         flangeCurrency: defaultFlangeCur,
         flangeExchangeRate: 1.0,
@@ -1760,7 +1760,7 @@ function ConversionPage() {
                                             </Badge>
                                             {rfq.steel ? (
                                               <span className="text-[9.5px] text-muted-foreground font-mono leading-none whitespace-nowrap">
-                                                {rfq.steel}t net · <span className="text-primary font-medium">{rfq.grossSteel || Math.round(rfq.steel * 1.05)}t gross</span>
+                                                {rfq.steel}t net · <span className="text-primary font-medium">{rfq.grossSteel || Math.round(rfq.steel * 1.03)}t gross</span>
                                               </span>
                                             ) : null}
                                           </div>
@@ -2128,14 +2128,14 @@ function ConversionPage() {
                   <span className="text-[11px] text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
                     <span>Gross Weight (TM)</span>
                     <span className="text-[10px] text-primary bg-primary/10 px-1.5 py-0.2 rounded font-mono font-medium">
-                      +{selectedRfq.scrapRate ?? 5.0}% scrap
+                      +{selectedRfq.scrapRate ?? 3.0}% scrap
                     </span>
                   </span>
                   <div className="text-sm font-semibold font-mono mt-0.5 text-primary">
                     {selectedRfq.grossSteel
                       ? `${selectedRfq.grossSteel.toLocaleString()} t`
                       : selectedRfq.steel
-                      ? `${Math.round(selectedRfq.steel * 1.05).toLocaleString()} t`
+                      ? `${Math.round(selectedRfq.steel * 1.03).toLocaleString()} t`
                       : "-"}
                   </div>
                 </div>
@@ -2510,7 +2510,7 @@ function ConversionPage() {
                   <div className="flex items-center gap-2">
                     <Button
                       onClick={() => {
-                        setPortalGrossSteel(selectedRfq.grossSteel || Math.round((selectedRfq.steel || 0) * 1.05));
+                        setPortalGrossSteel(selectedRfq.grossSteel || Math.round((selectedRfq.steel || 0) * 1.03));
                         setPortalFlangeCurrency(selectedRfq.flangeCurrency || "EUR");
                         setPortalFlangeFxRate(selectedRfq.flangeExchangeRate || (selectedRfq.flangeCurrency === "USD" ? 1.08 : selectedRfq.flangeCurrency === "RMB" ? 7.82 : 1.0));
                         setIsSimulatingPortal(true);
@@ -3465,7 +3465,7 @@ function ConversionPage() {
                 )}
                 {newRfqSteel > 0 && (
                   <Badge variant="secondary" className="text-xs font-mono">
-                    {newRfqSteel.toLocaleString()}t Net (NX) · ~{Math.round(newRfqSteel * 1.05).toLocaleString()}t Gross (+5%)
+                    {newRfqSteel.toLocaleString()}t Net (NX) · ~{Math.round(newRfqSteel * 1.03).toLocaleString()}t Gross (+3%)
                   </Badge>
                 )}
               </div>

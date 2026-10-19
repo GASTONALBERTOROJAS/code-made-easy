@@ -30,10 +30,31 @@ function PortalQuotePage() {
   const search = Route.useSearch();
   const { lang, t } = useI18n();
 
-  const [costs, setCosts] = useState<Record<string, number>>({});
-  const [grossSteel, setGrossSteel] = useState<number>(0);
-  const [flangeCurrency, setFlangeCurrency] = useState<string>("EUR");
-  const [flangeFxRate, setFlangeFxRate] = useState<number>(1.0);
+  const [costs, setCosts] = useState<Record<string, number>>(() => {
+    if (data?.conversionItems) {
+      const initial: Record<string, number> = {};
+      data.conversionItems.forEach((item: any) => {
+        initial[item.id] = Number(item.cost) || 0;
+      });
+      return initial;
+    }
+    return {};
+  });
+  const [grossSteel, setGrossSteel] = useState<number>(() => {
+    if (data?.rfq) {
+      const net = Number(data.rfq.steelTonnage) || 0;
+      return Number(data.rfq.grossSteelTonnage) || Math.round(net * 1.03);
+    }
+    return 0;
+  });
+  const [flangeCurrency, setFlangeCurrency] = useState<string>(() => data?.rfq?.flangeCurrency || "EUR");
+  const [flangeFxRate, setFlangeFxRate] = useState<number>(() => {
+    if (data?.rfq) {
+      const cur = data.rfq.flangeCurrency || "EUR";
+      return Number(data.rfq.flangeExchangeRate) || (cur === "USD" ? 1.08 : cur === "RMB" ? 7.82 : 1.0);
+    }
+    return 1.0;
+  });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
   
@@ -47,7 +68,7 @@ function PortalQuotePage() {
     }
     if (data?.rfq) {
       const net = Number(data.rfq.steelTonnage) || 0;
-      const initialGross = Number(data.rfq.grossSteelTonnage) || Math.round(net * 1.05);
+      const initialGross = Number(data.rfq.grossSteelTonnage) || Math.round(net * 1.03);
       setGrossSteel(initialGross);
       const cur = data.rfq.flangeCurrency || "EUR";
       setFlangeCurrency(cur);
@@ -100,7 +121,7 @@ function PortalQuotePage() {
   const totalWTG = Number(rfq?.qty) || 1;
   const scrapPercent = netSteel > 0
     ? Number((((grossSteel - netSteel) / netSteel) * 100).toFixed(1))
-    : 5.0;
+    : 3.0;
 
   const handleSubmit = async () => {
     if (!search.token) return;
