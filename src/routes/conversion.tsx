@@ -127,6 +127,14 @@ interface Capability {
   supportedModels: string[];
 }
 
+export interface InternalsAllocation {
+  id: string;
+  supplierName: string;
+  contractId: string;
+  packageCategory?: string;
+  assignedQty?: number;
+}
+
 export interface RfqItem {
   id: string;
   name: string;
@@ -136,6 +144,7 @@ export interface RfqItem {
   unitPrice?: number;
   totalPrice?: number;
   currency?: string;
+  assignedContractId?: string;
 }
 
 export interface RfqConversionItem {
@@ -167,6 +176,7 @@ interface Rfq {
   doorFramesContract?: string;
   internalsProvider?: string;
   internalsContract?: string;
+  internalsContracts?: InternalsAllocation[];
   logisticsCostLadder?: number;
   logisticsCostPlatform?: number;
   logisticsCostLift?: number;
@@ -189,6 +199,7 @@ interface Project {
   doorFramesContract: string;
   internalsProvider: string;
   internalsContract: string;
+  internalsAllocations?: InternalsAllocation[];
   steelCosts?: { name: string; unitPrice: number; currency?: string }[];
   flangesCosts?: { name: string; unitPrice: number; currency?: string }[];
   doorFramesCosts?: { name: string; unitPrice: number; currency?: string }[];
@@ -389,6 +400,26 @@ function ConversionPage() {
     let finalInternalsProvider = primaryInternals ? primaryInternals.supplierName : (p.internalsAssignments?.[0]?.supplierName || (internalsContractsDB[0]?.supplierName || "Lynxeo"));
     let finalInternalsContract = primaryInternals ? primaryInternals.id : (p.internalsAssignments?.[0]?.contractId || (internalsContractsDB[0]?.id || "CTR-2027-LYNXEO-01"));
 
+    let internalsAllocations: InternalsAllocation[] = [];
+    if (p.internalsAssignments && p.internalsAssignments.length > 0) {
+      internalsAllocations = p.internalsAssignments.map((a: any, idx: number) => ({
+        id: a.id || `alloc-${idx}-${Date.now()}`,
+        supplierName: a.contractDetails?.supplierName || a.supplierName || finalInternalsProvider,
+        contractId: a.contractId || (a.contractDetails?.id || finalInternalsContract),
+        packageCategory: a.contractDetails?.componentCategory || a.category || (idx === 0 ? "General Internals" : `Package #${idx + 1}`),
+        assignedQty: a.assignedQty || 0,
+      }));
+    } else {
+      internalsAllocations = [
+        {
+          id: `alloc-0-${Date.now()}`,
+          supplierName: finalInternalsProvider,
+          contractId: finalInternalsContract,
+          packageCategory: "General Internals",
+        },
+      ];
+    }
+
     if (p.projectName.includes("Wilfersdorf")) {
       finalSteelProvider = "NORDEX MOCK SUPPLIER";
       finalSteelContract = "CTR-TEST-2026";
@@ -398,6 +429,26 @@ function ConversionPage() {
       finalDoorFramesContract = "b1e042ab-585e-490f-b7e4-86c2fbd59b86";
       finalInternalsProvider = "Lynxeo";
       finalInternalsContract = "CTR-2027-LYNXEO-01";
+      internalsAllocations = [
+        {
+          id: "w-int-1",
+          supplierName: "Lynxeo",
+          contractId: "CTR-2027-LYNXEO-01",
+          packageCategory: "LV-Cables & Busbars",
+        },
+        {
+          id: "w-int-2",
+          supplierName: "Avanti Wind Systems",
+          contractId: "CTR-2026-AVANTI-02",
+          packageCategory: "Internal Lift / Elevators",
+        },
+        {
+          id: "w-int-3",
+          supplierName: "Hailo Wind Systems",
+          contractId: "CTR-2026-HAILO-01",
+          packageCategory: "Ladders & Platforms",
+        },
+      ];
 
       steelCosts.length = 0;
       steelCosts.push({ name: "Base Price", unitPrice: 1250.5, currency: "EUR" });
@@ -451,6 +502,7 @@ function ConversionPage() {
       doorFramesContract: finalDoorFramesContract,
       internalsProvider: finalInternalsProvider,
       internalsContract: finalInternalsContract,
+      internalsAllocations,
       steelCosts,
       flangesCosts,
       doorFramesCosts,
@@ -594,6 +646,7 @@ function ConversionPage() {
   const [isDoorFramesLocked, setIsDoorFramesLocked] = useState(true);
   const [newRfqInternalsProvider, setNewRfqInternalsProvider] = useState("");
   const [newRfqInternalsContract, setNewRfqInternalsContract] = useState("");
+  const [newRfqInternalsAllocations, setNewRfqInternalsAllocations] = useState<InternalsAllocation[]>([]);
   const [isInternalsLocked, setIsInternalsLocked] = useState(true);
   const [newRfqModel, setNewRfqModel] = useState("");
   const [newRfqQty, setNewRfqQty] = useState(0);
@@ -607,6 +660,31 @@ function ConversionPage() {
   const totalBomSum = useMemo(() => {
     return newRfqBOM.reduce((sum, item) => sum + (Number(item.totalPrice) || 0), 0);
   }, [newRfqBOM]);
+
+  const updateInternalsAlloc = (id: string, field: keyof InternalsAllocation, value: any) => {
+    setNewRfqInternalsAllocations((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, [field]: value } : item))
+    );
+  };
+
+  const removeInternalsAlloc = (id: string) => {
+    setNewRfqInternalsAllocations((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const addInternalsAlloc = () => {
+    const defaultSupplier = internalsProvidersDB[0] || "Lynxeo";
+    const matchedContracts = internalsContractsDB.filter((c: any) => c.supplierName === defaultSupplier);
+    const defaultContract = matchedContracts[0]?.id || "SPOT";
+    setNewRfqInternalsAllocations((prev) => [
+      ...prev,
+      {
+        id: `int-${Date.now()}`,
+        supplierName: defaultSupplier,
+        contractId: defaultContract,
+        packageCategory: `Package #${prev.length + 1}`,
+      },
+    ]);
+  };
 
   // Incomplete alert state
   const [incompleteProjectWarning, setIncompleteProjectWarning] = useState<string | null>(null);
@@ -877,6 +955,18 @@ function ConversionPage() {
         setIsDoorFramesLocked(true);
         setNewRfqInternalsProvider(proj.internalsProvider || "");
         setNewRfqInternalsContract(proj.internalsContract || "");
+        setNewRfqInternalsAllocations(
+          proj.internalsAllocations && proj.internalsAllocations.length > 0
+            ? [...proj.internalsAllocations]
+            : [
+                {
+                  id: `init-${Date.now()}`,
+                  supplierName: proj.internalsProvider || "Lynxeo",
+                  contractId: proj.internalsContract || "CTR-2027-LYNXEO-01",
+                  packageCategory: "General Internals",
+                },
+              ],
+        );
         setIsInternalsLocked(true);
 
         setNewRfqBOM(buildRfqBomItems(proj, initialQty, calculatedSteel, calculatedFlanges, initialModel));
@@ -1105,8 +1195,9 @@ function ConversionPage() {
         flangesContract: newRfqFlangesContract,
         doorFramesProvider: newRfqDoorFramesProvider,
         doorFramesContract: newRfqDoorFramesContract,
-        internalsProvider: newRfqInternalsProvider,
-        internalsContract: newRfqInternalsContract,
+        internalsProvider: newRfqInternalsAllocations.map((a) => a.supplierName).filter(Boolean).join(", ") || newRfqInternalsProvider,
+        internalsContract: newRfqInternalsAllocations.map((a) => a.contractId).filter(Boolean).join(", ") || newRfqInternalsContract,
+        internalsContracts: [...newRfqInternalsAllocations],
         logisticsCostLadder: 0,
         logisticsCostPlatform: 0,
         logisticsCostLift: 0,
@@ -1135,21 +1226,25 @@ function ConversionPage() {
             flangesContract: newRfqFlangesContract,
             doorFramesProvider: newRfqDoorFramesProvider,
             doorFramesContract: newRfqDoorFramesContract,
-            internalsProvider: newRfqInternalsProvider,
-            internalsContract: newRfqInternalsContract,
-            bomItems: newRfqBOM.map((b) => ({
-              ...b,
-              assignedContractId:
-                b.type === "steel"
-                  ? newRfqContract
-                  : b.type === "flanges"
-                    ? newRfqFlangesContract
-                    : b.type === "doorframes"
-                      ? newRfqDoorFramesContract
-                      : b.type === "internals"
-                        ? newRfqInternalsContract
-                        : null,
-            })) as any,
+            internalsProvider: newRfqInternalsAllocations.map((a) => a.supplierName).filter(Boolean).join(", ") || newRfqInternalsProvider,
+            internalsContract: newRfqInternalsAllocations.map((a) => a.contractId).filter(Boolean).join(", ") || newRfqInternalsContract,
+            internalsContracts: newRfqInternalsAllocations,
+            bomItems: newRfqBOM.map((b) => {
+              let assignedContractId = null;
+              if (b.type === "steel") assignedContractId = newRfqContract;
+              else if (b.type === "flanges") assignedContractId = newRfqFlangesContract;
+              else if (b.type === "doorframes") assignedContractId = newRfqDoorFramesContract;
+              else if (b.type === "internals") {
+                const matched = newRfqInternalsAllocations.find((a) =>
+                  a.packageCategory && (b.name.toLowerCase().includes(a.packageCategory.toLowerCase()) || a.packageCategory.toLowerCase().includes(b.name.toLowerCase()))
+                );
+                assignedContractId = matched ? matched.contractId : (newRfqInternalsAllocations[0]?.contractId || newRfqInternalsContract);
+              }
+              return {
+                ...b,
+                assignedContractId,
+              };
+            }) as any,
             conversionItems: newRfqConversionItems,
           },
         });
@@ -1177,6 +1272,7 @@ function ConversionPage() {
     setIsDoorFramesLocked(true);
     setNewRfqInternalsProvider("");
     setNewRfqInternalsContract("");
+    setNewRfqInternalsAllocations([]);
     setIsInternalsLocked(true);
     setNewRfqModel("");
     setNewRfqQty(0);
@@ -2396,13 +2492,23 @@ function ConversionPage() {
                               >
                                 <div className="flex items-center justify-between">
                                   <span>{titleMap[category]}</span>
-                                  {categoryAllocation && (
+                                  {category === "internals" && selectedRfq.internalsContracts && selectedRfq.internalsContracts.length > 0 ? (
+                                    <div className="flex flex-wrap items-center gap-1.5 font-normal text-[10px] normal-case">
+                                      {selectedRfq.internalsContracts.map((c, i) => (
+                                        <span key={i} className="text-muted-foreground bg-background/60 px-1.5 py-0.5 rounded border border-border/50">
+                                          <span className="text-primary font-semibold mr-1">{c.packageCategory || `Pkg #${i + 1}`}:</span>
+                                          <strong className="text-foreground mr-1">{c.supplierName}</strong>
+                                          <span className="font-mono text-primary font-semibold">({c.contractId})</span>
+                                        </span>
+                                      ))}
+                                    </div>
+                                  ) : categoryAllocation ? (
                                     <div className="flex items-center gap-2 font-normal text-[11px] normal-case">
                                       <span className="text-muted-foreground">Supplier: <strong className="text-foreground font-medium">{categoryAllocation.supplier}</strong></span>
                                       <span className="text-muted-foreground">·</span>
                                       <span className="text-muted-foreground">Contract: <strong className="text-primary font-mono">{categoryAllocation.contract}</strong></span>
                                     </div>
-                                  )}
+                                  ) : null}
                                 </div>
                               </TableCell>
                             </TableRow>
@@ -2594,23 +2700,51 @@ function ConversionPage() {
                         <Boxes className="h-3.5 w-3.5 text-primary" /> Internals Allocation
                       </span>
                       <Badge variant="outline" className="text-[10px] font-mono">
-                        {selectedRfq.qty ? `${selectedRfq.qty} sets` : "Demand"}
+                        {selectedRfq.internalsContracts && selectedRfq.internalsContracts.length > 0
+                          ? `${selectedRfq.internalsContracts.length} ${selectedRfq.internalsContracts.length === 1 ? "Contract" : "Contracts"}`
+                          : selectedRfq.qty
+                            ? `${selectedRfq.qty} sets`
+                            : "Demand"}
                       </Badge>
                     </div>
-                    <div className="space-y-1.5 text-xs">
-                      <div>
-                        <span className="text-[10px] text-muted-foreground block">Supplier</span>
-                        <div className="font-medium text-foreground bg-background/60 px-2.5 py-1.5 rounded border border-border/50">
-                          {selectedRfq.internalsProvider || "Lynxeo"}
+                    {selectedRfq.internalsContracts && selectedRfq.internalsContracts.length > 0 ? (
+                      <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                        {selectedRfq.internalsContracts.map((alloc, idx) => (
+                          <div
+                            key={alloc.id || idx}
+                            className="p-2 rounded bg-background/80 border border-border/60 text-xs space-y-1"
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="text-[10px] font-semibold uppercase text-primary tracking-wide">
+                                {alloc.packageCategory || `Package #${idx + 1}`}
+                              </span>
+                              <span className="font-mono text-[11px] text-primary font-semibold">
+                                {alloc.contractId || "SPOT"}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="text-muted-foreground">Supplier:</span>
+                              <span className="font-medium text-foreground">{alloc.supplierName || "—"}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5 text-xs">
+                        <div>
+                          <span className="text-[10px] text-muted-foreground block">Supplier</span>
+                          <div className="font-medium text-foreground bg-background/60 px-2.5 py-1.5 rounded border border-border/50">
+                            {selectedRfq.internalsProvider || "Lynxeo"}
+                          </div>
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-muted-foreground block">Contract</span>
+                          <div className="font-mono text-primary font-semibold bg-background/60 px-2.5 py-1.5 rounded border border-border/50">
+                            {selectedRfq.internalsContract || "CTR-2027-LYNXEO-01"}
+                          </div>
                         </div>
                       </div>
-                      <div>
-                        <span className="text-[10px] text-muted-foreground block">Contract</span>
-                        <div className="font-mono text-primary font-semibold bg-background/60 px-2.5 py-1.5 rounded border border-border/50">
-                          {selectedRfq.internalsContract || "CTR-2027-LYNXEO-01"}
-                        </div>
-                      </div>
-                    </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -4150,75 +4284,149 @@ function ConversionPage() {
                   </div>
 
                   {/* 4. INTERNALS ALLOCATION */}
-                  <div className="p-2.5 rounded-lg border border-border/70 bg-background/50 space-y-2">
+                  <div className="p-2.5 rounded-lg border border-border/70 bg-background/50 space-y-2.5">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-semibold text-foreground text-[11px] uppercase tracking-wider flex items-center gap-1.5">
                         <Boxes className="h-3.5 w-3.5 text-primary" /> Internals Allocation
                       </span>
-                      {newRfqProjectName && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (isInternalsLocked) {
-                              setConfirmDialog({
-                                open: true,
-                                title: "Override Warning",
-                                desc: "Are you sure you want to override the default internals allocated to this project?",
-                                onConfirm: () => setIsInternalsLocked(false),
-                              });
-                            } else {
-                              setIsInternalsLocked(true);
-                            }
-                          }}
-                          className={`flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded transition-colors ${
-                            isInternalsLocked
-                              ? "text-amber-500 bg-amber-500/10 hover:bg-amber-500/20"
-                              : "text-emerald-500 bg-emerald-500/10 hover:bg-emerald-500/20"
-                          }`}
-                        >
-                          {isInternalsLocked ? <Lock className="h-2.5 w-2.5" /> : <Unlock className="h-2.5 w-2.5" />}
-                          {isInternalsLocked ? "Locked" : "Unlocked"}
-                        </button>
-                      )}
+                      <div className="flex items-center gap-1.5">
+                        <Badge variant="outline" className="text-[10px] py-0 px-1.5 font-mono">
+                          {newRfqInternalsAllocations.length} {newRfqInternalsAllocations.length === 1 ? "Contract" : "Contracts"}
+                        </Badge>
+                        {newRfqProjectName && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (isInternalsLocked) {
+                                setConfirmDialog({
+                                  open: true,
+                                  title: "Override Warning",
+                                  desc: "Are you sure you want to override the default internals contracts allocated to this project?",
+                                  onConfirm: () => setIsInternalsLocked(false),
+                                });
+                              } else {
+                                setIsInternalsLocked(true);
+                              }
+                            }}
+                            className={`flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded transition-colors ${
+                              isInternalsLocked
+                                ? "text-amber-500 bg-amber-500/10 hover:bg-amber-500/20"
+                                : "text-emerald-500 bg-emerald-500/10 hover:bg-emerald-500/20"
+                            }`}
+                          >
+                            {isInternalsLocked ? <Lock className="h-2.5 w-2.5" /> : <Unlock className="h-2.5 w-2.5" />}
+                            {isInternalsLocked ? "Locked" : "Unlocked"}
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <div className="space-y-1">
-                      <span className="text-[10.5px] text-muted-foreground">Internals Supplier</span>
-                      <select
-                        required
-                        disabled={isInternalsLocked && !!newRfqProjectName}
-                        value={newRfqInternalsProvider}
-                        onChange={(e) => {
-                          setNewRfqInternalsProvider(e.target.value);
-                          setNewRfqInternalsContract("");
-                        }}
-                        className="w-full h-8 text-xs bg-background rounded-md border border-border text-foreground px-2 focus:ring-1 focus:ring-primary disabled:opacity-50 disabled:bg-muted"
+
+                    {/* Internals Contracts List */}
+                    <div className="space-y-2">
+                      {newRfqInternalsAllocations.map((alloc, idx) => {
+                        const rowContracts = internalsContractsDB.filter(
+                          (c: any) => !alloc.supplierName || c.supplierName === alloc.supplierName,
+                        );
+
+                        if (isInternalsLocked) {
+                          return (
+                            <div
+                              key={alloc.id || idx}
+                              className="p-2 rounded-md bg-muted/40 border border-border/60 text-xs space-y-1"
+                            >
+                              <div className="flex items-center justify-between">
+                                <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-primary/10 text-primary">
+                                  {alloc.packageCategory || `Package #${idx + 1}`}
+                                </span>
+                                <span className="font-mono text-[11px] text-primary font-semibold">
+                                  {alloc.contractId || "SPOT"}
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-muted-foreground flex items-center justify-between">
+                                <span>Supplier: <strong className="text-foreground font-medium">{alloc.supplierName || "—"}</strong></span>
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <div
+                            key={alloc.id || idx}
+                            className="p-2 rounded-md bg-background border border-border/80 space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-1.5">
+                              <Input
+                                value={alloc.packageCategory || ""}
+                                onChange={(e) => updateInternalsAlloc(alloc.id, "packageCategory", e.target.value)}
+                                placeholder="Package (e.g. Lift, Cables, Ladders)"
+                                className="h-6 text-[10.5px] px-2 bg-muted/50 border-border text-foreground"
+                              />
+                              {newRfqInternalsAllocations.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => removeInternalsAlloc(alloc.id)}
+                                  className="text-muted-foreground hover:text-red-400 p-1 rounded"
+                                  title="Remove Contract Allocation"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </button>
+                              )}
+                            </div>
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <div>
+                                <span className="text-[9.5px] text-muted-foreground block mb-0.5">Supplier</span>
+                                <select
+                                  value={alloc.supplierName}
+                                  onChange={(e) => {
+                                    const newSupp = e.target.value;
+                                    const matching = internalsContractsDB.filter((c: any) => c.supplierName === newSupp);
+                                    updateInternalsAlloc(alloc.id, "supplierName", newSupp);
+                                    updateInternalsAlloc(alloc.id, "contractId", matching[0]?.id || "SPOT");
+                                  }}
+                                  className="w-full h-7 text-[11px] bg-background rounded border border-border text-foreground px-1.5 focus:ring-1 focus:ring-primary"
+                                >
+                                  <option value="">-- Supplier --</option>
+                                  {internalsProvidersDB.map((p) => (
+                                    <option key={p} value={p}>
+                                      {p}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div>
+                                <span className="text-[9.5px] text-muted-foreground block mb-0.5">Contract</span>
+                                <select
+                                  value={alloc.contractId}
+                                  onChange={(e) => updateInternalsAlloc(alloc.id, "contractId", e.target.value)}
+                                  className="w-full h-7 text-[11px] bg-background rounded border border-border text-foreground px-1.5 focus:ring-1 focus:ring-primary"
+                                >
+                                  <option value="">-- Contract --</option>
+                                  {rowContracts.map((c: any) => (
+                                    <option key={c.id} value={c.id}>
+                                      {c.contractName || c.id}
+                                    </option>
+                                  ))}
+                                  <option value="SPOT">SPOT</option>
+                                </select>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {!isInternalsLocked && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={addInternalsAlloc}
+                        className="w-full h-7 text-[11px] border-dashed border-border hover:bg-muted/50 flex items-center justify-center gap-1.5 text-muted-foreground hover:text-foreground"
                       >
-                        <option value="">-- Select Internals Supplier --</option>
-                        {internalsProvidersDB.map((p) => (
-                          <option key={p} value={p}>
-                            {p}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[10.5px] text-muted-foreground">Internals Contract</span>
-                      <select
-                        required
-                        disabled={isInternalsLocked && !!newRfqProjectName}
-                        value={newRfqInternalsContract}
-                        onChange={(e) => setNewRfqInternalsContract(e.target.value)}
-                        className="w-full h-8 text-xs bg-background rounded-md border border-border text-foreground px-2 focus:ring-1 focus:ring-primary disabled:opacity-50 disabled:bg-muted"
-                      >
-                        <option value="">-- Select Internals Contract --</option>
-                        {filteredInternalsContracts.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.contractName || c.id}
-                          </option>
-                        ))}
-                        <option value="SPOT">SPOT</option>
-                      </select>
-                    </div>
+                        <Plus className="h-3 w-3" />
+                        <span>Add Internals Contract</span>
+                      </Button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -4465,8 +4673,20 @@ function ConversionPage() {
                                           {category === "doorframes" && newRfqDoorFramesProvider && (
                                             <span className="text-muted-foreground">Supplier: <strong className="text-foreground">{newRfqDoorFramesProvider}</strong> · Contract: <strong className="text-primary font-mono">{newRfqDoorFramesContract || "SPOT"}</strong></span>
                                           )}
-                                          {category === "internals" && newRfqInternalsProvider && (
-                                            <span className="text-muted-foreground">Supplier: <strong className="text-foreground">{newRfqInternalsProvider}</strong> · Contract: <strong className="text-primary font-mono">{newRfqInternalsContract || "SPOT"}</strong></span>
+                                          {category === "internals" && (
+                                            newRfqInternalsAllocations.length > 0 ? (
+                                              <div className="flex flex-wrap items-center gap-1.5 font-normal text-[10px] normal-case">
+                                                {newRfqInternalsAllocations.map((c, i) => (
+                                                  <span key={i} className="text-muted-foreground bg-background/60 px-1.5 py-0.5 rounded border border-border/50">
+                                                    <span className="text-primary font-semibold mr-1">{c.packageCategory || `Pkg #${i + 1}`}:</span>
+                                                    <strong className="text-foreground mr-1">{c.supplierName}</strong>
+                                                    <span className="font-mono text-primary font-semibold">({c.contractId})</span>
+                                                  </span>
+                                                ))}
+                                              </div>
+                                            ) : newRfqInternalsProvider ? (
+                                              <span className="text-muted-foreground">Supplier: <strong className="text-foreground">{newRfqInternalsProvider}</strong> · Contract: <strong className="text-primary font-mono">{newRfqInternalsContract || "SPOT"}</strong></span>
+                                            ) : null
                                           )}
                                         </div>
                                       </div>

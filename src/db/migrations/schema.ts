@@ -1,4 +1,4 @@
-import { pgTable, pgSchema, text, bigint, date, boolean, real, unique, timestamp } from "drizzle-orm/pg-core"
+import { pgTable, pgSchema, text, bigint, date, boolean, real, unique, timestamp, jsonb } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
 
 export const schema03Entrega = pgSchema("03_entrega");
@@ -611,6 +611,7 @@ export const dbConversionRfqs = schema03Entrega.table("db_conversion_rfqs", {
 	doorFramesContract: text("door_frames_contract"),
 	internalsProvider: text("internals_provider"),
 	internalsContract: text("internals_contract"),
+	internalsContracts: jsonb("internals_contracts"),
 	logisticsCostLadder: bigint("logistics_cost_ladder", { mode: "number" }).default(0),
 	logisticsCostPlatform: bigint("logistics_cost_platform", { mode: "number" }).default(0),
 	logisticsCostLift: bigint("logistics_cost_lift", { mode: "number" }).default(0),
