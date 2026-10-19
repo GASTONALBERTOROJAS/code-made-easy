@@ -2243,7 +2243,7 @@ function ConversionPage() {
               {/* Dynamic BOM Table */}
               <div className="space-y-4">
                 <h3 className="text-sm font-semibold border-b border-border/50 pb-2 text-foreground">
-                  Materials to Supply (Consolidated BOM)
+                  Materials to Supply (Direct Buy)
                 </h3>
                 <div className="border border-border rounded-xl overflow-hidden">
                   <Table>
@@ -3883,7 +3883,7 @@ function ConversionPage() {
                       </TabsTrigger>
                       <TabsTrigger value="bom" className="text-xs h-7 px-3 flex items-center gap-1.5">
                         <ClipboardList className="h-3.5 w-3.5 text-blue-500" />
-                        <span>Materials BOM</span>
+                        <span>Direct Buy</span>
                         <Badge variant="secondary" className="text-[10px] h-4 px-1.5 ml-1">
                           {newRfqBOM.length}
                         </Badge>
@@ -3925,7 +3925,7 @@ function ConversionPage() {
                         }
                         className="h-7 text-xs border-border hover:bg-muted/50 text-primary"
                       >
-                        <Plus className="h-3 w-3 mr-1" /> Add BOM Component
+                        <Plus className="h-3 w-3 mr-1" /> Add Direct Buy Component
                       </Button>
                     )}
                   </div>
@@ -4036,10 +4036,10 @@ function ConversionPage() {
                     </div>
                   </TabsContent>
 
-                  {/* TAB 2: MATERIALS BOM */}
+                  {/* TAB 2: DIRECT BUY */}
                   <TabsContent value="bom" className="flex-1 min-h-0 flex flex-col p-4 m-0 overflow-hidden space-y-2">
                     <div className="flex items-center justify-between text-xs text-muted-foreground px-1 shrink-0">
-                      <span>Bill of materials supplied to the tower fabricator for manufacturing:</span>
+                      <span>Direct buy components & materials supplied to the tower fabricator:</span>
                       <span className="font-mono text-[11px]">
                         Total Value:{" "}
                         <strong className="text-foreground">
