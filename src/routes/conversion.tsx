@@ -3561,7 +3561,7 @@ function ConversionPage() {
                     >
                       {availableModelsForProject.map((tm) => (
                         <option key={tm.model} value={tm.model}>
-                          {tm.model} ({tm.count} {tm.count === 1 ? "tower" : "towers"} in project)
+                          {tm.model}
                         </option>
                       ))}
                     </select>
