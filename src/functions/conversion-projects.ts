@@ -170,7 +170,8 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
     // Use the fully mapped function to ensure all nested properties (plateConditions, etc) are present
     const steelContracts = await getSteelContracts();
     const flangesContracts = await getFlangesContracts();
-    const doorframesContracts: any[] = []; // Removed missing doorframes import
+    const actualFlangesContracts = flangesContracts.filter((c: any) => c.componentType !== 'door_frames' && c.componentType !== 'doorframes');
+    const doorframesContracts = flangesContracts.filter((c: any) => c.componentType === 'door_frames' || c.componentType === 'doorframes');
     const internalsContracts = await getInternalsContracts();
 
     // Group assignments by project
