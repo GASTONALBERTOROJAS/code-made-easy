@@ -4081,7 +4081,7 @@ function ConversionPage() {
 
                               const titleMap: Record<string, string> = {
                                 steel: "Steel Plates",
-                                flanges: "Forged Flanges",
+                                flanges: "Flanges",
                                 doorframes: "Door Frames",
                                 internals: "Internal Components",
                                 extra: "Additional Components",
