@@ -3515,28 +3515,6 @@ function ConversionPage() {
                 </SheetDescription>
               </div>
             </div>
-            {newRfqProjectName && (
-              <div className="flex items-center gap-2">
-                <Badge variant="outline" className="text-xs bg-primary/5 text-primary border-primary/20 font-medium">
-                  {newRfqProjectName}
-                </Badge>
-                {newRfqModel && (
-                  <Badge variant="secondary" className="text-xs font-mono">
-                    {newRfqModel}
-                  </Badge>
-                )}
-                {newRfqQty > 0 && (
-                  <Badge variant="secondary" className="text-xs">
-                    {newRfqQty} Towers
-                  </Badge>
-                )}
-                {newRfqSteel > 0 && (
-                  <Badge variant="secondary" className="text-xs font-mono">
-                    {newRfqSteel.toLocaleString()}t Net (NX) · ~{Math.round(newRfqSteel * 1.03).toLocaleString()}t Gross (+3%)
-                  </Badge>
-                )}
-              </div>
-            )}
           </SheetHeader>
 
           <form onSubmit={handleCreateRfq} className="flex-1 min-h-0 flex flex-col overflow-hidden">
@@ -3621,6 +3599,32 @@ function ConversionPage() {
                           Full Lot ({newRfqQty})
                         </Badge>
                       )}
+                    </div>
+                  </div>
+                )}
+
+                {/* 1.3 STEEL DEMAND SPECIFICATIONS (LIST FORMAT) */}
+                {newRfqProjectName && newRfqSteel > 0 && (
+                  <div className="p-2.5 rounded-lg bg-background border border-border/80 shadow-2xs space-y-2">
+                    <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center justify-between">
+                      <span>Steel Demand</span>
+                      <span className="text-[10px] text-primary bg-primary/10 px-1.5 py-0.2 rounded font-mono font-medium">
+                        +3.0% scrap
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div className="bg-muted/30 rounded p-1.5 border border-border/50">
+                        <div className="text-[10px] text-muted-foreground">Net Steel (NX)</div>
+                        <div className="font-mono font-bold text-foreground mt-0.5">
+                          {newRfqSteel.toLocaleString()} t
+                        </div>
+                      </div>
+                      <div className="bg-primary/5 rounded p-1.5 border border-primary/20">
+                        <div className="text-[10px] text-primary font-medium">Gross Steel (TM)</div>
+                        <div className="font-mono font-bold text-primary mt-0.5">
+                          ~{Math.round(newRfqSteel * 1.03).toLocaleString()} t
+                        </div>
+                      </div>
                     </div>
                   </div>
                 )}
