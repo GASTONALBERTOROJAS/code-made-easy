@@ -166,6 +166,7 @@ interface Project {
   name: string;
   model: string;
   qty: number;
+  towers?: { model: string; count: number; components?: any[] }[];
   steel: number;
   flanges: number;
   steelProvider: string;
@@ -401,6 +402,7 @@ function ConversionPage() {
       name: p.projectName,
       model: p.towerModel || "SG-145 120m",
       qty: p.qtyTowers || 0,
+      towers: p.towers && p.towers.length > 0 ? p.towers : [{ model: p.towerModel || "Generic", count: p.qtyTowers || 1, components: p.towerBOM || [] }],
       steel: p.steelRequiredT || 0,
       flanges: p.flangesRequiredSets || 0,
       steelProvider: finalSteelProvider,
@@ -563,6 +565,211 @@ function ConversionPage() {
     navigate({ search: { tab: value } });
   };
 
+  // RFQ Creation Project and Models helpers
+  const selectedProject = useMemo(() => {
+    return projectsDB.find((p) => p.name === newRfqProjectName) || null;
+  }, [projectsDB, newRfqProjectName]);
+
+  const availableModelsForProject = useMemo(() => {
+    if (!selectedProject) return [];
+    if (selectedProject.towers && selectedProject.towers.length > 0) {
+      return selectedProject.towers;
+    }
+    return [{ model: selectedProject.model || "Generic", count: selectedProject.qty || 1, components: selectedProject.towerBOM || [] }];
+  }, [selectedProject]);
+
+  const currentModelMaxQty = useMemo(() => {
+    const match = availableModelsForProject.find((m) => m.model === newRfqModel);
+    return match ? match.count : (selectedProject?.qty || 1);
+  }, [availableModelsForProject, newRfqModel, selectedProject]);
+
+  const buildRfqBomItems = (proj: Project, qty: number, steel: number, flanges: number, selectedModelName?: string): RfqItem[] => {
+    const bomItems: RfqItem[] = [];
+    let index = 1;
+
+    if (proj.steelCosts && proj.steelCosts.length > 0) {
+      proj.steelCosts.forEach((cost) => {
+        bomItems.push({
+          id: `b${index++}-${Date.now()}`,
+          name: cost.name,
+          qty: steel,
+          type: "steel",
+          unitPrice: cost.unitPrice,
+          totalPrice: steel * cost.unitPrice,
+          currency: cost.currency,
+        });
+      });
+    } else {
+      bomItems.push({
+        id: `b${index++}-${Date.now()}`,
+        name: `Base Price`,
+        qty: steel,
+        type: "steel",
+        unitPrice: 0,
+        totalPrice: 0,
+        currency: "EUR",
+      });
+    }
+
+    if (proj.flangesCosts && proj.flangesCosts.length > 0) {
+      proj.flangesCosts.forEach((cost) => {
+        bomItems.push({
+          id: `b${index++}-${Date.now()}`,
+          name: cost.name,
+          qty: flanges,
+          type: "flanges",
+          unitPrice: cost.unitPrice,
+          totalPrice: flanges * cost.unitPrice,
+          currency: cost.currency,
+        });
+      });
+    } else {
+      bomItems.push({
+        id: `b${index++}-${Date.now()}`,
+        name: `Base Price`,
+        qty: flanges,
+        type: "flanges",
+        unitPrice: 0,
+        totalPrice: 0,
+        currency: "EUR",
+      });
+    }
+
+    if (proj.doorFramesCosts && proj.doorFramesCosts.length > 0) {
+      proj.doorFramesCosts.forEach((cost) => {
+        bomItems.push({
+          id: `b${index++}-${Date.now()}`,
+          name: cost.name,
+          qty: qty,
+          type: "doorframes",
+          unitPrice: cost.unitPrice,
+          totalPrice: qty * cost.unitPrice,
+          currency: cost.currency,
+        });
+      });
+    } else {
+      bomItems.push({
+        id: `b${index++}-${Date.now()}`,
+        name: `Base Price`,
+        qty: qty,
+        type: "doorframes",
+        unitPrice: 0,
+        totalPrice: 0,
+        currency: "EUR",
+      });
+    }
+
+    // Determine components from selected tower model or project fallback
+    const towerObj = proj.towers?.find((t) => t.model === selectedModelName);
+    const activeTowerBom = (towerObj?.components && towerObj.components.length > 0) ? towerObj.components : (proj.towerBOM || []);
+
+    if (activeTowerBom && activeTowerBom.length > 0) {
+      for (const item of activeTowerBom) {
+        const totalQty = item.qty * qty;
+        const compCosts =
+          proj.internalsCosts?.filter((c) => c.componentName === item.name) || [];
+
+        if (compCosts.length > 0) {
+          compCosts.forEach((cost) => {
+            bomItems.push({
+              id: `b${index++}-${Date.now()}`,
+              name: `${item.name} - ${cost.name}`,
+              qty: totalQty,
+              type: "internals",
+              unitPrice: cost.unitPrice,
+              totalPrice: totalQty * cost.unitPrice,
+              currency: cost.currency,
+            });
+          });
+        } else {
+          bomItems.push({
+            id: `b${index++}-${Date.now()}`,
+            name: item.name,
+            qty: totalQty,
+            type: "internals",
+            unitPrice: 0,
+            totalPrice: 0,
+            currency: "EUR",
+          });
+        }
+      }
+      const genericCosts = proj.internalsCosts?.filter((c) => c.componentName === "ALL") || [];
+      genericCosts.forEach((cost) => {
+        bomItems.push({
+          id: `b${index++}-${Date.now()}`,
+          name: cost.name,
+          qty: qty,
+          type: "internals",
+          unitPrice: cost.unitPrice,
+          totalPrice: qty * cost.unitPrice,
+          currency: cost.currency,
+        });
+      });
+    } else {
+      bomItems.push(
+        {
+          id: `b${index++}-${Date.now()}`,
+          name: "Internal Lift",
+          qty: qty,
+          type: "internals",
+          unitPrice: 0,
+          totalPrice: 0,
+          currency: "EUR",
+        },
+        {
+          id: `b${index++}-${Date.now()}`,
+          name: "Service Platforms",
+          qty: qty * 3,
+          type: "internals",
+          unitPrice: 0,
+          totalPrice: 0,
+          currency: "EUR",
+        },
+        {
+          id: `b${index++}-${Date.now()}`,
+          name: "Aluminum Ladders",
+          qty: qty * 5,
+          type: "internals",
+          unitPrice: 0,
+          totalPrice: 0,
+          currency: "EUR",
+        },
+      );
+    }
+
+    return bomItems;
+  };
+
+  const handleModelChange = (modelName: string) => {
+    if (!selectedProject) return;
+    const modelObj = availableModelsForProject.find((m) => m.model === modelName);
+    const newQty = modelObj ? modelObj.count : 1;
+    const unitSteel = selectedProject.qty > 0 ? Math.round(selectedProject.steel / selectedProject.qty) : 250;
+    const unitFlanges = selectedProject.qty > 0 ? Math.round(selectedProject.flanges / selectedProject.qty) : 1;
+    const calculatedSteel = unitSteel * newQty;
+    const calculatedFlanges = unitFlanges * newQty;
+
+    setNewRfqModel(modelName);
+    setNewRfqQty(newQty);
+    setNewRfqSteel(calculatedSteel);
+    setNewRfqFlanges(calculatedFlanges);
+    setNewRfqBOM(buildRfqBomItems(selectedProject, newQty, calculatedSteel, calculatedFlanges, modelName));
+  };
+
+  const handleQtyChange = (qtyInput: number) => {
+    if (!selectedProject) return;
+    const safeQty = Math.max(1, qtyInput);
+    const unitSteel = selectedProject.qty > 0 ? Math.round(selectedProject.steel / selectedProject.qty) : 250;
+    const unitFlanges = selectedProject.qty > 0 ? Math.round(selectedProject.flanges / selectedProject.qty) : 1;
+    const calculatedSteel = unitSteel * safeQty;
+    const calculatedFlanges = unitFlanges * safeQty;
+
+    setNewRfqQty(safeQty);
+    setNewRfqSteel(calculatedSteel);
+    setNewRfqFlanges(calculatedFlanges);
+    setNewRfqBOM(buildRfqBomItems(selectedProject, safeQty, calculatedSteel, calculatedFlanges, newRfqModel));
+  };
+
   // Pre-fill values if project is selected in Create RFQ
   useEffect(() => {
     if (!newRfqProjectName) {
@@ -585,167 +792,27 @@ function ConversionPage() {
         setIncompleteProjectWarning(missingFields.join(", "));
       } else {
         setIncompleteProjectWarning(null);
-        setNewRfqModel(proj.model);
-        setNewRfqQty(proj.qty);
-        setNewRfqSteel(proj.steel);
-        setNewRfqFlanges(proj.flanges);
+        const models = proj.towers && proj.towers.length > 0 ? proj.towers : [{ model: proj.model || "Generic", count: proj.qty || 1, components: proj.towerBOM || [] }];
+        const firstModel = models[0];
+        const initialModel = firstModel.model;
+        const initialQty = firstModel.count;
+
+        const unitSteel = proj.qty > 0 ? Math.round(proj.steel / proj.qty) : 250;
+        const unitFlanges = proj.qty > 0 ? Math.round(proj.flanges / proj.qty) : 1;
+        const calculatedSteel = unitSteel * initialQty;
+        const calculatedFlanges = unitFlanges * initialQty;
+
+        setNewRfqModel(initialModel);
+        setNewRfqQty(initialQty);
+        setNewRfqSteel(calculatedSteel);
+        setNewRfqFlanges(calculatedFlanges);
         setNewRfqProvider(proj.steelProvider);
         setNewRfqContract(proj.steelContract);
         setIsSteelLocked(true);
         setNewRfqFlangesContract(proj.flangesAssignments?.[0]?.contractId || "");
         setIsFlangesLocked(true);
 
-        // Pre-fill BOM table
-        const bomItems: RfqItem[] = [];
-        let index = 1;
-
-        if (proj.steelCosts && proj.steelCosts.length > 0) {
-          proj.steelCosts.forEach((cost) => {
-            bomItems.push({
-              id: `b${index++}-${Date.now()}`,
-              name: cost.name,
-              qty: proj.steel,
-              type: "steel",
-              unitPrice: cost.unitPrice,
-              totalPrice: proj.steel * cost.unitPrice,
-              currency: cost.currency,
-            });
-          });
-        } else {
-          bomItems.push({
-            id: `b${index++}-${Date.now()}`,
-            name: `Base Price`,
-            qty: proj.steel,
-            type: "steel",
-            unitPrice: 0,
-            totalPrice: 0,
-            currency: "EUR",
-          });
-        }
-
-        if (proj.flangesCosts && proj.flangesCosts.length > 0) {
-          proj.flangesCosts.forEach((cost) => {
-            bomItems.push({
-              id: `b${index++}-${Date.now()}`,
-              name: cost.name,
-              qty: proj.flanges,
-              type: "flanges",
-              unitPrice: cost.unitPrice,
-              totalPrice: proj.flanges * cost.unitPrice,
-              currency: cost.currency,
-            });
-          });
-        } else {
-          bomItems.push({
-            id: `b${index++}-${Date.now()}`,
-            name: `Base Price`,
-            qty: proj.flanges,
-            type: "flanges",
-            unitPrice: 0,
-            totalPrice: 0,
-            currency: "EUR",
-          });
-        }
-
-        if (proj.doorFramesCosts && proj.doorFramesCosts.length > 0) {
-          proj.doorFramesCosts.forEach((cost) => {
-            bomItems.push({
-              id: `b${index++}-${Date.now()}`,
-              name: cost.name,
-              qty: proj.qty,
-              type: "doorframes",
-              unitPrice: cost.unitPrice,
-              totalPrice: proj.qty * cost.unitPrice,
-              currency: cost.currency,
-            });
-          });
-        } else {
-          bomItems.push({
-            id: `b${index++}-${Date.now()}`,
-            name: `Base Price`,
-            qty: proj.qty,
-            type: "doorframes",
-            unitPrice: 0,
-            totalPrice: 0,
-            currency: "EUR",
-          });
-        }
-
-        if (proj.towerBOM && proj.towerBOM.length > 0) {
-          for (const item of proj.towerBOM) {
-            const totalQty = item.qty * proj.qty;
-            const compCosts =
-              proj.internalsCosts?.filter((c) => c.componentName === item.name) || [];
-
-            if (compCosts.length > 0) {
-              compCosts.forEach((cost) => {
-                bomItems.push({
-                  id: `b${index++}-${Date.now()}`,
-                  name: `${item.name} - ${cost.name}`,
-                  qty: totalQty,
-                  type: "internals",
-                  unitPrice: cost.unitPrice,
-                  totalPrice: totalQty * cost.unitPrice,
-                  currency: cost.currency,
-                });
-              });
-            } else {
-              bomItems.push({
-                id: `b${index++}-${Date.now()}`,
-                name: item.name,
-                qty: totalQty,
-                type: "internals",
-                unitPrice: 0,
-                totalPrice: 0,
-                currency: "EUR",
-              });
-            }
-          }
-          const genericCosts = proj.internalsCosts?.filter((c) => c.componentName === "ALL") || [];
-          genericCosts.forEach((cost) => {
-            bomItems.push({
-              id: `b${index++}-${Date.now()}`,
-              name: cost.name,
-              qty: proj.qty,
-              type: "internals",
-              unitPrice: cost.unitPrice,
-              totalPrice: proj.qty * cost.unitPrice,
-              currency: cost.currency,
-            });
-          });
-        } else {
-          bomItems.push(
-            {
-              id: `b${index++}-${Date.now()}`,
-              name: "Internal Lift",
-              qty: proj.qty,
-              type: "internals",
-              unitPrice: 0,
-              totalPrice: 0,
-              currency: "EUR",
-            },
-            {
-              id: `b${index++}-${Date.now()}`,
-              name: "Service Platforms",
-              qty: proj.qty * 3,
-              type: "internals",
-              unitPrice: 0,
-              totalPrice: 0,
-              currency: "EUR",
-            },
-            {
-              id: `b${index++}-${Date.now()}`,
-              name: "Aluminum Ladders",
-              qty: proj.qty * 5,
-              type: "internals",
-              unitPrice: 0,
-              totalPrice: 0,
-              currency: "EUR",
-            },
-          );
-        }
-
-        setNewRfqBOM(bomItems);
+        setNewRfqBOM(buildRfqBomItems(proj, initialQty, calculatedSteel, calculatedFlanges, initialModel));
 
         // Pre-fill Conversion items table
         setNewRfqConversionItems(
@@ -3496,6 +3563,67 @@ function ConversionPage() {
                     ))}
                   </select>
                 </div>
+
+                {/* 1.1 TOWER MODEL SELECTOR */}
+                {newRfqProjectName && (
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-foreground flex items-center justify-between">
+                      <span>Tower Model</span>
+                      <span className="text-[10px] text-primary font-medium">
+                        {availableModelsForProject.length > 1
+                          ? `${availableModelsForProject.length} models available`
+                          : "Single Model"}
+                      </span>
+                    </label>
+                    <select
+                      required
+                      value={newRfqModel}
+                      onChange={(e) => handleModelChange(e.target.value)}
+                      className="w-full h-8 text-xs bg-background rounded-md border border-border text-foreground px-2 focus:ring-1 focus:ring-primary shadow-xs font-mono"
+                    >
+                      {availableModelsForProject.map((tm) => (
+                        <option key={tm.model} value={tm.model}>
+                          {tm.model} ({tm.count} {tm.count === 1 ? "tower" : "towers"} in project)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {/* 1.2 PARTIAL QUANTITY INPUT */}
+                {newRfqProjectName && (
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <label className="font-semibold text-foreground">
+                        Quantity to Quote (Towers)
+                      </label>
+                      <span className="text-[10px] text-muted-foreground font-mono">
+                        Available: {currentModelMaxQty} {currentModelMaxQty === 1 ? "tower" : "towers"}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        type="number"
+                        min={1}
+                        max={currentModelMaxQty || 999}
+                        value={newRfqQty}
+                        onChange={(e) => handleQtyChange(Math.max(1, parseInt(e.target.value) || 1))}
+                        className="h-8 text-xs font-mono font-semibold"
+                        required
+                      />
+                      {newRfqQty < currentModelMaxQty && (
+                        <Badge variant="outline" className="text-[10px] text-amber-500 border-amber-500/30 whitespace-nowrap">
+                          Partial Lot ({newRfqQty}/{currentModelMaxQty})
+                        </Badge>
+                      )}
+                      {newRfqQty === currentModelMaxQty && (
+                        <Badge variant="outline" className="text-[10px] text-emerald-500 border-emerald-500/30 whitespace-nowrap">
+                          Full Lot ({newRfqQty})
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 {/* Incomplete warning panel */}
                 {incompleteProjectWarning && (

@@ -177,11 +177,47 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
     const result = projects.map(p => {
       const pAssignments = assignments.filter(a => a.conversionProjectId === p.id);
       const msData = msProjects.find(ms => ms.projectName === p.projectName);
+
+      // Aggregate individual tower models and quantities from Master Schedule
+      const msRows = msProjects.filter(ms => ms.projectName === p.projectName && (ms.itemCode === "04_3_0" || !ms.itemCode));
+      const towersMap = new Map<string, number>();
+      for (const row of msRows) {
+        if (row.fullTower) {
+          const count = Number(row.wtgTotal) || 1;
+          towersMap.set(row.fullTower, (towersMap.get(row.fullTower) || 0) + count);
+        }
+      }
+      if (towersMap.size === 0) {
+        const anyRows = msProjects.filter(ms => ms.projectName === p.projectName);
+        for (const row of anyRows) {
+          if (row.fullTower) {
+            const count = Number(row.wtgTotal) || 1;
+            towersMap.set(row.fullTower, (towersMap.get(row.fullTower) || 0) + count);
+          }
+        }
+      }
+      let resolvedTowers = Array.from(towersMap.entries()).map(([model, count]) => {
+        const catMatch = towersCatalog.find(cat => cat.model === model || model?.includes(cat.model) || cat.model?.includes(model));
+        return {
+          model,
+          count,
+          components: catMatch?.components || []
+        };
+      });
+      if (resolvedTowers.length === 0) {
+        resolvedTowers = [{
+          model: p.towerModel || "Generic",
+          count: p.qtyTowers || 1,
+          components: []
+        }];
+      }
+
       const towerBOM = msData?.fullTower ? towersCatalog.find(t => t.model === msData.fullTower || msData.fullTower?.includes(t.model))?.components || [] : [];
       
       return {
         ...p,
         masterScheduleData: msData || null,
+        towers: resolvedTowers,
         towerBOM,
         towerAssignments: pAssignments.filter(a => a.moduleType === 'towers').map(a => ({
           ...a,
