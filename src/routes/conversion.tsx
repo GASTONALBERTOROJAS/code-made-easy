@@ -281,6 +281,65 @@ function ConversionPage() {
 
   const { dbManufacturers, allProjects, steelContractsDB, dbRfqs, flangesContractsDB, doorFramesContractsDB, internalsContractsDB } = Route.useLoaderData();
 
+  const getPackageNameForContract = (
+    contractId?: string,
+    contractDetails?: any,
+    supplierName?: string,
+    idx: number = 0
+  ): string => {
+    const details = contractDetails || internalsContractsDB.find((c: any) => c.id === contractId);
+    const categories: string[] = [];
+    if (details?.currencies?.length > 0) {
+      details.currencies.forEach((cur: any) => {
+        if (cur.componentCategory && !categories.includes(cur.componentCategory)) {
+          categories.push(cur.componentCategory);
+        }
+      });
+    }
+    const compNames: string[] = [];
+    if (details?.currencies?.length > 0) {
+      details.currencies.forEach((cur: any) => {
+        if (cur.componentName && !compNames.includes(cur.componentName)) {
+          compNames.push(cur.componentName);
+        }
+      });
+    }
+    const combined = [
+      ...categories,
+      ...compNames,
+      details?.contractName || "",
+      contractId || "",
+      supplierName || "",
+    ]
+      .join(" ")
+      .toLowerCase();
+
+    if (
+      combined.includes("cable") ||
+      combined.includes("lynxeo") ||
+      combined.includes("prysmian") ||
+      combined.includes("far east")
+    ) {
+      return "Cables & Electrical";
+    }
+    if (combined.includes("lift") || combined.includes("elevator") || combined.includes("avanti")) {
+      return "Lift & Elevator System";
+    }
+    if (combined.includes("ladder") || combined.includes("fall arrest") || combined.includes("hailo")) {
+      return "Ladders & Fall Arrest";
+    }
+    if (combined.includes("platform") || combined.includes("deck") || combined.includes("service")) {
+      return "Service Platforms";
+    }
+    if (combined.includes("busbar")) {
+      return "Busbars & Power";
+    }
+    if (categories.length > 0) {
+      return categories.slice(0, 2).join(" & ");
+    }
+    return idx === 0 ? "Tower Internals Package" : `Internals Package #${idx + 1}`;
+  };
+
   const projectsDB: Project[] = (allProjects || []).map((p: any) => {
     const primarySteel = p.steelAssignments?.[0]?.contractDetails;
     const primaryFlanges = p.flangesAssignments?.[0]?.contractDetails;
@@ -402,20 +461,24 @@ function ConversionPage() {
 
     let internalsAllocations: InternalsAllocation[] = [];
     if (p.internalsAssignments && p.internalsAssignments.length > 0) {
-      internalsAllocations = p.internalsAssignments.map((a: any, idx: number) => ({
-        id: a.id || `alloc-${idx}-${Date.now()}`,
-        supplierName: a.contractDetails?.supplierName || a.supplierName || finalInternalsProvider,
-        contractId: a.contractId || (a.contractDetails?.id || finalInternalsContract),
-        packageCategory: a.contractDetails?.componentCategory || a.category || (idx === 0 ? "General Internals" : `Package #${idx + 1}`),
-        assignedQty: a.assignedQty || 0,
-      }));
+      internalsAllocations = p.internalsAssignments.map((a: any, idx: number) => {
+        const supp = a.contractDetails?.supplierName || a.supplierName || finalInternalsProvider;
+        const ctrId = a.contractId || (a.contractDetails?.id || finalInternalsContract);
+        return {
+          id: a.id || `alloc-${idx}-${Date.now()}`,
+          supplierName: supp,
+          contractId: ctrId,
+          packageCategory: a.contractDetails?.componentCategory || a.category || getPackageNameForContract(ctrId, a.contractDetails, supp, idx),
+          assignedQty: a.assignedQty || 0,
+        };
+      });
     } else {
       internalsAllocations = [
         {
           id: `alloc-0-${Date.now()}`,
           supplierName: finalInternalsProvider,
           contractId: finalInternalsContract,
-          packageCategory: "General Internals",
+          packageCategory: getPackageNameForContract(finalInternalsContract, primaryInternals, finalInternalsProvider, 0),
         },
       ];
     }
@@ -675,13 +738,19 @@ function ConversionPage() {
     const defaultSupplier = internalsProvidersDB[0] || "Lynxeo";
     const matchedContracts = internalsContractsDB.filter((c: any) => c.supplierName === defaultSupplier);
     const defaultContract = matchedContracts[0]?.id || "SPOT";
+    const autoPkg = getPackageNameForContract(
+      defaultContract,
+      matchedContracts[0],
+      defaultSupplier,
+      newRfqInternalsAllocations.length,
+    );
     setNewRfqInternalsAllocations((prev) => [
       ...prev,
       {
         id: `int-${Date.now()}`,
         supplierName: defaultSupplier,
         contractId: defaultContract,
-        packageCategory: `Package #${prev.length + 1}`,
+        packageCategory: autoPkg,
       },
     ]);
   };
@@ -963,7 +1032,7 @@ function ConversionPage() {
                   id: `init-${Date.now()}`,
                   supplierName: proj.internalsProvider || "Lynxeo",
                   contractId: proj.internalsContract || "CTR-2027-LYNXEO-01",
-                  packageCategory: "General Internals",
+                  packageCategory: getPackageNameForContract(proj.internalsContract, null, proj.internalsProvider, 0),
                 },
               ],
         );
@@ -4380,8 +4449,11 @@ function ConversionPage() {
                                   onChange={(e) => {
                                     const newSupp = e.target.value;
                                     const matching = internalsContractsDB.filter((c: any) => c.supplierName === newSupp);
+                                    const newCtr = matching[0]?.id || "SPOT";
+                                    const suggestedPkg = getPackageNameForContract(newCtr, matching[0], newSupp, idx);
                                     updateInternalsAlloc(alloc.id, "supplierName", newSupp);
-                                    updateInternalsAlloc(alloc.id, "contractId", matching[0]?.id || "SPOT");
+                                    updateInternalsAlloc(alloc.id, "contractId", newCtr);
+                                    updateInternalsAlloc(alloc.id, "packageCategory", suggestedPkg);
                                   }}
                                   className="w-full h-7 text-[11px] bg-background rounded border border-border text-foreground px-1.5 focus:ring-1 focus:ring-primary"
                                 >
@@ -4397,7 +4469,13 @@ function ConversionPage() {
                                 <span className="text-[9.5px] text-muted-foreground block mb-0.5">Contract</span>
                                 <select
                                   value={alloc.contractId}
-                                  onChange={(e) => updateInternalsAlloc(alloc.id, "contractId", e.target.value)}
+                                  onChange={(e) => {
+                                    const newCtr = e.target.value;
+                                    const cObj = internalsContractsDB.find((c: any) => c.id === newCtr);
+                                    const suggestedPkg = getPackageNameForContract(newCtr, cObj, alloc.supplierName, idx);
+                                    updateInternalsAlloc(alloc.id, "contractId", newCtr);
+                                    updateInternalsAlloc(alloc.id, "packageCategory", suggestedPkg);
+                                  }}
                                   className="w-full h-7 text-[11px] bg-background rounded border border-border text-foreground px-1.5 focus:ring-1 focus:ring-primary"
                                 >
                                   <option value="">-- Contract --</option>
