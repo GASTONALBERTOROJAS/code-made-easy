@@ -112,7 +112,6 @@ export function AppSidebar() {
             { url: "/conversion", search: { tab: "dashboard" }, label: t("nav.conversion.dashboard" as never) },
             { url: "/conversion/projects", label: t("nav.conversion.projects" as never) },
             { url: "/conversion", search: { tab: "rfqs" }, label: t("nav.conversion.rfqs" as never) },
-            { url: "/conversion", search: { tab: "tco" }, label: "TCO Towers" },
             { url: "/conversion", search: { tab: "manufacturers" }, label: t("nav.conversion.manufacturers" as never) },
             { url: "/conversion", search: { tab: "history" }, label: t("nav.conversion.history" as never) },
             { url: "/conversion/rules", label: t("nav.conversion.rules" as never) }

@@ -759,15 +759,16 @@ function ConversionPage() {
   // New RFQ dynamic tables & governance state
   const [newRfqBOM, setNewRfqBOM] = useState<RfqItem[]>([]);
   const [newRfqConversionItems, setNewRfqConversionItems] = useState<RfqConversionItem[]>([]);
-  const [rfqModalTab, setRfqModalTab] = useState<"scope" | "contracts" | "manufacturers" | "pricing">("scope");
+  const [rfqModalTab, setRfqModalTab] = useState<"scope" | "contracts" | "manufacturers" | "tco">("scope");
   const [newRfqSections, setNewRfqSections] = useState<string[]>([
     "Complete Tower Unit",
   ]);
   const [newRfqPartialNotes, setNewRfqPartialNotes] = useState("");
   const [newRfqHandlingFeeRate, setNewRfqHandlingFeeRate] = useState(0.02);
+  const [newRfqTargetConversionPerTower, setNewRfqTargetConversionPerTower] = useState<number>(65000);
   const [newRfqDestinationPort, setNewRfqDestinationPort] = useState("Bilbao");
   const [newRfqPaintingSystem, setNewRfqPaintingSystem] = useState("C4");
-  const [newRfqTowerTransportCost, setNewRfqTowerTransportCost] = useState(0);
+  const [newRfqTowerTransportCost, setNewRfqTowerTransportCost] = useState(18500);
   const [manuRegionFilter, setManuRegionFilter] = useState("all");
   const [isRequestingLogistics, setIsRequestingLogistics] = useState(false);
 
@@ -795,6 +796,26 @@ function ConversionPage() {
   const totalBomSum = useMemo(() => {
     return newRfqBOM.reduce((sum, item) => sum + (Number(item.totalPrice) || 0), 0);
   }, [newRfqBOM]);
+
+  const directBuyTotalPerTower = useMemo(() => {
+    return newRfqQty > 0 ? totalBomSum / newRfqQty : 0;
+  }, [totalBomSum, newRfqQty]);
+
+  const handlingFeePerTower = useMemo(() => {
+    return directBuyTotalPerTower * (newRfqHandlingFeeRate || 0.02);
+  }, [directBuyTotalPerTower, newRfqHandlingFeeRate]);
+
+  const towerCostPerTower = useMemo(() => {
+    return directBuyTotalPerTower + handlingFeePerTower + (newRfqTargetConversionPerTower || 0);
+  }, [directBuyTotalPerTower, handlingFeePerTower, newRfqTargetConversionPerTower]);
+
+  const simulatedLandedCostPerTower = useMemo(() => {
+    return towerCostPerTower + (newRfqTowerTransportCost || 0);
+  }, [towerCostPerTower, newRfqTowerTransportCost]);
+
+  const totalLotLandedCost = useMemo(() => {
+    return simulatedLandedCostPerTower * (newRfqQty || 1);
+  }, [simulatedLandedCostPerTower, newRfqQty]);
 
   const updateInternalsAlloc = (id: string, field: keyof InternalsAllocation, value: any) => {
     setNewRfqInternalsAllocations((prev) =>
@@ -838,12 +859,6 @@ function ConversionPage() {
   const [newCapAssignedSections, setNewCapAssignedSections] = useState(0);
   const [newCapModels, setNewCapModels] = useState<string[]>([]);
   const [selectedModelToAdd, setSelectedModelToAdd] = useState("SG-145 120m");
-
-  // Window 4: TCO Towers state
-  const [tcoFilterProject, setTcoFilterProject] = useState("all");
-  const [tcoFilterManufacturer, setTcoFilterManufacturer] = useState("all");
-  const [tcoSearch, setTcoSearch] = useState("");
-  const [selectedTcoRfq, setSelectedTcoRfq] = useState<any>(null);
 
   // Tab switcher from URL change
   const handleTabChange = (value: string) => {
@@ -1328,6 +1343,8 @@ function ConversionPage() {
       const defaultFlangeCur = flangeBomItem?.currency || "EUR";
       const directBuyTotalPerTower = newRfqQty > 0 ? (newRfqBOM.reduce((sum, item) => sum + (Number(item.totalPrice) || 0), 0) / newRfqQty) : 0;
       const handlingFeeAmountPerTower = directBuyTotalPerTower * (newRfqHandlingFeeRate || 0.02);
+      const estTowerCost = Math.round(directBuyTotalPerTower + handlingFeeAmountPerTower + (newRfqTargetConversionPerTower || 65000));
+      const estTotalLandedCost = Math.round(estTowerCost + (newRfqTowerTransportCost || 18500));
 
       const newRfq: Rfq = {
         id: newId,
@@ -1365,6 +1382,8 @@ function ConversionPage() {
         hasDiscount: false,
         paintingSystem: newRfqPaintingSystem,
         partialScopeNotes: newRfqPartialNotes,
+        towerCost: estTowerCost,
+        totalLandedCost: estTotalLandedCost,
         sections: [...newRfqSections],
         consolidatedBOM: [...newRfqBOM],
         conversionItems: [...newRfqConversionItems],
@@ -1535,69 +1554,27 @@ function ConversionPage() {
   };
 
   const isRfqTab = tab === "rfqs";
-  const isTcoTab = tab === "tco";
 
   return (
     <PageShell
-      title={
-        isTcoTab
-          ? "TCO Towers - Total Cost of Ownership"
-          : isRfqTab
-            ? "Conversion RFQs"
-            : t("conversion.title")
-      }
+      title={isRfqTab ? "Conversion RFQs" : t("conversion.title")}
       subtitle={
-        isTcoTab
-          ? "Consolidated landed cost matrix, BOM analysis & multi-project tower comparisons"
-          : isRfqTab
-            ? "Tower fabrication sourcing, quote comparison & dual-award allocation"
-            : t("conversion.subtitle")
+        isRfqTab
+          ? "Tower fabrication sourcing, quote comparison & dual-award allocation"
+          : t("conversion.subtitle")
       }
       className={
-        isRfqTab || isTcoTab
+        isRfqTab
           ? "px-4 py-3 lg:px-6 max-w-[1750px] mx-auto h-[calc(100vh-3.5rem)] flex flex-col overflow-hidden"
           : undefined
       }
       headerClassName={
-        isRfqTab || isTcoTab
+        isRfqTab
           ? "flex flex-wrap items-center justify-between gap-3 mb-2 shrink-0"
           : undefined
       }
       actions={
-        isTcoTab ? (
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                alert("TCO Matrix Export: Generated XLSX spreadsheet with full Direct Buy BOM and TM conversion breakdown.");
-              }}
-              className="h-8 px-3 text-xs flex items-center gap-1.5 border-border hover:bg-muted/50"
-            >
-              <Download className="h-3.5 w-3.5 text-blue-400" />
-              <span>Export TCO Matrix</span>
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                alert("Import TCO Baseline: Select CSV/XLSX file to update project target landed costs.");
-              }}
-              className="h-8 px-3 text-xs flex items-center gap-1.5 border-border hover:bg-muted/50"
-            >
-              <Upload className="h-3.5 w-3.5 text-emerald-400" />
-              <span>Import TCO Data</span>
-            </Button>
-            <Button
-              size="sm"
-              onClick={() => setIsCreatingRfq(true)}
-              className="h-8 px-3 text-xs flex items-center gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground font-medium shadow-sm"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>New RFQ</span>
-            </Button>
-          </div>
-        ) : isRfqTab ? (
+        isRfqTab ? (
           <div className="flex items-center gap-2">
             <Button
               variant="outline"
@@ -1637,7 +1614,7 @@ function ConversionPage() {
       <Tabs
         value={tab}
         onValueChange={handleTabChange}
-        className={isRfqTab || isTcoTab ? "w-full flex-1 flex flex-col min-h-0" : "w-full"}
+        className={isRfqTab ? "w-full flex-1 flex flex-col min-h-0" : "w-full"}
       >
         {/* TAB 1: DASHBOARD PANEL */}
         <TabsContent value="dashboard" className="space-y-6">
@@ -2417,382 +2394,6 @@ function ConversionPage() {
                     </div>
                   </div>
                 </Card>
-              </>
-            );
-          })()}
-        </TabsContent>
-
-        {/* TAB: TCO TOWERS (WINDOW 4) */}
-        <TabsContent value="tco" className="flex-1 flex flex-col min-h-0 mt-0 space-y-3">
-          {(() => {
-            // Filter quotes for TCO matrix
-            const tcoQuotes = rfqs.filter((r) => {
-              if (tcoFilterProject !== "all" && r.project !== tcoFilterProject) return false;
-              if (tcoFilterManufacturer !== "all" && r.manufacturer !== tcoFilterManufacturer) return false;
-              if (tcoSearch.trim()) {
-                const q = tcoSearch.toLowerCase();
-                const matchProject = (r.project || "").toLowerCase().includes(q);
-                const matchManu = (r.manufacturer || "").toLowerCase().includes(q);
-                const matchModel = (r.model || "").toLowerCase().includes(q);
-                if (!matchProject && !matchManu && !matchModel) return false;
-              }
-              return true;
-            });
-
-            // Group by project to determine lowest landed cost winner
-            const minCostByProject: Record<string, number> = {};
-            rfqs.forEach((r) => {
-              const cost = r.totalLandedCost || (r.towerCost ? r.towerCost + (r.towerTransportCost || 0) : 0);
-              if (cost > 0) {
-                if (!minCostByProject[r.project] || cost < minCostByProject[r.project]) {
-                  minCostByProject[r.project] = cost;
-                }
-              }
-            });
-
-            const uniqueProjects = Array.from(new Set(rfqs.map((r) => r.project).filter(Boolean)));
-            const uniqueManus = Array.from(new Set(rfqs.map((r) => r.manufacturer).filter(Boolean)));
-
-            const totalTcoTowers = tcoQuotes.reduce((acc, r) => acc + (r.qty || 0), 0);
-            const totalTcoValue = tcoQuotes.reduce((acc, r) => {
-              const c = r.totalLandedCost || (r.towerCost ? r.towerCost + (r.towerTransportCost || 0) : 0);
-              return acc + (c * (r.qty || 1));
-            }, 0);
-
-            return (
-              <>
-                {/* 1. COMPACT KPI STRIP */}
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-3 shrink-0">
-                  <Card className="bg-card/70 border-border p-3 flex items-center justify-between shadow-xs">
-                    <div>
-                      <div className="text-[11px] text-muted-foreground uppercase tracking-wider font-semibold">TCO Evaluated Lots</div>
-                      <div className="text-xl font-bold font-mono text-foreground mt-0.5">{tcoQuotes.length} Quotes</div>
-                    </div>
-                    <Boxes className="h-7 w-7 text-primary/40" />
-                  </Card>
-
-                  <Card className="bg-card/70 border-border p-3 flex items-center justify-between shadow-xs">
-                    <div>
-                      <div className="text-[11px] text-muted-foreground uppercase tracking-wider font-semibold">Evaluated WTGs</div>
-                      <div className="text-xl font-bold font-mono text-primary mt-0.5">{totalTcoTowers} Towers</div>
-                    </div>
-                    <Target className="h-7 w-7 text-primary/40" />
-                  </Card>
-
-                  <Card className="bg-card/70 border-border p-3 flex items-center justify-between shadow-xs">
-                    <div>
-                      <div className="text-[11px] text-muted-foreground uppercase tracking-wider font-semibold">Handling Fee Baseline</div>
-                      <div className="text-xl font-bold font-mono text-emerald-400 mt-0.5">2.0% on Direct Buy</div>
-                      <div className="text-[10px] text-muted-foreground">Exempts TM conversion labor</div>
-                    </div>
-                    <Euro className="h-7 w-7 text-emerald-500/40" />
-                  </Card>
-
-                  <Card className="bg-card/70 border-border p-3 flex items-center justify-between shadow-xs">
-                    <div>
-                      <div className="text-[11px] text-muted-foreground uppercase tracking-wider font-semibold">Total Portfolio Landed Value</div>
-                      <div className="text-xl font-bold font-mono text-foreground mt-0.5">
-                        €{Math.round(totalTcoValue).toLocaleString()}
-                      </div>
-                    </div>
-                    <TrendingUp className="h-7 w-7 text-blue-500/40" />
-                  </Card>
-                </div>
-
-                {/* 2. FILTER & SEARCH TOOLBAR */}
-                <div className="flex flex-wrap items-center justify-between gap-2 p-2 px-3 rounded-lg border border-border/80 bg-muted/20 backdrop-blur-sm shrink-0">
-                  <div className="flex items-center gap-2">
-                    <div className="relative">
-                      <Search className="h-3.5 w-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                      <Input
-                        value={tcoSearch}
-                        onChange={(e) => setTcoSearch(e.target.value)}
-                        placeholder="Search project, model, TM..."
-                        className="h-8 pl-8 text-xs w-48 bg-background/80"
-                      />
-                    </div>
-
-                    <select
-                      value={tcoFilterProject}
-                      onChange={(e) => setTcoFilterProject(e.target.value)}
-                      className="h-8 text-xs rounded-md border border-border bg-background/80 text-foreground px-2 focus:ring-1 focus:ring-primary cursor-pointer font-medium"
-                    >
-                      <option value="all">All Projects ({uniqueProjects.length})</option>
-                      {uniqueProjects.map((p) => (
-                        <option key={p} value={p}>{p}</option>
-                      ))}
-                    </select>
-
-                    <select
-                      value={tcoFilterManufacturer}
-                      onChange={(e) => setTcoFilterManufacturer(e.target.value)}
-                      className="h-8 text-xs rounded-md border border-border bg-background/80 text-foreground px-2 focus:ring-1 focus:ring-primary cursor-pointer font-medium"
-                    >
-                      <option value="all">All Tower Fabricators ({uniqueManus.length})</option>
-                      {uniqueManus.map((m) => (
-                        <option key={m} value={m}>{m}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <Badge variant="outline" className="text-xs bg-background/80 font-mono py-1 px-2.5">
-                      Formula: Landed Cost = Tower Cost + Transport
-                    </Badge>
-                  </div>
-                </div>
-
-                {/* 3. HIGH-DENSITY TCO MATRIX */}
-                <Card className="flex-1 min-h-0 flex flex-col bg-card/60 border border-border/80 shadow-sm rounded-lg overflow-hidden">
-                  <div className="flex-1 min-h-0 overflow-y-auto">
-                    <Table className="relative w-full border-collapse">
-                      <TableHeader className="sticky top-0 z-10 bg-background/95 backdrop-blur-md border-b border-border shadow-xs">
-                        <TableRow className="h-8 border-none hover:bg-transparent">
-                          <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1 pl-3">
-                            Project & Country
-                          </TableHead>
-                          <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1">
-                            Model & Lot
-                          </TableHead>
-                          <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1">
-                            Tower Manufacturer
-                          </TableHead>
-                          <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1 text-center">
-                            Incoterm
-                          </TableHead>
-                          <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1 text-right">
-                            1. TM Conversion (€)
-                          </TableHead>
-                          <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1 text-right">
-                            2. Direct Buy BOM (€)
-                          </TableHead>
-                          <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1 text-right">
-                            3. Fee 2% (€)
-                          </TableHead>
-                          <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1 text-right">
-                            4. Freight (€)
-                          </TableHead>
-                          <TableHead className="text-[11px] font-semibold text-emerald-400 uppercase tracking-wider py-1 text-right font-bold">
-                            Landed Cost / WTG
-                          </TableHead>
-                          <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1 text-right">
-                            Total Project Landed
-                          </TableHead>
-                          <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1 text-center">
-                            Breakdown
-                          </TableHead>
-                          <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1 text-center pr-3">
-                            Actions
-                          </TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody className="divide-y divide-border/60">
-                        {tcoQuotes.length === 0 ? (
-                          <TableRow>
-                            <TableCell colSpan={12} className="h-32 text-center text-xs text-muted-foreground italic">
-                              No TCO quotations match the current filter criteria.
-                            </TableCell>
-                          </TableRow>
-                        ) : (
-                          tcoQuotes.map((rfq) => {
-                            const matchedProject = projectsDB.find((p) => p.name === rfq.project);
-                            const directBuy = rfq.consolidatedBOM?.reduce((sum: number, item: any) => sum + (Number(item.totalPrice) || 0), 0) || 178500;
-                            const handlingFee = Math.round(directBuy * (rfq.handlingFeeRate || 0.02));
-                            const conversionCost = rfq.towerCost ? Math.max(0, rfq.towerCost - directBuy - handlingFee) : 62500;
-                            const transportCost = rfq.towerTransportCost || 18500;
-                            const landedCost = rfq.totalLandedCost || (directBuy + handlingFee + conversionCost + transportCost);
-                            const totalProjectLanded = landedCost * (rfq.qty || 1);
-
-                            const isLowestForProject = minCostByProject[rfq.project] && Math.abs(landedCost - minCostByProject[rfq.project]) < 1;
-                            const arithmeticSum = conversionCost + directBuy + handlingFee + transportCost;
-                            const isBreakdownAccurate = Math.abs(arithmeticSum - landedCost) < 5;
-
-                            return (
-                              <TableRow
-                                key={rfq.id}
-                                className={`h-11 hover:bg-muted/30 transition-colors ${
-                                  isLowestForProject ? "bg-emerald-500/5 hover:bg-emerald-500/10" : ""
-                                }`}
-                              >
-                                <TableCell className="pl-3 py-1">
-                                  <div className="font-bold text-xs text-foreground">{rfq.project}</div>
-                                  <div className="text-[10px] text-muted-foreground flex items-center gap-1 mt-0.5">
-                                    <Globe className="h-3 w-3 text-primary" />
-                                    <span>{matchedProject?.installationCountry || matchedProject?.country || "Europe"}</span>
-                                  </div>
-                                </TableCell>
-                                <TableCell className="py-1">
-                                  <div className="font-mono text-xs font-semibold text-foreground">{rfq.model || "SG-145 120m"}</div>
-                                  <div className="text-[10px] text-muted-foreground font-mono">{rfq.qty || 1} complete WTGs</div>
-                                </TableCell>
-                                <TableCell className="py-1">
-                                  <div className="font-bold text-xs text-foreground">{rfq.manufacturer}</div>
-                                  <div className="text-[10px] text-muted-foreground">{rfq.status}</div>
-                                </TableCell>
-                                <TableCell className="py-1 text-center">
-                                  <Badge variant="outline" className="text-[10px] font-mono py-0.5 px-2 bg-background border-border">
-                                    {rfq.offeredIncoterm || "EXW"}
-                                  </Badge>
-                                </TableCell>
-                                <TableCell className="py-1 text-right font-mono text-xs text-foreground">
-                                  €{Math.round(conversionCost).toLocaleString()}
-                                </TableCell>
-                                <TableCell className="py-1 text-right font-mono text-xs text-foreground">
-                                  €{Math.round(directBuy).toLocaleString()}
-                                </TableCell>
-                                <TableCell className="py-1 text-right font-mono text-xs text-emerald-400">
-                                  €{handlingFee.toLocaleString()}
-                                </TableCell>
-                                <TableCell className="py-1 text-right font-mono text-xs text-muted-foreground">
-                                  €{Math.round(transportCost).toLocaleString()}
-                                </TableCell>
-                                <TableCell className="py-1 text-right font-mono text-xs font-bold">
-                                  <div className="flex items-center justify-end gap-1.5">
-                                    {isLowestForProject && (
-                                      <Badge className="bg-emerald-500 text-slate-950 font-extrabold text-[9px] px-1 py-0">
-                                        ★ Best Landed
-                                      </Badge>
-                                    )}
-                                    <span className={isLowestForProject ? "text-emerald-400 font-extrabold text-sm" : "text-foreground"}>
-                                      €{Math.round(landedCost).toLocaleString()}
-                                    </span>
-                                  </div>
-                                </TableCell>
-                                <TableCell className="py-1 text-right font-mono text-xs font-bold text-foreground">
-                                  €{Math.round(totalProjectLanded).toLocaleString()}
-                                </TableCell>
-                                <TableCell className="py-1 text-center">
-                                  {isBreakdownAccurate ? (
-                                    <Badge variant="outline" className="text-[9px] bg-emerald-500/10 text-emerald-400 border-emerald-500/30">
-                                      ✓ 100% Cuadrado
-                                    </Badge>
-                                  ) : (
-                                    <Badge variant="outline" className="text-[9px] bg-amber-500/10 text-amber-400 border-amber-500/30">
-                                      ⚠️ ±€{Math.abs(Math.round(arithmeticSum - landedCost))}
-                                    </Badge>
-                                  )}
-                                </TableCell>
-                                <TableCell className="py-1 text-center pr-3">
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => setSelectedTcoRfq(rfq)}
-                                    className="h-7 px-2 text-[10px] flex items-center gap-1 hover:bg-primary/10 border-border"
-                                  >
-                                    <Eye className="h-3 w-3" />
-                                    <span>BOM Breakdown</span>
-                                  </Button>
-                                </TableCell>
-                              </TableRow>
-                            );
-                          })
-                        )}
-                      </TableBody>
-                    </Table>
-                  </div>
-
-                  {/* 4. FOOTER STATUS BAR */}
-                  <div className="h-7 px-3 border-t border-border bg-muted/20 flex items-center justify-between text-[11px] text-muted-foreground shrink-0 select-none">
-                    <div>
-                      Displaying <strong className="text-foreground">{tcoQuotes.length}</strong> TCO comparisons across{" "}
-                      <strong className="text-foreground">{uniqueProjects.length}</strong> project scopes
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span>CBAM: <strong className="text-foreground">External ESG Certs (Decoupled from Landed Cost)</strong></span>
-                      <span className="opacity-40">•</span>
-                      <span>Handling Fee: <strong className="text-emerald-400">Strictly Materials Scope</strong></span>
-                    </div>
-                  </div>
-                </Card>
-
-                {/* 5. ITEM DRILLDOWN DIALOG */}
-                {selectedTcoRfq && (
-                  <Dialog open={!!selectedTcoRfq} onOpenChange={() => setSelectedTcoRfq(null)}>
-                    <DialogContent className="max-w-2xl bg-card border-border">
-                      <DialogHeader>
-                        <DialogTitle className="text-sm font-bold flex items-center gap-2">
-                          <Boxes className="h-4 w-4 text-primary" />
-                          <span>TCO Itemized BOM & Cost Architecture</span>
-                        </DialogTitle>
-                        <DialogDescription className="text-xs">
-                          {selectedTcoRfq.project} · {selectedTcoRfq.manufacturer} · {selectedTcoRfq.model} ({selectedTcoRfq.qty} WTGs)
-                        </DialogDescription>
-                      </DialogHeader>
-
-                      <div className="space-y-4 py-2 text-xs">
-                        {/* 4 Layers Summary */}
-                        <div className="grid grid-cols-2 gap-3">
-                          <div className="p-3 rounded-lg bg-muted/30 border border-border/60 space-y-1.5">
-                            <span className="font-bold text-foreground block">1. TM Conversion (Labor & Rolling)</span>
-                            <div className="flex justify-between">
-                              <span className="text-muted-foreground">Incoterm Offered:</span>
-                              <span className="font-mono font-bold text-blue-400">{selectedTcoRfq.offeredIncoterm || "EXW"}</span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span className="text-muted-foreground">Painting Specification:</span>
-                              <span className="font-mono text-foreground">{selectedTcoRfq.paintingSystem || "C4"}</span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span className="text-muted-foreground">Handling Fee Status:</span>
-                              <span className="font-bold text-emerald-400">100% Exempt (0.00 €)</span>
-                            </div>
-                          </div>
-
-                          <div className="p-3 rounded-lg bg-muted/30 border border-border/60 space-y-1.5">
-                            <span className="font-bold text-foreground block">2. Direct Buy Scope (Materials)</span>
-                            <div className="flex justify-between">
-                              <span className="text-muted-foreground">Steel Supplier:</span>
-                              <span className="font-medium text-foreground">{selectedTcoRfq.steelProvider || "ArcelorMittal"}</span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span className="text-muted-foreground">Net Demand vs Gross Scrap:</span>
-                              <span className="font-mono text-foreground">{selectedTcoRfq.steelTonnage || 140}t / +3% scrap</span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span className="text-muted-foreground">Flanges Provider:</span>
-                              <span className="font-medium text-foreground">{selectedTcoRfq.flangesProvider || "Iraeta Energy"}</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* 8 Steel Surcharges Snapshot */}
-                        <div className="p-3 rounded-lg bg-muted/40 border border-border/60 space-y-2">
-                          <span className="font-bold text-foreground text-[11px] flex items-center gap-1.5 text-primary">
-                            <SlidersHorizontal className="h-3.5 w-3.5" /> Steel 8 Parameters & Surcharges Snapshot
-                          </span>
-                          <div className="grid grid-cols-4 gap-2 text-[10px] font-mono">
-                            <div className="bg-background/80 p-1 rounded">Base: <strong>€1,250.50/t</strong></div>
-                            <div className="bg-background/80 p-1 rounded">Scrap Surcharge: <strong className="text-amber-400">€150/t</strong></div>
-                            <div className="bg-background/80 p-1 rounded">Alloy Surcharge: <strong className="text-amber-400">€45.75/t</strong></div>
-                            <div className="bg-background/80 p-1 rounded">Tariffs: <strong className="text-emerald-400">0.0%</strong></div>
-                          </div>
-                        </div>
-
-                        {/* Total Calculation Strip */}
-                        <div className="p-3.5 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-between">
-                          <div>
-                            <span className="text-[11px] text-muted-foreground uppercase tracking-wider block font-semibold">Total Landed Cost / WTG</span>
-                            <span className="text-xl font-bold font-mono text-primary">
-                              €{Math.round(selectedTcoRfq.totalLandedCost || (selectedTcoRfq.towerCost ? selectedTcoRfq.towerCost + (selectedTcoRfq.towerTransportCost || 0) : 260000)).toLocaleString()}
-                            </span>
-                          </div>
-                          <div className="text-right">
-                            <span className="text-[11px] text-muted-foreground uppercase tracking-wider block font-semibold">Total Full Project Lot</span>
-                            <span className="text-xl font-bold font-mono text-foreground">
-                              €{Math.round((selectedTcoRfq.totalLandedCost || 260000) * (selectedTcoRfq.qty || 1)).toLocaleString()}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <DialogFooter>
-                        <Button variant="outline" onClick={() => setSelectedTcoRfq(null)} className="h-8 text-xs">
-                          Close
-                        </Button>
-                      </DialogFooter>
-                    </DialogContent>
-                  </Dialog>
-                )}
               </>
             );
           })()}
@@ -4811,11 +4412,11 @@ function ConversionPage() {
                       {newRfqManufacturers.length} selected
                     </Badge>
                   </TabsTrigger>
-                  <TabsTrigger value="pricing" className="text-xs h-7 px-3.5 flex items-center gap-2">
+                  <TabsTrigger value="tco" className="text-xs h-7 px-3.5 flex items-center gap-2">
                     <Euro className="h-3.5 w-3.5 text-amber-400" />
-                    <span>4. Pricing, Painting & Logistics</span>
+                    <span>4. TCO</span>
                     <Badge variant="secondary" className="text-[10px] h-4 px-1.5 bg-background text-foreground font-mono">
-                      Fee: {Math.round(newRfqHandlingFeeRate * 100)}%
+                      {newRfqQty > 0 ? `€${Math.round(simulatedLandedCostPerTower).toLocaleString()}/WTG` : "TCO"}
                     </Badge>
                   </TabsTrigger>
                 </TabsList>
@@ -5803,19 +5404,172 @@ function ConversionPage() {
                 </div>
               </TabsContent>
 
-              {/* TAB 4: PRICING, PAINTING & LOGISTICS */}
-              <TabsContent value="pricing" className="flex-1 min-h-0 overflow-y-auto p-6 m-0 space-y-6">
-                <div>
-                  <h3 className="text-sm font-bold text-foreground">
-                    Pricing Architecture, Surface Protection & Heavy Freight
-                  </h3>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Configure landed cost parameters, handling fees (excluding TM conversion), painting specification, and logistics requests.
-                  </p>
+              {/* TAB 4: TCO & LANDED COST SIMULATION */}
+              <TabsContent value="tco" className="flex-1 min-h-0 overflow-y-auto p-6 m-0 space-y-6">
+                {/* Header banner */}
+                <div className="flex items-center justify-between pb-1">
+                  <div>
+                    <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                      <Euro className="h-4 w-4 text-amber-400" />
+                      <span>TCO & Landed Cost Simulation (Total Cost of Ownership)</span>
+                    </h3>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Consolidated landed cost architecture per complete tower unit (WTG) and full project lot. Direct Buy BOM is locked from Tab 2.
+                    </p>
+                  </div>
+                  {newRfqProjectName && (
+                    <Badge variant="outline" className="font-mono text-xs px-2.5 py-1 bg-background/80 flex items-center gap-1.5">
+                      <Factory className="h-3.5 w-3.5 text-primary" />
+                      <span>{newRfqProjectName} ({newRfqQty} WTGs)</span>
+                    </Badge>
+                  )}
                 </div>
 
+                {/* MAIN TCO COCKPIT HIGHLIGHT */}
+                <div className="p-5 rounded-2xl bg-gradient-to-br from-card via-card/90 to-primary/5 border border-primary/20 shadow-md space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/60 pb-4">
+                    <div>
+                      <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                        Total Landed Cost (TCO) / WTG
+                      </span>
+                      <div className="flex items-baseline gap-2 mt-1">
+                        <span className="text-3xl font-extrabold font-mono text-primary">
+                          €{Math.round(simulatedLandedCostPerTower).toLocaleString()}
+                        </span>
+                        <span className="text-xs text-muted-foreground font-medium">/ complete tower</span>
+                      </div>
+                    </div>
+
+                    <div className="text-right">
+                      <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                        Full Project Lot TCO ({newRfqQty} WTGs)
+                      </span>
+                      <div className="flex items-baseline justify-end gap-2 mt-1">
+                        <span className="text-2xl font-bold font-mono text-foreground">
+                          €{Math.round(totalLotLandedCost).toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 4 Layers Cost Architecture Bar */}
+                  <div>
+                    <div className="flex items-center justify-between text-xs mb-2">
+                      <span className="font-semibold text-foreground flex items-center gap-1.5">
+                        <Layers className="h-3.5 w-3.5 text-primary" />
+                        <span>4-Layer Landed Cost Architecture Breakdown</span>
+                      </span>
+                      <span className="text-[11px] text-muted-foreground font-mono">
+                        Formula: Landed Cost = Tower Cost (Materials + Fee + Conversion) + Heavy Freight
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      {/* Layer 1: Direct Buy Scope */}
+                      <div className="p-3 rounded-xl bg-card border border-border space-y-1">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-muted-foreground font-medium">1. Direct Buy Scope</span>
+                          <Badge variant="outline" className="text-[10px] font-mono py-0">Tab 2</Badge>
+                        </div>
+                        <div className="text-base font-bold font-mono text-foreground">
+                          €{Math.round(directBuyTotalPerTower).toLocaleString()}
+                        </div>
+                        <p className="text-[10px] text-muted-foreground truncate">
+                          Steel, Flanges, Door Frames, Internals
+                        </p>
+                      </div>
+
+                      {/* Layer 2: Handling Fee (2%) */}
+                      <div className="p-3 rounded-xl bg-card border border-border space-y-1">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-muted-foreground font-medium">2. Handling Fee ({Math.round(newRfqHandlingFeeRate * 100)}%)</span>
+                          <Badge variant="outline" className="text-[10px] bg-emerald-500/10 text-emerald-400 border-emerald-500/20 py-0">
+                            TM Exempt
+                          </Badge>
+                        </div>
+                        <div className="text-base font-bold font-mono text-foreground">
+                          €{Math.round(handlingFeePerTower).toLocaleString()}
+                        </div>
+                        <p className="text-[10px] text-muted-foreground truncate">
+                          Strictly applies to Direct Buy materials
+                        </p>
+                      </div>
+
+                      {/* Layer 3: TM Conversion */}
+                      <div className="p-3 rounded-xl bg-card border border-border space-y-1">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-muted-foreground font-medium">3. TM Conversion (Labor)</span>
+                          <Badge variant="outline" className="text-[10px] text-blue-400 border-blue-400/20 py-0">
+                            Target
+                          </Badge>
+                        </div>
+                        <div className="text-base font-bold font-mono text-blue-400">
+                          €{Math.round(newRfqTargetConversionPerTower).toLocaleString()}
+                        </div>
+                        <p className="text-[10px] text-muted-foreground truncate">
+                          Rolling, welding, assembly & painting
+                        </p>
+                      </div>
+
+                      {/* Layer 4: Heavy Transport */}
+                      <div className="p-3 rounded-xl bg-card border border-border space-y-1">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-muted-foreground font-medium">4. Tower Heavy Freight</span>
+                          <Badge variant="outline" className="text-[10px] font-mono py-0">{newRfqDestinationPort}</Badge>
+                        </div>
+                        <div className="text-base font-bold font-mono text-foreground">
+                          €{Math.round(newRfqTowerTransportCost).toLocaleString()}
+                        </div>
+                        <p className="text-[10px] text-muted-foreground truncate">
+                          Fabricator yard to port / site delivery
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* CONFIGURATION & PARAMETERS CARDS */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {/* CARD 1: HANDLING FEE ARCHITECTURE */}
+                  {/* CARD 1: TM CONVERSION BENCHMARK & LABOR BASELINE */}
+                  <Card className="bg-card/60 border-border">
+                    <CardHeader className="pb-3">
+                      <CardTitle className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-2">
+                        <Factory className="h-4 w-4" /> TM Conversion Target & Labor Baseline
+                      </CardTitle>
+                      <CardDescription className="text-xs">
+                        Target fabricator conversion fee per complete tower (excluding materials)
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between text-xs">
+                          <label className="font-semibold text-foreground">
+                            Target TM Conversion Fee (€ / WTG)
+                          </label>
+                          <span className="text-[10px] text-muted-foreground font-mono">
+                            Benchmark: €60,000 - €75,000
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            type="number"
+                            step="1000"
+                            min="0"
+                            value={newRfqTargetConversionPerTower || ""}
+                            onChange={(e) => setNewRfqTargetConversionPerTower(Number(e.target.value) || 0)}
+                            placeholder="65000"
+                            className="h-9 text-xs font-mono font-bold w-48 bg-background"
+                          />
+                          <span className="text-xs text-muted-foreground font-semibold">€ / complete tower</span>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground leading-relaxed">
+                          Covers plate cutting, can rolling, circular & longitudinal welding, internal brackets welding, surface blast cleaning, and painting application.
+                        </p>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  {/* CARD 2: HANDLING FEE ARCHITECTURE */}
                   <Card className="bg-card/60 border-border">
                     <CardHeader className="pb-3">
                       <CardTitle className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-2">
@@ -5854,7 +5608,7 @@ function ConversionPage() {
                             max="15"
                             value={Number((newRfqHandlingFeeRate * 100).toFixed(1))}
                             onChange={(e) => setNewRfqHandlingFeeRate(Math.max(0, Number(e.target.value) / 100))}
-                            className="h-9 text-xs font-mono font-bold w-32"
+                            className="h-9 text-xs font-mono font-bold w-32 bg-background"
                           />
                           <span className="text-xs text-muted-foreground font-bold">%</span>
                           <div className="ml-auto text-right">
@@ -5868,7 +5622,7 @@ function ConversionPage() {
                     </CardContent>
                   </Card>
 
-                  {/* CARD 2: PAINTING SYSTEM SPECIFICATION */}
+                  {/* CARD 3: PAINTING SYSTEM SPECIFICATION */}
                   <Card className="bg-card/60 border-border">
                     <CardHeader className="pb-3">
                       <CardTitle className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-2">
@@ -5917,7 +5671,7 @@ function ConversionPage() {
                     </CardContent>
                   </Card>
 
-                  {/* CARD 3: PORT OF DESTINATION & LOGISTICS */}
+                  {/* CARD 4: PORT OF DESTINATION & LOGISTICS */}
                   <Card className="bg-card/60 border-border">
                     <CardHeader className="pb-3">
                       <CardTitle className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-2">
@@ -5962,14 +5716,14 @@ function ConversionPage() {
                             Estimated Heavy Transport Cost (€ / WTG)
                           </label>
                           <span className="text-[10px] text-muted-foreground font-mono">
-                            Optional pre-estimate
+                            Default: €18,500
                           </span>
                         </div>
                         <Input
                           type="number"
                           value={newRfqTowerTransportCost || ""}
                           onChange={(e) => setNewRfqTowerTransportCost(Number(e.target.value) || 0)}
-                          placeholder="e.g. 18500"
+                          placeholder="18500"
                           className="h-9 text-xs font-mono font-bold bg-background"
                         />
                       </div>
@@ -6008,7 +5762,45 @@ function ConversionPage() {
                     </CardContent>
                   </Card>
 
-                  {/* CARD 4: CBAM COMPLIANCE NOTICE */}
+                  {/* CARD 5: DIRECT BUY BOM SNAPSHOT (FROM TAB 2) */}
+                  <Card className="bg-card/60 border-border">
+                    <CardHeader className="pb-3">
+                      <CardTitle className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-2">
+                        <Boxes className="h-4 w-4 text-primary" /> Direct Buy Scope Snapshot (Tab 2)
+                      </CardTitle>
+                      <CardDescription className="text-xs">
+                        Component contracts and unit costs pre-allocated to this RFQ lot
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-2.5">
+                      <div className="grid grid-cols-2 gap-2 text-xs">
+                        <div className="p-2.5 rounded-lg bg-muted/30 border border-border/60">
+                          <span className="text-[10px] text-muted-foreground block">Steel Plates Contract</span>
+                          <span className="font-semibold text-foreground truncate block">{newRfqProvider || "ArcelorMittal"}</span>
+                          <span className="text-[10px] font-mono text-muted-foreground">{newRfqContract || "CTR-STL-2026-01"}</span>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-muted/30 border border-border/60">
+                          <span className="text-[10px] text-muted-foreground block">Forged Flanges Contract</span>
+                          <span className="font-semibold text-foreground truncate block">{newRfqFlangesProvider || "Iraeta Energy"}</span>
+                          <span className="text-[10px] font-mono text-muted-foreground">{newRfqFlangesContract || "CTR-FLG-2026-01"}</span>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-muted/30 border border-border/60">
+                          <span className="text-[10px] text-muted-foreground block">Door Frames Contract</span>
+                          <span className="font-semibold text-foreground truncate block">{newRfqDoorFramesProvider || "Kintec"}</span>
+                          <span className="text-[10px] font-mono text-muted-foreground">{newRfqDoorFramesContract || "CTR-DF-2026-01"}</span>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-muted/30 border border-border/60">
+                          <span className="text-[10px] text-muted-foreground block">Internals Packages</span>
+                          <span className="font-semibold text-foreground truncate block">
+                            {newRfqInternalsAllocations.length > 0 ? `${newRfqInternalsAllocations.length} Packages Allocated` : "Standard Packages"}
+                          </span>
+                          <span className="text-[10px] font-mono text-muted-foreground">Lynxeo, Hailo, Avanti</span>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  {/* CARD 6: CBAM & TARIFF ARCHITECTURE NOTICE */}
                   <Card className="bg-card/60 border-border">
                     <CardHeader className="pb-3">
                       <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
@@ -6079,7 +5871,7 @@ function ConversionPage() {
                     variant="outline"
                     size="sm"
                     onClick={() => {
-                      if (rfqModalTab === "pricing") setRfqModalTab("manufacturers");
+                      if (rfqModalTab === "tco") setRfqModalTab("manufacturers");
                       else if (rfqModalTab === "manufacturers") setRfqModalTab("contracts");
                       else if (rfqModalTab === "contracts") setRfqModalTab("scope");
                     }}
@@ -6089,14 +5881,14 @@ function ConversionPage() {
                   </Button>
                 )}
 
-                {rfqModalTab !== "pricing" && (
+                {rfqModalTab !== "tco" && (
                   <Button
                     type="button"
                     size="sm"
                     onClick={() => {
                       if (rfqModalTab === "scope") setRfqModalTab("contracts");
                       else if (rfqModalTab === "contracts") setRfqModalTab("manufacturers");
-                      else if (rfqModalTab === "manufacturers") setRfqModalTab("pricing");
+                      else if (rfqModalTab === "manufacturers") setRfqModalTab("tco");
                     }}
                     className="h-8 text-xs bg-muted hover:bg-muted/80 text-foreground border border-border"
                   >
