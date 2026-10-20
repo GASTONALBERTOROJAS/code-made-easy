@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
@@ -53,16 +53,36 @@ import { getInternalsContracts, createInternalsContract } from "@/functions/inte
 import { getTowerManufacturers } from "@/functions/projects";
 import { getInternalsSuppliers } from "@/functions/internals-suppliers";
 import { getComponentCatalog } from "@/functions/internals-catalog";
+import { getInternalsLogisticsContracts, getInternalsDemandPoolingAnalysis } from "@/functions/internals-logistics";
+import { getInternalsTariffs } from "@/functions/internals-tariffs";
+import { NewLogisticsContractDialog } from "./components/NewLogisticsContractDialog";
+import { LogisticsContractsSection } from "./components/LogisticsContractsSection";
+import { DemandPoolingWorkbench } from "./components/DemandPoolingWorkbench";
+import { CustomsForeignTradeSection } from "./components/CustomsForeignTradeSection";
+import { NewTariffDialog } from "./components/NewTariffDialog";
+import { Truck, Scale, Sparkles, Layers, Box, RotateCcw } from "lucide-react";
 
 export const Route = createFileRoute("/internals/contracts/")({
   loader: async () => {
     const { projects, contracts } = await import("@/functions/internals-contracts").then(m => m.getInternalsDemandProjects());
-    const [manufacturersList, suppliersList, catalogRes] = await Promise.all([
+    const [manufacturersList, suppliersList, catalogRes, logisticsContracts, poolingGroups, tariffs] = await Promise.all([
       getTowerManufacturers(),
       getInternalsSuppliers(),
-      getComponentCatalog()
+      getComponentCatalog(),
+      getInternalsLogisticsContracts(),
+      getInternalsDemandPoolingAnalysis(),
+      getInternalsTariffs()
     ]);
-    return { projects, contracts, manufacturersList, suppliersList, catalog: catalogRes?.catalog || [] };
+    return {
+      projects,
+      contracts,
+      manufacturersList,
+      suppliersList,
+      catalog: catalogRes?.catalog || [],
+      logisticsContracts,
+      poolingGroups,
+      tariffs
+    };
   },
   component: ContractsList,
 });
@@ -74,10 +94,10 @@ function ContractBar({ contract, projects }: { contract: Contract, projects: Pro
   const { t } = useI18n();
   const consumed = contract.consumedVolumeT;
   const pending = projects
-    .filter(p => p.contractAssignments.some(a => a.contractId === contract.id))
+    .filter(p => (p.contractAssignments || []).some(a => a.contractId === contract.id))
     .filter(p => ["cao", "pre_release", "pre_approved"].includes(p.status))
     .reduce((sum, p) => {
-      const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
+      const assignment = (p.contractAssignments || []).find(a => a.contractId === contract.id);
       return sum + (assignment?.tonnageAssigned || 0);
     }, 0);
   const total = contract.targetVolumeT;
@@ -949,9 +969,21 @@ function MultiSelectFilter({
 // ============================================================
 function ContractsList() {
   const { t } = useI18n();
-  const { projects: loadedProjects, contracts: loadedContracts, manufacturersList, suppliersList, catalog } = Route.useLoaderData();
+  const router = useRouter();
+  const {
+    projects: loadedProjects,
+    contracts: loadedContracts,
+    manufacturersList,
+    suppliersList,
+    catalog,
+    logisticsContracts: loadedLogisticsContracts = [],
+    poolingGroups: loadedPoolingGroups = [],
+    tariffs: loadedTariffs = []
+  } = Route.useLoaderData();
   const projects = loadedProjects as unknown as Project[];
   
+  const [activeSubModule, setActiveSubModule] = useState<"supply" | "logistics" | "pooling" | "customs">("supply");
+
   // Enrich dynamic manufacturers with region
   const manufacturers = useMemo(() => {
     return (manufacturersList as {id: string, name: string, country: string}[]).map(m => {
@@ -1022,12 +1054,127 @@ function ContractsList() {
     inactive: "bg-secondary/20 text-secondary-foreground border-secondary/30",
   };
 
+  const renderActions = () => {
+    if (activeSubModule === "supply") {
+      return (
+        <NewContractDialog
+          onAdd={c => setContracts([...contracts, c])}
+          contracts={contracts}
+          manufacturersDb={manufacturers}
+          suppliersDb={suppliersList as any[]}
+          catalogDb={catalog as any[]}
+        />
+      );
+    }
+    if (activeSubModule === "logistics") {
+      return (
+        <NewLogisticsContractDialog
+          supplyContracts={contracts}
+          onContractCreated={() => router.invalidate()}
+        />
+      );
+    }
+    if (activeSubModule === "customs") {
+      return <NewTariffDialog onSaved={() => router.invalidate()} />;
+    }
+    return (
+      <Button
+        variant="outline"
+        className="h-9 gap-1.5 text-[13px] border-border hover:bg-muted"
+        onClick={() => router.invalidate()}
+      >
+        <RotateCcw className="h-4 w-4" /> Refresh Pooling
+      </Button>
+    );
+  };
+
   return (
     <PageShell
-      title={t("internals.contracts.title" as any)}
-      subtitle={t("internals.contracts.subtitle" as any)}
-      actions={<NewContractDialog onAdd={c => setContracts([...contracts, c])} contracts={contracts} manufacturersDb={manufacturers} suppliersDb={suppliersList as any[]} catalogDb={catalog as any[]} />}
+      title={
+        activeSubModule === "supply"
+          ? t("internals.contracts.title" as any)
+          : activeSubModule === "logistics"
+          ? "Logistics Contracts & Volume Tiers"
+          : activeSubModule === "pooling"
+          ? "Cross-Project Demand Pooling & Logistics Savings"
+          : "Foreign Trade & Customs Duties (María Luisa)"
+      }
+      subtitle={
+        activeSubModule === "supply"
+          ? t("internals.contracts.subtitle" as any)
+          : activeSubModule === "logistics"
+          ? "Negotiated forwarder routes, Incoterms, factory vs direct-to-site dispatch, and quantity discount brackets."
+          : activeSubModule === "pooling"
+          ? "Combine identical internals packages across concurrent projects to reach higher volume brackets and calculate € savings."
+          : "Maintain import tariffs, antidumping duties, and customs clearance fees applied during conversion/project costing."
+      }
+      actions={renderActions()}
     >
+      {/* Sub-module Navigation Bar */}
+      <div className="flex flex-wrap items-center gap-2 mb-6 p-1.5 bg-muted/20 rounded-2xl w-fit border border-border/50">
+        <button
+          onClick={() => setActiveSubModule("supply")}
+          className={`h-10 px-4 rounded-xl text-[13px] font-semibold flex items-center gap-2 transition-all ${
+            activeSubModule === "supply"
+              ? "bg-white text-primary shadow-xs font-bold"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <Box className="h-4 w-4" />
+          <span>Supply Contracts (EXWORKS)</span>
+          <Badge variant="secondary" className="ml-1 text-[11px] px-1.5 py-0 h-5 font-mono">
+            {contracts.length}
+          </Badge>
+        </button>
+
+        <button
+          onClick={() => setActiveSubModule("logistics")}
+          className={`h-10 px-4 rounded-xl text-[13px] font-semibold flex items-center gap-2 transition-all ${
+            activeSubModule === "logistics"
+              ? "bg-white text-primary shadow-xs font-bold"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <Truck className="h-4 w-4" />
+          <span>Logistics Agreements</span>
+          <Badge variant="secondary" className="ml-1 text-[11px] px-1.5 py-0 h-5 font-mono">
+            {loadedLogisticsContracts.length}
+          </Badge>
+        </button>
+
+        <button
+          onClick={() => setActiveSubModule("pooling")}
+          className={`h-10 px-4 rounded-xl text-[13px] font-semibold flex items-center gap-2 transition-all ${
+            activeSubModule === "pooling"
+              ? "bg-white text-success shadow-xs font-bold"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <Layers className="h-4 w-4 text-success" />
+          <span>Demand Pooling & Savings</span>
+          <span className="ml-1 bg-success/15 text-success font-bold text-[10.5px] px-2 py-0.5 rounded-full font-mono">
+            Volume Discount
+          </span>
+        </button>
+
+        <button
+          onClick={() => setActiveSubModule("customs")}
+          className={`h-10 px-4 rounded-xl text-[13px] font-semibold flex items-center gap-2 transition-all ${
+            activeSubModule === "customs"
+              ? "bg-white text-primary shadow-xs font-bold"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <Scale className="h-4 w-4" />
+          <span>Foreign Trade (María Luisa)</span>
+          <Badge variant="secondary" className="ml-1 text-[11px] px-1.5 py-0 h-5 font-mono">
+            {loadedTariffs.length}
+          </Badge>
+        </button>
+      </div>
+
+      {activeSubModule === "supply" && (
+        <>
       {/* KPIs */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white transition-all hover:shadow-[var(--shadow-md)]">
@@ -1168,6 +1315,19 @@ function ContractsList() {
                   </td>
                   <td className="px-4 py-4">
                     <div className="font-semibold text-foreground text-[14px]">{c.supplierName}</div>
+                    {(() => {
+                      const linkedLogistics = loadedLogisticsContracts.filter(
+                        l => l.supplyContractId === c.id || l.supplierName.toLowerCase() === c.supplierName.toLowerCase()
+                      );
+                      if (linkedLogistics.length === 0) return null;
+                      return (
+                        <div className="flex items-center gap-1.5 mt-1">
+                          <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-primary bg-primary/10 px-2 py-0.5 rounded border border-primary/20">
+                            <Truck className="h-3 w-3" /> {linkedLogistics.length} logistics route{linkedLogistics.length > 1 ? "s" : ""}
+                          </span>
+                        </div>
+                      );
+                    })()}
                   </td>
                   <td className="px-4 py-4 text-[13px] text-muted-foreground font-medium">
                     {Object.keys(REGIONS).find(r => REGIONS[r].includes(c.supplierCountry)) || "N/A"}
@@ -1219,6 +1379,23 @@ function ContractsList() {
           <span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-muted-foreground/20 shadow-sm" />{t("internals.contracts.legend.remaining" as any)}</span>
         </div>
       </Card>
+      </>
+    )}
+
+    {activeSubModule === "logistics" && (
+      <LogisticsContractsSection
+        logisticsContracts={loadedLogisticsContracts}
+        onOpenNewDialog={() => {}}
+      />
+    )}
+
+    {activeSubModule === "pooling" && (
+      <DemandPoolingWorkbench poolingGroups={loadedPoolingGroups} />
+    )}
+
+    {activeSubModule === "customs" && (
+      <CustomsForeignTradeSection tariffs={loadedTariffs} />
+    )}
     </PageShell>
   );
 }

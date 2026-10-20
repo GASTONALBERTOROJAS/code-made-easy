@@ -4,9 +4,17 @@ import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useI18n } from "@/lib/i18n";
-import { Lock, Send, CheckCircle2, Factory } from "lucide-react";
+import { Lock, Send, CheckCircle2, Factory, Coins, Layers, ArrowRight, Truck } from "lucide-react";
+
+interface PortalQuoteData {
+  rfq: any;
+  bomItems: any[];
+  conversionItems: any[];
+}
 
 export const Route = createFileRoute("/portal/quote")({
   validateSearch: (search: Record<string, unknown>) => {
@@ -16,17 +24,19 @@ export const Route = createFileRoute("/portal/quote")({
   loader: async ({ deps }) => {
     try {
       if (!deps.token) throw new Error("No token provided");
-      const data = await getRfqByToken({ data: { token: deps.token } });
-      return { data, error: null };
+      const res = (await getRfqByToken({ data: { token: deps.token } })) as PortalQuoteData;
+      return { data: res, error: null };
     } catch (e: any) {
-      return { data: null, error: e.message };
+      return { data: null as PortalQuoteData | null, error: e.message as string };
     }
   },
   component: PortalQuotePage,
 });
 
 function PortalQuotePage() {
-  const { data, error } = Route.useLoaderData();
+  const loaderData = Route.useLoaderData();
+  const data = loaderData?.data as PortalQuoteData | null;
+  const error = loaderData?.error as string | null;
   const search = Route.useSearch();
   const { lang, t } = useI18n();
 
@@ -55,6 +65,9 @@ function PortalQuotePage() {
     }
     return 1.0;
   });
+  const [offeredIncoterm, setOfferedIncoterm] = useState<string>(() => data?.rfq?.offeredIncoterm || "EXW");
+  const [hasDiscount, setHasDiscount] = useState<boolean>(() => Boolean(data?.rfq?.hasDiscount));
+  const [discountTerms, setDiscountTerms] = useState<string>(() => data?.rfq?.discountTerms || "");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
   
@@ -74,6 +87,9 @@ function PortalQuotePage() {
       setFlangeCurrency(cur);
       const fx = Number(data.rfq.flangeExchangeRate) || (cur === "USD" ? 1.08 : cur === "RMB" ? 7.82 : 1.0);
       setFlangeFxRate(fx);
+      setOfferedIncoterm(data.rfq.offeredIncoterm || "EXW");
+      setHasDiscount(Boolean(data.rfq.hasDiscount));
+      setDiscountTerms(data.rfq.discountTerms || "");
     }
   }, [data]);
 
@@ -138,6 +154,9 @@ function PortalQuotePage() {
           grossSteelTonnage: grossSteel,
           flangeCurrency,
           flangeExchangeRate: flangeFxRate,
+          offeredIncoterm,
+          hasDiscount,
+          discountTerms,
           conversionItems: updates
         }
       });
@@ -151,6 +170,13 @@ function PortalQuotePage() {
 
   const costPerTower = Object.values(costs).reduce((sum, cost) => sum + (Number(cost) || 0), 0);
   const totalProjectCost = costPerTower * totalWTG;
+
+  const directBuyTotal = (bomItems || []).reduce((sum: number, item: any) => sum + (Number(item.totalPrice) || 0), 0);
+  const handlingFeeRate = Number(rfq?.handlingFeeRate) || 0.02;
+  const handlingFeeTotal = directBuyTotal * handlingFeeRate;
+  const towerCostPerTower = directBuyTotal + handlingFeeTotal + costPerTower;
+  const transportCost = Number(rfq?.towerTransportCost) || 0;
+  const totalLandedCostPerTower = towerCostPerTower + transportCost;
 
   return (
     <div className="min-h-screen bg-muted/20 pb-20">
@@ -290,6 +316,27 @@ function PortalQuotePage() {
                   </p>
                 )}
               </div>
+
+              {/* Offered Incoterm (TM Selected) */}
+              <div className="pt-2 border-t border-border/50 space-y-1.5">
+                <div className="flex justify-between items-center text-xs">
+                  <span className="font-semibold text-muted-foreground uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+                    <Truck className="w-3.5 h-3.5 text-primary" /> Offered Incoterm
+                  </span>
+                  <select
+                    value={offeredIncoterm}
+                    onChange={(e) => setOfferedIncoterm(e.target.value)}
+                    className="h-7 text-xs bg-background border border-border rounded px-2 font-semibold text-foreground focus:ring-1 focus:ring-primary shadow-xs"
+                  >
+                    <option value="EXW">EXW (Ex Works Factory)</option>
+                    <option value="FCA">FCA (Free Carrier)</option>
+                    <option value="DAP">DAP (Delivered at Place)</option>
+                  </select>
+                </div>
+                <p className="text-[10px] text-muted-foreground leading-tight">
+                  Specify the delivery condition and Incoterm basis for your tower manufacturing quote.
+                </p>
+              </div>
             </CardContent>
           </Card>
 
@@ -392,6 +439,82 @@ function PortalQuotePage() {
                 </TableBody>
               </Table>
             </CardContent>
+
+            {/* Commercial Conditions & Volume Discounts */}
+            <div className="p-4 border-t border-border/60 bg-muted/20 space-y-3">
+              <div className="flex items-start gap-2.5">
+                <Checkbox
+                  id="has-discount"
+                  checked={hasDiscount}
+                  onCheckedChange={(checked) => setHasDiscount(Boolean(checked))}
+                  className="mt-0.5"
+                />
+                <div className="grid gap-1 leading-tight">
+                  <label htmlFor="has-discount" className="text-xs font-semibold cursor-pointer text-foreground">
+                    Do you offer volume rebates, prompt payment discounts, or multi-project terms?
+                  </label>
+                  <p className="text-[11px] text-muted-foreground">
+                    Check to specify commercial discount percentages, payment milestones, or batch size incentives.
+                  </p>
+                </div>
+              </div>
+
+              {hasDiscount && (
+                <div className="space-y-1.5 pt-1">
+                  <label className="text-[11px] font-semibold text-muted-foreground uppercase">
+                    Discount Terms & Conditions Details
+                  </label>
+                  <Textarea
+                    value={discountTerms}
+                    onChange={(e) => setDiscountTerms(e.target.value)}
+                    placeholder="e.g. 2% discount for payments within 14 days, or €2,500/tower discount if total volume exceeds 15 towers..."
+                    className="text-xs min-h-[70px] bg-background"
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Landed Cost Structure Breakdown Bar */}
+            <div className="p-4 border-t border-border/70 bg-muted/30 space-y-2.5">
+              <div className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center justify-between">
+                <span className="flex items-center gap-1.5">
+                  <Layers className="w-3.5 h-3.5 text-primary" /> Nordex Landed Cost Structure (Per Tower)
+                </span>
+                <span className="font-mono text-[11px] text-primary bg-primary/10 px-2 py-0.5 rounded font-semibold">
+                  Incoterm: {offeredIncoterm}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                <div className="p-2.5 bg-background rounded-lg border">
+                  <span className="text-[10px] text-muted-foreground block uppercase font-medium">Direct Buy Scope</span>
+                  <span className="font-mono font-bold text-xs text-foreground">
+                    € {directBuyTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                  </span>
+                </div>
+                <div className="p-2.5 bg-background rounded-lg border">
+                  <span className="text-[10px] text-muted-foreground block uppercase font-medium">Handling Fee (2%)</span>
+                  <span className="font-mono font-bold text-xs text-foreground">
+                    € {handlingFeeTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                  </span>
+                </div>
+                <div className="p-2.5 bg-primary/5 border-primary/20 rounded-lg border text-primary">
+                  <span className="text-[10px] block uppercase font-medium">Your Conversion Quote</span>
+                  <span className="font-mono font-bold text-xs">
+                    € {costPerTower.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                  </span>
+                </div>
+                <div className="p-2.5 bg-primary/10 border-primary/30 rounded-lg border text-primary">
+                  <span className="text-[10px] block uppercase font-semibold">Total Landed / Tower</span>
+                  <span className="font-mono font-bold text-xs">
+                    € {totalLandedCostPerTower.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                  </span>
+                </div>
+              </div>
+              <p className="text-[10.5px] text-muted-foreground flex items-center gap-1">
+                <span className="font-medium text-foreground">Note:</span> Carbon Border Adjustment Mechanism (CBAM) remains external to this Landed Cost calculation.
+              </p>
+            </div>
+
             <div className="p-6 bg-muted/10 border-t flex justify-end">
               <Button size="lg" className="w-full sm:w-auto shadow-md" onClick={handleSubmit} disabled={isSubmitting}>
                 {isSubmitting ? "Submitting Quotation..." : (

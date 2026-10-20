@@ -49,6 +49,8 @@ export const dbSteelContracts = schema03Entrega.table("db_steel_contracts", {
 	validFrom: date("valid_from"),
 	validUntil: date("valid_until"),
 	globalIncoterm: text("global_incoterm"),
+	portOfDestination: text("port_of_destination"),
+	handlingFeeRate: real("handling_fee_rate").default(0.02),
 	additionalConditions: text("additional_conditions"),
 	plateMinThickness: bigint("plate_min_thickness", { mode: "number" }),
 	plateMaxThickness: bigint("plate_max_thickness", { mode: "number" }),
@@ -561,9 +563,41 @@ export const dbInternalsTariffs = schema03Entrega.table("db_internals_tariffs", 
 	id: text("id").primaryKey(), // UUID
 	originCountry: text("origin_country").notNull(), // "CN", "PL", "DE", "US"
 	destinationRegion: text("destination_region").notNull(), // "DEU/DNK", "ESP/PRT", "TUR", "CHN", "APAC", "US"
-	tariffRate: real("tariff_rate").notNull().default(0), // e.g. 0.037
+	tariffRate: real("tariff_rate").notNull().default(0), // e.g. 0.037 (3.7%)
+	antidumpingRate: real("antidumping_rate").notNull().default(0), // e.g. 0.12 (12%)
+	customsFeesRate: real("customs_fees_rate").notNull().default(0), // e.g. 0.015 (1.5%)
+	componentCategory: text("component_category"), // "All", "LV-Cables", "MV-Cables", "Tower Bolts", etc.
 	commodityCode: text("commodity_code").default("8544.49"),
 	notes: text("notes"),
+});
+
+export const dbInternalsLogisticsContracts = schema03Entrega.table("db_internals_logistics_contracts", {
+	id: text("id").primaryKey(), // e.g. "LOG-2026-LYNXEO-DEU" or UUID
+	supplyContractId: text("supply_contract_id").references(() => dbInternalsContracts.id, { onDelete: "cascade" }),
+	supplierName: text("supplier_name").notNull(),
+	logisticsProvider: text("logistics_provider").notNull(), // e.g. "DHL Global Forwarding", "Kuehne+Nagel", "Supplier Direct", "Nordex Logistics"
+	incoterm: text("incoterm").notNull().default("EXW"), // "EXW", "DAP", "FCA", "DDP"
+	deliveryDestinationType: text("delivery_destination_type").notNull().default("to_tower_manufacturer"), // "to_tower_manufacturer" | "direct_to_site"
+	destinationName: text("destination_name").notNull(), // Manufacturer Name (e.g. "Haizea", "Kintech") or Wind Farm / Region (e.g. "Spain Wind Farm Site")
+	originCountry: text("origin_country"),
+	destinationCountry: text("destination_country"),
+	transitTimeWeeks: bigint("transit_time_weeks", { mode: "number" }).default(2),
+	currency: text("currency").notNull().default("EUR"),
+	status: text("status").notNull().default("active"), // "active", "draft", "expired"
+	notes: text("notes"),
+	createdAt: timestamp("created_at").defaultNow(),
+	updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const dbInternalsLogisticsTiers = schema03Entrega.table("db_internals_logistics_tiers", {
+	id: text("id").primaryKey(), // UUID
+	logisticsContractId: text("logistics_contract_id").references(() => dbInternalsLogisticsContracts.id, { onDelete: "cascade" }),
+	minQuantity: bigint("min_quantity", { mode: "number" }).notNull(), // e.g. 1, 6, 16
+	maxQuantity: bigint("max_quantity", { mode: "number" }), // e.g. 5, 15, null for 16+
+	costPerSet: real("cost_per_set").notNull(), // e.g. 12000, 9500, 7800
+	currency: text("currency").notNull().default("EUR"),
+	notes: text("notes"),
+	createdAt: timestamp("created_at").defaultNow(),
 });
 
 // --- CONVERSION TABLES ---
@@ -615,6 +649,17 @@ export const dbConversionRfqs = schema03Entrega.table("db_conversion_rfqs", {
 	logisticsCostLadder: bigint("logistics_cost_ladder", { mode: "number" }).default(0),
 	logisticsCostPlatform: bigint("logistics_cost_platform", { mode: "number" }).default(0),
 	logisticsCostLift: bigint("logistics_cost_lift", { mode: "number" }).default(0),
+	handlingFeeRate: real("handling_fee_rate").default(0.02),
+	handlingFeeAmount: real("handling_fee_amount").default(0),
+	towerTransportCost: real("tower_transport_cost").default(0),
+	destinationPort: text("destination_port"),
+	offeredIncoterm: text("offered_incoterm").default("EXW"),
+	discountTerms: text("discount_terms"),
+	hasDiscount: boolean("has_discount").default(false),
+	paintingSystem: text("painting_system").default("C4"),
+	partialScopeNotes: text("partial_scope_notes"),
+	towerCost: real("tower_cost").default(0),
+	totalLandedCost: real("total_landed_cost").default(0),
 	accessToken: text("access_token"),
 	tokenExpiresAt: timestamp("token_expires_at", { mode: "string" }),
 	submittedAt: timestamp("submitted_at", { mode: "string" }),
@@ -626,6 +671,11 @@ export const dbConversionProjects = schema03Entrega.table("db_conversion_project
 	projectName: text("project_name"),
 	towerModel: text("tower_model"),
 	location: text("location"),
+	installationCountry: text("installation_country"),
+	handlingFeeRate: real("handling_fee_rate").default(0.02),
+	towerTransportCost: real("tower_transport_cost").default(0),
+	destinationPort: text("destination_port"),
+	paintingSystem: text("painting_system").default("C4"),
 	qtyTowers: bigint("qty_towers", { mode: "number" }),
 	steelRequiredT: bigint("steel_required_t", { mode: "number" }),
 	flangesRequiredSets: bigint("flanges_required_sets", { mode: "number" }),
@@ -764,5 +814,28 @@ export const dbAwardingDecisions = schema03Entrega.table("db_awarding_decisions"
   executiveNotes: text("executive_notes"),
   createdAt: timestamp("created_at", { mode: "string" }).defaultNow(),
   updatedAt: timestamp("updated_at", { mode: "string" }).defaultNow(),
+});
+
+// Conversion Settings (Auto-rules, Handling Fee defaults, etc.)
+export const dbConversionSettings = schema03Entrega.table("db_conversion_settings", {
+  key: text("key").primaryKey(),
+  value: text("value"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+});
+
+// Audit & Governance: Contract Override Notifications
+export const dbContractOverrideNotifications = schema03Entrega.table("db_contract_override_notifications", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id").notNull(),
+  projectName: text("project_name"),
+  componentType: text("component_type").notNull(), // 'steel' | 'flanges' | 'door_frames' | 'internals'
+  originalContractId: text("original_contract_id"),
+  overriddenContractId: text("overridden_contract_id").notNull(),
+  status: text("status").default("pending"), // 'pending' | 'approved' | 'rejected'
+  changedBy: text("changed_by").default("Conversion User"),
+  reason: text("reason"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  reviewedBy: text("reviewed_by"),
 });
 

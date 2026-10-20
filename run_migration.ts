@@ -259,6 +259,189 @@ async function run() {
       ALTER TABLE "03_entrega"."db_internals_tower_bom_items" ADD COLUMN IF NOT EXISTS "full_tower_name" text;
     `);
 
+    console.log("Creating db_internals_logistics_contracts & tiers tables...");
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS "03_entrega"."db_internals_logistics_contracts" (
+        "id" text PRIMARY KEY NOT NULL,
+        "supply_contract_id" text REFERENCES "03_entrega"."db_internals_contracts"("id") ON DELETE CASCADE,
+        "supplier_name" text NOT NULL,
+        "logistics_provider" text NOT NULL,
+        "incoterm" text NOT NULL DEFAULT 'EXW',
+        "delivery_destination_type" text NOT NULL DEFAULT 'to_tower_manufacturer',
+        "destination_name" text NOT NULL,
+        "origin_country" text,
+        "destination_country" text,
+        "transit_time_weeks" bigint DEFAULT 2,
+        "currency" text NOT NULL DEFAULT 'EUR',
+        "status" text NOT NULL DEFAULT 'active',
+        "notes" text,
+        "created_at" timestamp DEFAULT now(),
+        "updated_at" timestamp DEFAULT now()
+      );
+    `);
+
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS "03_entrega"."db_internals_logistics_tiers" (
+        "id" text PRIMARY KEY NOT NULL,
+        "logistics_contract_id" text REFERENCES "03_entrega"."db_internals_logistics_contracts"("id") ON DELETE CASCADE,
+        "min_quantity" bigint NOT NULL,
+        "max_quantity" bigint,
+        "cost_per_set" real NOT NULL,
+        "currency" text NOT NULL DEFAULT 'EUR',
+        "notes" text,
+        "created_at" timestamp DEFAULT now()
+      );
+    `);
+
+    await db.execute(sql`
+      ALTER TABLE "03_entrega"."db_internals_tariffs" ADD COLUMN IF NOT EXISTS "antidumping_rate" real DEFAULT 0;
+      ALTER TABLE "03_entrega"."db_internals_tariffs" ADD COLUMN IF NOT EXISTS "customs_fees_rate" real DEFAULT 0;
+      ALTER TABLE "03_entrega"."db_internals_tariffs" ADD COLUMN IF NOT EXISTS "component_category" text;
+    `);
+
+    // Seed baseline logistics contracts & tiers if empty
+    const checkLogistics = await db.execute(sql`SELECT count(*) as cnt FROM "03_entrega"."db_internals_logistics_contracts"`);
+    const count = Number((checkLogistics as any)?.[0]?.cnt || 0);
+    if (count === 0) {
+      console.log("Seeding initial logistics contracts and volume tiers...");
+      
+      // 1. Lynxeo -> Kintech (Turkey) - To Tower Manufacturer
+      await db.execute(sql`
+        INSERT INTO "03_entrega"."db_internals_logistics_contracts" 
+        ("id", "supply_contract_id", "supplier_name", "logistics_provider", "incoterm", "delivery_destination_type", "destination_name", "origin_country", "destination_country", "transit_time_weeks", "currency", "status", "notes")
+        VALUES 
+        ('LOG-2026-LYNX-TUR', 'CTR-2027-LYNXEO-01', 'Lynxeo Internals GmbH', 'DHL Global Forwarding', 'DAP', 'to_tower_manufacturer', 'Kintech (Turkey)', 'DE', 'TR', 2, 'EUR', 'active', 'Lynxeo dedicated road freight to Izmir factory.')
+        ON CONFLICT ("id") DO NOTHING;
+      `);
+
+      // Tiers for LOG-2026-LYNX-TUR: 1-5 sets @ 12,000, 6-15 sets @ 9,500, 16+ sets @ 7,800
+      await db.execute(sql`
+        INSERT INTO "03_entrega"."db_internals_logistics_tiers" ("id", "logistics_contract_id", "min_quantity", "max_quantity", "cost_per_set", "currency", "notes")
+        VALUES 
+        ('TIER-LYNX-TUR-1', 'LOG-2026-LYNX-TUR', 1, 5, 12000, 'EUR', 'Batch 1-5 sets standard road transport'),
+        ('TIER-LYNX-TUR-2', 'LOG-2026-LYNX-TUR', 6, 15, 9500, 'EUR', 'Volume discount: 6-15 consolidated trailer'),
+        ('TIER-LYNX-TUR-3', 'LOG-2026-LYNX-TUR', 16, NULL, 7800, 'EUR', 'Maximum volume discount: 16+ full convoy / bulk')
+        ON CONFLICT ("id") DO NOTHING;
+      `);
+
+      // 2. Lynxeo -> Haizea Wind (Spain) - To Tower Manufacturer
+      await db.execute(sql`
+        INSERT INTO "03_entrega"."db_internals_logistics_contracts" 
+        ("id", "supply_contract_id", "supplier_name", "logistics_provider", "incoterm", "delivery_destination_type", "destination_name", "origin_country", "destination_country", "transit_time_weeks", "currency", "status", "notes")
+        VALUES 
+        ('LOG-2026-LYNX-ESP', 'CTR-2027-LYNXEO-01', 'Lynxeo Internals GmbH', 'DSV Road', 'DAP', 'to_tower_manufacturer', 'Haizea Wind (Spain)', 'DE', 'ES', 1, 'EUR', 'active', 'Direct express trailer from Germany to Bilbao.')
+        ON CONFLICT ("id") DO NOTHING;
+      `);
+
+      await db.execute(sql`
+        INSERT INTO "03_entrega"."db_internals_logistics_tiers" ("id", "logistics_contract_id", "min_quantity", "max_quantity", "cost_per_set", "currency", "notes")
+        VALUES 
+        ('TIER-LYNX-ESP-1', 'LOG-2026-LYNX-ESP', 1, 5, 8500, 'EUR', '1-5 sets standard'),
+        ('TIER-LYNX-ESP-2', 'LOG-2026-LYNX-ESP', 6, 15, 6900, 'EUR', '6-15 sets multi-truck'),
+        ('TIER-LYNX-ESP-3', 'LOG-2026-LYNX-ESP', 16, NULL, 5400, 'EUR', '16+ sets consolidated fleet')
+        ON CONFLICT ("id") DO NOTHING;
+      `);
+
+      // 3. Hailo Wind Systems -> Direct to Site (Anchor Cage, Bolts, MV Cable direct to wind farm)
+      await db.execute(sql`
+        INSERT INTO "03_entrega"."db_internals_logistics_contracts" 
+        ("id", "supply_contract_id", "supplier_name", "logistics_provider", "incoterm", "delivery_destination_type", "destination_name", "origin_country", "destination_country", "transit_time_weeks", "currency", "status", "notes")
+        VALUES 
+        ('LOG-2026-HAILO-SITE', NULL, 'Hailo Wind Systems', 'Kuehne+Nagel Project Logistics', 'DAP', 'direct_to_site', 'Wind Farm Site Direct (EU)', 'DE', 'EU', 3, 'EUR', 'active', 'Direct-to-site deliveries for heavy components: Anchor Cage, Bolts, MV Cable.')
+        ON CONFLICT ("id") DO NOTHING;
+      `);
+
+      await db.execute(sql`
+        INSERT INTO "03_entrega"."db_internals_logistics_tiers" ("id", "logistics_contract_id", "min_quantity", "max_quantity", "cost_per_set", "currency", "notes")
+        VALUES 
+        ('TIER-HAILO-SITE-1', 'LOG-2026-HAILO-SITE', 1, 5, 14500, 'EUR', '1-5 turbines direct site access'),
+        ('TIER-HAILO-SITE-2', 'LOG-2026-HAILO-SITE', 6, 15, 11200, 'EUR', '6-15 turbines staged site drop'),
+        ('TIER-HAILO-SITE-3', 'LOG-2026-HAILO-SITE', 16, NULL, 8900, 'EUR', '16+ turbines full wind farm logistics')
+        ON CONFLICT ("id") DO NOTHING;
+      `);
+
+      // 4. Nordex Internal Logistics for Anchor Cage
+      await db.execute(sql`
+        INSERT INTO "03_entrega"."db_internals_logistics_contracts" 
+        ("id", "supply_contract_id", "supplier_name", "logistics_provider", "incoterm", "delivery_destination_type", "destination_name", "origin_country", "destination_country", "transit_time_weeks", "currency", "status", "notes")
+        VALUES 
+        ('LOG-2026-NDX-ANCHOR', NULL, 'Nordex SE Internal', 'Nordex Transport Hub', 'FCA', 'direct_to_site', 'Global Wind Farm Sites', 'ES', 'GLOBAL', 2, 'EUR', 'active', 'Nordex supplied anchor cage internal logistics transfer rate.')
+        ON CONFLICT ("id") DO NOTHING;
+      `);
+
+      await db.execute(sql`
+        INSERT INTO "03_entrega"."db_internals_logistics_tiers" ("id", "logistics_contract_id", "min_quantity", "max_quantity", "cost_per_set", "currency", "notes")
+        VALUES 
+        ('TIER-NDX-ANC-1', 'LOG-2026-NDX-ANCHOR', 1, 10, 4200, 'EUR', 'Standard internal handling fee'),
+        ('TIER-NDX-ANC-2', 'LOG-2026-NDX-ANCHOR', 11, NULL, 3100, 'EUR', 'Batch handling fee >10 units')
+        ON CONFLICT ("id") DO NOTHING;
+      `);
+    }
+
+    // Seed/update Foreign Trade Customs (María Luisa)
+    const checkTariffs = await db.execute(sql`SELECT count(*) as cnt FROM "03_entrega"."db_internals_tariffs"`);
+    const tariffCount = Number((checkTariffs as any)?.[0]?.cnt || 0);
+    if (tariffCount === 0) {
+      console.log("Seeding Foreign Trade customs tariffs & antidumping rates...");
+      await db.execute(sql`
+        INSERT INTO "03_entrega"."db_internals_tariffs" 
+        ("id", "origin_country", "destination_region", "tariff_rate", "antidumping_rate", "customs_fees_rate", "component_category", "commodity_code", "notes")
+        VALUES 
+        ('TRF-CN-EU', 'CN', 'DEU/DNK', 0.037, 0.12, 0.012, 'LV-Cables', '8544.49', 'María Luisa: CN electrical cables subject to 12% antidumping in EU.'),
+        ('TRF-CN-ES', 'CN', 'ESP/PRT', 0.037, 0.12, 0.012, 'LV-Cables', '8544.49', 'María Luisa: CN electrical cables subject to 12% antidumping in Iberian peninsula.'),
+        ('TRF-PL-EU', 'PL', 'DEU/DNK', 0.0, 0.0, 0.005, 'All', '8544.49', 'Intra-EU transit: 0% customs, nominal customs clearance admin fee.'),
+        ('TRF-DE-TR', 'DE', 'TUR', 0.025, 0.0, 0.018, 'All', '7308.20', 'EU export to Turkey ATR certificate applicable.'),
+        ('TRF-IN-EU', 'IN', 'ESP/PRT', 0.045, 0.08, 0.015, 'Tower Bolts', '7318.15', 'Indian steel bolting sets antidumping measure.')
+        ON CONFLICT ("id") DO NOTHING;
+      `);
+    }
+
+    // Migration: Pricing Architecture, Handling Fee, Landed Cost & Governance
+    console.log("Applying Migration for Handling Fee, Landed Cost, Port of Destination & Governance...");
+    await db.execute(sql`
+      ALTER TABLE "03_entrega"."db_steel_contracts" ADD COLUMN IF NOT EXISTS "port_of_destination" text;
+      ALTER TABLE "03_entrega"."db_steel_contracts" ADD COLUMN IF NOT EXISTS "handling_fee_rate" real DEFAULT 0.02;
+
+      ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "handling_fee_rate" real DEFAULT 0.02;
+      ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "handling_fee_amount" real DEFAULT 0;
+      ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "tower_transport_cost" real DEFAULT 0;
+      ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "destination_port" text;
+      ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "offered_incoterm" text DEFAULT 'EXW';
+      ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "discount_terms" text;
+      ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "has_discount" boolean DEFAULT false;
+      ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "painting_system" text DEFAULT 'C4';
+      ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "partial_scope_notes" text;
+      ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "tower_cost" real DEFAULT 0;
+      ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "total_landed_cost" real DEFAULT 0;
+
+      ALTER TABLE "03_entrega"."db_conversion_projects" ADD COLUMN IF NOT EXISTS "handling_fee_rate" real DEFAULT 0.02;
+      ALTER TABLE "03_entrega"."db_conversion_projects" ADD COLUMN IF NOT EXISTS "tower_transport_cost" real DEFAULT 0;
+      ALTER TABLE "03_entrega"."db_conversion_projects" ADD COLUMN IF NOT EXISTS "destination_port" text;
+      ALTER TABLE "03_entrega"."db_conversion_projects" ADD COLUMN IF NOT EXISTS "installation_country" text;
+      ALTER TABLE "03_entrega"."db_conversion_projects" ADD COLUMN IF NOT EXISTS "painting_system" text DEFAULT 'C4';
+
+      CREATE TABLE IF NOT EXISTS "03_entrega"."db_conversion_settings" (
+        "key" text PRIMARY KEY NOT NULL,
+        "value" text,
+        "updated_at" timestamp with time zone DEFAULT now()
+      );
+
+      CREATE TABLE IF NOT EXISTS "03_entrega"."db_contract_override_notifications" (
+        "id" text PRIMARY KEY NOT NULL,
+        "project_id" text NOT NULL,
+        "project_name" text,
+        "component_type" text NOT NULL,
+        "original_contract_id" text,
+        "overridden_contract_id" text NOT NULL,
+        "status" text DEFAULT 'pending',
+        "changed_by" text DEFAULT 'Conversion User',
+        "reason" text,
+        "created_at" timestamp with time zone DEFAULT now(),
+        "reviewed_at" timestamp with time zone,
+        "reviewed_by" text
+      );
+    `);
+
     console.log("Migration successful!");
   } catch (err) {
     console.error("Migration failed:", err);

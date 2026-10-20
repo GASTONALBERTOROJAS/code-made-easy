@@ -44,6 +44,17 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
     logisticsCostLadder: rfq.logisticsCostLadder ?? 0,
     logisticsCostPlatform: rfq.logisticsCostPlatform ?? 0,
     logisticsCostLift: rfq.logisticsCostLift ?? 0,
+    handlingFeeRate: Number(rfq.handlingFeeRate) || 0.02,
+    handlingFeeAmount: Number(rfq.handlingFeeAmount) || 0,
+    towerTransportCost: Number(rfq.towerTransportCost) || 0,
+    destinationPort: rfq.destinationPort ?? "",
+    offeredIncoterm: rfq.offeredIncoterm ?? "EXW",
+    discountTerms: rfq.discountTerms ?? "",
+    hasDiscount: Boolean(rfq.hasDiscount),
+    paintingSystem: rfq.paintingSystem ?? "C4",
+    partialScopeNotes: rfq.partialScopeNotes ?? "",
+    towerCost: Number(rfq.towerCost) || 0,
+    totalLandedCost: Number(rfq.totalLandedCost) || 0,
     consolidatedBOM: bomItems.filter((b) => b.rfqId === rfq.id).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map((b) => ({ id: b.id, name: b.name, type: b.type, qty: b.qty ?? 0, unitPrice: b.unitPrice ?? 0, totalPrice: b.totalPrice ?? 0, currency: b.currency ?? "EUR", assignedContractId: b.assignedContractId ?? undefined })),
     conversionItems: convItems.filter((c) => c.rfqId === rfq.id).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map((c) => ({ id: c.id, name: c.name, cost: c.cost ?? 0 })),
   }));
@@ -77,6 +88,17 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
     logisticsCostLadder: data.logisticsCostLadder ?? 0,
     logisticsCostPlatform: data.logisticsCostPlatform ?? 0,
     logisticsCostLift: data.logisticsCostLift ?? 0,
+    handlingFeeRate: data.handlingFeeRate ?? 0.02,
+    handlingFeeAmount: data.handlingFeeAmount ?? 0,
+    towerTransportCost: data.towerTransportCost ?? 0,
+    destinationPort: data.destinationPort ?? null,
+    offeredIncoterm: data.offeredIncoterm ?? "EXW",
+    discountTerms: data.discountTerms ?? null,
+    hasDiscount: data.hasDiscount ?? false,
+    paintingSystem: data.paintingSystem ?? "C4",
+    partialScopeNotes: data.partialScopeNotes ?? null,
+    towerCost: data.towerCost ?? 0,
+    totalLandedCost: data.totalLandedCost ?? 0,
     createdAt: new Date().toISOString().split("T")[0]
   });
   if (data.bomItems?.length > 0) { await db.insert(dbConversionRfqBomItems).values(data.bomItems.map((b: any, i: number) => ({ id: b.id || crypto.randomUUID(), rfqId: data.id, name: b.name, type: b.type, qty: Number(b.qty) || 0, unitPrice: b.unitPrice ?? 0, totalPrice: b.totalPrice ?? 0, currency: b.currency ?? "EUR", assignedContractId: b.assignedContractId ?? null, sortOrder: i }))); }
@@ -95,9 +117,38 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
 });
 
 export const submitRfqPortalQuote = createServerFn({ method: "POST" })
-  .inputValidator((d: { rfqId: string; grossSteelTonnage?: number; flangeCurrency?: string; flangeExchangeRate?: number; conversionItems: { id: string; cost: number }[] }) => d)
+  .inputValidator((d: { 
+    rfqId: string; 
+    grossSteelTonnage?: number; 
+    flangeCurrency?: string; 
+    flangeExchangeRate?: number; 
+    offeredIncoterm?: string;
+    discountTerms?: string;
+    hasDiscount?: boolean;
+    conversionItems: { id: string; cost: number }[] 
+  }) => d)
   .handler(async ({ data }) => {
-    const updatePayload: any = { status: "En Revisión", capable: true };
+    const existing = await db.select().from(dbConversionRfqs).where(eq(dbConversionRfqs.id, data.rfqId));
+    const rfq = existing[0];
+    if (!rfq) throw new Error("RFQ not found");
+
+    const currentBom = await db.select().from(dbConversionRfqBomItems).where(eq(dbConversionRfqBomItems.rfqId, rfq.id));
+    const directBuyTotal = currentBom.reduce((sum, item) => sum + (Number(item.totalPrice) || 0), 0);
+    const feeRate = Number(rfq.handlingFeeRate) || 0.02;
+    const handlingFeeAmount = directBuyTotal * feeRate;
+    const conversionTotal = data.conversionItems.reduce((sum, item) => sum + (Number(item.cost) || 0), 0);
+    const towerCost = directBuyTotal + handlingFeeAmount + conversionTotal;
+    const transportCost = Number(rfq.towerTransportCost) || 0;
+    const totalLandedCost = towerCost + transportCost;
+
+    const updatePayload: any = { 
+      status: "En Revisión", 
+      capable: true,
+      handlingFeeAmount,
+      towerCost,
+      totalLandedCost
+    };
+
     if (data.grossSteelTonnage !== undefined && data.grossSteelTonnage !== null) {
       updatePayload.grossSteelTonnage = Number(data.grossSteelTonnage);
     }
@@ -107,20 +158,32 @@ export const submitRfqPortalQuote = createServerFn({ method: "POST" })
     if (data.flangeExchangeRate !== undefined && data.flangeExchangeRate !== null) {
       updatePayload.flangeExchangeRate = Number(data.flangeExchangeRate);
     }
-    await db.update(dbConversionRfqs).set(updatePayload).where(eq(dbConversionRfqs.id, data.rfqId));
-  for (const item of data.conversionItems) { await db.update(dbConversionRfqConversionItems).set({ cost: item.cost }).where(eq(dbConversionRfqConversionItems.id, item.id)); }
-  
-  await db.insert(dbConversionRfqAuditLog).values({
-    id: crypto.randomUUID(),
-    rfqId: data.rfqId,
-    action: "Cotización Simulador (Interna)",
-    newValue: "Estado: En Revisión",
-    justification: "Cotización ingresada manualmente vía simulador",
-    userName: "Nordex Supply Chain"
-  });
+    if (data.offeredIncoterm) {
+      updatePayload.offeredIncoterm = data.offeredIncoterm;
+    }
+    if (data.discountTerms !== undefined) {
+      updatePayload.discountTerms = data.discountTerms;
+    }
+    if (data.hasDiscount !== undefined) {
+      updatePayload.hasDiscount = data.hasDiscount;
+    }
 
-  return { success: true };
-});
+    await db.update(dbConversionRfqs).set(updatePayload).where(eq(dbConversionRfqs.id, data.rfqId));
+    for (const item of data.conversionItems) { 
+      await db.update(dbConversionRfqConversionItems).set({ cost: item.cost }).where(eq(dbConversionRfqConversionItems.id, item.id)); 
+    }
+  
+    await db.insert(dbConversionRfqAuditLog).values({
+      id: crypto.randomUUID(),
+      rfqId: data.rfqId,
+      action: "Cotización Simulador (Interna)",
+      newValue: `Estado: En Revisión (Landed Cost: €${Math.round(totalLandedCost).toLocaleString()})`,
+      justification: "Cotización ingresada con cálculo estandarizado de Landed Cost y Handling Fee",
+      userName: "Nordex Supply Chain"
+    });
+
+    return { success: true };
+  });
 
 export const updateRfqStatus = createServerFn({ method: "POST" }).inputValidator((d: { rfqId: string; status: string; rejectionReason?: string; capable?: boolean; awardedQty?: number; justification?: string }) => d).handler(async ({ data }) => {
   const updateData: any = { 
@@ -231,14 +294,26 @@ export const getRfqByToken = createServerFn({ method: "GET" })
     const convItems = await db.select().from(dbConversionRfqConversionItems).where(eq(dbConversionRfqConversionItems.rfqId, rfq.id));
     
     return {
-      rfq,
+      rfq: {
+        ...rfq,
+        internalsContracts: (rfq.internalsContracts as Array<Record<string, any>> | null) ?? null,
+      },
       bomItems,
       conversionItems: convItems
     };
   });
 
 export const submitQuoteByToken = createServerFn({ method: "POST" })
-  .inputValidator((d: { token: string; grossSteelTonnage?: number; flangeCurrency?: string; flangeExchangeRate?: number; conversionItems: { id: string; cost: number }[] }) => d)
+  .inputValidator((d: { 
+    token: string; 
+    grossSteelTonnage?: number; 
+    flangeCurrency?: string; 
+    flangeExchangeRate?: number; 
+    offeredIncoterm?: string;
+    discountTerms?: string;
+    hasDiscount?: boolean;
+    conversionItems: { id: string; cost: number }[] 
+  }) => d)
   .handler(async ({ data }) => {
     // Re-verify token
     const rfqQuery = await db.select().from(dbConversionRfqs).where(eq(dbConversionRfqs.accessToken, data.token));
@@ -258,11 +333,23 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
       }
     }
 
+    const currentBom = await db.select().from(dbConversionRfqBomItems).where(eq(dbConversionRfqBomItems.rfqId, rfq.id));
+    const directBuyTotal = currentBom.reduce((sum, item) => sum + (Number(item.totalPrice) || 0), 0);
+    const feeRate = Number(rfq.handlingFeeRate) || 0.02;
+    const handlingFeeAmount = directBuyTotal * feeRate;
+    const conversionTotal = data.conversionItems.reduce((sum, item) => sum + (Number(item.cost) || 0), 0);
+    const towerCost = directBuyTotal + handlingFeeAmount + conversionTotal;
+    const transportCost = Number(rfq.towerTransportCost) || 0;
+    const totalLandedCost = towerCost + transportCost;
+
     // Process update
     const updateFields: any = { 
       status: "Cotizado", 
       capable: true,
-      submittedAt: new Date().toISOString()
+      submittedAt: new Date().toISOString(),
+      handlingFeeAmount,
+      towerCost,
+      totalLandedCost
     };
     if (data.grossSteelTonnage !== undefined && data.grossSteelTonnage !== null) {
       updateFields.grossSteelTonnage = Number(data.grossSteelTonnage);
@@ -272,6 +359,15 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     }
     if (data.flangeExchangeRate !== undefined && data.flangeExchangeRate !== null) {
       updateFields.flangeExchangeRate = Number(data.flangeExchangeRate);
+    }
+    if (data.offeredIncoterm) {
+      updateFields.offeredIncoterm = data.offeredIncoterm;
+    }
+    if (data.discountTerms !== undefined) {
+      updateFields.discountTerms = data.discountTerms;
+    }
+    if (data.hasDiscount !== undefined) {
+      updateFields.hasDiscount = data.hasDiscount;
     }
 
     await db.update(dbConversionRfqs)
@@ -288,7 +384,7 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
       id: crypto.randomUUID(),
       rfqId: rfq.id,
       action: "Cotización Recibida (Portal Externo)",
-      newValue: "Estado: Cotizado",
+      newValue: `Estado: Cotizado (Landed Cost: €${Math.round(totalLandedCost).toLocaleString()})`,
       justification: "El proveedor ha enviado sus costos a través del Enlace Mágico",
       userName: "Proveedor (Externo)"
     });

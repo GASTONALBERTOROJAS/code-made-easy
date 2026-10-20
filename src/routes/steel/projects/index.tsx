@@ -746,15 +746,23 @@ function ProjectsPage() {
                                     </div>
 
                                     {/* 3. Especificaciones (BOM / Specs) */}
-                                    <div className="space-y-1.5 bg-card/60 p-3 rounded-lg border border-border/60">
-                                      <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold flex items-center gap-1 mb-1">
+                                    <div className="space-y-1.5 bg-card/60 p-3 rounded-lg border border-border/60">                                      <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold flex items-center gap-1 mb-1">
                                         <Package className="h-3.5 w-3.5 text-primary" /> 
                                         {lang === "es" ? "Especificaciones Acero" : "Steel Specifications"}
                                       </span>
                                       <div className="space-y-1.5 text-[12px]">
                                         <div className="flex justify-between items-center py-0.5 border-b border-border/30">
-                                          <span className="text-muted-foreground">Total Required (T)</span>
+                                          <span className="text-muted-foreground">Net Demand (NX)</span>
                                           <span className="font-mono font-bold text-foreground">{fmt(Math.round(p.steelRequiredT))} t</span>
+                                        </div>
+                                        <div className="flex justify-between items-center py-0.5 border-b border-border/30">
+                                          <span className="text-muted-foreground flex items-center gap-1">
+                                            <span>Gross Steel (TM)</span>
+                                            <span className="text-[9.5px] font-mono text-primary bg-primary/10 px-1 rounded">+3%</span>
+                                          </span>
+                                          <span className="font-mono font-bold text-primary">
+                                            {fmt(Math.round(Number(p.steelRequiredT || 0) * 1.03))} t
+                                          </span>
                                         </div>
                                         <div className="flex justify-between items-center py-0.5 border-b border-border/30">
                                           <span className="text-muted-foreground">Tower Model</span>
@@ -768,7 +776,7 @@ function ProjectsPage() {
                                           <span className="text-muted-foreground">Main Manufacturer</span>
                                           <span className="font-medium text-foreground truncate max-w-[130px]">{p.supplier1Name || "Unassigned"}</span>
                                         </div>
-                                        </div>
+                                      </div>
                                       </div>
 
                                     {/* CBAM Editing Card */}

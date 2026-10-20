@@ -515,3 +515,77 @@ export function calculatePlateLandedCost(
     numTowers
   };
 }
+
+// ============================================================
+// INTERNALS LOGISTICS & CUSTOMS TYPES
+// ============================================================
+export type DeliveryDestinationType = "to_tower_manufacturer" | "direct_to_site";
+
+export interface InternalsLogisticsTier {
+  id: string;
+  logisticsContractId: string;
+  minQuantity: number;
+  maxQuantity: number | null;
+  costPerSet: number;
+  currency: string;
+  notes?: string | null;
+}
+
+export interface InternalsLogisticsContract {
+  id: string;
+  supplyContractId: string | null;
+  supplyContractName?: string | null;
+  supplierName: string;
+  logisticsProvider: string;
+  incoterm: string;
+  deliveryDestinationType: DeliveryDestinationType;
+  destinationName: string;
+  originCountry?: string | null;
+  destinationCountry?: string | null;
+  transitTimeWeeks: number;
+  currency: string;
+  status: "active" | "draft" | "expired";
+  notes?: string | null;
+  tiers: InternalsLogisticsTier[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface InternalsTariff {
+  id: string;
+  originCountry: string;
+  destinationRegion: string;
+  tariffRate: number; // e.g. 0.037 (3.7%)
+  antidumpingRate: number; // e.g. 0.12 (12%)
+  customsFeesRate: number; // e.g. 0.015 (1.5%)
+  componentCategory?: string | null;
+  commodityCode?: string | null;
+  notes?: string | null;
+}
+
+export interface InternalsPoolingGroup {
+  id: string;
+  componentCategory: string; // "LV-Cables", "MV-Cables", "Lifts", "Tower Bolts", "Service Platforms"
+  supplierName: string;
+  destinationType: DeliveryDestinationType;
+  destinationName: string;
+  projects: {
+    projectId: string;
+    projectName: string;
+    country: string;
+    towerModel: string;
+    sets: number;
+    standaloneTierLabel: string;
+    standaloneCostPerSet: number;
+    standaloneTotalCost: number;
+  }[];
+  totalSets: number;
+  pooledTierLabel: string;
+  pooledCostPerSet: number;
+  pooledTotalCost: number;
+  totalSavingsEur: number;
+  savingsPercentage: number;
+  directToSiteNotice?: string;
+  anchorCageNordexAvailable?: boolean;
+}
+

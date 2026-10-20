@@ -21,13 +21,13 @@ import {
 import {
   ArrowLeft, Edit, Factory, Calendar, Clock, DollarSign, Activity,
   Plus, Trash2, Globe2, TrendingUp, TrendingDown, AlertTriangle,
-  FolderKanban, BarChart3, History, Coins, MapPin, CheckCircle,
+  FolderKanban, BarChart3, History, Coins, MapPin, CheckCircle, Truck, Layers, Info
 } from "lucide-react";
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine,
 } from "recharts";
 import { COUNTRY_NAMES, REGIONS, PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS } from "@/lib/constants";
-import { getProjectsForContract, type Contract, type Project, type CurrencyOption, type MonthlyQuota } from "@/lib/types";
+import { getProjectsForContract, type Contract, type Project, type CurrencyOption, type MonthlyQuota, type InternalsLogisticsContract } from "@/lib/types";
 import { useI18n } from "@/lib/i18n";
 import { getTowerManufacturers } from "@/functions/projects";
 
@@ -39,12 +39,17 @@ import {
   removeContractSurcharge,
   addContractNegotiation
 } from "@/functions/internals-contracts";
+import { getInternalsLogisticsContracts } from "@/functions/internals-logistics";
+import { NewLogisticsContractDialog } from "./components/NewLogisticsContractDialog";
 
 export const Route = createFileRoute("/internals/contracts/$id")({
   loader: async () => {
     const { projects, contracts } = await getInternalsDemandProjects();
-    const manufacturers = await getTowerManufacturers();
-    return { contracts, projects, manufacturers };
+    const [manufacturers, logisticsContracts] = await Promise.all([
+      getTowerManufacturers(),
+      getInternalsLogisticsContracts()
+    ]);
+    return { contracts, projects, manufacturers, logisticsContracts };
   },
   component: ContractDetail,
 });
@@ -169,10 +174,16 @@ function AddSurchargeDialog({ onAdd, availableCurrencies }: { onAdd: (s: any) =>
 function ContractDetail() {
   const { t, lang } = useI18n();
   const { id } = Route.useParams();
-  const { contracts, projects, manufacturers: loaderManufacturers } = Route.useLoaderData();
+  const { contracts, projects, manufacturers: loaderManufacturers, logisticsContracts = [] } = Route.useLoaderData();
   const baseContract = contracts.find((c: any) => c.id === id);
   const [contract, setContract] = useState(baseContract);
   const [currentTab, setCurrentTab] = useState("projects");
+
+  const linkedLogistics = useMemo(() => {
+    return (logisticsContracts as InternalsLogisticsContract[]).filter(
+      l => l.supplyContractId === contract?.id || (contract?.supplierName && l.supplierName.toLowerCase() === contract.supplierName.toLowerCase())
+    );
+  }, [logisticsContracts, contract]);
   
   // History tab states
   const [isAddNoteOpen, setIsAddNoteOpen] = useState(false);
@@ -289,7 +300,7 @@ function ContractDetail() {
   let predictedFutureVolumeSets = 0;
 
   assignedProjects.forEach(p => {
-    const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
+    const assignment = p.contractAssignments?.find(a => a.contractId === contract.id);
     if (!assignment) return;
     
     const projectMonth = p.exworksSchedule[0]?.month || "9999-99";
@@ -338,7 +349,7 @@ function ContractDetail() {
     assignedProjects.forEach(p => {
       if (p.status === "delivered" || p.status === "sourcing_rejected") return;
       
-      const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
+      const assignment = p.contractAssignments?.find(a => a.contractId === contract.id);
       if (!assignment || !p.exworksSchedule || !p.internalsRequiredT) return;
       
       const contractShare = assignment.tonnageAssigned / p.internalsRequiredT;
@@ -449,6 +460,7 @@ function ContractDetail() {
         <TabsList className="mb-6 bg-muted/20 p-1.5 rounded-xl">
           <TabsTrigger value="projects" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><FolderKanban className="h-3.5 w-3.5" /> {t("internals.contracts.details.tab.projects" as any)}</TabsTrigger>
           <TabsTrigger value="details" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><Factory className="h-3.5 w-3.5" /> {t("internals.contracts.details.tab.details" as any)}</TabsTrigger>
+          <TabsTrigger value="logistics" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><Truck className="h-3.5 w-3.5" /> Logistics Agreements ({linkedLogistics.length})</TabsTrigger>
           <TabsTrigger value="forecast" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><BarChart3 className="h-3.5 w-3.5" /> {t("internals.contracts.details.tab.forecast" as any)}</TabsTrigger>
           <TabsTrigger value="history" className="gap-1.5 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-primary"><History className="h-3.5 w-3.5" /> {t("internals.contracts.details.tab.history" as any)}</TabsTrigger>
         </TabsList>
@@ -470,7 +482,7 @@ function ContractDetail() {
                   <p className="text-[12px] font-semibold text-muted-foreground mb-3 uppercase tracking-wider">{t("internals.contracts.details.projects.breakdown" as any)}</p>
                   <div className="h-8 w-full bg-muted/30 rounded-full flex overflow-hidden shadow-inner relative">
                     {assignedProjects.map((p, idx) => {
-                      const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
+                      const assignment = p.contractAssignments?.find(a => a.contractId === contract.id);
                       const tonnage = assignment?.tonnageAssigned || 0;
                       const pct = (tonnage / contract.targetVolumeKg) * 100;
                       if (pct === 0) return null;
@@ -488,10 +500,10 @@ function ContractDetail() {
                   </div>
                   <div className="flex flex-wrap gap-4 mt-4">
                     {assignedProjects.filter(p => {
-                       const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
+                       const assignment = p.contractAssignments?.find(a => a.contractId === contract.id);
                        return (assignment?.tonnageAssigned || 0) > 0;
                     }).map((p, idx) => {
-                      const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
+                      const assignment = p.contractAssignments?.find(a => a.contractId === contract.id);
                       const tonnage = assignment?.tonnageAssigned || 0;
                       return (
                         <div key={p.id} className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
@@ -518,7 +530,7 @@ function ContractDetail() {
                     </thead>
                     <tbody className="divide-y divide-muted/20">
                       {assignedProjects.map(p => {
-                        const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
+                        const assignment = p.contractAssignments?.find(a => a.contractId === contract.id);
                         const tonnage = assignment?.tonnageAssigned || 0;
                         const pct = (tonnage / contract.targetVolumeKg) * 100;
                         return (
@@ -1049,6 +1061,139 @@ function ContractDetail() {
                 </Card>
               );
             })()}
+          </div>
+        </TabsContent>
+
+        {/* ===== TAB: Logistics Agreements & Tiers ===== */}
+        <TabsContent value="logistics" className="mt-0">
+          <div className="space-y-6">
+            <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white">
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/70 pb-4">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <Truck className="h-5 w-5 text-primary" />
+                    <h3 className="text-[17px] font-bold text-foreground">
+                      Logistics Agreements Linked to {contract.supplierName}
+                    </h3>
+                  </div>
+                  <p className="text-[12.5px] text-muted-foreground">
+                    Independent forwarder contracts, Incoterms, delivery routing, and quantity-based volume discount brackets.
+                  </p>
+                </div>
+
+                <NewLogisticsContractDialog
+                  supplyContracts={[contract]}
+                  onContractCreated={() => {}}
+                />
+              </div>
+
+              {linkedLogistics.length > 0 ? (
+                <div className="grid gap-4 mt-6">
+                  {linkedLogistics.map(logContract => {
+                    const isDirect = logContract.deliveryDestinationType === "direct_to_site";
+                    return (
+                      <div
+                        key={logContract.id}
+                        className="p-5 rounded-xl border border-border/70 bg-muted/10 space-y-4 hover:border-primary/40 transition-colors"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5">
+                            <Truck className={`h-4.5 w-4.5 ${isDirect ? "text-amber-600" : "text-primary"}`} />
+                            <span className="font-mono font-bold text-[14px] text-foreground">{logContract.id}</span>
+                            <span className="text-muted-foreground/40">•</span>
+                            <span className="font-semibold text-[13px] text-foreground">{logContract.logisticsProvider}</span>
+                            <Badge variant="outline" className="font-mono font-bold text-[11px] bg-background">
+                              {logContract.incoterm}
+                            </Badge>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            {isDirect ? (
+                              <Badge className="bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30 text-[11px] font-semibold gap-1">
+                                <MapPin className="h-3 w-3" /> Direct to Site
+                              </Badge>
+                            ) : (
+                              <Badge className="bg-primary/10 text-primary border-primary/20 text-[11px] font-semibold gap-1">
+                                <Factory className="h-3 w-3" /> To Tower Manufacturer
+                              </Badge>
+                            )}
+                            <Badge variant="secondary" className="text-[11px] uppercase font-mono">
+                              {logContract.status}
+                            </Badge>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-[12.5px] bg-background p-3 rounded-lg border border-border/60">
+                          <div>
+                            <span className="text-muted-foreground block text-[11px] uppercase font-semibold">Destination Hub</span>
+                            <span className="font-medium text-foreground">{logContract.destinationName}</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground block text-[11px] uppercase font-semibold">Origin & Route</span>
+                            <span className="font-mono text-foreground font-semibold">
+                              {logContract.originCountry || "DE"} → {logContract.destinationCountry || "EU"}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground block text-[11px] uppercase font-semibold">Transit Time</span>
+                            <span className="font-medium text-foreground">{logContract.transitTimeWeeks} weeks door-to-door</span>
+                          </div>
+                        </div>
+
+                        {/* Volume Tiers */}
+                        <div className="space-y-2">
+                          <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                            <Layers className="h-3.5 w-3.5 text-success" /> Quantity Discount Brackets (€/set)
+                          </span>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            {logContract.tiers.map((t, idx) => {
+                              const rangeLabel = t.maxQuantity ? `${t.minQuantity}–${t.maxQuantity} sets` : `${t.minQuantity}+ sets`;
+                              const isHighest = idx === logContract.tiers.length - 1 && logContract.tiers.length > 1;
+                              return (
+                                <div
+                                  key={t.id}
+                                  className={`p-3 rounded-lg border flex flex-col justify-between ${
+                                    isHighest
+                                      ? "bg-success/10 border-success/30 text-success"
+                                      : "bg-background border-border/80 text-foreground"
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between text-[11px]">
+                                    <span className="font-semibold text-muted-foreground">{rangeLabel}</span>
+                                    {isHighest && <span className="font-bold text-[10px] text-success">MAX DISCOUNT</span>}
+                                  </div>
+                                  <p className="text-lg font-bold font-mono mt-1">
+                                    {new Intl.NumberFormat("en-US", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(t.costPerSet)}
+                                  </p>
+                                  {t.notes && <p className="text-[10.5px] text-muted-foreground mt-0.5 truncate">{t.notes}</p>}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {isDirect && (
+                          <div className="text-[11.5px] text-amber-800 dark:text-amber-300 bg-amber-500/10 p-2.5 rounded-lg border border-amber-500/20 flex items-center gap-2">
+                            <Info className="h-4 w-4 shrink-0" />
+                            <span>
+                              <strong>Direct to Site Route:</strong> Handles heavy turbine internals (Anchor Cages, Foundation Bolts, MV Cables).
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="py-12 text-center text-muted-foreground space-y-2">
+                  <Truck className="h-8 w-8 mx-auto text-muted-foreground/40" />
+                  <p className="text-[14px] font-medium">No dedicated logistics agreements linked to this contract yet.</p>
+                  <p className="text-[12px] text-muted-foreground">
+                    Click "+ New Logistics Contract" to negotiate specific route pricing and volume brackets.
+                  </p>
+                </div>
+              )}
+            </Card>
           </div>
         </TabsContent>
 
