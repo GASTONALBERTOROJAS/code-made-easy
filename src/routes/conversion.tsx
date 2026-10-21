@@ -4885,7 +4885,7 @@ function ConversionPage() {
                   <div className="p-4 rounded-xl border border-border bg-card/60 space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
-                        <CircleDot className="h-4 w-4 text-primary" /> Forged Flanges Contract
+                        <CircleDot className="h-4 w-4 text-primary" /> Flanges Contract
                       </span>
                       {newRfqProjectName && (
                         <button
@@ -4970,6 +4970,148 @@ function ConversionPage() {
                         </select>
                       </div>
                     </div>
+
+                    {/* FLANGES 8 COMMERCIAL PARAMETERS & SURCHARGES STRIP */}
+                    {(() => {
+                      const selectedFlangeContract = flangesContractsDB.find(
+                        (c: any) => c.id === newRfqFlangesContract || c.contractName === newRfqFlangesContract
+                      );
+                      const isChinaOrigin = 
+                        selectedFlangeContract?.supplierCountry?.includes("CN") || 
+                        selectedFlangeContract?.supplierCountry?.toLowerCase().includes("china") ||
+                        newRfqFlangesProvider?.toLowerCase().includes("iraeta") ||
+                        newRfqFlangesProvider?.toLowerCase().includes("paike");
+                      
+                      const flangeQtySets = newRfqFlanges || newRfqQty || 1;
+                      const flangeTonsPerSet = 50.0;
+                      const totalFlangeTons = Math.round(flangeQtySets * flangeTonsPerSet);
+                      const totalFlangeKg = totalFlangeTons * 1000;
+                      
+                      const rawBasePrice = Number(selectedFlangeContract?.currencies?.[0]?.basePrice) || 1.55;
+                      const currency = selectedFlangeContract?.currencies?.[0]?.currency || (isChinaOrigin ? "USD" : "EUR");
+                      const fxRate = currency === "USD" ? 1.08 : 1.00;
+                      const incoterm = selectedFlangeContract?.incoterm || (isChinaOrigin ? "FOB Shanghai Port" : "FCA Forging Plant");
+                      
+                      const scrapSurcharge = 0.22;
+                      const energySurcharge = 0.12;
+                      const effectiveEurPerKg = (rawBasePrice / fxRate) + scrapSurcharge + energySurcharge;
+                      const totalFlangeMaterialCost = Math.round(totalFlangeKg * effectiveEurPerKg);
+                      const handlingFeeAmount = Math.round(totalFlangeMaterialCost * newRfqHandlingFeeRate);
+
+                      return (
+                        <div className="p-3 rounded-lg bg-muted/40 border border-border/60 text-xs space-y-2 mt-2">
+                          <div className="flex items-center justify-between text-[11px] font-bold text-foreground">
+                            <span className="flex items-center gap-1.5 text-primary">
+                              <SlidersHorizontal className="h-3.5 w-3.5" /> Flanges Surcharges & Commercial Baseline
+                            </span>
+                            <Badge variant="outline" className="text-[10px] bg-background">
+                              8 VEGA Parameters
+                            </Badge>
+                          </div>
+
+                          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-[11px] font-mono">
+                            {/* 1. Base Price */}
+                            <div className="bg-background/80 p-1.5 rounded border border-border/40">
+                              <span className="text-[10px] text-muted-foreground block font-sans">1. Base Price</span>
+                              <span className="font-bold text-foreground">
+                                {currency === "USD" ? `$${rawBasePrice.toFixed(2)}` : `€${rawBasePrice.toFixed(2)}`} / kg
+                              </span>
+                              <span className="text-[9px] text-muted-foreground block font-sans">
+                                (~€{Math.round((rawBasePrice / fxRate) * 50000).toLocaleString()} / set)
+                              </span>
+                            </div>
+
+                            {/* 2. Scrap Surcharge */}
+                            <div className="bg-background/80 p-1.5 rounded border border-border/40">
+                              <span className="text-[10px] text-muted-foreground block font-sans">2. Scrap Surcharge</span>
+                              <span className="font-bold text-amber-400">€{scrapSurcharge.toFixed(2)} / kg</span>
+                              <span className="text-[9px] text-muted-foreground block font-sans">
+                                (€{Math.round(scrapSurcharge * 50000).toLocaleString()} / set)
+                              </span>
+                            </div>
+
+                            {/* 3. Energy / Heat Treatment Surcharge */}
+                            <div className="bg-background/80 p-1.5 rounded border border-border/40">
+                              <span className="text-[10px] text-muted-foreground block font-sans">3. Energy Surcharge</span>
+                              <span className="font-bold text-amber-400">€{energySurcharge.toFixed(2)} / kg</span>
+                              <span className="text-[9px] text-muted-foreground block font-sans">
+                                Heat Treatment / Normalizing
+                              </span>
+                            </div>
+
+                            {/* 4. Currency / FX Exchange */}
+                            <div className="bg-background/80 p-1.5 rounded border border-border/40">
+                              <span className="text-[10px] text-muted-foreground block font-sans">4. Currency / FX</span>
+                              <span className="font-bold text-foreground">
+                                {currency} ({fxRate.toFixed(2)} FX)
+                              </span>
+                              <span className="text-[9px] text-muted-foreground block font-sans">
+                                {currency === "USD" ? "USD/EUR Spot Rate" : "EUR Baseline"}
+                              </span>
+                            </div>
+
+                            {/* 5. Incoterm */}
+                            <div className="bg-background/80 p-1.5 rounded border border-border/40">
+                              <span className="text-[10px] text-muted-foreground block font-sans">5. Incoterm</span>
+                              <span className="font-bold text-blue-400 truncate block" title={incoterm}>
+                                {incoterm}
+                              </span>
+                              <span className="text-[9px] text-muted-foreground block font-sans">
+                                Port of loading / Plant
+                              </span>
+                            </div>
+
+                            {/* 6. Flanges Demand & Weight (Peso) */}
+                            <div className="bg-background/80 p-1.5 rounded border border-border/40">
+                              <span className="text-[10px] text-muted-foreground block font-sans">6. Flange Demand & Weight</span>
+                              <span className="font-bold text-foreground">
+                                {flangeQtySets} sets ({totalFlangeTons.toLocaleString()} t)
+                              </span>
+                              <span className="text-[9px] text-muted-foreground block font-sans">
+                                ~{flangeTonsPerSet.toFixed(1)} t / tower set
+                              </span>
+                            </div>
+
+                            {/* 7. Ocean / Overland Freight */}
+                            <div className="bg-background/80 p-1.5 rounded border border-border/40">
+                              <span className="text-[10px] text-muted-foreground block font-sans">7. Logistic Cost (TM)</span>
+                              <span className="font-bold text-foreground">
+                                {isChinaOrigin ? "€85.00 / t Ocean" : "€45.00 / t Overland"}
+                              </span>
+                              <span className="text-[9px] text-muted-foreground block font-sans">
+                                Sea freight to discharge port
+                              </span>
+                            </div>
+
+                            {/* 8. Handling Fee */}
+                            <div className="bg-background/80 p-1.5 rounded border border-border/40">
+                              <span className="text-[10px] text-muted-foreground block font-sans">8. Handling Fee</span>
+                              <span className="font-bold text-emerald-400">
+                                {Math.round(newRfqHandlingFeeRate * 100)}% (€{handlingFeeAmount.toLocaleString()})
+                              </span>
+                              <span className="text-[9px] text-muted-foreground block font-sans">
+                                Direct-buy allocation fee
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Flanges Origin, Customs, & Anti-Dumping Strip */}
+                          <div className="flex items-center justify-between pt-1 border-t border-border/40 text-[10px] text-muted-foreground">
+                            <span>
+                              Destination Delivery Port: <strong className="text-foreground">{newRfqDestinationPort}</strong>
+                            </span>
+                            <span>
+                              Customs Tariffs & Anti-Dumping:{" "}
+                              <strong className={isChinaOrigin ? "text-amber-400" : "text-emerald-400"}>
+                                {isChinaOrigin 
+                                  ? "14.9% (EU Regulation 2021/1930 — CN Origin Code 7307.91)" 
+                                  : "0.0% (EU Origin Tariff Code 7307.91)"}
+                              </strong>
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* 3. DOOR FRAMES ALLOCATION */}
