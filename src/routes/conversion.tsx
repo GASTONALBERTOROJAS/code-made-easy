@@ -5640,11 +5640,16 @@ function ConversionPage() {
                                   <strong className="font-semibold text-foreground">{allOptions.length}</strong> Confirmed Active Options (YES)
                                 </span>
                                 <span className="px-2.5 py-1 rounded-md bg-background border border-border text-foreground font-medium">
-                                  <strong className="font-semibold text-foreground">{tmImpactCount}</strong> Tower Manufacturer Directives
+                                  <strong className="font-semibold text-foreground">{tmImpactCount}</strong> Tower Directives
                                 </span>
+                                {scopeSplits.anchorCage && (
+                                  <span className="px-2.5 py-1 rounded-md bg-background border border-border text-foreground font-medium">
+                                    Foundation Scope: <strong className="font-semibold text-primary">{scopeSplits.anchorCage}</strong>
+                                  </span>
+                                )}
                                 {coldClimateCount > 0 && (
                                   <span className="px-2.5 py-1 rounded-md bg-background border border-border text-foreground font-medium">
-                                    <strong className="font-semibold text-foreground">{coldClimateCount}</strong> Cold Climate (CCV / AIS Items)
+                                    <strong className="font-semibold text-foreground">{coldClimateCount}</strong> Cold Climate / AIS
                                   </span>
                                 )}
                                 {restrictions.length > 0 && (
@@ -5656,340 +5661,371 @@ function ConversionPage() {
                             </div>
 
                             {/* ============================================================ */}
-                            {/* 1. CRITICAL SOURCING, TRANSPORT RESTRICTIONS & SCOPE SPLITS  */}
+                            {/* SEGMENTED VIEW SELECTOR (OPTION A: 3 EXECUTIVE VIEWS)        */}
                             {/* ============================================================ */}
-                            {restrictions.length > 0 && (
-                              <div className="p-3.5 bg-muted/40 border border-border rounded-xl text-xs space-y-2">
-                                <div className="font-bold text-foreground uppercase tracking-wide text-[11px]">
-                                  Contractual Sourcing, Transport & Weight Restrictions (TCO Table 13)
-                                </div>
-                                <div className="space-y-2">
-                                  {restrictions.map((r, rIdx) => (
-                                    <div key={rIdx} className="bg-background p-2.5 rounded-lg border border-border text-foreground">
-                                      <div className="font-semibold">
-                                        {r.component}: <span className="font-normal text-muted-foreground">{r.rule}</span>
-                                      </div>
-                                      {r.reason && (
-                                        <p className="text-[11px] text-muted-foreground mt-1 font-mono leading-relaxed">
-                                          {r.reason}
-                                        </p>
-                                      )}
-                                    </div>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-
-                            {scopeSplits.anchorCage && (
-                              <div className="px-3.5 py-2.5 bg-muted/30 border border-border rounded-xl text-xs flex items-center justify-between">
-                                <div>
-                                  <span className="text-muted-foreground">Foundation Scope Split / Anchor Bolt Cage: </span>
-                                  <span className="font-mono text-primary font-bold">{scopeSplits.anchorCage}</span>
-                                </div>
-                                <Badge variant="outline" className="text-[10px] bg-background font-medium">
-                                  TCO Contractual Clause
-                                </Badge>
-                              </div>
-                            )}
+                            <div className="flex items-center gap-1 p-1 bg-muted/40 rounded-xl border border-border text-xs">
+                              <button
+                                type="button"
+                                onClick={() => setNewRfqTcoSubView("TM")}
+                                className={`flex-1 py-2 px-3 text-xs font-semibold rounded-lg transition-all ${
+                                  newRfqTcoSubView === "TM"
+                                    ? "bg-background text-foreground shadow-xs border border-border"
+                                    : "text-muted-foreground hover:text-foreground"
+                                }`}
+                              >
+                                1. Tower Scope & Directives ({tmImpactCount} Directives)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setNewRfqTcoSubView("ALL_YES")}
+                                className={`flex-1 py-2 px-3 text-xs font-semibold rounded-lg transition-all ${
+                                  newRfqTcoSubView === "ALL_YES"
+                                    ? "bg-background text-foreground shadow-xs border border-border"
+                                    : "text-muted-foreground hover:text-foreground"
+                                }`}
+                              >
+                                2. All Contractual Options Matrix ({allOptions.length} Active YES)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setNewRfqTcoSubView("FULL_DOC")}
+                                className={`flex-1 py-2 px-3 text-xs font-semibold rounded-lg transition-all ${
+                                  newRfqTcoSubView === "FULL_DOC"
+                                    ? "bg-background text-foreground shadow-xs border border-border"
+                                    : "text-muted-foreground hover:text-foreground"
+                                }`}
+                              >
+                                3. Full Document Audit (Word Document)
+                              </button>
+                            </div>
 
                             {/* ============================================================ */}
-                            {/* 2. TOWER PHYSICAL SPECIFICATIONS & EQUIPMENT                  */}
+                            {/* SUB-VIEW 1: TOWER SCOPE & DIRECTIVES (FOR FABRICATOR / RFQ)  */}
                             {/* ============================================================ */}
-                            <div className="space-y-2 pt-1">
-                              <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                                1. Physical Tower Specifications & Equipment (Manufacturer Scope)
-                              </h4>
-                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                                {/* 1. Model */}
-                                <div className="p-3 rounded-xl bg-background border border-border space-y-1 shadow-2xs">
-                                  <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">
-                                    Turbine Model
-                                  </span>
-                                  <div className="text-xs font-bold font-mono text-foreground truncate" title={projectTco?.specs?.turbineModel}>
-                                    {projectTco?.specs?.turbineModel || newRfqModel || "Delta4000 Standard"}
-                                  </div>
-                                  <p className="text-[10px] text-muted-foreground">Certified Nordex platform</p>
-                                </div>
-
-                                {/* 2. Tower Variant */}
-                                <div className="p-3 rounded-xl bg-background border border-border space-y-1 shadow-2xs">
-                                  <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">
-                                    Hub Height & Tower Variant
-                                  </span>
-                                  <div className="text-xs font-bold font-mono text-primary truncate" title={projectTco?.specs?.towerVariant}>
-                                    {projectTco?.specs?.towerVariant || "Standard Hub Height"}
-                                  </div>
-                                  <p className="text-[10px] text-muted-foreground">Tubular steel sections</p>
-                                </div>
-
-                                {/* 3. Surface & Painting */}
-                                <div className="p-3 rounded-xl bg-background border border-border space-y-1 shadow-2xs">
-                                  <div className="flex items-center justify-between">
-                                    <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">
-                                      Surface Coating (ISO 12944)
+                            {newRfqTcoSubView === "TM" && (
+                              <div className="space-y-4">
+                                {/* A) Physical Tower Specification Sheet */}
+                                <div className="rounded-xl border border-border bg-background overflow-hidden shadow-2xs">
+                                  <div className="px-4 py-2.5 bg-muted/40 border-b border-border flex items-center justify-between">
+                                    <h5 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                                      Physical Tower Technical Specification Sheet (Manufacturer Scope)
+                                    </h5>
+                                    <span className="text-[11px] text-muted-foreground">
+                                      Governing baseline for tower rolling, dimensions and coating
                                     </span>
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => {
-                                        if (projectTco?.specs?.paintingSystem?.includes("C5-M") || projectTco?.specs?.paintingSystem?.includes("C5M")) {
-                                          setNewRfqPaintingSystem("C5M");
-                                        } else {
-                                          setNewRfqPaintingSystem("C4");
-                                        }
-                                      }}
-                                      className="h-5 px-1.5 text-[9px] text-primary hover:bg-primary/10 font-medium"
-                                    >
-                                      Sync to RFQ
-                                    </Button>
                                   </div>
-                                  <div className="text-xs font-bold text-foreground truncate" title={projectTco?.specs?.paintingSystem}>
-                                    {projectTco?.specs?.paintingSystem || "C4 (Standard Industrial)"}
-                                  </div>
-                                  <p className="text-[10px] text-muted-foreground">Internal & external coating spec</p>
-                                </div>
 
-                                {/* 4. Access Lock */}
-                                <div className="p-3 rounded-xl bg-background border border-border space-y-1 shadow-2xs">
-                                  <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">
-                                    Tower Door & RC2 Security Lock
-                                  </span>
-                                  <div className="text-xs font-semibold text-foreground truncate" title={projectTco?.specs?.doorLock}>
-                                    {projectTco?.specs?.doorLock || "RC2 Security Cylinder"}
-                                  </div>
-                                  <p className="text-[10px] text-muted-foreground">Anti-panic push bar (DIN EN 1627)</p>
-                                </div>
-
-                                {/* 5. Service Lift */}
-                                <div className="p-3 rounded-xl bg-background border border-border space-y-1 shadow-2xs">
-                                  <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">
-                                    Service Lift System
-                                  </span>
-                                  <div className="text-xs font-semibold text-foreground truncate" title={projectTco?.specs?.elevator}>
-                                    {projectTco?.specs?.elevator || "Included (Hailo TP2)"}
-                                  </div>
-                                  <p className="text-[10px] text-muted-foreground">Ladder-guided (ISO 21467)</p>
-                                </div>
-
-                                {/* 6. Aviation Lights */}
-                                <div className="p-3 rounded-xl bg-background border border-border space-y-1 shadow-2xs">
-                                  <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">
-                                    Aviation Obstruction Lights
-                                  </span>
-                                  <div className="text-xs font-semibold text-foreground truncate" title={projectTco?.specs?.aviationLights}>
-                                    {projectTco?.specs?.aviationLights || "Dual Medium-Intensity Beacons"}
-                                  </div>
-                                  <p className="text-[10px] text-muted-foreground">ICAO / Civil Aviation compliance</p>
-                                </div>
-
-                                {/* 7. Anchor Cage */}
-                                <div className="p-3 rounded-xl bg-background border border-border space-y-1 shadow-2xs">
-                                  <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">
-                                    Anchor Bolt Cage
-                                  </span>
-                                  <div className="text-xs font-semibold text-foreground truncate" title={projectTco?.specs?.anchorCage}>
-                                    {projectTco?.specs?.anchorCage || "Pre-assembled Bolt Cage"}
-                                  </div>
-                                  <p className="text-[10px] text-muted-foreground">Foundation bolts & template rings</p>
-                                </div>
-
-                                {/* 8. Delivery Location */}
-                                <div className="p-3 rounded-xl bg-background border border-border space-y-1 shadow-2xs">
-                                  <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">
-                                    Delivery Destination & Logistics
-                                  </span>
-                                  <div className="text-xs font-semibold text-primary truncate" title={projectTco?.specs?.siteDelivery}>
-                                    {projectTco?.specs?.siteDelivery || `${selectedProject?.installationCountry || 'Europe'} - Direct Site`}
-                                  </div>
-                                  <p className="text-[10px] text-muted-foreground">Incoterm DAP / Discharge port</p>
-                                </div>
-                              </div>
-                            </div>
-
-                            {/* ============================================================ */}
-                            {/* 3. TOWER SPECIFIC CONTRACTUAL DIRECTIVES                      */}
-                            {/* ============================================================ */}
-                            <div className="space-y-2 pt-2">
-                              <div className="flex items-center justify-between">
-                                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                                  2. Contractual Directives with Direct Tower Impact ({tmImpactOptions.length})
-                                </h4>
-                                <span className="text-[11px] text-muted-foreground">
-                                  Welding, drilling, bracket or assembly requirements for tower manufacturer
-                                </span>
-                              </div>
-
-                              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                {tmImpactOptions.length > 0 ? (
-                                  tmImpactOptions.map((opt) => (
-                                    <div
-                                      key={opt.id}
-                                      className="p-3 rounded-xl border border-border bg-background flex flex-col justify-between shadow-2xs space-y-2"
-                                    >
-                                      <div>
-                                        <div className="flex items-start justify-between gap-2 mb-1">
-                                          <Badge variant="outline" className="text-[10px] uppercase font-semibold px-2 py-0.5 bg-muted text-muted-foreground">
-                                            {opt.category}
-                                          </Badge>
-                                          <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 text-[10px] font-bold py-0.5">
-                                            Confirmed YES
-                                          </Badge>
+                                  <div className="divide-y divide-border/60 text-xs">
+                                    {/* Row 1: Model & Tower Variant */}
+                                    <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-border/60">
+                                      <div className="p-3.5 flex items-center justify-between">
+                                        <div>
+                                          <span className="text-[10px] uppercase font-bold text-muted-foreground block">Turbine Model</span>
+                                          <span className="font-semibold text-foreground text-sm">{projectTco?.specs?.turbineModel || newRfqModel || "Delta4000 Standard"}</span>
                                         </div>
-                                        <h5 className="font-semibold text-foreground text-xs leading-snug">
-                                          {opt.name}
-                                        </h5>
-                                        {opt.refDocument && (
-                                          <div className="text-[10px] text-muted-foreground font-mono mt-0.5 truncate" title={opt.refDocument}>
-                                            Ref: {opt.refDocument}
-                                          </div>
-                                        )}
+                                        <Badge variant="outline" className="text-[10px]">Certified Platform</Badge>
                                       </div>
-
-                                      {opt.comments && (
-                                        <div className="p-2.5 rounded-lg bg-muted/50 border border-border text-[11px] text-foreground">
-                                          <strong className="block text-muted-foreground text-[10px] uppercase tracking-wide mb-0.5">Manufacturing / Drawing Requirement:</strong>
-                                          <span>{opt.comments}</span>
+                                      <div className="p-3.5 flex items-center justify-between">
+                                        <div>
+                                          <span className="text-[10px] uppercase font-bold text-muted-foreground block">Hub Height & Tower Variant</span>
+                                          <span className="font-mono font-bold text-primary text-sm">{projectTco?.specs?.towerVariant || "Standard Hub Height"}</span>
                                         </div>
-                                      )}
+                                        <span className="text-[11px] text-muted-foreground">Tubular steel sections</span>
+                                      </div>
                                     </div>
-                                  ))
-                                ) : (
-                                  <div className="col-span-2 py-6 text-center text-muted-foreground text-xs bg-muted/20 rounded-xl border border-dashed">
-                                    No additional direct tower manufacturing directives detected for this project.
+
+                                    {/* Row 2: Paint Coating & Access Door */}
+                                    <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-border/60">
+                                      <div className="p-3.5 flex items-center justify-between">
+                                        <div>
+                                          <span className="text-[10px] uppercase font-bold text-muted-foreground block">Surface Coating (ISO 12944)</span>
+                                          <span className="font-semibold text-foreground">{projectTco?.specs?.paintingSystem || "C4 (Standard Industrial)"}</span>
+                                        </div>
+                                        <Button
+                                          type="button"
+                                          variant="outline"
+                                          size="sm"
+                                          onClick={() => {
+                                            if (projectTco?.specs?.paintingSystem?.includes("C5-M") || projectTco?.specs?.paintingSystem?.includes("C5M")) {
+                                              setNewRfqPaintingSystem("C5M");
+                                            } else {
+                                              setNewRfqPaintingSystem("C4");
+                                            }
+                                          }}
+                                          className="h-6 px-2 text-[10px] text-primary hover:bg-primary/10 font-medium"
+                                        >
+                                          Sync to RFQ
+                                        </Button>
+                                      </div>
+                                      <div className="p-3.5 flex items-center justify-between">
+                                        <div>
+                                          <span className="text-[10px] uppercase font-bold text-muted-foreground block">Tower Door & RC2 Security Lock</span>
+                                          <span className="font-semibold text-foreground">{projectTco?.specs?.doorLock || "RC2 Security Cylinder"}</span>
+                                        </div>
+                                        <span className="text-[11px] text-muted-foreground">DIN EN 1627</span>
+                                      </div>
+                                    </div>
+
+                                    {/* Row 3: Service Lift & Aviation Lights */}
+                                    <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-border/60">
+                                      <div className="p-3.5 flex items-center justify-between">
+                                        <div>
+                                          <span className="text-[10px] uppercase font-bold text-muted-foreground block">Service Lift System</span>
+                                          <span className="font-semibold text-foreground">{projectTco?.specs?.elevator || "Included (Hailo TP2)"}</span>
+                                        </div>
+                                        <span className="text-[11px] text-muted-foreground">Ladder-guided (ISO 21467)</span>
+                                      </div>
+                                      <div className="p-3.5 flex items-center justify-between">
+                                        <div>
+                                          <span className="text-[10px] uppercase font-bold text-muted-foreground block">Aviation Obstruction Lights</span>
+                                          <span className="font-semibold text-foreground">{projectTco?.specs?.aviationLights || "Dual Medium-Intensity Beacons"}</span>
+                                        </div>
+                                        <span className="text-[11px] text-muted-foreground">ICAO / Civil Aviation</span>
+                                      </div>
+                                    </div>
+
+                                    {/* Row 4: Foundation Scope Split & Delivery */}
+                                    <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-border/60">
+                                      <div className="p-3.5 flex items-center justify-between bg-muted/15">
+                                        <div>
+                                          <span className="text-[10px] uppercase font-bold text-muted-foreground block">Foundation Scope Split / Anchor Bolt Cage</span>
+                                          <span className="font-mono font-bold text-primary">{scopeSplits.anchorCage || projectTco?.specs?.anchorCage || "Pre-assembled Bolt Cage"}</span>
+                                        </div>
+                                        <Badge variant="outline" className="text-[10px] bg-background">TCO Contract Clause</Badge>
+                                      </div>
+                                      <div className="p-3.5 flex items-center justify-between">
+                                        <div>
+                                          <span className="text-[10px] uppercase font-bold text-muted-foreground block">Delivery Destination & Logistics</span>
+                                          <span className="font-semibold text-foreground">{projectTco?.specs?.siteDelivery || `${selectedProject?.installationCountry || 'Europe'} - Direct Site`}</span>
+                                        </div>
+                                        <span className="text-[11px] text-muted-foreground">Incoterm DAP</span>
+                                      </div>
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {/* B) Sourcing, Transport & Weight Restrictions (Table 13) */}
+                                {restrictions.length > 0 && (
+                                  <div className="p-3.5 bg-muted/40 border border-border rounded-xl text-xs space-y-2">
+                                    <div className="font-bold text-foreground uppercase tracking-wide text-[11px]">
+                                      Contractual Sourcing, Transport & Weight Restrictions (TCO Table 13)
+                                    </div>
+                                    <div className="space-y-2">
+                                      {restrictions.map((r, rIdx) => (
+                                        <div key={rIdx} className="bg-background p-2.5 rounded-lg border border-border text-foreground">
+                                          <div className="font-semibold">
+                                            {r.component}: <span className="font-normal text-muted-foreground">{r.rule}</span>
+                                          </div>
+                                          {r.reason && (
+                                            <p className="text-[11px] text-muted-foreground mt-1 font-mono leading-relaxed">
+                                              {r.reason}
+                                            </p>
+                                          )}
+                                        </div>
+                                      ))}
+                                    </div>
                                   </div>
                                 )}
-                              </div>
-                            </div>
 
-                            {/* ============================================================ */}
-                            {/* 4. REMAINING TURBINE CONTRACTUAL OPTIONS (BLADES, NACELLE...) */}
-                            {/* ============================================================ */}
-                            <div className="space-y-3 pt-3 border-t border-border/60">
-                              <div>
-                                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                                  3. Additional Turbine Contractual Options ({allOptions.length})
-                                </h4>
-                                <p className="text-[11px] text-muted-foreground mt-0.5">
-                                  Confirmed contractual configurations for blades (AIS), drivetrain, nacelle, control & safety systems
-                                </p>
-                              </div>
-
-                              {/* Filter Bar & Search */}
-                              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 bg-muted/30 p-2.5 rounded-xl border border-border">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  {[
-                                    { id: "ALL", label: `All (${catCounts.ALL})` },
-                                    { id: "Blades", label: `Blades & Anti-Icing (${catCounts.Blades})` },
-                                    { id: "Nacelle", label: `Nacelle (${catCounts.Nacelle})` },
-                                    { id: "Electrical", label: `Electrical (${catCounts.Electrical})` },
-                                    { id: "Safety", label: `Safety & Access (${catCounts.Safety})` },
-                                    { id: "Tower", label: `Tower (${catCounts.Tower})` },
-                                  ]
-                                    .filter((btn) => btn.id === "ALL" || (catCounts[btn.id] || 0) > 0)
-                                    .map((btn) => (
-                                      <button
-                                        key={btn.id}
-                                        type="button"
-                                        onClick={() => setNewRfqTcoCategoryFilter(btn.id)}
-                                        className={`px-3 py-1 rounded-md text-xs font-medium transition-all ${
-                                          newRfqTcoCategoryFilter === btn.id
-                                            ? "bg-primary text-primary-foreground font-semibold shadow-xs"
-                                            : "bg-background text-muted-foreground hover:text-foreground hover:bg-muted border border-border"
-                                        }`}
-                                      >
-                                        {btn.label}
-                                      </button>
-                                    ))}
-                                </div>
-
-                                <div className="relative min-w-[220px]">
-                                  <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                                  <Input
-                                    value={newRfqTcoSearchFilter}
-                                    onChange={(e) => setNewRfqTcoSearchFilter(e.target.value)}
-                                    placeholder="Search by option name, sales ref or note..."
-                                    className="h-8 pl-8 text-xs bg-background"
-                                  />
-                                </div>
-                              </div>
-
-                              {/* Active Options Cards Grid */}
-                              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[380px] overflow-y-auto pr-1">
-                                {filteredOptions.length > 0 ? (
-                                  filteredOptions.map((opt) => (
-                                    <div
-                                      key={opt.id}
-                                      className="p-3 rounded-xl border border-border bg-background flex flex-col justify-between shadow-2xs space-y-2 hover:border-primary/40 transition-colors"
-                                    >
-                                      <div>
-                                        <div className="flex items-start justify-between gap-2 mb-1">
-                                          <div className="flex items-center gap-1.5 flex-wrap">
-                                            <Badge variant="outline" className="text-[10px] uppercase font-semibold px-2 py-0.5 bg-muted text-muted-foreground">
-                                              {opt.category}
-                                            </Badge>
-                                            {opt.impactsTowerManufacturer && (
-                                              <Badge className="bg-primary/10 text-primary border-primary/25 text-[10px] py-0.5 px-2">
-                                                Tower Directive
-                                              </Badge>
-                                            )}
-                                          </div>
-                                          <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 text-[10px] font-bold py-0.5">
-                                            YES
-                                          </Badge>
-                                        </div>
-
-                                        <h5 className="font-semibold text-foreground text-xs leading-snug">
-                                          {opt.name}
-                                        </h5>
-
-                                        {opt.refDocument && (
-                                          <div className="text-[10px] text-muted-foreground font-mono mt-0.5 truncate" title={opt.refDocument}>
-                                            Ref: {opt.refDocument}
-                                          </div>
-                                        )}
-                                      </div>
-
-                                      {opt.comments && (
-                                        <div className="p-2.5 rounded-lg bg-muted/50 border border-border text-[11px] text-foreground">
-                                          <strong className="block text-muted-foreground text-[10px] uppercase tracking-wide mb-0.5">Technical Note / Requirement:</strong>
-                                          <span>{opt.comments}</span>
-                                        </div>
-                                      )}
-                                    </div>
-                                  ))
-                                ) : (
-                                  <div className="col-span-2 py-8 text-center text-muted-foreground text-xs bg-muted/10 rounded-xl border border-dashed">
-                                    No options found matching your search filter.
+                                {/* C) Specific Manufacturing Directives Table */}
+                                <div className="rounded-xl border border-border bg-background overflow-hidden shadow-2xs">
+                                  <div className="px-4 py-2.5 bg-muted/40 border-b border-border flex items-center justify-between">
+                                    <h5 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                                      Specific Manufacturing Directives for Tower Fabricator ({tmImpactOptions.length})
+                                    </h5>
+                                    <span className="text-[11px] text-muted-foreground">
+                                      Welding, drilling, bracket or assembly requirements to be included in TM quote
+                                    </span>
                                   </div>
-                                )}
+
+                                  {tmImpactOptions.length > 0 ? (
+                                    <div className="overflow-x-auto">
+                                      <table className="w-full text-left text-xs border-collapse">
+                                        <thead className="bg-muted/30 text-[10px] uppercase tracking-wider text-muted-foreground border-b border-border">
+                                          <tr>
+                                            <th className="py-2.5 px-4 font-semibold w-24">Scope</th>
+                                            <th className="py-2.5 px-4 font-semibold">Directive / Option Name</th>
+                                            <th className="py-2.5 px-4 font-semibold w-44">Sales Ref</th>
+                                            <th className="py-2.5 px-4 font-semibold">Manufacturing / Drawing Requirement</th>
+                                            <th className="py-2.5 px-4 font-semibold text-right w-20">Status</th>
+                                          </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-border/60">
+                                          {tmImpactOptions.map((opt) => (
+                                            <tr key={opt.id} className="hover:bg-muted/20 transition-colors">
+                                              <td className="py-3 px-4">
+                                                <Badge variant="outline" className="text-[10px] uppercase font-semibold">
+                                                  {opt.category}
+                                                </Badge>
+                                              </td>
+                                              <td className="py-3 px-4 font-semibold text-foreground">
+                                                {opt.name}
+                                              </td>
+                                              <td className="py-3 px-4 font-mono text-[11px] text-muted-foreground">
+                                                {opt.refDocument || "—"}
+                                              </td>
+                                              <td className="py-3 px-4 text-[11px] text-foreground leading-relaxed">
+                                                {opt.comments ? (
+                                                  <div className="p-2 rounded bg-muted/40 border border-border/60 font-mono text-[11px]">
+                                                    {opt.comments}
+                                                  </div>
+                                                ) : (
+                                                  <span className="text-muted-foreground italic">Standard execution</span>
+                                                )}
+                                              </td>
+                                              <td className="py-3 px-4 text-right">
+                                                <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 text-[10px] font-bold">
+                                                  YES
+                                                </Badge>
+                                              </td>
+                                            </tr>
+                                          ))}
+                                        </tbody>
+                                      </table>
+                                    </div>
+                                  ) : (
+                                    <div className="p-6 text-center text-xs text-muted-foreground italic">
+                                      No additional direct tower manufacturing directives detected for this project.
+                                    </div>
+                                  )}
+                                </div>
                               </div>
-                            </div>
+                            )}
 
                             {/* ============================================================ */}
-                            {/* 5. COMPLETE WORD DOCUMENT AUDIT (COLLAPSIBLE ACCORDION)       */}
+                            {/* SUB-VIEW 2: ALL CONTRACTUAL OPTIONS MATRIX (FULL TURBINE)    */}
                             {/* ============================================================ */}
-                            <div className="pt-3 border-t border-border/60">
-                              <details className="group border border-border rounded-xl bg-background overflow-hidden">
-                                <summary className="flex items-center justify-between p-3.5 cursor-pointer bg-muted/30 hover:bg-muted/50 select-none transition-colors">
+                            {newRfqTcoSubView === "ALL_YES" && (
+                              <div className="space-y-3">
+                                {/* Search & Category Filter Header */}
+                                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 bg-muted/30 p-2.5 rounded-xl border border-border">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {[
+                                      { id: "ALL", label: `All (${catCounts.ALL})` },
+                                      { id: "Blades", label: `Blades & Anti-Icing (${catCounts.Blades})` },
+                                      { id: "Nacelle", label: `Nacelle (${catCounts.Nacelle})` },
+                                      { id: "Electrical", label: `Electrical (${catCounts.Electrical})` },
+                                      { id: "Safety", label: `Safety & Access (${catCounts.Safety})` },
+                                      { id: "Tower", label: `Tower (${catCounts.Tower})` },
+                                    ]
+                                      .filter((btn) => btn.id === "ALL" || (catCounts[btn.id] || 0) > 0)
+                                      .map((btn) => (
+                                        <button
+                                          key={btn.id}
+                                          type="button"
+                                          onClick={() => setNewRfqTcoCategoryFilter(btn.id)}
+                                          className={`px-3 py-1 rounded-md text-xs font-medium transition-all ${
+                                            newRfqTcoCategoryFilter === btn.id
+                                              ? "bg-primary text-primary-foreground font-semibold shadow-xs"
+                                              : "bg-background text-muted-foreground hover:text-foreground hover:bg-muted border border-border"
+                                          }`}
+                                        >
+                                          {btn.label}
+                                        </button>
+                                      ))}
+                                  </div>
+
+                                  <div className="relative min-w-[240px]">
+                                    <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                                    <Input
+                                      value={newRfqTcoSearchFilter}
+                                      onChange={(e) => setNewRfqTcoSearchFilter(e.target.value)}
+                                      placeholder="Search by name, ref, or note (e.g. CSA, AIS)..."
+                                      className="h-8 pl-8 text-xs bg-background"
+                                    />
+                                  </div>
+                                </div>
+
+                                {/* Full Options Data Table */}
+                                <div className="rounded-xl border border-border bg-background overflow-hidden shadow-2xs">
+                                  {filteredOptions.length > 0 ? (
+                                    <div className="overflow-x-auto max-h-[520px] overflow-y-auto">
+                                      <table className="w-full text-left text-xs border-collapse">
+                                        <thead className="bg-muted/40 text-[10px] uppercase tracking-wider text-muted-foreground border-b border-border sticky top-0 z-10">
+                                          <tr>
+                                            <th className="py-2.5 px-4 font-semibold w-24">Scope</th>
+                                            <th className="py-2.5 px-4 font-semibold">Confirmed Option Name</th>
+                                            <th className="py-2.5 px-4 font-semibold w-40">Sales Document Ref</th>
+                                            <th className="py-2.5 px-4 font-semibold">Technical Note / Specification</th>
+                                            <th className="py-2.5 px-4 font-semibold text-center w-28">Impact</th>
+                                            <th className="py-2.5 px-4 font-semibold text-right w-16">Status</th>
+                                          </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-border/60">
+                                          {filteredOptions.map((opt) => (
+                                            <tr key={opt.id} className="hover:bg-muted/20 transition-colors">
+                                              <td className="py-2.5 px-4">
+                                                <Badge variant="outline" className="text-[10px] uppercase font-semibold">
+                                                  {opt.category}
+                                                </Badge>
+                                              </td>
+                                              <td className="py-2.5 px-4 font-semibold text-foreground">
+                                                {opt.name}
+                                              </td>
+                                              <td className="py-2.5 px-4 font-mono text-[11px] text-muted-foreground">
+                                                {opt.refDocument || "—"}
+                                              </td>
+                                              <td className="py-2.5 px-4 text-[11px] text-foreground">
+                                                {opt.comments ? (
+                                                  <span className="font-mono text-muted-foreground">{opt.comments}</span>
+                                                ) : (
+                                                  <span className="text-muted-foreground/60 italic">—</span>
+                                                )}
+                                              </td>
+                                              <td className="py-2.5 px-4 text-center">
+                                                {opt.impactsTowerManufacturer ? (
+                                                  <Badge className="bg-primary/10 text-primary border-primary/25 text-[10px] py-0 px-2 font-semibold">
+                                                    Tower Directive
+                                                  </Badge>
+                                                ) : (
+                                                  <span className="text-[10px] text-muted-foreground">Turbine / Nacelle</span>
+                                                )}
+                                              </td>
+                                              <td className="py-2.5 px-4 text-right">
+                                                <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 text-[10px] font-bold py-0">
+                                                  YES
+                                                </Badge>
+                                              </td>
+                                            </tr>
+                                          ))}
+                                        </tbody>
+                                      </table>
+                                    </div>
+                                  ) : (
+                                    <div className="py-12 text-center text-muted-foreground text-xs italic bg-muted/10">
+                                      No options found matching your search filter.
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* ============================================================ */}
+                            {/* SUB-VIEW 3: FULL DOCUMENT AUDIT (ORIGINAL WORD COPY)         */}
+                            {/* ============================================================ */}
+                            {newRfqTcoSubView === "FULL_DOC" && (
+                              <div className="space-y-3">
+                                <div className="p-3 bg-muted/30 border border-border rounded-xl text-xs flex items-center justify-between">
                                   <div>
-                                    <span className="text-xs font-bold text-foreground block">
-                                      4. Full TCO Document Audit (Original Word Document)
+                                    <span className="font-semibold text-foreground block">
+                                      Full Contract Document Audit (Copy of Original Word File)
                                     </span>
-                                    <span className="text-[11px] text-muted-foreground block">
-                                      Expand to inspect complete document: all sections, unselected options (NO), MV tables & administrative notes
+                                    <span className="text-[11px] text-muted-foreground">
+                                      Inspecting complete order: all unselected (NO) options, Medium Voltage tables, and administrative contractual clauses
                                     </span>
                                   </div>
-                                  <ChevronDown className="w-4 h-4 text-muted-foreground group-open:rotate-180 transition-transform shrink-0" />
-                                </summary>
-                                <div className="p-4 border-t border-border bg-background/50">
+                                  <Badge variant="outline" className="text-[10px] font-mono">
+                                    {selectedTcoRevision || projectTco?.tcoFile}
+                                  </Badge>
+                                </div>
+                                <div className="p-4 border border-border rounded-xl bg-background">
                                   <TcoFullDocumentView
                                     projectName={newRfqProjectName}
                                     sourceFile={selectedTcoRevision || projectTco?.tcoFile}
                                   />
                                 </div>
-                              </details>
-                            </div>
+                              </div>
+                            )}
                           </div>
                         );
                       })()}
