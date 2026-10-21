@@ -904,79 +904,8 @@ function ConversionPage() {
     const bomItems: RfqItem[] = [];
     let index = 1;
 
-    if (proj.steelCosts && proj.steelCosts.length > 0) {
-      proj.steelCosts.forEach((cost) => {
-        bomItems.push({
-          id: `b${index++}-${Date.now()}`,
-          name: cost.name,
-          qty: steel,
-          type: "steel",
-          unitPrice: cost.unitPrice,
-          totalPrice: steel * cost.unitPrice,
-          currency: cost.currency,
-        });
-      });
-    } else {
-      bomItems.push({
-        id: `b${index++}-${Date.now()}`,
-        name: `Base Price`,
-        qty: steel,
-        type: "steel",
-        unitPrice: 0,
-        totalPrice: 0,
-        currency: "EUR",
-      });
-    }
-
-    if (proj.flangesCosts && proj.flangesCosts.length > 0) {
-      proj.flangesCosts.forEach((cost) => {
-        bomItems.push({
-          id: `b${index++}-${Date.now()}`,
-          name: cost.name,
-          qty: flanges,
-          type: "flanges",
-          unitPrice: cost.unitPrice,
-          totalPrice: flanges * cost.unitPrice,
-          currency: cost.currency,
-        });
-      });
-    } else {
-      bomItems.push({
-        id: `b${index++}-${Date.now()}`,
-        name: `Base Price`,
-        qty: flanges,
-        type: "flanges",
-        unitPrice: 0,
-        totalPrice: 0,
-        currency: "EUR",
-      });
-    }
-
-    if (proj.doorFramesCosts && proj.doorFramesCosts.length > 0) {
-      proj.doorFramesCosts.forEach((cost) => {
-        bomItems.push({
-          id: `b${index++}-${Date.now()}`,
-          name: cost.name,
-          qty: qty,
-          type: "doorframes",
-          unitPrice: cost.unitPrice,
-          totalPrice: qty * cost.unitPrice,
-          currency: cost.currency,
-        });
-      });
-    } else {
-      bomItems.push({
-        id: `b${index++}-${Date.now()}`,
-        name: `Base Price`,
-        qty: qty,
-        type: "doorframes",
-        unitPrice: 0,
-        totalPrice: 0,
-        currency: "EUR",
-      });
-    }
-
-    // Determine components from selected tower model or project fallback
+    // Steel Heavy Plates, Forged Flanges, and Door Frames are governed exclusively by their dedicated master contract cards above.
+    // Determine physical internals components from selected tower model or project fallback
     const towerObj = proj.towers?.find((t) => t.model === selectedModelName);
     const activeTowerBom = (towerObj?.components && towerObj.components.length > 0) ? towerObj.components : (proj.towerBOM || []);
 
@@ -5230,11 +5159,11 @@ function ConversionPage() {
                 <div className="space-y-3 pt-2">
                   <div className="flex items-center justify-between">
                     <div>
-                      <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                        Detailed Bill of Materials (BOM Scope)
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
+                        Tower Internals Components & Extra BOM Scope
                       </h4>
                       <p className="text-[11px] text-muted-foreground">
-                        Values pre-populated from allocated commodity contracts
+                        Physical internals bill of materials derived from tower model. Steel, Flanges, and Door Frames are governed by master contracts above.
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -5258,10 +5187,10 @@ function ConversionPage() {
                         }
                         className="h-7 text-xs text-primary border-border hover:bg-muted/50"
                       >
-                        <Plus className="h-3 w-3 mr-1" /> Add Direct Buy Component
+                        <Plus className="h-3 w-3 mr-1" /> Add Component
                       </Button>
                       <Badge variant="outline" className="text-xs font-mono font-bold bg-muted/30">
-                        Total Direct Buy: €{totalBomSum.toLocaleString()}
+                        Internals Total: €{totalBomSum.toLocaleString()}
                       </Badge>
                     </div>
                   </div>
