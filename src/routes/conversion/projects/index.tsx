@@ -10,7 +10,7 @@ import {
   TableRow 
 } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
-import { Search, MapPin, Building2, Wrench, CircleOff, GitMerge, Clock } from "lucide-react";
+import { Search, MapPin, Building2, Wrench, CircleOff, GitMerge, Clock, FileText, Compass, ShieldCheck, PaintBucket, Lock, Layers, CheckCircle2, AlertTriangle, Snowflake, Info, Zap } from "lucide-react";
 import { getConversionProjects } from "@/functions/conversion-projects";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
@@ -134,7 +134,9 @@ function ConversionProjectsPage() {
                   >
                     <TableCell>
                       <div className="flex flex-col">
-                        <span className="font-medium text-[14px]">{project.projectName}</span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium text-[14px]">{project.projectName}</span>
+                        </div>
                         <div className="flex items-center text-[11px] text-muted-foreground mt-0.5 gap-2">
                           <span className="flex items-center gap-1"><MapPin className="w-3 h-3" /> {project.location || 'N/A'}</span>
                           <span className="px-1.5 py-0.5 bg-muted rounded-sm font-medium">{project.towerModel}</span>
@@ -331,6 +333,7 @@ function ConversionProjectsPage() {
                       </div>
                     </div>
                   )}
+
 
 
                 </div>

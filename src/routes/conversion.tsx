@@ -56,6 +56,13 @@ import {
   requestTowerLogisticsQuote,
   PAINTING_SYSTEMS_CATALOG,
 } from "@/functions/conversion-governance";
+import {
+  getProjectTco,
+  getTcoCatalogStats,
+  type ProjectTcoRecord,
+  type TcoCatalogStats,
+} from "@/functions/tco";
+import { TcoFullDocumentView } from "@/components/tco-full-document";
 import { ConversionManufacturersTab } from "@/components/conversion/manufacturers-tab";
 import { useI18n } from "@/lib/i18n";
 import {
@@ -99,6 +106,8 @@ import {
   Download,
   Upload,
   Eye,
+  Snowflake,
+  Building2,
 } from "lucide-react";
 import {
   Area,
@@ -772,6 +781,13 @@ function ConversionPage() {
   const [manuRegionFilter, setManuRegionFilter] = useState("all");
   const [isRequestingLogistics, setIsRequestingLogistics] = useState(false);
 
+  const [projectTco, setProjectTco] = useState<ProjectTcoRecord | null>(null);
+  const [loadingTco, setLoadingTco] = useState(false);
+  const [selectedTcoRevision, setSelectedTcoRevision] = useState<string>("");
+  const [tcoStats, setTcoStats] = useState<TcoCatalogStats | null>(null);
+  const [newRfqTcoCategoryFilter, setNewRfqTcoCategoryFilter] = useState<string>("ALL");
+  const [newRfqTcoSearchFilter, setNewRfqTcoSearchFilter] = useState<string>("");
+
   // Governance and contract overrides audit state
   const [overrideNotifications, setOverrideNotifications] = useState<any[]>((dbOverrideNotifications as any) || []);
   const [showOverrideAuditDrawer, setShowOverrideAuditDrawer] = useState(false);
@@ -1147,8 +1163,48 @@ function ConversionPage() {
         setNewRfqTowerTransportCost(proj.towerTransportCost || 0);
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [newRfqProjectName, bypassWarning]);
+
+  // Load global TCO catalog stats on mount
+  useEffect(() => {
+    getTcoCatalogStats()
+      .then((st) => setTcoStats(st))
+      .catch((err) => console.error("Error loading TCO stats:", err));
+  }, []);
+
+  // Synchronize Turbine Configuration Order (TCO) when project changes
+  useEffect(() => {
+    if (!newRfqProjectName) {
+      setProjectTco(null);
+      setSelectedTcoRevision("");
+      return;
+    }
+    let isCurrent = true;
+    setLoadingTco(true);
+    getProjectTco({ data: { projectName: newRfqProjectName } })
+      .then((rec) => {
+        if (!isCurrent) return;
+        setProjectTco(rec);
+        if (rec?.tcoFile) {
+          setSelectedTcoRevision(rec.tcoFile);
+        }
+        // Auto-synchronize coating system if specified in TCO
+        if (rec?.specs?.paintingSystem) {
+          if (rec.specs.paintingSystem.includes("C5-M") || rec.specs.paintingSystem.includes("C5M")) {
+            setNewRfqPaintingSystem("C5M");
+          } else if (rec.specs.paintingSystem.includes("C4")) {
+            setNewRfqPaintingSystem("C4");
+          }
+        }
+      })
+      .catch((err) => console.error("Error loading project TCO:", err))
+      .finally(() => {
+        if (isCurrent) setLoadingTco(false);
+      });
+    return () => {
+      isCurrent = false;
+    };
+  }, [newRfqProjectName]);
 
   if (location.pathname !== "/conversion") {
     return <Outlet />;
@@ -4413,11 +4469,18 @@ function ConversionPage() {
                     </Badge>
                   </TabsTrigger>
                   <TabsTrigger value="tco" className="text-xs h-7 px-3.5 flex items-center gap-2">
-                    <Euro className="h-3.5 w-3.5 text-amber-400" />
+                    <FileText className="h-3.5 w-3.5 text-amber-400" />
                     <span>4. TCO</span>
-                    <Badge variant="secondary" className="text-[10px] h-4 px-1.5 bg-background text-foreground font-mono">
-                      {newRfqQty > 0 ? `€${Math.round(simulatedLandedCostPerTower).toLocaleString()}/WTG` : "TCO"}
-                    </Badge>
+                    {projectTco?.tcoFile ? (
+                      <Badge variant="secondary" className="text-[10px] h-4 px-1.5 bg-emerald-500/20 text-emerald-400 font-mono font-bold flex items-center gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                        <span>{projectTco.specs?.tcoRevision || "Linked"}</span>
+                      </Badge>
+                    ) : (
+                      <Badge variant="secondary" className="text-[10px] h-4 px-1.5 bg-background text-foreground font-mono">
+                        {newRfqQty > 0 ? `€${Math.round(simulatedLandedCostPerTower).toLocaleString()}/WTG` : "TCO"}
+                      </Badge>
+                    )}
                   </TabsTrigger>
                 </TabsList>
 
@@ -4471,6 +4534,46 @@ function ConversionPage() {
                           ))}
                         </select>
                       </div>
+
+                      {newRfqProjectName && (
+                        <div className="p-2.5 rounded-lg bg-muted/40 border border-border/60 text-xs space-y-1">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground flex items-center gap-1.5">
+                              <FileText className="h-3 w-3 text-amber-400" />
+                              <span>Turbine Configuration Order (TCO)</span>
+                            </span>
+                            {projectTco ? (
+                              <Badge
+                                variant="outline"
+                                className={`text-[9px] py-0 px-1.5 font-bold ${
+                                  projectTco.status.includes("Verified")
+                                    ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
+                                    : projectTco.status.includes("Matched")
+                                    ? "bg-blue-500/10 text-blue-400 border-blue-500/30"
+                                    : "bg-amber-500/10 text-amber-400 border-amber-500/30"
+                                }`}
+                              >
+                                {projectTco.status.includes("Verified")
+                                  ? "✓ TCO Verified"
+                                  : projectTco.status.includes("Matched")
+                                  ? "✓ TCO Matched"
+                                  : "Gate 1 Draft"}
+                              </Badge>
+                            ) : (
+                              <span className="text-[10px] text-muted-foreground animate-pulse">Checking TCO...</span>
+                            )}
+                          </div>
+                          {projectTco?.tcoFile ? (
+                            <div className="font-mono text-[11px] text-primary truncate" title={projectTco.tcoFile}>
+                              {projectTco.tcoFile}
+                            </div>
+                          ) : (
+                            <div className="text-[11px] text-muted-foreground italic">
+                              Pre-execution pipeline (TCO pending PM issuance)
+                            </div>
+                          )}
+                        </div>
+                      )}
 
                       {newRfqProjectName && (
                         <div className="space-y-1.5">
@@ -5406,12 +5509,465 @@ function ConversionPage() {
 
               {/* TAB 4: TCO & LANDED COST SIMULATION */}
               <TabsContent value="tco" className="flex-1 min-h-0 overflow-y-auto p-6 m-0 space-y-6">
+                {/* ============================================================ */}
+                {/* SECTION 1: TURBINE CONFIGURATION ORDER (TCO) & SPECS LINKING */}
+                {/* ============================================================ */}
+                <div className="rounded-2xl border border-border bg-card/80 p-5 space-y-4 shadow-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="h-9 w-9 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                        <FileText className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
+                          <span>Turbine Configuration Order (TCO)</span>
+                          {projectTco && (
+                            <Badge
+                              variant="outline"
+                              className={`text-[10px] font-mono font-bold ${
+                                projectTco.status.includes("Verified")
+                                  ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                                  : projectTco.status.includes("Matched")
+                                  ? "bg-blue-500/15 text-blue-400 border-blue-500/30"
+                                  : "bg-amber-500/15 text-amber-400 border-amber-500/30"
+                              }`}
+                            >
+                              {projectTco.status}
+                            </Badge>
+                          )}
+                        </h4>
+                        <p className="text-[11px] text-muted-foreground">
+                          Direct contract technical specification synced with OneDrive: <code className="text-foreground">/Turbine Configuration Order - Turbine Configuration Order (TCO)/</code>
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Stats pill */}
+                    <div className="flex items-center gap-2 text-xs">
+                      {tcoStats && (
+                        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-muted/60 border border-border/80 text-[11px] font-mono text-muted-foreground">
+                          <CheckCircle2 className="h-3 w-3 text-emerald-400" />
+                          <span>Sync: <strong className="text-foreground">{tcoStats.verifiedCount + tcoStats.variantCount + tcoStats.fuzzyCount}/{tcoStats.totalProjects} ({tcoStats.matchRatePercentage}%)</strong></span>
+                        </div>
+                      )}
+                      {projectTco?.specs?.tcoRevision && (
+                        <Badge variant="secondary" className="font-mono text-xs px-2.5 py-1">
+                          Rev: {projectTco.specs.tcoRevision}
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+
+                  {newRfqProjectName ? (
+                    <div className="space-y-4">
+                      {/* Active TCO Document Card */}
+                      <div className="p-3.5 rounded-xl bg-muted/30 border border-border flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="h-8 w-8 rounded-md bg-background flex items-center justify-center text-primary border border-border shrink-0">
+                            <FileText className="h-4 w-4 text-primary" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-bold text-foreground truncate font-mono">
+                                {selectedTcoRevision || projectTco?.tcoFile || "TCO Contract Document Pending"}
+                              </span>
+                              {projectTco?.tcoFile && (
+                                <Badge variant="outline" className="text-[9px] bg-emerald-500/10 text-emerald-400 border-emerald-500/20 py-0">
+                                  OneDrive Verified
+                                </Badge>
+                              )}
+                            </div>
+                            <span className="text-[11px] text-muted-foreground block truncate">
+                              Project Key: <strong className="text-foreground font-mono">{projectTco?.projectKey || selectedProject?.key || "N/A"}</strong> · Wind Farm: <strong className="text-foreground">{newRfqProjectName}</strong> ({newRfqQty} WTG)
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Revisions dropdown if multiple */}
+                        {projectTco && projectTco.revisions && projectTco.revisions.length > 1 && (
+                          <div className="flex items-center gap-2">
+                            <span className="text-[11px] text-muted-foreground font-medium">Revisions:</span>
+                            <select
+                              value={selectedTcoRevision}
+                              onChange={(e) => setSelectedTcoRevision(e.target.value)}
+                              className="h-7 text-xs bg-background rounded border border-border text-foreground px-2 font-mono"
+                            >
+                              {projectTco.revisions.map((rev) => (
+                                <option key={rev} value={rev}>
+                                  {rev}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* 8 Technical Specifications Grid */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        {/* 1. Model */}
+                        <div className="p-3 rounded-xl bg-background/80 border border-border/80 space-y-1">
+                          <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">
+                            1. Turbine Model
+                          </span>
+                          <div className="text-xs font-bold font-mono text-foreground truncate" title={projectTco?.specs?.turbineModel}>
+                            {projectTco?.specs?.turbineModel || newRfqModel || "Delta4000 Standard"}
+                          </div>
+                          <p className="text-[10px] text-muted-foreground">Certified Nordex platform</p>
+                        </div>
+
+                        {/* 2. Tower Variant */}
+                        <div className="p-3 rounded-xl bg-background/80 border border-border/80 space-y-1">
+                          <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">
+                            2. Tower Height & Variant
+                          </span>
+                          <div className="text-xs font-bold font-mono text-primary truncate" title={projectTco?.specs?.towerVariant}>
+                            {projectTco?.specs?.towerVariant || "Standard Hub Height"}
+                          </div>
+                          <p className="text-[10px] text-muted-foreground">Tubular Steel Tower sectioning</p>
+                        </div>
+
+                        {/* 3. Surface & Painting */}
+                        <div className="p-3 rounded-xl bg-background/80 border border-border/80 space-y-1">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">
+                              3. Coating (ISO 12944)
+                            </span>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                if (projectTco?.specs?.paintingSystem?.includes("C5-M") || projectTco?.specs?.paintingSystem?.includes("C5M")) {
+                                  setNewRfqPaintingSystem("C5M");
+                                } else {
+                                  setNewRfqPaintingSystem("C4");
+                                }
+                              }}
+                              className="h-5 px-1.5 text-[9px] text-primary hover:bg-primary/10 font-medium"
+                            >
+                              Sync RFQ
+                            </Button>
+                          </div>
+                          <div className="text-xs font-bold text-foreground truncate" title={projectTco?.specs?.paintingSystem}>
+                            {projectTco?.specs?.paintingSystem || "C4 (Standard Industrial)"}
+                          </div>
+                          <p className="text-[10px] text-muted-foreground">Internal & External DFT rating</p>
+                        </div>
+
+                        {/* 4. Access Lock */}
+                        <div className="p-3 rounded-xl bg-background/80 border border-border/80 space-y-1">
+                          <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">
+                            4. Access Door & Lock
+                          </span>
+                          <div className="text-xs font-semibold text-foreground truncate" title={projectTco?.specs?.doorLock}>
+                            {projectTco?.specs?.doorLock || "RC2 Security Cylinder"}
+                          </div>
+                          <p className="text-[10px] text-muted-foreground">Panic latch (DIN EN 1627)</p>
+                        </div>
+
+                        {/* 5. Service Lift */}
+                        <div className="p-3 rounded-xl bg-background/80 border border-border/80 space-y-1">
+                          <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">
+                            5. Service Lift / Elevator
+                          </span>
+                          <div className="text-xs font-semibold text-foreground truncate" title={projectTco?.specs?.elevator}>
+                            {projectTco?.specs?.elevator || "Included (Hailo TP2)"}
+                          </div>
+                          <p className="text-[10px] text-muted-foreground">Tower ladder guided lift (ISO 21467)</p>
+                        </div>
+
+                        {/* 6. Aviation Lights */}
+                        <div className="p-3 rounded-xl bg-background/80 border border-border/80 space-y-1">
+                          <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">
+                            6. Aviation Obstacle Beacons
+                          </span>
+                          <div className="text-xs font-semibold text-foreground truncate" title={projectTco?.specs?.aviationLights}>
+                            {projectTco?.specs?.aviationLights || "Dual Medium-Intensity Beacons"}
+                          </div>
+                          <p className="text-[10px] text-muted-foreground">Civil Aviation ICAO Type B compliant</p>
+                        </div>
+
+                        {/* 7. Anchor Cage */}
+                        <div className="p-3 rounded-xl bg-background/80 border border-border/80 space-y-1">
+                          <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">
+                            7. Foundation Anchor Cage
+                          </span>
+                          <div className="text-xs font-semibold text-foreground truncate" title={projectTco?.specs?.anchorCage}>
+                            {projectTco?.specs?.anchorCage || "Pre-assembled Bolt Cage"}
+                          </div>
+                          <p className="text-[10px] text-muted-foreground">Direct buy anchor bolts & template ring</p>
+                        </div>
+
+                        {/* 8. Delivery Location */}
+                        <div className="p-3 rounded-xl bg-background/80 border border-border/80 space-y-1">
+                          <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">
+                            8. Marshalling & Delivery
+                          </span>
+                          <div className="text-xs font-semibold text-primary truncate" title={projectTco?.specs?.siteDelivery}>
+                            {projectTco?.specs?.siteDelivery || `${selectedProject?.installationCountry || 'Europe'} - Direct Site`}
+                          </div>
+                          <p className="text-[10px] text-muted-foreground">Incoterm DAP / Marshalling yard</p>
+                        </div>
+                      </div>
+
+                      {/* COMPLETE TCO DOCUMENT: every section, YES/NO option and annotation */}
+                      {newRfqProjectName && (
+                        <TcoFullDocumentView
+                          projectName={newRfqProjectName}
+                          sourceFile={selectedTcoRevision || projectTco?.tcoFile}
+                        />
+                      )}
+
+                      {/* ============================================================ */}
+                      {/* SECTION 1.5: 100% ACTIVE CONTRACTUAL OPTIONS MATRIX ("YES") */}
+                      {/* ============================================================ */}
+                      {projectTco?.activeOptions && projectTco.activeOptions.length > 0 && (() => {
+                        const allOptions = projectTco.activeOptions || [];
+                        const tmImpactCount = allOptions.filter((o) => o.impactsTowerManufacturer).length;
+                        const coldClimateCount = allOptions.filter(
+                          (o) => o.category === "Blades" || o.name.toLowerCase().includes("ice")
+                        ).length;
+                        const restrictions = projectTco.restrictions || [];
+                        const scopeSplits = projectTco.scopeSplits || {};
+
+                        const catCounts: Record<string, number> = {
+                          ALL: allOptions.length,
+                          TM: tmImpactCount,
+                          Blades: allOptions.filter((o) => o.category === "Blades").length,
+                          Tower: allOptions.filter((o) => o.category === "Tower").length,
+                          Nacelle: allOptions.filter((o) => o.category === "Nacelle").length,
+                          Electrical: allOptions.filter((o) => o.category === "Electrical").length,
+                          Safety: allOptions.filter((o) => o.category === "Safety").length,
+                        };
+
+                        const filteredOptions = allOptions.filter((o) => {
+                          if (newRfqTcoCategoryFilter === "TM" && !o.impactsTowerManufacturer) return false;
+                          if (
+                            newRfqTcoCategoryFilter !== "ALL" &&
+                            newRfqTcoCategoryFilter !== "TM" &&
+                            o.category !== newRfqTcoCategoryFilter
+                          )
+                            return false;
+
+                          if (newRfqTcoSearchFilter.trim()) {
+                            const q = newRfqTcoSearchFilter.toLowerCase();
+                            const matchesName = o.name.toLowerCase().includes(q);
+                            const matchesRef = (o.refDocument || "").toLowerCase().includes(q);
+                            const matchesComment = (o.comments || "").toLowerCase().includes(q);
+                            const matchesCat = o.category.toLowerCase().includes(q);
+                            return matchesName || matchesRef || matchesComment || matchesCat;
+                          }
+                          return true;
+                        });
+
+                        return (
+                          <div className="pt-4 border-t border-border/60 space-y-3">
+                            {/* Header with Badges */}
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-bold text-xs uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                                  <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                                  TCO Contractual Requirements Matrix (100% Active "YES" Options)
+                                </span>
+                                <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 text-[11px] font-mono">
+                                  {allOptions.length} YES Confirmed
+                                </Badge>
+                                {tmImpactCount > 0 && (
+                                  <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30 text-[11px]">
+                                    🏗️ {tmImpactCount} TM Direct Impacts
+                                  </Badge>
+                                )}
+                                {coldClimateCount > 0 && (
+                                  <Badge className="bg-cyan-500/15 text-cyan-700 dark:text-cyan-400 border-cyan-500/30 text-[11px]">
+                                    ❄️ {coldClimateCount} Cold Climate / Anti-Ice
+                                  </Badge>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Sourcing Restrictions Banner (Table 13 / Highway limits) */}
+                            {restrictions.length > 0 && (
+                              <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl text-xs space-y-1.5">
+                                <div className="flex items-center gap-2 font-bold text-amber-700 dark:text-amber-400">
+                                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                                  <span>Contractual Sourcing, Brand & Highway Transport Restrictions</span>
+                                </div>
+                                <div className="space-y-1.5 pl-6 text-foreground/90">
+                                  {restrictions.map((r, rIdx) => (
+                                    <div key={rIdx} className="bg-background/90 p-2 rounded-lg border border-amber-500/20">
+                                      <div className="font-semibold text-foreground flex items-center gap-2">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                                        {r.component}: <span className="font-normal">{r.rule}</span>
+                                      </div>
+                                      {r.reason && (
+                                        <p className="text-[11px] text-muted-foreground mt-0.5 font-mono">
+                                          {r.reason}
+                                        </p>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Scope Split Banner */}
+                            {scopeSplits.anchorCage && (
+                              <div className="px-3 py-2 bg-blue-500/10 border border-blue-500/25 rounded-lg text-xs flex items-center justify-between">
+                                <div className="flex items-center gap-2">
+                                  <Building2 className="w-4 h-4 text-blue-500" />
+                                  <span className="font-semibold text-foreground">Civil / Anchor Cage Scope Split:</span>
+                                  <span className="font-mono text-primary font-bold">{scopeSplits.anchorCage}</span>
+                                </div>
+                                <Badge variant="outline" className="text-[10px] bg-background">
+                                  Contract Scope Clause
+                                </Badge>
+                              </div>
+                            )}
+
+                            {/* Filter Pills & Live Search Bar */}
+                            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 bg-muted/40 p-2 rounded-xl border border-border/60">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {[
+                                  { id: "ALL", label: `Todos (${catCounts.ALL})` },
+                                  { id: "TM", label: `🏗️ Fabricante Torre (${catCounts.TM})` },
+                                  { id: "Blades", label: `❄️ Palas & AIS (${catCounts.Blades})` },
+                                  { id: "Tower", label: `🗼 Torre (${catCounts.Tower})` },
+                                  { id: "Nacelle", label: `⚙️ Nacelle (${catCounts.Nacelle})` },
+                                  { id: "Electrical", label: `⚡ Eléctrico (${catCounts.Electrical})` },
+                                  { id: "Safety", label: `🔒 Seguridad (${catCounts.Safety})` },
+                                ]
+                                  .filter((btn) => btn.id === "ALL" || btn.id === "TM" || (catCounts[btn.id] || 0) > 0)
+                                  .map((btn) => (
+                                    <button
+                                      key={btn.id}
+                                      type="button"
+                                      onClick={() => setNewRfqTcoCategoryFilter(btn.id)}
+                                      className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all ${
+                                        newRfqTcoCategoryFilter === btn.id
+                                          ? "bg-primary text-primary-foreground shadow-xs font-semibold"
+                                          : "bg-background text-muted-foreground hover:text-foreground hover:bg-muted border border-border/60"
+                                      }`}
+                                    >
+                                      {btn.label}
+                                    </button>
+                                  ))}
+                              </div>
+
+                              <div className="relative min-w-[220px]">
+                                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                                <Input
+                                  value={newRfqTcoSearchFilter}
+                                  onChange={(e) => setNewRfqTcoSearchFilter(e.target.value)}
+                                  placeholder="Buscar opción (ej: Ice, AIS, Winergy, Hailo)..."
+                                  className="h-7 pl-8 text-xs bg-background"
+                                />
+                              </div>
+                            </div>
+
+                            {/* Active Options Cards Grid */}
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-[360px] overflow-y-auto pr-1">
+                              {filteredOptions.length > 0 ? (
+                                filteredOptions.map((opt) => {
+                                  const isTowerImpact = opt.impactsTowerManufacturer;
+                                  const isBladeOrIce =
+                                    opt.category === "Blades" || opt.name.toLowerCase().includes("ice");
+
+                                  return (
+                                    <div
+                                      key={opt.id}
+                                      className={`p-2.5 rounded-xl border transition-all text-xs flex flex-col justify-between ${
+                                        isTowerImpact
+                                          ? "bg-amber-500/5 border-amber-500/30 hover:border-amber-500/50"
+                                          : isBladeOrIce
+                                          ? "bg-cyan-500/5 border-cyan-500/30 hover:border-cyan-500/50"
+                                          : "bg-background/90 border-border hover:border-primary/40"
+                                      }`}
+                                    >
+                                      <div>
+                                        <div className="flex items-start justify-between gap-2 mb-1">
+                                          <div className="flex items-center gap-1.5 flex-wrap">
+                                            <Badge
+                                              variant="outline"
+                                              className={`text-[9px] uppercase px-1.5 py-0 font-semibold ${
+                                                opt.category === "Blades"
+                                                  ? "bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border-cyan-500/30"
+                                                  : opt.category === "Tower"
+                                                  ? "bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/30"
+                                                  : opt.category === "Nacelle"
+                                                  ? "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                                                  : opt.category === "Electrical"
+                                                  ? "bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30"
+                                                  : "bg-muted text-muted-foreground"
+                                              }`}
+                                            >
+                                              {opt.category}
+                                            </Badge>
+                                            {isTowerImpact && (
+                                              <Badge className="bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30 text-[9px] py-0 px-1.5">
+                                                🏗️ Impacto Fabricante Torre
+                                              </Badge>
+                                            )}
+                                          </div>
+                                          <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 text-[10px] font-bold py-0">
+                                            ✓ YES
+                                          </Badge>
+                                        </div>
+
+                                        <h5 className="font-semibold text-foreground text-xs leading-snug">
+                                          {opt.name}
+                                        </h5>
+
+                                        {opt.refDocument && (
+                                          <div
+                                            className="text-[10px] text-muted-foreground font-mono mt-0.5 truncate"
+                                            title={opt.refDocument}
+                                          >
+                                            Ref: {opt.refDocument}
+                                          </div>
+                                        )}
+                                      </div>
+
+                                      {/* Engineering Comment */}
+                                      {opt.comments && (
+                                        <div className="mt-2 pt-1.5 border-t border-border/40 text-[11px] text-foreground bg-muted/50 p-1.5 rounded-lg flex items-start gap-1.5">
+                                          <Info className="w-3.5 h-3.5 text-primary shrink-0 mt-0.5" />
+                                          <div className="leading-tight">
+                                            <span className="font-semibold text-primary">
+                                              Nota de Ingeniería / Requisito:{" "}
+                                            </span>
+                                            <span>{opt.comments}</span>
+                                          </div>
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })
+                              ) : (
+                                <div className="col-span-2 py-6 text-center text-muted-foreground text-xs bg-muted/10 rounded-lg border border-dashed">
+                                  No se encontraron opciones para el filtro seleccionado.
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  ) : (
+                    <div className="p-6 text-center text-xs text-muted-foreground italic border border-dashed rounded-xl bg-muted/20">
+                      Select a project in Tab 1 (Scope) to load and inspect its contractual Turbine Configuration Order (TCO) and OneDrive document specifications.
+                    </div>
+                  )}
+                </div>
+
+                {/* ============================================================ */}
+                {/* SECTION 2: TOTAL COST OF OWNERSHIP (LANDED COST ARCHITECTURE) */}
+                {/* ============================================================ */}
                 {/* Header banner */}
-                <div className="flex items-center justify-between pb-1">
+                <div className="flex items-center justify-between pb-1 pt-2">
                   <div>
                     <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
                       <Euro className="h-4 w-4 text-amber-400" />
-                      <span>TCO & Landed Cost Simulation (Total Cost of Ownership)</span>
+                      <span>Total Cost of Ownership (TCO) & Landed Cost Simulation</span>
                     </h3>
                     <p className="text-xs text-muted-foreground mt-0.5">
                       Consolidated landed cost architecture per complete tower unit (WTG) and full project lot. Direct Buy BOM is locked from Tab 2.

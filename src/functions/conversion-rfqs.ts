@@ -8,6 +8,7 @@ import {
   dbConversionRfqAuditLog,
 } from "@/db/migrations/schema";
 import { eq, desc } from "drizzle-orm";
+import { lookupTcoRecord } from "./tco";
 
 export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async () => {
   const rfqs = await db.select().from(dbConversionRfqs).orderBy(desc(dbConversionRfqs.createdAt));
@@ -57,6 +58,7 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
     totalLandedCost: Number(rfq.totalLandedCost) || 0,
     consolidatedBOM: bomItems.filter((b) => b.rfqId === rfq.id).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map((b) => ({ id: b.id, name: b.name, type: b.type, qty: b.qty ?? 0, unitPrice: b.unitPrice ?? 0, totalPrice: b.totalPrice ?? 0, currency: b.currency ?? "EUR", assignedContractId: b.assignedContractId ?? undefined })),
     conversionItems: convItems.filter((c) => c.rfqId === rfq.id).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map((c) => ({ id: c.id, name: c.name, cost: c.cost ?? 0 })),
+    tcoData: lookupTcoRecord(rfq.project),
   }));
 });
 
@@ -292,12 +294,14 @@ export const getRfqByToken = createServerFn({ method: "GET" })
 
     const bomItems = await db.select().from(dbConversionRfqBomItems).where(eq(dbConversionRfqBomItems.rfqId, rfq.id));
     const convItems = await db.select().from(dbConversionRfqConversionItems).where(eq(dbConversionRfqConversionItems.rfqId, rfq.id));
+    const tcoData = lookupTcoRecord(rfq.project);
     
     return {
       rfq: {
         ...rfq,
         internalsContracts: (rfq.internalsContracts as Array<Record<string, any>> | null) ?? null,
       },
+      tcoData,
       bomItems,
       conversionItems: convItems
     };

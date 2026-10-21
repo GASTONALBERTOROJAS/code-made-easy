@@ -6,6 +6,7 @@ import { getMasterScheduleProjects } from "./projects";
 import { getSteelDemandProjects, getSteelContracts } from "./steel-contracts";
 import { getFlangesDemandProjects, getFlangesContracts } from "./flanges-contracts";
 import { getInternalsDemandProjects, getInternalsContracts } from "./internals-contracts";
+import { lookupTcoRecord } from "./tco";
 
 // 1. Function to safely run synchronization
 async function syncConversionData() {
@@ -297,6 +298,7 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
             } : null
           };
         }),
+        tcoData: lookupTcoRecord(p.projectName, msData?.projectKey),
       };
     });
 

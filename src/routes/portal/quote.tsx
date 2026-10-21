@@ -8,10 +8,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useI18n } from "@/lib/i18n";
-import { Lock, Send, CheckCircle2, Factory, Coins, Layers, ArrowRight, Truck } from "lucide-react";
+import { Lock, Send, CheckCircle2, Factory, Coins, Layers, ArrowRight, Truck, FileText, ShieldCheck, Compass, BadgeCheck, PaintBucket, AlertTriangle, Info, Wrench } from "lucide-react";
 
 interface PortalQuoteData {
   rfq: any;
+  tcoData?: any;
   bomItems: any[];
   conversionItems: any[];
 }
@@ -132,7 +133,8 @@ function PortalQuotePage() {
 
   if (!data) return null;
 
-  const { rfq, bomItems, conversionItems } = data;
+  const { rfq, bomItems, conversionItems, tcoData } = data;
+  const tcoSpecs = tcoData?.specs;
   const netSteel = Number(rfq?.steelTonnage) || 0;
   const totalWTG = Number(rfq?.qty) || 1;
   const scrapPercent = netSteel > 0
@@ -339,6 +341,156 @@ function PortalQuotePage() {
               </div>
             </CardContent>
           </Card>
+
+          {/* TCO Contractual Manufacturing Requirements Card */}
+          {tcoSpecs && (
+            <Card className="border-primary/30 shadow-xs">
+              <CardHeader className="pb-3 border-b border-border/50 bg-primary/5">
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-sm font-bold flex items-center gap-2 text-foreground">
+                    <FileText className="w-4 h-4 text-primary" />
+                    Contractual Specs (TCO)
+                  </CardTitle>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-primary/10 text-primary font-semibold border border-primary/20">
+                    Rev: {tcoSpecs.tcoRevision || "Official"}
+                  </span>
+                </div>
+                <CardDescription className="text-[11px] truncate mt-1" title={tcoSpecs.documentName}>
+                  Source: {tcoData?.tcoFile || tcoSpecs.documentName}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="pt-3 space-y-3 text-xs">
+                {/* 1. Painting & Corrosion */}
+                <div className="space-y-1">
+                  <div className="flex items-center gap-1.5 text-muted-foreground font-semibold text-[11px] uppercase tracking-wider">
+                    <PaintBucket className="w-3.5 h-3.5 text-primary" />
+                    <span>Corrosion Protection (ISO 12944)</span>
+                  </div>
+                  <div className="font-medium text-foreground bg-muted/40 p-2 rounded border text-xs">
+                    {tcoSpecs.paintingSystem}
+                  </div>
+                </div>
+
+                {/* 2. Door Frame & Security */}
+                <div className="space-y-1">
+                  <div className="flex items-center gap-1.5 text-muted-foreground font-semibold text-[11px] uppercase tracking-wider">
+                    <Lock className="w-3.5 h-3.5 text-primary" />
+                    <span>Door Security & SCADA</span>
+                  </div>
+                  <div className="font-medium text-foreground bg-muted/40 p-2 rounded border text-xs space-y-0.5">
+                    <div>{tcoSpecs.doorLock}</div>
+                    <div className="text-[10px] text-muted-foreground font-mono">{tcoSpecs.openDoorDetection}</div>
+                  </div>
+                </div>
+
+                {/* 3. Internals & Elevator */}
+                <div className="space-y-1">
+                  <div className="flex items-center gap-1.5 text-muted-foreground font-semibold text-[11px] uppercase tracking-wider">
+                    <Layers className="w-3.5 h-3.5 text-primary" />
+                    <span>Internal Lift & Ladder Rail</span>
+                  </div>
+                  <div className="font-medium text-foreground bg-muted/40 p-2 rounded border text-xs space-y-0.5">
+                    <div>{tcoSpecs.elevator}</div>
+                    <div className="text-[10px] text-muted-foreground font-mono">{tcoSpecs.fallArrest}</div>
+                  </div>
+                </div>
+
+                {/* 4. Scruton Coils / VIV Damping */}
+                <div className="space-y-1">
+                  <div className="flex items-center gap-1.5 text-muted-foreground font-semibold text-[11px] uppercase tracking-wider">
+                    <Compass className="w-3.5 h-3.5 text-primary" />
+                    <span>Aerodynamic Scruton Coils</span>
+                  </div>
+                  <div className="font-medium text-foreground bg-muted/40 p-2 rounded border text-xs">
+                    {tcoSpecs.scrutonCoils}
+                  </div>
+                </div>
+
+                {/* 5. Foundation Interface */}
+                <div className="space-y-1">
+                  <div className="flex items-center gap-1.5 text-muted-foreground font-semibold text-[11px] uppercase tracking-wider">
+                    <Factory className="w-3.5 h-3.5 text-primary" />
+                    <span>Anchor Cage / Civil Interface</span>
+                  </div>
+                  <div className="font-medium text-foreground bg-muted/40 p-2 rounded border text-xs">
+                    {tcoSpecs.anchorCage}
+                  </div>
+                </div>
+
+                {/* 6. Local Content & Origin Requirements */}
+                <div className="space-y-1">
+                  <div className="flex items-center gap-1.5 text-muted-foreground font-semibold text-[11px] uppercase tracking-wider">
+                    <ShieldCheck className="w-3.5 h-3.5 text-primary" />
+                    <span>Content & Sourcing Restrictions</span>
+                  </div>
+                  <div className="font-medium text-foreground bg-muted/40 p-2 rounded border text-xs space-y-0.5">
+                    <div>{tcoSpecs.localContent}</div>
+                    <div className="text-[10px] text-muted-foreground">{tcoSpecs.sourcingRestrictions}</div>
+                  </div>
+                </div>
+
+                {/* 7. Mandatory Specific Manufacturing Options (TCO "YES" Items) */}
+                {(() => {
+                  const tmOptions = (tcoData?.activeOptions || []).filter((o: any) => o.impactsTowerManufacturer);
+                  const scopeSplits = tcoData?.scopeSplits || {};
+                  const towerBasics = tcoData?.towerBasics || {};
+
+                  if (tmOptions.length === 0 && !scopeSplits.anchorCage && !towerBasics.comments) return null;
+
+                  return (
+                    <div className="pt-2 border-t border-border/50 space-y-2">
+                      <div className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400 font-bold text-[11px] uppercase tracking-wider">
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                        <span>Tower Specific Contractual Directives (TCO 'YES')</span>
+                      </div>
+
+                      {/* Scope split note */}
+                      {scopeSplits.anchorCage && (
+                        <div className="p-2 bg-blue-500/10 border border-blue-500/30 rounded text-xs">
+                          <span className="font-semibold text-foreground">Civil / Foundation Interface: </span>
+                          <span className="font-mono text-primary">{scopeSplits.anchorCage}</span>
+                          <span className="text-[10px] text-muted-foreground block mt-0.5">
+                            * Contractual scope split (e.g. customer vs manufacturer scope).
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Active options list */}
+                      <div className="space-y-1.5">
+                        {tmOptions.map((opt: any) => (
+                          <div key={opt.id} className="p-2 bg-amber-500/5 border border-amber-500/20 rounded text-xs">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-semibold text-foreground">{opt.name}</span>
+                              <span className="text-[9px] font-bold px-1 py-0.5 bg-emerald-500/10 text-emerald-600 rounded">
+                                YES
+                              </span>
+                            </div>
+                            {opt.refDocument && (
+                              <div className="text-[10px] text-muted-foreground font-mono">Ref: {opt.refDocument}</div>
+                            )}
+                            {opt.comments && (
+                              <div className="mt-1 text-[11px] text-foreground bg-muted/60 p-1 rounded font-sans">
+                                <span className="font-semibold text-amber-700 dark:text-amber-400">Spec Note: </span>
+                                {opt.comments}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Tower comments / CSA notes */}
+                      {towerBasics.comments && (
+                        <div className="p-2 bg-muted/60 rounded border text-[11px] text-foreground">
+                          <span className="font-semibold text-primary">TCO Tower Notes: </span>
+                          {towerBasics.comments}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+              </CardContent>
+            </Card>
+          )}
 
           <Card>
             <CardHeader className="pb-3 border-b border-border/50 bg-muted/30">
