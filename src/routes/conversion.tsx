@@ -620,7 +620,7 @@ function ConversionPage() {
       complete: true,
       country: p.country || p.installationCountry || "Spain",
       installationCountry: p.installationCountry || p.country || "Spain",
-      portOfDestination: p.destinationPort || p.portOfDestination || "Bilbao",
+      portOfDestination: p.destinationPort || p.portOfDestination || "",
       handlingFeeRate: Number(p.handlingFeeRate) || 0.02,
       towerTransportCost: Number(p.towerTransportCost) || 0,
       paintingSystem: p.paintingSystem || "C4",
@@ -775,7 +775,7 @@ function ConversionPage() {
   const [newRfqPartialNotes, setNewRfqPartialNotes] = useState("");
   const [newRfqHandlingFeeRate, setNewRfqHandlingFeeRate] = useState(0.02);
   const [newRfqTargetConversionPerTower, setNewRfqTargetConversionPerTower] = useState<number>(65000);
-  const [newRfqDestinationPort, setNewRfqDestinationPort] = useState("Bilbao");
+  const [newRfqDestinationPort, setNewRfqDestinationPort] = useState("");
   const [newRfqPaintingSystem, setNewRfqPaintingSystem] = useState("C4");
   const [newRfqTowerTransportCost, setNewRfqTowerTransportCost] = useState(18500);
   const [manuRegionFilter, setManuRegionFilter] = useState("all");
@@ -1088,7 +1088,7 @@ function ConversionPage() {
         );
 
         setNewRfqHandlingFeeRate(proj.handlingFeeRate ?? 0.02);
-        setNewRfqDestinationPort(proj.portOfDestination || "Bilbao");
+        setNewRfqDestinationPort(proj.portOfDestination || "");
         setNewRfqPaintingSystem(proj.paintingSystem || "C4");
         setNewRfqTowerTransportCost(proj.towerTransportCost || 0);
       }
@@ -1316,6 +1316,11 @@ function ConversionPage() {
       alert("Please select at least one qualified manufacturer to dispatch the RFQ.");
       return;
     }
+    if (!newRfqDestinationPort.trim()) {
+      alert("Please specify the Destination Delivery Port in Step 1 (Scope & Demand) before dispatching the RFQ.");
+      setRfqModalTab("scope");
+      return;
+    }
 
     const newCreatedRfqs: Rfq[] = [];
 
@@ -1461,6 +1466,7 @@ function ConversionPage() {
     setNewRfqConversionItems([]);
     setNewRfqHandlingFeeRate(0.02);
     setNewRfqTowerTransportCost(0);
+    setNewRfqDestinationPort("");
     setNewRfqPartialNotes("");
     setRfqModalTab("scope");
     setBypassWarning(false);
@@ -4352,8 +4358,8 @@ function ConversionPage() {
                   <Globe className="h-3 w-3 text-primary" />
                   <span>Site: {selectedProject.installationCountry || selectedProject.country || "Spain"}</span>
                 </Badge>
-                <Badge variant="outline" className="text-xs bg-background/80 py-1 px-2.5 font-mono">
-                  Port: {newRfqDestinationPort}
+                <Badge variant="outline" className={`text-xs bg-background/80 py-1 px-2.5 font-mono ${!newRfqDestinationPort.trim() ? "border-amber-500/50 text-amber-500" : ""}`}>
+                  Port: {newRfqDestinationPort.trim() || "Pending (Step 1)"}
                 </Badge>
               </div>
             )}
@@ -4530,18 +4536,46 @@ function ConversionPage() {
                       )}
 
                       {selectedProject && (
-                        <div className="p-3 rounded-lg bg-muted/30 border border-border/60 text-xs space-y-1.5">
-                          <div className="flex justify-between">
-                            <span className="text-muted-foreground">Installation Country:</span>
-                            <span className="font-semibold text-foreground">{selectedProject.installationCountry || selectedProject.country || "Spain"}</span>
+                        <div className="space-y-3 pt-1">
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between">
+                              <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                                <span>Destination Delivery Port (Discharge Port)</span>
+                                <span className="text-red-500 font-bold">*</span>
+                              </label>
+                              <span className="text-[10px] text-muted-foreground">User-defined for RFQ</span>
+                            </div>
+                            <Input
+                              required
+                              value={newRfqDestinationPort}
+                              onChange={(e) => setNewRfqDestinationPort(e.target.value)}
+                              placeholder="e.g. Halifax Port, Bilbao, Rostock, Esbjerg, Gdańsk..."
+                              className="h-9 text-xs bg-background border-border text-foreground font-mono focus:border-primary shadow-xs"
+                            />
+                            <p className="text-[10px] text-muted-foreground">
+                              Specify the official port of entry or delivery location where the tower sections must be delivered by the manufacturer.
+                            </p>
                           </div>
-                          <div className="flex justify-between">
-                            <span className="text-muted-foreground">Total Wind Farm WTGs:</span>
-                            <span className="font-mono font-bold text-foreground">{selectedProject.qty} WTGs</span>
-                          </div>
-                          <div className="flex justify-between">
-                            <span className="text-muted-foreground">Destination Delivery Port:</span>
-                            <span className="font-medium text-primary font-mono">{newRfqDestinationPort}</span>
+
+                          <div className="p-3 rounded-lg bg-muted/30 border border-border/60 text-xs space-y-1.5">
+                            <div className="flex justify-between">
+                              <span className="text-muted-foreground">Installation Country:</span>
+                              <span className="font-semibold text-foreground">{selectedProject.installationCountry || selectedProject.country || "Spain"}</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-muted-foreground">Total Wind Farm WTGs:</span>
+                              <span className="font-mono font-bold text-foreground">{selectedProject.qty} WTGs</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-muted-foreground">Destination Delivery Port:</span>
+                              <span className="font-medium font-mono">
+                                {newRfqDestinationPort.trim() ? (
+                                  <span className="text-primary font-bold">{newRfqDestinationPort}</span>
+                                ) : (
+                                  <span className="text-amber-500 italic text-[11px]">Pending user input (Required)</span>
+                                )}
+                              </span>
+                            </div>
                           </div>
                         </div>
                       )}
