@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef, type ReactNode } from "react";
 import { PageShell } from "@/components/page-shell";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -31,14 +31,73 @@ import {
   Search, 
   RefreshCw, 
   ArrowRight,
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
   Factory,
   RotateCcw,
   Sparkles,
   Award,
   Check,
-  Scale
+  Scale,
+  MessageSquare,
+  History,
+  Send,
+  User,
+  ThumbsUp,
+  Star,
+  CheckCheck,
+  Info,
+  AtSign
 } from "lucide-react";
+import type { AwardingComment, AwardingHistoryEvent, AwardingDecisionBidder } from "@/functions/awarding";
 import { getAwardingProjects, saveAwardingDecision, type AwardingProject } from "@/functions/awarding";
+import { useRole, REAL_USERS, type UserProfile } from "@/lib/role";
+import { useNotifications } from "@/lib/hooks/use-notifications";
+import { toast } from "sonner";
+
+function renderCommentWithMentions(content: string): ReactNode {
+  const mentionRegex = /@([A-Za-zÀ-ÿ]+(?:\s+[A-Za-zÀ-ÿ]+)*)/g;
+  const parts: (string | ReactNode)[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = mentionRegex.exec(content)) !== null) {
+    const rawMatch = match[0];
+    const rawName = match[1];
+
+    const matchedUser = REAL_USERS.find(
+      (u) =>
+        u.name.toLowerCase() === rawName.toLowerCase() ||
+        u.name.toLowerCase().startsWith(rawName.toLowerCase()) ||
+        rawName.toLowerCase().startsWith(u.name.toLowerCase()) ||
+        u.name.toLowerCase().includes(rawName.toLowerCase())
+    );
+
+    if (matchedUser || rawName.length > 2) {
+      if (match.index > lastIndex) {
+        parts.push(content.substring(lastIndex, match.index));
+      }
+      parts.push(
+        <span
+          key={match.index}
+          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md font-semibold text-primary bg-primary/10 border border-primary/25 text-[11px] hover:bg-primary/20 transition-colors shadow-2xs align-baseline"
+          title={matchedUser ? `${matchedUser.name} — ${matchedUser.roleTitle} (${matchedUser.department})` : `@${rawName}`}
+        >
+          <span className="text-[10px] text-primary/70">@</span>
+          <span>{rawName}</span>
+        </span>
+      );
+      lastIndex = match.index + rawMatch.length;
+    }
+  }
+
+  if (lastIndex < content.length) {
+    parts.push(content.substring(lastIndex));
+  }
+
+  return parts.length > 0 ? parts : content;
+}
 
 export const Route = createFileRoute("/awarding")({
   loader: async () => {
@@ -50,22 +109,110 @@ export const Route = createFileRoute("/awarding")({
 
 function AwardingPage() {
   const { projects: initialProjects } = Route.useLoaderData();
+  const { currentUser, setCurrentUser, teamMembers } = useRole();
   const [projects, setProjects] = useState<AwardingProject[]>(initialProjects);
-  const [selectedProjectId, setSelectedProjectId] = useState<string>(initialProjects[0]?.id || "");
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "approved" | "revision_requested">("all");
   const [searchQuery, setSearchQuery] = useState("");
+
+  // Active approval view tab: default to decision_matrix
+  const [activeDetailTab, setActiveDetailTab] = useState<"decision_matrix" | "overview" | "comments" | "history">("decision_matrix");
+
+  // Comments feed state
+  const [newCommentText, setNewCommentText] = useState("");
+  const { addNotification } = useNotifications();
+
+  // Mention system state (@tagging)
+  const [mentionSearch, setMentionSearch] = useState<string | null>(null);
+  const [mentionIndex, setMentionIndex] = useState(0);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const filteredMentionUsers = useMemo(() => {
+    if (mentionSearch === null) return [];
+    const q = mentionSearch.toLowerCase().trim();
+    if (!q) return REAL_USERS;
+    return REAL_USERS.filter(
+      (u) =>
+        u.name.toLowerCase().includes(q) ||
+        u.roleTitle.toLowerCase().includes(q) ||
+        u.department.toLowerCase().includes(q)
+    );
+  }, [mentionSearch]);
+
+  const insertMention = (name: string) => {
+    const textarea = textareaRef.current;
+    const val = newCommentText;
+    const cursorPos = textarea?.selectionStart ?? val.length;
+    const textBefore = val.slice(0, cursorPos);
+    const textAfter = val.slice(cursorPos);
+
+    const atIndex = textBefore.lastIndexOf("@");
+    let newBefore = textBefore;
+    if (atIndex !== -1) {
+      newBefore = textBefore.slice(0, atIndex) + `@${name} `;
+    } else {
+      newBefore = (textBefore.endsWith(" ") || textBefore === "" ? textBefore : textBefore + " ") + `@${name} `;
+    }
+
+    const nextVal = newBefore + textAfter;
+    setNewCommentText(nextVal);
+    setMentionSearch(null);
+
+    setTimeout(() => {
+      if (textarea) {
+        textarea.focus();
+        const newPos = newBefore.length;
+        textarea.setSelectionRange(newPos, newPos);
+      }
+    }, 0);
+  };
+
+  const handleCommentChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const val = e.target.value;
+    setNewCommentText(val);
+    const cursorPos = e.target.selectionStart;
+    const textBeforeCursor = val.slice(0, cursorPos);
+    const atIndex = textBeforeCursor.lastIndexOf("@");
+
+    if (atIndex !== -1) {
+      const charBeforeAt = atIndex > 0 ? textBeforeCursor[atIndex - 1] : " ";
+      if (/\s/.test(charBeforeAt) || atIndex === 0) {
+        const query = textBeforeCursor.slice(atIndex + 1);
+        if (!query.includes("\n") && query.length < 30) {
+          setMentionSearch(query);
+          setMentionIndex(0);
+          return;
+        }
+      }
+    }
+    setMentionSearch(null);
+  };
+
+  const handleCommentKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mentionSearch !== null && filteredMentionUsers.length > 0) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setMentionIndex((prev) => (prev + 1) % filteredMentionUsers.length);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setMentionIndex((prev) => (prev - 1 + filteredMentionUsers.length) % filteredMentionUsers.length);
+      } else if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        insertMention(filteredMentionUsers[mentionIndex].name);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        setMentionSearch(null);
+      }
+    }
+  };
 
   // Dialog state
   const [isSignOffModalOpen, setIsSignOffModalOpen] = useState(false);
   const [isRevisionModalOpen, setIsRevisionModalOpen] = useState(false);
-  const [approverTitle, setApproverTitle] = useState("Vice President, Steel Towers");
+  const [approverTitle, setApproverTitle] = useState("Roberto De Castro (Steel Towers Director)");
   const [executiveNotes, setExecutiveNotes] = useState("Award authorized under FY2026 Procurement CapEx ceiling. Production slot signed.");
   const [revisionNotes, setRevisionNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const selectedProject = useMemo(() => {
-    return projects.find((p) => p.id === selectedProjectId) || projects[0];
-  }, [projects, selectedProjectId]);
 
   const filteredProjects = useMemo(() => {
     return projects.filter((p) => {
@@ -79,6 +226,19 @@ function AwardingPage() {
     });
   }, [projects, statusFilter, searchQuery]);
 
+  const selectedProject = useMemo(() => {
+    if (!selectedProjectId) return null;
+    return projects.find((p) => p.id === selectedProjectId) || null;
+  }, [projects, selectedProjectId]);
+
+  const currentIndex = useMemo(() => {
+    if (!selectedProject) return -1;
+    return filteredProjects.findIndex((p) => p.id === selectedProject.id);
+  }, [filteredProjects, selectedProject]);
+
+  const prevProject = currentIndex > 0 ? filteredProjects[currentIndex - 1] : null;
+  const nextProject = currentIndex >= 0 && currentIndex < filteredProjects.length - 1 ? filteredProjects[currentIndex + 1] : null;
+
   // Executive KPI summary calculations
   const totalWtgScope = useMemo(() => projects.reduce((sum, p) => sum + p.wtgCount, 0), [projects]);
   const totalValueCommitted = useMemo(() => projects.reduce((sum, p) => sum + p.totalProjectCost, 0), [projects]);
@@ -88,6 +248,67 @@ function AwardingPage() {
     return totalBudget > 0 ? Number(((totalSavings / totalBudget) * 100).toFixed(1)) : 0;
   }, [projects, totalSavings]);
   const pendingCount = useMemo(() => projects.filter((p) => p.status === "pending").length, [projects]);
+
+  const handleAddComment = () => {
+    if (!selectedProject || !newCommentText.trim()) return;
+    const nowStr = new Date().toISOString().replace("T", " ").substring(0, 16);
+    const newCmt: AwardingComment = {
+      id: `cmt-${Date.now()}`,
+      author: currentUser.name,
+      role: currentUser.roleTitle,
+      timestamp: nowStr,
+      content: newCommentText.trim(),
+      type: "general"
+    };
+
+    const newHist: AwardingHistoryEvent = {
+      id: `hist-${Date.now()}`,
+      timestamp: nowStr,
+      user: `${currentUser.name} (${currentUser.roleTitle})`,
+      action: "Committee Note Recorded",
+      details: newCommentText.trim().substring(0, 100) + (newCommentText.length > 100 ? "..." : ""),
+      type: "status"
+    };
+
+    // Scan for mentions and notify tagged users
+    const mentionRegex = /@([A-Za-zÀ-ÿ]+(?:\s+[A-Za-zÀ-ÿ]+)*)/g;
+    const mentionedMatches = newCommentText.match(mentionRegex) || [];
+    const mentionedNames = [...new Set(mentionedMatches.map((m) => m.slice(1)))];
+
+    if (mentionedNames.length > 0) {
+      mentionedNames.forEach((name) => {
+        addNotification({
+          type: "mention",
+          severity: "INFO",
+          message: `${currentUser.name} tagged you in ${selectedProject.projectName}`,
+          context: [
+            `Project: ${selectedProject.projectName}`,
+            `Note: "${newCommentText.trim().substring(0, 100)}${newCommentText.length > 100 ? "..." : ""}"`,
+            `Author: ${currentUser.name} (${currentUser.roleTitle})`,
+          ],
+          relatedProjectId: selectedProject.projectKey,
+        });
+      });
+
+      toast.success(`Tagged ${mentionedNames.map((n) => `@${n}`).join(", ")}`, {
+        description: `Notification dispatched to ${mentionedNames.length} colleague(s) in Nordex ERP.`,
+      });
+    }
+
+    setProjects((prev) =>
+      prev.map((p) =>
+        p.id === selectedProject.id
+          ? {
+              ...p,
+              comments: [...(p.comments || []), newCmt],
+              history: [...(p.history || []), newHist]
+            }
+          : p
+      )
+    );
+    setNewCommentText("");
+    setMentionSearch(null);
+  };
 
   const handleApproveSignOff = async () => {
     if (!selectedProject) return;
@@ -107,6 +328,24 @@ function AwardingPage() {
         }
       });
 
+      const nowStr = new Date().toISOString().replace("T", " ").substring(0, 16);
+      const approvalComment: AwardingComment = {
+        id: `cmt-${Date.now()}`,
+        author: approverTitle,
+        role: "Approving Authority",
+        timestamp: nowStr,
+        content: executiveNotes || "Award authorized under FY2026 Procurement CapEx ceiling. Production slot signed.",
+        type: "approval"
+      };
+      const approvalHistory: AwardingHistoryEvent = {
+        id: `hist-${Date.now()}`,
+        timestamp: nowStr,
+        user: approverTitle,
+        action: "Official Award Sign-Off Approved",
+        details: `Executive sign-off granted by ${approverTitle}. PO release authorized.`,
+        type: "approval"
+      };
+
       // Update local state
       setProjects((prev) =>
         prev.map((p) =>
@@ -117,6 +356,8 @@ function AwardingPage() {
                 approvedBy: approverTitle,
                 approvedAt: new Date().toISOString().split("T")[0],
                 executiveNotes: executiveNotes,
+                comments: [...(p.comments || []), approvalComment],
+                history: [...(p.history || []), approvalHistory]
               }
             : p
         )
@@ -147,6 +388,24 @@ function AwardingPage() {
         }
       });
 
+      const nowStr = new Date().toISOString().replace("T", " ").substring(0, 16);
+      const revisionComment: AwardingComment = {
+        id: `cmt-${Date.now()}`,
+        author: approverTitle,
+        role: "Committee Review",
+        timestamp: nowStr,
+        content: revisionNotes || "Re-negotiation requested by presidency.",
+        type: "revision"
+      };
+      const revisionHistory: AwardingHistoryEvent = {
+        id: `hist-${Date.now()}`,
+        timestamp: nowStr,
+        user: approverTitle,
+        action: "Revision & Re-negotiation Requested",
+        details: revisionNotes || "Re-negotiation requested by committee.",
+        type: "revision"
+      };
+
       setProjects((prev) =>
         prev.map((p) =>
           p.id === selectedProject.id
@@ -154,6 +413,8 @@ function AwardingPage() {
                 ...p,
                 status: "revision_requested",
                 executiveNotes: revisionNotes,
+                comments: [...(p.comments || []), revisionComment],
+                history: [...(p.history || []), revisionHistory]
               }
             : p
         )
@@ -169,7 +430,7 @@ function AwardingPage() {
   return (
     <PageShell
       title="Awarding Committee — Executive Decision Room"
-      subtitle="Executive sign-off, consolidated decision matrix & final project approval for Steel Towers Presidency and Vice Presidency."
+      subtitle="Executive sign-off, consolidated decision matrix & final project approval for Steel Towers Sourcing & Procurement Committee."
     >
       <div className="space-y-6">
         {/* Top Executive KPI Control Tower */}
@@ -239,7 +500,7 @@ function AwardingPage() {
                 <p className={`text-2xl font-bold mt-1 ${pendingCount > 0 ? "text-amber-500" : "text-foreground"}`}>
                   {pendingCount}
                 </p>
-                <p className="text-[11px] text-muted-foreground mt-0.5">Pending VP sign-off</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">Pending approval</p>
               </div>
               <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${pendingCount > 0 ? "bg-amber-500/20 text-amber-500" : "bg-muted text-muted-foreground"}`}>
                 <Clock className="w-5 h-5" />
@@ -266,7 +527,7 @@ function AwardingPage() {
               className={`text-xs h-8 ${statusFilter !== "pending" && pendingCount > 0 ? "text-amber-500 border-amber-500/40 hover:bg-amber-500/10" : ""}`}
             >
               <Clock className="w-3.5 h-3.5 mr-1" />
-              Pending Sign-Off ({pendingCount})
+              Pending ({pendingCount})
             </Button>
             <Button
               size="sm"
@@ -299,313 +560,916 @@ function AwardingPage() {
           </div>
         </div>
 
-        {/* Main Decision Matrix Workstation */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left Column: Projects Candidate List (4 Cols) */}
-          <div className="lg:col-span-5 space-y-3">
+        {/* CANDIDATE PROJECTS CATALOG (FULL WIDTH) */}
+        {!selectedProject && (
+          <div className="space-y-4">
             <div className="flex items-center justify-between text-xs text-muted-foreground px-1">
-              <span className="font-semibold uppercase tracking-wider">Candidate Projects ({filteredProjects.length})</span>
-              <span>Sorted by committee priority</span>
+              <span className="font-semibold uppercase tracking-wider text-foreground">
+                Proyectos Candidatos ({filteredProjects.length})
+              </span>
+              <span>Haz clic en un proyecto para abrir su Decision Matrix y expediente completo</span>
             </div>
 
-            <div className="space-y-2.5 max-h-[750px] overflow-y-auto pr-1">
-              {filteredProjects.map((p) => {
-                const isSelected = p.id === selectedProject?.id;
-                return (
-                  <div
-                    key={p.id}
-                    onClick={() => setSelectedProjectId(p.id)}
-                    className={`cursor-pointer rounded-xl border p-4 transition-all ${
-                      isSelected
-                        ? "border-primary bg-primary/5 shadow-md ring-1 ring-primary/30"
-                        : "border-border bg-card hover:border-primary/40 hover:bg-muted/40"
-                    }`}
-                  >
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {filteredProjects.map((p) => (
+                <div
+                  key={p.id}
+                  onClick={() => setSelectedProjectId(p.id)}
+                  className="group cursor-pointer rounded-2xl border border-border bg-card hover:border-primary/60 hover:shadow-lg transition-all duration-200 overflow-hidden flex flex-col justify-between"
+                >
+                  <div className="p-5 space-y-4">
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="text-sm font-bold text-foreground">{p.projectName}</span>
-                          <span className="text-[11px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-medium">
-                            {p.country}
+                          <h3 className="font-bold text-base text-foreground group-hover:text-primary transition-colors">
+                            {p.projectName}
+                          </h3>
+                        </div>
+                        <div className="flex items-center gap-2 mt-1">
+                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-muted text-muted-foreground font-semibold">
+                            {p.projectKey}
+                          </span>
+                          <span className="text-[11px] px-2 py-0.5 rounded-md bg-primary/10 text-primary font-medium">
+                            {p.country} ({p.region})
                           </span>
                         </div>
-                        <p className="text-xs text-muted-foreground mt-0.5">
-                          {p.wtgCount} WTG · {p.towerModel}
-                        </p>
                       </div>
 
                       {p.status === "approved" ? (
-                        <Badge className="bg-success/15 text-success border-success/30 text-[10px] uppercase font-semibold">
-                          <CheckCircle2 className="w-3 h-3 mr-1" /> Awarded
+                        <Badge className="bg-success/15 text-success border-success/30 text-[11px] uppercase font-bold px-2.5 py-1">
+                          <CheckCircle2 className="w-3.5 h-3.5 mr-1" /> Awarded
                         </Badge>
                       ) : p.status === "revision_requested" ? (
-                        <Badge className="bg-destructive/15 text-destructive border-destructive/30 text-[10px] uppercase font-semibold">
-                          <RotateCcw className="w-3 h-3 mr-1" /> Revision
+                        <Badge className="bg-destructive/15 text-destructive border-destructive/30 text-[11px] uppercase font-bold px-2.5 py-1">
+                          <RotateCcw className="w-3.5 h-3.5 mr-1" /> Revision
                         </Badge>
                       ) : (
-                        <Badge className="bg-amber-500/15 text-amber-500 border-amber-500/30 text-[10px] uppercase font-semibold animate-pulse">
-                          <Clock className="w-3 h-3 mr-1" /> Pending OK
+                        <Badge className="bg-amber-500/15 text-amber-500 border-amber-500/30 text-[11px] uppercase font-bold px-2.5 py-1">
+                          <Clock className="w-3.5 h-3.5 mr-1" /> Pending
                         </Badge>
                       )}
                     </div>
 
-                    <div className="mt-3 pt-3 border-t border-border/50 grid grid-cols-2 gap-2 text-xs">
-                      <div>
-                        <span className="text-[10px] uppercase tracking-wider text-muted-foreground block">Proposed Mfr</span>
-                        <span className="font-semibold text-foreground truncate block">{p.recommendedManufacturer}</span>
+                    <div className="p-3 rounded-xl bg-muted/40 border border-border/60 text-xs space-y-2">
+                      <div className="flex items-center justify-between text-muted-foreground">
+                        <span className="text-[11px] uppercase tracking-wider font-medium">Alcance & Modelo</span>
+                        <span className="font-semibold text-foreground">{p.wtgCount} WTG · {p.towerModel}</span>
                       </div>
-                      <div className="text-right">
-                        <span className="text-[10px] uppercase tracking-wider text-muted-foreground block">Cost / Tower</span>
-                        <span className="font-bold text-foreground">€ {p.costPerTower.toLocaleString()}</span>
+                      <div className="flex items-center justify-between text-muted-foreground">
+                        <span className="text-[11px] uppercase tracking-wider font-medium">Mfr Recomendado</span>
+                        <span className="font-bold text-foreground truncate max-w-[180px]">{p.recommendedManufacturer}</span>
+                      </div>
+                      <div className="flex items-center justify-between text-muted-foreground">
+                        <span className="text-[11px] uppercase tracking-wider font-medium">Planta & Entrega</span>
+                        <span className="font-medium text-foreground">{p.plantLocation} · ExWorks: {p.deliveryDate}</span>
                       </div>
                     </div>
 
-                    <div className="mt-2.5 flex items-center justify-between text-[11px]">
-                      <span className="text-muted-foreground">ExWorks: {p.deliveryDate}</span>
-                      <span className="text-success font-medium flex items-center gap-1">
-                        <TrendingUp className="w-3 h-3" />
-                        Saving: +{p.savingsPercent}% (€{(p.savingsTotal / 1000).toFixed(0)}k)
+                    <div className="grid grid-cols-2 gap-3 pt-1">
+                      <div className="p-2.5 rounded-lg bg-background border border-border/80">
+                        <span className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground block">Coste / Torre</span>
+                        <span className="text-base font-extrabold text-foreground mt-0.5 block">
+                          € {p.costPerTower.toLocaleString()}
+                        </span>
+                      </div>
+                      <div className="p-2.5 rounded-lg bg-background border border-border/80">
+                        <span className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground block">Total Proyecto</span>
+                        <span className="text-base font-bold text-foreground mt-0.5 block">
+                          € {(p.totalProjectCost / 1_000_000).toFixed(2)}M
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between text-xs pt-1">
+                      <span className="text-muted-foreground">Target: €{p.targetBudgetPerTower.toLocaleString()}</span>
+                      <span className="text-success font-semibold flex items-center gap-1">
+                        <TrendingUp className="w-3.5 h-3.5" />
+                        Ahorro: +{p.savingsPercent}% (+€{(p.savingsTotal / 1000).toFixed(0)}k)
                       </span>
                     </div>
                   </div>
-                );
-              })}
 
-              {filteredProjects.length === 0 && (
-                <div className="p-8 text-center text-muted-foreground border border-dashed rounded-xl bg-muted/20">
-                  <FileText className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                  <p className="text-sm font-medium">No projects found matching the filter</p>
+                  <div className="px-5 py-3 bg-muted/30 border-t border-border/70 flex items-center justify-between text-xs font-semibold text-primary group-hover:bg-primary/5 transition-colors">
+                    <span>Ver Detalle y Decision Matrix</span>
+                    <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                  </div>
                 </div>
-              )}
+              ))}
             </div>
+
+            {filteredProjects.length === 0 && (
+              <div className="p-12 text-center text-muted-foreground border border-dashed rounded-2xl bg-card">
+                <FileText className="w-10 h-10 mx-auto mb-3 opacity-50" />
+                <p className="text-sm font-semibold text-foreground">No se encontraron proyectos con ese filtro</p>
+                <p className="text-xs text-muted-foreground mt-1">Prueba a seleccionar "All Projects" o limpiar el buscador.</p>
+              </div>
+            )}
           </div>
+        )}
 
-          {/* Right Column: Executive Decision Deck / One-Pager (7 Cols) */}
-          <div className="lg:col-span-7">
-            {selectedProject ? (
-              <Card className="border-border shadow-md bg-card overflow-hidden">
-                {/* Header Banner */}
-                <div className="bg-muted/40 p-5 border-b border-border">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-semibold uppercase tracking-wider text-primary">Executive Committee Pitch</span>
-                        <span className="text-muted-foreground">•</span>
-                        <span className="text-xs text-muted-foreground font-mono">{selectedProject.projectKey}</span>
-                      </div>
-                      <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground mt-1">
-                        {selectedProject.projectName}
-                      </h2>
-                      <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-                        {selectedProject.wtgCount} WTG · {selectedProject.towerModel} · Destination: {selectedProject.country} ({selectedProject.region})
-                      </p>
-                    </div>
+        {/* FULL SCREEN PROJECT DECISION WORKSTATION */}
+        {selectedProject && (
+          <div className="space-y-4">
+            {/* Top Navigation & Project Switcher Bar */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-card p-3 rounded-xl border border-border">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setSelectedProjectId(null)}
+                className="h-8 text-xs font-medium text-foreground hover:bg-muted"
+              >
+                <ArrowLeft className="w-4 h-4 mr-1.5" />
+                Volver al listado de proyectos
+              </Button>
 
-                    <div className="text-left sm:text-right">
-                      {selectedProject.status === "approved" ? (
-                        <div className="inline-flex flex-col items-start sm:items-end">
-                          <Badge className="bg-success text-success-foreground px-3 py-1 text-xs font-bold shadow-xs flex items-center gap-1.5">
-                            <ShieldCheck className="w-4 h-4" /> OFFICIALLY AWARDED
-                          </Badge>
-                          <span className="text-[10px] text-muted-foreground mt-1">
-                            Approved by {selectedProject.approvedBy || "VP"} on {selectedProject.approvedAt}
-                          </span>
-                        </div>
-                      ) : selectedProject.status === "revision_requested" ? (
-                        <div className="inline-flex flex-col items-start sm:items-end">
-                          <Badge className="bg-destructive text-destructive-foreground px-3 py-1 text-xs font-bold shadow-xs flex items-center gap-1.5">
-                            <RotateCcw className="w-4 h-4" /> REVISION REQUESTED
-                          </Badge>
-                          <span className="text-[10px] text-muted-foreground mt-1">
-                            Awaiting supplier re-negotiation
-                          </span>
-                        </div>
-                      ) : (
-                        <div className="inline-flex flex-col items-start sm:items-end">
-                          <Badge className="bg-amber-500 text-amber-950 px-3 py-1 text-xs font-bold shadow-xs flex items-center gap-1.5 animate-pulse">
-                            <Clock className="w-4 h-4" /> PENDING VP SIGN-OFF
-                          </Badge>
-                          <span className="text-[10px] text-muted-foreground mt-1">
-                            Defense ready for decision
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-8 w-8"
+                  disabled={!prevProject}
+                  onClick={() => prevProject && setSelectedProjectId(prevProject.id)}
+                  title="Proyecto anterior"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </Button>
 
-                <CardContent className="p-6 space-y-6">
-                  {/* Financial KPI Highlight Deck */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <div className="p-3.5 rounded-xl bg-primary/5 border border-primary/20 text-left">
-                      <span className="text-[10px] uppercase tracking-wider font-semibold text-primary block">Cost / Tower</span>
-                      <span className="text-lg sm:text-xl font-bold text-foreground block mt-1">
-                        € {selectedProject.costPerTower.toLocaleString()}
-                      </span>
-                      <span className="text-[10px] text-muted-foreground">All-in component landed</span>
-                    </div>
+                <select
+                  value={selectedProject.id}
+                  onChange={(e) => setSelectedProjectId(e.target.value)}
+                  className="h-8 text-xs font-semibold px-2.5 rounded-lg border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer max-w-[280px] sm:max-w-[340px]"
+                >
+                  {filteredProjects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.projectName} ({p.status === "approved" ? "Awarded" : p.status === "revision_requested" ? "Revision" : "Pending"})
+                    </option>
+                  ))}
+                </select>
 
-                    <div className="p-3.5 rounded-xl bg-muted/40 border border-border text-left">
-                      <span className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground block">Target Budget</span>
-                      <span className="text-lg sm:text-xl font-bold text-foreground block mt-1">
-                        € {selectedProject.targetBudgetPerTower.toLocaleString()}
-                      </span>
-                      <span className="text-[10px] text-muted-foreground">Target / tower ceiling</span>
-                    </div>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-8 w-8"
+                  disabled={!nextProject}
+                  onClick={() => nextProject && setSelectedProjectId(nextProject.id)}
+                  title="Siguiente proyecto"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </Button>
 
-                    <div className="p-3.5 rounded-xl bg-muted/40 border border-border text-left">
-                      <span className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground block">Project Total</span>
-                      <span className="text-lg sm:text-xl font-bold text-foreground block mt-1">
-                        € {(selectedProject.totalProjectCost / 1_000_000).toFixed(2)}M
-                      </span>
-                      <span className="text-[10px] text-muted-foreground">{selectedProject.wtgCount} towers package</span>
-                    </div>
+                {currentIndex >= 0 && (
+                  <span className="text-[11px] text-muted-foreground hidden sm:inline-block ml-1">
+                    {currentIndex + 1} de {filteredProjects.length}
+                  </span>
+                )}
+              </div>
+            </div>
 
-                    <div className="p-3.5 rounded-xl bg-success/10 border border-success/30 text-left">
-                      <span className="text-[10px] uppercase tracking-wider font-semibold text-success block">Net Savings</span>
-                      <span className="text-lg sm:text-xl font-bold text-success block mt-1">
-                        +€ {(selectedProject.savingsTotal / 1000).toFixed(0)}k
-                      </span>
-                      <span className="text-[10px] font-semibold text-success/80">+{selectedProject.savingsPercent}% under budget</span>
-                    </div>
-                  </div>
-
-                  {/* Proposed Manufacturer & Execution Profile */}
-                  <div className="p-4 rounded-xl border border-border bg-muted/20">
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="flex items-center gap-2">
-                        <Building2 className="w-4 h-4 text-primary" />
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">Award Proposal: Tower Manufacturer</h4>
-                      </div>
-                      <Badge variant="outline" className="text-[11px] font-mono">
-                        Lead time: {selectedProject.transitTimeWeeks} wks transit
-                      </Badge>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                      <div>
-                        <span className="text-[10px] text-muted-foreground uppercase block">Selected Manufacturer</span>
-                        <span className="font-semibold text-foreground text-sm">{selectedProject.recommendedManufacturer}</span>
-                      </div>
-                      <div>
-                        <span className="text-[10px] text-muted-foreground uppercase block">Facility Location</span>
-                        <span className="font-medium text-foreground">{selectedProject.plantLocation}</span>
-                      </div>
-                      <div>
-                        <span className="text-[10px] text-muted-foreground uppercase block">ExWorks Delivery</span>
-                        <span className="font-medium text-foreground">{selectedProject.deliveryDate}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 4 Pillars Engineering & Cost Breakdown Table */}
+            {/* Decision Deck Card in Full Width */}
+            <Card className="border-border shadow-md bg-card overflow-hidden w-full">
+              {/* Header Banner */}
+              <div className="bg-muted/40 p-5 border-b border-border">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <div className="flex items-center justify-between mb-2.5">
-                      <h4 className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                        <Scale className="w-3.5 h-3.5 text-primary" />
-                        4-Pillar Engineering & Cost Breakdown
-                      </h4>
-                      <span className="text-[11px] text-muted-foreground font-mono">100% Sourced</span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-primary">Executive Committee Pitch</span>
+                      <span className="text-muted-foreground">•</span>
+                      <span className="text-xs text-muted-foreground font-mono">{selectedProject.projectKey}</span>
                     </div>
-
-                    <div className="border border-border rounded-xl overflow-hidden shadow-xs">
-                      <Table>
-                        <TableHeader className="bg-muted/50">
-                          <TableRow className="text-[11px]">
-                            <TableHead className="py-2">Pillar / Commodity</TableHead>
-                            <TableHead className="py-2">Assigned Sourcing Partner & Spec</TableHead>
-                            <TableHead className="py-2 text-right">Cost / Tower</TableHead>
-                            <TableHead className="py-2 text-right">Project Total</TableHead>
-                            <TableHead className="py-2 text-right w-20">Share</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody className="text-xs">
-                          {selectedProject.pillars.map((pillar) => (
-                            <TableRow key={pillar.pillar} className="hover:bg-muted/20">
-                              <TableCell className="font-semibold text-foreground py-2.5">
-                                {pillar.name}
-                              </TableCell>
-                              <TableCell className="py-2.5">
-                                <div className="font-medium text-foreground">{pillar.provider}</div>
-                                <div className="text-[10.5px] text-muted-foreground truncate max-w-xs">{pillar.spec}</div>
-                              </TableCell>
-                              <TableCell className="text-right font-medium text-foreground py-2.5">
-                                € {pillar.costPerTower.toLocaleString()}
-                              </TableCell>
-                              <TableCell className="text-right font-mono text-muted-foreground py-2.5">
-                                € {(pillar.totalCost / 1000).toFixed(0)}k
-                              </TableCell>
-                              <TableCell className="text-right py-2.5">
-                                <div className="flex items-center justify-end gap-1.5">
-                                  <span className="font-mono text-[11px] text-muted-foreground">{pillar.percentage}%</span>
-                                </div>
-                              </TableCell>
-                            </TableRow>
-                          ))}
-                          <TableRow className="bg-muted/40 font-bold border-t border-border">
-                            <TableCell colSpan={2} className="py-2.5 text-foreground">
-                              TOTAL LANDED TOWER PACKAGE
-                            </TableCell>
-                            <TableCell className="text-right text-primary py-2.5 text-sm">
-                              € {selectedProject.costPerTower.toLocaleString()}
-                            </TableCell>
-                            <TableCell className="text-right text-primary py-2.5 text-sm">
-                              € {(selectedProject.totalProjectCost / 1000).toFixed(0)}k
-                            </TableCell>
-                            <TableCell className="text-right py-2.5">100%</TableCell>
-                          </TableRow>
-                        </TableBody>
-                      </Table>
-                    </div>
-                  </div>
-
-                  {/* Defense & Rationale Section */}
-                  <div className="p-4 rounded-xl border border-border/80 bg-muted/10 space-y-2">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-chart-1" />
-                      Executive Business Case & Rationale
-                    </h4>
-                    <p className="text-xs text-muted-foreground leading-relaxed">
-                      {selectedProject.rationale || "Technical committee evaluation completed. Supplier possesses proven serial track record for this tower model with verified weld NDT pass rates."}
+                    <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground mt-1">
+                      {selectedProject.projectName}
+                    </h2>
+                    <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+                      {selectedProject.wtgCount} WTG · {selectedProject.towerModel} · Destination: {selectedProject.country} ({selectedProject.region})
                     </p>
                   </div>
 
-                  {/* Official Signed Stamp / Executive Notes (if already approved) */}
-                  {selectedProject.status === "approved" && (
-                    <div className="p-4 rounded-xl border border-success/40 bg-success/5 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold uppercase tracking-wider text-success flex items-center gap-1.5">
-                          <CheckCircle2 className="w-4 h-4 text-success" />
-                          Executive Sign-off Certificate
+                  <div className="text-left sm:text-right">
+                    {selectedProject.status === "approved" ? (
+                      <div className="inline-flex flex-col items-start sm:items-end">
+                        <Badge className="bg-success text-success-foreground px-3 py-1 text-xs font-bold shadow-xs flex items-center gap-1.5">
+                          <ShieldCheck className="w-4 h-4" /> OFFICIALLY AWARDED
+                        </Badge>
+                        <span className="text-[10px] text-muted-foreground mt-1">
+                          Approved by {selectedProject.approvedBy || "Committee"} on {selectedProject.approvedAt}
                         </span>
-                        <span className="text-[11px] text-success/80 font-mono">PO RELEASE AUTHORIZED</span>
                       </div>
-                      <p className="text-xs text-muted-foreground">
-                        <strong className="text-foreground">Signed by:</strong> {selectedProject.approvedBy} ({selectedProject.approvedAt})
-                      </p>
-                      {selectedProject.executiveNotes && (
-                        <p className="text-xs italic text-muted-foreground border-l-2 border-success pl-2 mt-1">
-                          "{selectedProject.executiveNotes}"
+                    ) : selectedProject.status === "revision_requested" ? (
+                      <div className="inline-flex flex-col items-start sm:items-end">
+                        <Badge className="bg-destructive text-destructive-foreground px-3 py-1 text-xs font-bold shadow-xs flex items-center gap-1.5">
+                          <RotateCcw className="w-4 h-4" /> REVISION REQUESTED
+                        </Badge>
+                        <span className="text-[10px] text-muted-foreground mt-1">
+                          Awaiting supplier re-negotiation
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="inline-flex flex-col items-start sm:items-end">
+                        <Badge className="bg-amber-500 text-amber-950 px-3 py-1 text-xs font-bold shadow-xs flex items-center gap-1.5">
+                          <Clock className="w-4 h-4" /> PENDING
+                        </Badge>
+                        <span className="text-[10px] text-muted-foreground mt-1">
+                          Defense ready for decision
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* EXECUTIVE APPROVAL NAVIGATION TABS */}
+              <div className="flex border-b border-border bg-muted/20 px-4 pt-2 gap-2 overflow-x-auto select-none">
+                <button
+                  type="button"
+                  onClick={() => setActiveDetailTab("decision_matrix")}
+                  className={`pb-2.5 px-3 text-xs font-semibold border-b-2 flex items-center gap-1.5 transition-colors ${
+                    activeDetailTab === "decision_matrix"
+                      ? "border-primary text-primary"
+                      : "border-transparent text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Trophy className="w-3.5 h-3.5 text-amber-500" />
+                  Decision Matrix
+                  <Badge variant="secondary" className="text-[9px] px-1.5 py-0 font-mono">
+                    {selectedProject.decisionMatrix?.length || 4} Bidders
+                  </Badge>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveDetailTab("overview")}
+                  className={`pb-2.5 px-3 text-xs font-semibold border-b-2 flex items-center gap-1.5 transition-colors ${
+                    activeDetailTab === "overview"
+                      ? "border-primary text-primary"
+                      : "border-transparent text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Scale className="w-3.5 h-3.5" />
+                  4-Pillar Overview
+                </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveDetailTab("comments")}
+                    className={`pb-2.5 px-3 text-xs font-semibold border-b-2 flex items-center gap-1.5 transition-colors ${
+                      activeDetailTab === "comments"
+                        ? "border-primary text-primary"
+                        : "border-transparent text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    <MessageSquare className="w-3.5 h-3.5 text-primary" />
+                    Comments Section
+                    <Badge variant="secondary" className="text-[9px] px-1.5 py-0 font-mono">
+                      {selectedProject.comments?.length || 0}
+                    </Badge>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveDetailTab("history")}
+                    className={`pb-2.5 px-3 text-xs font-semibold border-b-2 flex items-center gap-1.5 transition-colors ${
+                      activeDetailTab === "history"
+                        ? "border-primary text-primary"
+                        : "border-transparent text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    <History className="w-3.5 h-3.5 text-chart-1" />
+                    History of Changes
+                    <Badge variant="secondary" className="text-[9px] px-1.5 py-0 font-mono">
+                      {selectedProject.history?.length || 0}
+                    </Badge>
+                  </button>
+                </div>
+
+                <CardContent className="p-6 space-y-6">
+                  {/* VIEW 1: 4-PILLAR COST OVERVIEW & RATIONALE */}
+                  {activeDetailTab === "overview" && (
+                    <div className="space-y-6">
+                      {/* Financial KPI Highlight Deck */}
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div className="p-3.5 rounded-xl bg-primary/5 border border-primary/20 text-left">
+                          <span className="text-[10px] uppercase tracking-wider font-semibold text-primary block">Cost / Tower</span>
+                          <span className="text-lg sm:text-xl font-bold text-foreground block mt-1">
+                            € {selectedProject.costPerTower.toLocaleString()}
+                          </span>
+                          <span className="text-[10px] text-muted-foreground">All-in component landed</span>
+                        </div>
+
+                        <div className="p-3.5 rounded-xl bg-muted/40 border border-border text-left">
+                          <span className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground block">Target Budget</span>
+                          <span className="text-lg sm:text-xl font-bold text-foreground block mt-1">
+                            € {selectedProject.targetBudgetPerTower.toLocaleString()}
+                          </span>
+                          <span className="text-[10px] text-muted-foreground">Target / tower ceiling</span>
+                        </div>
+
+                        <div className="p-3.5 rounded-xl bg-muted/40 border border-border text-left">
+                          <span className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground block">Project Total</span>
+                          <span className="text-lg sm:text-xl font-bold text-foreground block mt-1">
+                            € {(selectedProject.totalProjectCost / 1_000_000).toFixed(2)}M
+                          </span>
+                          <span className="text-[10px] text-muted-foreground">{selectedProject.wtgCount} towers package</span>
+                        </div>
+
+                        <div className="p-3.5 rounded-xl bg-success/10 border border-success/30 text-left">
+                          <span className="text-[10px] uppercase tracking-wider font-semibold text-success block">Net Savings</span>
+                          <span className="text-lg sm:text-xl font-bold text-success block mt-1">
+                            +€ {(selectedProject.savingsTotal / 1000).toFixed(0)}k
+                          </span>
+                          <span className="text-[10px] font-semibold text-success/80">+{selectedProject.savingsPercent}% under budget</span>
+                        </div>
+                      </div>
+
+                      {/* Proposed Manufacturer & Execution Profile */}
+                      <div className="p-4 rounded-xl border border-border bg-muted/20">
+                        <div className="flex items-center justify-between mb-3">
+                          <div className="flex items-center gap-2">
+                            <Building2 className="w-4 h-4 text-primary" />
+                            <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">Award Proposal: Tower Manufacturer</h4>
+                          </div>
+                          <Badge variant="outline" className="text-[11px] font-mono">
+                            Lead time: {selectedProject.transitTimeWeeks} wks transit
+                          </Badge>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                          <div>
+                            <span className="text-[10px] text-muted-foreground uppercase block">Selected Manufacturer</span>
+                            <span className="font-semibold text-foreground text-sm">{selectedProject.recommendedManufacturer}</span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] text-muted-foreground uppercase block">Facility Location</span>
+                            <span className="font-medium text-foreground">{selectedProject.plantLocation}</span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] text-muted-foreground uppercase block">ExWorks Delivery</span>
+                            <span className="font-medium text-foreground">{selectedProject.deliveryDate}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* 4 Pillars Engineering & Cost Breakdown Table */}
+                      <div>
+                        <div className="flex items-center justify-between mb-2.5">
+                          <h4 className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                            <Scale className="w-3.5 h-3.5 text-primary" />
+                            4-Pillar Engineering & Cost Breakdown
+                          </h4>
+                          <span className="text-[11px] text-muted-foreground font-mono">100% Sourced</span>
+                        </div>
+
+                        <div className="border border-border rounded-xl overflow-hidden shadow-xs">
+                          <Table>
+                            <TableHeader className="bg-muted/50">
+                              <TableRow className="text-[11px]">
+                                <TableHead className="py-2">Pillar / Commodity</TableHead>
+                                <TableHead className="py-2">Assigned Sourcing Partner & Spec</TableHead>
+                                <TableHead className="py-2 text-right">Cost / Tower</TableHead>
+                                <TableHead className="py-2 text-right">Project Total</TableHead>
+                                <TableHead className="py-2 text-right w-20">Share</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody className="text-xs">
+                              {selectedProject.pillars.map((pillar) => (
+                                <TableRow key={pillar.pillar} className="hover:bg-muted/20">
+                                  <TableCell className="font-semibold text-foreground py-2.5">
+                                    {pillar.name}
+                                  </TableCell>
+                                  <TableCell className="py-2.5">
+                                    <div className="font-medium text-foreground">{pillar.provider}</div>
+                                    <div className="text-[10.5px] text-muted-foreground truncate max-w-xs">{pillar.spec}</div>
+                                  </TableCell>
+                                  <TableCell className="text-right font-medium text-foreground py-2.5">
+                                    € {pillar.costPerTower.toLocaleString()}
+                                  </TableCell>
+                                  <TableCell className="text-right font-mono text-muted-foreground py-2.5">
+                                    € {(pillar.totalCost / 1000).toFixed(0)}k
+                                  </TableCell>
+                                  <TableCell className="text-right py-2.5">
+                                    <div className="flex items-center justify-end gap-1.5">
+                                      <span className="font-mono text-[11px] text-muted-foreground">{pillar.percentage}%</span>
+                                    </div>
+                                  </TableCell>
+                                </TableRow>
+                              ))}
+                              <TableRow className="bg-muted/40 font-bold border-t border-border">
+                                <TableCell colSpan={2} className="py-2.5 text-foreground">
+                                  TOTAL LANDED TOWER PACKAGE
+                                </TableCell>
+                                <TableCell className="text-right text-primary py-2.5 text-sm">
+                                  € {selectedProject.costPerTower.toLocaleString()}
+                                </TableCell>
+                                <TableCell className="text-right text-primary py-2.5 text-sm">
+                                  € {(selectedProject.totalProjectCost / 1000).toFixed(0)}k
+                                </TableCell>
+                                <TableCell className="text-right py-2.5">100%</TableCell>
+                              </TableRow>
+                            </TableBody>
+                          </Table>
+                        </div>
+                      </div>
+
+                      {/* Defense & Rationale Section */}
+                      <div className="p-4 rounded-xl border border-border/80 bg-muted/10 space-y-2">
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5 text-chart-1" />
+                          Executive Business Case & Rationale
+                        </h4>
+                        <p className="text-xs text-muted-foreground leading-relaxed">
+                          {selectedProject.rationale || "Technical committee evaluation completed. Supplier possesses proven serial track record for this tower model with verified weld NDT pass rates."}
                         </p>
+                      </div>
+
+                      {/* Official Signed Stamp (if already approved) */}
+                      {selectedProject.status === "approved" && (
+                        <div className="p-4 rounded-xl border border-success/40 bg-success/5 space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold uppercase tracking-wider text-success flex items-center gap-1.5">
+                              <CheckCircle2 className="w-4 h-4 text-success" />
+                              Executive Sign-off Certificate
+                            </span>
+                            <span className="text-[11px] text-success/80 font-mono">PO RELEASE AUTHORIZED</span>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            <strong className="text-foreground">Signed by:</strong> {selectedProject.approvedBy} ({selectedProject.approvedAt})
+                          </p>
+                          {selectedProject.executiveNotes && (
+                            <p className="text-xs italic text-muted-foreground border-l-2 border-success pl-2 mt-1">
+                              "{selectedProject.executiveNotes}"
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Revision notes (if rejected/in revision) */}
+                      {selectedProject.status === "revision_requested" && selectedProject.executiveNotes && (
+                        <div className="p-4 rounded-xl border border-destructive/40 bg-destructive/5 space-y-1">
+                          <span className="text-xs font-bold uppercase tracking-wider text-destructive flex items-center gap-1.5">
+                            <RotateCcw className="w-3.5 h-3.5 text-destructive" />
+                            Presidency Instructions for Re-negotiation
+                          </span>
+                          <p className="text-xs text-destructive/90 mt-1">
+                            "{selectedProject.executiveNotes}"
+                          </p>
+                        </div>
                       )}
                     </div>
                   )}
 
-                  {/* Revision notes (if rejected/in revision) */}
-                  {selectedProject.status === "revision_requested" && selectedProject.executiveNotes && (
-                    <div className="p-4 rounded-xl border border-destructive/40 bg-destructive/5 space-y-1">
-                      <span className="text-xs font-bold uppercase tracking-wider text-destructive flex items-center gap-1.5">
-                        <RotateCcw className="w-3.5 h-3.5 text-destructive" />
-                        Presidency Instructions for Re-negotiation
-                      </span>
-                      <p className="text-xs text-destructive/90 mt-1">
-                        "{selectedProject.executiveNotes}"
-                      </p>
+                  {/* VIEW 2: MULTI-BIDDER DECISION MATRIX */}
+                  {activeDetailTab === "decision_matrix" && (
+                    <div className="space-y-5">
+                      {/* Top Winner Highlight Banner */}
+                      <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <Badge className="bg-emerald-600 text-white font-bold text-[10px] px-2 py-0.5 shadow-xs">
+                              🏆 RECOMMENDED WINNER
+                            </Badge>
+                            <span className="text-sm font-bold text-foreground">
+                              {selectedProject.recommendedManufacturer}
+                            </span>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            Ranked #1 out of {selectedProject.decisionMatrix?.length || 4} evaluated bidders based on Total Landed Cost, delivery buffer and quality history.
+                          </p>
+                        </div>
+                        <div className="text-right sm:text-right">
+                          <span className="text-[10px] uppercase font-semibold text-emerald-400 block">Weighted Committee Score</span>
+                          <span className="text-2xl font-extrabold text-foreground font-mono">
+                            {selectedProject.decisionMatrix?.find((b) => b.isRecommended)?.weightedScore || 94} <span className="text-xs font-normal text-muted-foreground">/ 100</span>
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Side-by-Side Bidders Comparison Table */}
+                      <div>
+                        <div className="flex items-center justify-between mb-2">
+                          <h4 className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                            <Scale className="w-3.5 h-3.5 text-primary" />
+                            Competitive Bids Evaluation Matrix
+                          </h4>
+                          <span className="text-[11px] text-muted-foreground">Sorted by Overall Value</span>
+                        </div>
+
+                        <div className="border border-border rounded-xl overflow-hidden shadow-xs">
+                          <Table>
+                            <TableHeader className="bg-muted/50">
+                              <TableRow className="text-[11px]">
+                                <TableHead className="py-2.5">Bidder & Facility</TableHead>
+                                <TableHead className="py-2.5 text-right">Landed / WTG</TableHead>
+                                <TableHead className="py-2.5 text-right">Package Total</TableHead>
+                                <TableHead className="py-2.5 text-right">Delta vs #1</TableHead>
+                                <TableHead className="py-2.5 text-center">Transit</TableHead>
+                                <TableHead className="py-2.5 text-center">Quality</TableHead>
+                                <TableHead className="py-2.5 text-center">Scrap</TableHead>
+                                <TableHead className="py-2.5 text-right">Score</TableHead>
+                                <TableHead className="py-2.5 text-center w-24">Outcome</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody className="text-xs">
+                              {(selectedProject.decisionMatrix || []).map((b) => (
+                                <TableRow
+                                  key={b.manufacturer}
+                                  className={b.isRecommended ? "bg-emerald-500/5 hover:bg-emerald-500/10 font-medium" : "hover:bg-muted/20"}
+                                >
+                                  <TableCell className="py-3">
+                                    <div className="flex items-center gap-1.5">
+                                      {b.isRecommended && <Award className="w-3.5 h-3.5 text-emerald-500 shrink-0" />}
+                                      <span className="font-bold text-foreground">{b.manufacturer}</span>
+                                    </div>
+                                    <div className="text-[10.5px] text-muted-foreground truncate">{b.facility}</div>
+                                  </TableCell>
+                                  <TableCell className="text-right py-3 font-semibold text-foreground">
+                                    € {b.costPerTowerEur.toLocaleString()}
+                                  </TableCell>
+                                  <TableCell className="text-right py-3 font-mono text-muted-foreground">
+                                    € {(b.totalCostEur / 1000).toFixed(0)}k
+                                  </TableCell>
+                                  <TableCell className="text-right py-3">
+                                    {b.costDiffEur === 0 ? (
+                                      <Badge variant="outline" className="text-[9px] font-mono text-emerald-400 border-emerald-500/30">
+                                        Best Price
+                                      </Badge>
+                                    ) : (
+                                      <span className="text-[11px] font-mono text-muted-foreground">
+                                        +€{(b.costDiffEur / 1000).toFixed(0)}k <span className="text-[9.5px]">({b.costDiffPct}%)</span>
+                                      </span>
+                                    )}
+                                  </TableCell>
+                                  <TableCell className="text-center py-3 font-mono text-[11px]">
+                                    {b.transitWeeks} wks
+                                  </TableCell>
+                                  <TableCell className="text-center py-3">
+                                    <span className="font-mono text-xs font-semibold text-foreground">{b.qualityScore}%</span>
+                                  </TableCell>
+                                  <TableCell className="text-center py-3 font-mono text-muted-foreground text-[11px]">
+                                    {b.scrapRatePct}%
+                                  </TableCell>
+                                  <TableCell className="text-right py-3">
+                                    <span className={`font-mono font-bold text-xs ${b.isRecommended ? "text-emerald-400" : "text-foreground"}`}>
+                                      {b.weightedScore}
+                                    </span>
+                                  </TableCell>
+                                  <TableCell className="text-center py-3">
+                                    {b.isRecommended ? (
+                                      <Badge className="bg-emerald-600 text-white text-[9px] px-2 py-0.5">
+                                        Selected
+                                      </Badge>
+                                    ) : (
+                                      <span className="text-[10px] text-muted-foreground">Alternative</span>
+                                    )}
+                                  </TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </div>
+                      </div>
+
+                      {/* Strategic Comparison Insights */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
+                        {(selectedProject.decisionMatrix || []).map((b) => (
+                          <div
+                            key={b.manufacturer}
+                            className={`p-3.5 rounded-xl border text-xs space-y-2 ${
+                              b.isRecommended
+                                ? "bg-emerald-500/5 border-emerald-500/30"
+                                : "bg-muted/20 border-border"
+                            }`}
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="font-bold text-foreground flex items-center gap-1.5">
+                                {b.isRecommended && <Award className="w-3.5 h-3.5 text-emerald-500" />}
+                                {b.manufacturer}
+                              </span>
+                              <Badge variant="outline" className="font-mono text-[10px]">
+                                Score: {b.weightedScore}/100
+                              </Badge>
+                            </div>
+
+                            <div className="space-y-1">
+                              <span className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground block">Key Strengths:</span>
+                              <ul className="space-y-0.5 text-[11px] text-muted-foreground">
+                                {b.strengths.map((s, i) => (
+                                  <li key={i} className="flex items-center gap-1.5 text-foreground">
+                                    <Check className="w-3 h-3 text-emerald-400 shrink-0" />
+                                    <span>{s}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+
+                            {b.weaknesses && b.weaknesses.length > 0 && (
+                              <div className="space-y-1 pt-1 border-t border-border/40">
+                                <span className="text-[10px] uppercase tracking-wider font-semibold text-amber-500/90 block">Tradeoffs / Risks:</span>
+                                <ul className="space-y-0.5 text-[11px] text-muted-foreground">
+                                  {b.weaknesses.map((w, i) => (
+                                    <li key={i} className="flex items-center gap-1.5 text-muted-foreground">
+                                      <AlertCircle className="w-3 h-3 text-amber-400 shrink-0" />
+                                      <span>{w}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* VIEW 3: COLLABORATIVE COMMENTS SECTION */}
+                  {activeDetailTab === "comments" && (
+                    <div className="space-y-5">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h4 className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                            <MessageSquare className="w-3.5 h-3.5 text-primary" />
+                            Awarding Committee Discussion & Notes
+                          </h4>
+                          <p className="text-[11px] text-muted-foreground">
+                            Multi-disciplinary commentary from Procurement, Engineering, Logistics, Finance and Presidency.
+                          </p>
+                        </div>
+                        <Badge variant="outline" className="font-mono text-xs">
+                          {selectedProject.comments?.length || 0} Entries
+                        </Badge>
+                      </div>
+
+                      {/* Comments Feed */}
+                      <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
+                        {(selectedProject.comments || []).map((cmt) => {
+                          const isApproval = cmt.type === "approval";
+                          const isRevision = cmt.type === "revision";
+                          return (
+                            <div
+                              key={cmt.id}
+                              className={`p-3.5 rounded-xl border text-xs space-y-1.5 transition-all ${
+                                isApproval
+                                  ? "bg-emerald-500/10 border-emerald-500/30"
+                                  : isRevision
+                                  ? "bg-destructive/10 border-destructive/30"
+                                  : "bg-muted/30 border-border"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                  <div className="h-6 w-6 rounded-full bg-primary/10 text-primary font-bold flex items-center justify-center text-[10px]">
+                                    <User className="w-3.5 h-3.5" />
+                                  </div>
+                                  <span className="font-bold text-foreground">{cmt.author}</span>
+                                  <Badge variant="outline" className="text-[9px] px-1.5 py-0 font-medium bg-background text-muted-foreground">
+                                    {cmt.role}
+                                  </Badge>
+                                </div>
+                                <span className="text-[10px] text-muted-foreground font-mono">{cmt.timestamp}</span>
+                              </div>
+                              <p className="text-foreground/90 leading-relaxed pl-8 text-xs">
+                                {renderCommentWithMentions(cmt.content)}
+                              </p>
+                            </div>
+                          );
+                        })}
+
+                        {(!selectedProject.comments || selectedProject.comments.length === 0) && (
+                          <div className="p-8 text-center text-muted-foreground border border-dashed rounded-xl bg-muted/10">
+                            <MessageSquare className="w-8 h-8 mx-auto mb-2 opacity-30 text-muted-foreground" />
+                            <p className="text-xs font-semibold text-foreground">No committee notes recorded yet</p>
+                            <p className="text-[11px] text-muted-foreground mt-1 max-w-sm mx-auto">
+                              Use the form below to register the first official note, negotiation update, or technical clarification for this project.
+                            </p>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Add Comment Input Form */}
+                      <div className="p-4 rounded-xl border border-border bg-card space-y-3 pt-3 shadow-xs">
+                        <div className="flex items-center justify-between text-xs font-semibold text-foreground">
+                          <span>Post Committee Note</span>
+                          <span className="text-[10px] text-muted-foreground font-mono">Authenticated Session</span>
+                        </div>
+
+                        {/* Automatic Active User Identity Badge */}
+                        <div className="flex items-center justify-between p-2.5 rounded-lg bg-muted/40 border border-border/80">
+                          <div className="flex items-center gap-2.5">
+                            <div className="h-7 w-7 rounded-full bg-primary text-primary-foreground font-bold flex items-center justify-center text-xs shadow-xs">
+                              {currentUser.initials}
+                            </div>
+                            <div>
+                              <div className="flex items-center gap-2">
+                                {teamMembers.length > 1 ? (
+                                  <select
+                                    value={currentUser.id}
+                                    onChange={(e) => {
+                                      const found = teamMembers.find((m) => m.id === e.target.value);
+                                      if (found) setCurrentUser(found);
+                                    }}
+                                    className="text-xs font-bold text-foreground bg-transparent border-0 border-b border-dashed border-border/80 focus:outline-none focus:border-primary pr-2 cursor-pointer hover:text-primary transition-colors"
+                                    title="Click to select team member"
+                                  >
+                                    {teamMembers.map((m) => (
+                                      <option key={m.id} value={m.id} className="bg-popover text-popover-foreground">
+                                        {m.name} {m.isLead ? "(Lead)" : ""}
+                                      </option>
+                                    ))}
+                                  </select>
+                                ) : (
+                                  <span className="text-xs font-bold text-foreground">{currentUser.name}</span>
+                                )}
+                                <Badge variant="outline" className="text-[9.5px] font-semibold bg-background text-muted-foreground py-0">
+                                  {currentUser.roleTitle}
+                                </Badge>
+                              </div>
+                              <span className="text-[10.5px] text-muted-foreground">{currentUser.department}</span>
+                            </div>
+                          </div>
+                          <Badge variant="secondary" className="text-[10px] text-emerald-500 bg-emerald-500/10 border-emerald-500/20 font-medium">
+                            Active User
+                          </Badge>
+                        </div>
+
+                        <div className="space-y-1.5 relative">
+                          <div className="flex items-center justify-between">
+                            <label className="text-[10px] uppercase font-semibold text-muted-foreground block">Note Content *</label>
+                            <span className="text-[10px] text-muted-foreground flex items-center gap-1">
+                              Type <kbd className="px-1 py-0.2 rounded bg-muted/80 font-mono text-[9px] border border-border">@</kbd> to tag colleagues
+                            </span>
+                          </div>
+
+                          {/* Floating Mention Autocomplete Dropdown */}
+                          {mentionSearch !== null && filteredMentionUsers.length > 0 && (
+                            <div className="absolute bottom-full left-0 mb-1 w-full max-w-md bg-popover/98 backdrop-blur-md border border-border rounded-xl shadow-xl z-50 overflow-hidden divide-y divide-border/60 animate-in fade-in zoom-in-95 duration-100">
+                              <div className="px-3 py-1.5 bg-muted/60 flex items-center justify-between text-[10px] text-muted-foreground font-semibold uppercase tracking-wider">
+                                <span className="flex items-center gap-1.5 text-primary">
+                                  <AtSign className="w-3 h-3" /> Tag Nordex Colleague
+                                </span>
+                                <span>↑ ↓ to navigate, ↵ to tag</span>
+                              </div>
+                              <div className="max-h-52 overflow-y-auto p-1 space-y-0.5">
+                                {filteredMentionUsers.map((u, idx) => (
+                                  <button
+                                    key={u.id}
+                                    type="button"
+                                    onMouseDown={(e) => {
+                                      e.preventDefault();
+                                      insertMention(u.name);
+                                    }}
+                                    className={`w-full text-left px-2.5 py-1.5 rounded-lg flex items-center justify-between transition-colors ${
+                                      idx === mentionIndex ? "bg-primary/10 text-primary font-semibold" : "hover:bg-muted text-foreground"
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-2">
+                                      <div className="h-6 w-6 rounded-full bg-primary/15 text-primary flex items-center justify-center text-[10px] font-bold shrink-0">
+                                        {u.initials}
+                                      </div>
+                                      <div className="min-w-0">
+                                        <div className="text-xs truncate">{u.name}</div>
+                                        <div className="text-[10px] text-muted-foreground truncate">{u.roleTitle}</div>
+                                      </div>
+                                    </div>
+                                    <Badge variant="outline" className="text-[9px] px-1.5 py-0 bg-background text-muted-foreground shrink-0 ml-2">
+                                      {u.department.split("&")[0].trim()}
+                                    </Badge>
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          <Textarea
+                            ref={textareaRef}
+                            rows={3}
+                            value={newCommentText}
+                            onChange={handleCommentChange}
+                            onKeyDown={handleCommentKeyDown}
+                            placeholder={`Write an official evaluation note as ${currentUser.name}. Type @ to tag colleagues...`}
+                            className="text-xs bg-background resize-none"
+                          />
+
+                          {/* Quick Mention Suggestions Row */}
+                          <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                            <span className="flex items-center gap-1 text-[10px] font-semibold text-muted-foreground">
+                              <AtSign className="w-3 h-3 text-primary" /> Quick tag:
+                            </span>
+                            {[
+                              { name: "Roberto De Castro", label: "@Roberto" },
+                              { name: "Oriol Arana", label: "@Oriol" },
+                              { name: "Pasquin Rosillo Pablo", label: "@Pablo" },
+                              { name: "Zhao Yaru", label: "@Zhao" },
+                              { name: "Jonas Woehl", label: "@Jonas" },
+                              { name: "Senosiain Rodriguez Beatriz", label: "@Beatriz" },
+                            ].map((q) => (
+                              <button
+                                key={q.name}
+                                type="button"
+                                onClick={() => insertMention(q.name)}
+                                className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-muted/60 hover:bg-primary/15 hover:text-primary hover:border-primary/40 border border-border/70 transition-all text-muted-foreground cursor-pointer"
+                              >
+                                {q.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="flex justify-end pt-1">
+                          <Button
+                            size="sm"
+                            disabled={!newCommentText.trim()}
+                            onClick={handleAddComment}
+                            className="text-xs h-8 bg-primary text-primary-foreground font-semibold px-4 flex items-center gap-1.5"
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                            Post Committee Note
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* VIEW 4: CHRONOLOGICAL HISTORY OF CHANGES */}
+                  {activeDetailTab === "history" && (
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h4 className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                            <History className="w-3.5 h-3.5 text-chart-1" />
+                            Chronological Audit Trail & Governance History
+                          </h4>
+                          <p className="text-[11px] text-muted-foreground">
+                            Immutable milestone log tracking demand creation, RFQ tender, committee pitch and sign-off events.
+                          </p>
+                        </div>
+                        <Badge variant="outline" className="font-mono text-xs">
+                          {selectedProject.history?.length || 0} Milestones
+                        </Badge>
+                      </div>
+
+                      {/* Vertical Timeline */}
+                      <div className="relative pl-6 space-y-6 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-border">
+                        {(selectedProject.history || []).map((ev) => {
+                          const isApproval = ev.type === "approval";
+                          const isRevision = ev.type === "revision";
+                          return (
+                            <div key={ev.id} className="relative group text-xs space-y-1">
+                              {/* Timeline Node Dot */}
+                              <div
+                                className={`absolute -left-6 top-0.5 h-5 w-5 rounded-full flex items-center justify-center border transition-all ${
+                                  isApproval
+                                    ? "bg-emerald-600 border-emerald-500 text-white shadow-xs"
+                                    : isRevision
+                                    ? "bg-destructive border-destructive text-white shadow-xs"
+                                    : "bg-background border-border text-primary"
+                                }`}
+                              >
+                                {isApproval ? (
+                                  <Check className="w-3 h-3" />
+                                ) : isRevision ? (
+                                  <RotateCcw className="w-3 h-3" />
+                                ) : (
+                                  <div className="h-1.5 w-1.5 rounded-full bg-primary" />
+                                )}
+                              </div>
+
+                              {/* Milestone Content */}
+                              <div className="p-3 rounded-xl border border-border bg-card/60 hover:bg-muted/30 transition-colors space-y-1">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-bold text-foreground text-xs">{ev.action}</span>
+                                    <Badge
+                                      variant="secondary"
+                                      className={`text-[9px] px-1.5 py-0 font-medium ${
+                                        isApproval
+                                          ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                                          : isRevision
+                                          ? "bg-destructive/10 text-destructive border border-destructive/20"
+                                          : "bg-muted text-muted-foreground"
+                                      }`}
+                                    >
+                                      {ev.type.toUpperCase()}
+                                    </Badge>
+                                  </div>
+                                  <span className="text-[10px] font-mono text-muted-foreground">{ev.timestamp}</span>
+                                </div>
+
+                                <p className="text-muted-foreground text-[11px] leading-relaxed">
+                                  {ev.details}
+                                </p>
+
+                                <div className="text-[10px] text-muted-foreground/80 pt-1 flex items-center gap-1">
+                                  <span>Actor:</span>
+                                  <strong className="text-foreground font-medium">{ev.user}</strong>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
                   )}
                 </CardContent>
 
-                {/* Footer Action Bar for VP / Presidency */}
+                {/* Footer Action Bar */}
                 <CardFooter className="bg-muted/40 p-4 border-t border-border flex flex-wrap items-center justify-between gap-3">
                   <div className="text-xs text-muted-foreground flex items-center gap-2">
                     <ShieldCheck className="w-4 h-4 text-primary" />
@@ -613,6 +1477,16 @@ function AwardingPage() {
                   </div>
 
                   <div className="flex items-center gap-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setSelectedProjectId(null)}
+                      className="text-xs h-9 text-muted-foreground hover:text-foreground mr-1"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5 mr-1.5" />
+                      Volver al listado
+                    </Button>
+
                     <Button
                       variant="outline"
                       size="sm"
@@ -670,17 +1544,8 @@ function AwardingPage() {
                   </div>
                 </CardFooter>
               </Card>
-            ) : (
-              <div className="p-12 text-center border border-dashed rounded-xl bg-card">
-                <Trophy className="w-12 h-12 text-muted-foreground/40 mx-auto mb-3" />
-                <h3 className="text-base font-semibold text-foreground">Select a candidate project</h3>
-                <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
-                  Choose a project from the left candidate list to review its complete 4-pillar cost breakdown and submit executive sign-off.
-                </p>
-              </div>
-            )}
-          </div>
-        </div>
+            </div>
+          )}
       </div>
 
       {/* Modal: Executive Approval & Sign-Off */}
@@ -713,7 +1578,7 @@ function AwardingPage() {
               <Input
                 value={approverTitle}
                 onChange={(e) => setApproverTitle(e.target.value)}
-                placeholder="e.g. Vice President, Steel Towers"
+                placeholder="e.g. Steel Towers Sourcing Director"
                 className="h-8 text-xs bg-background"
               />
             </div>
