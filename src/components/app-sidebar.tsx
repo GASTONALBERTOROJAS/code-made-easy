@@ -208,16 +208,16 @@ export function AppSidebar() {
         {!collapsed ? (
           <div className="flex items-center gap-3 rounded-md bg-white/5 p-2">
             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-light text-[12px] font-semibold text-white">
-              OA
+              NX
             </div>
             <div className="flex flex-col leading-tight">
-              <span className="text-[12.5px] font-medium text-sidebar-foreground">Oriol A.</span>
-              <span className="text-[11px] text-sidebar-foreground/60">Conversion Lead</span>
+              <span className="text-[12.5px] font-medium text-sidebar-foreground">Nordex ERP</span>
+              <span className="text-[11px] text-sidebar-foreground/60">Towers Procurement</span>
             </div>
           </div>
         ) : (
           <div className="mx-auto flex h-8 w-8 items-center justify-center rounded-full bg-primary-light text-[12px] font-semibold text-white">
-            OA
+            NX
           </div>
         )}
       </SidebarFooter>

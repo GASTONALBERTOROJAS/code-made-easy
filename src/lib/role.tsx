@@ -36,29 +36,267 @@ export const ROLES: RoleDef[] = [
   { id: "financial",  routes: ["/dashboard", "/financial", "/projects"],  defaultRoute: "/financial",  accent: "var(--color-chart-3)" },
 ];
 
-const Ctx = createContext<{ role: RoleId | null; setRole: (r: RoleId | null) => void; def: RoleDef | null }>({
-  role: null, setRole: () => {}, def: null,
+export interface UserProfile {
+  id: string;
+  name: string;
+  roleId: RoleId;
+  roleTitle: string;
+  initials: string;
+  department: string;
+  isLead?: boolean;
+}
+
+export const REAL_USERS: UserProfile[] = [
+  // 1. Conversion Team
+  {
+    id: "oriol-arana",
+    name: "Oriol Arana",
+    roleId: "conversion",
+    roleTitle: "Tower Conversion Lead",
+    initials: "OA",
+    department: "Tower Conversion & Fabrication",
+    isLead: true,
+  },
+  {
+    id: "alisherov-mahmudjon",
+    name: "Alisherov Mahmudjon",
+    roleId: "conversion",
+    roleTitle: "Conversion Sourcing Specialist",
+    initials: "AM",
+    department: "Tower Conversion & Fabrication",
+  },
+  {
+    id: "khor-ai-ling",
+    name: "Khor Ai Ling",
+    roleId: "conversion",
+    roleTitle: "Tower Conversion Procurement Specialist",
+    initials: "KL",
+    department: "Tower Conversion & Fabrication",
+  },
+  {
+    id: "torunergil-kuscan-betuel",
+    name: "Torunergil Kuscan Betuel",
+    roleId: "conversion",
+    roleTitle: "Tower Conversion Commodity Manager",
+    initials: "TB",
+    department: "Tower Conversion & Fabrication",
+  },
+  {
+    id: "kim-yeha",
+    name: "Kim Yeha",
+    roleId: "conversion",
+    roleTitle: "Tower Conversion Procurement Engineer",
+    initials: "KY",
+    department: "Tower Conversion & Fabrication",
+  },
+
+  // 2. Steel & Plates Team
+  {
+    id: "pasquin-rosillo-pablo",
+    name: "Pasquin Rosillo Pablo",
+    roleId: "steel",
+    roleTitle: "Global Commodity Lead, Steel Plates",
+    initials: "PP",
+    department: "Raw Materials Procurement",
+    isLead: true,
+  },
+
+  // 3. Flanges & Door Frames Team
+  {
+    id: "zhao-yaru",
+    name: "Zhao Yaru",
+    roleId: "flanges",
+    roleTitle: "Flanges & Door Frames Lead",
+    initials: "ZY",
+    department: "Forgings & Door Frames",
+    isLead: true,
+  },
+  {
+    id: "zhang-xueting",
+    name: "Zhang Xueting",
+    roleId: "flanges",
+    roleTitle: "Flanges Sourcing Specialist",
+    initials: "ZX",
+    department: "Forgings & Door Frames",
+  },
+
+  // 4. Internals Team
+  {
+    id: "jonas-woehl",
+    name: "Jonas Woehl",
+    roleId: "internals",
+    roleTitle: "Tower Internals Lead",
+    initials: "JW",
+    department: "Internal Systems & Tower Kits",
+    isLead: true,
+  },
+  {
+    id: "ogunleye-azeez",
+    name: "Ogunleye Azeez",
+    roleId: "internals",
+    roleTitle: "Internals Procurement Specialist",
+    initials: "OA",
+    department: "Internal Systems & Tower Kits",
+  },
+  {
+    id: "qian-xun",
+    name: "Qian Xun",
+    roleId: "internals",
+    roleTitle: "Internals Technical Buyer",
+    initials: "QX",
+    department: "Internal Systems & Tower Kits",
+  },
+  {
+    id: "petersen-henning",
+    name: "Petersen Henning",
+    roleId: "internals",
+    roleTitle: "Internals Sourcing Manager",
+    initials: "HP",
+    department: "Internal Systems & Tower Kits",
+  },
+
+  // 5. Financial Department
+  {
+    id: "senosiain-rodriguez-beatriz",
+    name: "Senosiain Rodriguez Beatriz",
+    roleId: "financial",
+    roleTitle: "Head of Project Finance & CapEx",
+    initials: "BS",
+    department: "Financial Controlling & CapEx",
+    isLead: true,
+  },
+
+  // 6. VP / Executive Awarding Committee & Director
+  {
+    id: "roberto-de-castro-awarding",
+    name: "Roberto De Castro",
+    roleId: "awarding",
+    roleTitle: "Vice President, Steel Towers",
+    initials: "RC",
+    department: "Executive Procurement Board",
+    isLead: true,
+  },
+  {
+    id: "roberto-de-castro-director",
+    name: "Roberto De Castro",
+    roleId: "director",
+    roleTitle: "Vice President, Steel Towers",
+    initials: "RC",
+    department: "Executive Procurement Board",
+    isLead: true,
+  },
+
+  // 7. Logistics Team
+  {
+    id: "nordex-logistics-specialist",
+    name: "Nordex Logistics Specialist",
+    roleId: "logistics",
+    roleTitle: "Senior Logistics & Route Specialist",
+    initials: "NL",
+    department: "Global Freight & Heavy Haul",
+    isLead: true,
+  },
+];
+
+export const DEFAULT_USER: UserProfile = REAL_USERS[0]; // Oriol Arana by default
+
+export const getUsersByRole = (role: RoleId | null): UserProfile[] => {
+  if (!role) return REAL_USERS;
+  return REAL_USERS.filter((u) => u.roleId === role);
+};
+
+export const getDefaultUserForRole = (role: RoleId | null): UserProfile => {
+  if (!role) return DEFAULT_USER;
+  const match = REAL_USERS.find((u) => u.roleId === role && u.isLead) || REAL_USERS.find((u) => u.roleId === role);
+  return match || DEFAULT_USER;
+};
+
+const Ctx = createContext<{
+  role: RoleId | null;
+  setRole: (r: RoleId | null) => void;
+  def: RoleDef | null;
+  currentUser: UserProfile;
+  setCurrentUser: (u: UserProfile) => void;
+  teamMembers: UserProfile[];
+  allUsers: UserProfile[];
+}>({
+  role: null,
+  setRole: () => {},
+  def: null,
+  currentUser: DEFAULT_USER,
+  setCurrentUser: () => {},
+  teamMembers: [DEFAULT_USER],
+  allUsers: REAL_USERS,
 });
 
 export function RoleProvider({ children }: { children: ReactNode }) {
   const [role, setRoleState] = useState<RoleId | null>(null);
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const saved = window.localStorage.getItem("vega.role") as RoleId | null;
-    if (saved && ROLES.some((r) => r.id === saved)) setRoleState(saved);
+    const savedRole = window.localStorage.getItem("vega.role") as RoleId | null;
+    const savedUserId = window.localStorage.getItem("vega.userId");
+    if (savedRole && ROLES.some((r) => r.id === savedRole)) {
+      setRoleState(savedRole);
+    }
+    if (savedUserId && REAL_USERS.some((u) => u.id === savedUserId)) {
+      setSelectedUserId(savedUserId);
+    }
   }, []);
 
   const setRole = (r: RoleId | null) => {
     setRoleState(r);
     if (typeof window === "undefined") return;
-    if (r) window.localStorage.setItem("vega.role", r);
-    else window.localStorage.removeItem("vega.role");
+    if (r) {
+      window.localStorage.setItem("vega.role", r);
+      // Auto-assign the lead user for the new role
+      const defaultUser = getDefaultUserForRole(r);
+      setSelectedUserId(defaultUser.id);
+      window.localStorage.setItem("vega.userId", defaultUser.id);
+    } else {
+      window.localStorage.removeItem("vega.role");
+      window.localStorage.removeItem("vega.userId");
+      setSelectedUserId(null);
+    }
+  };
+
+  const setCurrentUser = (u: UserProfile) => {
+    setSelectedUserId(u.id);
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem("vega.userId", u.id);
+    }
   };
 
   const def = useMemo(() => ROLES.find((r) => r.id === role) ?? null, [role]);
 
-  return <Ctx.Provider value={{ role, setRole, def }}>{children}</Ctx.Provider>;
+  const teamMembers = useMemo(() => {
+    return getUsersByRole(role);
+  }, [role]);
+
+  const currentUser = useMemo(() => {
+    if (selectedUserId) {
+      const found = REAL_USERS.find((u) => u.id === selectedUserId);
+      if (found && (!role || found.roleId === role)) return found;
+    }
+    return getDefaultUserForRole(role);
+  }, [selectedUserId, role]);
+
+  return (
+    <Ctx.Provider
+      value={{
+        role,
+        setRole,
+        def,
+        currentUser,
+        setCurrentUser,
+        teamMembers,
+        allUsers: REAL_USERS,
+      }}
+    >
+      {children}
+    </Ctx.Provider>
+  );
 }
 
 export const useRole = () => useContext(Ctx);

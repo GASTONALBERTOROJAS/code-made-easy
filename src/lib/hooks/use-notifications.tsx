@@ -9,6 +9,13 @@ interface NotificationsContextType {
   markAsRead: (id: string) => void;
   markAllAsRead: () => void;
   triggerMockAlert: (type: "gap" | "price_rise") => void;
+  addNotification: (n: {
+    type: string;
+    severity?: "CRITICAL" | "HIGH" | "INFO";
+    message: string;
+    context?: string[];
+    relatedProjectId?: string;
+  }) => void;
 }
 
 const NotificationsContext = createContext<NotificationsContextType | undefined>(undefined);
@@ -26,6 +33,26 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
 
   const markAllAsRead = () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+  };
+
+  const addNotification = (n: {
+    type: string;
+    severity?: "CRITICAL" | "HIGH" | "INFO";
+    message: string;
+    context?: string[];
+    relatedProjectId?: string;
+  }) => {
+    const newNotif: Notification = {
+      id: `NOT-${Date.now()}`,
+      type: n.type,
+      severity: n.severity || "INFO",
+      message: n.message,
+      context: n.context || [],
+      relatedProjectId: n.relatedProjectId,
+      isRead: false,
+      timestamp: new Date().toISOString(),
+    };
+    setNotifications((prev) => [newNotif, ...prev]);
   };
 
   const triggerMockAlert = (type: "gap" | "price_rise") => {
@@ -71,7 +98,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
 
   return (
     <NotificationsContext.Provider
-      value={{ notifications, unreadCount, markAsRead, markAllAsRead, triggerMockAlert }}
+      value={{ notifications, unreadCount, markAsRead, markAllAsRead, triggerMockAlert, addNotification }}
     >
       {children}
     </NotificationsContext.Provider>

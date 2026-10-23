@@ -1,6 +1,6 @@
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
 import { PageShell } from "@/components/page-shell";
-import { useState, useEffect, lazy, Suspense, Fragment, useMemo } from "react";
+import { useState, useEffect, lazy, Suspense, Fragment, useMemo, useCallback } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import {
@@ -66,6 +66,17 @@ import { TcoFullDocumentView } from "@/components/tco-full-document";
 import { ConversionManufacturersTab } from "@/components/conversion/manufacturers-tab";
 import { useI18n } from "@/lib/i18n";
 import {
+  getAllDischargePorts,
+  registerNewDischargePort,
+  type DischargePort,
+  normalizePortName,
+} from "@/lib/ports";
+import {
+  Anchor,
+  MapPin,
+  LayoutGrid,
+  List,
+  Ship,
   CheckCircle2,
   XCircle,
   FileText,
@@ -108,6 +119,7 @@ import {
   Eye,
   Snowflake,
   Building2,
+  RotateCcw,
 } from "lucide-react";
 import {
   Area,
@@ -174,6 +186,9 @@ export interface RfqItem {
 export interface RfqConversionItem {
   id: string;
   name: string;
+  cost?: number;
+  category?: string;
+  sortOrder?: number;
 }
 
 interface Rfq {
@@ -213,11 +228,14 @@ interface Rfq {
   hasDiscount?: boolean;
   paintingSystem?: string;
   partialScopeNotes?: string;
+  steelTariff?: string;
+  flangesTariff?: string;
   towerCost?: number;
   totalLandedCost?: number;
   sections?: string[];
   consolidatedBOM?: RfqItem[];
   conversionItems?: RfqConversionItem[];
+  batchId?: string;
 }
 
 interface Project {
@@ -314,6 +332,433 @@ export const Route = createFileRoute("/conversion")({
   },
   component: ConversionPage,
 });
+
+
+// ============================================================
+// MASTER QUALIFIED TOWER MANUFACTURERS (TMS) CATALOG
+// Classified by Operating Region, Plant Facility & Marine Access
+// ============================================================
+export interface MasterTowerManufacturer {
+  id: string;
+  name: string;
+  country: string;
+  countryCode: string;
+  region: "Europe" | "Americas" | "APAC";
+  flag: string;
+  plantLocation: string;
+  logisticsMode: "quay_port" | "overland_rail";
+  portOrCorridor: string;
+  monthlyCapacityWtg: number;
+  maxDiameterM: number;
+  platforms: string[];
+  tcoApprovedCodes?: string[];
+  notes?: string;
+  active: boolean;
+}
+
+export function getProjectRegion(country?: string | null): "Europe" | "Americas" | "APAC" {
+  if (!country) return "Europe";
+  const c = country.toLowerCase().trim();
+  if (
+    [
+      "canada", "united states", "usa", "us", "mexico", "brazil", "brasil",
+      "chile", "argentina", "peru", "ecuador", "colombia", "uruguay"
+    ].includes(c)
+  ) {
+    return "Americas";
+  }
+  if (
+    [
+      "australia", "india", "china", "vietnam", "japan", "south korea", "korea",
+      "indonesia", "philippines", "thailand", "taiwan", "south africa", "pakistan"
+    ].includes(c)
+  ) {
+    return "APAC";
+  }
+  return "Europe";
+}
+
+export const MASTER_QUALIFIED_TMS: MasterTowerManufacturer[] = [
+  // EUROPE & ADJACENT
+  {
+    id: "manu-windar-renovables",
+    name: "Windar Renovables",
+    country: "Spain",
+    countryCode: "ES",
+    region: "Europe",
+    flag: "🇪🇸",
+    plantLocation: "Avilés (Asturias) & Linares (Jaén)",
+    logisticsMode: "quay_port",
+    portOrCorridor: "Direct Deepwater Quay Port of Avilés",
+    monthlyCapacityWtg: 14,
+    maxDiameterM: 6.5,
+    platforms: ["Delta 4000 (N163/N149)", "Delta 3000", "N175/6.X"],
+    tcoApprovedCodes: ["Annex P02-Ra", "Annex P02-Rc"],
+    notes: "Strategic partner for heavy steel section towers with direct Atlantic sea access.",
+    active: true,
+  },
+  {
+    id: "manu-haizea-wind",
+    name: "Haizea Wind Group",
+    country: "Spain",
+    countryCode: "ES",
+    region: "Europe",
+    flag: "🇪🇸",
+    plantLocation: "Port of Bilbao (Quay) & Aranda de Duero",
+    logisticsMode: "quay_port",
+    portOrCorridor: "Direct Deepwater Quay Access (Port of Bilbao)",
+    monthlyCapacityWtg: 16,
+    maxDiameterM: 7.0,
+    platforms: ["Delta 4000 (N163/N175)", "N149/5.X", "Delta 3000"],
+    tcoApprovedCodes: ["Annex P02-Ra", "Annex P02-Rc"],
+    notes: "High capacity facility in Bilbao port & Aranda specialized in large diameter TS118/TS113 sections.",
+    active: true,
+  },
+  {
+    id: "manu-cswind-portugal",
+    name: "CSWind Portugal",
+    country: "Portugal",
+    countryCode: "PT",
+    region: "Europe",
+    flag: "🇵🇹",
+    plantLocation: "Sever do Vouga & Port of Aveiro",
+    logisticsMode: "quay_port",
+    portOrCorridor: "Direct Deepwater Quay (Port of Aveiro)",
+    monthlyCapacityWtg: 15,
+    maxDiameterM: 6.5,
+    platforms: ["Delta 4000 (N163/N149)", "Delta 3000"],
+    tcoApprovedCodes: ["Annex P02-Ra", "Annex P02-Rc"],
+    notes: "Global leader in onshore & offshore wind tower fabrication with Atlantic sea shipping terminal.",
+    active: true,
+  },
+  {
+    id: "manu-gri-renewable",
+    name: "GRI Renewable Industries",
+    country: "Spain",
+    countryCode: "ES",
+    region: "Europe",
+    flag: "🇪🇸",
+    plantLocation: "Port of Seville & Galicia (O Carballiño)",
+    logisticsMode: "quay_port",
+    portOrCorridor: "Port of Seville River Terminal & Sea Freight",
+    monthlyCapacityWtg: 12,
+    maxDiameterM: 6.0,
+    platforms: ["Delta 4000 (N149/N163)", "Delta 3000"],
+    tcoApprovedCodes: ["Annex P02-Ra"],
+    notes: "Multi-facility qualified supplier across Europe and Americas.",
+    active: true,
+  },
+  {
+    id: "manu-kgw-germany",
+    name: "KGW Schweriner Maschinenbau",
+    country: "Germany",
+    countryCode: "DE",
+    region: "Europe",
+    flag: "🇩🇪",
+    plantLocation: "Schwerin (Mecklenburg-Vorpommern)",
+    logisticsMode: "overland_rail",
+    portOrCorridor: "Baltic Sea Corridor (Wismar Port) & Heavy Rail",
+    monthlyCapacityWtg: 10,
+    maxDiameterM: 6.0,
+    platforms: ["Delta 4000 (N149/N163)", "Delta 3000", "DIBt Type Certified"],
+    tcoApprovedCodes: ["Annex P02-Ra", "Annex P02-Rc"],
+    notes: "Specialized in large diameter tubular steel towers with full German DIBt compliance.",
+    active: true,
+  },
+  {
+    id: "manu-siag-germany",
+    name: "SIAG Germany",
+    country: "Germany",
+    countryCode: "DE",
+    region: "Europe",
+    flag: "🇩🇪",
+    plantLocation: "Leipzig & Ruhland",
+    logisticsMode: "overland_rail",
+    portOrCorridor: "Central European Highway & Inland Barge",
+    monthlyCapacityWtg: 8,
+    maxDiameterM: 5.5,
+    platforms: ["Delta 4000 (N149)", "Delta 3000", "DIBt Type Certified"],
+    tcoApprovedCodes: ["Annex P02-Ra", "Annex P02-Rc"],
+    notes: "Qualified Tier-1 Tower Fabricator. Contracted for central European projects.",
+    active: true,
+  },
+  {
+    id: "manu-welcon-denmark",
+    name: "Welcon A/S",
+    country: "Denmark",
+    countryCode: "DK",
+    region: "Europe",
+    flag: "🇩🇰",
+    plantLocation: "Give & Port of Grenaa",
+    logisticsMode: "quay_port",
+    portOrCorridor: "Direct Deepwater Berth Access (Port of Grenaa)",
+    monthlyCapacityWtg: 12,
+    maxDiameterM: 6.5,
+    platforms: ["Delta 4000 (N163/N149)", "Delta 3000", "Cold Climate Heavy Steel"],
+    tcoApprovedCodes: ["Annex P02-Ra", "Annex P02-Rc"],
+    notes: "Pioneer manufacturer for heavy Nordic and Northern European towers.",
+    active: true,
+  },
+  {
+    id: "manu-eiffage-metal",
+    name: "Eiffage Metal",
+    country: "Spain",
+    countryCode: "ES",
+    region: "Europe",
+    flag: "🇪🇸",
+    plantLocation: "Albacete (Castilla-La Mancha)",
+    logisticsMode: "overland_rail",
+    portOrCorridor: "Spanish Highway Heavy-Haul Transport Network",
+    monthlyCapacityWtg: 8,
+    maxDiameterM: 5.5,
+    platforms: ["Delta 4000 (N149/N163)", "Delta 3000"],
+    tcoApprovedCodes: ["Annex P02-Ra"],
+    notes: "Inland automated fabrication line with rapid dispatch across the Iberian peninsula.",
+    active: true,
+  },
+  {
+    id: "manu-baltic-operator",
+    name: "Baltic Operator (GSG Towers)",
+    country: "Poland",
+    countryCode: "PL",
+    region: "Europe",
+    flag: "🇵🇱",
+    plantLocation: "Port of Gdansk",
+    logisticsMode: "quay_port",
+    portOrCorridor: "Baltic Sea Direct Deepwater Quay Access",
+    monthlyCapacityWtg: 10,
+    maxDiameterM: 6.0,
+    platforms: ["Delta 4000", "Delta 3000"],
+    tcoApprovedCodes: ["Annex P02-Ra"],
+    notes: "Major Baltic manufacturing terminal for heavy cylindrical tower sections.",
+    active: true,
+  },
+  {
+    id: "manu-cswind-turkey",
+    name: "CSWind Turkey",
+    country: "Turkey",
+    countryCode: "TR",
+    region: "Europe",
+    flag: "🇹🇷",
+    plantLocation: "Port of Aliaga (Izmir)",
+    logisticsMode: "quay_port",
+    portOrCorridor: "Aegean Sea Deepwater Marine Terminal",
+    monthlyCapacityWtg: 12,
+    maxDiameterM: 6.2,
+    platforms: ["Delta 4000 (N163/N149)", "Delta 3000"],
+    tcoApprovedCodes: ["Annex P02-Ra", "Annex P02-Rc"],
+    notes: "Key export hub supplying Mediterranean, Southern European and Middle Eastern projects.",
+    active: true,
+  },
+  {
+    id: "manu-cimtas-steel",
+    name: "Cimtas Steel",
+    country: "Turkey",
+    countryCode: "TR",
+    region: "Europe",
+    flag: "🇹🇷",
+    plantLocation: "Gemlik Port (Bursa)",
+    logisticsMode: "quay_port",
+    portOrCorridor: "Dedicated Marine Terminal Quay (Sea of Marmara)",
+    monthlyCapacityWtg: 14,
+    maxDiameterM: 6.5,
+    platforms: ["Delta 4000 (N163/N149)", "Delta 3000"],
+    tcoApprovedCodes: ["Annex P02-Ra", "Annex P02-Rc"],
+    notes: "High capacity manufacturer with proprietary port for seamless maritime shipment to Europe.",
+    active: true,
+  },
+
+  // AMERICAS (NORTH & SOUTH AMERICA)
+  {
+    id: "manu-marmen-canada",
+    name: "Marmen Inc.",
+    country: "Canada",
+    countryCode: "CA",
+    region: "Americas",
+    flag: "🇨🇦",
+    plantLocation: "Matane & Trois-Rivières (Quebec)",
+    logisticsMode: "quay_port",
+    portOrCorridor: "St. Lawrence Seaway Deepwater Port & Canadian Rail",
+    monthlyCapacityWtg: 14,
+    maxDiameterM: 6.5,
+    platforms: ["Delta 4000 (N163/N149)", "Delta 3000", "CSA Compliant"],
+    tcoApprovedCodes: ["Annex P02-Ra", "Annex P02-Rc", "Higgins Approved"],
+    notes: "Primary Canadian qualified manufacturer with cold climate steel expertise & Canadian CSA certification.",
+    active: true,
+  },
+  {
+    id: "manu-arcosa-wind",
+    name: "Arcosa Wind Towers",
+    country: "United States",
+    countryCode: "US",
+    region: "Americas",
+    flag: "🇺🇸",
+    plantLocation: "Tulsa (OK) & Newton (IA)",
+    logisticsMode: "overland_rail",
+    portOrCorridor: "BNSF / Union Pacific Heavy Rail Siding & Interstate",
+    monthlyCapacityWtg: 16,
+    maxDiameterM: 6.0,
+    platforms: ["Delta 4000 (N163/N149)", "Delta 3000"],
+    tcoApprovedCodes: ["Annex P02-Ra", "Annex P02-Rc"],
+    notes: "Major North American wind tower fabricator with direct rail connections across the US and Canadian border.",
+    active: true,
+  },
+  {
+    id: "manu-cswind-usa",
+    name: "CSWind USA",
+    country: "United States",
+    countryCode: "US",
+    region: "Americas",
+    flag: "🇺🇸",
+    plantLocation: "Pueblo (Colorado)",
+    logisticsMode: "overland_rail",
+    portOrCorridor: "Largest Dedicated Wind Tower Facility in the Americas",
+    monthlyCapacityWtg: 20,
+    maxDiameterM: 6.5,
+    platforms: ["Delta 4000 (N163/N175)", "Delta 3000"],
+    tcoApprovedCodes: ["Annex P02-Ra", "Annex P02-Rc"],
+    notes: "State-of-the-art automated manufacturing complex serving onshore wind farms throughout the Americas.",
+    active: true,
+  },
+  {
+    id: "manu-gri-usa",
+    name: "GRI Towers USA",
+    country: "United States",
+    countryCode: "US",
+    region: "Americas",
+    flag: "🇺🇸",
+    plantLocation: "Amarillo (Texas)",
+    logisticsMode: "overland_rail",
+    portOrCorridor: "Class-1 Rail Line Direct Facility Siding",
+    monthlyCapacityWtg: 12,
+    maxDiameterM: 6.2,
+    platforms: ["Delta 4000 (N149/N163)", "Delta 3000"],
+    tcoApprovedCodes: ["Annex P02-Ra"],
+    notes: "Strategic central US production facility specialized in high hub-height steel tubular sections.",
+    active: true,
+  },
+  {
+    id: "manu-windar-mexico",
+    name: "Windar Mexico",
+    country: "Mexico",
+    countryCode: "MX",
+    region: "Americas",
+    flag: "🇲🇽",
+    plantLocation: "Port of Altamira (Tamaulipas)",
+    logisticsMode: "quay_port",
+    portOrCorridor: "Gulf of Mexico Direct Deepwater Berth",
+    monthlyCapacityWtg: 10,
+    maxDiameterM: 6.0,
+    platforms: ["Delta 4000 (N149/N163)", "Delta 3000"],
+    tcoApprovedCodes: ["Annex P02-Ra"],
+    notes: "Coastal manufacturing facility enabling efficient maritime shipments to the US, Mexico & Latin America.",
+    active: true,
+  },
+  {
+    id: "manu-gri-calvino",
+    name: "GRI Calvino",
+    country: "Brazil / Argentina",
+    countryCode: "BR",
+    region: "Americas",
+    flag: "🇧🇷",
+    plantLocation: "Porto de Suape (PE, Brazil) & Florencio Varela (AR)",
+    logisticsMode: "quay_port",
+    portOrCorridor: "Suape Deepwater Port & South American Network",
+    monthlyCapacityWtg: 12,
+    maxDiameterM: 6.0,
+    platforms: ["Delta 4000", "Delta 3000"],
+    tcoApprovedCodes: ["Annex P02-Ra"],
+    notes: "Qualified supplier for Mercosur projects in Brazil, Chile, Argentina and Colombia.",
+    active: true,
+  },
+
+  // APAC & REST OF WORLD
+  {
+    id: "manu-cswind-vietnam",
+    name: "CSWind Vietnam",
+    country: "Vietnam",
+    countryCode: "VN",
+    region: "APAC",
+    flag: "🇻🇳",
+    plantLocation: "Phu My Industrial Zone (Vung Tau)",
+    logisticsMode: "quay_port",
+    portOrCorridor: "Deepwater Marine Export Berth (Vung Tau Port)",
+    monthlyCapacityWtg: 18,
+    maxDiameterM: 6.5,
+    platforms: ["Delta 4000 (N163/N175)", "Delta 3000"],
+    tcoApprovedCodes: ["Annex P02-Ra", "Annex P02-Rc"],
+    notes: "Global high-efficiency manufacturing terminal supplying Australia, APAC and ocean export projects.",
+    active: true,
+  },
+  {
+    id: "manu-kenertec-power",
+    name: "Kenertec Power",
+    country: "Indonesia",
+    countryCode: "ID",
+    region: "APAC",
+    flag: "🇮🇩",
+    plantLocation: "Cilegon Port (Banten)",
+    logisticsMode: "quay_port",
+    portOrCorridor: "Direct Deepwater Export Berth",
+    monthlyCapacityWtg: 10,
+    maxDiameterM: 6.0,
+    platforms: ["Delta 4000", "Delta 3000"],
+    tcoApprovedCodes: ["Annex P02-Ra"],
+    notes: "Dedicated wind tower fabrication plant with direct sea transport across the Asia-Pacific basin.",
+    active: true,
+  },
+  {
+    id: "manu-dongkuk-sc",
+    name: "Dongkuk S&C",
+    country: "South Korea",
+    countryCode: "KR",
+    region: "APAC",
+    flag: "🇰🇷",
+    plantLocation: "Pohang Industrial Port",
+    logisticsMode: "quay_port",
+    portOrCorridor: "Direct Marine Berth Quay for Ocean Vessels",
+    monthlyCapacityWtg: 12,
+    maxDiameterM: 6.2,
+    platforms: ["Delta 4000 (N163/N149)", "Delta 3000"],
+    tcoApprovedCodes: ["Annex P02-Ra"],
+    notes: "High precision fabrication with proven track record in Asian and Australian wind developments.",
+    active: true,
+  },
+  {
+    id: "manu-dajin-heavy",
+    name: "Dajin Heavy Industry",
+    country: "China",
+    countryCode: "CN",
+    region: "APAC",
+    flag: "🇨🇳",
+    plantLocation: "Penglai Marine Heavy Industry Base (Shandong)",
+    logisticsMode: "quay_port",
+    portOrCorridor: "100,000 DWT Direct Quay Access for Heavy-Lift Vessels",
+    monthlyCapacityWtg: 22,
+    maxDiameterM: 7.5,
+    platforms: ["Delta 4000 (N163/N175)", "Delta 3000"],
+    tcoApprovedCodes: ["Annex P02-Ra"],
+    notes: "World-scale coastal production base capable of extra-large diameter heavy cylindrical tower sections.",
+    active: true,
+  },
+  {
+    id: "manu-tsp-shanghai",
+    name: "TSP (Shanghai Taishen)",
+    country: "China",
+    countryCode: "CN",
+    region: "APAC",
+    flag: "🇨🇳",
+    plantLocation: "Taicang Port & Baoshan (Shanghai)",
+    logisticsMode: "quay_port",
+    portOrCorridor: "Yangtze River Deepwater Marine Terminal",
+    monthlyCapacityWtg: 16,
+    maxDiameterM: 6.5,
+    platforms: ["Delta 4000", "Delta 3000"],
+    tcoApprovedCodes: ["Annex P02-Ra"],
+    notes: "Long-standing Nordex qualified supplier with dedicated deepwater berths for international export.",
+    active: true,
+  },
+];
 
 function ConversionPage() {
   const location = useLocation();
@@ -649,7 +1094,7 @@ function ConversionPage() {
 
   // Portal Simulator State
   const [isSimulatingPortal, setIsSimulatingPortal] = useState(false);
-  const [portalInputs, setPortalInputs] = useState<Record<string, number>>({});
+  const [portalInputs, setPortalInputs] = useState<Record<string, any>>({});
   const [portalGrossSteel, setPortalGrossSteel] = useState<number>(0);
   const [portalFlangeCurrency, setPortalFlangeCurrency] = useState<string>("EUR");
   const [portalFlangeFxRate, setPortalFlangeFxRate] = useState<number>(1.0);
@@ -764,6 +1209,8 @@ function ConversionPage() {
   const [newRfqQty, setNewRfqQty] = useState(0);
   const [newRfqSteel, setNewRfqSteel] = useState(0);
   const [newRfqFlanges, setNewRfqFlanges] = useState(0);
+  const [newRfqSteelTariff, setNewRfqSteelTariff] = useState("");
+  const [newRfqFlangesTariff, setNewRfqFlangesTariff] = useState("");
 
   // New RFQ dynamic tables & governance state
   const [newRfqBOM, setNewRfqBOM] = useState<RfqItem[]>([]);
@@ -776,9 +1223,23 @@ function ConversionPage() {
   const [newRfqHandlingFeeRate, setNewRfqHandlingFeeRate] = useState(0.02);
   const [newRfqTargetConversionPerTower, setNewRfqTargetConversionPerTower] = useState<number>(65000);
   const [newRfqDestinationPort, setNewRfqDestinationPort] = useState("");
+  // Master Ports Catalog State (Option 2: Hybrid Catalog + Register New Port)
+  const [masterPorts, setMasterPorts] = useState<DischargePort[]>(() => getAllDischargePorts());
+  const [portSearchTerm, setPortSearchTerm] = useState("");
+  const [isPortComboboxOpen, setIsPortComboboxOpen] = useState(false);
+  const [isNewPortDialogOpen, setIsNewPortDialogOpen] = useState(false);
+  const [newPortForm, setNewPortForm] = useState({
+    name: "",
+    country: "",
+    unlocode: "",
+    region: "Europe" as DischargePort["region"],
+  });
+  const [newPortFormError, setNewPortFormError] = useState("");
   const [newRfqPaintingSystem, setNewRfqPaintingSystem] = useState("C4");
   const [newRfqTowerTransportCost, setNewRfqTowerTransportCost] = useState(18500);
-  const [manuRegionFilter, setManuRegionFilter] = useState("all");
+  const [manuRegionFilter, setManuRegionFilter] = useState<string>("auto");
+  const [manuViewMode, setManuViewMode] = useState<"cards" | "table">("cards");
+  const [manuSearchTerm, setManuSearchTerm] = useState<string>("");
   const [isRequestingLogistics, setIsRequestingLogistics] = useState(false);
 
   const [projectTco, setProjectTco] = useState<ProjectTcoRecord | null>(null);
@@ -794,7 +1255,7 @@ function ConversionPage() {
   const [showOverrideAuditDrawer, setShowOverrideAuditDrawer] = useState(false);
   const [overridePrompt, setOverridePrompt] = useState<{
     open: boolean;
-    componentType: "steel" | "flanges" | "doorframes" | "internals";
+    componentType: "steel" | "flanges" | "door_frames" | "internals";
     originalContractId: string;
     pendingContractId: string;
     pendingSupplier: string;
@@ -882,23 +1343,83 @@ function ConversionPage() {
     navigate({ search: { tab: value } });
   };
 
-  // RFQ Creation Project and Models helpers
   const selectedProject = useMemo(() => {
     return projectsDB.find((p) => p.name === newRfqProjectName) || null;
   }, [projectsDB, newRfqProjectName]);
 
+  // Synchronize active manufacturer region filter with selected project's location
+  useEffect(() => {
+    if (selectedProject) {
+      const country = selectedProject.installationCountry || selectedProject.country || (selectedProject as any).location || "";
+      const reg = getProjectRegion(country);
+      setManuRegionFilter(reg);
+    } else {
+      setManuRegionFilter("Europe");
+    }
+  }, [selectedProject]);
+
+  // Helper to calculate distinct assigned towers for a given project across RFQ batches and awards
+  const getProjectAllocatedTowers = useCallback(
+    (projectName: string): number => {
+      if (!projectName) return 0;
+      const projectRfqs = rfqs.filter(
+        (r) => r.project === projectName && r.status !== "Rechazado" && r.status !== "Borrador",
+      );
+      if (projectRfqs.length === 0) return 0;
+
+      // Awarded RFQs represent committed contracted towers
+      const awardedRfqs = projectRfqs.filter((r) => r.status === "Adjudicado");
+      const awardedQty = awardedRfqs.reduce((sum, r) => sum + (r.qty || 0), 0);
+
+      // Active unawarded tender RFQs (Pending / Quoted / In Review):
+      // When multiple bidders quote the same tender lot, group by batch so they don't multiply
+      const pendingRfqs = projectRfqs.filter((r) => r.status !== "Adjudicado");
+      const distinctBatches: Record<string, number> = {};
+
+      pendingRfqs.forEach((r) => {
+        const key =
+          (r as any).batchId ||
+          `${r.date || "no-date"}_${r.model || "no-model"}_${r.qty || 0}_${r.partialScopeNotes || ""}`;
+        distinctBatches[key] = Math.max(distinctBatches[key] || 0, r.qty || 0);
+      });
+
+      const pendingDistinctQty = Object.values(distinctBatches).reduce((sum, q) => sum + q, 0);
+
+      return awardedQty + pendingDistinctQty;
+    },
+    [rfqs],
+  );
+
+  const projectTotalDemand = selectedProject?.qty || 0;
+  const projectAlreadyAllocated = useMemo(() => {
+    return getProjectAllocatedTowers(newRfqProjectName);
+  }, [newRfqProjectName, getProjectAllocatedTowers]);
+
+  const projectRemainingAvailable = Math.max(0, projectTotalDemand - projectAlreadyAllocated);
+
   const availableModelsForProject = useMemo(() => {
     if (!selectedProject) return [];
     if (selectedProject.towers && selectedProject.towers.length > 0) {
-      return selectedProject.towers;
+      return selectedProject.towers.map((t) => ({
+        ...t,
+        count: Math.min(t.count, selectedProject.qty || t.count),
+      }));
     }
-    return [{ model: selectedProject.model || "Generic", count: selectedProject.qty || 1, components: selectedProject.towerBOM || [] }];
+    return [
+      {
+        model: selectedProject.model || "Generic",
+        count: selectedProject.qty || 1,
+        components: selectedProject.towerBOM || [],
+      },
+    ];
   }, [selectedProject]);
 
   const currentModelMaxQty = useMemo(() => {
+    if (!selectedProject) return 0;
     const match = availableModelsForProject.find((m) => m.model === newRfqModel);
-    return match ? match.count : (selectedProject?.qty || 1);
-  }, [availableModelsForProject, newRfqModel, selectedProject]);
+    const modelTotal = match ? match.count : selectedProject.qty;
+    return Math.min(modelTotal, projectRemainingAvailable);
+  }, [availableModelsForProject, newRfqModel, selectedProject, projectRemainingAvailable]);
 
   const buildRfqBomItems = (proj: Project, qty: number, steel: number, flanges: number, selectedModelName?: string): RfqItem[] => {
     const bomItems: RfqItem[] = [];
@@ -989,7 +1510,9 @@ function ConversionPage() {
   const handleModelChange = (modelName: string) => {
     if (!selectedProject) return;
     const modelObj = availableModelsForProject.find((m) => m.model === modelName);
-    const newQty = modelObj ? modelObj.count : 1;
+    const modelTotal = modelObj ? modelObj.count : selectedProject.qty;
+    const maxAllowed = Math.min(modelTotal, projectRemainingAvailable);
+    const newQty = maxAllowed > 0 ? Math.min(newRfqQty > 0 ? newRfqQty : maxAllowed, maxAllowed) : 0;
     const unitSteel = selectedProject.qty > 0 ? Math.round(selectedProject.steel / selectedProject.qty) : 250;
     const unitFlanges = selectedProject.qty > 0 ? Math.round(selectedProject.flanges / selectedProject.qty) : 1;
     const calculatedSteel = unitSteel * newQty;
@@ -1004,7 +1527,16 @@ function ConversionPage() {
 
   const handleQtyChange = (qtyInput: number) => {
     if (!selectedProject) return;
-    const safeQty = Math.max(1, qtyInput);
+    const maxAllowed = currentModelMaxQty;
+    if (maxAllowed <= 0) {
+      setNewRfqQty(0);
+      setNewRfqSteel(0);
+      setNewRfqFlanges(0);
+      setNewRfqBOM(buildRfqBomItems(selectedProject, 0, 0, 0, newRfqModel));
+      return;
+    }
+    // Strict clamp: cannot exceed maxAllowed or fall below 1
+    const safeQty = Math.min(maxAllowed, Math.max(1, qtyInput));
     const unitSteel = selectedProject.qty > 0 ? Math.round(selectedProject.steel / selectedProject.qty) : 250;
     const unitFlanges = selectedProject.qty > 0 ? Math.round(selectedProject.flanges / selectedProject.qty) : 1;
     const calculatedSteel = unitSteel * safeQty;
@@ -1041,7 +1573,9 @@ function ConversionPage() {
         const models = proj.towers && proj.towers.length > 0 ? proj.towers : [{ model: proj.model || "Generic", count: proj.qty || 1, components: proj.towerBOM || [] }];
         const firstModel = models[0];
         const initialModel = firstModel.model;
-        const initialQty = firstModel.count;
+        const projectAllocated = getProjectAllocatedTowers(newRfqProjectName);
+        const remainingTowers = Math.max(0, (proj.qty || 0) - projectAllocated);
+        const initialQty = Math.min(firstModel.count, remainingTowers);
 
         const unitSteel = proj.qty > 0 ? Math.round(proj.steel / proj.qty) : 250;
         const unitFlanges = proj.qty > 0 ? Math.round(proj.flanges / proj.qty) : 1;
@@ -1228,7 +1762,7 @@ function ConversionPage() {
       const projectTotalQty = proj.qty;
       const alreadyAwardedQty = projectRfqs
         .filter((r) => r.status === "Adjudicado")
-        .reduce((sum, r) => sum + r.qty, 0);
+        .reduce((sum, r) => sum + (r.qty || 0), 0);
       const newTotalAwarded = alreadyAwardedQty + awardedQty;
 
       if (newTotalAwarded > projectTotalQty) {
@@ -1298,7 +1832,7 @@ function ConversionPage() {
       }
     } catch (err) {
       console.error("Failed to award RFQ", err);
-      alert("Hubo un error al adjudicar la oferta.");
+      alert("An error occurred while awarding the offer.");
     }
   };
 
@@ -1321,7 +1855,23 @@ function ConversionPage() {
       setRfqModalTab("scope");
       return;
     }
+    if (currentModelMaxQty <= 0) {
+      alert("Cannot dispatch RFQ: this project has 0 remaining available towers (100% allocated).");
+      setRfqModalTab("scope");
+      return;
+    }
+    if (!newRfqQty || newRfqQty <= 0) {
+      alert("Please enter a valid quantity of towers to quote.");
+      setRfqModalTab("scope");
+      return;
+    }
+    if (newRfqQty > currentModelMaxQty) {
+      alert(`Cannot dispatch RFQ: requested quantity (${newRfqQty}) exceeds available capacity for this project (${currentModelMaxQty} WTG).`);
+      setRfqModalTab("scope");
+      return;
+    }
 
+    const tenderBatchId = `BATCH-${Date.now()}-${newRfqProjectName.replace(/[^a-zA-Z0-9]/g, "_")}`;
     const newCreatedRfqs: Rfq[] = [];
 
     for (let index = 0; index < newRfqManufacturers.length; index++) {
@@ -1373,11 +1923,14 @@ function ConversionPage() {
         hasDiscount: false,
         paintingSystem: newRfqPaintingSystem,
         partialScopeNotes: newRfqPartialNotes,
+        steelTariff: newRfqSteelTariff,
+        flangesTariff: newRfqFlangesTariff,
         towerCost: estTowerCost,
         totalLandedCost: estTotalLandedCost,
         sections: [...newRfqSections],
         consolidatedBOM: [...newRfqBOM],
         conversionItems: [...newRfqConversionItems],
+        batchId: tenderBatchId,
       };
 
       // Persist to database
@@ -1468,6 +2021,8 @@ function ConversionPage() {
     setNewRfqTowerTransportCost(0);
     setNewRfqDestinationPort("");
     setNewRfqPartialNotes("");
+    setNewRfqSteelTariff("");
+    setNewRfqFlangesTariff("");
     setRfqModalTab("scope");
     setBypassWarning(false);
     setIncompleteProjectWarning(null);
@@ -1489,6 +2044,75 @@ function ConversionPage() {
   const filteredInternalsContracts = internalsContractsDB.filter(
     (c) => c.status === "active" && (newRfqInternalsProvider ? c.supplierName === newRfqInternalsProvider : true),
   );
+
+  // Master Ports Catalog Handlers & Memos (Option 2)
+  const projectCountryName = selectedProject?.installationCountry || selectedProject?.country || "";
+
+  const recommendedPorts = useMemo(() => {
+    if (!projectCountryName) return [];
+    const countryLower = projectCountryName.toLowerCase();
+    return masterPorts.filter((p) => p.country.toLowerCase() === countryLower);
+  }, [masterPorts, projectCountryName]);
+
+  const filteredPorts = useMemo(() => {
+    if (!portSearchTerm.trim()) return masterPorts;
+    const term = portSearchTerm.toLowerCase();
+    return masterPorts.filter(
+      (p) =>
+        p.name.toLowerCase().includes(term) ||
+        p.country.toLowerCase().includes(term) ||
+        (p.unlocode && p.unlocode.toLowerCase().includes(term))
+    );
+  }, [masterPorts, portSearchTerm]);
+
+  const handleSelectPort = (portName: string) => {
+    setNewRfqDestinationPort(portName);
+    setIsPortComboboxOpen(false);
+    setPortSearchTerm("");
+  };
+
+  const handleOpenNewPortDialog = (prefillName = "") => {
+    const projCountry = selectedProject?.installationCountry || selectedProject?.country || "Spain";
+    let defaultRegion: DischargePort["region"] = "Europe";
+    if (projCountry === "Canada" || projCountry === "United States") defaultRegion = "North America";
+    else if (projCountry === "Brazil") defaultRegion = "South America";
+    else if (projCountry === "Australia") defaultRegion = "Asia-Pacific";
+
+    setNewPortForm({
+      name: prefillName ? normalizePortName(prefillName) : "",
+      country: projCountry,
+      unlocode: "",
+      region: defaultRegion,
+    });
+    setNewPortFormError("");
+    setIsNewPortDialogOpen(true);
+  };
+
+  const handleSaveNewPort = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPortForm.name.trim()) {
+      setNewPortFormError("Port name is required.");
+      return;
+    }
+    const result = registerNewDischargePort({
+      name: newPortForm.name,
+      country: newPortForm.country || "Global",
+      unlocode: newPortForm.unlocode,
+      region: newPortForm.region,
+    });
+
+    if (result.alreadyExists) {
+      setNewPortFormError(`Port already exists in master catalog as "${result.port.name}" (${result.port.unlocode || result.port.country}).`);
+      return;
+    }
+
+    const updated = getAllDischargePorts();
+    setMasterPorts(updated);
+    setNewRfqDestinationPort(result.port.name);
+    setIsNewPortDialogOpen(false);
+    setIsPortComboboxOpen(false);
+    setPortSearchTerm("");
+  };
 
   // Merge mockRfqs for visual testing
   const allRfqs = [...rfqs, ...(mockRfqs || [])].filter(
@@ -2095,7 +2719,7 @@ function ConversionPage() {
                               proj?.qty || groupRfqs.reduce((max, r) => Math.max(max, r.qty), 0);
                             const awardedQty = groupRfqs
                               .filter((r) => r.status === "Adjudicado")
-                              .reduce((sum, r) => sum + r.qty, 0);
+                              .reduce((sum, r) => sum + (r.qty || 0), 0);
                             const isExpanded = !!expandedProjects[projectName];
 
                             const hasPending = groupRfqs.some((r) => r.status === "Pendiente");
@@ -2419,7 +3043,7 @@ function ConversionPage() {
                 className="bg-primary hover:bg-primary/95 text-white flex items-center gap-2 h-9 px-4 rounded-lg font-medium text-[13px] transition duration-200"
               >
                 <Plus className="h-4 w-4" />
-                Registrar Limitaciones
+                Register Limitations
               </Button>
             </CardHeader>
             <CardContent>
@@ -2766,10 +3390,9 @@ function ConversionPage() {
                                   </TableCell>
                                   <TableCell className="text-xs font-medium text-foreground text-right">
                                     {isLive && (
-                                      <Activity
-                                        className="inline-block w-3 h-3 text-emerald-400 mr-1"
-                                        title="Live Contract Price"
-                                      />
+                                      <span title="Live Contract Price">
+                                        <Activity className="inline-block w-3 h-3 text-emerald-400 mr-1" />
+                                      </span>
                                     )}
                                     {cur !== "EUR" ? (
                                       <div className="flex flex-col items-end">
@@ -3305,8 +3928,8 @@ function ConversionPage() {
                     <TableHeader className="bg-muted/40">
                       <TableRow className="h-8">
                         <TableHead className="text-xs">Operation / Process</TableHead>
-                        <TableHead className="text-xs text-right w-36">Coste/Torre (€)</TableHead>
-                        <TableHead className="text-xs text-right w-36">Total Proyecto (€)</TableHead>
+                        <TableHead className="text-xs text-right w-36">Cost/Tower (€)</TableHead>
+                        <TableHead className="text-xs text-right w-36">Project Total (€)</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -3341,7 +3964,7 @@ function ConversionPage() {
           )}
           <SheetFooter className="mt-8">
             <Button variant="outline" onClick={() => setIsSimulatingPortal(false)}>
-              Cancelar
+              Cancel
             </Button>
             <Button
               onClick={async () => {
@@ -3422,7 +4045,7 @@ function ConversionPage() {
       <Dialog open={isSendingEmail} onOpenChange={setIsSendingEmail}>
         <DialogContent className="sm:max-w-md bg-background border-border text-foreground z-[200]">
           <DialogHeader>
-            <DialogTitle>Send Magic Link to {selectedRfq?.manufacturerName}</DialogTitle>
+            <DialogTitle>Send Magic Link to {selectedRfq?.manufacturer}</DialogTitle>
             <DialogDescription>
               An email will be sent to the supplier with a secure and unique link so that
               cotice el RFQ <strong>{selectedRfq?.id}</strong>.
@@ -3454,7 +4077,7 @@ function ConversionPage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsSendingEmail(false)}>
-              Cancelar
+              Cancel
             </Button>
             <Button
               onClick={async () => {
@@ -4295,7 +4918,7 @@ function ConversionPage() {
                                             rfq.project === compareSelectedProject &&
                                             rfq.status === "Adjudicado",
                                         )
-                                        .reduce((sum, rfq) => sum + rfq.qty, 0);
+                                        .reduce((sum, rfq) => sum + (rfq.qty || 0), 0);
                                       const maxAvailable = projectTotalQty - alreadyAwardedQty;
 
                                       if (maxAvailable <= 0) {
@@ -4383,16 +5006,9 @@ function ConversionPage() {
                       </Badge>
                     )}
                   </TabsTrigger>
-                  <TabsTrigger value="contracts" className="text-xs h-7 px-3.5 flex items-center gap-2">
-                    <ClipboardList className="h-3.5 w-3.5 text-blue-400" />
-                    <span>2. Direct Buy & Contracts</span>
-                    <Badge variant="secondary" className="text-[10px] h-4 px-1.5 bg-background text-foreground font-mono">
-                      €{Math.round(totalBomSum).toLocaleString()}
-                    </Badge>
-                  </TabsTrigger>
                   <TabsTrigger value="manufacturers" className="text-xs h-7 px-3.5 flex items-center gap-2">
                     <Factory className="h-3.5 w-3.5 text-emerald-400" />
-                    <span>3. Manufacturer Dispatch</span>
+                    <span>2. Manufacturer Dispatch</span>
                     <Badge
                       variant="secondary"
                       className={`text-[10px] h-4 px-1.5 font-mono ${
@@ -4402,6 +5018,13 @@ function ConversionPage() {
                       }`}
                     >
                       {newRfqManufacturers.length} selected
+                    </Badge>
+                  </TabsTrigger>
+                  <TabsTrigger value="contracts" className="text-xs h-7 px-3.5 flex items-center gap-2">
+                    <ClipboardList className="h-3.5 w-3.5 text-blue-400" />
+                    <span>3. Direct Buy & Contracts</span>
+                    <Badge variant="secondary" className="text-[10px] h-4 px-1.5 bg-background text-foreground font-mono">
+                      €{Math.round(totalBomSum).toLocaleString()}
                     </Badge>
                   </TabsTrigger>
                   <TabsTrigger value="tco" className="text-xs h-7 px-3.5 flex items-center gap-2">
@@ -4438,7 +5061,7 @@ function ConversionPage() {
 
               {/* TAB 1: SCOPE & PROJECT DEMAND */}
               <TabsContent value="scope" className="flex-1 min-h-0 overflow-y-auto p-6 m-0 space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                   {/* Card 1: Project & Model */}
                   <Card className="bg-card/60 border-border">
                     <CardHeader className="pb-3">
@@ -4462,11 +5085,15 @@ function ConversionPage() {
                           className="w-full h-9 text-xs bg-background rounded-md border border-border text-foreground px-2.5 focus:ring-1 focus:ring-primary shadow-xs font-medium"
                         >
                           <option value="">-- Select Master Project --</option>
-                          {projectsDB.map((p) => (
-                            <option key={p.name} value={p.name}>
-                              {p.name} ({p.qty} WTG - {p.installationCountry || p.country || "EU"})
-                            </option>
-                          ))}
+                          {projectsDB.map((p) => {
+                            const alloc = getProjectAllocatedTowers(p.name);
+                            const remaining = Math.max(0, (p.qty || 0) - alloc);
+                            return (
+                              <option key={p.name} value={p.name}>
+                                {p.name} ({remaining === 0 ? "0 WTG available (Fully Allocated)" : `${remaining} of ${p.qty} WTG available`} - {p.installationCountry || p.country || "EU"})
+                              </option>
+                            );
+                          })}
                         </select>
                       </div>
 
@@ -4540,20 +5167,175 @@ function ConversionPage() {
                           <div className="space-y-1.5">
                             <div className="flex items-center justify-between">
                               <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                                <Anchor className="h-3.5 w-3.5 text-primary" />
                                 <span>Destination Delivery Port (Discharge Port)</span>
                                 <span className="text-red-500 font-bold">*</span>
                               </label>
-                              <span className="text-[10px] text-muted-foreground">User-defined for RFQ</span>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenNewPortDialog()}
+                                className="text-[11px] font-semibold text-primary hover:text-primary/80 hover:underline flex items-center gap-1 cursor-pointer transition-colors"
+                              >
+                                <Plus className="h-3 w-3" />
+                                <span>Register New Port</span>
+                              </button>
                             </div>
-                            <Input
-                              required
-                              value={newRfqDestinationPort}
-                              onChange={(e) => setNewRfqDestinationPort(e.target.value)}
-                              placeholder="e.g. Halifax Port, Bilbao, Rostock, Esbjerg, Gdańsk..."
-                              className="h-9 text-xs bg-background border-border text-foreground font-mono focus:border-primary shadow-xs"
-                            />
+
+                            {/* Combobox Select using Popover */}
+                            <Popover open={isPortComboboxOpen} onOpenChange={setIsPortComboboxOpen}>
+                              <PopoverTrigger asChild>
+                                <button
+                                  type="button"
+                                  className={`w-full h-9 px-3 rounded-md border text-xs text-left flex items-center justify-between transition-colors bg-background shadow-xs cursor-pointer ${
+                                    !newRfqDestinationPort.trim()
+                                      ? "border-amber-500/60 text-muted-foreground hover:border-amber-500"
+                                      : "border-border text-foreground hover:border-primary"
+                                  }`}
+                                >
+                                  {newRfqDestinationPort.trim() ? (
+                                    <div className="flex items-center gap-2 truncate">
+                                      <Anchor className="h-3.5 w-3.5 text-primary shrink-0" />
+                                      <span className="font-semibold text-foreground font-mono">{newRfqDestinationPort}</span>
+                                      {(() => {
+                                        const pObj = masterPorts.find(
+                                          (p) => p.name.toLowerCase() === newRfqDestinationPort.trim().toLowerCase()
+                                        );
+                                        if (!pObj) return null;
+                                        return (
+                                          <span className="text-[10px] text-muted-foreground font-sans truncate">
+                                            · {pObj.country}
+                                          </span>
+                                        );
+                                      })()}
+                                    </div>
+                                  ) : (
+                                    <span className="text-muted-foreground italic flex items-center gap-1.5">
+                                      <Search className="h-3.5 w-3.5 opacity-60" />
+                                      Select qualified delivery port (e.g. Halifax, Bilbao, Rostock)...
+                                    </span>
+                                  )}
+                                  <ChevronDown className="h-3.5 w-3.5 opacity-60 shrink-0 ml-2" />
+                                </button>
+                              </PopoverTrigger>
+                              <PopoverContent
+                                align="start"
+                                sideOffset={4}
+                                className="w-[430px] p-0 bg-popover border border-border shadow-2xl z-[250] rounded-lg overflow-hidden"
+                              >
+                                {/* Search input */}
+                                <div className="p-2 border-b border-border/60 flex items-center gap-2 bg-muted/20">
+                                  <Search className="h-3.5 w-3.5 text-muted-foreground shrink-0 ml-1" />
+                                  <input
+                                    type="text"
+                                    value={portSearchTerm}
+                                    onChange={(e) => setPortSearchTerm(e.target.value)}
+                                    placeholder="Search port or country..."
+                                    className="w-full h-7 text-xs bg-transparent outline-none placeholder:text-muted-foreground font-sans text-foreground"
+                                    autoFocus
+                                  />
+                                  {portSearchTerm && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setPortSearchTerm("")}
+                                      className="text-xs text-muted-foreground hover:text-foreground px-1"
+                                    >
+                                      ×
+                                    </button>
+                                  )}
+                                </div>
+
+                                {/* List */}
+                                <div className="max-h-[260px] overflow-y-auto p-1 text-xs space-y-0.5">
+                                  {/* Recommended for current project country */}
+                                  {recommendedPorts.length > 0 && !portSearchTerm && (
+                                    <>
+                                      <div className="px-2 pt-1.5 pb-1 flex items-center justify-between text-[10px] uppercase font-bold tracking-wider text-primary">
+                                        <span>Recommended for {projectCountryName}</span>
+                                        <Badge variant="outline" className="text-[9px] py-0 px-1 font-mono border-primary/40 text-primary">
+                                          {recommendedPorts.length}
+                                        </Badge>
+                                      </div>
+                                      {recommendedPorts.map((p) => (
+                                        <button
+                                          key={`rec-${p.id}`}
+                                          type="button"
+                                          onClick={() => handleSelectPort(p.name)}
+                                          className={`w-full px-2.5 py-1.5 rounded-md flex items-center justify-between text-left transition-colors cursor-pointer ${
+                                            newRfqDestinationPort.toLowerCase() === p.name.toLowerCase()
+                                              ? "bg-primary text-primary-foreground font-semibold"
+                                              : "hover:bg-muted text-foreground"
+                                          }`}
+                                        >
+                                          <div className="flex items-center gap-2">
+                                            <Anchor className="h-3.5 w-3.5 opacity-80 shrink-0" />
+                                            <span className="font-mono">{p.name}</span>
+                                          </div>
+                                          <span className="text-[10px] opacity-70">{p.country}</span>
+                                        </button>
+                                      ))}
+                                      <div className="my-1 border-t border-border/40" />
+                                    </>
+                                  )}
+
+                                  <div className="px-2 pt-1 pb-1 text-[10px] uppercase font-bold tracking-wider text-muted-foreground">
+                                    {portSearchTerm ? "Search Results" : "All Qualified Delivery Ports"}
+                                  </div>
+
+                                  {filteredPorts.length === 0 ? (
+                                    <div className="p-3 text-center space-y-2">
+                                      <p className="text-muted-foreground italic text-xs">
+                                        No matching port found for "{portSearchTerm}".
+                                      </p>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleOpenNewPortDialog(portSearchTerm)}
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-primary/10 border border-primary/30 text-primary text-xs font-semibold hover:bg-primary/20 transition-colors cursor-pointer"
+                                      >
+                                        <Plus className="h-3.5 w-3.5" />
+                                        <span>Register "{normalizePortName(portSearchTerm)}" in Master Catalog</span>
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    filteredPorts.map((p) => (
+                                      <button
+                                        key={p.id}
+                                        type="button"
+                                        onClick={() => handleSelectPort(p.name)}
+                                        className={`w-full px-2.5 py-1.5 rounded-md flex items-center justify-between text-left transition-colors cursor-pointer ${
+                                          newRfqDestinationPort.toLowerCase() === p.name.toLowerCase()
+                                            ? "bg-primary text-primary-foreground font-semibold"
+                                            : "hover:bg-muted text-foreground"
+                                        }`}
+                                      >
+                                        <div className="flex items-center gap-2 truncate">
+                                          <Anchor className="h-3.5 w-3.5 opacity-70 shrink-0" />
+                                          <span className="font-mono truncate">{p.name}</span>
+                                        </div>
+                                        <span className="text-[10px] opacity-70 shrink-0 ml-2">{p.country}</span>
+                                      </button>
+                                    ))
+                                  )}
+                                </div>
+
+                                {/* Footer button */}
+                                <div className="p-2 border-t border-border/60 bg-muted/30 flex items-center justify-between">
+                                  <span className="text-[10px] text-muted-foreground">
+                                    {masterPorts.length} qualified ports in catalog
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenNewPortDialog(portSearchTerm)}
+                                    className="text-[11px] font-semibold text-primary hover:underline flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Plus className="h-3 w-3" />
+                                    <span>Register New Port</span>
+                                  </button>
+                                </div>
+                              </PopoverContent>
+                            </Popover>
+
                             <p className="text-[10px] text-muted-foreground">
-                              Specify the official port of entry or delivery location where the tower sections must be delivered by the manufacturer.
+                              Select from Nordex qualified port master or register a new official port if required by the project.
                             </p>
                           </div>
 
@@ -4586,10 +5368,10 @@ function ConversionPage() {
                   <Card className="bg-card/60 border-border">
                     <CardHeader className="pb-3">
                       <CardTitle className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-2">
-                        <SlidersHorizontal className="h-4 w-4" /> Lot Quantity & Capacity Limit
+                        <SlidersHorizontal className="h-4 w-4" /> Lot Quantity & Delivery Scope
                       </CardTitle>
                       <CardDescription className="text-xs">
-                        Configure batch quoting and prevent project over-allocation
+                        Configure batch quoting, project capacity limits, and lot delivery instructions
                       </CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-4">
@@ -4600,69 +5382,110 @@ function ConversionPage() {
                               <label className="font-semibold text-foreground">
                                 Quantity to Quote (Towers)
                               </label>
-                              <span className="text-[10px] text-muted-foreground font-mono">
-                                Max available for model: <strong>{currentModelMaxQty}</strong>
+                              <span className="text-[10px] font-mono">
+                                {currentModelMaxQty > 0 ? (
+                                  <span className="text-muted-foreground">
+                                    Max available: <strong className="text-foreground">{currentModelMaxQty}</strong> of {projectTotalDemand} WTG
+                                  </span>
+                                ) : (
+                                  <span className="text-amber-400 font-bold">
+                                    0 Available (Project 100% Allocated)
+                                  </span>
+                                )}
                               </span>
                             </div>
                             <div className="flex items-center gap-2">
                               <Input
                                 type="number"
-                                min={1}
-                                max={currentModelMaxQty || 999}
+                                min={currentModelMaxQty > 0 ? 1 : 0}
+                                max={currentModelMaxQty}
+                                disabled={currentModelMaxQty === 0}
                                 value={newRfqQty}
-                                onChange={(e) => handleQtyChange(Math.max(1, parseInt(e.target.value) || 1))}
-                                className="h-9 text-xs font-mono font-bold"
+                                onChange={(e) => {
+                                  let val = parseInt(e.target.value);
+                                  if (isNaN(val)) val = 1;
+                                  if (val > currentModelMaxQty) val = currentModelMaxQty;
+                                  if (val < 1 && currentModelMaxQty > 0) val = 1;
+                                  handleQtyChange(val);
+                                }}
+                                onBlur={(e) => {
+                                  let val = parseInt(e.target.value);
+                                  if (isNaN(val) || val < 1) val = currentModelMaxQty > 0 ? 1 : 0;
+                                  if (val > currentModelMaxQty) val = currentModelMaxQty;
+                                  handleQtyChange(val);
+                                }}
+                                className={`h-9 text-xs font-mono font-bold ${
+                                  currentModelMaxQty === 0 ? "opacity-60 bg-muted cursor-not-allowed" : ""
+                                }`}
                                 required
                               />
                               <Button
                                 type="button"
                                 size="sm"
                                 variant="outline"
+                                disabled={currentModelMaxQty === 0}
                                 onClick={() => handleQtyChange(currentModelMaxQty)}
-                                className="h-9 px-2.5 text-xs text-primary shrink-0"
+                                className="h-9 px-2.5 text-xs text-primary shrink-0 font-medium"
                               >
                                 Full Lot ({currentModelMaxQty})
                               </Button>
                             </div>
+                            {currentModelMaxQty > 0 ? (
+                              <p className="text-[10px] text-muted-foreground">
+                                Strict limit: You cannot quote more than the {currentModelMaxQty} remaining available towers for this project.
+                              </p>
+                            ) : (
+                              <p className="text-[10px] text-amber-400 font-medium">
+                                This project has no remaining towers available to quote.
+                              </p>
+                            )}
                           </div>
 
-                          {/* LIVE OVER-ALLOCATION CALCULATION */}
+                          {/* LIVE ALLOCATION & REMAINING TRACKING */}
                           {(() => {
-                            const projectTotalDemand = selectedProject?.qty || 0;
-                            const alreadyAllocatedWtg = rfqs
-                              .filter((r) => r.project === newRfqProjectName && (r.status === "Cotizado" || r.status === "Pendiente" || r.status === "Adjudicado"))
-                              .reduce((acc, r) => acc + (r.qty || 0), 0);
-                            const combinedWtg = alreadyAllocatedWtg + newRfqQty;
-                            const isOverAllocated = projectTotalDemand > 0 && combinedWtg > projectTotalDemand;
-                            const allocationPct = projectTotalDemand > 0 ? Math.round((combinedWtg / projectTotalDemand) * 100) : 0;
+                            const combinedWtg = projectAlreadyAllocated + newRfqQty;
+                            const allocationPct = projectTotalDemand > 0 ? Math.min(100, Math.round((combinedWtg / projectTotalDemand) * 100)) : 0;
+                            const remainingAfterThisLot = Math.max(0, projectRemainingAvailable - newRfqQty);
 
                             return (
-                              <div className="space-y-2 pt-2 border-t border-border/60">
+                              <div className="space-y-2.5 pt-2 border-t border-border/60">
                                 <div className="flex items-center justify-between text-xs">
                                   <span className="text-muted-foreground">Allocation Commitment:</span>
-                                  <span className={`font-mono font-bold ${isOverAllocated ? "text-amber-400" : "text-emerald-400"}`}>
+                                  <span className="font-mono font-bold text-foreground">
                                     {combinedWtg} / {projectTotalDemand} WTG ({allocationPct}%)
                                   </span>
                                 </div>
                                 <div className="w-full bg-muted/60 h-2 rounded-full overflow-hidden">
                                   <div
                                     className={`h-full transition-all duration-300 ${
-                                      isOverAllocated
-                                        ? "bg-amber-500"
-                                        : "bg-emerald-500"
+                                      combinedWtg === projectTotalDemand
+                                        ? "bg-emerald-500"
+                                        : "bg-primary"
                                     }`}
-                                    style={{ width: `${Math.min(100, allocationPct)}%` }}
+                                    style={{ width: `${allocationPct}%` }}
                                   />
                                 </div>
 
-                                {isOverAllocated && (
-                                  <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-start gap-2.5 text-xs">
+                                <div className="grid grid-cols-2 gap-2 text-[11px] pt-1">
+                                  <div className="p-2 rounded bg-muted/30 border border-border/40">
+                                    <span className="text-muted-foreground block text-[10px] uppercase font-semibold">Previously Allocated</span>
+                                    <strong className="font-mono text-foreground">{projectAlreadyAllocated} WTG</strong>
+                                  </div>
+                                  <div className="p-2 rounded bg-muted/30 border border-border/40">
+                                    <span className="text-muted-foreground block text-[10px] uppercase font-semibold">Remaining After Lot</span>
+                                    <strong className={`font-mono ${remainingAfterThisLot > 0 ? "text-emerald-400" : "text-muted-foreground"}`}>
+                                      {remainingAfterThisLot} WTG
+                                    </strong>
+                                  </div>
+                                </div>
+
+                                {currentModelMaxQty === 0 && (
+                                  <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-start gap-2 text-xs">
                                     <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
-                                    <div className="space-y-1">
-                                      <div className="font-bold text-amber-400">Over-Allocation Warning (&gt;100%)</div>
+                                    <div className="space-y-0.5">
+                                      <div className="font-bold text-amber-400">Project 100% Allocated</div>
                                       <p className="text-[11px] text-amber-200/80 leading-relaxed">
-                                        Total project demand is <strong>{projectTotalDemand} WTG</strong>. Existing commitments: <strong>{alreadyAllocatedWtg} WTG</strong>.
-                                        This lot of {newRfqQty} WTG totals {combinedWtg} WTG ({allocationPct}%). Multi-sourcing check advised.
+                                        All {projectTotalDemand} WTGs of this project have already been assigned to RFQs. No additional towers can be quoted.
                                       </p>
                                     </div>
                                   </div>
@@ -4670,6 +5493,20 @@ function ConversionPage() {
                               </div>
                             );
                           })()}
+
+                          {/* Lot Specifications & Special Instructions */}
+                          <div className="space-y-1.5 pt-1 border-t border-border/40">
+                            <label className="text-[11px] font-semibold text-foreground flex items-center gap-1.5">
+                              <FileText className="h-3.5 w-3.5 text-primary" />
+                              <span>Lot Specifications & Special Instructions</span>
+                            </label>
+                            <Input
+                              placeholder="e.g. Batch 1 of 2 (first 10 towers), deliver by Q3 2026..."
+                              value={newRfqPartialNotes}
+                              onChange={(e) => setNewRfqPartialNotes(e.target.value)}
+                              className="h-8 text-xs bg-background"
+                            />
+                          </div>
                         </>
                       ) : (
                         <p className="text-xs text-muted-foreground italic py-6 text-center">
@@ -4679,89 +5516,419 @@ function ConversionPage() {
                     </CardContent>
                   </Card>
 
-                  {/* Card 3: Complete Tower Lot Scope & Steel Demand Specifications */}
-                  <Card className="bg-card/60 border-border">
-                    <CardHeader className="pb-3">
-                      <CardTitle className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-2">
-                        <Layers className="h-4 w-4" /> Complete Tower Scope & Steel Demand
-                      </CardTitle>
-                      <CardDescription className="text-xs">
-                        Indivisible tower unit scope with Net vs Gross (+3% scrap) steel
-                      </CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                      {/* Single Supplier Indivisibility Rule Notice */}
-                      <div className="p-3 rounded-lg bg-primary/10 border border-primary/20 text-xs space-y-1">
-                        <div className="font-bold text-primary flex items-center gap-1.5">
-                          <CheckCircle2 className="h-3.5 w-3.5" /> Full Tower Indivisibility Rule
+                  </div>
+              </TabsContent>
+
+              {/* TAB 2: TOWER MANUFACTURER DISPATCH */}
+              <TabsContent value="manufacturers" className="flex-1 min-h-0 overflow-y-auto p-6 m-0 space-y-4">
+                {(() => {
+                  const projectCountry = selectedProject?.installationCountry || selectedProject?.country || (selectedProject as any)?.location || "Spain";
+                  const projectRegion = getProjectRegion(projectCountry);
+                  const effectiveRegionFilter = manuRegionFilter === "auto" ? projectRegion : manuRegionFilter;
+
+                  // Filter manufacturers strictly matching the project's qualified scope
+                  const filteredMfrs = MASTER_QUALIFIED_TMS.filter((m) => {
+                    if (!m.active) return false;
+                    
+                    // Region filter: if specific region selected, match it
+                    if (effectiveRegionFilter !== "all") {
+                      if (m.region !== effectiveRegionFilter) return false;
+                    }
+
+                    // Search term filter
+                    if (manuSearchTerm.trim()) {
+                      const term = manuSearchTerm.toLowerCase();
+                      const matchName = m.name.toLowerCase().includes(term);
+                      const matchCountry = m.country.toLowerCase().includes(term);
+                      const matchPlant = m.plantLocation.toLowerCase().includes(term);
+                      const matchPort = m.portOrCorridor.toLowerCase().includes(term);
+                      if (!matchName && !matchCountry && !matchPlant && !matchPort) return false;
+                    }
+
+                    return true;
+                  });
+
+                  const isAllSelected = filteredMfrs.length > 0 && filteredMfrs.every((m) => newRfqManufacturers.includes(m.name));
+
+                  return (
+                    <div className="space-y-4">
+                      {/* HEADER CONTROLS BAR */}
+                      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-border pb-4">
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h3 className="text-sm font-bold text-foreground">
+                              Qualified Tower Manufacturers (TMs)
+                            </h3>
+                            <Badge variant="secondary" className="font-mono text-[10px] bg-primary/10 text-primary border border-primary/20">
+                              {newRfqManufacturers.length} Selected for RFQ
+                            </Badge>
+                            <Badge variant="outline" className="text-[10px] bg-emerald-500/10 text-emerald-400 border-emerald-500/20 font-medium">
+                              ● Filtered to {projectRegion} Scope
+                            </Badge>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            Displaying fabricators authorized and qualified to manufacture for <strong className="text-foreground">{projectCountry}</strong> ({projectRegion} project supply chain).
+                          </p>
                         </div>
-                        <p className="text-[11px] text-muted-foreground leading-relaxed">
-                          Each individual tower is fabricated as a complete, indivisible unit by one single Tower Manufacturer. 
-                          Project lot quantities can be split across multiple qualified TMs (e.g. dual-sourcing).
-                        </p>
+
+                        {/* REGIONAL FILTER PILLS & VIEW TOGGLE */}
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          {/* Search Input */}
+                          <div className="relative w-48">
+                            <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
+                            <Input
+                              type="text"
+                              placeholder="Search fabricator / plant..."
+                              value={manuSearchTerm}
+                              onChange={(e) => setManuSearchTerm(e.target.value)}
+                              className="h-8 pl-8 pr-2 text-xs bg-background"
+                            />
+                          </div>
+
+                          {/* Region Selector Pills */}
+                          <div className="flex bg-muted/60 p-0.5 rounded-lg border border-border">
+                            {[
+                              { id: projectRegion, label: `${projectRegion} (Project)` },
+                              { id: "all", label: "All Regions" },
+                            ].map((tab) => (
+                              <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => setManuRegionFilter(tab.id)}
+                                className={`text-[11px] px-2.5 py-1 rounded-md font-medium transition-colors ${
+                                  effectiveRegionFilter === tab.id
+                                    ? "bg-primary text-primary-foreground shadow-xs"
+                                    : "text-muted-foreground hover:text-foreground"
+                                }`}
+                              >
+                                {tab.label}
+                              </button>
+                            ))}
+                          </div>
+
+                          {/* Quick Select Buttons */}
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              if (isAllSelected) {
+                                // Deselect all currently filtered
+                                const filteredNames = new Set(filteredMfrs.map((m) => m.name));
+                                setNewRfqManufacturers(newRfqManufacturers.filter((name) => !filteredNames.has(name)));
+                              } else {
+                                // Select all currently filtered
+                                const combined = Array.from(new Set([...newRfqManufacturers, ...filteredMfrs.map((m) => m.name)]));
+                                setNewRfqManufacturers(combined);
+                              }
+                            }}
+                            className={`h-8 text-xs font-semibold ${
+                              isAllSelected 
+                                ? "border-amber-500/30 text-amber-400 hover:bg-amber-500/10" 
+                                : "border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10"
+                            }`}
+                          >
+                            {isAllSelected ? "Deselect All" : `✓ Select All Qualified (${filteredMfrs.length})`}
+                          </Button>
+
+                          {newRfqManufacturers.length > 0 && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => setNewRfqManufacturers([])}
+                              className="h-8 text-xs text-muted-foreground hover:text-foreground"
+                            >
+                              Clear
+                            </Button>
+                          )}
+
+                          {/* View Mode Toggle: Cards vs Table */}
+                          <div className="flex bg-muted/60 p-0.5 rounded-lg border border-border">
+                            <button
+                              type="button"
+                              title="Modern Cards View"
+                              onClick={() => setManuViewMode("cards")}
+                              className={`p-1.5 rounded-md transition-colors ${
+                                manuViewMode === "cards"
+                                  ? "bg-primary text-primary-foreground"
+                                  : "text-muted-foreground hover:text-foreground"
+                              }`}
+                            >
+                              <LayoutGrid className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              title="Compact Table Matrix View"
+                              onClick={() => setManuViewMode("table")}
+                              className={`p-1.5 rounded-md transition-colors ${
+                                manuViewMode === "table"
+                                  ? "bg-primary text-primary-foreground"
+                                  : "text-muted-foreground hover:text-foreground"
+                              }`}
+                            >
+                              <List className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
                       </div>
 
-                      {/* Weight & Direct Buy Overview */}
-                      {newRfqSteel > 0 ? (
-                        <div className="grid grid-cols-2 gap-2 text-xs pt-1">
-                          <div className="bg-muted/30 rounded p-2.5 border border-border/50">
-                            <div className="text-[10px] text-muted-foreground">Net Steel (NX Demand)</div>
-                            <div className="font-mono font-bold text-foreground mt-0.5 text-sm">
-                              {newRfqSteel.toLocaleString()} t
-                            </div>
-                            <div className="text-[10px] text-muted-foreground mt-0.5">
-                              {newRfqQty > 0 ? (newRfqSteel / newRfqQty).toFixed(1) : 0} t / tower
-                            </div>
+                      {/* PROJECT TARGET CALLOUT */}
+                      <div className="p-3 rounded-xl bg-muted/30 border border-border/60 flex flex-wrap items-center justify-between gap-3 text-xs">
+                        <div className="flex items-center gap-3">
+                          <div className="h-8 w-8 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center text-primary font-bold">
+                            <Factory className="h-4 w-4" />
                           </div>
-                          <div className="bg-primary/5 rounded p-2.5 border border-primary/20">
-                            <div className="text-[10px] text-primary font-medium flex items-center justify-between">
-                              <span>Gross Steel (TM Supply)</span>
-                              <span className="text-[9px] bg-primary/10 px-1 rounded font-mono font-bold">+3.0% Scrap</span>
-                            </div>
-                            <div className="font-mono font-bold text-primary mt-0.5 text-sm">
-                              ~{Math.round(newRfqSteel * 1.03).toLocaleString()} t
-                            </div>
-                            <div className="text-[10px] text-muted-foreground mt-0.5">
-                              ~{newRfqQty > 0 ? ((newRfqSteel * 1.03) / newRfqQty).toFixed(1) : 0} t / tower
-                            </div>
-                          </div>
-                          <div className="bg-muted/30 rounded p-2.5 border border-border/50">
-                            <div className="text-[10px] text-muted-foreground">Flanges Scope</div>
-                            <div className="font-mono font-bold text-foreground mt-0.5">
-                              {newRfqFlanges} complete sets
-                            </div>
-                          </div>
-                          <div className="bg-muted/30 rounded p-2.5 border border-border/50">
-                            <div className="text-[10px] text-muted-foreground">Installation Destination</div>
-                            <div className="font-semibold text-primary mt-0.5 truncate">
-                              {selectedProject?.installationCountry || selectedProject?.country || "Europe"}
-                            </div>
+                          <div>
+                            <span className="text-muted-foreground text-[11px] block">Target Project Installation Site:</span>
+                            <span className="font-bold text-foreground text-sm flex items-center gap-1.5">
+                              {selectedProject?.name || "Selected Project"} · {projectCountry}
+                              <Badge variant="outline" className="text-[10px] ml-1 bg-background font-mono font-semibold">
+                                Region: {projectRegion}
+                              </Badge>
+                            </span>
                           </div>
                         </div>
-                      ) : (
-                        <div className="p-4 text-center text-xs text-muted-foreground italic border border-dashed rounded-lg">
-                          Select a project and model to calculate steel tonnage and components.
+                        <div className="text-[11px] text-muted-foreground flex items-center gap-4">
+                          <span>Qualified Fabricators in Scope: <strong className="text-foreground font-mono">{filteredMfrs.length}</strong></span>
+                          <span>Allocated to RFQ: <strong className="text-emerald-400 font-mono">{filteredMfrs.filter((m) => newRfqManufacturers.includes(m.name)).length}</strong></span>
+                        </div>
+                      </div>
+
+                      {/* VIEW 1: ENHANCED PRO CARDS */}
+                      {manuViewMode === "cards" && (
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                          {filteredMfrs.map((m) => {
+                            const isSelected = newRfqManufacturers.includes(m.name);
+                            const initials = m.name
+                              .split(" ")
+                              .map((w) => w[0])
+                              .filter(Boolean)
+                              .slice(0, 2)
+                              .join("")
+                              .toUpperCase();
+
+                            return (
+                              <div
+                                key={m.id}
+                                onClick={() => {
+                                  if (isSelected) {
+                                    setNewRfqManufacturers(newRfqManufacturers.filter((name) => name !== m.name));
+                                  } else {
+                                    setNewRfqManufacturers([...newRfqManufacturers, m.name]);
+                                  }
+                                }}
+                                className={`rounded-xl border p-4 transition-all cursor-pointer flex flex-col justify-between space-y-3.5 relative overflow-hidden select-none ${
+                                  isSelected
+                                    ? "bg-primary/10 border-primary ring-1 ring-primary/40 shadow-sm"
+                                    : "bg-card/70 border-border hover:border-primary/50 hover:bg-muted/30 shadow-xs"
+                                }`}
+                              >
+                                {/* Top Strip: Avatar + Title + Checkbox */}
+                                <div className="flex items-start justify-between gap-3">
+                                  <div className="flex items-center gap-3">
+                                    <div
+                                      className={`h-10 w-10 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 transition-colors ${
+                                        isSelected
+                                          ? "bg-primary text-primary-foreground shadow-xs"
+                                          : "bg-muted text-foreground border border-border"
+                                      }`}
+                                    >
+                                      {initials}
+                                    </div>
+                                    <div>
+                                      <h4 className="font-bold text-sm text-foreground leading-tight flex items-center gap-1.5">
+                                        <span>{m.name}</span>
+                                      </h4>
+                                      <div className="text-[11px] text-muted-foreground flex items-center gap-1.5 mt-0.5">
+                                        <span>{m.flag} {m.country}</span>
+                                        <span>·</span>
+                                        <Badge variant="outline" className="text-[9px] px-1 py-0 bg-background/80 font-mono text-primary border-primary/20">
+                                          {m.region}
+                                        </Badge>
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <div
+                                      className={`h-5 w-5 rounded-md border flex items-center justify-center transition-all ${
+                                        isSelected
+                                          ? "bg-primary border-primary text-primary-foreground shadow-xs"
+                                          : "border-border/80 bg-background"
+                                      }`}
+                                    >
+                                      {isSelected && <CheckCircle2 className="h-3.5 w-3.5" />}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {/* Plant Location & Logistics Mode */}
+                                <div className="space-y-1.5 text-xs bg-muted/40 p-2.5 rounded-lg border border-border/40">
+                                  <div className="flex items-center gap-1.5 text-foreground font-medium text-[11px]">
+                                    <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
+                                    <span className="truncate">{m.plantLocation}</span>
+                                  </div>
+                                  <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                                    {m.logisticsMode === "quay_port" ? (
+                                      <>
+                                        <Ship className="h-3 w-3 text-cyan-400 shrink-0" />
+                                        <span className="text-cyan-400 font-medium truncate">{m.portOrCorridor}</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Truck className="h-3 w-3 text-amber-400 shrink-0" />
+                                        <span className="text-amber-400 font-medium truncate">{m.portOrCorridor}</span>
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {/* Technical Specs: Capacity & Platforms */}
+                                <div className="space-y-2 pt-1 border-t border-border/50 text-xs">
+                                  {/* Monthly Capacity Meter */}
+                                  <div className="flex items-center justify-between text-[11px]">
+                                    <span className="text-muted-foreground">Monthly Capacity:</span>
+                                    <span className="font-mono font-bold text-foreground">
+                                      {m.monthlyCapacityWtg} WTGs / mo
+                                      <span className="text-[10px] text-muted-foreground font-normal ml-1">(max Ø {m.maxDiameterM}m)</span>
+                                    </span>
+                                  </div>
+                                  <div className="w-full bg-muted/60 h-1.5 rounded-full overflow-hidden">
+                                    <div
+                                      className="h-full bg-primary/70 rounded-full"
+                                      style={{ width: `${Math.min(100, (m.monthlyCapacityWtg / 22) * 100)}%` }}
+                                    />
+                                  </div>
+
+                                  {/* Supported Platforms Tags */}
+                                  <div className="flex items-center justify-between text-[11px] pt-1">
+                                    <span className="text-muted-foreground text-[10px]">Platforms:</span>
+                                    <div className="flex items-center gap-1 flex-wrap justify-end">
+                                      {m.platforms.slice(0, 2).map((p) => (
+                                        <span key={p} className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-background border border-border/60 text-foreground">
+                                          {p}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {/* Selection Footer Status */}
+                                <div className="pt-2 border-t border-border/40 flex items-center justify-between text-[11px]">
+                                  <Badge variant="outline" className="text-[9px] bg-emerald-500/10 text-emerald-400 border-emerald-500/20">
+                                    ✓ Qualified Tier-1 TM
+                                  </Badge>
+                                  <span className={`text-[10px] font-semibold ${isSelected ? "text-primary" : "text-muted-foreground"}`}>
+                                    {isSelected ? "✓ Active for Dispatch" : "Click to select"}
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
 
-                      {/* Lot Specifications & Notes */}
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-medium text-muted-foreground">
-                          Lot Specifications & Special Instructions
-                        </label>
-                        <Input
-                          placeholder="e.g. Batch 1 of 2 (first 10 towers), deliver by Q3 2026..."
-                          value={newRfqPartialNotes}
-                          onChange={(e) => setNewRfqPartialNotes(e.target.value)}
-                          className="h-8 text-xs bg-background"
-                        />
-                      </div>
-                    </CardContent>
-                  </Card>
-                </div>
+                      {/* VIEW 2: HIGH-DENSITY ENTERPRISE TABLE MATRIX */}
+                      {manuViewMode === "table" && (
+                        <div className="border border-border rounded-xl overflow-hidden bg-card/60 shadow-xs">
+                          <Table>
+                            <TableHeader className="bg-muted/50">
+                              <TableRow className="h-9">
+                                <TableHead className="w-12 text-center"></TableHead>
+                                <TableHead className="text-xs font-semibold">Fabricator & Facility</TableHead>
+                                <TableHead className="text-xs font-semibold">Country / Region</TableHead>
+                                <TableHead className="text-xs font-semibold">Logistics Access</TableHead>
+                                <TableHead className="text-xs font-semibold text-center w-36">Monthly Capacity</TableHead>
+                                <TableHead className="text-xs font-semibold">Approved Platforms</TableHead>
+                                <TableHead className="text-xs font-semibold text-center w-28">Status</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {filteredMfrs.map((m) => {
+                                const isSelected = newRfqManufacturers.includes(m.name);
+                                return (
+                                  <TableRow
+                                    key={m.id}
+                                    onClick={() => {
+                                      if (isSelected) {
+                                        setNewRfqManufacturers(newRfqManufacturers.filter((name) => name !== m.name));
+                                      } else {
+                                        setNewRfqManufacturers([...newRfqManufacturers, m.name]);
+                                      }
+                                    }}
+                                    className={`cursor-pointer transition-colors ${
+                                      isSelected ? "bg-primary/10 hover:bg-primary/15" : "hover:bg-muted/30"
+                                    }`}
+                                  >
+                                    <TableCell className="text-center p-2">
+                                      <input
+                                        type="checkbox"
+                                        checked={isSelected}
+                                        onChange={() => {}}
+                                        className="rounded border-border text-primary focus:ring-primary h-4 w-4 pointer-events-none"
+                                      />
+                                    </TableCell>
+                                    <TableCell className="py-2.5">
+                                      <div className="font-bold text-xs text-foreground">{m.name}</div>
+                                      <div className="text-[11px] text-muted-foreground flex items-center gap-1 mt-0.5">
+                                        <MapPin className="h-3 w-3 text-primary" />
+                                        <span>{m.plantLocation}</span>
+                                      </div>
+                                    </TableCell>
+                                    <TableCell className="py-2.5 text-xs">
+                                      <div className="font-medium text-foreground">{m.flag} {m.country}</div>
+                                      <div className="text-[10px] text-muted-foreground font-mono">{m.region}</div>
+                                    </TableCell>
+                                    <TableCell className="py-2.5 text-xs">
+                                      {m.logisticsMode === "quay_port" ? (
+                                        <span className="inline-flex items-center gap-1 text-[11px] text-cyan-400 font-medium">
+                                          <Ship className="h-3 w-3" /> Quay Berth: {m.portOrCorridor}
+                                        </span>
+                                      ) : (
+                                        <span className="inline-flex items-center gap-1 text-[11px] text-amber-400 font-medium">
+                                          <Truck className="h-3 w-3" /> Rail / Road: {m.portOrCorridor}
+                                        </span>
+                                      )}
+                                    </TableCell>
+                                    <TableCell className="py-2.5 text-center font-mono font-bold text-xs">
+                                      <div>{m.monthlyCapacityWtg} WTGs / mo</div>
+                                      <div className="text-[10px] font-normal text-muted-foreground">max Ø {m.maxDiameterM}m</div>
+                                    </TableCell>
+                                    <TableCell className="py-2.5">
+                                      <div className="flex items-center gap-1 flex-wrap">
+                                        {m.platforms.map((p) => (
+                                          <Badge key={p} variant="secondary" className="text-[9px] px-1.5 py-0 font-mono">
+                                            {p}
+                                          </Badge>
+                                        ))}
+                                      </div>
+                                    </TableCell>
+                                    <TableCell className="text-center py-2.5">
+                                      <Badge
+                                        variant="outline"
+                                        className={`text-[10px] ${
+                                          isSelected
+                                            ? "bg-primary text-primary-foreground border-primary font-bold"
+                                            : "bg-muted/50 text-muted-foreground"
+                                        }`}
+                                      >
+                                        {isSelected ? "Selected" : "Available"}
+                                      </Badge>
+                                    </TableCell>
+                                  </TableRow>
+                                );
+                              })}
+                            </TableBody>
+                          </Table>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </TabsContent>
 
-              {/* TAB 2: DIRECT BUY BOM & REFERENCE CONTRACTS */}
+              {/* TAB 3: DIRECT BUY BOM & REFERENCE CONTRACTS */}
               <TabsContent value="contracts" className="flex-1 min-h-0 overflow-y-auto p-6 m-0 space-y-6">
                 <div>
                   <h3 className="text-sm font-bold text-foreground">
@@ -4777,9 +5944,16 @@ function ConversionPage() {
                   {/* 1. STEEL ALLOCATION */}
                   <div className="p-4 rounded-xl border border-border bg-card/60 space-y-3">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
-                        <Layers className="h-4 w-4 text-primary" /> Steel Plates Contract
-                      </span>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
+                          <Layers className="h-4 w-4 text-primary" /> Steel Plates Contract
+                        </span>
+                        {newRfqSteel > 0 && (
+                          <Badge variant="secondary" className="text-[10px] font-mono bg-primary/10 text-primary border border-primary/25">
+                            Demand: {newRfqSteel.toLocaleString()} t Net (~{Math.round(newRfqSteel * 1.03).toLocaleString()} t Gross)
+                          </Badge>
+                        )}
+                      </div>
                       {newRfqProjectName && (
                         <button
                           type="button"
@@ -4800,9 +5974,9 @@ function ConversionPage() {
                                       projectName: newRfqProjectName,
                                       componentType: "steel",
                                       originalContractId: newRfqContract || "CTR-DEFAULT-STEEL",
-                                      newContractId: "OVERRIDE-UNLOCKED",
+                                      overriddenContractId: "OVERRIDE-UNLOCKED",
                                       reason,
-                                      userEmail: "procurement@nordex-online.com",
+                                      changedBy: "procurement@nordex-online.com",
                                     },
                                   }).catch(console.error);
                                 },
@@ -4908,9 +6082,22 @@ function ConversionPage() {
                           <span className="font-bold text-emerald-400">{Math.round(newRfqHandlingFeeRate * 100)}% (€{Math.round((newRfqSteel * 1446.25) * newRfqHandlingFeeRate).toLocaleString()})</span>
                         </div>
                       </div>
-                      <div className="flex items-center justify-between pt-1 border-t border-border/40 text-[10px] text-muted-foreground">
-                        <span>Destination Delivery Port: <strong className="text-foreground">{newRfqDestinationPort}</strong></span>
-                        <span>Customs Tariffs & Anti-Dumping: <strong className="text-emerald-400">0.0% (EU Origin Tariff Code 7308.20)</strong></span>
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between pt-2 border-t border-border/40 text-[11px] gap-2">
+                        <div className="text-muted-foreground text-[10px]">
+                          Destination Delivery Port: <strong className="text-foreground">{newRfqDestinationPort || "Pending (Step 1)"}</strong>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <label className="text-[10px] font-semibold text-muted-foreground whitespace-nowrap">
+                            Customs Tariffs & Anti-Dumping:
+                          </label>
+                          <Input
+                            type="text"
+                            placeholder="Enter tariff or legal ref (e.g. 0.0% / Exempt)"
+                            value={newRfqSteelTariff}
+                            onChange={(e) => setNewRfqSteelTariff(e.target.value)}
+                            className="h-7 text-[11px] font-mono px-2 bg-background w-64 shadow-xs border-border/80 focus:border-primary"
+                          />
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -4918,9 +6105,16 @@ function ConversionPage() {
                   {/* 2. FLANGES ALLOCATION */}
                   <div className="p-4 rounded-xl border border-border bg-card/60 space-y-3">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
-                        <CircleDot className="h-4 w-4 text-primary" /> Flanges Contract
-                      </span>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
+                          <CircleDot className="h-4 w-4 text-primary" /> Flanges Contract
+                        </span>
+                        {newRfqFlanges > 0 && (
+                          <Badge variant="secondary" className="text-[10px] font-mono bg-blue-500/10 text-blue-400 border border-blue-500/25">
+                            Demand: {newRfqFlanges} complete sets
+                          </Badge>
+                        )}
+                      </div>
                       {newRfqProjectName && (
                         <button
                           type="button"
@@ -4941,9 +6135,9 @@ function ConversionPage() {
                                       projectName: newRfqProjectName,
                                       componentType: "flanges",
                                       originalContractId: newRfqFlangesContract || "CTR-DEFAULT-FLANGE",
-                                      newContractId: "OVERRIDE-UNLOCKED",
+                                      overriddenContractId: "OVERRIDE-UNLOCKED",
                                       reason,
-                                      userEmail: "procurement@nordex-online.com",
+                                      changedBy: "procurement@nordex-online.com",
                                     },
                                   }).catch(console.error);
                                 },
@@ -5130,18 +6324,22 @@ function ConversionPage() {
                           </div>
 
                           {/* Flanges Origin, Customs, & Anti-Dumping Strip */}
-                          <div className="flex items-center justify-between pt-1 border-t border-border/40 text-[10px] text-muted-foreground">
-                            <span>
-                              Destination Delivery Port: <strong className="text-foreground">{newRfqDestinationPort}</strong>
-                            </span>
-                            <span>
-                              Customs Tariffs & Anti-Dumping:{" "}
-                              <strong className={isChinaOrigin ? "text-amber-400" : "text-emerald-400"}>
-                                {isChinaOrigin 
-                                  ? "14.9% (EU Regulation 2021/1930 — CN Origin Code 7307.91)" 
-                                  : "0.0% (EU Origin Tariff Code 7307.91)"}
-                              </strong>
-                            </span>
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between pt-2 border-t border-border/40 text-[11px] gap-2">
+                            <div className="text-muted-foreground text-[10px]">
+                              Destination Delivery Port: <strong className="text-foreground">{newRfqDestinationPort || "Pending (Step 1)"}</strong>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <label className="text-[10px] font-semibold text-muted-foreground whitespace-nowrap">
+                                Customs Tariffs & Anti-Dumping:
+                              </label>
+                              <Input
+                                type="text"
+                                placeholder="Enter tariff or legal ref (e.g. 14.9% / 0.0%)"
+                                value={newRfqFlangesTariff}
+                                onChange={(e) => setNewRfqFlangesTariff(e.target.value)}
+                                className="h-7 text-[11px] font-mono px-2 bg-background w-64 shadow-xs border-border/80 focus:border-primary"
+                              />
+                            </div>
                           </div>
                         </div>
                       );
@@ -5151,9 +6349,16 @@ function ConversionPage() {
                   {/* 3. DOOR FRAMES ALLOCATION */}
                   <div className="p-4 rounded-xl border border-border bg-card/60 space-y-3">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
-                        <DoorClosed className="h-4 w-4 text-primary" /> Door Frames Contract
-                      </span>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
+                          <DoorClosed className="h-4 w-4 text-primary" /> Door Frames Contract
+                        </span>
+                        {newRfqQty > 0 && (
+                          <Badge variant="secondary" className="text-[10px] font-mono bg-primary/10 text-primary border border-primary/25">
+                            Demand: {newRfqQty} sets
+                          </Badge>
+                        )}
+                      </div>
                       {newRfqProjectName && (
                         <button
                           type="button"
@@ -5161,7 +6366,7 @@ function ConversionPage() {
                             if (isDoorFramesLocked) {
                               setOverridePrompt({
                                 open: true,
-                                componentType: "doorframes",
+                                componentType: "door_frames",
                                 originalContractId: newRfqDoorFramesContract || "CTR-DEFAULT-DF",
                                 pendingContractId: newRfqDoorFramesContract || "CTR-DEFAULT-DF",
                                 pendingSupplier: newRfqDoorFramesProvider,
@@ -5172,11 +6377,11 @@ function ConversionPage() {
                                     data: {
                                       projectId: newRfqProjectName,
                                       projectName: newRfqProjectName,
-                                      componentType: "doorframes",
+                                      componentType: "door_frames",
                                       originalContractId: newRfqDoorFramesContract || "CTR-DEFAULT-DF",
-                                      newContractId: "OVERRIDE-UNLOCKED",
+                                      overriddenContractId: "OVERRIDE-UNLOCKED",
                                       reason,
-                                      userEmail: "procurement@nordex-online.com",
+                                      changedBy: "procurement@nordex-online.com",
                                     },
                                   })
                                     .then((res: any) => {
@@ -5248,9 +6453,16 @@ function ConversionPage() {
                   {/* 4. INTERNALS ALLOCATION */}
                   <div className="p-4 rounded-xl border border-border bg-card/60 space-y-3">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
-                        <Boxes className="h-4 w-4 text-primary" /> Tower Internals Packages
-                      </span>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
+                          <Boxes className="h-4 w-4 text-primary" /> Tower Internals Packages
+                        </span>
+                        {newRfqQty > 0 && (
+                          <Badge variant="secondary" className="text-[10px] font-mono bg-primary/10 text-primary border border-primary/25">
+                            Demand: {newRfqQty} WTG lots
+                          </Badge>
+                        )}
+                      </div>
                       <div className="flex items-center gap-2">
                         <Badge variant="outline" className="text-[10px] font-mono">
                           {newRfqInternalsAllocations.length} Packages
@@ -5278,9 +6490,9 @@ function ConversionPage() {
                                         componentType: "internals",
                                         originalContractId:
                                           newRfqInternalsAllocations[0]?.contractId || "CTR-DEFAULT-INT",
-                                        newContractId: "OVERRIDE-UNLOCKED",
+                                        overriddenContractId: "OVERRIDE-UNLOCKED",
                                         reason,
-                                        userEmail: "procurement@nordex-online.com",
+                                        changedBy: "procurement@nordex-online.com",
                                       },
                                     })
                                       .then((res: any) => {
@@ -5443,172 +6655,112 @@ function ConversionPage() {
                       </TableBody>
                     </Table>
                   </div>
-                </div>
-              </TabsContent>
 
-              {/* TAB 3: TOWER MANUFACTURER DISPATCH */}
-              <TabsContent value="manufacturers" className="flex-1 min-h-0 overflow-y-auto p-6 m-0 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
-                  <div>
-                    <h3 className="text-sm font-bold text-foreground">
-                      Qualified Tower Manufacturers (TMs)
-                    </h3>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      Classified by installation country authorization, plant capacity & turbine model approvals.
-                    </p>
-                  </div>
-
-                  {/* 1-CLICK ACTIONS & REGIONAL FILTER */}
-                  <div className="flex items-center gap-2">
-                    <div className="flex bg-muted/60 p-0.5 rounded-lg border border-border">
-                      {["all", "Europe", "APAC", "Americas"].map((reg) => (
-                        <button
-                          key={reg}
-                          type="button"
-                          onClick={() => setManuRegionFilter(reg)}
-                          className={`text-[11px] px-2.5 py-1 rounded-md font-medium transition-colors ${
-                            manuRegionFilter === reg
-                              ? "bg-primary text-primary-foreground shadow-xs"
-                              : "text-muted-foreground hover:text-foreground"
-                          }`}
-                        >
-                          {reg === "all" ? "All Regions" : reg}
-                        </button>
-                      ))}
-                    </div>
-
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        const projectCountry = selectedProject?.installationCountry || selectedProject?.country || "Spain";
-                        const isEuropeProject = ["Spain", "Germany", "Portugal", "Denmark", "France", "Austria", "Poland", "Sweden", "Italy"].includes(projectCountry);
-                        const qualified = manufacturers.filter((m) => {
-                          if (!m.active) return false;
-                          const worksInCountry = 
-                            m.country === projectCountry ||
-                            (isEuropeProject && m.region === "Europe") ||
-                            (m.notes && m.notes.toLowerCase().includes(projectCountry.toLowerCase())) ||
-                            m.region === "Global";
-                          return worksInCountry;
-                        });
-                        setNewRfqManufacturers(qualified.map((m) => m.name));
-                      }}
-                      className="h-8 text-xs border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10 font-medium"
-                    >
-                      ✓ Select All Qualified for {selectedProject?.installationCountry || selectedProject?.country || "Project Country"}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setNewRfqManufacturers([])}
-                      className="h-8 text-xs text-muted-foreground hover:text-foreground"
-                    >
-                      Clear
-                    </Button>
-                  </div>
-                </div>
-
-                {/* COUNTRY QUALIFICATION STRIP */}
-                {selectedProject && (
-                  <div className="p-3 rounded-lg bg-muted/30 border border-border/60 flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-2">
-                      <Globe className="h-4 w-4 text-primary" />
-                      <span className="text-muted-foreground">Target Project Installation Country:</span>
-                      <span className="font-bold text-foreground text-sm">{selectedProject.installationCountry || selectedProject.country || "Spain"}</span>
-                    </div>
-                    <span className="text-muted-foreground text-[11px]">
-                      Displaying fabricators approved to supply projects in this country
-                    </span>
-                  </div>
-                )}
-
-                {/* MANUFACTURERS GRID */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {manufacturers
-                    .filter((m) => m.active)
-                    .filter((m) => {
-                      if (manuRegionFilter === "all") return true;
-                      if (manuRegionFilter === "Europe") return m.region === "Europe" || m.country === "Spain" || m.country === "Germany" || m.country === "Portugal" || m.country === "Denmark";
-                      if (manuRegionFilter === "APAC") return m.region === "APAC" || m.country === "China" || m.country === "India" || m.country === "Vietnam";
-                      if (manuRegionFilter === "Americas") return m.region === "Americas" || m.country === "USA" || m.country === "Brazil" || m.country === "Mexico";
-                      return true;
-                    })
-                    .map((m) => {
-                      const projectCountry = selectedProject?.installationCountry || selectedProject?.country || "Spain";
-                      const isEuropeProject = ["Spain", "Germany", "Portugal", "Denmark", "France", "Austria", "Poland", "Sweden", "Italy"].includes(projectCountry);
-                      const isCountryQualified =
-                        m.country === projectCountry ||
-                        (isEuropeProject && m.region === "Europe") ||
-                        (m.notes && m.notes.toLowerCase().includes(projectCountry.toLowerCase())) ||
-                        m.region === "Global";
-
-                      const isChecked = newRfqManufacturers.includes(m.name);
-
-                      return (
-                        <div
-                          key={m.id}
-                          onClick={() => {
-                            if (isChecked) {
-                              setNewRfqManufacturers(newRfqManufacturers.filter((name) => name !== m.name));
-                            } else {
-                              setNewRfqManufacturers([...newRfqManufacturers, m.name]);
-                            }
-                          }}
-                          className={`p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between space-y-3 ${
-                            isChecked
-                              ? "bg-primary/10 border-primary shadow-sm"
-                              : isCountryQualified
-                                ? "bg-card/70 border-border hover:border-primary/50 hover:bg-muted/40"
-                                : "bg-muted/20 border-border/40 opacity-60 hover:opacity-100"
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="flex items-center gap-2.5">
-                              <input
-                                type="checkbox"
-                                checked={isChecked}
-                                onChange={() => {}} // handled by parent div
-                                className="rounded border-border text-primary focus:ring-primary h-4 w-4 pointer-events-none"
-                              />
-                              <div>
-                                <div className="font-bold text-sm text-foreground">{m.name}</div>
-                                <div className="text-[11px] text-muted-foreground flex items-center gap-1.5 mt-0.5">
-                                  <span>{m.country}</span>
-                                  <span>·</span>
-                                  <span className="font-mono text-primary">{m.region}</span>
-                                </div>
-                              </div>
-                            </div>
-                            {isCountryQualified ? (
-                              <Badge variant="outline" className="text-[9px] bg-emerald-500/10 text-emerald-400 border-emerald-500/20">
-                                ✓ Qualified for {projectCountry}
-                              </Badge>
-                            ) : (
-                              <Badge variant="outline" className="text-[9px] bg-muted/60 text-muted-foreground border-border/40">
-                                Global TM
-                              </Badge>
-                            )}
-                          </div>
-
-                          <div className="pt-2 border-t border-border/50 flex items-center justify-between text-xs">
-                            <span className="text-[11px] text-muted-foreground">Platforms Supported:</span>
-                            <span className="font-mono font-semibold text-primary text-[11px]">
-                              Delta 3000 / Delta 4000
-                            </span>
-                          </div>
-
-                          <div className="flex items-center justify-between text-xs text-muted-foreground">
-                            <span className="text-[11px]">Monthly Tower Capacity:</span>
-                            <span className="font-mono font-medium text-foreground">
-                              8 complete WTGs / mo
-                            </span>
-                          </div>
+                  {/* CONVERSION QUOTATION ITEMS (FABRICATION & SERVICES TO QUOTE) */}
+                  <div className="space-y-3 pt-4 border-t border-border">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                            <Factory className="h-3.5 w-3.5 text-primary" /> Desglose de Cotización de Conversión (Conceptos a cotizar por el Torrero)
+                          </span>
+                          <Badge variant="secondary" className="text-[10px] font-mono bg-primary/10 text-primary border border-primary/20 font-bold">
+                            {newRfqConversionItems.length} Conceptos
+                          </Badge>
                         </div>
-                      );
-                    })}
+                        <p className="text-[11px] text-muted-foreground">
+                          Desglose de actividades de fabricación (rolado, corte, soldadura, pintura C4/C5M, montaje y transporte) que deberá cotizar cada fabricante.
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setNewRfqConversionItems(
+                              BASE_CONVERSION_ITEMS.map((name, i) => ({
+                                id: `c${i}-${Date.now()}`,
+                                name,
+                              }))
+                            );
+                          }}
+                          className="h-7 text-[11px] text-muted-foreground hover:text-foreground"
+                          title="Restablecer a los 23 conceptos estándar"
+                        >
+                          <RotateCcw className="h-3 w-3 mr-1" /> Reset Base
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            setNewRfqConversionItems([
+                              ...newRfqConversionItems,
+                              { id: `c-extra-${Date.now()}`, name: "" },
+                            ])
+                          }
+                          className="h-7 text-xs text-primary border-border hover:bg-muted/50 font-medium"
+                        >
+                          <Plus className="h-3 w-3 mr-1" /> Ítem Adicional
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="border border-border rounded-xl overflow-hidden bg-card/40">
+                      <Table>
+                        <TableHeader className="bg-muted/50">
+                          <TableRow className="h-8">
+                            <TableHead className="text-xs font-semibold pl-4 w-12 text-center">#</TableHead>
+                            <TableHead className="text-xs font-semibold">Concepto / Actividad de Conversión a Cotizar</TableHead>
+                            <TableHead className="w-12 text-center"></TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {newRfqConversionItems.length === 0 && (
+                            <TableRow className="h-12 border-b border-border/50">
+                              <TableCell colSpan={3} className="text-center text-xs text-muted-foreground">
+                                No hay ítems en la lista. Haz clic en "Reset Base" para cargar los 23 conceptos estándar o en "Ítem Adicional".
+                              </TableCell>
+                            </TableRow>
+                          )}
+                          {newRfqConversionItems.map((item, idx) => (
+                            <TableRow key={item.id} className="h-8 border-b border-border/50 hover:bg-muted/20">
+                              <TableCell className="p-1 pl-4 text-center font-mono text-[10px] text-muted-foreground">
+                                {idx + 1}
+                              </TableCell>
+                              <TableCell className="p-1">
+                                <Input
+                                  value={item.name}
+                                  onChange={(e) => {
+                                    const updated = [...newRfqConversionItems];
+                                    updated[idx].name = e.target.value;
+                                    setNewRfqConversionItems(updated);
+                                  }}
+                                  placeholder="Nombre del concepto a cotizar (ej. Labour: Rolling, Welding...)"
+                                  className="h-7 text-xs border-transparent hover:border-border focus:border-primary bg-transparent text-foreground"
+                                />
+                              </TableCell>
+                              <TableCell className="p-1 text-center pr-2">
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() =>
+                                    setNewRfqConversionItems(newRfqConversionItems.filter((c) => c.id !== item.id))
+                                  }
+                                  className="h-6 w-6 text-red-400 hover:bg-red-400/10 rounded"
+                                >
+                                  <XCircle className="h-3.5 w-3.5" />
+                                </Button>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  </div>
                 </div>
               </TabsContent>
 
@@ -6181,9 +7333,9 @@ function ConversionPage() {
                     variant="outline"
                     size="sm"
                     onClick={() => {
-                      if (rfqModalTab === "tco") setRfqModalTab("manufacturers");
-                      else if (rfqModalTab === "manufacturers") setRfqModalTab("contracts");
-                      else if (rfqModalTab === "contracts") setRfqModalTab("scope");
+                      if (rfqModalTab === "tco") setRfqModalTab("contracts");
+                      else if (rfqModalTab === "contracts") setRfqModalTab("manufacturers");
+                      else if (rfqModalTab === "manufacturers") setRfqModalTab("scope");
                     }}
                     className="h-8 text-xs border-border text-foreground hover:bg-muted"
                   >
@@ -6196,9 +7348,9 @@ function ConversionPage() {
                     type="button"
                     size="sm"
                     onClick={() => {
-                      if (rfqModalTab === "scope") setRfqModalTab("contracts");
-                      else if (rfqModalTab === "contracts") setRfqModalTab("manufacturers");
-                      else if (rfqModalTab === "manufacturers") setRfqModalTab("tco");
+                      if (rfqModalTab === "scope") setRfqModalTab("manufacturers");
+                      else if (rfqModalTab === "manufacturers") setRfqModalTab("contracts");
+                      else if (rfqModalTab === "contracts") setRfqModalTab("tco");
                     }}
                     className="h-8 text-xs bg-muted hover:bg-muted/80 text-foreground border border-border"
                   >
@@ -6219,7 +7371,13 @@ function ConversionPage() {
                 <Button
                   type="submit"
                   size="sm"
-                  disabled={isSubmitting || !newRfqProjectName || newRfqManufacturers.length === 0}
+                  disabled={
+                    isSubmitting ||
+                    !newRfqProjectName ||
+                    newRfqManufacturers.length === 0 ||
+                    currentModelMaxQty === 0 ||
+                    newRfqQty <= 0
+                  }
                   className="h-8 text-xs bg-primary hover:bg-primary/90 text-primary-foreground font-medium shadow-sm"
                 >
                   {isSubmitting ? (
@@ -6355,7 +7513,7 @@ function ConversionPage() {
                 onClick={() => setIsRegisteringCap(false)}
                 className="border-white/10 hover:bg-white/5 text-white"
               >
-                Volver
+                Back
               </Button>
               <Button type="submit" disabled={isSubmitting} className="bg-primary hover:bg-primary/90 text-white">
                 Save Limitations
@@ -6368,10 +7526,10 @@ function ConversionPage() {
       <Dialog open={splitAwardDialogOpen} onOpenChange={setSplitAwardDialogOpen}>
         <DialogContent className="sm:max-w-[425px] bg-background border-border text-foreground z-[200]">
           <DialogHeader>
-            <DialogTitle>Adjudicar Oferta</DialogTitle>
+            <DialogTitle>Award Offer</DialogTitle>
             <DialogDescription>
               Confirm the number of towers you wish to award to{" "}
-              <strong>{splitAwardTarget?.manuName}</strong> para el proyecto{" "}
+              <strong>{splitAwardTarget?.manuName}</strong> for project{" "}
               <strong>{splitAwardTarget?.projName}</strong>.
             </DialogDescription>
           </DialogHeader>
@@ -6382,7 +7540,7 @@ function ConversionPage() {
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
               <label htmlFor="awardedQty" className="text-right text-sm font-semibold">
-                Cantidad:
+                Quantity:
               </label>
               <Input
                 id="awardedQty"
@@ -6403,7 +7561,7 @@ function ConversionPage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setSplitAwardDialogOpen(false)}>
-              Cancelar
+              Cancel
             </Button>
             <Button
               className="bg-emerald-600 hover:bg-emerald-700 text-white"
@@ -6476,7 +7634,7 @@ function ConversionPage() {
                     r.status === "Adjudicado" &&
                     r.id !== editRfqData.id,
                 )
-                .reduce((sum, r) => sum + r.qty, 0);
+                .reduce((sum, r) => sum + (r.qty || 0), 0);
               const maxAvailable = projectTotalQty - alreadyAwardedQty;
 
               const oldWeight = STATE_WEIGHT[editRfqData.originalStatus] ?? 0;
@@ -6557,11 +7715,11 @@ function ConversionPage() {
             })()}
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditRfqOpen(false)}>
-              Cancelar
+              Cancel
             </Button>
             <Button
               className="bg-primary hover:bg-primary/90 text-white"
-              disabled={
+              disabled={Boolean(
                 editRfqData &&
                 (() => {
                   const proj = projectsDB.find((p) => p.name === editRfqData.project);
@@ -6572,10 +7730,10 @@ function ConversionPage() {
                         r.status === "Adjudicado" &&
                         r.id !== editRfqData.id,
                     )
-                    .reduce((sum, r) => sum + r.qty, 0);
+                    .reduce((sum, r) => sum + (r.qty || 0), 0);
                   return editRfqData.qty > (proj?.qty || 18) - alreadyAwardedQty;
                 })()
-              }
+              )}
               onClick={async () => {
                 if (!editRfqData) return;
 
@@ -6736,6 +7894,109 @@ function ConversionPage() {
         </DialogContent>
       </Dialog>
 
+      {/* DIALOG: REGISTER NEW DISCHARGE PORT TO MASTER CATALOG (OPTION 2) */}
+      <Dialog open={isNewPortDialogOpen} onOpenChange={setIsNewPortDialogOpen}>
+        <DialogContent className="sm:max-w-[440px] bg-card border-border text-foreground z-[300]">
+          <DialogHeader className="space-y-1.5 pb-2 border-b border-border/60">
+            <div className="flex items-center gap-2">
+              <div className="h-8 w-8 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
+                <Anchor className="h-4 w-4" />
+              </div>
+              <div>
+                <DialogTitle className="text-sm font-bold text-foreground">
+                  Register Qualified Delivery Port (Master Catalog)
+                </DialogTitle>
+                <DialogDescription className="text-xs text-muted-foreground">
+                  Add a new official discharge port to the Nordex delivery catalog.
+                </DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
+
+          <form onSubmit={handleSaveNewPort} className="space-y-3.5 pt-2">
+            {newPortFormError && (
+              <div className="p-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-xs text-red-400 flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{newPortFormError}</span>
+              </div>
+            )}
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-foreground flex items-center gap-1">
+                <span>Official Port Name</span>
+                <span className="text-red-500">*</span>
+              </label>
+              <Input
+                required
+                autoFocus
+                value={newPortForm.name}
+                onChange={(e) => {
+                  setNewPortForm((prev) => ({ ...prev, name: e.target.value }));
+                  setNewPortFormError("");
+                }}
+                placeholder="e.g. Halifax Port, Bilbao, Rostock..."
+                className="h-8 text-xs bg-background font-mono"
+              />
+              <p className="text-[10px] text-muted-foreground">
+                Will be automatically formatted to standard title case.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-foreground flex items-center gap-1">
+                  <span>Country</span>
+                  <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  required
+                  value={newPortForm.country}
+                  onChange={(e) => setNewPortForm((prev) => ({ ...prev, country: e.target.value }))}
+                  placeholder="e.g. Canada, Spain, Germany..."
+                  className="h-8 text-xs bg-background"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-foreground">
+                  <span>Geographical Region</span>
+                </label>
+                <select
+                  value={newPortForm.region}
+                  onChange={(e) => setNewPortForm((prev) => ({ ...prev, region: e.target.value as any }))}
+                  className="w-full h-8 text-xs bg-background rounded-md border border-border px-2 text-foreground"
+                >
+                  <option value="Europe">Europe</option>
+                  <option value="North America">North America</option>
+                  <option value="South America">South America</option>
+                  <option value="Asia-Pacific">Asia-Pacific</option>
+                  <option value="Other">Other / Global</option>
+                </select>
+              </div>
+            </div>
+
+            <DialogFooter className="pt-3 border-t border-border/60 flex items-center justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsNewPortDialogOpen(false)}
+                className="text-xs h-8"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                className="text-xs h-8 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold"
+              >
+                Save & Select
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       {/* DIALOG 9: PRE-ALLOCATED CONTRACT GOVERNANCE & AUDIT LOG DRAWER */}
       <Sheet open={showOverrideAuditDrawer} onOpenChange={setShowOverrideAuditDrawer}>
         <SheetContent className="w-[90vw] max-w-[850px] sm:max-w-[850px] h-full flex flex-col p-0 overflow-hidden bg-background border-l border-border text-foreground shadow-2xl">
@@ -6871,6 +8132,7 @@ function ConversionPage() {
                                 await reviewContractOverride({
                                   data: {
                                     notificationId: notif.id,
+                                    action: "approved",
                                     reviewedBy: "Procurement Lead",
                                   },
                                 });
