@@ -37,9 +37,9 @@ import {
 import { ConversionHistoryTab } from "@/components/conversion/history-tab";
 import { getConversionManufacturers } from "@/functions/conversion-manufacturers";
 import { getConversionProjects } from "@/functions/conversion-projects";
-import { getSteelContracts } from "@/functions/steel-contracts";
+import { getSteelContracts, getAllocationRules as getSteelAllocationRules } from "@/functions/steel-contracts";
 import { getFlangesContracts } from "@/functions/flanges-contracts";
-import { getInternalsContracts } from "@/functions/internals-contracts";
+import { getInternalsContracts, getInternalsAllocationRules } from "@/functions/internals-contracts";
 import {
   getConversionRfqs,
   createConversionRfq,
@@ -317,7 +317,17 @@ export const Route = createFileRoute("/conversion")({
     };
   },
   loader: async () => {
-    const [dbManufacturers, allProjects, steelContractsDB, dbRfqs, allFlangesContracts, internalsContractsDB, dbOverrideNotifications] = await Promise.all([
+    const [
+      dbManufacturers,
+      allProjects,
+      steelContractsDB,
+      dbRfqs,
+      allFlangesContracts,
+      internalsContractsDB,
+      dbOverrideNotifications,
+      steelAllocationRulesDB,
+      internalsAllocationRulesDB,
+    ] = await Promise.all([
       getConversionManufacturers().catch(() => []),
       getConversionProjects().catch(() => []),
       getSteelContracts().catch(() => []),
@@ -325,10 +335,23 @@ export const Route = createFileRoute("/conversion")({
       getFlangesContracts().catch(() => []),
       getInternalsContracts().catch(() => []),
       getOverrideNotifications().catch(() => []),
+      getSteelAllocationRules().catch(() => []),
+      getInternalsAllocationRules().catch(() => []),
     ]);
     const flangesContractsDB = (allFlangesContracts || []).filter((c: any) => c.componentType !== "door_frames" && c.componentType !== "doorframes");
     const doorFramesContractsDB = (allFlangesContracts || []).filter((c: any) => c.componentType === "door_frames" || c.componentType === "doorframes");
-    return { dbManufacturers, allProjects, steelContractsDB, dbRfqs, flangesContractsDB, doorFramesContractsDB, internalsContractsDB, dbOverrideNotifications };
+    return {
+      dbManufacturers,
+      allProjects,
+      steelContractsDB,
+      dbRfqs,
+      flangesContractsDB,
+      doorFramesContractsDB,
+      internalsContractsDB,
+      dbOverrideNotifications,
+      steelAllocationRulesDB,
+      internalsAllocationRulesDB,
+    };
   },
   component: ConversionPage,
 });
@@ -760,6 +783,194 @@ export const MASTER_QUALIFIED_TMS: MasterTowerManufacturer[] = [
   },
 ];
 
+
+export function isManufacturerMatch(tmName: string, ruleMfrName: string): boolean {
+  if (!tmName || !ruleMfrName) return false;
+  const a = tmName.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const b = ruleMfrName.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (a.includes(b) || b.includes(a)) return true;
+
+  const keywords = [
+    "windar", "haizea", "cswind", "gri", "welcon", "kgw", "siag",
+    "arcosa", "marmen", "titan", "dacheng", "chengxi", "dajin",
+    "tsp", "cimtas", "gesbey", "ates", "pugliese", "emek", "eiffage",
+    "baltic", "martifer", "kenertec"
+  ];
+  for (const kw of keywords) {
+    if (a.includes(kw) && b.includes(kw)) return true;
+  }
+  return false;
+}
+
+export interface TMCompatibilityResult {
+  isCompatible: boolean;
+  steel: {
+    compatible: boolean;
+    contractId: string;
+    supplierName: string;
+    note: string;
+  };
+  flanges: {
+    compatible: boolean;
+    contractId: string;
+    supplierName: string;
+    note: string;
+  };
+  doorFrames: {
+    compatible: boolean;
+    contractId: string;
+    supplierName: string;
+    note: string;
+  };
+  internals: {
+    compatible: boolean;
+    contractId: string;
+    supplierName: string;
+    note: string;
+  };
+  badges: string[];
+}
+
+export function getTMCompatibility(
+  tm: MasterTowerManufacturer,
+  project: Project | null,
+  steelRules: any[],
+  internalsRules: any[],
+  flangesContracts: any[],
+  doorFramesContracts: any[],
+  steelContracts: any[],
+  internalsContracts: any[]
+): TMCompatibilityResult {
+  const projectRegion = project ? getProjectRegion(project.installationCountry || project.country || (project as any).location) : "Europe";
+
+  // 1. Steel Compatibility & Contract
+  let steelCompatible = false;
+  let steelContractId = "";
+  let steelSupplierName = "";
+  let steelNote = "";
+
+  const sRule = steelRules.find((r: any) => isManufacturerMatch(tm.name, r.towerManufacturerId));
+  if (sRule) {
+    steelContractId = sRule.contractId;
+    const matchContract = steelContracts.find((c: any) => c.id === sRule.contractId);
+    steelSupplierName = matchContract?.supplierName || "ArcelorMittal";
+    steelCompatible = true;
+    steelNote = "Regla SOW Asignada";
+  } else {
+    const regionalSteel = steelContracts.find((c: any) => {
+      if (tm.region === "Europe") return c.supplierName?.toLowerCase().includes("arcelor") || c.supplierName?.toLowerCase().includes("salzgitter") || c.supplierName?.toLowerCase().includes("huta");
+      if (tm.region === "APAC") return c.supplierName?.toLowerCase().includes("posco") || c.supplierName?.toLowerCase().includes("baosteel");
+      return true;
+    }) || steelContracts[0];
+
+    if (regionalSteel && tm.region === projectRegion) {
+      steelContractId = regionalSteel.id;
+      steelSupplierName = regionalSteel.supplierName || "ArcelorMittal";
+      steelCompatible = true;
+      steelNote = "Homologado Regional";
+    } else {
+      steelContractId = steelContracts[0]?.id || "";
+      steelSupplierName = steelContracts[0]?.supplierName || "ArcelorMittal";
+      steelCompatible = tm.region === projectRegion;
+      steelNote = tm.region === projectRegion ? "Homologado Regional" : "Fuera de Región";
+    }
+  }
+
+  // 2. Flanges Compatibility & Contract
+  let flangesCompatible = false;
+  let flangesContractId = "";
+  let flangesSupplierName = "";
+  let flangesNote = "";
+
+  const matchedFlangeContract = flangesContracts.find((c: any) =>
+    c.allowedManufacturers?.some((am: any) => isManufacturerMatch(tm.name, am.manufacturerId))
+  );
+
+  if (matchedFlangeContract) {
+    flangesContractId = matchedFlangeContract.id;
+    flangesSupplierName = matchedFlangeContract.supplierName || "Iraeta Energy";
+    flangesCompatible = true;
+    flangesNote = "Fabricante en Contrato";
+  } else {
+    const fallbackFlange = flangesContracts.find((c: any) => {
+      if (!c.allowedManufacturers || c.allowedManufacturers.length === 0) return true;
+      return false;
+    }) || flangesContracts[0];
+
+    if (fallbackFlange && tm.region === projectRegion) {
+      flangesContractId = fallbackFlange.id;
+      flangesSupplierName = fallbackFlange.supplierName || "Iraeta Energy";
+      flangesCompatible = true;
+      flangesNote = "Homologado Regional";
+    } else {
+      flangesContractId = flangesContracts[0]?.id || "";
+      flangesSupplierName = flangesContracts[0]?.supplierName || "Iraeta Energy";
+      flangesCompatible = tm.region === projectRegion;
+      flangesNote = tm.region === projectRegion ? "Homologado Regional" : "Sin Homologación";
+    }
+  }
+
+  // 3. Door Frames Compatibility & Contract
+  let doorFramesCompatible = true;
+  let doorFramesContractId = "";
+  let doorFramesSupplierName = "";
+  let doorFramesNote = "";
+
+  const matchedDf = doorFramesContracts.find((c: any) =>
+    c.allowedManufacturers?.some((am: any) => isManufacturerMatch(tm.name, am.manufacturerId))
+  ) || doorFramesContracts[0];
+
+  if (matchedDf) {
+    doorFramesContractId = matchedDf.id;
+    doorFramesSupplierName = matchedDf.supplierName || "Mock Door Frames Supplier";
+    doorFramesCompatible = true;
+    doorFramesNote = "Contrato Vigente";
+  }
+
+  // 4. Internals Compatibility & Contract
+  let internalsCompatible = false;
+  let internalsContractId = "";
+  let internalsSupplierName = "";
+  let internalsNote = "";
+
+  const intRule = internalsRules.find((r: any) => isManufacturerMatch(tm.name, r.towerManufacturerId));
+  if (intRule) {
+    internalsContractId = intRule.contractId;
+    const matchInt = internalsContracts.find((c: any) => c.id === intRule.contractId);
+    internalsSupplierName = matchInt?.supplierName || "Lynxeo";
+    internalsCompatible = true;
+    internalsNote = "Regla SOW Asignada";
+  } else {
+    const defaultInt = internalsContracts[0];
+    if (defaultInt && tm.region === projectRegion) {
+      internalsContractId = defaultInt.id;
+      internalsSupplierName = defaultInt.supplierName || "Lynxeo";
+      internalsCompatible = true;
+      internalsNote = "Homologado Regional";
+    } else {
+      internalsContractId = defaultInt?.id || "";
+      internalsSupplierName = defaultInt?.supplierName || "Lynxeo";
+      internalsCompatible = tm.region === projectRegion;
+      internalsNote = tm.region === projectRegion ? "Homologado Regional" : "Fuera de Región";
+    }
+  }
+
+  const isCompatible = steelCompatible && flangesCompatible && internalsCompatible && doorFramesCompatible;
+
+  return {
+    isCompatible,
+    steel: { compatible: steelCompatible, contractId: steelContractId, supplierName: steelSupplierName, note: steelNote },
+    flanges: { compatible: flangesCompatible, contractId: flangesContractId, supplierName: flangesSupplierName, note: flangesNote },
+    doorFrames: { compatible: doorFramesCompatible, contractId: doorFramesContractId, supplierName: doorFramesSupplierName, note: doorFramesNote },
+    internals: { compatible: internalsCompatible, contractId: internalsContractId, supplierName: internalsSupplierName, note: internalsNote },
+    badges: [
+      `Steel: ${steelSupplierName}`,
+      `Flanges: ${flangesSupplierName}`,
+      `Internals: ${internalsSupplierName}`,
+    ],
+  };
+}
+
 function ConversionPage() {
   const location = useLocation();
   const search = Route.useSearch() as any;
@@ -767,7 +978,7 @@ function ConversionPage() {
   const navigate = Route.useNavigate();
   const { lang, t } = useI18n();
 
-  const { dbManufacturers, allProjects, steelContractsDB, dbRfqs, flangesContractsDB, doorFramesContractsDB, internalsContractsDB, dbOverrideNotifications } = Route.useLoaderData();
+  const { dbManufacturers, allProjects, steelContractsDB, dbRfqs, flangesContractsDB, doorFramesContractsDB, internalsContractsDB, dbOverrideNotifications, steelAllocationRulesDB, internalsAllocationRulesDB } = Route.useLoaderData();
 
   const getPackageNameForContract = (
     contractId?: string,
@@ -1240,6 +1451,7 @@ function ConversionPage() {
   const [manuRegionFilter, setManuRegionFilter] = useState<string>("auto");
   const [manuViewMode, setManuViewMode] = useState<"cards" | "table">("cards");
   const [manuSearchTerm, setManuSearchTerm] = useState<string>("");
+  const [filterSowOnly, setFilterSowOnly] = useState<boolean>(true);
   const [isRequestingLogistics, setIsRequestingLogistics] = useState(false);
 
   const [projectTco, setProjectTco] = useState<ProjectTcoRecord | null>(null);
@@ -1346,6 +1558,109 @@ function ConversionPage() {
   const selectedProject = useMemo(() => {
     return projectsDB.find((p) => p.name === newRfqProjectName) || null;
   }, [projectsDB, newRfqProjectName]);
+
+  const tmCompatMap = useMemo(() => {
+    const map: Record<string, TMCompatibilityResult> = {};
+    MASTER_QUALIFIED_TMS.forEach((m) => {
+      map[m.id] = getTMCompatibility(
+        m,
+        selectedProject,
+        steelAllocationRulesDB || [],
+        internalsAllocationRulesDB || [],
+        flangesContractsDB || [],
+        doorFramesContractsDB || [],
+        steelContractsDB || [],
+        internalsContractsDB || []
+      );
+    });
+    return map;
+  }, [
+    selectedProject,
+    steelAllocationRulesDB,
+    internalsAllocationRulesDB,
+    flangesContractsDB,
+    doorFramesContractsDB,
+    steelContractsDB,
+    internalsContractsDB,
+  ]);
+
+  const applyContractsForManufacturer = useCallback((tmName: string) => {
+    const tm = MASTER_QUALIFIED_TMS.find((m) => m.name === tmName);
+    if (!tm) return;
+
+    const compat = getTMCompatibility(
+      tm,
+      selectedProject,
+      steelAllocationRulesDB || [],
+      internalsAllocationRulesDB || [],
+      flangesContractsDB || [],
+      doorFramesContractsDB || [],
+      steelContractsDB || [],
+      internalsContractsDB || []
+    );
+
+    if (compat.steel.contractId) {
+      setNewRfqContract(compat.steel.contractId);
+      setNewRfqProvider(compat.steel.supplierName);
+    }
+    if (compat.flanges.contractId) {
+      setNewRfqFlangesContract(compat.flanges.contractId);
+      setNewRfqFlangesProvider(compat.flanges.supplierName);
+    }
+    if (compat.doorFrames.contractId) {
+      setNewRfqDoorFramesContract(compat.doorFrames.contractId);
+      setNewRfqDoorFramesProvider(compat.doorFrames.supplierName);
+    }
+    if (compat.internals.contractId) {
+      setNewRfqInternalsContract(compat.internals.contractId);
+      setNewRfqInternalsProvider(compat.internals.supplierName);
+      setNewRfqInternalsAllocations([
+        {
+          id: `int-alloc-${Date.now()}`,
+          supplierName: compat.internals.supplierName,
+          contractId: compat.internals.contractId,
+          packageCategory: getPackageNameForContract(compat.internals.contractId, null, compat.internals.supplierName, 0),
+        },
+      ]);
+    }
+  }, [
+    selectedProject,
+    steelAllocationRulesDB,
+    internalsAllocationRulesDB,
+    flangesContractsDB,
+    doorFramesContractsDB,
+    steelContractsDB,
+    internalsContractsDB,
+    getPackageNameForContract,
+  ]);
+
+  const handleToggleManufacturer = useCallback((mfrName: string) => {
+    setNewRfqManufacturers((prev) => {
+      let next: string[];
+      if (prev.includes(mfrName)) {
+        next = prev.filter((name) => name !== mfrName);
+      } else {
+        next = [...prev, mfrName];
+      }
+      const primaryTm = next[0] || (next.length === 0 ? null : mfrName);
+      if (primaryTm) {
+        applyContractsForManufacturer(primaryTm);
+      } else if (selectedProject) {
+        setNewRfqProvider(selectedProject.steelProvider || "");
+        setNewRfqContract(selectedProject.steelContract || "");
+        setNewRfqFlangesProvider(selectedProject.flangesProvider || "");
+        setNewRfqFlangesContract(selectedProject.flangesContract || "");
+        setNewRfqDoorFramesProvider(selectedProject.doorFramesProvider || "");
+        setNewRfqDoorFramesContract(selectedProject.doorFramesContract || "");
+        setNewRfqInternalsProvider(selectedProject.internalsProvider || "");
+        setNewRfqInternalsContract(selectedProject.internalsContract || "");
+        if (selectedProject.internalsAllocations && selectedProject.internalsAllocations.length > 0) {
+          setNewRfqInternalsAllocations([...selectedProject.internalsAllocations]);
+        }
+      }
+      return next;
+    });
+  }, [applyContractsForManufacturer, selectedProject]);
 
   // Synchronize active manufacturer region filter with selected project's location
   useEffect(() => {
@@ -5526,16 +5841,10 @@ function ConversionPage() {
                   const projectRegion = getProjectRegion(projectCountry);
                   const effectiveRegionFilter = manuRegionFilter === "auto" ? projectRegion : manuRegionFilter;
 
-                  // Filter manufacturers strictly matching the project's qualified scope
-                  const filteredMfrs = MASTER_QUALIFIED_TMS.filter((m) => {
+                  // 1. Regional and text filtering
+                  const regionalMfrs = MASTER_QUALIFIED_TMS.filter((m) => {
                     if (!m.active) return false;
-                    
-                    // Region filter: if specific region selected, match it
-                    if (effectiveRegionFilter !== "all") {
-                      if (m.region !== effectiveRegionFilter) return false;
-                    }
-
-                    // Search term filter
+                    if (effectiveRegionFilter !== "all" && m.region !== effectiveRegionFilter) return false;
                     if (manuSearchTerm.trim()) {
                       const term = manuSearchTerm.toLowerCase();
                       const matchName = m.name.toLowerCase().includes(term);
@@ -5544,7 +5853,17 @@ function ConversionPage() {
                       const matchPort = m.portOrCorridor.toLowerCase().includes(term);
                       if (!matchName && !matchCountry && !matchPlant && !matchPort) return false;
                     }
+                    return true;
+                  });
 
+                  // 2. Count SOW-compatible manufacturers
+                  const compatibleCount = regionalMfrs.filter((m) => tmCompatMap[m.id]?.isCompatible).length;
+
+                  // 3. Apply SOW filter (defaults to true; can toggle to all regional)
+                  const filteredMfrs = regionalMfrs.filter((m) => {
+                    if (filterSowOnly) {
+                      return tmCompatMap[m.id]?.isCompatible;
+                    }
                     return true;
                   });
 
@@ -5585,6 +5904,33 @@ function ConversionPage() {
                             />
                           </div>
 
+                          {/* SOW Compatibility Filter Pills */}
+                          <div className="flex bg-muted/60 p-0.5 rounded-lg border border-border">
+                            <button
+                              type="button"
+                              onClick={() => setFilterSowOnly(true)}
+                              className={`text-[11px] px-2.5 py-1 rounded-md font-medium transition-colors flex items-center gap-1.5 ${
+                                filterSowOnly
+                                  ? "bg-emerald-600 text-white shadow-xs font-semibold"
+                                  : "text-muted-foreground hover:text-foreground"
+                              }`}
+                            >
+                              <CheckCircle2 className="h-3 w-3" />
+                              <span>SOW Compatible ({compatibleCount})</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setFilterSowOnly(false)}
+                              className={`text-[11px] px-2.5 py-1 rounded-md font-medium transition-colors ${
+                                !filterSowOnly
+                                  ? "bg-primary text-primary-foreground shadow-xs font-semibold"
+                                  : "text-muted-foreground hover:text-foreground"
+                              }`}
+                            >
+                              <span>All Regional ({regionalMfrs.length})</span>
+                            </button>
+                          </div>
+
                           {/* Region Selector Pills */}
                           <div className="flex bg-muted/60 p-0.5 rounded-lg border border-border">
                             {[
@@ -5613,13 +5959,14 @@ function ConversionPage() {
                             variant="outline"
                             onClick={() => {
                               if (isAllSelected) {
-                                // Deselect all currently filtered
                                 const filteredNames = new Set(filteredMfrs.map((m) => m.name));
-                                setNewRfqManufacturers(newRfqManufacturers.filter((name) => !filteredNames.has(name)));
+                                const remaining = newRfqManufacturers.filter((name) => !filteredNames.has(name));
+                                setNewRfqManufacturers(remaining);
+                                if (remaining.length > 0) applyContractsForManufacturer(remaining[0]);
                               } else {
-                                // Select all currently filtered
                                 const combined = Array.from(new Set([...newRfqManufacturers, ...filteredMfrs.map((m) => m.name)]));
                                 setNewRfqManufacturers(combined);
+                                if (combined.length > 0) applyContractsForManufacturer(combined[0]);
                               }
                             }}
                             className={`h-8 text-xs font-semibold ${
@@ -5673,6 +6020,28 @@ function ConversionPage() {
                         </div>
                       </div>
 
+                      {/* SOW COMPATIBILITY STATUS BANNER */}
+                      {filterSowOnly && (
+                        <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex flex-wrap items-center justify-between gap-3 text-xs">
+                          <div className="flex items-center gap-2.5">
+                            <div className="h-7 w-7 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold shrink-0">
+                              <CheckCircle2 className="h-4 w-4" />
+                            </div>
+                            <div>
+                              <span className="font-bold text-emerald-400 block">
+                                Filtro por Share of Wallet (SOW) Activo
+                              </span>
+                              <span className="text-[11px] text-muted-foreground">
+                                Solo se muestran fabricantes homologados para los contratos predefinidos en este proyecto ({newRfqProvider || "Acero"}, {newRfqFlangesProvider || "Bridas"}, {newRfqInternalsProvider || "Internos"}).
+                              </span>
+                            </div>
+                          </div>
+                          <Badge variant="outline" className="text-[10px] bg-emerald-500/20 text-emerald-300 border-emerald-500/30 font-mono">
+                            {filteredMfrs.length} Fabricantes Homologados
+                          </Badge>
+                        </div>
+                      )}
+
                       {/* PROJECT TARGET CALLOUT */}
                       <div className="p-3 rounded-xl bg-muted/30 border border-border/60 flex flex-wrap items-center justify-between gap-3 text-xs">
                         <div className="flex items-center gap-3">
@@ -5711,13 +6080,7 @@ function ConversionPage() {
                             return (
                               <div
                                 key={m.id}
-                                onClick={() => {
-                                  if (isSelected) {
-                                    setNewRfqManufacturers(newRfqManufacturers.filter((name) => name !== m.name));
-                                  } else {
-                                    setNewRfqManufacturers([...newRfqManufacturers, m.name]);
-                                  }
-                                }}
+                                onClick={() => handleToggleManufacturer(m.name)}
                                 className={`rounded-xl border p-4 transition-all cursor-pointer flex flex-col justify-between space-y-3.5 relative overflow-hidden select-none ${
                                   isSelected
                                     ? "bg-primary/10 border-primary ring-1 ring-primary/40 shadow-sm"
@@ -5783,6 +6146,40 @@ function ConversionPage() {
                                     )}
                                   </div>
                                 </div>
+
+                                {/* SOW Contract Homologation Badges */}
+                                {(() => {
+                                  const compat = tmCompatMap[m.id];
+                                  return (
+                                    <div className="space-y-1.5 pt-1 border-t border-border/50 text-xs">
+                                      <div className="flex items-center justify-between text-[10px]">
+                                        <span className="font-semibold text-muted-foreground uppercase tracking-wider">
+                                          SOW Homologation:
+                                        </span>
+                                        {compat?.isCompatible ? (
+                                          <span className="text-emerald-400 font-semibold flex items-center gap-1">
+                                            <CheckCircle2 className="h-3 w-3" /> Qualified
+                                          </span>
+                                        ) : (
+                                          <span className="text-amber-400 font-semibold flex items-center gap-1">
+                                            <AlertTriangle className="h-3 w-3" /> Partial
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="flex items-center gap-1 flex-wrap">
+                                        <Badge variant="outline" className="text-[9px] px-1.5 py-0 bg-background/80 font-mono text-primary border-primary/20">
+                                          Steel: {compat?.steel.supplierName || "Arcelor"}
+                                        </Badge>
+                                        <Badge variant="outline" className="text-[9px] px-1.5 py-0 bg-background/80 font-mono text-blue-400 border-blue-500/20">
+                                          Flanges: {compat?.flanges.supplierName || "Iraeta"}
+                                        </Badge>
+                                        <Badge variant="outline" className="text-[9px] px-1.5 py-0 bg-background/80 font-mono text-purple-400 border-purple-500/20">
+                                          Internals: {compat?.internals.supplierName || "Lynxeo"}
+                                        </Badge>
+                                      </div>
+                                    </div>
+                                  );
+                                })()}
 
                                 {/* Technical Specs: Capacity & Platforms */}
                                 <div className="space-y-2 pt-1 border-t border-border/50 text-xs">
@@ -5850,13 +6247,7 @@ function ConversionPage() {
                                 return (
                                   <TableRow
                                     key={m.id}
-                                    onClick={() => {
-                                      if (isSelected) {
-                                        setNewRfqManufacturers(newRfqManufacturers.filter((name) => name !== m.name));
-                                      } else {
-                                        setNewRfqManufacturers([...newRfqManufacturers, m.name]);
-                                      }
-                                    }}
+                                    onClick={() => handleToggleManufacturer(m.name)}
                                     className={`cursor-pointer transition-colors ${
                                       isSelected ? "bg-primary/10 hover:bg-primary/15" : "hover:bg-muted/30"
                                     }`}
@@ -5938,6 +6329,29 @@ function ConversionPage() {
                     Nordex supplies these components directly to the tower fabricator. Override locked contracts only when operational exceptions arise (logged to audit).
                   </p>
                 </div>
+
+                {/* SOW SYNCHRONIZATION BANNER */}
+                {newRfqManufacturers.length > 0 && (
+                  <div className="p-3.5 rounded-xl bg-primary/10 border border-primary/25 flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <div className="flex items-center gap-2.5">
+                      <div className="h-8 w-8 rounded-lg bg-primary/20 flex items-center justify-center text-primary font-bold shrink-0">
+                        <Factory className="h-4 w-4" />
+                      </div>
+                      <div>
+                        <span className="font-bold text-foreground">
+                          Contratos Sincronizados con: <span className="text-primary">{newRfqManufacturers[0]}</span>
+                          {newRfqManufacturers.length > 1 && ` (+${newRfqManufacturers.length - 1} fabricantes seleccionados)`}
+                        </span>
+                        <span className="text-[11px] text-muted-foreground block">
+                          Los contratos de Acero, Bridas e Internos se han actualizado automáticamente según el Share of Wallet y las reglas de homologación para este fabricante.
+                        </span>
+                      </div>
+                    </div>
+                    <Badge variant="outline" className="text-[10px] bg-emerald-500/15 text-emerald-400 border-emerald-500/30 font-medium shrink-0">
+                      ✓ Reglas SOW Aplicadas
+                    </Badge>
+                  </div>
+                )}
 
                 {/* 4 ALLOCATION CARDS (2x2 GRID) */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
