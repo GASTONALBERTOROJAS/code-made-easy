@@ -73,21 +73,24 @@ function RolePicker() {
                 <button
                   key={r.id}
                   onClick={() => pick(r.id)}
-                  className="group text-left rounded-xl border border-border bg-card p-5 shadow-[var(--shadow-sm)] hover:shadow-[var(--shadow-md)] hover:border-primary/40 hover:-translate-y-0.5 transition-all"
+                  className="group text-left rounded-xl border border-border bg-card p-5 shadow-[var(--shadow-sm)] hover:shadow-[var(--shadow-md)] hover:border-primary/40 hover:-translate-y-0.5 transition-all flex flex-col justify-between"
                 >
-                  <div
-                    className="flex h-11 w-11 items-center justify-center rounded-lg mb-4"
-                    style={{ background: `color-mix(in oklab, ${r.accent} 14%, transparent)`, color: r.accent }}
-                  >
-                    <Icon className="h-[22px] w-[22px]" strokeWidth={1.75} />
+                  <div>
+                    <div
+                      className="flex h-11 w-11 items-center justify-center rounded-lg mb-4"
+                      style={{ background: `color-mix(in oklab, ${r.accent} 14%, transparent)`, color: r.accent }}
+                    >
+                      <Icon className="h-[22px] w-[22px]" strokeWidth={1.75} />
+                    </div>
+                    <div className="text-[15px] font-semibold text-foreground">
+                      {t(`role.${r.id}.title` as never)}
+                    </div>
+                    <p className="mt-1 text-[12.5px] text-muted-foreground leading-relaxed line-clamp-2">
+                      {t(`role.${r.id}.desc` as never)}
+                    </p>
                   </div>
-                  <div className="text-[15px] font-semibold text-foreground">
-                    {t(`role.${r.id}.title` as never)}
-                  </div>
-                  <p className="mt-1 text-[12.5px] text-muted-foreground leading-relaxed line-clamp-3">
-                    {t(`role.${r.id}.desc` as never)}
-                  </p>
-                  <div className="mt-4 flex items-center justify-between">
+
+                  <div className="mt-4 pt-3 border-t border-border/40 flex items-center justify-between">
                     <span className="text-[11px] text-muted-foreground font-mono">
                       {r.routes.length} {t("landing.modules")}
                     </span>
