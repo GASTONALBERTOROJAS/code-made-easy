@@ -35,6 +35,8 @@ export const getInternalsContracts = createServerFn({ method: "GET" }).handler(a
     supplierCountry: c.supplierCountry || "",
     status: c.status || "active",
     year: Number(c.year) || new Date().getFullYear(),
+    targetVolumeT: Number(c.targetVolumeKg) || Number(c.targetVolumeSets) || 0,
+    consumedVolumeT: Number(c.consumedVolumeKg) || Number(c.consumedVolumeSets) || 0,
     targetVolumeKg: Number(c.targetVolumeKg) || 0,
     consumedVolumeKg: Number(c.consumedVolumeKg) || 0,
     targetVolumeSets: Number(c.targetVolumeSets) || 0,
@@ -103,9 +105,9 @@ export const createInternalsContract = createServerFn({ method: "POST" }).inputV
     supplierCountry: data.supplierCountry,
     status: data.status || "active",
     year: data.year,
-    targetVolumeKg: data.targetVolumeKg,
+    targetVolumeKg: data.targetVolumeKg || data.targetVolumeT || 0,
     consumedVolumeKg: 0,
-    targetVolumeSets: data.targetVolumeSets || 0,
+    targetVolumeSets: data.targetVolumeSets || data.targetVolumeT || 0,
     consumedVolumeSets: 0,
     orderCutOffDate: data.orderCutOffDate,
     paymentTerms: data.paymentTerms,
@@ -480,7 +482,6 @@ export const updateContractBaseInfo = createServerFn({ method: "POST" }).inputVa
     validFrom: data.validFrom,
     validUntil: data.validUntil,
     globalIncoterm: data.globalIncoterm,
-    paymentTerms: data.paymentTerms,
     additionalConditions: data.additionalConditions,
   }).where(eq(dbInternalsContracts.id, data.id));
   return { success: true };

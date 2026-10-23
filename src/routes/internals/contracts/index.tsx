@@ -54,24 +54,20 @@ import { getTowerManufacturers } from "@/functions/projects";
 import { getInternalsSuppliers } from "@/functions/internals-suppliers";
 import { getComponentCatalog } from "@/functions/internals-catalog";
 import { getInternalsLogisticsContracts, getInternalsDemandPoolingAnalysis } from "@/functions/internals-logistics";
-import { getInternalsTariffs } from "@/functions/internals-tariffs";
 import { NewLogisticsContractDialog } from "./components/NewLogisticsContractDialog";
 import { LogisticsContractsSection } from "./components/LogisticsContractsSection";
 import { DemandPoolingWorkbench } from "./components/DemandPoolingWorkbench";
-import { CustomsForeignTradeSection } from "./components/CustomsForeignTradeSection";
-import { NewTariffDialog } from "./components/NewTariffDialog";
-import { Truck, Scale, Sparkles, Layers, Box, RotateCcw } from "lucide-react";
+import { Truck, Sparkles, Layers, Box, RotateCcw } from "lucide-react";
 
 export const Route = createFileRoute("/internals/contracts/")({
   loader: async () => {
     const { projects, contracts } = await import("@/functions/internals-contracts").then(m => m.getInternalsDemandProjects());
-    const [manufacturersList, suppliersList, catalogRes, logisticsContracts, poolingGroups, tariffs] = await Promise.all([
+    const [manufacturersList, suppliersList, catalogRes, logisticsContracts, poolingGroups] = await Promise.all([
       getTowerManufacturers(),
       getInternalsSuppliers(),
       getComponentCatalog(),
       getInternalsLogisticsContracts(),
-      getInternalsDemandPoolingAnalysis(),
-      getInternalsTariffs()
+      getInternalsDemandPoolingAnalysis()
     ]);
     return {
       projects,
@@ -80,8 +76,7 @@ export const Route = createFileRoute("/internals/contracts/")({
       suppliersList,
       catalog: catalogRes?.catalog || [],
       logisticsContracts,
-      poolingGroups,
-      tariffs
+      poolingGroups
     };
   },
   component: ContractsList,
@@ -92,22 +87,22 @@ export const Route = createFileRoute("/internals/contracts/")({
 // ============================================================
 function ContractBar({ contract, projects }: { contract: Contract, projects: Project[] }) {
   const { t } = useI18n();
-  const consumed = contract.consumedVolumeT;
+  const consumed = contract.consumedVolumeT ?? (contract as any).consumedVolumeKg ?? 0;
   const pending = projects
     .filter(p => (p.contractAssignments || []).some(a => a.contractId === contract.id))
     .filter(p => ["cao", "pre_release", "pre_approved"].includes(p.status))
     .reduce((sum, p) => {
       const assignment = (p.contractAssignments || []).find(a => a.contractId === contract.id);
-      return sum + (assignment?.tonnageAssigned || 0);
+      return sum + (assignment?.tonnageAssigned || (assignment as any)?.setsAssigned || 0);
     }, 0);
-  const total = contract.targetVolumeT;
+  const total = contract.targetVolumeT ?? (contract as any).targetVolumeKg ?? 0;
   const remaining = Math.max(total - consumed - pending, 0);
 
-  const pctConsumed = (consumed / total) * 100;
-  const pctPending = (pending / total) * 100;
-  const pctRemaining = (remaining / total) * 100;
+  const pctConsumed = total > 0 ? (consumed / total) * 100 : 0;
+  const pctPending = total > 0 ? (pending / total) * 100 : 0;
+  const pctRemaining = total > 0 ? (remaining / total) * 100 : 0;
 
-  const fmt = (v: number) => new Intl.NumberFormat("en-US").format(Math.round(v));
+  const fmt = (v: number) => new Intl.NumberFormat("en-US").format(Math.round(v || 0));
 
   return (
     <div className="w-full min-w-[250px] max-w-[280px]">
@@ -977,12 +972,11 @@ function ContractsList() {
     suppliersList,
     catalog,
     logisticsContracts: loadedLogisticsContracts = [],
-    poolingGroups: loadedPoolingGroups = [],
-    tariffs: loadedTariffs = []
+    poolingGroups: loadedPoolingGroups = []
   } = Route.useLoaderData();
   const projects = loadedProjects as unknown as Project[];
   
-  const [activeSubModule, setActiveSubModule] = useState<"supply" | "logistics" | "pooling" | "customs">("supply");
+  const [activeSubModule, setActiveSubModule] = useState<"supply" | "logistics" | "pooling">("supply");
 
   // Enrich dynamic manufacturers with region
   const manufacturers = useMemo(() => {
@@ -1042,8 +1036,8 @@ function ContractsList() {
   const hasFilters = filterStatuses.length > 0 || filterYears.length > 0 || filterRegions.length > 0;
 
   const activeCount = contracts.filter(c => c.status === "active").length;
-  const totalVolume = contracts.filter(c => c.status === "active").reduce((acc, c) => acc + c.targetVolumeT, 0);
-  const totalConsumed = contracts.filter(c => c.status === "active").reduce((acc, c) => acc + c.consumedVolumeT, 0);
+  const totalVolume = contracts.filter(c => c.status === "active").reduce((acc, c) => acc + (c.targetVolumeT ?? (c as any).targetVolumeKg ?? 0), 0);
+  const totalConsumed = contracts.filter(c => c.status === "active").reduce((acc, c) => acc + (c.consumedVolumeT ?? (c as any).consumedVolumeKg ?? 0), 0);
 
   const statusColor: Record<string, string> = {
     active: "bg-success/10 text-success border-success/30",
@@ -1074,9 +1068,6 @@ function ContractsList() {
         />
       );
     }
-    if (activeSubModule === "customs") {
-      return <NewTariffDialog onSaved={() => router.invalidate()} />;
-    }
     return (
       <Button
         variant="outline"
@@ -1095,18 +1086,14 @@ function ContractsList() {
           ? t("internals.contracts.title" as any)
           : activeSubModule === "logistics"
           ? "Logistics Contracts & Volume Tiers"
-          : activeSubModule === "pooling"
-          ? "Cross-Project Demand Pooling & Logistics Savings"
-          : "Foreign Trade & Customs Duties (María Luisa)"
+          : "Cross-Project Demand Pooling & Logistics Savings"
       }
       subtitle={
         activeSubModule === "supply"
           ? t("internals.contracts.subtitle" as any)
           : activeSubModule === "logistics"
           ? "Negotiated forwarder routes, Incoterms, factory vs direct-to-site dispatch, and quantity discount brackets."
-          : activeSubModule === "pooling"
-          ? "Combine identical internals packages across concurrent projects to reach higher volume brackets and calculate € savings."
-          : "Maintain import tariffs, antidumping duties, and customs clearance fees applied during conversion/project costing."
+          : "Combine identical internals packages across concurrent projects to reach higher volume brackets and calculate € savings."
       }
       actions={renderActions()}
     >
@@ -1156,21 +1143,6 @@ function ContractsList() {
             Volume Discount
           </span>
         </button>
-
-        <button
-          onClick={() => setActiveSubModule("customs")}
-          className={`h-10 px-4 rounded-xl text-[13px] font-semibold flex items-center gap-2 transition-all ${
-            activeSubModule === "customs"
-              ? "bg-white text-primary shadow-xs font-bold"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <Scale className="h-4 w-4" />
-          <span>Foreign Trade (María Luisa)</span>
-          <Badge variant="secondary" className="ml-1 text-[11px] px-1.5 py-0 h-5 font-mono">
-            {loadedTariffs.length}
-          </Badge>
-        </button>
       </div>
 
       {activeSubModule === "supply" && (
@@ -1183,7 +1155,7 @@ function ContractsList() {
         </Card>
         <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-gradient-to-br from-success/5 to-white transition-all hover:shadow-[var(--shadow-md)]">
           <p className="text-[12px] font-medium text-success uppercase tracking-wider">{t("internals.contracts.kpi.available" as any)}</p>
-          <p className="mt-2 text-3xl font-light text-success">{new Intl.NumberFormat("en-US").format(totalVolume - totalConsumed)}<span className="text-[14px] font-normal text-success/70 ml-1">t</span></p>
+          <p className="mt-2 text-3xl font-light text-success">{new Intl.NumberFormat("en-US").format(Math.max(0, totalVolume - totalConsumed))}<span className="text-[14px] font-normal text-success/70 ml-1">t</span></p>
         </Card>
         <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white transition-all hover:shadow-[var(--shadow-md)]">
           <p className="text-[12px] font-medium text-muted-foreground uppercase tracking-wider">{t("internals.contracts.kpi.volume" as any)}</p>
@@ -1391,10 +1363,6 @@ function ContractsList() {
 
     {activeSubModule === "pooling" && (
       <DemandPoolingWorkbench poolingGroups={loadedPoolingGroups} />
-    )}
-
-    {activeSubModule === "customs" && (
-      <CustomsForeignTradeSection tariffs={loadedTariffs} />
     )}
     </PageShell>
   );
