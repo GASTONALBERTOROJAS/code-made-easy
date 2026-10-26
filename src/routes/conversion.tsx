@@ -6038,45 +6038,45 @@ function ConversionPage() {
                                 </div>
 
 
-                                {/* Technical Specs: Capacity & Platforms */}
-                                <div className="space-y-2 pt-1 border-t border-border/50 text-xs">
-                                  {/* Monthly Capacity Meter */}
-                                  <div className="flex items-center justify-between text-[11px]">
-                                    <span className="text-muted-foreground">Monthly Capacity:</span>
-                                    <span className="font-mono font-bold text-foreground">
-                                      {m.monthlyCapacityWtg} WTGs / mo
-                                      <span className="text-[10px] text-muted-foreground font-normal ml-1">(max Ø {m.maxDiameterM}m)</span>
-                                    </span>
-                                  </div>
-                                  <div className="w-full bg-muted/60 h-1.5 rounded-full overflow-hidden">
-                                    <div
-                                      className="h-full bg-primary/70 rounded-full"
-                                      style={{ width: `${Math.min(100, (m.monthlyCapacityWtg / 22) * 100)}%` }}
-                                    />
-                                  </div>
+                                {/* Capacidad Remanente */}
+                                {(() => {
+                                  const committedWtg = rfqs
+                                    .filter((r) => r.manufacturer.toLowerCase().trim() === m.name.toLowerCase().trim() && r.status !== "Rechazado")
+                                    .reduce((sum, r) => sum + (r.qty || 0), 0);
+                                  const remainingWtg = Math.max(0, m.monthlyCapacityWtg - (committedWtg % m.monthlyCapacityWtg));
+                                  const percentAvailable = Math.round((remainingWtg / m.monthlyCapacityWtg) * 100);
 
-                                  {/* Supported Platforms Tags */}
-                                  <div className="flex items-center justify-between text-[11px] pt-1">
-                                    <span className="text-muted-foreground text-[10px]">Platforms:</span>
-                                    <div className="flex items-center gap-1 flex-wrap justify-end">
-                                      {m.platforms.slice(0, 2).map((p) => (
-                                        <span key={p} className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-background border border-border/60 text-foreground">
-                                          {p}
+                                  return (
+                                    <>
+                                      <div className="space-y-1.5 pt-2 border-t border-border/50 text-xs">
+                                        <div className="flex items-center justify-between text-[11px]">
+                                          <span className="text-muted-foreground font-medium">Capacidad Remanente:</span>
+                                          <span className="font-mono font-bold text-foreground">
+                                            {remainingWtg} WTGs / mes
+                                          </span>
+                                        </div>
+                                        <div className="w-full bg-muted/60 h-1.5 rounded-full overflow-hidden">
+                                          <div
+                                            className={`h-full rounded-full transition-all ${
+                                              percentAvailable < 30 ? "bg-amber-500" : "bg-primary"
+                                            }`}
+                                            style={{ width: `${Math.min(100, Math.max(5, percentAvailable))}%` }}
+                                          />
+                                        </div>
+                                      </div>
+
+                                      {/* Selection Footer Status */}
+                                      <div className="pt-2 border-t border-border/40 flex items-center justify-between text-[11px]">
+                                        <span className="text-[10px] text-muted-foreground">
+                                          {isSelected ? "Seleccionado para RFQ" : "Disponible para licitar"}
                                         </span>
-                                      ))}
-                                    </div>
-                                  </div>
-                                </div>
-
-                                {/* Selection Footer Status */}
-                                <div className="pt-2 border-t border-border/40 flex items-center justify-between text-[11px]">
-                                  <Badge variant="outline" className="text-[9px] bg-emerald-500/10 text-emerald-400 border-emerald-500/20">
-                                    ✓ Qualified Tier-1 TM
-                                  </Badge>
-                                  <span className={`text-[10px] font-semibold ${isSelected ? "text-primary" : "text-muted-foreground"}`}>
-                                    {isSelected ? "✓ Active for Dispatch" : "Click to select"}
-                                  </span>
-                                </div>
+                                        <span className={`text-[10px] font-semibold ${isSelected ? "text-primary font-bold" : "text-muted-foreground"}`}>
+                                          {isSelected ? "✓ Active for Dispatch" : "Click to select"}
+                                        </span>
+                                      </div>
+                                    </>
+                                  );
+                                })()}
                               </div>
                             );
                           })}
@@ -6092,8 +6092,7 @@ function ConversionPage() {
                                 <TableHead className="w-12 text-center"></TableHead>
                                 <TableHead className="text-xs font-semibold">Fabricator & Facility</TableHead>
                                 <TableHead className="text-xs font-semibold">Country / Region</TableHead>
-                                <TableHead className="text-xs font-semibold text-center w-36">Monthly Capacity</TableHead>
-                                <TableHead className="text-xs font-semibold">Approved Platforms</TableHead>
+                                <TableHead className="text-xs font-semibold text-center w-36">Capacidad Remanente</TableHead>
                                 <TableHead className="text-xs font-semibold text-center w-28">Status</TableHead>
                               </TableRow>
                             </TableHeader>
@@ -6128,17 +6127,15 @@ function ConversionPage() {
                                       <div className="text-[10px] text-muted-foreground font-mono">{m.region}</div>
                                     </TableCell>
                                     <TableCell className="py-2.5 text-center font-mono font-bold text-xs">
-                                      <div>{m.monthlyCapacityWtg} WTGs / mo</div>
-                                      <div className="text-[10px] font-normal text-muted-foreground">max Ø {m.maxDiameterM}m</div>
-                                    </TableCell>
-                                    <TableCell className="py-2.5">
-                                      <div className="flex items-center gap-1 flex-wrap">
-                                        {m.platforms.map((p) => (
-                                          <Badge key={p} variant="secondary" className="text-[9px] px-1.5 py-0 font-mono">
-                                            {p}
-                                          </Badge>
-                                        ))}
-                                      </div>
+                                      {(() => {
+                                        const committedWtg = rfqs
+                                          .filter((r) => r.manufacturer.toLowerCase().trim() === m.name.toLowerCase().trim() && r.status !== "Rechazado")
+                                          .reduce((sum, r) => sum + (r.qty || 0), 0);
+                                        const remainingWtg = Math.max(0, m.monthlyCapacityWtg - (committedWtg % m.monthlyCapacityWtg));
+                                        return (
+                                          <div>{remainingWtg} WTGs / mo</div>
+                                        );
+                                      })()}
                                     </TableCell>
                                     <TableCell className="text-center py-2.5">
                                       <Badge
@@ -7905,7 +7902,7 @@ function ConversionPage() {
                   {newRfqModel || "—"}
                 </div>
                 <div className="text-[10px] text-muted-foreground">
-                  {selectedProject?.hubHeight ? `${selectedProject.hubHeight}m HH` : "Standard Spec"}
+                  {(selectedProject as any)?.hubHeight ? `${(selectedProject as any).hubHeight}m HH` : "Standard Spec"}
                 </div>
               </div>
 
