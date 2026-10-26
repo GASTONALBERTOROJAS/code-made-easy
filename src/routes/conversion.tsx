@@ -6020,27 +6020,6 @@ function ConversionPage() {
                         </div>
                       </div>
 
-                      {/* SOW COMPATIBILITY STATUS BANNER */}
-                      {filterSowOnly && (
-                        <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex flex-wrap items-center justify-between gap-3 text-xs">
-                          <div className="flex items-center gap-2.5">
-                            <div className="h-7 w-7 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold shrink-0">
-                              <CheckCircle2 className="h-4 w-4" />
-                            </div>
-                            <div>
-                              <span className="font-bold text-emerald-400 block">
-                                Filtro por Share of Wallet (SOW) Activo
-                              </span>
-                              <span className="text-[11px] text-muted-foreground">
-                                Solo se muestran fabricantes homologados para los contratos predefinidos en este proyecto ({newRfqProvider || "Acero"}, {newRfqFlangesProvider || "Bridas"}, {newRfqInternalsProvider || "Internos"}).
-                              </span>
-                            </div>
-                          </div>
-                          <Badge variant="outline" className="text-[10px] bg-emerald-500/20 text-emerald-300 border-emerald-500/30 font-mono">
-                            {filteredMfrs.length} Fabricantes Homologados
-                          </Badge>
-                        </div>
-                      )}
 
                       {/* PROJECT TARGET CALLOUT */}
                       <div className="p-3 rounded-xl bg-muted/30 border border-border/60 flex flex-wrap items-center justify-between gap-3 text-xs">
