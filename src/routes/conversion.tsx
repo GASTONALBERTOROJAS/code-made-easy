@@ -6050,39 +6050,6 @@ function ConversionPage() {
                                   </div>
                                 </div>
 
-                                {/* SOW Contract Homologation Badges */}
-                                {(() => {
-                                  const compat = tmCompatMap[m.id];
-                                  return (
-                                    <div className="space-y-1.5 pt-1 border-t border-border/50 text-xs">
-                                      <div className="flex items-center justify-between text-[10px]">
-                                        <span className="font-semibold text-muted-foreground uppercase tracking-wider">
-                                          SOW Homologation:
-                                        </span>
-                                        {compat?.isCompatible ? (
-                                          <span className="text-emerald-400 font-semibold flex items-center gap-1">
-                                            <CheckCircle2 className="h-3 w-3" /> Qualified
-                                          </span>
-                                        ) : (
-                                          <span className="text-amber-400 font-semibold flex items-center gap-1">
-                                            <AlertTriangle className="h-3 w-3" /> Partial
-                                          </span>
-                                        )}
-                                      </div>
-                                      <div className="flex items-center gap-1 flex-wrap">
-                                        <Badge variant="outline" className="text-[9px] px-1.5 py-0 bg-background/80 font-mono text-primary border-primary/20">
-                                          Steel: {compat?.steel.supplierName || "Arcelor"}
-                                        </Badge>
-                                        <Badge variant="outline" className="text-[9px] px-1.5 py-0 bg-background/80 font-mono text-blue-400 border-blue-500/20">
-                                          Flanges: {compat?.flanges.supplierName || "Iraeta"}
-                                        </Badge>
-                                        <Badge variant="outline" className="text-[9px] px-1.5 py-0 bg-background/80 font-mono text-purple-400 border-purple-500/20">
-                                          Internals: {compat?.internals.supplierName || "Lynxeo"}
-                                        </Badge>
-                                      </div>
-                                    </div>
-                                  );
-                                })()}
 
                                 {/* Technical Specs: Capacity & Platforms */}
                                 <div className="space-y-2 pt-1 border-t border-border/50 text-xs">
