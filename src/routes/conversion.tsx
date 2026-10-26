@@ -121,6 +121,7 @@ import {
   Eye,
   Snowflake,
   Building2,
+  ShieldCheck,
   RotateCcw,
 } from "lucide-react";
 import {
@@ -1417,6 +1418,7 @@ function ConversionPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState<{ open: boolean, title: string, desc: string, onConfirm: () => void }>({ open: false, title: "", desc: "", onConfirm: () => {} });
   const [isCreatingRfq, setIsCreatingRfq] = useState(false);
+  const [isConfirmDispatchOpen, setIsConfirmDispatchOpen] = useState(false);
   const [isRegisteringCap, setIsRegisteringCap] = useState(false);
   const [triggeredAccelerations, setTriggeredAccelerations] = useState<string[]>([]);
 
@@ -2311,11 +2313,10 @@ function ConversionPage() {
   };
 
   // Handle RFQ creation submission � persists to DB
-  const handleCreateRfq = async (e: React.FormEvent) => {
+  const handleCreateRfq = (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
-    setIsSubmitting(true);
-    try {
+
     if (!newRfqProjectName) {
       alert("Please select a project.");
       return;
@@ -2345,8 +2346,17 @@ function ConversionPage() {
       return;
     }
 
-    const tenderBatchId = `BATCH-${Date.now()}-${newRfqProjectName.replace(/[^a-zA-Z0-9]/g, "_")}`;
-    const newCreatedRfqs: Rfq[] = [];
+    // Open confirmation summary pop-up before dispatching
+    setIsConfirmDispatchOpen(true);
+  };
+
+  // Executes dispatch of all RFQs after user confirms the pre-dispatch summary
+  const executeDispatchRfq = async () => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      const tenderBatchId = `BATCH-${Date.now()}-${newRfqProjectName.replace(/[^a-zA-Z0-9]/g, "_")}`;
+      const newCreatedRfqs: Rfq[] = [];
 
     for (let index = 0; index < newRfqManufacturers.length; index++) {
       const manuName = newRfqManufacturers[index];
@@ -2506,6 +2516,7 @@ function ConversionPage() {
     setBypassWarning(false);
     setIncompleteProjectWarning(null);
     setReminderSent(false);
+    setIsConfirmDispatchOpen(false);
     setIsCreatingRfq(false);
     } finally { setIsSubmitting(false); }
   };
@@ -8191,7 +8202,7 @@ function ConversionPage() {
                   ) : (
                     <span className="flex items-center gap-1.5">
                       <Send className="h-3.5 w-3.5" />
-                      Create & Dispatch RFQs ({newRfqManufacturers.length})
+                      Revisar y Despachar RFQs ({newRfqManufacturers.length})
                     </span>
                   )}
                 </Button>
@@ -8200,6 +8211,192 @@ function ConversionPage() {
           </form>
         </SheetContent>
       </Sheet>
+
+      {/* DIALOG: CONFIRMATION & PRE-DISPATCH CONTRACT SUMMARY */}
+      <Dialog open={isConfirmDispatchOpen} onOpenChange={setIsConfirmDispatchOpen}>
+        <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden bg-background border-border text-foreground shadow-2xl">
+          <DialogHeader className="p-6 pb-4 border-b border-border bg-muted/20 shrink-0">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-primary/10 text-primary border border-primary/20">
+                <Send className="h-5 w-5" />
+              </div>
+              <div>
+                <DialogTitle className="text-base font-bold text-foreground flex items-center gap-2">
+                  Confirmar Despacho Oficial de RFQs
+                  <Badge variant="outline" className="text-xs bg-primary/10 text-primary border-primary/30">
+                    {newRfqManufacturers.length} {newRfqManufacturers.length === 1 ? "Torrero" : "Torreros"}
+                  </Badge>
+                </DialogTitle>
+                <DialogDescription className="text-xs text-muted-foreground mt-0.5">
+                  Verifica el resumen de parámetros y la matriz de contratos asignada por fabricante antes del envío.
+                </DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
+
+          <div className="flex-1 overflow-y-auto p-6 space-y-5">
+            {/* Project Specs Summary Cards */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="p-3 rounded-xl border border-border bg-muted/20">
+                <div className="text-[10px] uppercase font-bold text-muted-foreground">Proyecto</div>
+                <div className="font-bold text-foreground text-sm truncate" title={newRfqProjectName}>
+                  {newRfqProjectName || "—"}
+                </div>
+                <div className="text-[10px] text-muted-foreground truncate">
+                  {selectedProject?.installationCountry || selectedProject?.country || "Europe"}
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl border border-border bg-muted/20">
+                <div className="text-[10px] uppercase font-bold text-muted-foreground">Modelo de Torre</div>
+                <div className="font-bold text-foreground text-sm truncate" title={newRfqModel}>
+                  {newRfqModel || "—"}
+                </div>
+                <div className="text-[10px] text-muted-foreground">
+                  {selectedProject?.hubHeight ? `${selectedProject.hubHeight}m HH` : "Standard Spec"}
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl border border-border bg-muted/20">
+                <div className="text-[10px] uppercase font-bold text-muted-foreground">Cantidad Solicitada</div>
+                <div className="font-bold text-foreground text-sm">
+                  {newRfqQty} <span className="text-xs font-normal text-muted-foreground">WTG</span>
+                </div>
+                <div className="text-[10px] text-emerald-500 font-medium">
+                  {currentModelMaxQty} WTG restantes en proyecto
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl border border-border bg-muted/20">
+                <div className="text-[10px] uppercase font-bold text-muted-foreground">Puerto de Destino</div>
+                <div className="font-bold text-foreground text-sm truncate" title={newRfqDestinationPort}>
+                  {newRfqDestinationPort || "—"}
+                </div>
+                <div className="text-[10px] text-muted-foreground">
+                  Incoterm EXW / Site Delivery
+                </div>
+              </div>
+            </div>
+
+            {/* Matrix of Contracts per TM */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                  <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+                  Matriz de Contratos Direct Buy por Torrero
+                </h4>
+                <span className="text-[11px] text-muted-foreground">
+                  Cada torrero recibirá su RFQ individual con estos contratos vinculados
+                </span>
+              </div>
+
+              <div className="overflow-x-auto rounded-xl border border-border bg-background shadow-xs">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-muted/60 text-muted-foreground border-b border-border text-[11px]">
+                      <th className="py-2.5 px-3.5 font-semibold">Torrero (Fabricante)</th>
+                      <th className="py-2.5 px-3 font-semibold">Acero (Plates)</th>
+                      <th className="py-2.5 px-3 font-semibold">Bridas (Flanges)</th>
+                      <th className="py-2.5 px-3 font-semibold">Door Frames</th>
+                      <th className="py-2.5 px-3 font-semibold">Internos</th>
+                      <th className="py-2.5 px-3 font-semibold text-center">Estado SOW</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/60">
+                    {newRfqManufacturers.map((mName) => {
+                      const mConfig = contractsByManufacturer[mName] || resolveContractsForManufacturer(mName);
+                      return (
+                        <tr key={mName} className="hover:bg-muted/20 transition-colors">
+                          <td className="py-3 px-3.5 font-bold text-foreground">
+                            <div className="flex items-center gap-2">
+                              <Factory className="h-3.5 w-3.5 text-primary shrink-0" />
+                              <span>{mName}</span>
+                            </div>
+                          </td>
+                          <td className="py-3 px-3">
+                            <div className="font-semibold text-foreground text-[11px]">{mConfig.steelProvider || "—"}</div>
+                            <div className="text-[10px] text-muted-foreground font-mono truncate max-w-[130px]" title={mConfig.steelContract}>
+                              {mConfig.steelContract || "No contract"}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3">
+                            <div className="font-semibold text-foreground text-[11px]">{mConfig.flangesProvider || "—"}</div>
+                            <div className="text-[10px] text-muted-foreground font-mono truncate max-w-[130px]" title={mConfig.flangesContract}>
+                              {mConfig.flangesContract || "No contract"}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3">
+                            <div className="font-semibold text-foreground text-[11px]">{mConfig.doorFramesProvider || "—"}</div>
+                            <div className="text-[10px] text-muted-foreground font-mono truncate max-w-[130px]" title={mConfig.doorFramesContract}>
+                              {mConfig.doorFramesContract || "No contract"}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3">
+                            <div className="font-semibold text-foreground text-[11px]">{mConfig.internalsProvider || "—"}</div>
+                            <div className="text-[10px] text-muted-foreground font-mono truncate max-w-[130px]" title={mConfig.internalsContract}>
+                              {mConfig.internalsContract || "Default BOM"}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 text-center">
+                            {mConfig.isSowCompliant ? (
+                              <Badge variant="outline" className="text-[10px] bg-emerald-500/15 text-emerald-400 border-emerald-500/30 font-medium">
+                                ✓ SOW Validado
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="text-[10px] bg-amber-500/15 text-amber-400 border-amber-500/30 font-medium">
+                                Personalizado
+                              </Badge>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Dispatch Disclaimer Notice */}
+            <div className="p-3.5 rounded-xl bg-blue-500/10 border border-blue-500/20 text-xs text-blue-200 flex items-start gap-2.5">
+              <CheckCircle2 className="h-4 w-4 text-blue-400 mt-0.5 shrink-0" />
+              <div className="leading-relaxed">
+                <span className="font-bold text-foreground">Acción irreversible de licitación:</span> Al confirmar, se crearán <strong className="text-foreground">{newRfqManufacturers.length} RFQs</strong> en el sistema con un plazo de cotización de 14 días. Cada fabricante tendrá acceso a su portal privado para ingresar ofertas de conversión.
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter className="p-4 border-t border-border bg-muted/20 flex flex-row items-center justify-between shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setIsConfirmDispatchOpen(false)}
+              className="h-8 text-xs border-border hover:bg-muted text-foreground"
+            >
+              ← Volver y Modificar
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={executeDispatchRfq}
+              disabled={isSubmitting}
+              className="h-8 text-xs bg-primary hover:bg-primary/90 text-primary-foreground font-semibold shadow-sm gap-1.5"
+            >
+              {isSubmitting ? (
+                <>
+                  <Clock className="h-3.5 w-3.5 animate-spin" />
+                  Despachando...
+                </>
+              ) : (
+                <>
+                  <Send className="h-3.5 w-3.5" />
+                  Confirmar y Despachar ({newRfqManufacturers.length} RFQs)
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* DIALOG SHEET 4: REGISTRATION FORM FOR TECHNICAL CAPABILITIES */}
       <Sheet open={isRegisteringCap} onOpenChange={setIsRegisteringCap}>
