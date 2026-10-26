@@ -2325,11 +2325,6 @@ function ConversionPage() {
       alert("Please select at least one qualified manufacturer to dispatch the RFQ.");
       return;
     }
-    if (!newRfqDestinationPort.trim()) {
-      alert("Please specify the Destination Delivery Port in Step 1 (Scope & Demand) before dispatching the RFQ.");
-      setRfqModalTab("scope");
-      return;
-    }
     if (currentModelMaxQty <= 0) {
       alert("Cannot dispatch RFQ: this project has 0 remaining available towers (100% allocated).");
       setRfqModalTab("scope");
@@ -5471,8 +5466,8 @@ function ConversionPage() {
                   <Globe className="h-3 w-3 text-primary" />
                   <span>Site: {selectedProject.installationCountry || selectedProject.country || "Spain"}</span>
                 </Badge>
-                <Badge variant="outline" className={`text-xs bg-background/80 py-1 px-2.5 font-mono ${!newRfqDestinationPort.trim() ? "border-amber-500/50 text-amber-500" : ""}`}>
-                  Port: {newRfqDestinationPort.trim() || "Pending (Step 1)"}
+                <Badge variant="outline" className="text-xs bg-background/80 py-1 px-2.5 font-mono text-muted-foreground">
+                  Port: {newRfqDestinationPort.trim() || "Defined by Contracts"}
                 </Badge>
               </div>
             )}
@@ -5659,7 +5654,7 @@ function ConversionPage() {
                               <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
                                 <Anchor className="h-3.5 w-3.5 text-primary" />
                                 <span>Destination Delivery Port (Discharge Port)</span>
-                                <span className="text-red-500 font-bold">*</span>
+                                <span className="text-[11px] text-muted-foreground font-normal">(Opcional — Definido por Compradores Direct Buy)</span>
                               </label>
                               <button
                                 type="button"
@@ -5676,11 +5671,7 @@ function ConversionPage() {
                               <PopoverTrigger asChild>
                                 <button
                                   type="button"
-                                  className={`w-full h-9 px-3 rounded-md border text-xs text-left flex items-center justify-between transition-colors bg-background shadow-xs cursor-pointer ${
-                                    !newRfqDestinationPort.trim()
-                                      ? "border-amber-500/60 text-muted-foreground hover:border-amber-500"
-                                      : "border-border text-foreground hover:border-primary"
-                                  }`}
+                                  className="w-full h-9 px-3 rounded-md border text-xs text-left flex items-center justify-between transition-colors bg-background shadow-xs cursor-pointer border-border text-foreground hover:border-primary"
                                 >
                                   {newRfqDestinationPort.trim() ? (
                                     <div className="flex items-center gap-2 truncate">
@@ -5701,7 +5692,7 @@ function ConversionPage() {
                                   ) : (
                                     <span className="text-muted-foreground italic flex items-center gap-1.5">
                                       <Search className="h-3.5 w-3.5 opacity-60" />
-                                      Select qualified delivery port (e.g. Halifax, Bilbao, Rostock)...
+                                      Select delivery port (opcional - por defecto rige contrato de cada comprador)...
                                     </span>
                                   )}
                                   <ChevronDown className="h-3.5 w-3.5 opacity-60 shrink-0 ml-2" />
@@ -5844,7 +5835,7 @@ function ConversionPage() {
                                 {newRfqDestinationPort.trim() ? (
                                   <span className="text-primary font-bold">{newRfqDestinationPort}</span>
                                 ) : (
-                                  <span className="text-amber-500 italic text-[11px]">Pending user input (Required)</span>
+                                  <span className="text-muted-foreground italic text-[11px]">Definido por contratos de compra (Steel, Flanges, Internals)</span>
                                 )}
                               </span>
                             </div>
@@ -6762,7 +6753,7 @@ function ConversionPage() {
                       </div>
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between pt-2 border-t border-border/40 text-[11px] gap-2">
                         <div className="text-muted-foreground text-[10px]">
-                          Destination Delivery Port: <strong className="text-foreground">{newRfqDestinationPort || "Pending (Step 1)"}</strong>
+                          Destination Delivery Port: <strong className="text-foreground">{newRfqDestinationPort || "Definido por Contratos Direct Buy"}</strong>
                         </div>
                         <div className="flex items-center gap-2">
                           <label className="text-[10px] font-semibold text-muted-foreground whitespace-nowrap">
@@ -7010,7 +7001,7 @@ function ConversionPage() {
                           {/* Flanges Origin, Customs, & Anti-Dumping Strip */}
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between pt-2 border-t border-border/40 text-[11px] gap-2">
                             <div className="text-muted-foreground text-[10px]">
-                              Destination Delivery Port: <strong className="text-foreground">{newRfqDestinationPort || "Pending (Step 1)"}</strong>
+                              Destination Delivery Port: <strong className="text-foreground">{newRfqDestinationPort || "Definido por Contratos Direct Buy"}</strong>
                             </div>
                             <div className="flex items-center gap-2">
                               <label className="text-[10px] font-semibold text-muted-foreground whitespace-nowrap">
@@ -8269,11 +8260,11 @@ function ConversionPage() {
 
               <div className="p-3 rounded-xl border border-border bg-muted/20">
                 <div className="text-[10px] uppercase font-bold text-muted-foreground">Puerto de Destino</div>
-                <div className="font-bold text-foreground text-sm truncate" title={newRfqDestinationPort}>
-                  {newRfqDestinationPort || "—"}
+                <div className="font-bold text-foreground text-sm truncate" title={newRfqDestinationPort || "Definido por Contratos Direct Buy"}>
+                  {newRfqDestinationPort || "Definido por Contrato"}
                 </div>
                 <div className="text-[10px] text-muted-foreground">
-                  Incoterm EXW / Site Delivery
+                  Rige contrato individual de compra
                 </div>
               </div>
             </div>
