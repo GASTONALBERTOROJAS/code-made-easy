@@ -1472,7 +1472,6 @@ function ConversionPage() {
   const [newPortFormError, setNewPortFormError] = useState("");
   const [newRfqPaintingSystem, setNewRfqPaintingSystem] = useState("C4");
   const [newRfqTowerTransportCost, setNewRfqTowerTransportCost] = useState(18500);
-  const [manuRegionFilter, setManuRegionFilter] = useState<string>("auto");
   const [manuViewMode, setManuViewMode] = useState<"cards" | "table">("cards");
   const [manuSearchTerm, setManuSearchTerm] = useState<string>("");
   const [isRequestingLogistics, setIsRequestingLogistics] = useState(false);
@@ -1821,17 +1820,6 @@ function ConversionPage() {
       return next;
     });
   }, [activeContractTm, applyContractsForManufacturer, resolveContractsForManufacturer, selectedProject]);
-
-  // Synchronize active manufacturer region filter with selected project's location
-  useEffect(() => {
-    if (selectedProject) {
-      const country = selectedProject.installationCountry || selectedProject.country || (selectedProject as any).location || "";
-      const reg = getProjectRegion(country);
-      setManuRegionFilter(reg);
-    } else {
-      setManuRegionFilter("Europe");
-    }
-  }, [selectedProject]);
 
   // Helper to calculate distinct assigned towers for a given project across RFQ batches and awards
   const getProjectAllocatedTowers = useCallback(
@@ -5820,12 +5808,11 @@ function ConversionPage() {
                 {(() => {
                   const projectCountry = selectedProject?.installationCountry || selectedProject?.country || (selectedProject as any)?.location || "Spain";
                   const projectRegion = getProjectRegion(projectCountry);
-                  const effectiveRegionFilter = manuRegionFilter === "auto" ? projectRegion : manuRegionFilter;
 
-                  // 1. Regional and text filtering
+                  // 1. Regional and text filtering (always automatically filtered by project region)
                   const regionalMfrs = MASTER_QUALIFIED_TMS.filter((m) => {
                     if (!m.active) return false;
-                    if (effectiveRegionFilter !== "all" && m.region !== effectiveRegionFilter) return false;
+                    if (m.region !== projectRegion) return false;
                     if (manuSearchTerm.trim()) {
                       const term = manuSearchTerm.toLowerCase();
                       const matchName = m.name.toLowerCase().includes(term);
@@ -5869,27 +5856,6 @@ function ConversionPage() {
                               onChange={(e) => setManuSearchTerm(e.target.value)}
                               className="h-8 pl-8 pr-2 text-xs bg-background"
                             />
-                          </div>
-
-                          {/* Region Selector Pills */}
-                          <div className="flex bg-muted/60 p-0.5 rounded-lg border border-border">
-                            {[
-                              { id: projectRegion, label: `${projectRegion} (Project)` },
-                              { id: "all", label: "All Regions" },
-                            ].map((tab) => (
-                              <button
-                                key={tab.id}
-                                type="button"
-                                onClick={() => setManuRegionFilter(tab.id)}
-                                className={`text-[11px] px-2.5 py-1 rounded-md font-medium transition-colors ${
-                                  effectiveRegionFilter === tab.id
-                                    ? "bg-primary text-primary-foreground shadow-xs"
-                                    : "text-muted-foreground hover:text-foreground"
-                                }`}
-                              >
-                                {tab.label}
-                              </button>
-                            ))}
                           </div>
 
                           {/* Quick Select Buttons */}
