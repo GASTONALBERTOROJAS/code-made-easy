@@ -5466,9 +5466,6 @@ function ConversionPage() {
                   <Globe className="h-3 w-3 text-primary" />
                   <span>Site: {selectedProject.installationCountry || selectedProject.country || "Spain"}</span>
                 </Badge>
-                <Badge variant="outline" className="text-xs bg-background/80 py-1 px-2.5 font-mono text-muted-foreground">
-                  Port: {newRfqDestinationPort.trim() || "Defined by Contracts"}
-                </Badge>
               </div>
             )}
           </SheetHeader>
@@ -5649,177 +5646,6 @@ function ConversionPage() {
 
                       {selectedProject && (
                         <div className="space-y-3 pt-1">
-                          <div className="space-y-1.5">
-                            <div className="flex items-center justify-between">
-                              <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                                <Anchor className="h-3.5 w-3.5 text-primary" />
-                                <span>Destination Delivery Port (Discharge Port)</span>
-                                <span className="text-[11px] text-muted-foreground font-normal">(Opcional — Definido por Compradores Direct Buy)</span>
-                              </label>
-                              <button
-                                type="button"
-                                onClick={() => handleOpenNewPortDialog()}
-                                className="text-[11px] font-semibold text-primary hover:text-primary/80 hover:underline flex items-center gap-1 cursor-pointer transition-colors"
-                              >
-                                <Plus className="h-3 w-3" />
-                                <span>Register New Port</span>
-                              </button>
-                            </div>
-
-                            {/* Combobox Select using Popover */}
-                            <Popover open={isPortComboboxOpen} onOpenChange={setIsPortComboboxOpen}>
-                              <PopoverTrigger asChild>
-                                <button
-                                  type="button"
-                                  className="w-full h-9 px-3 rounded-md border text-xs text-left flex items-center justify-between transition-colors bg-background shadow-xs cursor-pointer border-border text-foreground hover:border-primary"
-                                >
-                                  {newRfqDestinationPort.trim() ? (
-                                    <div className="flex items-center gap-2 truncate">
-                                      <Anchor className="h-3.5 w-3.5 text-primary shrink-0" />
-                                      <span className="font-semibold text-foreground font-mono">{newRfqDestinationPort}</span>
-                                      {(() => {
-                                        const pObj = masterPorts.find(
-                                          (p) => p.name.toLowerCase() === newRfqDestinationPort.trim().toLowerCase()
-                                        );
-                                        if (!pObj) return null;
-                                        return (
-                                          <span className="text-[10px] text-muted-foreground font-sans truncate">
-                                            · {pObj.country}
-                                          </span>
-                                        );
-                                      })()}
-                                    </div>
-                                  ) : (
-                                    <span className="text-muted-foreground italic flex items-center gap-1.5">
-                                      <Search className="h-3.5 w-3.5 opacity-60" />
-                                      Select delivery port (opcional - por defecto rige contrato de cada comprador)...
-                                    </span>
-                                  )}
-                                  <ChevronDown className="h-3.5 w-3.5 opacity-60 shrink-0 ml-2" />
-                                </button>
-                              </PopoverTrigger>
-                              <PopoverContent
-                                align="start"
-                                sideOffset={4}
-                                className="w-[430px] p-0 bg-popover border border-border shadow-2xl z-[250] rounded-lg overflow-hidden"
-                              >
-                                {/* Search input */}
-                                <div className="p-2 border-b border-border/60 flex items-center gap-2 bg-muted/20">
-                                  <Search className="h-3.5 w-3.5 text-muted-foreground shrink-0 ml-1" />
-                                  <input
-                                    type="text"
-                                    value={portSearchTerm}
-                                    onChange={(e) => setPortSearchTerm(e.target.value)}
-                                    placeholder="Search port or country..."
-                                    className="w-full h-7 text-xs bg-transparent outline-none placeholder:text-muted-foreground font-sans text-foreground"
-                                    autoFocus
-                                  />
-                                  {portSearchTerm && (
-                                    <button
-                                      type="button"
-                                      onClick={() => setPortSearchTerm("")}
-                                      className="text-xs text-muted-foreground hover:text-foreground px-1"
-                                    >
-                                      ×
-                                    </button>
-                                  )}
-                                </div>
-
-                                {/* List */}
-                                <div className="max-h-[260px] overflow-y-auto p-1 text-xs space-y-0.5">
-                                  {/* Recommended for current project country */}
-                                  {recommendedPorts.length > 0 && !portSearchTerm && (
-                                    <>
-                                      <div className="px-2 pt-1.5 pb-1 flex items-center justify-between text-[10px] uppercase font-bold tracking-wider text-primary">
-                                        <span>Recommended for {projectCountryName}</span>
-                                        <Badge variant="outline" className="text-[9px] py-0 px-1 font-mono border-primary/40 text-primary">
-                                          {recommendedPorts.length}
-                                        </Badge>
-                                      </div>
-                                      {recommendedPorts.map((p) => (
-                                        <button
-                                          key={`rec-${p.id}`}
-                                          type="button"
-                                          onClick={() => handleSelectPort(p.name)}
-                                          className={`w-full px-2.5 py-1.5 rounded-md flex items-center justify-between text-left transition-colors cursor-pointer ${
-                                            newRfqDestinationPort.toLowerCase() === p.name.toLowerCase()
-                                              ? "bg-primary text-primary-foreground font-semibold"
-                                              : "hover:bg-muted text-foreground"
-                                          }`}
-                                        >
-                                          <div className="flex items-center gap-2">
-                                            <Anchor className="h-3.5 w-3.5 opacity-80 shrink-0" />
-                                            <span className="font-mono">{p.name}</span>
-                                          </div>
-                                          <span className="text-[10px] opacity-70">{p.country}</span>
-                                        </button>
-                                      ))}
-                                      <div className="my-1 border-t border-border/40" />
-                                    </>
-                                  )}
-
-                                  <div className="px-2 pt-1 pb-1 text-[10px] uppercase font-bold tracking-wider text-muted-foreground">
-                                    {portSearchTerm ? "Search Results" : "All Qualified Delivery Ports"}
-                                  </div>
-
-                                  {filteredPorts.length === 0 ? (
-                                    <div className="p-3 text-center space-y-2">
-                                      <p className="text-muted-foreground italic text-xs">
-                                        No matching port found for "{portSearchTerm}".
-                                      </p>
-                                      <button
-                                        type="button"
-                                        onClick={() => handleOpenNewPortDialog(portSearchTerm)}
-                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-primary/10 border border-primary/30 text-primary text-xs font-semibold hover:bg-primary/20 transition-colors cursor-pointer"
-                                      >
-                                        <Plus className="h-3.5 w-3.5" />
-                                        <span>Register "{normalizePortName(portSearchTerm)}" in Master Catalog</span>
-                                      </button>
-                                    </div>
-                                  ) : (
-                                    filteredPorts.map((p) => (
-                                      <button
-                                        key={p.id}
-                                        type="button"
-                                        onClick={() => handleSelectPort(p.name)}
-                                        className={`w-full px-2.5 py-1.5 rounded-md flex items-center justify-between text-left transition-colors cursor-pointer ${
-                                          newRfqDestinationPort.toLowerCase() === p.name.toLowerCase()
-                                            ? "bg-primary text-primary-foreground font-semibold"
-                                            : "hover:bg-muted text-foreground"
-                                        }`}
-                                      >
-                                        <div className="flex items-center gap-2 truncate">
-                                          <Anchor className="h-3.5 w-3.5 opacity-70 shrink-0" />
-                                          <span className="font-mono truncate">{p.name}</span>
-                                        </div>
-                                        <span className="text-[10px] opacity-70 shrink-0 ml-2">{p.country}</span>
-                                      </button>
-                                    ))
-                                  )}
-                                </div>
-
-                                {/* Footer button */}
-                                <div className="p-2 border-t border-border/60 bg-muted/30 flex items-center justify-between">
-                                  <span className="text-[10px] text-muted-foreground">
-                                    {masterPorts.length} qualified ports in catalog
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleOpenNewPortDialog(portSearchTerm)}
-                                    className="text-[11px] font-semibold text-primary hover:underline flex items-center gap-1 cursor-pointer"
-                                  >
-                                    <Plus className="h-3 w-3" />
-                                    <span>Register New Port</span>
-                                  </button>
-                                </div>
-                              </PopoverContent>
-                            </Popover>
-
-                            <p className="text-[10px] text-muted-foreground">
-                              Select from Nordex qualified port master or register a new official port if required by the project.
-                            </p>
-                          </div>
-
                           <div className="p-3 rounded-lg bg-muted/30 border border-border/60 text-xs space-y-1.5">
                             <div className="flex justify-between">
                               <span className="text-muted-foreground">Installation Country:</span>
@@ -5828,16 +5654,6 @@ function ConversionPage() {
                             <div className="flex justify-between">
                               <span className="text-muted-foreground">Total Wind Farm WTGs:</span>
                               <span className="font-mono font-bold text-foreground">{selectedProject.qty} WTGs</span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span className="text-muted-foreground">Destination Delivery Port:</span>
-                              <span className="font-medium font-mono">
-                                {newRfqDestinationPort.trim() ? (
-                                  <span className="text-primary font-bold">{newRfqDestinationPort}</span>
-                                ) : (
-                                  <span className="text-muted-foreground italic text-[11px]">Definido por contratos de compra (Steel, Flanges, Internals)</span>
-                                )}
-                              </span>
                             </div>
                           </div>
                         </div>
@@ -6753,7 +6569,7 @@ function ConversionPage() {
                       </div>
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between pt-2 border-t border-border/40 text-[11px] gap-2">
                         <div className="text-muted-foreground text-[10px]">
-                          Destination Delivery Port: <strong className="text-foreground">{newRfqDestinationPort || "Definido por Contratos Direct Buy"}</strong>
+                          Logistics Route: <strong className="text-foreground">DAP / DDP según contrato de compra</strong>
                         </div>
                         <div className="flex items-center gap-2">
                           <label className="text-[10px] font-semibold text-muted-foreground whitespace-nowrap">
@@ -7001,7 +6817,7 @@ function ConversionPage() {
                           {/* Flanges Origin, Customs, & Anti-Dumping Strip */}
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between pt-2 border-t border-border/40 text-[11px] gap-2">
                             <div className="text-muted-foreground text-[10px]">
-                              Destination Delivery Port: <strong className="text-foreground">{newRfqDestinationPort || "Definido por Contratos Direct Buy"}</strong>
+                              Logistics Route: <strong className="text-foreground">DAP / DDP según contrato de compra</strong>
                             </div>
                             <div className="flex items-center gap-2">
                               <label className="text-[10px] font-semibold text-muted-foreground whitespace-nowrap">
@@ -8259,12 +8075,12 @@ function ConversionPage() {
               </div>
 
               <div className="p-3 rounded-xl border border-border bg-muted/20">
-                <div className="text-[10px] uppercase font-bold text-muted-foreground">Puerto de Destino</div>
-                <div className="font-bold text-foreground text-sm truncate" title={newRfqDestinationPort || "Definido por Contratos Direct Buy"}>
-                  {newRfqDestinationPort || "Definido por Contrato"}
+                <div className="text-[10px] uppercase font-bold text-muted-foreground">Alcance Logístico</div>
+                <div className="font-bold text-foreground text-sm truncate">
+                  Direct Buy DDP
                 </div>
                 <div className="text-[10px] text-muted-foreground">
-                  Rige contrato individual de compra
+                  Definido por contratos de compra
                 </div>
               </div>
             </div>
