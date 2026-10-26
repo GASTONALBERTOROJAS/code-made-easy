@@ -5836,7 +5836,7 @@ function ConversionPage() {
                         <div className="space-y-0.5">
                           <div className="flex items-center gap-2 flex-wrap">
                             <h3 className="text-sm font-bold text-foreground">
-                              Qualified Tower Manufacturers (TMs)
+                              Qualified Tower Manufacturers
                             </h3>
                             <Badge variant="secondary" className="font-mono text-[10px] bg-primary/10 text-primary border border-primary/20">
                               {newRfqManufacturers.length} Selected for RFQ
