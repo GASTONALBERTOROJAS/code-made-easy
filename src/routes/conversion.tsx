@@ -5863,13 +5863,7 @@ function ConversionPage() {
                             <Badge variant="secondary" className="font-mono text-[10px] bg-primary/10 text-primary border border-primary/20">
                               {newRfqManufacturers.length} Selected for RFQ
                             </Badge>
-                            <Badge variant="outline" className="text-[10px] bg-emerald-500/10 text-emerald-400 border-emerald-500/20 font-medium">
-                              ● Filtered to {projectRegion} Scope
-                            </Badge>
                           </div>
-                          <p className="text-xs text-muted-foreground">
-                            Displaying fabricators authorized and qualified to manufacture for <strong className="text-foreground">{projectCountry}</strong> ({projectRegion} project supply chain).
-                          </p>
                         </div>
 
                         {/* REGIONAL FILTER PILLS & VIEW TOGGLE */}
