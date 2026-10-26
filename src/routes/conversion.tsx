@@ -1475,7 +1475,6 @@ function ConversionPage() {
   const [manuRegionFilter, setManuRegionFilter] = useState<string>("auto");
   const [manuViewMode, setManuViewMode] = useState<"cards" | "table">("cards");
   const [manuSearchTerm, setManuSearchTerm] = useState<string>("");
-  const [filterSowOnly, setFilterSowOnly] = useState<boolean>(true);
   const [isRequestingLogistics, setIsRequestingLogistics] = useState(false);
 
   const [projectTco, setProjectTco] = useState<ProjectTcoRecord | null>(null);
@@ -5838,16 +5837,8 @@ function ConversionPage() {
                     return true;
                   });
 
-                  // 2. Count SOW-compatible manufacturers
-                  const compatibleCount = regionalMfrs.filter((m) => tmCompatMap[m.id]?.isCompatible).length;
-
-                  // 3. Apply SOW filter (defaults to true; can toggle to all regional)
-                  const filteredMfrs = regionalMfrs.filter((m) => {
-                    if (filterSowOnly) {
-                      return tmCompatMap[m.id]?.isCompatible;
-                    }
-                    return true;
-                  });
+                  // 2. Filtered manufacturers
+                  const filteredMfrs = regionalMfrs;
 
                   const isAllSelected = filteredMfrs.length > 0 && filteredMfrs.every((m) => newRfqManufacturers.includes(m.name));
 
@@ -5878,33 +5869,6 @@ function ConversionPage() {
                               onChange={(e) => setManuSearchTerm(e.target.value)}
                               className="h-8 pl-8 pr-2 text-xs bg-background"
                             />
-                          </div>
-
-                          {/* SOW Compatibility Filter Pills */}
-                          <div className="flex bg-muted/60 p-0.5 rounded-lg border border-border">
-                            <button
-                              type="button"
-                              onClick={() => setFilterSowOnly(true)}
-                              className={`text-[11px] px-2.5 py-1 rounded-md font-medium transition-colors flex items-center gap-1.5 ${
-                                filterSowOnly
-                                  ? "bg-emerald-600 text-white shadow-xs font-semibold"
-                                  : "text-muted-foreground hover:text-foreground"
-                              }`}
-                            >
-                              <CheckCircle2 className="h-3 w-3" />
-                              <span>SOW Compatible ({compatibleCount})</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setFilterSowOnly(false)}
-                              className={`text-[11px] px-2.5 py-1 rounded-md font-medium transition-colors ${
-                                !filterSowOnly
-                                  ? "bg-primary text-primary-foreground shadow-xs font-semibold"
-                                  : "text-muted-foreground hover:text-foreground"
-                              }`}
-                            >
-                              <span>All Regional ({regionalMfrs.length})</span>
-                            </button>
                           </div>
 
                           {/* Region Selector Pills */}
