@@ -6029,16 +6029,7 @@ function ConversionPage() {
                                   </div>
                                 </div>
 
-                                {/* Plant Location */}
-                                <div className="text-xs bg-muted/40 p-2.5 rounded-lg border border-border/40">
-                                  <div className="flex items-center gap-1.5 text-foreground font-medium text-[11px]">
-                                    <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
-                                    <span className="truncate">{m.plantLocation}</span>
-                                  </div>
-                                </div>
-
-
-                                {/* Capacidad Remanente */}
+                                {/* Remaining Capacity */}
                                 {(() => {
                                   const committedWtg = rfqs
                                     .filter((r) => r.manufacturer.toLowerCase().trim() === m.name.toLowerCase().trim() && r.status !== "Rechazado")
@@ -6050,9 +6041,9 @@ function ConversionPage() {
                                     <>
                                       <div className="space-y-1.5 pt-2 border-t border-border/50 text-xs">
                                         <div className="flex items-center justify-between text-[11px]">
-                                          <span className="text-muted-foreground font-medium">Capacidad Remanente:</span>
+                                          <span className="text-muted-foreground font-medium">Remaining Capacity:</span>
                                           <span className="font-mono font-bold text-foreground">
-                                            {remainingWtg} WTGs / mes
+                                            {remainingWtg} WTGs / mo
                                           </span>
                                         </div>
                                         <div className="w-full bg-muted/60 h-1.5 rounded-full overflow-hidden">
@@ -6068,7 +6059,7 @@ function ConversionPage() {
                                       {/* Selection Footer Status */}
                                       <div className="pt-2 border-t border-border/40 flex items-center justify-between text-[11px]">
                                         <span className="text-[10px] text-muted-foreground">
-                                          {isSelected ? "Seleccionado para RFQ" : "Disponible para licitar"}
+                                          {isSelected ? "Selected for RFQ" : "Available for RFQ"}
                                         </span>
                                         <span className={`text-[10px] font-semibold ${isSelected ? "text-primary font-bold" : "text-muted-foreground"}`}>
                                           {isSelected ? "✓ Active for Dispatch" : "Click to select"}
@@ -6090,9 +6081,9 @@ function ConversionPage() {
                             <TableHeader className="bg-muted/50">
                               <TableRow className="h-9">
                                 <TableHead className="w-12 text-center"></TableHead>
-                                <TableHead className="text-xs font-semibold">Fabricator & Facility</TableHead>
+                                <TableHead className="text-xs font-semibold">Fabricator</TableHead>
                                 <TableHead className="text-xs font-semibold">Country / Region</TableHead>
-                                <TableHead className="text-xs font-semibold text-center w-36">Capacidad Remanente</TableHead>
+                                <TableHead className="text-xs font-semibold text-center w-36">Remaining Capacity</TableHead>
                                 <TableHead className="text-xs font-semibold text-center w-28">Status</TableHead>
                               </TableRow>
                             </TableHeader>
@@ -6117,10 +6108,6 @@ function ConversionPage() {
                                     </TableCell>
                                     <TableCell className="py-2.5">
                                       <div className="font-bold text-xs text-foreground">{m.name}</div>
-                                      <div className="text-[11px] text-muted-foreground flex items-center gap-1 mt-0.5">
-                                        <MapPin className="h-3 w-3 text-primary" />
-                                        <span>{m.plantLocation}</span>
-                                      </div>
                                     </TableCell>
                                     <TableCell className="py-2.5 text-xs">
                                       <div className="font-medium text-foreground">{m.flag} {m.country}</div>
