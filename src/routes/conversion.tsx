@@ -83,6 +83,8 @@ import {
   Factory,
   Wrench,
   ClipboardList,
+  ClipboardCheck,
+  Copy,
   Clock,
   Filter,
   BarChart3,
@@ -971,6 +973,24 @@ export function getTMCompatibility(
   };
 }
 
+export interface ManufacturerContractConfig {
+  manufacturerName: string;
+  steelProvider: string;
+  steelContract: string;
+  isSteelLocked: boolean;
+  flangesProvider: string;
+  flangesContract: string;
+  isFlangesLocked: boolean;
+  doorFramesProvider: string;
+  doorFramesContract: string;
+  isDoorFramesLocked: boolean;
+  internalsProvider: string;
+  internalsContract: string;
+  internalsAllocations: InternalsAllocation[];
+  isInternalsLocked: boolean;
+  isSowCompliant: boolean;
+}
+
 function ConversionPage() {
   const location = useLocation();
   const search = Route.useSearch() as any;
@@ -1422,6 +1442,8 @@ function ConversionPage() {
   const [newRfqFlanges, setNewRfqFlanges] = useState(0);
   const [newRfqSteelTariff, setNewRfqSteelTariff] = useState("");
   const [newRfqFlangesTariff, setNewRfqFlangesTariff] = useState("");
+  const [contractsByManufacturer, setContractsByManufacturer] = useState<Record<string, ManufacturerContractConfig>>({});
+  const [activeContractTm, setActiveContractTm] = useState<string>("");
 
   // New RFQ dynamic tables & governance state
   const [newRfqBOM, setNewRfqBOM] = useState<RfqItem[]>([]);
@@ -1584,55 +1606,180 @@ function ConversionPage() {
     internalsContractsDB,
   ]);
 
-  const applyContractsForManufacturer = useCallback((tmName: string) => {
-    const tm = MASTER_QUALIFIED_TMS.find((m) => m.name === tmName);
-    if (!tm) return;
+  const resolveContractsForManufacturer = useCallback(
+    (tmName: string): ManufacturerContractConfig => {
+      const tm = MASTER_QUALIFIED_TMS.find((m) => m.name === tmName);
+      if (!tm) {
+        return {
+          manufacturerName: tmName,
+          steelProvider: newRfqProvider || "ArcelorMittal",
+          steelContract: newRfqContract || "",
+          isSteelLocked: true,
+          flangesProvider: newRfqFlangesProvider || "Iraeta Energy",
+          flangesContract: newRfqFlangesContract || "",
+          isFlangesLocked: true,
+          doorFramesProvider: newRfqDoorFramesProvider || "Mock Door Frames Supplier",
+          doorFramesContract: newRfqDoorFramesContract || "",
+          isDoorFramesLocked: true,
+          internalsProvider: newRfqInternalsProvider || "Lynxeo",
+          internalsContract: newRfqInternalsContract || "",
+          internalsAllocations: newRfqInternalsAllocations.length > 0 ? [...newRfqInternalsAllocations] : [],
+          isInternalsLocked: true,
+          isSowCompliant: false,
+        };
+      }
 
-    const compat = getTMCompatibility(
-      tm,
+      const compat = getTMCompatibility(
+        tm,
+        selectedProject,
+        steelAllocationRulesDB || [],
+        internalsAllocationRulesDB || [],
+        flangesContractsDB || [],
+        doorFramesContractsDB || [],
+        steelContractsDB || [],
+        internalsContractsDB || []
+      );
+
+      const steelContract = compat.steel.contractId || newRfqContract || (steelContractsDB?.[0]?.id || "");
+      const steelProvider = compat.steel.supplierName || newRfqProvider || (steelContractsDB?.[0]?.supplierName || "ArcelorMittal");
+
+      const flangesContract = compat.flanges.contractId || newRfqFlangesContract || (flangesContractsDB?.[0]?.id || "");
+      const flangesProvider = compat.flanges.supplierName || newRfqFlangesProvider || (flangesContractsDB?.[0]?.supplierName || "Iraeta Energy");
+
+      const doorFramesContract = compat.doorFrames.contractId || newRfqDoorFramesContract || (doorFramesContractsDB?.[0]?.id || "");
+      const doorFramesProvider = compat.doorFrames.supplierName || newRfqDoorFramesProvider || (doorFramesContractsDB?.[0]?.supplierName || "Mock Door Frames Supplier");
+
+      const internalsContract = compat.internals.contractId || newRfqInternalsContract || (internalsContractsDB?.[0]?.id || "");
+      const internalsProvider = compat.internals.supplierName || newRfqInternalsProvider || (internalsContractsDB?.[0]?.supplierName || "Lynxeo");
+
+      const internalsAllocations: InternalsAllocation[] = compat.internals.contractId
+        ? [
+            {
+              id: `int-alloc-${tmName}-${Date.now()}`,
+              supplierName: compat.internals.supplierName,
+              contractId: compat.internals.contractId,
+              packageCategory: getPackageNameForContract(compat.internals.contractId, null, compat.internals.supplierName, 0),
+            },
+          ]
+        : newRfqInternalsAllocations.length > 0
+        ? [...newRfqInternalsAllocations]
+        : [];
+
+      return {
+        manufacturerName: tmName,
+        steelProvider,
+        steelContract,
+        isSteelLocked: true,
+        flangesProvider,
+        flangesContract,
+        isFlangesLocked: true,
+        doorFramesProvider,
+        doorFramesContract,
+        isDoorFramesLocked: true,
+        internalsProvider,
+        internalsContract,
+        internalsAllocations,
+        isInternalsLocked: true,
+        isSowCompliant: Boolean(compat.steel.contractId && compat.flanges.contractId),
+      };
+    },
+    [
       selectedProject,
-      steelAllocationRulesDB || [],
-      internalsAllocationRulesDB || [],
-      flangesContractsDB || [],
-      doorFramesContractsDB || [],
-      steelContractsDB || [],
-      internalsContractsDB || []
-    );
+      steelAllocationRulesDB,
+      internalsAllocationRulesDB,
+      flangesContractsDB,
+      doorFramesContractsDB,
+      steelContractsDB,
+      internalsContractsDB,
+      getPackageNameForContract,
+      newRfqProvider,
+      newRfqContract,
+      newRfqFlangesProvider,
+      newRfqFlangesContract,
+      newRfqDoorFramesProvider,
+      newRfqDoorFramesContract,
+      newRfqInternalsProvider,
+      newRfqInternalsContract,
+      newRfqInternalsAllocations,
+    ]
+  );
 
-    if (compat.steel.contractId) {
-      setNewRfqContract(compat.steel.contractId);
-      setNewRfqProvider(compat.steel.supplierName);
-    }
-    if (compat.flanges.contractId) {
-      setNewRfqFlangesContract(compat.flanges.contractId);
-      setNewRfqFlangesProvider(compat.flanges.supplierName);
-    }
-    if (compat.doorFrames.contractId) {
-      setNewRfqDoorFramesContract(compat.doorFrames.contractId);
-      setNewRfqDoorFramesProvider(compat.doorFrames.supplierName);
-    }
-    if (compat.internals.contractId) {
-      setNewRfqInternalsContract(compat.internals.contractId);
-      setNewRfqInternalsProvider(compat.internals.supplierName);
-      setNewRfqInternalsAllocations([
-        {
-          id: `int-alloc-${Date.now()}`,
-          supplierName: compat.internals.supplierName,
-          contractId: compat.internals.contractId,
-          packageCategory: getPackageNameForContract(compat.internals.contractId, null, compat.internals.supplierName, 0),
-        },
-      ]);
-    }
-  }, [
-    selectedProject,
-    steelAllocationRulesDB,
-    internalsAllocationRulesDB,
-    flangesContractsDB,
-    doorFramesContractsDB,
-    steelContractsDB,
-    internalsContractsDB,
-    getPackageNameForContract,
-  ]);
+  const applyContractsForManufacturer = useCallback((tmName: string, customConfig?: ManufacturerContractConfig) => {
+    setContractsByManufacturer((prev) => {
+      const config = customConfig || prev[tmName] || resolveContractsForManufacturer(tmName);
+      setNewRfqContract(config.steelContract);
+      setNewRfqProvider(config.steelProvider);
+      setIsSteelLocked(config.isSteelLocked);
+
+      setNewRfqFlangesContract(config.flangesContract);
+      setNewRfqFlangesProvider(config.flangesProvider);
+      setIsFlangesLocked(config.isFlangesLocked);
+
+      setNewRfqDoorFramesContract(config.doorFramesContract);
+      setNewRfqDoorFramesProvider(config.doorFramesProvider);
+      setIsDoorFramesLocked(config.isDoorFramesLocked);
+
+      setNewRfqInternalsContract(config.internalsContract);
+      setNewRfqInternalsProvider(config.internalsProvider);
+      setIsInternalsLocked(config.isInternalsLocked);
+      setNewRfqInternalsAllocations([...config.internalsAllocations]);
+
+      return {
+        ...prev,
+        [tmName]: config,
+      };
+    });
+    setActiveContractTm(tmName);
+  }, [resolveContractsForManufacturer]);
+
+  const updateActiveTmContracts = useCallback((updates: Partial<ManufacturerContractConfig>) => {
+    setActiveContractTm((currentTm) => {
+      const targetTm = currentTm || newRfqManufacturers[0] || "";
+      if (targetTm) {
+        setContractsByManufacturer((prev) => {
+          const current = prev[targetTm] || resolveContractsForManufacturer(targetTm);
+          return {
+            ...prev,
+            [targetTm]: {
+              ...current,
+              ...updates,
+            },
+          };
+        });
+      }
+      return currentTm;
+    });
+
+    if (updates.steelProvider !== undefined) setNewRfqProvider(updates.steelProvider);
+    if (updates.steelContract !== undefined) setNewRfqContract(updates.steelContract);
+    if (updates.isSteelLocked !== undefined) setIsSteelLocked(updates.isSteelLocked);
+    if (updates.flangesProvider !== undefined) setNewRfqFlangesProvider(updates.flangesProvider);
+    if (updates.flangesContract !== undefined) setNewRfqFlangesContract(updates.flangesContract);
+    if (updates.isFlangesLocked !== undefined) setIsFlangesLocked(updates.isFlangesLocked);
+    if (updates.doorFramesProvider !== undefined) setNewRfqDoorFramesProvider(updates.doorFramesProvider);
+    if (updates.doorFramesContract !== undefined) setNewRfqDoorFramesContract(updates.doorFramesContract);
+    if (updates.isDoorFramesLocked !== undefined) setIsDoorFramesLocked(updates.isDoorFramesLocked);
+    if (updates.internalsProvider !== undefined) setNewRfqInternalsProvider(updates.internalsProvider);
+    if (updates.internalsContract !== undefined) setNewRfqInternalsContract(updates.internalsContract);
+    if (updates.internalsAllocations !== undefined) setNewRfqInternalsAllocations(updates.internalsAllocations);
+    if (updates.isInternalsLocked !== undefined) setIsInternalsLocked(updates.isInternalsLocked);
+  }, [newRfqManufacturers, resolveContractsForManufacturer]);
+
+  const applyActiveContractsToAll = useCallback(() => {
+    const targetTm = activeContractTm || newRfqManufacturers[0] || "";
+    if (!targetTm) return;
+    setContractsByManufacturer((prev) => {
+      const current = prev[targetTm] || resolveContractsForManufacturer(targetTm);
+      const updated = { ...prev };
+      newRfqManufacturers.forEach((mName) => {
+        updated[mName] = {
+          ...current,
+          manufacturerName: mName,
+        };
+      });
+      return updated;
+    });
+  }, [activeContractTm, newRfqManufacturers, resolveContractsForManufacturer]);
 
   const handleToggleManufacturer = useCallback((mfrName: string) => {
     setNewRfqManufacturers((prev) => {
@@ -1642,9 +1789,21 @@ function ConversionPage() {
       } else {
         next = [...prev, mfrName];
       }
-      const primaryTm = next[0] || (next.length === 0 ? null : mfrName);
-      if (primaryTm) {
-        applyContractsForManufacturer(primaryTm);
+
+      setContractsByManufacturer((cPrev) => {
+        const updated = { ...cPrev };
+        if (!next.includes(mfrName)) {
+          delete updated[mfrName];
+        } else if (!updated[mfrName]) {
+          updated[mfrName] = resolveContractsForManufacturer(mfrName);
+        }
+        return updated;
+      });
+
+      const nextActive = next.includes(activeContractTm) ? activeContractTm : (next[0] || "");
+      setActiveContractTm(nextActive);
+      if (nextActive) {
+        applyContractsForManufacturer(nextActive);
       } else if (selectedProject) {
         setNewRfqProvider(selectedProject.steelProvider || "");
         setNewRfqContract(selectedProject.steelContract || "");
@@ -1660,7 +1819,7 @@ function ConversionPage() {
       }
       return next;
     });
-  }, [applyContractsForManufacturer, selectedProject]);
+  }, [activeContractTm, applyContractsForManufacturer, resolveContractsForManufacturer, selectedProject]);
 
   // Synchronize active manufacturer region filter with selected project's location
   useEffect(() => {
@@ -2194,6 +2353,11 @@ function ConversionPage() {
       const manuObj = manufacturers.find((m) => m.name === manuName);
       const newId = `RFQ-${new Date().getFullYear()}-${String(rfqs.length + 1 + index).padStart(3, "0")}`;
 
+      const mfrConfig = contractsByManufacturer[manuName] || resolveContractsForManufacturer(manuName);
+      const mfrInternals = (mfrConfig.internalsAllocations && mfrConfig.internalsAllocations.length > 0)
+        ? mfrConfig.internalsAllocations
+        : newRfqInternalsAllocations;
+
       const estGrossSteel = Math.round(newRfqSteel * 1.03);
       const flangeBomItem = newRfqBOM.find((b) => b.type === "flanges");
       const defaultFlangeCur = flangeBomItem?.currency || "EUR";
@@ -2217,15 +2381,15 @@ function ConversionPage() {
         flanges: newRfqFlanges,
         flangeCurrency: defaultFlangeCur,
         flangeExchangeRate: 1.0,
-        steelProvider: newRfqProvider,
-        steelContract: newRfqContract,
-        flangesProvider: newRfqFlangesProvider,
-        flangesContract: newRfqFlangesContract,
-        doorFramesProvider: newRfqDoorFramesProvider,
-        doorFramesContract: newRfqDoorFramesContract,
-        internalsProvider: newRfqInternalsAllocations.map((a) => a.supplierName).filter(Boolean).join(", ") || newRfqInternalsProvider,
-        internalsContract: newRfqInternalsAllocations.map((a) => a.contractId).filter(Boolean).join(", ") || newRfqInternalsContract,
-        internalsContracts: [...newRfqInternalsAllocations],
+        steelProvider: mfrConfig.steelProvider || newRfqProvider,
+        steelContract: mfrConfig.steelContract || newRfqContract,
+        flangesProvider: mfrConfig.flangesProvider || newRfqFlangesProvider,
+        flangesContract: mfrConfig.flangesContract || newRfqFlangesContract,
+        doorFramesProvider: mfrConfig.doorFramesProvider || newRfqDoorFramesProvider,
+        doorFramesContract: mfrConfig.doorFramesContract || newRfqDoorFramesContract,
+        internalsProvider: mfrInternals.map((a) => a.supplierName).filter(Boolean).join(", ") || mfrConfig.internalsProvider || newRfqInternalsProvider,
+        internalsContract: mfrInternals.map((a) => a.contractId).filter(Boolean).join(", ") || mfrConfig.internalsContract || newRfqInternalsContract,
+        internalsContracts: [...mfrInternals],
         logisticsCostLadder: 0,
         logisticsCostPlatform: 0,
         logisticsCostLift: 0,
@@ -2263,15 +2427,15 @@ function ConversionPage() {
             flangesTonnage: newRfqFlanges,
             flangeCurrency: defaultFlangeCur,
             flangeExchangeRate: 1.0,
-            steelProvider: newRfqProvider,
-            steelContract: newRfqContract,
-            flangesProvider: newRfqFlangesProvider,
-            flangesContract: newRfqFlangesContract,
-            doorFramesProvider: newRfqDoorFramesProvider,
-            doorFramesContract: newRfqDoorFramesContract,
-            internalsProvider: newRfqInternalsAllocations.map((a) => a.supplierName).filter(Boolean).join(", ") || newRfqInternalsProvider,
-            internalsContract: newRfqInternalsAllocations.map((a) => a.contractId).filter(Boolean).join(", ") || newRfqInternalsContract,
-            internalsContracts: newRfqInternalsAllocations,
+            steelProvider: mfrConfig.steelProvider || newRfqProvider,
+            steelContract: mfrConfig.steelContract || newRfqContract,
+            flangesProvider: mfrConfig.flangesProvider || newRfqFlangesProvider,
+            flangesContract: mfrConfig.flangesContract || newRfqFlangesContract,
+            doorFramesProvider: mfrConfig.doorFramesProvider || newRfqDoorFramesProvider,
+            doorFramesContract: mfrConfig.doorFramesContract || newRfqDoorFramesContract,
+            internalsProvider: mfrInternals.map((a) => a.supplierName).filter(Boolean).join(", ") || mfrConfig.internalsProvider || newRfqInternalsProvider,
+            internalsContract: mfrInternals.map((a) => a.contractId).filter(Boolean).join(", ") || mfrConfig.internalsContract || newRfqInternalsContract,
+            internalsContracts: mfrInternals,
             handlingFeeRate: newRfqHandlingFeeRate,
             handlingFeeAmount: Math.round(handlingFeeAmountPerTower),
             towerTransportCost: newRfqTowerTransportCost,
@@ -2283,14 +2447,14 @@ function ConversionPage() {
             partialScopeNotes: newRfqPartialNotes,
             bomItems: newRfqBOM.map((b) => {
               let assignedContractId = null;
-              if (b.type === "steel") assignedContractId = newRfqContract;
-              else if (b.type === "flanges") assignedContractId = newRfqFlangesContract;
-              else if (b.type === "doorframes") assignedContractId = newRfqDoorFramesContract;
+              if (b.type === "steel") assignedContractId = mfrConfig.steelContract || newRfqContract;
+              else if (b.type === "flanges") assignedContractId = mfrConfig.flangesContract || newRfqFlangesContract;
+              else if (b.type === "doorframes") assignedContractId = mfrConfig.doorFramesContract || newRfqDoorFramesContract;
               else if (b.type === "internals") {
-                const matched = newRfqInternalsAllocations.find((a) =>
+                const matched = mfrInternals.find((a) =>
                   a.packageCategory && (b.name.toLowerCase().includes(a.packageCategory.toLowerCase()) || a.packageCategory.toLowerCase().includes(b.name.toLowerCase()))
                 );
-                assignedContractId = matched ? matched.contractId : (newRfqInternalsAllocations[0]?.contractId || newRfqInternalsContract);
+                assignedContractId = matched ? matched.contractId : (mfrInternals[0]?.contractId || mfrConfig.internalsContract || newRfqInternalsContract);
               }
               return {
                 ...b,
@@ -5962,11 +6126,29 @@ function ConversionPage() {
                                 const filteredNames = new Set(filteredMfrs.map((m) => m.name));
                                 const remaining = newRfqManufacturers.filter((name) => !filteredNames.has(name));
                                 setNewRfqManufacturers(remaining);
-                                if (remaining.length > 0) applyContractsForManufacturer(remaining[0]);
+                                setContractsByManufacturer((cPrev) => {
+                                  const updated = { ...cPrev };
+                                  filteredNames.forEach((n) => delete updated[n]);
+                                  return updated;
+                                });
+                                const nextActive = remaining[0] || "";
+                                setActiveContractTm(nextActive);
+                                if (nextActive) applyContractsForManufacturer(nextActive);
                               } else {
                                 const combined = Array.from(new Set([...newRfqManufacturers, ...filteredMfrs.map((m) => m.name)]));
                                 setNewRfqManufacturers(combined);
-                                if (combined.length > 0) applyContractsForManufacturer(combined[0]);
+                                setContractsByManufacturer((cPrev) => {
+                                  const updated = { ...cPrev };
+                                  combined.forEach((mName) => {
+                                    if (!updated[mName]) {
+                                      updated[mName] = resolveContractsForManufacturer(mName);
+                                    }
+                                  });
+                                  return updated;
+                                });
+                                const nextActive = activeContractTm && combined.includes(activeContractTm) ? activeContractTm : combined[0];
+                                setActiveContractTm(nextActive);
+                                if (nextActive) applyContractsForManufacturer(nextActive);
                               }
                             }}
                             className={`h-8 text-xs font-semibold ${
@@ -6330,26 +6512,91 @@ function ConversionPage() {
                   </p>
                 </div>
 
-                {/* SOW SYNCHRONIZATION BANNER */}
-                {newRfqManufacturers.length > 0 && (
-                  <div className="p-3.5 rounded-xl bg-primary/10 border border-primary/25 flex flex-wrap items-center justify-between gap-3 text-xs">
-                    <div className="flex items-center gap-2.5">
-                      <div className="h-8 w-8 rounded-lg bg-primary/20 flex items-center justify-center text-primary font-bold shrink-0">
-                        <Factory className="h-4 w-4" />
-                      </div>
+                {/* PER-MANUFACTURER CONTRACT SELECTOR & SOW TOOLBAR */}
+                {newRfqManufacturers.length > 0 ? (
+                  <div className="rounded-xl border border-border bg-card/80 p-4 space-y-3 shadow-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
-                        <span className="font-bold text-foreground">
-                          Contratos Sincronizados con: <span className="text-primary">{newRfqManufacturers[0]}</span>
-                          {newRfqManufacturers.length > 1 && ` (+${newRfqManufacturers.length - 1} fabricantes seleccionados)`}
+                        <span className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-2">
+                          <Factory className="h-4 w-4 text-primary" />
+                          Asignación de Contratos por Fabricante ({newRfqManufacturers.length} seleccionados)
                         </span>
-                        <span className="text-[11px] text-muted-foreground block">
-                          Los contratos de Acero, Bridas e Internos se han actualizado automáticamente según el Share of Wallet y las reglas de homologación para este fabricante.
-                        </span>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">
+                          Selecciona un fabricante para visualizar o ajustar sus contratos. Cada torrero aplica sus propias reglas de Share of Wallet (SOW).
+                        </p>
                       </div>
+                      {newRfqManufacturers.length > 1 && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={applyActiveContractsToAll}
+                          className="h-7 text-xs border-primary/30 text-primary hover:bg-primary/10 gap-1.5"
+                          title="Copia los contratos seleccionados en la pestaña actual a todos los torreros de este lote"
+                        >
+                          <Copy className="h-3 w-3" />
+                          Aplicar a todos los torreros
+                        </Button>
+                      )}
                     </div>
-                    <Badge variant="outline" className="text-[10px] bg-emerald-500/15 text-emerald-400 border-emerald-500/30 font-medium shrink-0">
-                      ✓ Reglas SOW Aplicadas
-                    </Badge>
+
+                    {/* MANUFACTURER PILLS */}
+                    <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-border/50">
+                      {newRfqManufacturers.map((mName) => {
+                        const mConfig = contractsByManufacturer[mName] || resolveContractsForManufacturer(mName);
+                        const isActive = (activeContractTm || newRfqManufacturers[0]) === mName;
+                        return (
+                          <button
+                            key={mName}
+                            type="button"
+                            onClick={() => {
+                              setActiveContractTm(mName);
+                              applyContractsForManufacturer(mName, mConfig);
+                            }}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all ${
+                              isActive
+                                ? "bg-primary text-primary-foreground shadow-sm font-bold ring-2 ring-primary/40 scale-[1.02]"
+                                : "bg-muted/70 hover:bg-muted text-foreground border border-border/80"
+                            }`}
+                          >
+                            <Factory className={`h-3 w-3 ${isActive ? "text-primary-foreground" : "text-primary"}`} />
+                            <span>{mName}</span>
+                            {mConfig?.isSowCompliant ? (
+                              <span className={`text-[10px] px-1.5 py-0.2 rounded font-mono ${isActive ? "bg-white/20 text-white font-bold" : "bg-emerald-500/15 text-emerald-400"}`}>
+                                ✓ SOW
+                              </span>
+                            ) : (
+                              <span className={`text-[10px] px-1.5 py-0.2 rounded font-mono ${isActive ? "bg-white/20 text-white font-bold" : "bg-amber-500/15 text-amber-400"}`}>
+                                Manual
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* CURRENT ACTIVE FABRICATOR INDICATOR */}
+                    <div className="px-3 py-2 rounded-lg bg-primary/10 border border-primary/20 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[11px] text-muted-foreground">Configurando contratos para:</span>
+                        <strong className="text-foreground font-bold">{activeContractTm || newRfqManufacturers[0]}</strong>
+                        <Badge variant="outline" className="text-[10px] font-mono bg-background text-primary border-primary/30">
+                          {contractsByManufacturer[activeContractTm || newRfqManufacturers[0]]?.isSowCompliant
+                            ? "Reglas SOW Automáticas"
+                            : "Ajuste Personalizado"}
+                        </Badge>
+                      </div>
+                      <span className="text-[10px] text-muted-foreground italic">
+                        Los cambios en las tarjetas inferiores se aplican específicamente a este fabricante
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center gap-3 text-xs text-amber-300">
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
+                    <span>
+                      Aún no has seleccionado fabricantes en el <strong>Paso 2 (Manufacturer Dispatch)</strong>. Puedes previsualizar contratos base del proyecto o regresar al Paso 2 para asignar fabricantes y resolver las reglas SOW correspondientes.
+                    </span>
                   </div>
                 )}
 
@@ -6382,6 +6629,7 @@ function ConversionPage() {
                                 reason: "",
                                 onConfirm: (reason) => {
                                   setIsSteelLocked(false);
+                                  updateActiveTmContracts({ isSteelLocked: false });
                                   recordContractOverride({
                                     data: {
                                       projectId: newRfqProjectName,
@@ -6397,6 +6645,7 @@ function ConversionPage() {
                               });
                             } else {
                               setIsSteelLocked(true);
+                              updateActiveTmContracts({ isSteelLocked: true });
                             }
                           }}
                           className={`flex items-center gap-1.5 text-xs px-2 py-1 rounded font-medium transition-colors ${
@@ -6419,8 +6668,10 @@ function ConversionPage() {
                           disabled={isSteelLocked && !!newRfqProjectName}
                           value={newRfqProvider}
                           onChange={(e) => {
-                            setNewRfqProvider(e.target.value);
-                            setNewRfqContract("");
+                            updateActiveTmContracts({
+                              steelProvider: e.target.value,
+                              steelContract: "",
+                            });
                           }}
                           className="w-full h-8 text-xs bg-background rounded border border-border text-foreground px-2 disabled:opacity-60 disabled:bg-muted/40 font-medium"
                         >
@@ -6438,7 +6689,9 @@ function ConversionPage() {
                           required
                           disabled={isSteelLocked && !!newRfqProjectName}
                           value={newRfqContract}
-                          onChange={(e) => setNewRfqContract(e.target.value)}
+                          onChange={(e) => {
+                            updateActiveTmContracts({ steelContract: e.target.value });
+                          }}
                           className="w-full h-8 text-xs bg-background rounded border border-border text-foreground px-2 disabled:opacity-60 disabled:bg-muted/40 font-mono"
                         >
                           <option value="">-- Select Contract --</option>
@@ -6543,6 +6796,7 @@ function ConversionPage() {
                                 reason: "",
                                 onConfirm: (reason) => {
                                   setIsFlangesLocked(false);
+                                  updateActiveTmContracts({ isFlangesLocked: false });
                                   recordContractOverride({
                                     data: {
                                       projectId: newRfqProjectName,
@@ -6558,6 +6812,7 @@ function ConversionPage() {
                               });
                             } else {
                               setIsFlangesLocked(true);
+                              updateActiveTmContracts({ isFlangesLocked: true });
                             }
                           }}
                           className={`flex items-center gap-1.5 text-xs px-2 py-1 rounded font-medium transition-colors ${
@@ -6580,8 +6835,10 @@ function ConversionPage() {
                           disabled={isFlangesLocked && !!newRfqProjectName}
                           value={newRfqFlangesProvider}
                           onChange={(e) => {
-                            setNewRfqFlangesProvider(e.target.value);
-                            setNewRfqFlangesContract("");
+                            updateActiveTmContracts({
+                              flangesProvider: e.target.value,
+                              flangesContract: "",
+                            });
                           }}
                           className="w-full h-8 text-xs bg-background rounded border border-border text-foreground px-2 disabled:opacity-60 disabled:bg-muted/40 font-medium"
                         >
@@ -6599,7 +6856,9 @@ function ConversionPage() {
                           required
                           disabled={isFlangesLocked && !!newRfqProjectName}
                           value={newRfqFlangesContract}
-                          onChange={(e) => setNewRfqFlangesContract(e.target.value)}
+                          onChange={(e) => {
+                            updateActiveTmContracts({ flangesContract: e.target.value });
+                          }}
                           className="w-full h-8 text-xs bg-background rounded border border-border text-foreground px-2 disabled:opacity-60 disabled:bg-muted/40 font-mono"
                         >
                           <option value="">-- Select Contract --</option>
@@ -6787,6 +7046,7 @@ function ConversionPage() {
                                 reason: "",
                                 onConfirm: (reason) => {
                                   setIsDoorFramesLocked(false);
+                                  updateActiveTmContracts({ isDoorFramesLocked: false });
                                   recordContractOverride({
                                     data: {
                                       projectId: newRfqProjectName,
@@ -6808,6 +7068,7 @@ function ConversionPage() {
                               });
                             } else {
                               setIsDoorFramesLocked(true);
+                              updateActiveTmContracts({ isDoorFramesLocked: true });
                             }
                           }}
                           className={`flex items-center gap-1.5 text-xs px-2 py-1 rounded font-medium transition-colors ${
@@ -6830,8 +7091,10 @@ function ConversionPage() {
                           disabled={isDoorFramesLocked && !!newRfqProjectName}
                           value={newRfqDoorFramesProvider}
                           onChange={(e) => {
-                            setNewRfqDoorFramesProvider(e.target.value);
-                            setNewRfqDoorFramesContract("");
+                            updateActiveTmContracts({
+                              doorFramesProvider: e.target.value,
+                              doorFramesContract: "",
+                            });
                           }}
                           className="w-full h-8 text-xs bg-background rounded border border-border text-foreground px-2 disabled:opacity-60 disabled:bg-muted/40 font-medium"
                         >
@@ -6849,7 +7112,9 @@ function ConversionPage() {
                           required
                           disabled={isDoorFramesLocked && !!newRfqProjectName}
                           value={newRfqDoorFramesContract}
-                          onChange={(e) => setNewRfqDoorFramesContract(e.target.value)}
+                          onChange={(e) => {
+                            updateActiveTmContracts({ doorFramesContract: e.target.value });
+                          }}
                           className="w-full h-8 text-xs bg-background rounded border border-border text-foreground px-2 disabled:opacity-60 disabled:bg-muted/40 font-mono"
                         >
                           <option value="">-- Select Contract --</option>
@@ -6897,6 +7162,7 @@ function ConversionPage() {
                                   reason: "",
                                   onConfirm: (reason) => {
                                     setIsInternalsLocked(false);
+                                    updateActiveTmContracts({ isInternalsLocked: false });
                                     recordContractOverride({
                                       data: {
                                         projectId: newRfqProjectName,
@@ -6919,6 +7185,7 @@ function ConversionPage() {
                                 });
                               } else {
                                 setIsInternalsLocked(true);
+                                updateActiveTmContracts({ isInternalsLocked: true });
                               }
                             }}
                             className={`flex items-center gap-1.5 text-xs px-2 py-1 rounded font-medium transition-colors ${
@@ -7180,6 +7447,128 @@ function ConversionPage() {
 
               {/* TAB 4: TCO & LANDED COST SIMULATION */}
               <TabsContent value="tco" className="flex-1 min-h-0 overflow-y-auto p-6 m-0 space-y-6">
+                {/* ============================================================ */}
+                {/* SECTION 0: PRE-DISPATCH CONTRACTS & SOW SUMMARY BY FABRICATOR */}
+                {/* ============================================================ */}
+                <div className="rounded-2xl border border-border bg-card/90 p-5 space-y-4 shadow-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
+                    <div>
+                      <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
+                        <ClipboardCheck className="h-4 w-4 text-emerald-400" />
+                        <span>Resumen de Asignación de Contratos por Fabricante (Pre-Dispatch Matrix)</span>
+                        <Badge
+                          variant="secondary"
+                          className="text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                        >
+                          {newRfqManufacturers.length} RFQ(s) a Generar
+                        </Badge>
+                      </h4>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        Verificación de contratos y homologaciones por cada fabricante antes de emitir las solicitudes de cotización.
+                      </p>
+                    </div>
+                    {newRfqManufacturers.length > 0 && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setRfqModalTab("contracts")}
+                        className="h-7 text-xs border-primary/30 text-primary hover:bg-primary/10 gap-1.5"
+                      >
+                        <SlidersHorizontal className="h-3 w-3" />
+                        Ajustar Contratos en Paso 3
+                      </Button>
+                    )}
+                  </div>
+
+                  {newRfqManufacturers.length === 0 ? (
+                    <div className="p-6 text-center text-xs text-muted-foreground italic border border-dashed rounded-xl bg-muted/10">
+                      No hay fabricantes seleccionados. Regresa al Paso 2 (Manufacturer Dispatch) para seleccionar los fabricantes a licitar.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto rounded-xl border border-border bg-background/50">
+                      <table className="w-full text-left text-xs border-collapse">
+                        <thead>
+                          <tr className="bg-muted/70 text-muted-foreground border-b border-border text-[11px]">
+                            <th className="py-2.5 px-3.5 font-semibold">Fabricante de Torre</th>
+                            <th className="py-2.5 px-3 font-semibold">Acero (Plates SOW)</th>
+                            <th className="py-2.5 px-3 font-semibold">Bridas (Flanges SOW)</th>
+                            <th className="py-2.5 px-3 font-semibold">Door Frames</th>
+                            <th className="py-2.5 px-3 font-semibold">Internos</th>
+                            <th className="py-2.5 px-3 font-semibold text-center">Estado SOW</th>
+                            <th className="py-2.5 px-3 text-right font-semibold">Configuración</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                          {newRfqManufacturers.map((mName) => {
+                            const mConfig = contractsByManufacturer[mName] || resolveContractsForManufacturer(mName);
+                            return (
+                              <tr key={mName} className="hover:bg-muted/30 transition-colors">
+                                <td className="py-3 px-3.5 font-bold text-foreground">
+                                  <div className="flex items-center gap-2">
+                                    <Factory className="h-4 w-4 text-primary shrink-0" />
+                                    <span>{mName}</span>
+                                  </div>
+                                </td>
+                                <td className="py-3 px-3">
+                                  <div className="font-semibold text-foreground text-[11px]">{mConfig.steelProvider || "—"}</div>
+                                  <div className="text-[10px] text-muted-foreground font-mono truncate max-w-[140px]" title={mConfig.steelContract}>
+                                    {mConfig.steelContract || "No contract"}
+                                  </div>
+                                </td>
+                                <td className="py-3 px-3">
+                                  <div className="font-semibold text-foreground text-[11px]">{mConfig.flangesProvider || "—"}</div>
+                                  <div className="text-[10px] text-muted-foreground font-mono truncate max-w-[140px]" title={mConfig.flangesContract}>
+                                    {mConfig.flangesContract || "No contract"}
+                                  </div>
+                                </td>
+                                <td className="py-3 px-3">
+                                  <div className="font-semibold text-foreground text-[11px]">{mConfig.doorFramesProvider || "—"}</div>
+                                  <div className="text-[10px] text-muted-foreground font-mono truncate max-w-[140px]" title={mConfig.doorFramesContract}>
+                                    {mConfig.doorFramesContract || "No contract"}
+                                  </div>
+                                </td>
+                                <td className="py-3 px-3">
+                                  <div className="font-semibold text-foreground text-[11px]">{mConfig.internalsProvider || "—"}</div>
+                                  <div className="text-[10px] text-muted-foreground font-mono truncate max-w-[140px]" title={mConfig.internalsContract}>
+                                    {mConfig.internalsContract || "Default BOM"}
+                                  </div>
+                                </td>
+                                <td className="py-3 px-3 text-center">
+                                  {mConfig.isSowCompliant ? (
+                                    <Badge variant="outline" className="text-[10px] bg-emerald-500/15 text-emerald-400 border-emerald-500/30 font-medium">
+                                      ✓ SOW Validado
+                                    </Badge>
+                                  ) : (
+                                    <Badge variant="outline" className="text-[10px] bg-amber-500/15 text-amber-400 border-amber-500/30 font-medium">
+                                      Personalizado
+                                    </Badge>
+                                  )}
+                                </td>
+                                <td className="py-3 px-3 text-right">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => {
+                                      setActiveContractTm(mName);
+                                      applyContractsForManufacturer(mName, mConfig);
+                                      setRfqModalTab("contracts");
+                                    }}
+                                    className="h-6 px-2 text-[10px] text-primary hover:bg-primary/15 font-semibold"
+                                  >
+                                    Editar →
+                                  </Button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+
                 {/* ============================================================ */}
                 {/* SECTION 1: TURBINE CONFIGURATION ORDER (TCO) & SPECS LINKING */}
                 {/* ============================================================ */}
