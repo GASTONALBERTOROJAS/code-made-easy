@@ -6029,24 +6029,11 @@ function ConversionPage() {
                                   </div>
                                 </div>
 
-                                {/* Plant Location & Logistics Mode */}
-                                <div className="space-y-1.5 text-xs bg-muted/40 p-2.5 rounded-lg border border-border/40">
+                                {/* Plant Location */}
+                                <div className="text-xs bg-muted/40 p-2.5 rounded-lg border border-border/40">
                                   <div className="flex items-center gap-1.5 text-foreground font-medium text-[11px]">
                                     <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
                                     <span className="truncate">{m.plantLocation}</span>
-                                  </div>
-                                  <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
-                                    {m.logisticsMode === "quay_port" ? (
-                                      <>
-                                        <Ship className="h-3 w-3 text-cyan-400 shrink-0" />
-                                        <span className="text-cyan-400 font-medium truncate">{m.portOrCorridor}</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Truck className="h-3 w-3 text-amber-400 shrink-0" />
-                                        <span className="text-amber-400 font-medium truncate">{m.portOrCorridor}</span>
-                                      </>
-                                    )}
                                   </div>
                                 </div>
 
@@ -6105,7 +6092,6 @@ function ConversionPage() {
                                 <TableHead className="w-12 text-center"></TableHead>
                                 <TableHead className="text-xs font-semibold">Fabricator & Facility</TableHead>
                                 <TableHead className="text-xs font-semibold">Country / Region</TableHead>
-                                <TableHead className="text-xs font-semibold">Logistics Access</TableHead>
                                 <TableHead className="text-xs font-semibold text-center w-36">Monthly Capacity</TableHead>
                                 <TableHead className="text-xs font-semibold">Approved Platforms</TableHead>
                                 <TableHead className="text-xs font-semibold text-center w-28">Status</TableHead>
@@ -6140,17 +6126,6 @@ function ConversionPage() {
                                     <TableCell className="py-2.5 text-xs">
                                       <div className="font-medium text-foreground">{m.flag} {m.country}</div>
                                       <div className="text-[10px] text-muted-foreground font-mono">{m.region}</div>
-                                    </TableCell>
-                                    <TableCell className="py-2.5 text-xs">
-                                      {m.logisticsMode === "quay_port" ? (
-                                        <span className="inline-flex items-center gap-1 text-[11px] text-cyan-400 font-medium">
-                                          <Ship className="h-3 w-3" /> Quay Berth: {m.portOrCorridor}
-                                        </span>
-                                      ) : (
-                                        <span className="inline-flex items-center gap-1 text-[11px] text-amber-400 font-medium">
-                                          <Truck className="h-3 w-3" /> Rail / Road: {m.portOrCorridor}
-                                        </span>
-                                      )}
                                     </TableCell>
                                     <TableCell className="py-2.5 text-center font-mono font-bold text-xs">
                                       <div>{m.monthlyCapacityWtg} WTGs / mo</div>
