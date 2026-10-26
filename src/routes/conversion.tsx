@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/dialog";
 import { ConversionHistoryTab } from "@/components/conversion/history-tab";
 import { getConversionManufacturers } from "@/functions/conversion-manufacturers";
+import { getConversionCapacities, updateConversionCapacity } from "@/functions/conversion-capacity";
 import { getConversionProjects } from "@/functions/conversion-projects";
 import { getSteelContracts, getAllocationRules as getSteelAllocationRules } from "@/functions/steel-contracts";
 import { getFlangesContracts } from "@/functions/flanges-contracts";
@@ -330,6 +331,7 @@ export const Route = createFileRoute("/conversion")({
       dbOverrideNotifications,
       steelAllocationRulesDB,
       internalsAllocationRulesDB,
+      dbCapacities,
     ] = await Promise.all([
       getConversionManufacturers().catch(() => []),
       getConversionProjects().catch(() => []),
@@ -340,6 +342,7 @@ export const Route = createFileRoute("/conversion")({
       getOverrideNotifications().catch(() => []),
       getSteelAllocationRules().catch(() => []),
       getInternalsAllocationRules().catch(() => []),
+      getConversionCapacities().catch(() => []),
     ]);
     const flangesContractsDB = (allFlangesContracts || []).filter((c: any) => c.componentType !== "door_frames" && c.componentType !== "doorframes");
     const doorFramesContractsDB = (allFlangesContracts || []).filter((c: any) => c.componentType === "door_frames" || c.componentType === "doorframes");
@@ -354,6 +357,7 @@ export const Route = createFileRoute("/conversion")({
       dbOverrideNotifications,
       steelAllocationRulesDB,
       internalsAllocationRulesDB,
+      dbCapacities,
     };
   },
   component: ConversionPage,
@@ -380,6 +384,30 @@ export interface MasterTowerManufacturer {
   tcoApprovedCodes?: string[];
   notes?: string;
   active: boolean;
+}
+
+export function getCountryFlag(country?: string | null): string {
+  if (!country) return "🌐";
+  const c = country.toLowerCase().trim();
+  if (c === "spain" || c === "es" || c === "españa") return "🇪🇸";
+  if (c === "germany" || c === "de" || c === "alemania") return "🇩🇪";
+  if (c === "portugal" || c === "pt") return "🇵🇹";
+  if (c === "denmark" || c === "dk" || c === "dinamarca") return "🇩🇰";
+  if (c === "turkey" || c === "tr" || c === "türkiye") return "🇹🇷";
+  if (c === "poland" || c === "pl" || c === "polonia") return "🇵🇱";
+  if (c === "brazil" || c === "br" || c === "brasil") return "🇧🇷";
+  if (c === "usa" || c === "united states" || c === "us") return "🇺🇸";
+  if (c === "china" || c === "cn") return "🇨🇳";
+  if (c === "india" || c === "in") return "🇮🇳";
+  if (c === "mexico" || c === "mx" || c === "méxico") return "🇲🇽";
+  if (c === "vietnam" || c === "vn") return "🇻🇳";
+  if (c === "france" || c === "fr" || c === "francia") return "🇫🇷";
+  if (c === "italy" || c === "it" || c === "italia") return "🇮🇹";
+  if (c === "uk" || c === "united kingdom" || c === "gb") return "🇬🇧";
+  if (c === "sweden" || c === "se" || c === "suecia") return "🇸🇪";
+  if (c === "norway" || c === "no" || c === "noruega") return "🇳🇴";
+  if (c === "finland" || c === "fi" || c === "finlandia") return "🇫🇮";
+  return "🌐";
 }
 
 export function getProjectRegion(country?: string | null): "Europe" | "Americas" | "APAC" {
@@ -835,7 +863,7 @@ export interface TMCompatibilityResult {
 }
 
 export function getTMCompatibility(
-  tm: MasterTowerManufacturer,
+  tm: { name: string; region?: string; country?: string },
   project: Project | null,
   steelRules: any[],
   internalsRules: any[],
@@ -845,6 +873,7 @@ export function getTMCompatibility(
   internalsContracts: any[]
 ): TMCompatibilityResult {
   const projectRegion = project ? getProjectRegion(project.installationCountry || project.country || (project as any).location) : "Europe";
+  const tmRegion = tm.region || getProjectRegion(tm.country || "Spain");
 
   // 1. Steel Compatibility & Contract
   let steelCompatible = false;
@@ -861,12 +890,12 @@ export function getTMCompatibility(
     steelNote = "Regla SOW Asignada";
   } else {
     const regionalSteel = steelContracts.find((c: any) => {
-      if (tm.region === "Europe") return c.supplierName?.toLowerCase().includes("arcelor") || c.supplierName?.toLowerCase().includes("salzgitter") || c.supplierName?.toLowerCase().includes("huta");
-      if (tm.region === "APAC") return c.supplierName?.toLowerCase().includes("posco") || c.supplierName?.toLowerCase().includes("baosteel");
+      if (tmRegion === "Europe") return c.supplierName?.toLowerCase().includes("arcelor") || c.supplierName?.toLowerCase().includes("salzgitter") || c.supplierName?.toLowerCase().includes("huta");
+      if (tmRegion === "APAC") return c.supplierName?.toLowerCase().includes("posco") || c.supplierName?.toLowerCase().includes("baosteel");
       return true;
     }) || steelContracts[0];
 
-    if (regionalSteel && tm.region === projectRegion) {
+    if (regionalSteel && tmRegion === projectRegion) {
       steelContractId = regionalSteel.id;
       steelSupplierName = regionalSteel.supplierName || "ArcelorMittal";
       steelCompatible = true;
@@ -874,8 +903,8 @@ export function getTMCompatibility(
     } else {
       steelContractId = steelContracts[0]?.id || "";
       steelSupplierName = steelContracts[0]?.supplierName || "ArcelorMittal";
-      steelCompatible = tm.region === projectRegion;
-      steelNote = tm.region === projectRegion ? "Homologado Regional" : "Fuera de Región";
+      steelCompatible = tmRegion === projectRegion;
+      steelNote = tmRegion === projectRegion ? "Homologado Regional" : "Fuera de Región";
     }
   }
 
@@ -900,7 +929,7 @@ export function getTMCompatibility(
       return false;
     }) || flangesContracts[0];
 
-    if (fallbackFlange && tm.region === projectRegion) {
+    if (fallbackFlange && tmRegion === projectRegion) {
       flangesContractId = fallbackFlange.id;
       flangesSupplierName = fallbackFlange.supplierName || "Iraeta Energy";
       flangesCompatible = true;
@@ -908,8 +937,8 @@ export function getTMCompatibility(
     } else {
       flangesContractId = flangesContracts[0]?.id || "";
       flangesSupplierName = flangesContracts[0]?.supplierName || "Iraeta Energy";
-      flangesCompatible = tm.region === projectRegion;
-      flangesNote = tm.region === projectRegion ? "Homologado Regional" : "Sin Homologación";
+      flangesCompatible = tmRegion === projectRegion;
+      flangesNote = tmRegion === projectRegion ? "Homologado Regional" : "Sin Homologación";
     }
   }
 
@@ -945,7 +974,7 @@ export function getTMCompatibility(
     internalsNote = "Regla SOW Asignada";
   } else {
     const defaultInt = internalsContracts[0];
-    if (defaultInt && tm.region === projectRegion) {
+    if (defaultInt && tmRegion === projectRegion) {
       internalsContractId = defaultInt.id;
       internalsSupplierName = defaultInt.supplierName || "Lynxeo";
       internalsCompatible = true;
@@ -953,8 +982,8 @@ export function getTMCompatibility(
     } else {
       internalsContractId = defaultInt?.id || "";
       internalsSupplierName = defaultInt?.supplierName || "Lynxeo";
-      internalsCompatible = tm.region === projectRegion;
-      internalsNote = tm.region === projectRegion ? "Homologado Regional" : "Fuera de Región";
+      internalsCompatible = tmRegion === projectRegion;
+      internalsNote = tmRegion === projectRegion ? "Homologado Regional" : "Fuera de Región";
     }
   }
 
@@ -999,7 +1028,7 @@ function ConversionPage() {
   const navigate = Route.useNavigate();
   const { lang, t } = useI18n();
 
-  const { dbManufacturers, allProjects, steelContractsDB, dbRfqs, flangesContractsDB, doorFramesContractsDB, internalsContractsDB, dbOverrideNotifications, steelAllocationRulesDB, internalsAllocationRulesDB } = Route.useLoaderData();
+  const { dbManufacturers, allProjects, steelContractsDB, dbRfqs, flangesContractsDB, doorFramesContractsDB, internalsContractsDB, dbOverrideNotifications, steelAllocationRulesDB, internalsAllocationRulesDB, dbCapacities } = Route.useLoaderData();
 
   const getPackageNameForContract = (
     contractId?: string,
@@ -1320,7 +1349,17 @@ function ConversionPage() {
 
   // State Management
   const [manufacturers, setManufacturers] = useState<Manufacturer[]>(dbManufacturers as any);
-  const [capabilities, setCapabilities] = useState<Capability[]>(initialCapabilities);
+  const [capabilities, setCapabilities] = useState<Capability[]>(() => {
+    if (dbCapacities && dbCapacities.length > 0) {
+      return dbCapacities.map((c: any) => ({
+        manufacturerId: c.manufacturerId,
+        totalSections: Number(c.sectionsPerYear) || 200,
+        assignedSections: Number(c.currentLoad) || 0,
+        supportedModels: ["Delta 4000 (N163/N149)", "Delta 3000"],
+      }));
+    }
+    return initialCapabilities;
+  });
   const [rfqs, setRfqs] = useState<Rfq[]>((dbRfqs as any) || []);
   const [selectedRfq, setSelectedRfq] = useState<Rfq | null>(null);
 
@@ -1583,7 +1622,7 @@ function ConversionPage() {
 
   const tmCompatMap = useMemo(() => {
     const map: Record<string, TMCompatibilityResult> = {};
-    MASTER_QUALIFIED_TMS.forEach((m) => {
+    manufacturers.forEach((m) => {
       map[m.id] = getTMCompatibility(
         m,
         selectedProject,
@@ -1597,6 +1636,7 @@ function ConversionPage() {
     });
     return map;
   }, [
+    manufacturers,
     selectedProject,
     steelAllocationRulesDB,
     internalsAllocationRulesDB,
@@ -1608,7 +1648,7 @@ function ConversionPage() {
 
   const resolveContractsForManufacturer = useCallback(
     (tmName: string): ManufacturerContractConfig => {
-      const tm = MASTER_QUALIFIED_TMS.find((m) => m.name === tmName);
+      const tm = manufacturers.find((m) => m.name.toLowerCase().trim() === tmName.toLowerCase().trim());
       if (!tm) {
         return {
           manufacturerName: tmName,
@@ -2179,29 +2219,69 @@ function ConversionPage() {
     if (isSubmitting) return;
     setIsSubmitting(true);
     try {
-    if (!selectedCapManuId) return;
+      if (!selectedCapManuId) return;
 
-    setCapabilities(
-      capabilities.map((cap) => {
-        if (cap.manufacturerId === selectedCapManuId) {
-          return {
-            ...cap,
-            totalSections: newCapTotalSections,
-            assignedSections: newCapAssignedSections,
-            supportedModels: newCapModels,
-          };
-        }
-        return cap;
-      }),
-    );
+      const updatedCaps = [...capabilities];
+      const existingIdx = updatedCaps.findIndex((c) => c.manufacturerId === selectedCapManuId);
+      if (existingIdx >= 0) {
+        updatedCaps[existingIdx] = {
+          ...updatedCaps[existingIdx],
+          totalSections: newCapTotalSections,
+          assignedSections: newCapAssignedSections,
+          supportedModels: newCapModels,
+        };
+      } else {
+        updatedCaps.push({
+          manufacturerId: selectedCapManuId,
+          totalSections: newCapTotalSections,
+          assignedSections: newCapAssignedSections,
+          supportedModels: newCapModels,
+        });
+      }
+      setCapabilities(updatedCaps);
 
-    // Reset form
-    setSelectedCapManuId("");
-    setNewCapTotalSections(100);
-    setNewCapAssignedSections(0);
-    setNewCapModels([]);
-    setIsRegisteringCap(false);
-    } finally { setIsSubmitting(false); }
+      // Persist to database
+      await updateConversionCapacity({
+        data: {
+          manufacturerId: selectedCapManuId,
+          sectionsPerYear: newCapTotalSections,
+          sectionsPerWeek: Math.round(newCapTotalSections / 52),
+          maxThicknessH1500: null,
+          maxThicknessH2000: null,
+          maxThicknessH2500: null,
+          maxThicknessH2700: null,
+          maxThicknessH2970: null,
+          maxTonnageTon: null,
+          maxDiameterM: null,
+          roadMaxWeightTon: null,
+          roadMaxDiameterMm: null,
+          roadMaxLengthM: null,
+          canWeldS355Plus: null,
+          transportToPort: null,
+          distanceToPortKm: null,
+          maxTransportLengthBottomM: null,
+          maxTransportLengthTopMm: null,
+          cuttingTablesQty: null,
+          plasmaCuttingRangeMm: null,
+          bendingMachinesQty: null,
+          blastingCabinsQty: null,
+          paintingCabinsQty: null,
+          currentLoad: newCapAssignedSections,
+          notes: "Updated from Technical Capabilities UI",
+        },
+      });
+
+      // Reset form
+      setSelectedCapManuId("");
+      setNewCapTotalSections(100);
+      setNewCapAssignedSections(0);
+      setNewCapModels([]);
+      setIsRegisteringCap(false);
+    } catch (err) {
+      console.error("Failed to save capacity:", err);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   // Add model to editing capabilities
@@ -5810,19 +5890,32 @@ function ConversionPage() {
                   const projectRegion = getProjectRegion(projectCountry);
 
                   // 1. Regional and text filtering (always automatically filtered by project region)
-                  const regionalMfrs = MASTER_QUALIFIED_TMS.filter((m) => {
+                  const regionalMfrs = manufacturers.filter((m) => {
                     if (!m.active) return false;
-                    if (m.region !== projectRegion) return false;
+                    const mfrRegion = m.region || getProjectRegion(m.country || "Spain");
+                    if (mfrRegion !== projectRegion) return false;
                     if (manuSearchTerm.trim()) {
                       const term = manuSearchTerm.toLowerCase();
-                      const matchName = m.name.toLowerCase().includes(term);
-                      const matchCountry = m.country.toLowerCase().includes(term);
-                      const matchPlant = m.plantLocation.toLowerCase().includes(term);
-                      const matchPort = m.portOrCorridor.toLowerCase().includes(term);
-                      if (!matchName && !matchCountry && !matchPlant && !matchPort) return false;
+                      const matchName = m.name?.toLowerCase().includes(term);
+                      const matchCountry = m.country?.toLowerCase().includes(term);
+                      if (!matchName && !matchCountry) return false;
                     }
                     return true;
                   });
+
+                  // Helper function to resolve dynamic monthly capacity in WTGs
+                  const getManufacturerCapacityWtg = (mfr: Manufacturer): number => {
+                    const mfrCap = (capabilities || []).find(
+                      (c) =>
+                        c.manufacturerId?.toLowerCase().trim() === mfr.id.toLowerCase().trim() ||
+                        mfr.name.toLowerCase().includes(c.manufacturerId?.toLowerCase().trim() || "___") ||
+                        (c.manufacturerId && mfr.name.toLowerCase().includes(c.manufacturerId.toLowerCase()))
+                    );
+                    if (mfrCap?.totalSections) {
+                      return Math.max(1, Math.round(mfrCap.totalSections / 48));
+                    }
+                    return 12;
+                  };
 
                   // 2. Filtered manufacturers
                   const filteredMfrs = regionalMfrs;
@@ -6007,10 +6100,10 @@ function ConversionPage() {
                                         <span>{m.name}</span>
                                       </h4>
                                       <div className="text-[11px] text-muted-foreground flex items-center gap-1.5 mt-0.5">
-                                        <span>{m.flag} {m.country}</span>
+                                        <span>{getCountryFlag(m.country)} {m.country}</span>
                                         <span>·</span>
                                         <Badge variant="outline" className="text-[9px] px-1 py-0 bg-background/80 font-mono text-primary border-primary/20">
-                                          {m.region}
+                                          {m.region || getProjectRegion(m.country || "Spain")}
                                         </Badge>
                                       </div>
                                     </div>
@@ -6031,11 +6124,12 @@ function ConversionPage() {
 
                                 {/* Remaining Capacity */}
                                 {(() => {
+                                  const monthlyCap = getManufacturerCapacityWtg(m);
                                   const committedWtg = rfqs
                                     .filter((r) => r.manufacturer.toLowerCase().trim() === m.name.toLowerCase().trim() && r.status !== "Rechazado")
                                     .reduce((sum, r) => sum + (r.qty || 0), 0);
-                                  const remainingWtg = Math.max(0, m.monthlyCapacityWtg - (committedWtg % m.monthlyCapacityWtg));
-                                  const percentAvailable = Math.round((remainingWtg / m.monthlyCapacityWtg) * 100);
+                                  const remainingWtg = Math.max(0, monthlyCap - committedWtg);
+                                  const percentAvailable = Math.round((remainingWtg / monthlyCap) * 100);
 
                                   return (
                                     <>
@@ -6110,15 +6204,16 @@ function ConversionPage() {
                                       <div className="font-bold text-xs text-foreground">{m.name}</div>
                                     </TableCell>
                                     <TableCell className="py-2.5 text-xs">
-                                      <div className="font-medium text-foreground">{m.flag} {m.country}</div>
-                                      <div className="text-[10px] text-muted-foreground font-mono">{m.region}</div>
+                                      <div className="font-medium text-foreground">{getCountryFlag(m.country)} {m.country}</div>
+                                      <div className="text-[10px] text-muted-foreground font-mono">{m.region || getProjectRegion(m.country || "Spain")}</div>
                                     </TableCell>
                                     <TableCell className="py-2.5 text-center font-mono font-bold text-xs">
                                       {(() => {
+                                        const monthlyCap = getManufacturerCapacityWtg(m);
                                         const committedWtg = rfqs
                                           .filter((r) => r.manufacturer.toLowerCase().trim() === m.name.toLowerCase().trim() && r.status !== "Rechazado")
                                           .reduce((sum, r) => sum + (r.qty || 0), 0);
-                                        const remainingWtg = Math.max(0, m.monthlyCapacityWtg - (committedWtg % m.monthlyCapacityWtg));
+                                        const remainingWtg = Math.max(0, monthlyCap - committedWtg);
                                         return (
                                           <div>{remainingWtg} WTGs / mo</div>
                                         );
