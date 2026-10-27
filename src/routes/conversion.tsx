@@ -85,7 +85,6 @@ import {
   Wrench,
   ClipboardList,
   ClipboardCheck,
-  Copy,
   Clock,
   Filter,
   BarChart3,
@@ -1817,22 +1816,6 @@ function ConversionPage() {
     if (updates.internalsAllocations !== undefined) setNewRfqInternalsAllocations(updates.internalsAllocations);
     if (updates.isInternalsLocked !== undefined) setIsInternalsLocked(updates.isInternalsLocked);
   }, [newRfqManufacturers, resolveContractsForManufacturer]);
-
-  const applyActiveContractsToAll = useCallback(() => {
-    const targetTm = activeContractTm || newRfqManufacturers[0] || "";
-    if (!targetTm) return;
-    setContractsByManufacturer((prev) => {
-      const current = prev[targetTm] || resolveContractsForManufacturer(targetTm);
-      const updated = { ...prev };
-      newRfqManufacturers.forEach((mName) => {
-        updated[mName] = {
-          ...current,
-          manufacturerName: mName,
-        };
-      });
-      return updated;
-    });
-  }, [activeContractTm, newRfqManufacturers, resolveContractsForManufacturer]);
 
   const handleAddVariant = useCallback((targetKey: string) => {
     if (!targetKey) return;
@@ -7174,19 +7157,6 @@ function ConversionPage() {
                           <Plus className="h-3 w-3" />
                           Add Variant
                         </Button>
-                        {newRfqManufacturers.length > 1 && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={applyActiveContractsToAll}
-                            className="h-7 text-xs border-primary/30 text-primary hover:bg-primary/10 gap-1.5"
-                            title="Copy selected contracts in this active tab to all fabricators in this batch"
-                          >
-                            <Copy className="h-3 w-3" />
-                            Apply to all fabricators
-                          </Button>
-                        )}
                       </div>
                     </div>
 
