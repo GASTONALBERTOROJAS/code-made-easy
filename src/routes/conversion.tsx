@@ -1416,6 +1416,8 @@ function ConversionPage() {
     wasAwarded: boolean;
   } | null>(null);
   const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>({});
+  const [expandedManufacturers, setExpandedManufacturers] = useState<Record<string, boolean>>({});
+  const [rfqGroupBy, setRfqGroupBy] = useState<"project" | "manufacturer">("project");
 
   const STATE_WEIGHT: Record<string, number> = {
     Borrador: 0,
@@ -3106,6 +3108,21 @@ function ConversionPage() {
         {/* TAB 2: RFQs (MAIN LOG) - HIGH DENSITY 1-SCREEN VIEWPORT */}
         <TabsContent value="rfqs" className="flex-1 flex flex-col min-h-0 mt-0 space-y-2">
           {(() => {
+            const parseRfqDateMs = (dateStr?: string): number => {
+              if (!dateStr) return 0;
+              const direct = Date.parse(dateStr);
+              if (!isNaN(direct)) return direct;
+              const parts = dateStr.split(/[-/]/);
+              if (parts.length === 3 && parts[2].length === 4) {
+                const d = parseInt(parts[0], 10);
+                const m = parseInt(parts[1], 10) - 1;
+                const y = parseInt(parts[2], 10);
+                const dt = new Date(y, m, d);
+                if (!isNaN(dt.getTime())) return dt.getTime();
+              }
+              return 0;
+            };
+
             const projectGroups = filteredRfqs.reduce(
               (acc, rfq) => {
                 if (!acc[rfq.project]) acc[rfq.project] = [];
@@ -3115,16 +3132,46 @@ function ConversionPage() {
               {} as Record<string, any[]>,
             );
 
+            // Sort each project's offers from newest to oldest
+            Object.keys(projectGroups).forEach((proj) => {
+              projectGroups[proj].sort((a, b) => parseRfqDateMs(b.date) - parseRfqDateMs(a.date));
+            });
+
+            const manufacturerGroups = filteredRfqs.reduce(
+              (acc, rfq) => {
+                const manu = rfq.manufacturer || "Unassigned Manufacturer";
+                if (!acc[manu]) acc[manu] = [];
+                acc[manu].push(rfq);
+                return acc;
+              },
+              {} as Record<string, any[]>,
+            );
+
+            // Sort each manufacturer's quotes from newest to oldest
+            Object.keys(manufacturerGroups).forEach((manu) => {
+              manufacturerGroups[manu].sort((a, b) => parseRfqDateMs(b.date) - parseRfqDateMs(a.date));
+            });
+
             const allProjectKeys = Object.keys(projectGroups);
-            const isAllExpanded = allProjectKeys.length > 0 && allProjectKeys.every((k) => expandedProjects[k]);
+            const allManufacturerKeys = Object.keys(manufacturerGroups).sort((a, b) => a.localeCompare(b));
+
+            const isProjectMode = rfqGroupBy === "project";
+            const activeGroupKeys = isProjectMode ? allProjectKeys : allManufacturerKeys;
+            const activeExpandedState = isProjectMode ? expandedProjects : expandedManufacturers;
+            const setActiveExpandedState = isProjectMode ? setExpandedProjects : setExpandedManufacturers;
+
+            const isAllExpanded =
+              activeGroupKeys.length > 0 && activeGroupKeys.every((k) => activeExpandedState[k]);
 
             const handleToggleExpandAll = () => {
               if (isAllExpanded) {
-                setExpandedProjects({});
+                setActiveExpandedState({});
               } else {
                 const nextState: Record<string, boolean> = {};
-                allProjectKeys.forEach((k) => { nextState[k] = true; });
-                setExpandedProjects(nextState);
+                activeGroupKeys.forEach((k) => {
+                  nextState[k] = true;
+                });
+                setActiveExpandedState(nextState);
               }
             };
 
@@ -3214,6 +3261,36 @@ function ConversionPage() {
                       <option value="pending">TBC</option>
                     </select>
 
+                    {/* Group By Filter Toggle */}
+                    <div className="flex items-center rounded-md border border-border/80 bg-background/80 p-0.5 text-xs shadow-2xs">
+                      <button
+                        type="button"
+                        onClick={() => setRfqGroupBy("project")}
+                        className={`flex items-center gap-1.5 h-6 px-2.5 rounded text-[11px] font-medium transition-all ${
+                          isProjectMode
+                            ? "bg-primary text-primary-foreground shadow-xs font-semibold"
+                            : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                        }`}
+                        title="Group offers by Project"
+                      >
+                        <Building2 className="h-3 w-3" />
+                        <span>By Project</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRfqGroupBy("manufacturer")}
+                        className={`flex items-center gap-1.5 h-6 px-2.5 rounded text-[11px] font-medium transition-all ${
+                          !isProjectMode
+                            ? "bg-primary text-primary-foreground shadow-xs font-semibold"
+                            : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                        }`}
+                        title="Group offers by Tower Manufacturer"
+                      >
+                        <Factory className="h-3 w-3" />
+                        <span>By Tower Manufacturer</span>
+                      </button>
+                    </div>
+
                     <Button
                       type="button"
                       variant="outline"
@@ -3237,7 +3314,7 @@ function ConversionPage() {
                             RFQ ID
                           </TableHead>
                           <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1">
-                            Project / Supplier
+                            {isProjectMode ? "Project / Supplier" : "Tower Manufacturer / Project"}
                           </TableHead>
                           <TableHead className="w-32 text-center text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1">
                             Volume
@@ -3257,13 +3334,13 @@ function ConversionPage() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {allProjectKeys.length === 0 ? (
+                        {activeGroupKeys.length === 0 ? (
                           <TableRow>
                             <TableCell colSpan={8} className="h-32 text-center text-xs text-muted-foreground">
                               No RFQs match your filter criteria.
                             </TableCell>
                           </TableRow>
-                        ) : (
+                        ) : isProjectMode ? (
                           allProjectKeys.map((projectName) => {
                             const groupRfqs = projectGroups[projectName];
                             const proj = projectsDB.find((p) => p.name === projectName);
@@ -3367,7 +3444,7 @@ function ConversionPage() {
                                     const days = Math.max(
                                       0,
                                       Math.floor(
-                                        (new Date().getTime() - new Date(rfq.date).getTime()) /
+                                        (new Date().getTime() - parseRfqDateMs(rfq.date)) /
                                           (1000 * 3600 * 24),
                                       ),
                                     );
@@ -3536,6 +3613,291 @@ function ConversionPage() {
                               </Fragment>
                             );
                           })
+                        ) : (
+                          allManufacturerKeys.map((manufacturerName) => {
+                            const groupRfqs = manufacturerGroups[manufacturerName];
+                            const manuInfo = manufacturers.find(
+                              (m) => m.name.toLowerCase() === manufacturerName.toLowerCase(),
+                            );
+                            const totalTowers = groupRfqs.reduce((sum, r) => sum + (r.qty || 0), 0);
+                            const awardedCount = groupRfqs.filter((r) => r.status === "Adjudicado").length;
+                            const quotedCount = groupRfqs.filter((r) => r.status === "Cotizado").length;
+                            const pendingCount = groupRfqs.filter((r) => r.status === "Pendiente").length;
+                            const rejectedCount = groupRfqs.filter((r) => r.status === "Rechazado").length;
+                            const isExpanded = !!expandedManufacturers[manufacturerName];
+
+                            return (
+                              <Fragment key={manufacturerName}>
+                                {/* MASTER MANUFACTURER ROW */}
+                                <TableRow
+                                  onClick={() =>
+                                    setExpandedManufacturers((prev) => ({
+                                      ...prev,
+                                      [manufacturerName]: !prev[manufacturerName],
+                                    }))
+                                  }
+                                  className="h-8.5 cursor-pointer border-b border-border/70 hover:bg-muted/30 bg-muted/10 transition-colors group select-none"
+                                >
+                                  <TableCell className="w-8 p-0 text-center text-muted-foreground">
+                                    <div className="flex justify-center transition-transform duration-200">
+                                      {isExpanded ? (
+                                        <ChevronDown className="h-4 w-4 text-primary" />
+                                      ) : (
+                                        <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                                      )}
+                                    </div>
+                                  </TableCell>
+                                  <TableCell colSpan={2} className="py-1 pl-2">
+                                    <div className="flex items-center gap-2">
+                                      <div className="p-1 rounded bg-primary/10 text-primary">
+                                        <Factory className="h-3.5 w-3.5" />
+                                      </div>
+                                      <span className="font-bold text-xs text-foreground tracking-tight">
+                                        {manufacturerName}
+                                      </span>
+                                      {manuInfo?.country && (
+                                        <span className="text-[10px] text-muted-foreground font-mono bg-background/80 px-1.5 py-0.2 rounded border border-border/60 flex items-center gap-1">
+                                          <Globe className="h-2.5 w-2.5" />
+                                          {manuInfo.country}
+                                        </span>
+                                      )}
+                                      <span className="text-[10px] font-normal text-muted-foreground bg-background px-1.5 py-0.2 rounded-full border border-border">
+                                        {groupRfqs.length} {groupRfqs.length === 1 ? "offer" : "offers"}
+                                      </span>
+                                    </div>
+                                  </TableCell>
+                                  <TableCell className="py-1 text-center">
+                                    <Badge
+                                      variant="outline"
+                                      className="text-[10px] py-0 px-2 h-5 font-mono bg-primary/5 text-primary border-primary/20"
+                                    >
+                                      {totalTowers} Towers
+                                    </Badge>
+                                  </TableCell>
+                                  <TableCell colSpan={3} className="py-1">
+                                    <div className="flex items-center justify-center gap-1.5">
+                                      {awardedCount > 0 && (
+                                        <Badge
+                                          variant="outline"
+                                          className="bg-emerald-500/10 text-emerald-400 border-emerald-500/20 text-[9.5px] py-0 h-4.5"
+                                        >
+                                          {awardedCount} Awarded
+                                        </Badge>
+                                      )}
+                                      {quotedCount > 0 && (
+                                        <Badge
+                                          variant="outline"
+                                          className="bg-blue-500/10 text-blue-400 border-blue-500/20 text-[9.5px] py-0 h-4.5"
+                                        >
+                                          {quotedCount} Quoted
+                                        </Badge>
+                                      )}
+                                      {pendingCount > 0 && (
+                                        <Badge
+                                          variant="outline"
+                                          className="bg-yellow-500/10 text-yellow-500 border-yellow-500/20 text-[9.5px] py-0 h-4.5"
+                                        >
+                                          {pendingCount} Pending
+                                        </Badge>
+                                      )}
+                                      {rejectedCount > 0 && (
+                                        <Badge
+                                          variant="outline"
+                                          className="bg-rose-500/10 text-rose-500 border-rose-500/20 text-[9.5px] py-0 h-4.5"
+                                        >
+                                          {rejectedCount} Rejected
+                                        </Badge>
+                                      )}
+                                    </div>
+                                  </TableCell>
+                                  <TableCell className="py-1 text-right pr-3">
+                                    <span className="text-[11px] text-primary group-hover:underline font-medium">
+                                      {isExpanded ? "Collapse" : "View"}
+                                    </span>
+                                  </TableCell>
+                                </TableRow>
+
+                                {/* SUB-ROWS FOR MANUFACTURER: Sorted from newest to oldest */}
+                                {isExpanded &&
+                                  groupRfqs.map((rfq) => {
+                                    const days = Math.max(
+                                      0,
+                                      Math.floor(
+                                        (new Date().getTime() - parseRfqDateMs(rfq.date)) /
+                                          (1000 * 3600 * 24),
+                                      ),
+                                    );
+                                    const proj = projectsDB.find((p) => p.name === rfq.project);
+                                    return (
+                                      <TableRow
+                                        key={rfq.id}
+                                        onClick={() => setSelectedRfq(rfq)}
+                                        className="h-8 cursor-pointer border-b border-border/40 hover:bg-primary/5 bg-background/50 transition-colors group select-none"
+                                      >
+                                        <TableCell className="w-8 p-0"></TableCell>
+                                        <TableCell className="py-1 pl-2 font-mono text-[11px] text-muted-foreground group-hover:text-primary transition-colors">
+                                          {rfq.id.slice(0, 12)}
+                                        </TableCell>
+                                        <TableCell className="py-1">
+                                          <div className="flex items-center gap-2">
+                                            <div
+                                              className={`w-1.5 h-1.5 rounded-full ${
+                                                rfq.status === "Adjudicado"
+                                                  ? "bg-emerald-500"
+                                                  : rfq.status === "Cotizado"
+                                                  ? "bg-blue-500"
+                                                  : "bg-amber-500"
+                                              }`}
+                                            />
+                                            <span className="text-xs font-medium text-foreground group-hover:text-primary transition-colors">
+                                              {rfq.project}
+                                            </span>
+                                            {(rfq.model || proj?.model) && (
+                                              <span className="text-[10px] text-muted-foreground font-mono bg-background/80 px-1.5 py-0.2 rounded border border-border/60">
+                                                {rfq.model || proj?.model}
+                                              </span>
+                                            )}
+                                          </div>
+                                        </TableCell>
+                                        <TableCell className="py-1 text-center">
+                                          <div className="flex flex-col items-center justify-center gap-0.5">
+                                            <Badge
+                                              variant="outline"
+                                              className="font-mono text-[10.5px] py-0 h-4.5 bg-background text-foreground/80 border-border"
+                                            >
+                                              {rfq.qty} WTG
+                                            </Badge>
+                                            {rfq.steel ? (
+                                              <span className="text-[9.5px] text-muted-foreground font-mono leading-none whitespace-nowrap">
+                                                {rfq.steel}t net · <span className="text-primary font-medium">{rfq.grossSteel || Math.round(rfq.steel * 1.03)}t gross</span>
+                                              </span>
+                                            ) : null}
+                                          </div>
+                                        </TableCell>
+                                        <TableCell className="py-1">
+                                          <div className="flex items-center gap-1.5 text-[11px]">
+                                            <span className="text-muted-foreground">
+                                              {rfq.date.includes("-")
+                                                ? rfq.date.split("-").reverse().join("/")
+                                                : rfq.date}
+                                            </span>
+                                            <span
+                                              className={`text-[9.5px] px-1 rounded font-medium ${
+                                                rfq.status === "Pendiente"
+                                                  ? "bg-amber-500/10 text-amber-500"
+                                                  : "bg-muted text-muted-foreground"
+                                              }`}
+                                            >
+                                              {days}d
+                                            </span>
+                                          </div>
+                                        </TableCell>
+                                        <TableCell className="py-1 text-center">
+                                          {rfq.capable === true && (
+                                            <Badge className="bg-emerald-500/10 text-emerald-500 border-emerald-500/20 text-[9.5px] py-0 h-4.5">
+                                              Confirmed
+                                            </Badge>
+                                          )}
+                                          {rfq.capable === false && (
+                                            <Badge className="bg-rose-500/10 text-rose-500 border-rose-500/20 text-[9.5px] py-0 h-4.5">
+                                              Rejected
+                                            </Badge>
+                                          )}
+                                          {rfq.capable === null && (
+                                            <Badge className="bg-amber-500/10 text-amber-500 border-amber-500/20 text-[9.5px] py-0 h-4.5">
+                                              TBC
+                                            </Badge>
+                                          )}
+                                        </TableCell>
+                                        <TableCell className="py-1 text-center">
+                                          {rfq.status === "Cotizado" && (
+                                            <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
+                                              Quoted
+                                            </span>
+                                          )}
+                                          {rfq.status === "En Revisión" && (
+                                            <span className="text-[11px] text-blue-600 dark:text-blue-400 font-medium">
+                                              Under Review
+                                            </span>
+                                          )}
+                                          {rfq.status === "Adjudicado" && (
+                                            <span className="text-[10px] text-emerald-700 dark:text-emerald-300 font-semibold bg-emerald-500/15 border border-emerald-500/20 px-2 py-0.5 rounded-full">
+                                              Awarded
+                                            </span>
+                                          )}
+                                          {rfq.status === "Pendiente" && (
+                                            <span className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
+                                              Pending
+                                            </span>
+                                          )}
+                                          {rfq.status === "Rechazado" && (
+                                            <span className="text-[11px] text-rose-600 dark:text-rose-400 font-medium">
+                                              Rejected
+                                            </span>
+                                          )}
+                                          {rfq.status === "No Asignado" && (
+                                            <span className="text-[11px] text-muted-foreground font-medium">
+                                              Unassigned
+                                            </span>
+                                          )}
+                                        </TableCell>
+                                        <TableCell className="py-1 text-right pr-2">
+                                          <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                            <Button
+                                              variant="ghost"
+                                              size="icon"
+                                              title="Edit RFQ"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                setEditRfqData({
+                                                  id: rfq.id,
+                                                  project: rfq.project,
+                                                  originalStatus: rfq.status,
+                                                  status: rfq.status,
+                                                  originalQty: rfq.qty,
+                                                  qty: rfq.qty,
+                                                  wasAwarded: rfq.status === "Adjudicado",
+                                                  justification: "",
+                                                });
+                                                setEditRfqOpen(true);
+                                              }}
+                                              className="h-6 w-6 text-muted-foreground hover:text-blue-500 hover:bg-blue-500/10"
+                                            >
+                                              <Pencil className="h-3 w-3" />
+                                            </Button>
+                                            <Button
+                                              variant="ghost"
+                                              size="icon"
+                                              title="Delete RFQ"
+                                              onClick={async (e) => {
+                                                e.stopPropagation();
+                                                if (
+                                                  window.confirm(
+                                                    "Are you sure you want to permanently delete this RFQ?",
+                                                  )
+                                                ) {
+                                                  try {
+                                                    await deleteConversionRfq({
+                                                      data: { rfqId: rfq.id },
+                                                    });
+                                                    setRfqs(rfqs.filter((r) => r.id !== rfq.id));
+                                                  } catch (err) {
+                                                    alert("Error deleting RFQ.");
+                                                  }
+                                                }
+                                              }}
+                                              className="h-6 w-6 text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10"
+                                            >
+                                              <Trash2 className="h-3 w-3" />
+                                            </Button>
+                                          </div>
+                                        </TableCell>
+                                      </TableRow>
+                                    );
+                                  })}
+                              </Fragment>
+                            );
+                          })
                         )}
                       </TableBody>
                     </Table>
@@ -3545,7 +3907,10 @@ function ConversionPage() {
                   <div className="h-7 px-3 border-t border-border bg-muted/20 flex items-center justify-between text-[11px] text-muted-foreground shrink-0 select-none">
                     <div>
                       Showing <strong className="text-foreground">{filteredRfqs.length}</strong> offers across{" "}
-                      <strong className="text-foreground">{allProjectKeys.length}</strong> projects
+                      <strong className="text-foreground">
+                        {isProjectMode ? allProjectKeys.length : allManufacturerKeys.length}
+                      </strong>{" "}
+                      {isProjectMode ? "projects" : "tower manufacturers"}
                     </div>
                     <div className="flex items-center gap-3">
                       <span>
