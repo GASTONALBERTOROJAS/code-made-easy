@@ -1464,6 +1464,7 @@ function ConversionPage() {
   const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
   const isResumingDraftRef = useRef(false);
   const [isConfirmDispatchOpen, setIsConfirmDispatchOpen] = useState(false);
+  const [isUnsavedChangesDialogOpen, setIsUnsavedChangesDialogOpen] = useState(false);
   const [isRegisteringCap, setIsRegisteringCap] = useState(false);
   const [triggeredAccelerations, setTriggeredAccelerations] = useState<string[]>([]);
 
@@ -2769,6 +2770,44 @@ function ConversionPage() {
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleAttemptCloseSheet = () => {
+    if (newRfqProjectName) {
+      setIsUnsavedChangesDialogOpen(true);
+    } else {
+      setIsCreatingRfq(false);
+      setActiveDraftId(null);
+    }
+  };
+
+  const handleDiscardAndClose = () => {
+    setIsUnsavedChangesDialogOpen(false);
+    setIsCreatingRfq(false);
+    setActiveDraftId(null);
+    setNewRfqProjectName("");
+    setNewRfqManufacturers([]);
+    setNewRfqProvider("");
+    setNewRfqContract("");
+    setNewRfqFlangesProvider("");
+    setNewRfqFlangesContract("");
+    setNewRfqDoorFramesProvider("");
+    setNewRfqDoorFramesContract("");
+    setNewRfqInternalsProvider("");
+    setNewRfqInternalsContract("");
+    setNewRfqInternalsAllocations([]);
+    setNewRfqModel("");
+    setNewRfqQty(0);
+    setNewRfqSteel(0);
+    setNewRfqFlanges(0);
+    setNewRfqBOM([]);
+    setNewRfqConversionItems([]);
+    setNewRfqPartialNotes("");
+  };
+
+  const handleSaveDraftAndClose = async () => {
+    setIsUnsavedChangesDialogOpen(false);
+    await handleSaveDraft();
   };
 
   const handleOpenNewRfq = () => {
@@ -6229,10 +6268,35 @@ function ConversionPage() {
 
       {/* DIALOG SHEET 3: CREATE NEW RFQ - 4-TAB MODULAR WORKBENCH (ZERO EXCESS SCROLL) */}
       <Sheet open={isCreatingRfq} onOpenChange={(open) => {
-        setIsCreatingRfq(open);
-        if (!open) setActiveDraftId(null);
+        if (!open) {
+          handleAttemptCloseSheet();
+        } else {
+          setIsCreatingRfq(true);
+        }
       }}>
-        <SheetContent className="w-[96vw] max-w-[1440px] sm:max-w-[1440px] h-full flex flex-col p-0 overflow-hidden bg-background border-l border-border text-foreground shadow-2xl">
+        <SheetContent
+          onInteractOutside={(e) => {
+            if (isUnsavedChangesDialogOpen) {
+              e.preventDefault();
+              return;
+            }
+            if (newRfqProjectName) {
+              e.preventDefault();
+              setIsUnsavedChangesDialogOpen(true);
+            }
+          }}
+          onEscapeKeyDown={(e) => {
+            if (isUnsavedChangesDialogOpen) {
+              e.preventDefault();
+              return;
+            }
+            if (newRfqProjectName) {
+              e.preventDefault();
+              setIsUnsavedChangesDialogOpen(true);
+            }
+          }}
+          className="w-[96vw] max-w-[1440px] sm:max-w-[1440px] h-full flex flex-col p-0 overflow-hidden bg-background border-l border-border text-foreground shadow-2xl"
+        >
           <SheetHeader className="px-6 py-3 border-b border-border bg-muted/20 flex flex-row items-center justify-between shrink-0 space-y-0">
             <div className="flex items-center gap-3">
               <div className="h-9 w-9 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
@@ -8636,10 +8700,7 @@ function ConversionPage() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => {
-                    setIsCreatingRfq(false);
-                    setActiveDraftId(null);
-                  }}
+                  onClick={handleAttemptCloseSheet}
                   className="h-8 text-xs border-border hover:bg-muted text-foreground"
                 >
                   Cancel
@@ -8686,6 +8747,67 @@ function ConversionPage() {
           </form>
         </SheetContent>
       </Sheet>
+
+      {/* DIALOG: UNSAVED CHANGES CONFIRMATION ON RFQ WORKBENCH (OPTION 2) */}
+      <AlertDialog open={isUnsavedChangesDialogOpen} onOpenChange={setIsUnsavedChangesDialogOpen}>
+        <AlertDialogContent className="max-w-md bg-card border-border shadow-2xl">
+          <AlertDialogHeader>
+            <div className="flex items-center gap-3 mb-1">
+              <div className="h-10 w-10 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-500 shrink-0">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div>
+                <AlertDialogTitle className="text-base font-bold text-foreground">
+                  Cambios sin guardar en la RFQ
+                </AlertDialogTitle>
+                <p className="text-xs text-muted-foreground">
+                  Solicitud en proceso de edición
+                </p>
+              </div>
+            </div>
+            <AlertDialogDescription className="text-xs leading-relaxed text-muted-foreground pt-2">
+              Tienes cambios sin guardar para el proyecto{" "}
+              <span className="font-semibold text-foreground underline decoration-primary/40 underline-offset-2">
+                {newRfqProjectName || "en curso"}
+              </span>
+              . ¿Deseas guardar estos cambios como borrador para retomarlos más tarde, o prefieres descartarlos?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-col sm:flex-row gap-2 mt-2 pt-2 border-t border-border/50">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setIsUnsavedChangesDialogOpen(false)}
+              className="text-xs h-8 text-muted-foreground hover:text-foreground"
+            >
+              Seguir editando
+            </Button>
+            <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleDiscardAndClose}
+                className="text-xs h-8 border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 hover:border-rose-500/50"
+              >
+                <Trash2 className="h-3.5 w-3.5 mr-1" />
+                Descartar y Salir
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleSaveDraftAndClose}
+                disabled={isSubmitting}
+                className="text-xs h-8 bg-purple-600 hover:bg-purple-700 text-white shadow-sm flex items-center gap-1.5 font-medium"
+              >
+                <Bookmark className="h-3.5 w-3.5" />
+                Guardar Borrador
+              </Button>
+            </div>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* DIALOG: CONFIRMATION & PRE-DISPATCH CONTRACT SUMMARY */}
       <Dialog open={isConfirmDispatchOpen} onOpenChange={setIsConfirmDispatchOpen}>
