@@ -244,6 +244,10 @@ interface Rfq {
   batchId?: string;
   variantLabel?: string;
   variantGroupId?: string;
+  prefillMatchTier?: string;
+  prefillSourceRfqId?: string;
+  prefillSourceProject?: string;
+  prefillSourceDate?: string;
 }
 
 interface Project {
@@ -2569,7 +2573,7 @@ function ConversionPage() {
 
       // Persist to database
       try {
-        await createConversionRfq({
+        const createRes = await createConversionRfq({
           data: {
             id: newId,
             project: newRfqProjectName,
@@ -2621,6 +2625,22 @@ function ConversionPage() {
             conversionItems: newRfqConversionItems,
           },
         });
+        if (createRes?.prefillMatchTier) {
+          newRfq.prefillMatchTier = createRes.prefillMatchTier;
+          newRfq.prefillSourceRfqId = createRes.prefillSourceRfqId;
+          newRfq.prefillSourceProject = createRes.prefillSourceProject;
+          newRfq.prefillSourceDate = createRes.prefillSourceDate;
+          if (createRes.conversionItems && createRes.conversionItems.length > 0) {
+            newRfq.conversionItems = createRes.conversionItems;
+            const prefilledConvTotal = createRes.conversionItems.reduce((acc: number, c: any) => acc + (Number(c.cost) || 0), 0);
+            if (prefilledConvTotal > 0) {
+              const directBuy = (newRfq.consolidatedBOM || []).reduce((acc: number, b: any) => acc + (Number(b.totalPrice) || 0), 0);
+              const fee = directBuy * (newRfq.handlingFeeRate || 0.02);
+              newRfq.towerCost = directBuy + fee + prefilledConvTotal;
+              newRfq.totalLandedCost = newRfq.towerCost + (newRfq.towerTransportCost || 0);
+            }
+          }
+        }
         newCreatedRfqs.push(newRfq);
       } catch (err) {
         console.error("Failed to save RFQ:", err);
@@ -3838,6 +3858,16 @@ function ConversionPage() {
                                                 {rfq.variantLabel}
                                               </Badge>
                                             )}
+                                            {rfq.prefillMatchTier === "exact" && (
+                                              <Badge variant="outline" className="text-[9.5px] py-0 px-1.5 h-4 font-mono font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30" title={`Pre-filled exact match from ${rfq.prefillSourceProject ?? 'previous tender'}`}>
+                                                Pre-filled
+                                              </Badge>
+                                            )}
+                                            {rfq.prefillMatchTier === "workshop" && (
+                                              <Badge variant="outline" className="text-[9.5px] py-0 px-1.5 h-4 font-mono font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30" title={`Pre-filled workshop baseline from ${rfq.prefillSourceProject ?? 'previous tender'}`}>
+                                                Pre-filled (WS)
+                                              </Badge>
+                                            )}
                                           </div>
                                         </TableCell>
                                         <TableCell className="py-1 text-center">
@@ -4170,6 +4200,16 @@ function ConversionPage() {
                                             {rfq.variantLabel && (
                                               <Badge variant="outline" className="text-[9.5px] py-0 px-1.5 h-4 font-mono font-semibold bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30">
                                                 {rfq.variantLabel}
+                                              </Badge>
+                                            )}
+                                            {rfq.prefillMatchTier === "exact" && (
+                                              <Badge variant="outline" className="text-[9.5px] py-0 px-1.5 h-4 font-mono font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30" title={`Pre-filled exact match from ${rfq.prefillSourceProject ?? 'previous tender'}`}>
+                                                Pre-filled
+                                              </Badge>
+                                            )}
+                                            {rfq.prefillMatchTier === "workshop" && (
+                                              <Badge variant="outline" className="text-[9.5px] py-0 px-1.5 h-4 font-mono font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30" title={`Pre-filled workshop baseline from ${rfq.prefillSourceProject ?? 'previous tender'}`}>
+                                                Pre-filled (WS)
                                               </Badge>
                                             )}
                                             {(rfq.model || proj?.model) && (
@@ -4548,6 +4588,37 @@ function ConversionPage() {
             </SheetHeader>
 
             <div className="space-y-6">
+              {selectedRfq.prefillMatchTier && (
+                <div className={`p-3.5 rounded-xl border flex items-center justify-between text-xs ${
+                  selectedRfq.prefillMatchTier === "exact"
+                    ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-900 dark:text-emerald-200"
+                    : "bg-blue-500/10 border-blue-500/30 text-blue-900 dark:text-blue-200"
+                }`}>
+                  <div className="flex items-center gap-2.5">
+                    <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                      selectedRfq.prefillMatchTier === "exact" ? "bg-emerald-500" : "bg-blue-500"
+                    }`} />
+                    <div>
+                      <span className="font-bold text-foreground block">
+                        {selectedRfq.prefillMatchTier === "exact"
+                          ? "Pre-filled from Previous Quotation (Exact Match)"
+                          : "Pre-filled Workshop Baseline (Transport Open)"}
+                      </span>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        Historical baseline sourced organically from project "{selectedRfq.prefillSourceProject ?? 'previous tender'}" ({selectedRfq.prefillSourceDate ?? 'historical tender'})
+                      </p>
+                    </div>
+                  </div>
+                  <Badge variant="outline" className={`text-[10px] font-mono shrink-0 ${
+                    selectedRfq.prefillMatchTier === "exact"
+                      ? "border-emerald-500/40 text-emerald-600 bg-emerald-500/10"
+                      : "border-blue-500/40 text-blue-600 bg-blue-500/10"
+                  }`}>
+                    {selectedRfq.prefillMatchTier === "exact" ? "Tier 1: 100% Pre-filled" : "Tier 2: Transport Open"}
+                  </Badge>
+                </div>
+              )}
+
               {/* Executive Info Box */}
               <div className="grid grid-cols-2 gap-4 p-4 rounded-xl bg-muted/50 border border-border/50">
                 <div>
@@ -5120,6 +5191,11 @@ function ConversionPage() {
                         setPortalGrossSteel(selectedRfq.grossSteel || Math.round((selectedRfq.steel || 0) * 1.03));
                         setPortalFlangeCurrency(selectedRfq.flangeCurrency || "EUR");
                         setPortalFlangeFxRate(selectedRfq.flangeExchangeRate || (selectedRfq.flangeCurrency === "USD" ? 1.08 : selectedRfq.flangeCurrency === "RMB" ? 7.82 : 1.0));
+                        const initialInputs: Record<string, number> = {};
+                        selectedRfq.conversionItems?.forEach((item) => {
+                          initialInputs[item.id] = Number(item.cost) || 0;
+                        });
+                        setPortalInputs(initialInputs);
                         setIsSimulatingPortal(true);
                       }}
                       className="bg-amber-600 hover:bg-amber-700 text-white text-xs h-9 px-4 rounded-lg flex items-center gap-2"

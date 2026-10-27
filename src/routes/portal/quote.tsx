@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useI18n } from "@/lib/i18n";
-import { Lock, Send, CheckCircle2, Factory, Coins, Layers, ArrowRight, Truck, FileText, ShieldCheck, Compass, BadgeCheck, PaintBucket, AlertTriangle, Info, Wrench } from "lucide-react";
+import { Lock, Send, CheckCircle2, Factory, Coins, Layers, ArrowRight, Truck, FileText, ShieldCheck, Compass, BadgeCheck, PaintBucket, AlertTriangle, Info, Wrench, Sparkles } from "lucide-react";
 
 interface PortalQuoteData {
   rfq: any;
@@ -530,6 +530,77 @@ function PortalQuotePage() {
 
         {/* Right Column: Costs Entry */}
         <div className="md:col-span-2 space-y-6">
+          {rfq.prefillMatchTier && (
+            <Card className={`shadow-sm overflow-hidden ${
+              rfq.prefillMatchTier === "exact"
+                ? "border-emerald-500/40 bg-emerald-500/5 dark:bg-emerald-950/20"
+                : "border-blue-500/40 bg-blue-500/5 dark:bg-blue-950/20"
+            }`}>
+              <CardContent className="p-4 sm:p-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-start gap-3">
+                    <div className={`p-2 rounded-lg mt-0.5 ${
+                      rfq.prefillMatchTier === "exact"
+                        ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
+                        : "bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20"
+                    }`}>
+                      {rfq.prefillMatchTier === "exact" ? (
+                        <BadgeCheck className="w-5 h-5" />
+                      ) : (
+                        <Wrench className="w-5 h-5" />
+                      )}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="text-sm font-bold text-foreground">
+                          {rfq.prefillMatchTier === "exact"
+                            ? "Pre-filled from Previous Quote (Exact Match)"
+                            : "Pre-filled Workshop Baseline (Location Delta Pending)"}
+                        </h3>
+                        <span className={`text-[10px] font-mono px-2 py-0.5 rounded font-semibold uppercase tracking-wider ${
+                          rfq.prefillMatchTier === "exact"
+                            ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                            : "bg-blue-500/20 text-blue-700 dark:text-blue-300"
+                        }`}>
+                          {rfq.prefillMatchTier === "exact" ? "Tier 1: 100% Pre-filled" : "Tier 2: Transport Open"}
+                        </span>
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-1 max-w-xl leading-relaxed">
+                        {rfq.prefillMatchTier === "exact"
+                          ? `Populated organically from your quotation for project "${rfq.prefillSourceProject ?? 'previous tender'}" (${rfq.prefillSourceDate ?? 'historical'}). Specifications, tower model (${rfq.model}), and delivery location match.`
+                          : `Workshop fabrication concepts pre-filled from project "${rfq.prefillSourceProject ?? 'previous tender'}" (${rfq.prefillSourceDate ?? 'historical'}). Please review and fill in your local transport cost for this project destination.`}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center sm:self-center shrink-0">
+                    <Button
+                      type="button"
+                      onClick={handleSubmit}
+                      disabled={isSubmitting}
+                      className={`shadow-sm text-xs font-semibold h-9 px-4 flex items-center gap-2 ${
+                        rfq.prefillMatchTier === "exact"
+                          ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                          : "bg-blue-600 hover:bg-blue-700 text-white"
+                      }`}
+                    >
+                      {isSubmitting ? (
+                        "Submitting..."
+                      ) : (
+                        <>
+                          <BadgeCheck className="w-4 h-4" />
+                          <span>
+                            Accept Baseline Quote (€{costPerTower.toLocaleString(undefined, { maximumFractionDigits: 0 })}/wtg)
+                          </span>
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
           <Card className="border-primary/20 shadow-sm">
             <CardHeader className="bg-primary/5 pb-4">
               <div className="flex justify-between items-start">

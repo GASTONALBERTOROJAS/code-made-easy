@@ -70,12 +70,186 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
     totalLandedCost: Number(rfq.totalLandedCost) || 0,
     variantLabel: rfq.variantLabel ?? undefined,
     variantGroupId: rfq.variantGroupId ?? undefined,
+    prefillMatchTier: rfq.prefillMatchTier ?? undefined,
+    prefillSourceRfqId: rfq.prefillSourceRfqId ?? undefined,
+    prefillSourceProject: rfq.prefillSourceProject ?? undefined,
+    prefillSourceDate: rfq.prefillSourceDate ?? undefined,
     consolidatedBOM: bomItems.filter((b) => b.rfqId === rfq.id).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map((b) => ({ id: b.id, name: b.name, type: b.type, qty: b.qty ?? 0, unitPrice: b.unitPrice ?? 0, totalPrice: b.totalPrice ?? 0, currency: b.currency ?? "EUR", assignedContractId: b.assignedContractId ?? undefined })),
     conversionItems: convItems.filter((c) => c.rfqId === rfq.id).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map((c) => ({ id: c.id, name: c.name, cost: c.cost ?? 0 })),
     tcoData: lookupTcoRecord(rfq.project),
     };
   });
 });
+
+export interface HistoricalBaselineResult {
+  found: boolean;
+  tier?: "exact" | "workshop";
+  sourceRfqId?: string;
+  sourceProject?: string;
+  sourceDate?: string;
+  grossSteelTonnage?: number;
+  flangeCurrency?: string;
+  flangeExchangeRate?: number;
+  offeredIncoterm?: string;
+  hasDiscount?: boolean;
+  discountTerms?: string;
+  conversionItems?: { id?: string; name: string; cost: number; sortOrder?: number }[];
+  totalConversionCostPerTower?: number;
+  explanation?: string;
+}
+
+function normalizeModelName(m?: string | null): string {
+  if (!m) return "";
+  return m
+    .toLowerCase()
+    .replace(/^tower\s+/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+async function lookupConversionHistoricalBaselineInternal(criteria: {
+  manufacturerId?: string | null;
+  manufacturerName?: string | null;
+  model?: string | null;
+  paintingSystem?: string | null;
+  destinationPort?: string | null;
+  project?: string | null;
+  excludeRfqId?: string | null;
+}): Promise<HistoricalBaselineResult> {
+  const modelToMatch = criteria.model?.trim();
+  if (!modelToMatch) {
+    return { found: false };
+  }
+  const normTargetModel = normalizeModelName(modelToMatch);
+
+  // 1. Fetch all potential matching quotes for this supplier
+  // Status must be real completed or in-review quote: 'Cotizado', 'Adjudicado', or 'En Revisión'
+  const allRfqs = await db.select().from(dbConversionRfqs)
+    .orderBy(desc(dbConversionRfqs.submittedAt), desc(dbConversionRfqs.date), desc(dbConversionRfqs.createdAt));
+
+  const validStatuses = new Set(["Cotizado", "Adjudicado", "En Revisión"]);
+  const mId = criteria.manufacturerId?.trim().toLowerCase();
+  const mName = criteria.manufacturerName?.trim().toLowerCase();
+  const targetPaint = (criteria.paintingSystem || "C4").trim().toUpperCase();
+  const targetPort = (criteria.destinationPort || "").trim().toLowerCase();
+
+  const candidateRfqs = allRfqs.filter((r) => {
+    if (criteria.excludeRfqId && r.id === criteria.excludeRfqId) return false;
+    if (!validStatuses.has(r.status ?? "")) return false;
+
+    // Model comparison (exact or normalized match)
+    const normCandModel = normalizeModelName(r.model);
+    if (normCandModel !== normTargetModel && r.model !== modelToMatch) {
+      return false;
+    }
+
+    // Supplier match
+    const candId = r.manufacturerId?.trim().toLowerCase();
+    const candName = r.manufacturerName?.trim().toLowerCase();
+    const sameId = mId && candId && candId === mId;
+    const sameName = mName && candName && candName === mName;
+    if (!sameId && !sameName) return false;
+
+    // Check age: ignore quotes older than 12 months (365 days)
+    if (r.date) {
+      const quoteTime = new Date(r.date).getTime();
+      const ageDays = (Date.now() - quoteTime) / (1000 * 3600 * 24);
+      if (!isNaN(ageDays) && ageDays > 365) return false;
+    }
+
+    return true;
+  });
+
+  if (candidateRfqs.length === 0) {
+    return { found: false };
+  }
+
+  // 2. Classify candidates by Match Tier:
+  // Tier 1 (Exact): Same painting system AND matching discharge port/destination
+  // Tier 2 (Workshop): Same painting system, but different destination -> in-factory concepts prefilled, transport open
+  let bestCandidate: typeof candidateRfqs[0] | null = null;
+  let bestTier: "exact" | "workshop" | null = null;
+
+  for (const cand of candidateRfqs) {
+    const candPaint = (cand.paintingSystem || "C4").trim().toUpperCase();
+    if (candPaint !== targetPaint) {
+      continue;
+    }
+
+    const candPort = (cand.destinationPort || "").trim().toLowerCase();
+    const isPortMatch = targetPort && candPort && (candPort === targetPort || candPort.includes(targetPort) || targetPort.includes(candPort));
+
+    if (isPortMatch) {
+      bestCandidate = cand;
+      bestTier = "exact";
+      break; // Found top tier match!
+    } else if (!bestCandidate) {
+      bestCandidate = cand;
+      bestTier = "workshop";
+    }
+  }
+
+  if (!bestCandidate || !bestTier) {
+    return { found: false };
+  }
+
+  // Fetch conversion items for the matched baseline quote
+  const rawConvItems = await db.select().from(dbConversionRfqConversionItems)
+    .where(eq(dbConversionRfqConversionItems.rfqId, bestCandidate.id))
+    .orderBy(dbConversionRfqConversionItems.sortOrder);
+
+  const isTransportItem = (name: string) => {
+    const n = name.toLowerCase();
+    return n.includes("transport") || n.includes("flete") || n.includes("logistics") || n.includes("marítimo") || n.includes("puerto") || n.includes("port handling");
+  };
+
+  const processedItems = rawConvItems.map((item) => {
+    let cost = Number(item.cost) || 0;
+    if (bestTier === "workshop" && isTransportItem(item.name)) {
+      cost = 0;
+    }
+    return {
+      name: item.name,
+      cost,
+      sortOrder: Number(item.sortOrder) || 0
+    };
+  });
+
+  const totalConv = processedItems.reduce((acc, it) => acc + it.cost, 0);
+
+  return {
+    found: true,
+    tier: bestTier,
+    sourceRfqId: bestCandidate.id,
+    sourceProject: bestCandidate.project ?? undefined,
+    sourceDate: bestCandidate.date ?? undefined,
+    grossSteelTonnage: Number(bestCandidate.grossSteelTonnage) || undefined,
+    flangeCurrency: bestCandidate.flangeCurrency ?? undefined,
+    flangeExchangeRate: Number(bestCandidate.flangeExchangeRate) || undefined,
+    offeredIncoterm: bestCandidate.offeredIncoterm ?? undefined,
+    hasDiscount: Boolean(bestCandidate.hasDiscount),
+    discountTerms: bestCandidate.discountTerms ?? undefined,
+    conversionItems: processedItems,
+    totalConversionCostPerTower: totalConv,
+    explanation: bestTier === "exact"
+      ? `Exact match found from ${bestCandidate.project} (${bestCandidate.date}): same tower model (${modelToMatch}), painting system (${targetPaint}), and destination.`
+      : `Workshop match found from ${bestCandidate.project} (${bestCandidate.date}): fabrication processes pre-filled; local tower transport left open for new destination.`
+  };
+}
+
+export const findConversionHistoricalBaseline = createServerFn({ method: "POST" })
+  .inputValidator((d: {
+    manufacturerId?: string;
+    manufacturerName?: string;
+    model: string;
+    paintingSystem?: string;
+    destinationPort?: string;
+    project?: string;
+    excludeRfqId?: string;
+  }) => d)
+  .handler(async ({ data }) => {
+    return await lookupConversionHistoricalBaselineInternal(data);
+  });
 
 export const createConversionRfq = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: any }) => {
   const isDraft = data.status === "Borrador";
@@ -90,7 +264,7 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
     }
   }
 
-  const valuesToSave = {
+  const valuesToSave: any = {
     id: data.id,
     project: data.project,
     manufacturerId: data.manufacturerId ?? null,
@@ -128,10 +302,70 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
     partialScopeNotes: data.partialScopeNotes ?? null,
     variantLabel: data.variantLabel ?? null,
     variantGroupId: data.variantGroupId ?? null,
+    prefillMatchTier: data.prefillMatchTier ?? null,
+    prefillSourceRfqId: data.prefillSourceRfqId ?? null,
+    prefillSourceProject: data.prefillSourceProject ?? null,
+    prefillSourceDate: data.prefillSourceDate ?? null,
     towerCost: data.towerCost ?? 0,
     totalLandedCost: data.totalLandedCost ?? 0,
     createdAt: new Date().toISOString().split("T")[0]
   };
+
+  // Organic Historical Baseline Auto-Prefill:
+  // If conversion items are unquoted (0 total cost) and not explicitly disabled, search historical bids
+  const incomingConvItems: any[] = data.conversionItems || [];
+  const currentTotalConv = incomingConvItems.reduce((sum: number, c: any) => sum + (Number(c.cost) || 0), 0);
+
+  if (currentTotalConv === 0 && valuesToSave.model && valuesToSave.manufacturerName && !valuesToSave.prefillMatchTier) {
+    try {
+      const baseline = await lookupConversionHistoricalBaselineInternal({
+        manufacturerId: valuesToSave.manufacturerId,
+        manufacturerName: valuesToSave.manufacturerName,
+        model: valuesToSave.model,
+        paintingSystem: valuesToSave.paintingSystem,
+        destinationPort: valuesToSave.destinationPort,
+        project: valuesToSave.project,
+        excludeRfqId: valuesToSave.id,
+      });
+
+      if (baseline.found && baseline.conversionItems && baseline.conversionItems.length > 0) {
+        valuesToSave.prefillMatchTier = baseline.tier;
+        valuesToSave.prefillSourceRfqId = baseline.sourceRfqId || null;
+        valuesToSave.prefillSourceProject = baseline.sourceProject || null;
+        valuesToSave.prefillSourceDate = baseline.sourceDate || null;
+
+        const baselineMap = new Map(baseline.conversionItems.map((b) => [b.name.trim().toLowerCase(), b.cost]));
+        for (const it of incomingConvItems) {
+          const matched = baselineMap.get((it.name || "").trim().toLowerCase());
+          if (matched !== undefined) {
+            it.cost = matched;
+          }
+        }
+
+        if (baseline.grossSteelTonnage && (!data.grossSteelTonnage || data.grossSteelTonnage === 0)) {
+          valuesToSave.grossSteelTonnage = baseline.grossSteelTonnage;
+        }
+        if (baseline.flangeCurrency && (!data.flangeCurrency || data.flangeCurrency === "EUR")) {
+          valuesToSave.flangeCurrency = baseline.flangeCurrency;
+        }
+        if (baseline.flangeExchangeRate && (!data.flangeExchangeRate || data.flangeExchangeRate === 1.0)) {
+          valuesToSave.flangeExchangeRate = baseline.flangeExchangeRate;
+        }
+        if (baseline.offeredIncoterm && (!data.offeredIncoterm || data.offeredIncoterm === "EXW")) {
+          valuesToSave.offeredIncoterm = baseline.offeredIncoterm;
+        }
+
+        const directBuyTotal = (data.bomItems || []).reduce((sum: number, b: any) => sum + (Number(b.totalPrice) || 0), 0);
+        const handlingFee = directBuyTotal * (Number(valuesToSave.handlingFeeRate) || 0.02);
+        const prefilledConvTotal = incomingConvItems.reduce((sum: number, c: any) => sum + (Number(c.cost) || 0), 0);
+        valuesToSave.towerCost = directBuyTotal + handlingFee + prefilledConvTotal;
+        valuesToSave.totalLandedCost = valuesToSave.towerCost + (Number(valuesToSave.towerTransportCost) || 0);
+        valuesToSave.handlingFeeAmount = handlingFee;
+      }
+    } catch (e) {
+      console.warn("Could not lookup historical baseline for RFQ:", e);
+    }
+  }
 
   await db.insert(dbConversionRfqs).values(valuesToSave).onConflictDoUpdate({
     target: dbConversionRfqs.id,
@@ -165,6 +399,10 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
       partialScopeNotes: valuesToSave.partialScopeNotes,
       variantLabel: valuesToSave.variantLabel,
       variantGroupId: valuesToSave.variantGroupId,
+      prefillMatchTier: valuesToSave.prefillMatchTier,
+      prefillSourceRfqId: valuesToSave.prefillSourceRfqId,
+      prefillSourceProject: valuesToSave.prefillSourceProject,
+      prefillSourceDate: valuesToSave.prefillSourceDate,
       towerCost: valuesToSave.towerCost,
       totalLandedCost: valuesToSave.totalLandedCost,
     }
@@ -176,23 +414,29 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
       await db.insert(dbConversionRfqBomItems).values(data.bomItems.map((b: any, i: number) => ({ id: b.id || crypto.randomUUID(), rfqId: data.id, name: b.name, type: b.type, qty: Number(b.qty) || 0, unitPrice: b.unitPrice ?? 0, totalPrice: b.totalPrice ?? 0, currency: b.currency ?? "EUR", assignedContractId: b.assignedContractId ?? null, sortOrder: i })));
     }
   }
-  if (data.conversionItems) {
+  if (incomingConvItems.length > 0) {
     await db.delete(dbConversionRfqConversionItems).where(eq(dbConversionRfqConversionItems.rfqId, data.id));
-    if (data.conversionItems.length > 0) {
-      await db.insert(dbConversionRfqConversionItems).values(data.conversionItems.map((c: any, i: number) => ({ id: c.id || crypto.randomUUID(), rfqId: data.id, name: c.name, cost: Number(c.cost) || 0, sortOrder: i })));
-    }
+    await db.insert(dbConversionRfqConversionItems).values(incomingConvItems.map((c: any, i: number) => ({ id: c.id || crypto.randomUUID(), rfqId: data.id, name: c.name, cost: Number(c.cost) || 0, sortOrder: i })));
   }
   
   await db.insert(dbConversionRfqAuditLog).values({
     id: crypto.randomUUID(),
     rfqId: data.id,
     action: isDraft ? "Draft Saved" : "RFQ Dispatched",
-    newValue: `Status: ${valuesToSave.status}`,
-    justification: "Automatic System",
+    newValue: valuesToSave.prefillMatchTier ? `Status: ${valuesToSave.status} (Pre-filled ${valuesToSave.prefillMatchTier === 'exact' ? 'Exact' : 'Workshop'} from ${valuesToSave.prefillSourceProject})` : `Status: ${valuesToSave.status}`,
+    justification: valuesToSave.prefillMatchTier ? `Pre-filled organically from previous supplier quote on ${valuesToSave.prefillSourceProject}` : "Automatic System",
     userName: "Nordex Supply Chain"
   });
   
-  return { success: true, id: data.id };
+  return { 
+    success: true, 
+    id: data.id,
+    prefillMatchTier: valuesToSave.prefillMatchTier ?? undefined,
+    prefillSourceRfqId: valuesToSave.prefillSourceRfqId ?? undefined,
+    prefillSourceProject: valuesToSave.prefillSourceProject ?? undefined,
+    prefillSourceDate: valuesToSave.prefillSourceDate ?? undefined,
+    conversionItems: incomingConvItems
+  };
 });
 
 export const submitRfqPortalQuote = createServerFn({ method: "POST" })
@@ -472,12 +716,17 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
         .where(eq(dbConversionRfqConversionItems.id, item.id)); 
     }
     
+    const isBaselineAcceptance = Boolean(rfq.prefillMatchTier && data.conversionItems.length > 0);
+    const justificationText = isBaselineAcceptance
+      ? `El proveedor ha aceptado la cotización base pre-cargada (${rfq.prefillMatchTier === 'exact' ? 'Exact Match' : 'Workshop Match'}) en el Enlace Mágico`
+      : "El proveedor ha enviado sus costos a través del Enlace Mágico";
+    
     await db.insert(dbConversionRfqAuditLog).values({
       id: crypto.randomUUID(),
       rfqId: rfq.id,
-      action: "Cotización Recibida (Portal Externo)",
+      action: isBaselineAcceptance ? "Línea Base Aceptada (Portal Externo)" : "Cotización Recibida (Portal Externo)",
       newValue: `Estado: Cotizado (Landed Cost: €${Math.round(totalLandedCost).toLocaleString()})`,
-      justification: "El proveedor ha enviado sus costos a través del Enlace Mágico",
+      justification: justificationText,
       userName: "Proveedor (Externo)"
     });
     
