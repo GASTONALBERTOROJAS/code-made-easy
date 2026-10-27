@@ -3346,14 +3346,16 @@ function ConversionPage() {
                             const proj = projectsDB.find((p) => p.name === projectName);
                             const totalQty =
                               proj?.qty || groupRfqs.reduce((max, r) => Math.max(max, r.qty), 0);
-                            const awardedQty = groupRfqs
+                             const awardedQty = groupRfqs
                               .filter((r) => r.status === "Adjudicado")
                               .reduce((sum, r) => sum + (r.qty || 0), 0);
                             const isExpanded = !!expandedProjects[projectName];
 
                             const hasPending = groupRfqs.some((r) => r.status === "Pendiente");
                             const hasReview = groupRfqs.some((r) => r.status === "En Revisión");
+                            const hasQuoted = groupRfqs.some((r) => r.status === "Cotizado");
                             const isFullyAwarded = awardedQty >= totalQty && totalQty > 0;
+                            const isPartiallyAwarded = awardedQty > 0 && awardedQty < totalQty;
 
                             return (
                               <Fragment key={projectName}>
@@ -3393,18 +3395,28 @@ function ConversionPage() {
                                   </TableCell>
                                   <TableCell className="py-1 text-center">
                                     <Badge
-                                      variant={isFullyAwarded ? "default" : "outline"}
-                                      className={`text-[10px] py-0 px-2 h-5 font-mono ${
-                                        isFullyAwarded
-                                          ? "bg-emerald-600/90 text-white border-transparent"
-                                          : "bg-primary/5 text-primary border-primary/20"
-                                      }`}
+                                      variant="outline"
+                                      className="text-[10.5px] py-0 px-2 h-5 font-mono bg-primary/5 text-primary border-primary/20 font-semibold"
                                     >
-                                      {awardedQty} / {totalQty} Towers
+                                      {totalQty} WTG
                                     </Badge>
                                   </TableCell>
                                   <TableCell colSpan={3} className="py-1">
                                     <div className="flex items-center justify-center gap-1.5">
+                                      {isFullyAwarded ? (
+                                        <Badge
+                                          className="bg-emerald-600 text-white border-transparent text-[9.5px] py-0 h-4.5 font-semibold"
+                                        >
+                                          Fully Awarded ({awardedQty}/{totalQty})
+                                        </Badge>
+                                      ) : isPartiallyAwarded ? (
+                                        <Badge
+                                          variant="outline"
+                                          className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 text-[9.5px] py-0 h-4.5 font-semibold"
+                                        >
+                                          Partially Awarded ({awardedQty}/{totalQty})
+                                        </Badge>
+                                      ) : null}
                                       {hasPending && (
                                         <Badge
                                           variant="outline"
@@ -3421,12 +3433,12 @@ function ConversionPage() {
                                           Needs Review
                                         </Badge>
                                       )}
-                                      {isFullyAwarded && (
+                                      {!isFullyAwarded && hasQuoted && !hasPending && (
                                         <Badge
                                           variant="outline"
-                                          className="bg-emerald-500/10 text-emerald-400 border-emerald-500/20 text-[9.5px] py-0 h-4.5"
+                                          className="bg-blue-500/10 text-blue-400 border-blue-500/20 text-[9.5px] py-0 h-4.5"
                                         >
-                                          Fully Awarded
+                                          Ready to Award
                                         </Badge>
                                       )}
                                     </div>
