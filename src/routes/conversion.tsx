@@ -244,6 +244,7 @@ interface Rfq {
   batchId?: string;
   variantLabel?: string;
   variantGroupId?: string;
+  conversionContract?: string;
   prefillMatchTier?: string;
   prefillSourceRfqId?: string;
   prefillSourceProject?: string;
@@ -316,6 +317,14 @@ export const BASE_CONVERSION_ITEMS = [
   "Logistics: Factory to Wind Farm Freight",
   "Overhead: Financial Costs",
   "Overhead: Mark-up & Profit",
+];
+
+export const CRA_FRAMEWORK_OPTIONS = [
+  { id: "CRA-2026-HAIXIN-01", name: "CRA-2026-HAIXIN-01 (Haixin Tower 2026-2028 CRA)", supplierPattern: "haixin" },
+  { id: "CRA-2026-WINDAR-01", name: "CRA-2026-WINDAR-01 (Windar Renovables 2026-2027 CRA)", supplierPattern: "windar" },
+  { id: "CRA-2027-CSWIND-01", name: "CRA-2027-CSWIND-01 (CS Wind Framework CRA 2027)", supplierPattern: "cs wind" },
+  { id: "CRA-2026-TITAN-01", name: "CRA-2026-TITAN-01 (Titan Wind Energy CRA 2026)", supplierPattern: "titan" },
+  { id: "CRA-2026-GRI-01", name: "CRA-2026-GRI-01 (GRI Renewable Industries CRA)", supplierPattern: "gri" },
 ];
 
 const initialCapabilities: Capability[] = [];
@@ -1026,6 +1035,7 @@ export interface ManufacturerContractConfig {
   internalsContract: string;
   internalsAllocations: InternalsAllocation[];
   isInternalsLocked: boolean;
+  conversionContract?: string;
   isSowCompliant: boolean;
   variantLabel?: string;
   variantKey?: string;
@@ -1501,6 +1511,7 @@ function ConversionPage() {
   const [newRfqFlangesTariff, setNewRfqFlangesTariff] = useState("");
   const [contractsByManufacturer, setContractsByManufacturer] = useState<Record<string, ManufacturerContractConfig>>({});
   const [activeContractTm, setActiveContractTm] = useState<string>("");
+  const [newRfqConversionContract, setNewRfqConversionContract] = useState<string>("SPOT");
 
   // New RFQ dynamic tables & governance state
   const [newRfqBOM, setNewRfqBOM] = useState<RfqItem[]>([]);
@@ -1664,6 +1675,11 @@ function ConversionPage() {
 
   const resolveContractsForManufacturer = useCallback(
     (tmName: string): ManufacturerContractConfig => {
+      const matchedCra = CRA_FRAMEWORK_OPTIONS.find((c) =>
+        tmName.toLowerCase().includes(c.supplierPattern)
+      );
+      const autoConversionContract = matchedCra ? matchedCra.id : (newRfqConversionContract || "SPOT");
+
       const tm = manufacturers.find((m) => m.name.toLowerCase().trim() === tmName.toLowerCase().trim());
       if (!tm) {
         return {
@@ -1681,6 +1697,7 @@ function ConversionPage() {
           internalsContract: newRfqInternalsContract || "",
           internalsAllocations: newRfqInternalsAllocations.length > 0 ? [...newRfqInternalsAllocations] : [],
           isInternalsLocked: true,
+          conversionContract: autoConversionContract,
           isSowCompliant: false,
         };
       }
@@ -1736,6 +1753,7 @@ function ConversionPage() {
         internalsContract,
         internalsAllocations,
         isInternalsLocked: true,
+        conversionContract: autoConversionContract,
         isSowCompliant: Boolean(compat.steel.contractId && compat.flanges.contractId),
       };
     },
@@ -1757,6 +1775,7 @@ function ConversionPage() {
       newRfqInternalsProvider,
       newRfqInternalsContract,
       newRfqInternalsAllocations,
+      newRfqConversionContract,
     ]
   );
 
@@ -1779,6 +1798,8 @@ function ConversionPage() {
       setNewRfqInternalsProvider(config.internalsProvider);
       setIsInternalsLocked(config.isInternalsLocked);
       setNewRfqInternalsAllocations([...config.internalsAllocations]);
+
+      setNewRfqConversionContract(config.conversionContract || "SPOT");
 
       return {
         ...prev,
@@ -1819,6 +1840,7 @@ function ConversionPage() {
     if (updates.internalsContract !== undefined) setNewRfqInternalsContract(updates.internalsContract);
     if (updates.internalsAllocations !== undefined) setNewRfqInternalsAllocations(updates.internalsAllocations);
     if (updates.isInternalsLocked !== undefined) setIsInternalsLocked(updates.isInternalsLocked);
+    if (updates.conversionContract !== undefined) setNewRfqConversionContract(updates.conversionContract);
   }, [newRfqManufacturers, resolveContractsForManufacturer]);
 
   const handleAddVariant = useCallback((targetKey: string) => {
@@ -1837,6 +1859,7 @@ function ConversionPage() {
       variantKey: newKey,
       isVariant: true,
       isSowCompliant: false,
+      conversionContract: baseConfig.conversionContract || "SPOT",
     };
 
     setNewRfqManufacturers((prev) => [...prev, newKey]);
@@ -2554,7 +2577,8 @@ function ConversionPage() {
         handlingFeeAmount: Math.round(handlingFeeAmountPerTower),
         towerTransportCost: newRfqTowerTransportCost,
         destinationPort: newRfqDestinationPort,
-        offeredIncoterm: "EXW",
+        offeredIncoterm: "FCA",
+        conversionContract: mfrConfig.conversionContract || newRfqConversionContract || "SPOT",
         discountTerms: "",
         hasDiscount: false,
         paintingSystem: newRfqPaintingSystem,
@@ -2597,11 +2621,12 @@ function ConversionPage() {
             internalsProvider: mfrInternals.map((a) => a.supplierName).filter(Boolean).join(", ") || mfrConfig.internalsProvider || newRfqInternalsProvider,
             internalsContract: mfrInternals.map((a) => a.contractId).filter(Boolean).join(", ") || mfrConfig.internalsContract || newRfqInternalsContract,
             internalsContracts: mfrInternals,
+            conversionContract: mfrConfig.conversionContract || newRfqConversionContract || "SPOT",
             handlingFeeRate: newRfqHandlingFeeRate,
             handlingFeeAmount: Math.round(handlingFeeAmountPerTower),
             towerTransportCost: newRfqTowerTransportCost,
             destinationPort: newRfqDestinationPort,
-            offeredIncoterm: "EXW",
+            offeredIncoterm: "FCA",
             discountTerms: null,
             hasDiscount: false,
             paintingSystem: newRfqPaintingSystem,
@@ -2625,6 +2650,9 @@ function ConversionPage() {
             conversionItems: newRfqConversionItems,
           },
         });
+        if (createRes?.conversionContract) {
+          newRfq.conversionContract = createRes.conversionContract;
+        }
         if (createRes?.prefillMatchTier) {
           newRfq.prefillMatchTier = createRes.prefillMatchTier;
           newRfq.prefillSourceRfqId = createRes.prefillSourceRfqId;
@@ -2688,6 +2716,7 @@ function ConversionPage() {
     setNewRfqHandlingFeeRate(0.02);
     setNewRfqTowerTransportCost(0);
     setNewRfqDestinationPort("");
+    setNewRfqConversionContract("SPOT");
     setNewRfqPartialNotes("");
     setNewRfqSteelTariff("");
     setNewRfqFlangesTariff("");
@@ -2726,6 +2755,7 @@ function ConversionPage() {
       setNewRfqManufacturers([]);
     }
     setNewRfqDestinationPort(rfq.destinationPort || "");
+    setNewRfqConversionContract(rfq.conversionContract || "SPOT");
     setNewRfqPaintingSystem(rfq.paintingSystem || "C4");
     setNewRfqPartialNotes(rfq.partialScopeNotes || "");
     setNewRfqHandlingFeeRate(rfq.handlingFeeRate || 0.02);
@@ -2794,7 +2824,8 @@ function ConversionPage() {
         handlingFeeAmount: Math.round(handlingFeeAmountPerTower),
         towerTransportCost: newRfqTowerTransportCost,
         destinationPort: newRfqDestinationPort,
-        offeredIncoterm: "EXW",
+        offeredIncoterm: "FCA",
+        conversionContract: newRfqConversionContract || "SPOT",
         discountTerms: "",
         hasDiscount: false,
         paintingSystem: newRfqPaintingSystem,
@@ -2831,11 +2862,12 @@ function ConversionPage() {
           internalsProvider: newRfqInternalsAllocations.map((a) => a.supplierName).filter(Boolean).join(", ") || newRfqInternalsProvider,
           internalsContract: newRfqInternalsAllocations.map((a) => a.contractId).filter(Boolean).join(", ") || newRfqInternalsContract,
           internalsContracts: newRfqInternalsAllocations,
+          conversionContract: newRfqConversionContract || "SPOT",
           handlingFeeRate: newRfqHandlingFeeRate,
           handlingFeeAmount: Math.round(handlingFeeAmountPerTower),
           towerTransportCost: newRfqTowerTransportCost,
           destinationPort: newRfqDestinationPort,
-          offeredIncoterm: "EXW",
+          offeredIncoterm: "FCA",
           discountTerms: null,
           hasDiscount: false,
           paintingSystem: newRfqPaintingSystem,
@@ -2924,6 +2956,7 @@ function ConversionPage() {
     setNewRfqHandlingFeeRate(0.02);
     setNewRfqTowerTransportCost(0);
     setNewRfqDestinationPort("");
+    setNewRfqConversionContract("SPOT");
     setNewRfqPartialNotes("");
     setNewRfqSteelTariff("");
     setNewRfqFlangesTariff("");
@@ -3858,6 +3891,16 @@ function ConversionPage() {
                                                 {rfq.variantLabel}
                                               </Badge>
                                             )}
+                                            {rfq.prefillMatchTier === "cra" && (
+                                              <Badge variant="outline" className="text-[9.5px] py-0 px-1.5 h-4 font-mono font-semibold bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30" title={`Pre-filled from CRA Framework Rates (${rfq.conversionContract || 'CRA'})`}>
+                                                CRA Agreement
+                                              </Badge>
+                                            )}
+                                            {rfq.prefillMatchTier === "spot" && (
+                                              <Badge variant="outline" className="text-[9.5px] py-0 px-1.5 h-4 font-mono font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30" title={`Pre-filled SPOT baseline (100% FCA) from ${rfq.prefillSourceProject ?? 'previous tender'}`}>
+                                                SPOT Baseline (100% FCA)
+                                              </Badge>
+                                            )}
                                             {rfq.prefillMatchTier === "exact" && (
                                               <Badge variant="outline" className="text-[9.5px] py-0 px-1.5 h-4 font-mono font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30" title={`Pre-filled exact match from ${rfq.prefillSourceProject ?? 'previous tender'}`}>
                                                 Pre-filled
@@ -4200,6 +4243,16 @@ function ConversionPage() {
                                             {rfq.variantLabel && (
                                               <Badge variant="outline" className="text-[9.5px] py-0 px-1.5 h-4 font-mono font-semibold bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30">
                                                 {rfq.variantLabel}
+                                              </Badge>
+                                            )}
+                                            {rfq.prefillMatchTier === "cra" && (
+                                              <Badge variant="outline" className="text-[9.5px] py-0 px-1.5 h-4 font-mono font-semibold bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30" title={`Pre-filled from CRA Framework Rates (${rfq.conversionContract || 'CRA'})`}>
+                                                CRA Agreement
+                                              </Badge>
+                                            )}
+                                            {rfq.prefillMatchTier === "spot" && (
+                                              <Badge variant="outline" className="text-[9.5px] py-0 px-1.5 h-4 font-mono font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30" title={`Pre-filled SPOT baseline (100% FCA) from ${rfq.prefillSourceProject ?? 'previous tender'}`}>
+                                                SPOT Baseline (100% FCA)
                                               </Badge>
                                             )}
                                             {rfq.prefillMatchTier === "exact" && (
@@ -4590,31 +4643,45 @@ function ConversionPage() {
             <div className="space-y-6">
               {selectedRfq.prefillMatchTier && (
                 <div className={`p-3.5 rounded-xl border flex items-center justify-between text-xs ${
-                  selectedRfq.prefillMatchTier === "exact"
+                  selectedRfq.prefillMatchTier === "cra"
+                    ? "bg-purple-500/10 border-purple-500/30 text-purple-900 dark:text-purple-200"
+                    : selectedRfq.prefillMatchTier === "spot" || selectedRfq.prefillMatchTier === "exact"
                     ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-900 dark:text-emerald-200"
                     : "bg-blue-500/10 border-blue-500/30 text-blue-900 dark:text-blue-200"
                 }`}>
                   <div className="flex items-center gap-2.5">
                     <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                      selectedRfq.prefillMatchTier === "exact" ? "bg-emerald-500" : "bg-blue-500"
+                      selectedRfq.prefillMatchTier === "cra"
+                        ? "bg-purple-500"
+                        : selectedRfq.prefillMatchTier === "spot" || selectedRfq.prefillMatchTier === "exact"
+                        ? "bg-emerald-500"
+                        : "bg-blue-500"
                     }`} />
                     <div>
                       <span className="font-bold text-foreground block">
-                        {selectedRfq.prefillMatchTier === "exact"
+                        {selectedRfq.prefillMatchTier === "cra"
+                          ? `CRA Framework Agreement Rates (${selectedRfq.conversionContract || 'Contractual Reference'})`
+                          : selectedRfq.prefillMatchTier === "spot"
+                          ? "SPOT Historical Baseline (100% FCA Workshop Gate)"
+                          : selectedRfq.prefillMatchTier === "exact"
                           ? "Pre-filled from Previous Quotation (Exact Match)"
                           : "Pre-filled Workshop Baseline (Transport Open)"}
                       </span>
                       <p className="text-[11px] text-muted-foreground mt-0.5">
-                        Historical baseline sourced organically from project "{selectedRfq.prefillSourceProject ?? 'previous tender'}" ({selectedRfq.prefillSourceDate ?? 'historical tender'})
+                        {selectedRfq.prefillMatchTier === "cra"
+                          ? `Rates pre-filled under commercial agreement ${selectedRfq.conversionContract}. Tower fabrication is strictly FCA.`
+                          : `Historical baseline sourced organically from project "${selectedRfq.prefillSourceProject ?? 'previous tender'}" (${selectedRfq.prefillSourceDate ?? 'historical tender'}). Strictly FCA.`}
                       </p>
                     </div>
                   </div>
                   <Badge variant="outline" className={`text-[10px] font-mono shrink-0 ${
-                    selectedRfq.prefillMatchTier === "exact"
+                    selectedRfq.prefillMatchTier === "cra"
+                      ? "border-purple-500/40 text-purple-600 bg-purple-500/10"
+                      : selectedRfq.prefillMatchTier === "spot" || selectedRfq.prefillMatchTier === "exact"
                       ? "border-emerald-500/40 text-emerald-600 bg-emerald-500/10"
                       : "border-blue-500/40 text-blue-600 bg-blue-500/10"
                   }`}>
-                    {selectedRfq.prefillMatchTier === "exact" ? "Tier 1: 100% Pre-filled" : "Tier 2: Transport Open"}
+                    {selectedRfq.prefillMatchTier === "cra" ? "CRA Framework" : "100% FCA Baseline"}
                   </Badge>
                 </div>
               )}
@@ -4702,6 +4769,30 @@ function ConversionPage() {
                         FX TM: {selectedRfq.flangeExchangeRate || (selectedRfq.flangeCurrency === "USD" ? 1.08 : 7.82)}
                       </span>
                     )}
+                  </div>
+                </div>
+                <div>
+                  <span className="text-[11px] text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                    <span>Conversion Contract (CRA)</span>
+                  </span>
+                  <div className="text-sm font-semibold font-mono mt-0.5 flex items-center gap-2">
+                    <Badge variant="outline" className={`text-[10px] font-mono ${
+                      selectedRfq.conversionContract && selectedRfq.conversionContract !== "SPOT"
+                        ? "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30 font-bold"
+                        : "bg-muted text-muted-foreground border-border"
+                    }`}>
+                      {selectedRfq.conversionContract || "SPOT"}
+                    </Badge>
+                  </div>
+                </div>
+                <div>
+                  <span className="text-[11px] text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                    <span>Delivery Scope (Incoterm)</span>
+                  </span>
+                  <div className="text-sm font-semibold font-mono mt-0.5 flex items-center gap-2">
+                    <Badge variant="outline" className="text-[10px] font-mono bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 font-bold">
+                      {selectedRfq.offeredIncoterm || "FCA"} — Plant Gate
+                    </Badge>
                   </div>
                 </div>
               </div>
@@ -8156,6 +8247,77 @@ function ConversionPage() {
                         >
                           <Plus className="h-3 w-3 mr-1" /> Add Custom Item
                         </Button>
+                      </div>
+                    </div>
+
+                    {/* Commercial Agreement & Delivery Terms Strip */}
+                    <div className="p-3.5 rounded-lg bg-muted/40 border border-border/60 text-xs space-y-3">
+                      <div className="flex items-center justify-between text-[11px] font-bold text-foreground">
+                        <span className="flex items-center gap-1.5 text-primary">
+                          <ClipboardCheck className="h-3.5 w-3.5" /> Commercial Agreement & Delivery Terms
+                        </span>
+                        <Badge variant="outline" className="text-[10px] bg-background font-mono font-semibold">
+                          Strictly FCA (Workshop Gate)
+                        </Badge>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {/* Contract Reference / CRA */}
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-semibold text-foreground flex items-center justify-between">
+                            <span>Conversion Agreement (CRA / Commercial Rate Agreement)</span>
+                            <span className="text-[10px] text-muted-foreground font-normal">Reference or SPOT</span>
+                          </label>
+                          <select
+                            value={newRfqConversionContract}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setNewRfqConversionContract(val);
+                              updateActiveTmContracts({ conversionContract: val });
+                            }}
+                            className="w-full h-8 text-xs bg-background rounded border border-border text-foreground px-2 font-mono font-medium focus:ring-1 focus:ring-primary"
+                          >
+                            <option value="SPOT">SPOT Order (No Framework Agreement - 100% FCA Market Rate)</option>
+                            <optgroup label="Multi-Year Framework Conversion Rate Agreements (CRA)">
+                              {CRA_FRAMEWORK_OPTIONS.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.name}
+                                </option>
+                              ))}
+                            </optgroup>
+                          </select>
+                          <p className="text-[10px] text-muted-foreground">
+                            {newRfqConversionContract && newRfqConversionContract !== "SPOT" ? (
+                              <span className="text-purple-600 dark:text-purple-400 font-medium">
+                                ✓ Framework CRA active: 100% of conversion items will reference contractual unit rates.
+                              </span>
+                            ) : (
+                              <span>
+                                ⚡ SPOT RFQ: 100% pre-filled from fabricator's historical quote baseline (&lt;12m) as reference.
+                              </span>
+                            )}
+                          </p>
+                        </div>
+
+                        {/* Delivery Incoterm */}
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-semibold text-foreground flex items-center justify-between">
+                            <span>Delivery Incoterm (Standard Fabricator Scope)</span>
+                            <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">100% In-Scope</span>
+                          </label>
+                          <div className="h-8 px-2.5 rounded border border-border bg-background flex items-center justify-between font-mono text-xs text-foreground">
+                            <span className="font-bold flex items-center gap-1.5">
+                              <Truck className="h-3.5 w-3.5 text-muted-foreground" />
+                              FCA — Free Carrier (Fabrication Plant Gate)
+                            </span>
+                            <Badge variant="outline" className="text-[9.5px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30">
+                              Transport Excluded
+                            </Badge>
+                          </div>
+                          <p className="text-[10px] text-muted-foreground">
+                            Suppliers do not cost transport; country of destination is irrelevant to conversion rates. Heavy road/ocean transport is handled separately by Nordex Logistics.
+                          </p>
+                        </div>
                       </div>
                     </div>
 

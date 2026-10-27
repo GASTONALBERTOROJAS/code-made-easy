@@ -54,6 +54,7 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
     internalsProvider: rfq.internalsProvider ?? "",
     internalsContract: rfq.internalsContract ?? "",
     internalsContracts: (rfq.internalsContracts as any[]) ?? [],
+    conversionContract: rfq.conversionContract ?? "SPOT",
     logisticsCostLadder: rfq.logisticsCostLadder ?? 0,
     logisticsCostPlatform: rfq.logisticsCostPlatform ?? 0,
     logisticsCostLift: rfq.logisticsCostLift ?? 0,
@@ -61,7 +62,7 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
     handlingFeeAmount: Number(rfq.handlingFeeAmount) || 0,
     towerTransportCost: Number(rfq.towerTransportCost) || 0,
     destinationPort: rfq.destinationPort ?? "",
-    offeredIncoterm: rfq.offeredIncoterm ?? "EXW",
+    offeredIncoterm: rfq.offeredIncoterm ?? "FCA",
     discountTerms: rfq.discountTerms ?? "",
     hasDiscount: Boolean(rfq.hasDiscount),
     paintingSystem: rfq.paintingSystem ?? "C4",
@@ -83,7 +84,8 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
 
 export interface HistoricalBaselineResult {
   found: boolean;
-  tier?: "exact" | "workshop";
+  tier?: "cra" | "spot" | "exact" | "workshop";
+  contractReference?: string;
   sourceRfqId?: string;
   sourceProject?: string;
   sourceDate?: string;
@@ -131,7 +133,6 @@ async function lookupConversionHistoricalBaselineInternal(criteria: {
   const mId = criteria.manufacturerId?.trim().toLowerCase();
   const mName = criteria.manufacturerName?.trim().toLowerCase();
   const targetPaint = (criteria.paintingSystem || "C4").trim().toUpperCase();
-  const targetPort = (criteria.destinationPort || "").trim().toLowerCase();
 
   const candidateRfqs = allRfqs.filter((r) => {
     if (criteria.excludeRfqId && r.id === criteria.excludeRfqId) return false;
@@ -150,6 +151,10 @@ async function lookupConversionHistoricalBaselineInternal(criteria: {
     const sameName = mName && candName && candName === mName;
     if (!sameId && !sameName) return false;
 
+    // Painting spec comparison (C3/C4 vs C4/C5M)
+    const candPaint = (r.paintingSystem || "C4").trim().toUpperCase();
+    if (candPaint !== targetPaint) return false;
+
     // Check age: ignore quotes older than 12 months (365 days)
     if (r.date) {
       const quoteTime = new Date(r.date).getTime();
@@ -164,76 +169,47 @@ async function lookupConversionHistoricalBaselineInternal(criteria: {
     return { found: false };
   }
 
-  // 2. Classify candidates by Match Tier:
-  // Tier 1 (Exact): Same painting system AND matching discharge port/destination
-  // Tier 2 (Workshop): Same painting system, but different destination -> in-factory concepts prefilled, transport open
-  let bestCandidate: typeof candidateRfqs[0] | null = null;
-  let bestTier: "exact" | "workshop" | null = null;
-
-  for (const cand of candidateRfqs) {
-    const candPaint = (cand.paintingSystem || "C4").trim().toUpperCase();
-    if (candPaint !== targetPaint) {
-      continue;
-    }
-
-    const candPort = (cand.destinationPort || "").trim().toLowerCase();
-    const isPortMatch = targetPort && candPort && (candPort === targetPort || candPort.includes(targetPort) || targetPort.includes(candPort));
-
-    if (isPortMatch) {
-      bestCandidate = cand;
-      bestTier = "exact";
-      break; // Found top tier match!
-    } else if (!bestCandidate) {
-      bestCandidate = cand;
-      bestTier = "workshop";
-    }
-  }
-
-  if (!bestCandidate || !bestTier) {
-    return { found: false };
-  }
+  // 2. Select best candidate: prioritize active CRA contract rates, otherwise latest SPOT quote
+  // Per stakeholder specification:
+  // - Delivery is strictly FCA at fabricator's workshop gate; destination country is irrelevant.
+  // - Conversion cost is based on contracts (CRA) or SPOT reference.
+  const craCandidate = candidateRfqs.find((c) => c.conversionContract && c.conversionContract.toUpperCase().startsWith("CRA"));
+  const bestCandidate = craCandidate || candidateRfqs[0];
+  const isCra = Boolean(craCandidate);
+  const contractRef = bestCandidate.conversionContract || (isCra ? "CRA Contract" : "SPOT");
 
   // Fetch conversion items for the matched baseline quote
   const rawConvItems = await db.select().from(dbConversionRfqConversionItems)
     .where(eq(dbConversionRfqConversionItems.rfqId, bestCandidate.id))
     .orderBy(dbConversionRfqConversionItems.sortOrder);
 
-  const isTransportItem = (name: string) => {
-    const n = name.toLowerCase();
-    return n.includes("transport") || n.includes("flete") || n.includes("logistics") || n.includes("marítimo") || n.includes("puerto") || n.includes("port handling");
-  };
-
-  const processedItems = rawConvItems.map((item) => {
-    let cost = Number(item.cost) || 0;
-    if (bestTier === "workshop" && isTransportItem(item.name)) {
-      cost = 0;
-    }
-    return {
-      name: item.name,
-      cost,
-      sortOrder: Number(item.sortOrder) || 0
-    };
-  });
+  // All conversion fabrication concepts are 100% prefilled under Incoterm FCA
+  const processedItems = rawConvItems.map((item) => ({
+    name: item.name,
+    cost: Number(item.cost) || 0,
+    sortOrder: Number(item.sortOrder) || 0
+  }));
 
   const totalConv = processedItems.reduce((acc, it) => acc + it.cost, 0);
 
   return {
     found: true,
-    tier: bestTier,
+    tier: isCra ? "cra" : "spot",
+    contractReference: contractRef,
     sourceRfqId: bestCandidate.id,
     sourceProject: bestCandidate.project ?? undefined,
     sourceDate: bestCandidate.date ?? undefined,
     grossSteelTonnage: Number(bestCandidate.grossSteelTonnage) || undefined,
     flangeCurrency: bestCandidate.flangeCurrency ?? undefined,
     flangeExchangeRate: Number(bestCandidate.flangeExchangeRate) || undefined,
-    offeredIncoterm: bestCandidate.offeredIncoterm ?? undefined,
+    offeredIncoterm: "FCA",
     hasDiscount: Boolean(bestCandidate.hasDiscount),
     discountTerms: bestCandidate.discountTerms ?? undefined,
     conversionItems: processedItems,
     totalConversionCostPerTower: totalConv,
-    explanation: bestTier === "exact"
-      ? `Exact match found from ${bestCandidate.project} (${bestCandidate.date}): same tower model (${modelToMatch}), painting system (${targetPaint}), and destination.`
-      : `Workshop match found from ${bestCandidate.project} (${bestCandidate.date}): fabrication processes pre-filled; local tower transport left open for new destination.`
+    explanation: isCra
+      ? `CRA Agreement baseline (${contractRef}): 100% pre-filled from active contract rates for ${modelToMatch} (${targetPaint}) — Delivery FCA (Workshop Gate).`
+      : `Historical SPOT baseline (${bestCandidate.project}, ${bestCandidate.date}): 100% pre-filled for ${modelToMatch} (${targetPaint}) — Delivery FCA (Workshop Gate).`
   };
 }
 
@@ -295,7 +271,8 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
     handlingFeeAmount: data.handlingFeeAmount ?? 0,
     towerTransportCost: data.towerTransportCost ?? 0,
     destinationPort: data.destinationPort ?? null,
-    offeredIncoterm: data.offeredIncoterm ?? "EXW",
+    conversionContract: data.conversionContract ?? "SPOT",
+    offeredIncoterm: data.offeredIncoterm ?? "FCA",
     discountTerms: data.discountTerms ?? null,
     hasDiscount: data.hasDiscount ?? false,
     paintingSystem: data.paintingSystem ?? "C4",
@@ -333,6 +310,9 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
         valuesToSave.prefillSourceRfqId = baseline.sourceRfqId || null;
         valuesToSave.prefillSourceProject = baseline.sourceProject || null;
         valuesToSave.prefillSourceDate = baseline.sourceDate || null;
+        if (baseline.contractReference && baseline.contractReference !== "SPOT") {
+          valuesToSave.conversionContract = baseline.contractReference;
+        }
 
         const baselineMap = new Map(baseline.conversionItems.map((b) => [b.name.trim().toLowerCase(), b.cost]));
         for (const it of incomingConvItems) {
@@ -423,14 +403,21 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
     id: crypto.randomUUID(),
     rfqId: data.id,
     action: isDraft ? "Draft Saved" : "RFQ Dispatched",
-    newValue: valuesToSave.prefillMatchTier ? `Status: ${valuesToSave.status} (Pre-filled ${valuesToSave.prefillMatchTier === 'exact' ? 'Exact' : 'Workshop'} from ${valuesToSave.prefillSourceProject})` : `Status: ${valuesToSave.status}`,
-    justification: valuesToSave.prefillMatchTier ? `Pre-filled organically from previous supplier quote on ${valuesToSave.prefillSourceProject}` : "Automatic System",
+    newValue: valuesToSave.prefillMatchTier 
+      ? `Status: ${valuesToSave.status} (Pre-filled ${valuesToSave.prefillMatchTier === 'cra' ? 'CRA Agreement' : 'SPOT Baseline'} from ${valuesToSave.prefillSourceProject || valuesToSave.conversionContract})` 
+      : `Status: ${valuesToSave.status}`,
+    justification: valuesToSave.prefillMatchTier 
+      ? (valuesToSave.prefillMatchTier === 'cra'
+          ? `Pre-filled under CRA frame contract (${valuesToSave.conversionContract}) — Incoterm FCA`
+          : `Pre-filled organically from previous SPOT supplier quote on ${valuesToSave.prefillSourceProject} — Incoterm FCA`)
+      : "Automatic System",
     userName: "Nordex Supply Chain"
   });
   
   return { 
     success: true, 
     id: data.id,
+    conversionContract: valuesToSave.conversionContract,
     prefillMatchTier: valuesToSave.prefillMatchTier ?? undefined,
     prefillSourceRfqId: valuesToSave.prefillSourceRfqId ?? undefined,
     prefillSourceProject: valuesToSave.prefillSourceProject ?? undefined,
@@ -718,8 +705,8 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     
     const isBaselineAcceptance = Boolean(rfq.prefillMatchTier && data.conversionItems.length > 0);
     const justificationText = isBaselineAcceptance
-      ? `El proveedor ha aceptado la cotización base pre-cargada (${rfq.prefillMatchTier === 'exact' ? 'Exact Match' : 'Workshop Match'}) en el Enlace Mágico`
-      : "El proveedor ha enviado sus costos a través del Enlace Mágico";
+      ? `El proveedor ha aceptado la cotización base pre-cargada (${rfq.prefillMatchTier === 'cra' ? 'Acuerdo CRA' : 'Histórico SPOT'}) en el Portal de Proveedor (Incoterm FCA)`
+      : "El proveedor ha enviado sus costos a través del Portal de Proveedor";
     
     await db.insert(dbConversionRfqAuditLog).values({
       id: crypto.randomUUID(),

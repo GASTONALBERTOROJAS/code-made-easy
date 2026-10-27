@@ -440,6 +440,8 @@ async function run() {
         "reviewed_at" timestamp with time zone,
         "reviewed_by" text
       );
+
+      ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "conversion_contract" text DEFAULT 'SPOT';
     `);
 
     console.log("Migration successful!");

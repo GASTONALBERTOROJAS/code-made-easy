@@ -646,6 +646,7 @@ export const dbConversionRfqs = schema03Entrega.table("db_conversion_rfqs", {
 	internalsProvider: text("internals_provider"),
 	internalsContract: text("internals_contract"),
 	internalsContracts: jsonb("internals_contracts"),
+	conversionContract: text("conversion_contract").default("SPOT"),
 	logisticsCostLadder: bigint("logistics_cost_ladder", { mode: "number" }).default(0),
 	logisticsCostPlatform: bigint("logistics_cost_platform", { mode: "number" }).default(0),
 	logisticsCostLift: bigint("logistics_cost_lift", { mode: "number" }).default(0),
