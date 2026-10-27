@@ -660,6 +660,8 @@ export const dbConversionRfqs = schema03Entrega.table("db_conversion_rfqs", {
 	partialScopeNotes: text("partial_scope_notes"),
 	towerCost: real("tower_cost").default(0),
 	totalLandedCost: real("total_landed_cost").default(0),
+	variantLabel: text("variant_label"),
+	variantGroupId: text("variant_group_id"),
 	accessToken: text("access_token"),
 	tokenExpiresAt: timestamp("token_expires_at", { mode: "string" }),
 	submittedAt: timestamp("submitted_at", { mode: "string" }),

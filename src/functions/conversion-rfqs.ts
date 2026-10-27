@@ -68,6 +68,8 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
     partialScopeNotes: rfq.partialScopeNotes ?? "",
     towerCost: Number(rfq.towerCost) || 0,
     totalLandedCost: Number(rfq.totalLandedCost) || 0,
+    variantLabel: rfq.variantLabel ?? undefined,
+    variantGroupId: rfq.variantGroupId ?? undefined,
     consolidatedBOM: bomItems.filter((b) => b.rfqId === rfq.id).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map((b) => ({ id: b.id, name: b.name, type: b.type, qty: b.qty ?? 0, unitPrice: b.unitPrice ?? 0, totalPrice: b.totalPrice ?? 0, currency: b.currency ?? "EUR", assignedContractId: b.assignedContractId ?? undefined })),
     conversionItems: convItems.filter((c) => c.rfqId === rfq.id).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map((c) => ({ id: c.id, name: c.name, cost: c.cost ?? 0 })),
     tcoData: lookupTcoRecord(rfq.project),
@@ -124,6 +126,8 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
     hasDiscount: data.hasDiscount ?? false,
     paintingSystem: data.paintingSystem ?? "C4",
     partialScopeNotes: data.partialScopeNotes ?? null,
+    variantLabel: data.variantLabel ?? null,
+    variantGroupId: data.variantGroupId ?? null,
     towerCost: data.towerCost ?? 0,
     totalLandedCost: data.totalLandedCost ?? 0,
     createdAt: new Date().toISOString().split("T")[0]
@@ -159,6 +163,8 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
       destinationPort: valuesToSave.destinationPort,
       paintingSystem: valuesToSave.paintingSystem,
       partialScopeNotes: valuesToSave.partialScopeNotes,
+      variantLabel: valuesToSave.variantLabel,
+      variantGroupId: valuesToSave.variantGroupId,
       towerCost: valuesToSave.towerCost,
       totalLandedCost: valuesToSave.totalLandedCost,
     }

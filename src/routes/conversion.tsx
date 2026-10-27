@@ -201,6 +201,7 @@ interface Rfq {
   id: string;
   project: string;
   manufacturer: string;
+  manufacturerId?: string;
   status: string; // 'Cotizado', 'Pendiente', 'Rechazado', 'En Re-negociación'
   capable: boolean | null;
   date: string;
@@ -242,6 +243,8 @@ interface Rfq {
   consolidatedBOM?: RfqItem[];
   conversionItems?: RfqConversionItem[];
   batchId?: string;
+  variantLabel?: string;
+  variantGroupId?: string;
 }
 
 interface Project {
@@ -1021,6 +1024,9 @@ export interface ManufacturerContractConfig {
   internalsAllocations: InternalsAllocation[];
   isInternalsLocked: boolean;
   isSowCompliant: boolean;
+  variantLabel?: string;
+  variantKey?: string;
+  isVariant?: boolean;
 }
 
 function ConversionPage() {
@@ -1828,19 +1834,76 @@ function ConversionPage() {
     });
   }, [activeContractTm, newRfqManufacturers, resolveContractsForManufacturer]);
 
+  const handleAddVariant = useCallback((targetKey: string) => {
+    if (!targetKey) return;
+    const baseManu = targetKey.includes(" [Var.") ? targetKey.split(" [Var.")[0] : targetKey;
+    const existingVariants = newRfqManufacturers.filter((n) => n.startsWith(`${baseManu} [Var.`));
+    const nextChar = String.fromCharCode(66 + existingVariants.length); // 'B', 'C', etc.
+    const newKey = `${baseManu} [Var. ${nextChar}]`;
+    const newLabel = `Variante ${nextChar}`;
+
+    const baseConfig = contractsByManufacturer[targetKey] || contractsByManufacturer[baseManu] || resolveContractsForManufacturer(baseManu);
+    const newConfig: ManufacturerContractConfig = {
+      ...baseConfig,
+      manufacturerName: baseManu,
+      variantLabel: newLabel,
+      variantKey: newKey,
+      isVariant: true,
+      isSowCompliant: false,
+    };
+
+    setNewRfqManufacturers((prev) => [...prev, newKey]);
+    setContractsByManufacturer((prev) => ({
+      ...prev,
+      [newKey]: newConfig,
+    }));
+    setActiveContractTm(newKey);
+    applyContractsForManufacturer(newKey, newConfig);
+  }, [newRfqManufacturers, contractsByManufacturer, resolveContractsForManufacturer, applyContractsForManufacturer]);
+
+  const handleRemoveVariant = useCallback((variantKey: string) => {
+    setNewRfqManufacturers((prev) => prev.filter((k) => k !== variantKey));
+    setContractsByManufacturer((prev) => {
+      const next = { ...prev };
+      delete next[variantKey];
+      return next;
+    });
+    const baseManu = variantKey.includes(" [Var.") ? variantKey.split(" [Var.")[0] : "";
+    setActiveContractTm((current) => {
+      if (current === variantKey) {
+        if (baseManu && newRfqManufacturers.includes(baseManu)) {
+          applyContractsForManufacturer(baseManu, contractsByManufacturer[baseManu]);
+          return baseManu;
+        }
+        const remaining = newRfqManufacturers.filter((k) => k !== variantKey);
+        if (remaining.length > 0) {
+          applyContractsForManufacturer(remaining[0], contractsByManufacturer[remaining[0]]);
+          return remaining[0];
+        }
+        return "";
+      }
+      return current;
+    });
+  }, [newRfqManufacturers, contractsByManufacturer, applyContractsForManufacturer]);
+
   const handleToggleManufacturer = useCallback((mfrName: string) => {
     setNewRfqManufacturers((prev) => {
+      const isSelected = prev.some((name) => name === mfrName || name.startsWith(`${mfrName} [Var.`));
       let next: string[];
-      if (prev.includes(mfrName)) {
-        next = prev.filter((name) => name !== mfrName);
+      if (isSelected) {
+        next = prev.filter((name) => name !== mfrName && !name.startsWith(`${mfrName} [Var.`));
       } else {
         next = [...prev, mfrName];
       }
 
       setContractsByManufacturer((cPrev) => {
         const updated = { ...cPrev };
-        if (!next.includes(mfrName)) {
-          delete updated[mfrName];
+        if (isSelected) {
+          Object.keys(updated).forEach((key) => {
+            if (key === mfrName || key.startsWith(`${mfrName} [Var.`)) {
+              delete updated[key];
+            }
+          });
         } else if (!updated[mfrName]) {
           updated[mfrName] = resolveContractsForManufacturer(mfrName);
         }
@@ -2438,11 +2501,29 @@ function ConversionPage() {
       const newCreatedRfqs: Rfq[] = [];
 
     for (let index = 0; index < newRfqManufacturers.length; index++) {
-      const manuName = newRfqManufacturers[index];
-      const manuObj = manufacturers.find((m) => m.name === manuName);
-      const newId = `RFQ-${new Date().getFullYear()}-${String(rfqs.length + 1 + index).padStart(3, "0")}`;
+      const manuKey = newRfqManufacturers[index];
+      const isVariant = manuKey.includes(" [Var.");
+      const baseManuName = isVariant ? manuKey.split(" [Var.")[0] : manuKey;
+      const manuObj = manufacturers.find((m) => m.name === baseManuName);
 
-      const mfrConfig = contractsByManufacturer[manuName] || resolveContractsForManufacturer(manuName);
+      const hasSiblings = newRfqManufacturers.some((k) => k !== manuKey && (k === baseManuName || k.startsWith(`${baseManuName} [Var.`)));
+      const mfrConfig = contractsByManufacturer[manuKey] || resolveContractsForManufacturer(baseManuName);
+
+      let variantLabel: string | undefined = undefined;
+      let variantGroupId: string | undefined = undefined;
+      if (hasSiblings) {
+        variantGroupId = `${tenderBatchId}-${baseManuName.replace(/[^a-zA-Z0-9]/g, "_")}`;
+        if (isVariant) {
+          const varMatch = manuKey.match(/\[Var\.\s*([^\]]+)\]/);
+          variantLabel = mfrConfig.variantLabel || `Variante ${varMatch ? varMatch[1] : "B"}`;
+        } else {
+          variantLabel = "Variante A (Base)";
+        }
+      }
+
+      const variantSuffix = isVariant ? `-${manuKey.match(/\[Var\.\s*([^\]]+)\]/)?.[1] || "B"}` : (hasSiblings ? "-A" : "");
+      const newId = `RFQ-${new Date().getFullYear()}-${String(rfqs.length + 1 + index).padStart(3, "0")}${variantSuffix}`;
+
       const mfrInternals = (mfrConfig.internalsAllocations && mfrConfig.internalsAllocations.length > 0)
         ? mfrConfig.internalsAllocations
         : newRfqInternalsAllocations;
@@ -2458,7 +2539,7 @@ function ConversionPage() {
       const newRfq: Rfq = {
         id: newId,
         project: newRfqProjectName,
-        manufacturer: manuName,
+        manufacturer: baseManuName,
         status: "Pendiente",
         capable: null,
         date: new Date().toISOString().split("T")[0],
@@ -2499,6 +2580,8 @@ function ConversionPage() {
         consolidatedBOM: [...newRfqBOM],
         conversionItems: [...newRfqConversionItems],
         batchId: tenderBatchId,
+        variantLabel,
+        variantGroupId,
       };
 
       // Persist to database
@@ -2508,7 +2591,9 @@ function ConversionPage() {
             id: newId,
             project: newRfqProjectName,
             manufacturerId: manuObj?.id,
-            manufacturerName: manuName,
+            manufacturerName: baseManuName,
+            variantLabel: variantLabel ?? null,
+            variantGroupId: variantGroupId ?? null,
             model: newRfqModel,
             qty: newRfqQty,
             steelTonnage: newRfqSteel,
@@ -3765,6 +3850,11 @@ function ConversionPage() {
                                             <span className="text-xs font-medium text-foreground group-hover:text-primary transition-colors">
                                               {rfq.manufacturer}
                                             </span>
+                                            {rfq.variantLabel && (
+                                              <Badge variant="outline" className="text-[9.5px] py-0 px-1.5 h-4 font-mono font-semibold bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30">
+                                                {rfq.variantLabel}
+                                              </Badge>
+                                            )}
                                           </div>
                                         </TableCell>
                                         <TableCell className="py-1 text-center">
@@ -4094,6 +4184,11 @@ function ConversionPage() {
                                             <span className="text-xs font-medium text-foreground group-hover:text-primary transition-colors">
                                               {rfq.project}
                                             </span>
+                                            {rfq.variantLabel && (
+                                              <Badge variant="outline" className="text-[9.5px] py-0 px-1.5 h-4 font-mono font-semibold bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30">
+                                                {rfq.variantLabel}
+                                              </Badge>
+                                            )}
                                             {(rfq.model || proj?.model) && (
                                               <span className="text-[10px] text-muted-foreground font-mono bg-background/80 px-1.5 py-0.2 rounded border border-border/60">
                                                 {rfq.model || proj?.model}
@@ -5718,9 +5813,16 @@ function ConversionPage() {
                                 }`}
                               >
                                 <div className="flex flex-col items-end gap-1">
-                                  <span className="text-[15px] font-bold text-foreground">
-                                    {r.manufacturer}
-                                  </span>
+                                  <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                                    <span className="text-[15px] font-bold text-foreground">
+                                      {r.manufacturer}
+                                    </span>
+                                    {r.variantLabel && (
+                                      <Badge variant="outline" className="text-[9.5px] px-1.5 py-0 font-mono font-semibold bg-purple-500/15 text-purple-600 dark:text-purple-400 border-purple-500/30">
+                                        {r.variantLabel}
+                                      </Badge>
+                                    )}
+                                  </div>
                                   <span className="text-[10px] text-muted-foreground font-mono">
                                     {r.id}
                                   </span>
@@ -7054,77 +7156,163 @@ function ConversionPage() {
                       <div>
                         <span className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-2">
                           <Factory className="h-4 w-4 text-primary" />
-                          Asignación de Contratos por Fabricante ({newRfqManufacturers.length} seleccionados)
+                          Asignación de Contratos por Fabricante ({newRfqManufacturers.length} {newRfqManufacturers.length === 1 ? "opción" : "opciones"})
                         </span>
                         <p className="text-[11px] text-muted-foreground mt-0.5">
-                          Selecciona un fabricante para visualizar o ajustar sus contratos. Cada torrero aplica sus propias reglas de Share of Wallet (SOW).
+                          Selecciona un fabricante para visualizar o ajustar sus contratos. Puedes generar variantes de contratos para evaluar diferentes chapas o bridas con el mismo torrero.
                         </p>
                       </div>
-                      {newRfqManufacturers.length > 1 && (
+                      <div className="flex items-center gap-2">
                         <Button
                           type="button"
                           size="sm"
                           variant="outline"
-                          onClick={applyActiveContractsToAll}
-                          className="h-7 text-xs border-primary/30 text-primary hover:bg-primary/10 gap-1.5"
-                          title="Copia los contratos seleccionados en la pestaña actual a todos los torreros de este lote"
+                          onClick={() => handleAddVariant(activeContractTm || newRfqManufacturers[0])}
+                          className="h-7 text-xs border-purple-500/40 text-purple-600 dark:text-purple-400 bg-purple-500/10 hover:bg-purple-500/20 gap-1.5 font-medium"
+                          title="Crea una variante contractual (Escenario alternativo) para este fabricante sin duplicarlo en los maestros"
                         >
-                          <Copy className="h-3 w-3" />
-                          Aplicar a todos los torreros
+                          <Plus className="h-3 w-3" />
+                          + Añadir Variante (Escenario B)
                         </Button>
-                      )}
+                        {newRfqManufacturers.length > 1 && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={applyActiveContractsToAll}
+                            className="h-7 text-xs border-primary/30 text-primary hover:bg-primary/10 gap-1.5"
+                            title="Copia los contratos seleccionados en la pestaña actual a todos los torreros de este lote"
+                          >
+                            <Copy className="h-3 w-3" />
+                            Aplicar a todos los torreros
+                          </Button>
+                        )}
+                      </div>
                     </div>
 
                     {/* MANUFACTURER PILLS */}
                     <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-border/50">
                       {newRfqManufacturers.map((mName) => {
-                        const mConfig = contractsByManufacturer[mName] || resolveContractsForManufacturer(mName);
+                        const isVariant = mName.includes(" [Var.");
+                        const baseManu = isVariant ? mName.split(" [Var.")[0] : mName;
+                        const mConfig = contractsByManufacturer[mName] || resolveContractsForManufacturer(baseManu);
                         const isActive = (activeContractTm || newRfqManufacturers[0]) === mName;
+                        const varSuffix = isVariant ? mName.match(/\[Var\.\s*([^\]]+)\]/)?.[1] || "B" : null;
                         return (
-                          <button
+                          <div
                             key={mName}
-                            type="button"
-                            onClick={() => {
-                              setActiveContractTm(mName);
-                              applyContractsForManufacturer(mName, mConfig);
-                            }}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all ${
+                            className={`rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
                               isActive
-                                ? "bg-primary text-primary-foreground shadow-sm font-bold ring-2 ring-primary/40 scale-[1.02]"
+                                ? isVariant
+                                  ? "bg-purple-600 text-white shadow-sm font-bold ring-2 ring-purple-400/50 scale-[1.02]"
+                                  : "bg-primary text-primary-foreground shadow-sm font-bold ring-2 ring-primary/40 scale-[1.02]"
+                                : isVariant
+                                ? "bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/30 hover:bg-purple-500/25"
                                 : "bg-muted/70 hover:bg-muted text-foreground border border-border/80"
                             }`}
                           >
-                            <Factory className={`h-3 w-3 ${isActive ? "text-primary-foreground" : "text-primary"}`} />
-                            <span>{mName}</span>
-                            {mConfig?.isSowCompliant ? (
-                              <span className={`text-[10px] px-1.5 py-0.2 rounded font-mono ${isActive ? "bg-white/20 text-white font-bold" : "bg-emerald-500/15 text-emerald-400"}`}>
-                                ✓ SOW
-                              </span>
-                            ) : (
-                              <span className={`text-[10px] px-1.5 py-0.2 rounded font-mono ${isActive ? "bg-white/20 text-white font-bold" : "bg-amber-500/15 text-amber-400"}`}>
-                                Manual
-                              </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveContractTm(mName);
+                                applyContractsForManufacturer(mName, mConfig);
+                              }}
+                              className="px-3 py-1.5 flex items-center gap-1.5"
+                            >
+                              <Factory className={`h-3 w-3 ${isActive ? "text-white" : isVariant ? "text-purple-500" : "text-primary"}`} />
+                              <span>{baseManu}</span>
+                              {isVariant ? (
+                                <Badge variant="outline" className={`text-[9.5px] px-1 py-0 font-mono font-bold ${isActive ? "bg-white/20 text-white border-transparent" : "bg-purple-500/20 text-purple-600 dark:text-purple-300 border-purple-500/30"}`}>
+                                  Var. {varSuffix}
+                                </Badge>
+                              ) : mConfig?.isSowCompliant ? (
+                                <span className={`text-[10px] px-1.5 py-0.2 rounded font-mono ${isActive ? "bg-white/20 text-white font-bold" : "bg-emerald-500/15 text-emerald-400"}`}>
+                                  ✓ SOW
+                                </span>
+                              ) : (
+                                <span className={`text-[10px] px-1.5 py-0.2 rounded font-mono ${isActive ? "bg-white/20 text-white font-bold" : "bg-amber-500/15 text-amber-400"}`}>
+                                  Manual
+                                </span>
+                              )}
+                            </button>
+                            {isVariant && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleRemoveVariant(mName);
+                                }}
+                                className={`mr-2 h-4 w-4 rounded-full flex items-center justify-center text-xs transition-colors ${
+                                  isActive
+                                    ? "hover:bg-white/30 text-white"
+                                    : "hover:bg-rose-500/20 text-muted-foreground hover:text-rose-500"
+                                }`}
+                                title="Eliminar esta variante"
+                              >
+                                ×
+                              </button>
                             )}
-                          </button>
+                          </div>
                         );
                       })}
                     </div>
 
                     {/* CURRENT ACTIVE FABRICATOR INDICATOR */}
-                    <div className="px-3 py-2 rounded-lg bg-primary/10 border border-primary/20 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-[11px] text-muted-foreground">Configurando contratos para:</span>
-                        <strong className="text-foreground font-bold">{activeContractTm || newRfqManufacturers[0]}</strong>
-                        <Badge variant="outline" className="text-[10px] font-mono bg-background text-primary border-primary/30">
-                          {contractsByManufacturer[activeContractTm || newRfqManufacturers[0]]?.isSowCompliant
-                            ? "Reglas SOW Automáticas"
-                            : "Ajuste Personalizado"}
-                        </Badge>
-                      </div>
-                      <span className="text-[10px] text-muted-foreground italic">
-                        Los cambios en las tarjetas inferiores se aplican específicamente a este fabricante
-                      </span>
-                    </div>
+                    {(() => {
+                      const curKey = activeContractTm || newRfqManufacturers[0] || "";
+                      const isCurVariant = curKey.includes(" [Var.");
+                      const curBaseName = isCurVariant ? curKey.split(" [Var.")[0] : curKey;
+                      const curConfig = contractsByManufacturer[curKey] || resolveContractsForManufacturer(curBaseName);
+                      return (
+                        <div className={`px-3 py-2 rounded-lg border flex flex-wrap items-center justify-between gap-2 text-xs ${
+                          isCurVariant
+                            ? "bg-purple-500/10 border-purple-500/25"
+                            : "bg-primary/10 border-primary/20"
+                        }`}>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-[11px] text-muted-foreground">Configurando contratos para:</span>
+                            <strong className="text-foreground font-bold">{curBaseName}</strong>
+                            {isCurVariant ? (
+                              <Badge className="text-[10px] font-mono bg-purple-500/20 text-purple-600 dark:text-purple-300 border-purple-500/40">
+                                Escenario Alternativo (Variante)
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="text-[10px] font-mono bg-background text-primary border-primary/30">
+                                {curConfig?.isSowCompliant
+                                  ? "Reglas SOW Automáticas (Base)"
+                                  : "Ajuste Personalizado (Base)"}
+                              </Badge>
+                            )}
+                            {isCurVariant && (
+                              <div className="flex items-center gap-1.5 ml-2">
+                                <span className="text-[10px] text-muted-foreground">Nombre:</span>
+                                <input
+                                  type="text"
+                                  value={curConfig?.variantLabel || ""}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setContractsByManufacturer((prev) => ({
+                                      ...prev,
+                                      [curKey]: {
+                                        ...curConfig,
+                                        variantLabel: val,
+                                      },
+                                    }));
+                                  }}
+                                  placeholder="ej. Variante B (Chapa Dillinger)"
+                                  className="h-6 w-52 text-xs bg-background border border-purple-500/30 rounded px-2 font-medium text-foreground focus:ring-1 focus:ring-purple-500"
+                                />
+                              </div>
+                            )}
+                          </div>
+                          <span className="text-[10px] text-muted-foreground italic">
+                            {isCurVariant
+                              ? "Asigna contratos alternativos de chapa o bridas para cotizar como opción B con este proveedor"
+                              : "Los cambios en las tarjetas inferiores se aplican específicamente a este fabricante"}
+                          </span>
+                        </div>
+                      );
+                    })()}
                   </div>
                 ) : (
                   <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center gap-3 text-xs text-amber-300">
@@ -8041,8 +8229,17 @@ function ConversionPage() {
                               <tr key={mName} className="hover:bg-muted/30 transition-colors">
                                 <td className="py-3 px-3.5 font-bold text-foreground">
                                   <div className="flex items-center gap-2">
-                                    <Factory className="h-4 w-4 text-primary shrink-0" />
-                                    <span>{mName}</span>
+                                    <Factory className={`h-4 w-4 shrink-0 ${mName.includes(" [Var.") ? "text-purple-500" : "text-primary"}`} />
+                                    <span>{mName.includes(" [Var.") ? mName.split(" [Var.")[0] : mName}</span>
+                                    {mName.includes(" [Var.") ? (
+                                      <Badge variant="outline" className="text-[9.5px] bg-purple-500/15 text-purple-600 dark:text-purple-400 border-purple-500/30 font-semibold font-mono">
+                                        {mConfig.variantLabel || mName.match(/\[([^\]]+)\]/)?.[1] || "Variante"}
+                                      </Badge>
+                                    ) : newRfqManufacturers.some((k) => k.startsWith(`${mName} [Var.`)) ? (
+                                      <Badge variant="outline" className="text-[9.5px] bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30 font-semibold font-mono">
+                                        Base (Var. A)
+                                      </Badge>
+                                    ) : null}
                                   </div>
                                 </td>
                                 <td className="py-3 px-3">
@@ -8906,8 +9103,17 @@ function ConversionPage() {
                         <tr key={mName} className="hover:bg-muted/20 transition-colors">
                           <td className="py-3 px-3.5 font-bold text-foreground">
                             <div className="flex items-center gap-2">
-                              <Factory className="h-3.5 w-3.5 text-primary shrink-0" />
-                              <span>{mName}</span>
+                              <Factory className={`h-3.5 w-3.5 shrink-0 ${mName.includes(" [Var.") ? "text-purple-500" : "text-primary"}`} />
+                              <span>{mName.includes(" [Var.") ? mName.split(" [Var.")[0] : mName}</span>
+                              {mName.includes(" [Var.") ? (
+                                <Badge variant="outline" className="text-[9px] bg-purple-500/15 text-purple-600 dark:text-purple-400 border-purple-500/30 font-semibold font-mono">
+                                  {mConfig.variantLabel || mName.match(/\[([^\]]+)\]/)?.[1] || "Variante"}
+                                </Badge>
+                              ) : newRfqManufacturers.some((k) => k.startsWith(`${mName} [Var.`)) ? (
+                                <Badge variant="outline" className="text-[9px] bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30 font-semibold font-mono">
+                                  Base (Var. A)
+                                </Badge>
+                              ) : null}
                             </div>
                           </td>
                           <td className="py-3 px-3">
