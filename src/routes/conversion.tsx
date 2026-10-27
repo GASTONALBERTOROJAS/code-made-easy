@@ -7369,14 +7369,14 @@ function ConversionPage() {
                   </div>
                 )}
 
-                {/* 4 ALLOCATION CARDS (2x2 GRID) */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* 5 CONTRACT & CONVERSION SECTIONS (FULL-WIDTH VERTICAL STACK) */}
+                <div className="space-y-5">
                   {/* 1. STEEL ALLOCATION */}
-                  <div className="p-4 rounded-xl border border-border bg-card/60 space-y-3">
+                  <div className="p-4 rounded-xl border border-border bg-card/60 space-y-3 w-full">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
-                          <Layers className="h-4 w-4 text-primary" /> Steel Plates Contract
+                          <Layers className="h-4 w-4 text-primary" /> 1. Steel Plates Contract
                         </span>
                         {newRfqSteel > 0 && (
                           <Badge variant="secondary" className="text-[10px] font-mono bg-primary/10 text-primary border border-primary/25">
@@ -7429,7 +7429,7 @@ function ConversionPage() {
                       )}
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       <div className="space-y-1">
                         <span className="text-[11px] text-muted-foreground">Supplier</span>
                         <select
@@ -7539,11 +7539,11 @@ function ConversionPage() {
                   </div>
 
                   {/* 2. FLANGES ALLOCATION */}
-                  <div className="p-4 rounded-xl border border-border bg-card/60 space-y-3">
+                  <div className="p-4 rounded-xl border border-border bg-card/60 space-y-3 w-full">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
-                          <CircleDot className="h-4 w-4 text-primary" /> Flanges Contract
+                          <CircleDot className="h-4 w-4 text-primary" /> 2. Flanges Contract
                         </span>
                         {newRfqFlanges > 0 && (
                           <Badge variant="secondary" className="text-[10px] font-mono bg-blue-500/10 text-blue-400 border border-blue-500/25">
@@ -7596,7 +7596,7 @@ function ConversionPage() {
                       )}
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       <div className="space-y-1">
                         <span className="text-[11px] text-muted-foreground">Supplier</span>
                         <select
@@ -7789,11 +7789,11 @@ function ConversionPage() {
                   </div>
 
                   {/* 3. DOOR FRAMES ALLOCATION */}
-                  <div className="p-4 rounded-xl border border-border bg-card/60 space-y-3">
+                  <div className="p-4 rounded-xl border border-border bg-card/60 space-y-3 w-full">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
-                          <DoorClosed className="h-4 w-4 text-primary" /> Door Frames Contract
+                          <DoorClosed className="h-4 w-4 text-primary" /> 3. Door Frames Contract
                         </span>
                         {newRfqQty > 0 && (
                           <Badge variant="secondary" className="text-[10px] font-mono bg-primary/10 text-primary border border-primary/25">
@@ -7852,7 +7852,7 @@ function ConversionPage() {
                       )}
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       <div className="space-y-1">
                         <span className="text-[11px] text-muted-foreground">Supplier</span>
                         <select
@@ -7898,12 +7898,12 @@ function ConversionPage() {
                     </div>
                   </div>
 
-                  {/* 4. INTERNALS ALLOCATION */}
-                  <div className="p-4 rounded-xl border border-border bg-card/60 space-y-3">
+                  {/* 4. INTERNALS ALLOCATION & BOM */}
+                  <div className="p-4 rounded-xl border border-border bg-card/60 space-y-4 w-full">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
-                          <Boxes className="h-4 w-4 text-primary" /> Tower Internals Packages
+                          <Boxes className="h-4 w-4 text-primary" /> 4. Tower Internals Packages & BOM Scope
                         </span>
                         {newRfqQty > 0 && (
                           <Badge variant="secondary" className="text-[10px] font-mono bg-primary/10 text-primary border border-primary/25">
@@ -7970,11 +7970,12 @@ function ConversionPage() {
                       </div>
                     </div>
 
-                    <div className="space-y-2 max-h-36 overflow-y-auto pr-1">
+                    {/* Pre-allocated Packages list / grid */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                       {newRfqInternalsAllocations.map((alloc, idx) => (
                         <div
                           key={alloc.id || idx}
-                          className="p-2 rounded bg-background/80 border border-border/60 text-xs flex items-center justify-between"
+                          className="p-2.5 rounded-lg bg-background/80 border border-border/60 text-xs flex items-center justify-between"
                         >
                           <div>
                             <span className="font-semibold text-primary uppercase text-[10px] block">
@@ -7990,132 +7991,132 @@ function ConversionPage() {
                         </div>
                       ))}
                     </div>
-                  </div>
-                </div>
 
-                {/* CONSOLIDATED DIRECT BUY BOM TABLE */}
-                <div className="space-y-3 pt-2">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
-                        Tower Internals Components & Extra BOM Scope
-                      </h4>
-                      <p className="text-[11px] text-muted-foreground">
-                        Physical internals bill of materials derived from tower model. Steel, Flanges, and Door Frames are governed by master contracts above.
-                      </p>
+                    {/* CONSOLIDATED DIRECT BUY BOM TABLE */}
+                    <div className="space-y-3 pt-3 border-t border-border/60">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                          <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
+                            Tower Internals Components & Extra BOM Scope
+                          </h4>
+                          <p className="text-[11px] text-muted-foreground">
+                            Physical internals bill of materials derived from tower model. Steel, Flanges, and Door Frames are governed by master contracts above.
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setNewRfqBOM([
+                                ...newRfqBOM,
+                                {
+                                  id: `extra-${Date.now()}`,
+                                  name: "",
+                                  qty: 1,
+                                  type: "extra",
+                                  unitPrice: 0,
+                                  totalPrice: 0,
+                                  currency: "EUR",
+                                },
+                              ])
+                            }
+                            className="h-7 text-xs text-primary border-border hover:bg-muted/50"
+                          >
+                            <Plus className="h-3 w-3 mr-1" /> Add Component
+                          </Button>
+                          <Badge variant="outline" className="text-xs font-mono font-bold bg-muted/30">
+                            Internals Total: €{totalBomSum.toLocaleString()}
+                          </Badge>
+                        </div>
+                      </div>
+
+                      <div className="border border-border rounded-xl overflow-hidden bg-card/40">
+                        <Table>
+                          <TableHeader className="bg-muted/50">
+                            <TableRow className="h-8">
+                              <TableHead className="text-xs font-semibold pl-4">Component</TableHead>
+                              <TableHead className="text-xs font-semibold text-center w-24">Qty</TableHead>
+                              <TableHead className="text-xs font-semibold text-right w-36">Unit Price (€)</TableHead>
+                              <TableHead className="text-xs font-semibold text-right w-36">Total (€)</TableHead>
+                              <TableHead className="w-10"></TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {newRfqBOM.map((item, idx) => (
+                              <TableRow key={item.id} className="h-8 border-b border-border/50 hover:bg-muted/20">
+                                <TableCell className="p-1 pl-4">
+                                  <Input
+                                    value={item.name}
+                                    onChange={(e) => {
+                                      const updated = [...newRfqBOM];
+                                      updated[idx].name = e.target.value;
+                                      setNewRfqBOM(updated);
+                                    }}
+                                    className="h-7 text-xs border-transparent hover:border-border focus:border-primary bg-transparent text-foreground"
+                                  />
+                                </TableCell>
+                                <TableCell className="p-1">
+                                  <Input
+                                    type="number"
+                                    value={item.qty || ""}
+                                    onChange={(e) => {
+                                      const updated = [...newRfqBOM];
+                                      const q = Number(e.target.value);
+                                      updated[idx].qty = q;
+                                      updated[idx].totalPrice = q * (Number(updated[idx].unitPrice) || 0);
+                                      setNewRfqBOM(updated);
+                                    }}
+                                    className="h-7 text-xs text-center border-border bg-background/50 font-mono"
+                                  />
+                                </TableCell>
+                                <TableCell className="p-1">
+                                  <Input
+                                    type="number"
+                                    value={item.unitPrice || ""}
+                                    onChange={(e) => {
+                                      const updated = [...newRfqBOM];
+                                      const p = Number(e.target.value);
+                                      updated[idx].unitPrice = p;
+                                      updated[idx].totalPrice = p * (Number(updated[idx].qty) || 0);
+                                      setNewRfqBOM(updated);
+                                    }}
+                                    className="h-7 text-xs text-right border-border bg-background/50 font-mono"
+                                  />
+                                </TableCell>
+                                <TableCell className="p-1 text-right pr-4 font-mono text-xs font-bold text-foreground">
+                                  €{(Number(item.totalPrice) || 0).toLocaleString()}
+                                </TableCell>
+                                <TableCell className="p-1 text-center">
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    onClick={() => setNewRfqBOM(newRfqBOM.filter((i) => i.id !== item.id))}
+                                    className="h-6 w-6 text-red-400 hover:bg-red-400/10 rounded"
+                                  >
+                                    <XCircle className="h-3.5 w-3.5" />
+                                  </Button>
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() =>
-                          setNewRfqBOM([
-                            ...newRfqBOM,
-                            {
-                              id: `extra-${Date.now()}`,
-                              name: "",
-                              qty: 1,
-                              type: "extra",
-                              unitPrice: 0,
-                              totalPrice: 0,
-                              currency: "EUR",
-                            },
-                          ])
-                        }
-                        className="h-7 text-xs text-primary border-border hover:bg-muted/50"
-                      >
-                        <Plus className="h-3 w-3 mr-1" /> Add Component
-                      </Button>
-                      <Badge variant="outline" className="text-xs font-mono font-bold bg-muted/30">
-                        Internals Total: €{totalBomSum.toLocaleString()}
-                      </Badge>
-                    </div>
                   </div>
 
-                  <div className="border border-border rounded-xl overflow-hidden bg-card/40">
-                    <Table>
-                      <TableHeader className="bg-muted/50">
-                        <TableRow className="h-8">
-                          <TableHead className="text-xs font-semibold pl-4">Component</TableHead>
-                          <TableHead className="text-xs font-semibold text-center w-24">Qty</TableHead>
-                          <TableHead className="text-xs font-semibold text-right w-36">Unit Price (€)</TableHead>
-                          <TableHead className="text-xs font-semibold text-right w-36">Total (€)</TableHead>
-                          <TableHead className="w-10"></TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {newRfqBOM.map((item, idx) => (
-                          <TableRow key={item.id} className="h-8 border-b border-border/50 hover:bg-muted/20">
-                            <TableCell className="p-1 pl-4">
-                              <Input
-                                value={item.name}
-                                onChange={(e) => {
-                                  const updated = [...newRfqBOM];
-                                  updated[idx].name = e.target.value;
-                                  setNewRfqBOM(updated);
-                                }}
-                                className="h-7 text-xs border-transparent hover:border-border focus:border-primary bg-transparent text-foreground"
-                              />
-                            </TableCell>
-                            <TableCell className="p-1">
-                              <Input
-                                type="number"
-                                value={item.qty || ""}
-                                onChange={(e) => {
-                                  const updated = [...newRfqBOM];
-                                  const q = Number(e.target.value);
-                                  updated[idx].qty = q;
-                                  updated[idx].totalPrice = q * (Number(updated[idx].unitPrice) || 0);
-                                  setNewRfqBOM(updated);
-                                }}
-                                className="h-7 text-xs text-center border-border bg-background/50 font-mono"
-                              />
-                            </TableCell>
-                            <TableCell className="p-1">
-                              <Input
-                                type="number"
-                                value={item.unitPrice || ""}
-                                onChange={(e) => {
-                                  const updated = [...newRfqBOM];
-                                  const p = Number(e.target.value);
-                                  updated[idx].unitPrice = p;
-                                  updated[idx].totalPrice = p * (Number(updated[idx].qty) || 0);
-                                  setNewRfqBOM(updated);
-                                }}
-                                className="h-7 text-xs text-right border-border bg-background/50 font-mono"
-                              />
-                            </TableCell>
-                            <TableCell className="p-1 text-right pr-4 font-mono text-xs font-bold text-foreground">
-                              €{(Number(item.totalPrice) || 0).toLocaleString()}
-                            </TableCell>
-                            <TableCell className="p-1 text-center">
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => setNewRfqBOM(newRfqBOM.filter((i) => i.id !== item.id))}
-                                className="h-6 w-6 text-red-400 hover:bg-red-400/10 rounded"
-                              >
-                                <XCircle className="h-3.5 w-3.5" />
-                              </Button>
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
-
-                  {/* CONVERSION QUOTATION ITEMS (FABRICATION & SERVICES TO QUOTE) */}
-                  <div className="space-y-3 pt-4 border-t border-border">
+                  {/* 5. CONVERSION QUOTATION ITEMS (FABRICATION & SERVICES TO QUOTE) */}
+                  <div className="p-4 rounded-xl border border-border bg-card/60 space-y-4 w-full">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div className="space-y-0.5">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                            <Factory className="h-3.5 w-3.5 text-primary" /> Conversion Quotation Breakdown (Items to be Quoted by Tower Fabricator)
+                            <Factory className="h-4 w-4 text-primary" /> 5. Conversion Operations & Quotation Breakdown
                           </span>
                           <Badge variant="secondary" className="text-[10px] font-mono bg-primary/10 text-primary border border-primary/20 font-bold">
-                            {newRfqConversionItems.length} Items
+                            {newRfqConversionItems.length} Concepts
                           </Badge>
                         </div>
                         <p className="text-[11px] text-muted-foreground">
