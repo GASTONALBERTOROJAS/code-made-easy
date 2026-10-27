@@ -3319,8 +3319,8 @@ function ConversionPage() {
                           <TableHead className="w-32 text-center text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1">
                             Volume
                           </TableHead>
-                          <TableHead className="w-28 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1">
-                            Date & Age
+                          <TableHead className="w-32 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1" title="RFQ Issue Date and Elapsed Aging in Days">
+                            Issued & Aging
                           </TableHead>
                           <TableHead className="w-28 text-center text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1">
                             Capability
