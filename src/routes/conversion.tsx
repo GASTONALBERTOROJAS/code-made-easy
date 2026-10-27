@@ -892,7 +892,7 @@ export function getTMCompatibility(
     const matchContract = steelContracts.find((c: any) => c.id === sRule.contractId);
     steelSupplierName = matchContract?.supplierName || "ArcelorMittal";
     steelCompatible = true;
-    steelNote = "Regla SOW Asignada";
+    steelNote = "SOW Rule Assigned";
   } else {
     const regionalSteel = steelContracts.find((c: any) => {
       if (tmRegion === "Europe") return c.supplierName?.toLowerCase().includes("arcelor") || c.supplierName?.toLowerCase().includes("salzgitter") || c.supplierName?.toLowerCase().includes("huta");
@@ -904,12 +904,12 @@ export function getTMCompatibility(
       steelContractId = regionalSteel.id;
       steelSupplierName = regionalSteel.supplierName || "ArcelorMittal";
       steelCompatible = true;
-      steelNote = "Homologado Regional";
+      steelNote = "Regional Approval";
     } else {
       steelContractId = steelContracts[0]?.id || "";
       steelSupplierName = steelContracts[0]?.supplierName || "ArcelorMittal";
       steelCompatible = tmRegion === projectRegion;
-      steelNote = tmRegion === projectRegion ? "Homologado Regional" : "Fuera de Región";
+      steelNote = tmRegion === projectRegion ? "Regional Approval" : "Out of Region";
     }
   }
 
@@ -927,7 +927,7 @@ export function getTMCompatibility(
     flangesContractId = matchedFlangeContract.id;
     flangesSupplierName = matchedFlangeContract.supplierName || "Iraeta Energy";
     flangesCompatible = true;
-    flangesNote = "Fabricante en Contrato";
+    flangesNote = "Manufacturer on Contract";
   } else {
     const fallbackFlange = flangesContracts.find((c: any) => {
       if (!c.allowedManufacturers || c.allowedManufacturers.length === 0) return true;
@@ -938,12 +938,12 @@ export function getTMCompatibility(
       flangesContractId = fallbackFlange.id;
       flangesSupplierName = fallbackFlange.supplierName || "Iraeta Energy";
       flangesCompatible = true;
-      flangesNote = "Homologado Regional";
+      flangesNote = "Regional Approval";
     } else {
       flangesContractId = flangesContracts[0]?.id || "";
       flangesSupplierName = flangesContracts[0]?.supplierName || "Iraeta Energy";
       flangesCompatible = tmRegion === projectRegion;
-      flangesNote = tmRegion === projectRegion ? "Homologado Regional" : "Sin Homologación";
+      flangesNote = tmRegion === projectRegion ? "Regional Approval" : "Not Approved";
     }
   }
 
@@ -961,7 +961,7 @@ export function getTMCompatibility(
     doorFramesContractId = matchedDf.id;
     doorFramesSupplierName = matchedDf.supplierName || "Mock Door Frames Supplier";
     doorFramesCompatible = true;
-    doorFramesNote = "Contrato Vigente";
+    doorFramesNote = "Active Contract";
   }
 
   // 4. Internals Compatibility & Contract
@@ -976,19 +976,19 @@ export function getTMCompatibility(
     const matchInt = internalsContracts.find((c: any) => c.id === intRule.contractId);
     internalsSupplierName = matchInt?.supplierName || "Lynxeo";
     internalsCompatible = true;
-    internalsNote = "Regla SOW Asignada";
+    internalsNote = "SOW Rule Assigned";
   } else {
     const defaultInt = internalsContracts[0];
     if (defaultInt && tmRegion === projectRegion) {
       internalsContractId = defaultInt.id;
       internalsSupplierName = defaultInt.supplierName || "Lynxeo";
       internalsCompatible = true;
-      internalsNote = "Homologado Regional";
+      internalsNote = "Regional Approval";
     } else {
       internalsContractId = defaultInt?.id || "";
       internalsSupplierName = defaultInt?.supplierName || "Lynxeo";
       internalsCompatible = tmRegion === projectRegion;
-      internalsNote = tmRegion === projectRegion ? "Homologado Regional" : "Fuera de Región";
+      internalsNote = tmRegion === projectRegion ? "Regional Approval" : "Out of Region";
     }
   }
 
@@ -1840,7 +1840,7 @@ function ConversionPage() {
     const existingVariants = newRfqManufacturers.filter((n) => n.startsWith(`${baseManu} [Var.`));
     const nextChar = String.fromCharCode(66 + existingVariants.length); // 'B', 'C', etc.
     const newKey = `${baseManu} [Var. ${nextChar}]`;
-    const newLabel = `Variante ${nextChar}`;
+    const newLabel = `Variant ${nextChar}`;
 
     const baseConfig = contractsByManufacturer[targetKey] || contractsByManufacturer[baseManu] || resolveContractsForManufacturer(baseManu);
     const newConfig: ManufacturerContractConfig = {
@@ -2515,9 +2515,9 @@ function ConversionPage() {
         variantGroupId = `${tenderBatchId}-${baseManuName.replace(/[^a-zA-Z0-9]/g, "_")}`;
         if (isVariant) {
           const varMatch = manuKey.match(/\[Var\.\s*([^\]]+)\]/);
-          variantLabel = mfrConfig.variantLabel || `Variante ${varMatch ? varMatch[1] : "B"}`;
+          variantLabel = mfrConfig.variantLabel || `Variant ${varMatch ? varMatch[1] : "B"}`;
         } else {
-          variantLabel = "Variante A (Base)";
+          variantLabel = "Variant A (Base)";
         }
       }
 
@@ -3943,7 +3943,7 @@ function ConversionPage() {
                                               <Button
                                                 variant="outline"
                                                 size="sm"
-                                                title="Continuar Borrador"
+                                                title="Resume Draft"
                                                 onClick={(e) => {
                                                   e.stopPropagation();
                                                   handleResumeDraft(rfq);
@@ -3951,12 +3951,12 @@ function ConversionPage() {
                                                 className="h-6 px-2 text-[11px] font-medium border-purple-500/40 text-purple-600 dark:text-purple-300 bg-purple-500/10 hover:bg-purple-500/20 gap-1 shadow-2xs"
                                               >
                                                 <Play className="h-2.5 w-2.5 fill-current" />
-                                                Continuar
+                                                Resume
                                               </Button>
                                               <Button
                                                 variant="ghost"
                                                 size="icon"
-                                                title="Eliminar Borrador"
+                                                title="Delete Draft"
                                                 onClick={async (e) => {
                                                   e.stopPropagation();
                                                   if (
@@ -4282,7 +4282,7 @@ function ConversionPage() {
                                               <Button
                                                 variant="outline"
                                                 size="sm"
-                                                title="Continuar Borrador"
+                                                title="Resume Draft"
                                                 onClick={(e) => {
                                                   e.stopPropagation();
                                                   handleResumeDraft(rfq);
@@ -4290,12 +4290,12 @@ function ConversionPage() {
                                                 className="h-6 px-2 text-[11px] font-medium border-purple-500/40 text-purple-600 dark:text-purple-300 bg-purple-500/10 hover:bg-purple-500/20 gap-1 shadow-2xs"
                                               >
                                                 <Play className="h-2.5 w-2.5 fill-current" />
-                                                Continuar
+                                                Resume
                                               </Button>
                                               <Button
                                                 variant="ghost"
                                                 size="icon"
-                                                title="Eliminar Borrador"
+                                                title="Delete Draft"
                                                 onClick={async (e) => {
                                                   e.stopPropagation();
                                                   if (
@@ -7156,10 +7156,10 @@ function ConversionPage() {
                       <div>
                         <span className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-2">
                           <Factory className="h-4 w-4 text-primary" />
-                          Asignación de Contratos por Fabricante ({newRfqManufacturers.length} {newRfqManufacturers.length === 1 ? "opción" : "opciones"})
+                          Contract Allocation by Manufacturer ({newRfqManufacturers.length} {newRfqManufacturers.length === 1 ? "option" : "options"})
                         </span>
                         <p className="text-[11px] text-muted-foreground mt-0.5">
-                          Selecciona un fabricante para visualizar o ajustar sus contratos. Puedes generar variantes de contratos para evaluar diferentes chapas o bridas con el mismo torrero.
+                          Select a manufacturer to view or customize contracts. You can generate contract variants to evaluate alternative plate or flange supply agreements with the same fabricator.
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
@@ -7169,10 +7169,10 @@ function ConversionPage() {
                           variant="outline"
                           onClick={() => handleAddVariant(activeContractTm || newRfqManufacturers[0])}
                           className="h-7 text-xs border-purple-500/40 text-purple-600 dark:text-purple-400 bg-purple-500/10 hover:bg-purple-500/20 gap-1.5 font-medium"
-                          title="Crea una variante contractual (Escenario alternativo) para este fabricante sin duplicarlo en los maestros"
+                          title="Create a contract variant (Alternative scenario) for this fabricator without duplicating master data"
                         >
                           <Plus className="h-3 w-3" />
-                          Añadir Variante (Escenario B)
+                          Add Variant
                         </Button>
                         {newRfqManufacturers.length > 1 && (
                           <Button
@@ -7181,10 +7181,10 @@ function ConversionPage() {
                             variant="outline"
                             onClick={applyActiveContractsToAll}
                             className="h-7 text-xs border-primary/30 text-primary hover:bg-primary/10 gap-1.5"
-                            title="Copia los contratos seleccionados en la pestaña actual a todos los torreros de este lote"
+                            title="Copy selected contracts in this active tab to all fabricators in this batch"
                           >
                             <Copy className="h-3 w-3" />
-                            Aplicar a todos los torreros
+                            Apply to all fabricators
                           </Button>
                         )}
                       </div>
@@ -7247,7 +7247,7 @@ function ConversionPage() {
                                     ? "hover:bg-white/30 text-white"
                                     : "hover:bg-rose-500/20 text-muted-foreground hover:text-rose-500"
                                 }`}
-                                title="Eliminar esta variante"
+                                title="Delete this variant"
                               >
                                 ×
                               </button>
@@ -7270,22 +7270,22 @@ function ConversionPage() {
                             : "bg-primary/10 border-primary/20"
                         }`}>
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-[11px] text-muted-foreground">Configurando contratos para:</span>
+                            <span className="text-[11px] text-muted-foreground">Configuring contracts for:</span>
                             <strong className="text-foreground font-bold">{curBaseName}</strong>
                             {isCurVariant ? (
                               <Badge className="text-[10px] font-mono bg-purple-500/20 text-purple-600 dark:text-purple-300 border-purple-500/40">
-                                Escenario Alternativo (Variante)
+                                Alternative Scenario (Variant)
                               </Badge>
                             ) : (
                               <Badge variant="outline" className="text-[10px] font-mono bg-background text-primary border-primary/30">
                                 {curConfig?.isSowCompliant
-                                  ? "Reglas SOW Automáticas (Base)"
-                                  : "Ajuste Personalizado (Base)"}
+                                  ? "Automatic SOW Rules (Base)"
+                                  : "Custom Adjustment (Base)"}
                               </Badge>
                             )}
                             {isCurVariant && (
                               <div className="flex items-center gap-1.5 ml-2">
-                                <span className="text-[10px] text-muted-foreground">Nombre:</span>
+                                <span className="text-[10px] text-muted-foreground">Scenario Label:</span>
                                 <input
                                   type="text"
                                   value={curConfig?.variantLabel || ""}
@@ -7299,7 +7299,7 @@ function ConversionPage() {
                                       },
                                     }));
                                   }}
-                                  placeholder="ej. Variante B (Chapa Dillinger)"
+                                  placeholder="e.g. Variant B (Dillinger Steel)"
                                   className="h-6 w-52 text-xs bg-background border border-purple-500/30 rounded px-2 font-medium text-foreground focus:ring-1 focus:ring-purple-500"
                                 />
                               </div>
@@ -7307,8 +7307,8 @@ function ConversionPage() {
                           </div>
                           <span className="text-[10px] text-muted-foreground italic">
                             {isCurVariant
-                              ? "Asigna contratos alternativos de chapa o bridas para cotizar como opción B con este proveedor"
-                              : "Los cambios en las tarjetas inferiores se aplican específicamente a este fabricante"}
+                              ? "Assign alternative plate or flange contracts to request an option B quote from this supplier"
+                              : "Changes in the cards below apply specifically to this manufacturer"}
                           </span>
                         </div>
                       );
@@ -7318,7 +7318,7 @@ function ConversionPage() {
                   <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center gap-3 text-xs text-amber-300">
                     <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
                     <span>
-                      Aún no has seleccionado fabricantes en el <strong>Paso 2 (Manufacturer Dispatch)</strong>. Puedes previsualizar contratos base del proyecto o regresar al Paso 2 para asignar fabricantes y resolver las reglas SOW correspondientes.
+                      You have not selected any manufacturers in <strong>Step 2 (Manufacturer Dispatch)</strong> yet. You can preview baseline project contracts or return to Step 2 to assign fabricators and evaluate corresponding SOW allocation rules.
                     </span>
                   </div>
                 )}
@@ -8066,14 +8066,14 @@ function ConversionPage() {
                       <div className="space-y-0.5">
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                            <Factory className="h-3.5 w-3.5 text-primary" /> Desglose de Cotización de Conversión (Conceptos a cotizar por el Torrero)
+                            <Factory className="h-3.5 w-3.5 text-primary" /> Conversion Quotation Breakdown (Items to be Quoted by Tower Fabricator)
                           </span>
                           <Badge variant="secondary" className="text-[10px] font-mono bg-primary/10 text-primary border border-primary/20 font-bold">
-                            {newRfqConversionItems.length} Conceptos
+                            {newRfqConversionItems.length} Items
                           </Badge>
                         </div>
                         <p className="text-[11px] text-muted-foreground">
-                          Desglose de actividades de fabricación (rolado, corte, soldadura, pintura C4/C5M, montaje y transporte) que deberá cotizar cada fabricante.
+                          Breakdown of fabrication activities (rolling, cutting, welding, C4/C5M painting, internal assembly, and transport) to be quoted by each manufacturer.
                         </p>
                       </div>
 
@@ -8091,7 +8091,7 @@ function ConversionPage() {
                             );
                           }}
                           className="h-7 text-[11px] text-muted-foreground hover:text-foreground"
-                          title="Restablecer a los 23 conceptos estándar"
+                          title="Reset to 23 standard baseline items"
                         >
                           <RotateCcw className="h-3 w-3 mr-1" /> Reset Base
                         </Button>
@@ -8107,7 +8107,7 @@ function ConversionPage() {
                           }
                           className="h-7 text-xs text-primary border-border hover:bg-muted/50 font-medium"
                         >
-                          <Plus className="h-3 w-3 mr-1" /> Ítem Adicional
+                          <Plus className="h-3 w-3 mr-1" /> Add Custom Item
                         </Button>
                       </div>
                     </div>
@@ -8117,7 +8117,7 @@ function ConversionPage() {
                         <TableHeader className="bg-muted/50">
                           <TableRow className="h-8">
                             <TableHead className="text-xs font-semibold pl-4 w-12 text-center">#</TableHead>
-                            <TableHead className="text-xs font-semibold">Concepto / Actividad de Conversión a Cotizar</TableHead>
+                            <TableHead className="text-xs font-semibold">Conversion Concept / Fabrication Activity to Quote</TableHead>
                             <TableHead className="w-12 text-center"></TableHead>
                           </TableRow>
                         </TableHeader>
@@ -8125,7 +8125,7 @@ function ConversionPage() {
                           {newRfqConversionItems.length === 0 && (
                             <TableRow className="h-12 border-b border-border/50">
                               <TableCell colSpan={3} className="text-center text-xs text-muted-foreground">
-                                No hay ítems en la lista. Haz clic en "Reset Base" para cargar los 23 conceptos estándar o en "Ítem Adicional".
+                                No items in the list. Click "Reset Base" to load the standard 23 concepts or "Add Custom Item".
                               </TableCell>
                             </TableRow>
                           )}
@@ -8142,7 +8142,7 @@ function ConversionPage() {
                                     updated[idx].name = e.target.value;
                                     setNewRfqConversionItems(updated);
                                   }}
-                                  placeholder="Nombre del concepto a cotizar (ej. Labour: Rolling, Welding...)"
+                                  placeholder="Concept / activity name to quote (e.g. Labour: Rolling, Welding...)"
                                   className="h-7 text-xs border-transparent hover:border-border focus:border-primary bg-transparent text-foreground"
                                 />
                               </TableCell>
@@ -8178,16 +8178,16 @@ function ConversionPage() {
                     <div>
                       <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
                         <ClipboardCheck className="h-4 w-4 text-emerald-400" />
-                        <span>Resumen de Asignación de Contratos por Fabricante (Pre-Dispatch Matrix)</span>
+                        <span>Contract Allocation Summary by Manufacturer (Pre-Dispatch Matrix)</span>
                         <Badge
                           variant="secondary"
                           className="text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
                         >
-                          {newRfqManufacturers.length} RFQ(s) a Generar
+                          {newRfqManufacturers.length} RFQ(s) to Generate
                         </Badge>
                       </h4>
                       <p className="text-[11px] text-muted-foreground mt-0.5">
-                        Verificación de contratos y homologaciones por cada fabricante antes de emitir las solicitudes de cotización.
+                        Verification of contracts and approvals for each fabricator prior to issuing quote requests.
                       </p>
                     </div>
                     {newRfqManufacturers.length > 0 && (
@@ -8199,27 +8199,27 @@ function ConversionPage() {
                         className="h-7 text-xs border-primary/30 text-primary hover:bg-primary/10 gap-1.5"
                       >
                         <SlidersHorizontal className="h-3 w-3" />
-                        Ajustar Contratos en Paso 3
+                        Adjust Contracts in Step 3
                       </Button>
                     )}
                   </div>
 
                   {newRfqManufacturers.length === 0 ? (
                     <div className="p-6 text-center text-xs text-muted-foreground italic border border-dashed rounded-xl bg-muted/10">
-                      No hay fabricantes seleccionados. Regresa al Paso 2 (Manufacturer Dispatch) para seleccionar los fabricantes a licitar.
+                      No manufacturers selected. Return to Step 2 (Manufacturer Dispatch) to select fabricators for this RFQ.
                     </div>
                   ) : (
                     <div className="overflow-x-auto rounded-xl border border-border bg-background/50">
                       <table className="w-full text-left text-xs border-collapse">
                         <thead>
                           <tr className="bg-muted/70 text-muted-foreground border-b border-border text-[11px]">
-                            <th className="py-2.5 px-3.5 font-semibold">Fabricante de Torre</th>
-                            <th className="py-2.5 px-3 font-semibold">Acero (Plates SOW)</th>
-                            <th className="py-2.5 px-3 font-semibold">Bridas (Flanges SOW)</th>
+                            <th className="py-2.5 px-3.5 font-semibold">Tower Manufacturer</th>
+                            <th className="py-2.5 px-3 font-semibold">Steel (Plates SOW)</th>
+                            <th className="py-2.5 px-3 font-semibold">Flanges (SOW)</th>
                             <th className="py-2.5 px-3 font-semibold">Door Frames</th>
-                            <th className="py-2.5 px-3 font-semibold">Internos</th>
-                            <th className="py-2.5 px-3 font-semibold text-center">Estado SOW</th>
-                            <th className="py-2.5 px-3 text-right font-semibold">Configuración</th>
+                            <th className="py-2.5 px-3 font-semibold">Internals</th>
+                            <th className="py-2.5 px-3 font-semibold text-center">SOW Status</th>
+                            <th className="py-2.5 px-3 text-right font-semibold">Configuration</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-border">
@@ -8233,7 +8233,7 @@ function ConversionPage() {
                                     <span>{mName.includes(" [Var.") ? mName.split(" [Var.")[0] : mName}</span>
                                     {mName.includes(" [Var.") ? (
                                       <Badge variant="outline" className="text-[9.5px] bg-purple-500/15 text-purple-600 dark:text-purple-400 border-purple-500/30 font-semibold font-mono">
-                                        {mConfig.variantLabel || mName.match(/\[([^\]]+)\]/)?.[1] || "Variante"}
+                                        {mConfig.variantLabel || mName.match(/\[([^\]]+)\]/)?.[1] || "Variant"}
                                       </Badge>
                                     ) : newRfqManufacturers.some((k) => k.startsWith(`${mName} [Var.`)) ? (
                                       <Badge variant="outline" className="text-[9.5px] bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30 font-semibold font-mono">
@@ -8269,11 +8269,11 @@ function ConversionPage() {
                                 <td className="py-3 px-3 text-center">
                                   {mConfig.isSowCompliant ? (
                                     <Badge variant="outline" className="text-[10px] bg-emerald-500/15 text-emerald-400 border-emerald-500/30 font-medium">
-                                      ✓ SOW Validado
+                                      ✓ SOW Validated
                                     </Badge>
                                   ) : (
                                     <Badge variant="outline" className="text-[10px] bg-amber-500/15 text-amber-400 border-amber-500/30 font-medium">
-                                      Personalizado
+                                      Customized
                                     </Badge>
                                   )}
                                 </td>
@@ -8289,7 +8289,7 @@ function ConversionPage() {
                                     }}
                                     className="h-6 px-2 text-[10px] text-primary hover:bg-primary/15 font-semibold"
                                   >
-                                    Editar →
+                                    Edit →
                                   </Button>
                                 </td>
                               </tr>
@@ -8912,7 +8912,7 @@ function ConversionPage() {
                   className="h-8 text-xs border-purple-500/40 text-purple-600 dark:text-purple-400 bg-purple-500/10 hover:bg-purple-500/20 font-medium"
                 >
                   <Bookmark className="h-3.5 w-3.5 mr-1 text-purple-500" />
-                  {activeDraftId ? "Actualizar Borrador" : "Guardar Borrador"}
+                  {activeDraftId ? "Update Draft" : "Save Draft"}
                 </Button>
 
                 <Button
@@ -8935,7 +8935,7 @@ function ConversionPage() {
                   ) : (
                     <span className="flex items-center gap-1.5">
                       <Send className="h-3.5 w-3.5" />
-                      Revisar y Despachar RFQs ({newRfqManufacturers.length})
+                      Review & Dispatch RFQs ({newRfqManufacturers.length})
                     </span>
                   )}
                 </Button>
@@ -8955,19 +8955,19 @@ function ConversionPage() {
               </div>
               <div>
                 <AlertDialogTitle className="text-base font-bold text-foreground">
-                  Cambios sin guardar en la RFQ
+                  Unsaved Changes in RFQ Workbench
                 </AlertDialogTitle>
                 <p className="text-xs text-muted-foreground">
-                  Solicitud en proceso de edición
+                  RFQ configuration in progress
                 </p>
               </div>
             </div>
             <AlertDialogDescription className="text-xs leading-relaxed text-muted-foreground pt-2">
-              Tienes cambios sin guardar para el proyecto{" "}
+              You have unsaved changes for project{" "}
               <span className="font-semibold text-foreground underline decoration-primary/40 underline-offset-2">
-                {newRfqProjectName || "en curso"}
+                {newRfqProjectName || "in progress"}
               </span>
-              . ¿Deseas guardar estos cambios como borrador para retomarlos más tarde, o prefieres descartarlos?
+              . Would you like to save this configuration as a draft to resume later, or discard your changes?
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-col sm:flex-row gap-2 mt-2 pt-2 border-t border-border/50">
@@ -8978,7 +8978,7 @@ function ConversionPage() {
               onClick={() => setIsUnsavedChangesDialogOpen(false)}
               className="text-xs h-8 text-muted-foreground hover:text-foreground"
             >
-              Seguir editando
+              Continue Editing
             </Button>
             <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
               <Button
@@ -8989,7 +8989,7 @@ function ConversionPage() {
                 className="text-xs h-8 border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 hover:border-rose-500/50"
               >
                 <Trash2 className="h-3.5 w-3.5 mr-1" />
-                Descartar y Salir
+                Discard & Close
               </Button>
               <Button
                 type="button"
@@ -8999,7 +8999,7 @@ function ConversionPage() {
                 className="text-xs h-8 bg-purple-600 hover:bg-purple-700 text-white shadow-sm flex items-center gap-1.5 font-medium"
               >
                 <Bookmark className="h-3.5 w-3.5" />
-                Guardar Borrador
+                Save Draft
               </Button>
             </div>
           </AlertDialogFooter>
@@ -9016,13 +9016,13 @@ function ConversionPage() {
               </div>
               <div>
                 <DialogTitle className="text-base font-bold text-foreground flex items-center gap-2">
-                  Confirmar Despacho Oficial de RFQs
+                  Confirm Official RFQ Dispatch
                   <Badge variant="outline" className="text-xs bg-primary/10 text-primary border-primary/30">
-                    {newRfqManufacturers.length} {newRfqManufacturers.length === 1 ? "Torrero" : "Torreros"}
+                    {newRfqManufacturers.length} {newRfqManufacturers.length === 1 ? "Manufacturer" : "Manufacturers"}
                   </Badge>
                 </DialogTitle>
                 <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                  Verifica el resumen de parámetros y la matriz de contratos asignada por fabricante antes del envío.
+                  Verify the parameter summary and assigned contract matrix per fabricator before dispatching.
                 </DialogDescription>
               </div>
             </div>
@@ -9032,7 +9032,7 @@ function ConversionPage() {
             {/* Project Specs Summary Cards */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               <div className="p-3 rounded-xl border border-border bg-muted/20">
-                <div className="text-[10px] uppercase font-bold text-muted-foreground">Proyecto</div>
+                <div className="text-[10px] uppercase font-bold text-muted-foreground">Project</div>
                 <div className="font-bold text-foreground text-sm truncate" title={newRfqProjectName}>
                   {newRfqProjectName || "—"}
                 </div>
@@ -9042,7 +9042,7 @@ function ConversionPage() {
               </div>
 
               <div className="p-3 rounded-xl border border-border bg-muted/20">
-                <div className="text-[10px] uppercase font-bold text-muted-foreground">Modelo de Torre</div>
+                <div className="text-[10px] uppercase font-bold text-muted-foreground">Tower Model</div>
                 <div className="font-bold text-foreground text-sm truncate" title={newRfqModel}>
                   {newRfqModel || "—"}
                 </div>
@@ -9052,22 +9052,22 @@ function ConversionPage() {
               </div>
 
               <div className="p-3 rounded-xl border border-border bg-muted/20">
-                <div className="text-[10px] uppercase font-bold text-muted-foreground">Cantidad Solicitada</div>
+                <div className="text-[10px] uppercase font-bold text-muted-foreground">Requested Quantity</div>
                 <div className="font-bold text-foreground text-sm">
                   {newRfqQty} <span className="text-xs font-normal text-muted-foreground">WTG</span>
                 </div>
                 <div className="text-[10px] text-emerald-500 font-medium">
-                  {currentModelMaxQty} WTG restantes en proyecto
+                  {currentModelMaxQty} WTG remaining in project
                 </div>
               </div>
 
               <div className="p-3 rounded-xl border border-border bg-muted/20">
-                <div className="text-[10px] uppercase font-bold text-muted-foreground">Alcance Logístico</div>
+                <div className="text-[10px] uppercase font-bold text-muted-foreground">Logistics Scope</div>
                 <div className="font-bold text-foreground text-sm truncate">
                   Direct Buy DDP
                 </div>
                 <div className="text-[10px] text-muted-foreground">
-                  Definido por contratos de compra
+                  Defined by purchase contracts
                 </div>
               </div>
             </div>
@@ -9077,10 +9077,10 @@ function ConversionPage() {
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                   <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-                  Matriz de Contratos Direct Buy por Torrero
+                  Direct Buy Contract Matrix per Manufacturer
                 </h4>
                 <span className="text-[11px] text-muted-foreground">
-                  Cada torrero recibirá su RFQ individual con estos contratos vinculados
+                  Each manufacturer will receive an individual RFQ with these linked contracts
                 </span>
               </div>
 
@@ -9088,12 +9088,12 @@ function ConversionPage() {
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-muted/60 text-muted-foreground border-b border-border text-[11px]">
-                      <th className="py-2.5 px-3.5 font-semibold">Torrero (Fabricante)</th>
-                      <th className="py-2.5 px-3 font-semibold">Acero (Plates)</th>
-                      <th className="py-2.5 px-3 font-semibold">Bridas (Flanges)</th>
+                      <th className="py-2.5 px-3.5 font-semibold">Fabricator (Manufacturer)</th>
+                      <th className="py-2.5 px-3 font-semibold">Steel (Plates)</th>
+                      <th className="py-2.5 px-3 font-semibold">Flanges</th>
                       <th className="py-2.5 px-3 font-semibold">Door Frames</th>
-                      <th className="py-2.5 px-3 font-semibold">Internos</th>
-                      <th className="py-2.5 px-3 font-semibold text-center">Estado SOW</th>
+                      <th className="py-2.5 px-3 font-semibold">Internals</th>
+                      <th className="py-2.5 px-3 font-semibold text-center">SOW Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
@@ -9107,7 +9107,7 @@ function ConversionPage() {
                               <span>{mName.includes(" [Var.") ? mName.split(" [Var.")[0] : mName}</span>
                               {mName.includes(" [Var.") ? (
                                 <Badge variant="outline" className="text-[9px] bg-purple-500/15 text-purple-600 dark:text-purple-400 border-purple-500/30 font-semibold font-mono">
-                                  {mConfig.variantLabel || mName.match(/\[([^\]]+)\]/)?.[1] || "Variante"}
+                                  {mConfig.variantLabel || mName.match(/\[([^\]]+)\]/)?.[1] || "Variant"}
                                 </Badge>
                               ) : newRfqManufacturers.some((k) => k.startsWith(`${mName} [Var.`)) ? (
                                 <Badge variant="outline" className="text-[9px] bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30 font-semibold font-mono">
@@ -9143,11 +9143,11 @@ function ConversionPage() {
                           <td className="py-3 px-3 text-center">
                             {mConfig.isSowCompliant ? (
                               <Badge variant="outline" className="text-[10px] bg-emerald-500/15 text-emerald-400 border-emerald-500/30 font-medium">
-                                ✓ SOW Validado
+                                ✓ SOW Validated
                               </Badge>
                             ) : (
                               <Badge variant="outline" className="text-[10px] bg-amber-500/15 text-amber-400 border-amber-500/30 font-medium">
-                                Personalizado
+                                Customized
                               </Badge>
                             )}
                           </td>
@@ -9163,7 +9163,7 @@ function ConversionPage() {
             <div className="p-3.5 rounded-xl bg-blue-500/10 border border-blue-500/20 text-xs text-blue-200 flex items-start gap-2.5">
               <CheckCircle2 className="h-4 w-4 text-blue-400 mt-0.5 shrink-0" />
               <div className="leading-relaxed">
-                <span className="font-bold text-foreground">Acción irreversible de licitación:</span> Al confirmar, se crearán <strong className="text-foreground">{newRfqManufacturers.length} RFQs</strong> en el sistema con un plazo de cotización de 14 días. Cada fabricante tendrá acceso a su portal privado para ingresar ofertas de conversión.
+                <span className="font-bold text-foreground">Irreversible Sourcing Action:</span> Upon confirmation, <strong className="text-foreground">{newRfqManufacturers.length} RFQs</strong> will be generated in the system with a 14-day quotation deadline. Each manufacturer will have access to their secure vendor portal to submit conversion bids.
               </div>
             </div>
           </div>
@@ -9176,7 +9176,7 @@ function ConversionPage() {
               onClick={() => setIsConfirmDispatchOpen(false)}
               className="h-8 text-xs border-border hover:bg-muted text-foreground"
             >
-              ← Volver y Modificar
+              ← Back & Edit
             </Button>
             <Button
               type="button"
@@ -9188,12 +9188,12 @@ function ConversionPage() {
               {isSubmitting ? (
                 <>
                   <Clock className="h-3.5 w-3.5 animate-spin" />
-                  Despachando...
+                  Dispatching...
                 </>
               ) : (
                 <>
                   <Send className="h-3.5 w-3.5" />
-                  Confirmar y Despachar ({newRfqManufacturers.length} RFQs)
+                  Confirm & Dispatch ({newRfqManufacturers.length} RFQs)
                 </>
               )}
             </Button>

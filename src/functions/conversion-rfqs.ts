@@ -186,9 +186,9 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
   await db.insert(dbConversionRfqAuditLog).values({
     id: crypto.randomUUID(),
     rfqId: data.id,
-    action: isDraft ? "Borrador Guardado" : "RFQ Creado",
-    newValue: `Estado: ${valuesToSave.status}`,
-    justification: "Sistema Automático",
+    action: isDraft ? "Draft Saved" : "RFQ Dispatched",
+    newValue: `Status: ${valuesToSave.status}`,
+    justification: "Automatic System",
     userName: "Nordex Supply Chain"
   });
   
