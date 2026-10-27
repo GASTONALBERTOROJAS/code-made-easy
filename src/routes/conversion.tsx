@@ -3475,19 +3475,12 @@ function ConversionPage() {
                                           </div>
                                         </TableCell>
                                         <TableCell className="py-1 text-center">
-                                          <div className="flex flex-col items-center justify-center gap-0.5">
-                                            <Badge
-                                              variant="outline"
-                                              className="font-mono text-[10.5px] py-0 h-4.5 bg-background text-foreground/80 border-border"
-                                            >
-                                              {rfq.qty} WTG
-                                            </Badge>
-                                            {rfq.steel ? (
-                                              <span className="text-[9.5px] text-muted-foreground font-mono leading-none whitespace-nowrap">
-                                                {rfq.steel}t net · <span className="text-primary font-medium">{rfq.grossSteel || Math.round(rfq.steel * 1.03)}t gross</span>
-                                              </span>
-                                            ) : null}
-                                          </div>
+                                          <Badge
+                                            variant="outline"
+                                            className="font-mono text-[10.5px] py-0 h-4.5 bg-background text-foreground/80 border-border"
+                                          >
+                                            {rfq.qty} WTG
+                                          </Badge>
                                         </TableCell>
                                         <TableCell className="py-1">
                                           <div className="flex items-center gap-1.5 text-[11px]">
@@ -3760,19 +3753,12 @@ function ConversionPage() {
                                           </div>
                                         </TableCell>
                                         <TableCell className="py-1 text-center">
-                                          <div className="flex flex-col items-center justify-center gap-0.5">
-                                            <Badge
-                                              variant="outline"
-                                              className="font-mono text-[10.5px] py-0 h-4.5 bg-background text-foreground/80 border-border"
-                                            >
-                                              {rfq.qty} WTG
-                                            </Badge>
-                                            {rfq.steel ? (
-                                              <span className="text-[9.5px] text-muted-foreground font-mono leading-none whitespace-nowrap">
-                                                {rfq.steel}t net · <span className="text-primary font-medium">{rfq.grossSteel || Math.round(rfq.steel * 1.03)}t gross</span>
-                                              </span>
-                                            ) : null}
-                                          </div>
+                                          <Badge
+                                            variant="outline"
+                                            className="font-mono text-[10.5px] py-0 h-4.5 bg-background text-foreground/80 border-border"
+                                          >
+                                            {rfq.qty} WTG
+                                          </Badge>
                                         </TableCell>
                                         <TableCell className="py-1">
                                           <div className="flex items-center gap-1.5 text-[11px]">
