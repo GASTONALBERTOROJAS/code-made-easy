@@ -76,8 +76,9 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
 });
 
 export const createConversionRfq = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: any }) => {
+  const isDraft = data.status === "Borrador";
   let requestedQty = Number(data.qty) || 0;
-  if (requestedQty <= 0) {
+  if (!isDraft && requestedQty <= 0) {
     throw new Error("Cannot create RFQ: quantity must be at least 1 WTG.");
   }
   const projectRecord = (await db.select().from(dbConversionProjects).where(eq(dbConversionProjects.projectName, data.project)).limit(1))[0];
@@ -87,14 +88,14 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
     }
   }
 
-  await db.insert(dbConversionRfqs).values({
+  const valuesToSave = {
     id: data.id,
     project: data.project,
     manufacturerId: data.manufacturerId ?? null,
-    manufacturerName: data.manufacturerName,
-    status: "Pendiente",
+    manufacturerName: data.manufacturerName || (isDraft ? "Draft (Pending Supplier)" : "Pending Supplier"),
+    status: data.status || "Pendiente",
     capable: null,
-    date: new Date().toISOString().split("T")[0],
+    date: data.date || new Date().toISOString().split("T")[0],
     model: data.model ?? null,
     qty: requestedQty,
     steelTonnage: data.steelTonnage ?? 0,
@@ -126,15 +127,61 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
     towerCost: data.towerCost ?? 0,
     totalLandedCost: data.totalLandedCost ?? 0,
     createdAt: new Date().toISOString().split("T")[0]
+  };
+
+  await db.insert(dbConversionRfqs).values(valuesToSave).onConflictDoUpdate({
+    target: dbConversionRfqs.id,
+    set: {
+      project: valuesToSave.project,
+      manufacturerId: valuesToSave.manufacturerId,
+      manufacturerName: valuesToSave.manufacturerName,
+      status: valuesToSave.status,
+      date: valuesToSave.date,
+      model: valuesToSave.model,
+      qty: valuesToSave.qty,
+      steelTonnage: valuesToSave.steelTonnage,
+      grossSteelTonnage: valuesToSave.grossSteelTonnage,
+      flangesTonnage: valuesToSave.flangesTonnage,
+      flangeCurrency: valuesToSave.flangeCurrency,
+      flangeExchangeRate: valuesToSave.flangeExchangeRate,
+      steelProvider: valuesToSave.steelProvider,
+      steelContract: valuesToSave.steelContract,
+      flangesProvider: valuesToSave.flangesProvider,
+      flangesContract: valuesToSave.flangesContract,
+      doorFramesProvider: valuesToSave.doorFramesProvider,
+      doorFramesContract: valuesToSave.doorFramesContract,
+      internalsProvider: valuesToSave.internalsProvider,
+      internalsContract: valuesToSave.internalsContract,
+      internalsContracts: valuesToSave.internalsContracts,
+      handlingFeeRate: valuesToSave.handlingFeeRate,
+      handlingFeeAmount: valuesToSave.handlingFeeAmount,
+      towerTransportCost: valuesToSave.towerTransportCost,
+      destinationPort: valuesToSave.destinationPort,
+      paintingSystem: valuesToSave.paintingSystem,
+      partialScopeNotes: valuesToSave.partialScopeNotes,
+      towerCost: valuesToSave.towerCost,
+      totalLandedCost: valuesToSave.totalLandedCost,
+    }
   });
-  if (data.bomItems?.length > 0) { await db.insert(dbConversionRfqBomItems).values(data.bomItems.map((b: any, i: number) => ({ id: b.id || crypto.randomUUID(), rfqId: data.id, name: b.name, type: b.type, qty: Number(b.qty) || 0, unitPrice: b.unitPrice ?? 0, totalPrice: b.totalPrice ?? 0, currency: b.currency ?? "EUR", assignedContractId: b.assignedContractId ?? null, sortOrder: i }))); }
-  if (data.conversionItems?.length > 0) { await db.insert(dbConversionRfqConversionItems).values(data.conversionItems.map((c: any, i: number) => ({ id: c.id || crypto.randomUUID(), rfqId: data.id, name: c.name, cost: 0, sortOrder: i }))); }
+
+  if (data.bomItems) {
+    await db.delete(dbConversionRfqBomItems).where(eq(dbConversionRfqBomItems.rfqId, data.id));
+    if (data.bomItems.length > 0) {
+      await db.insert(dbConversionRfqBomItems).values(data.bomItems.map((b: any, i: number) => ({ id: b.id || crypto.randomUUID(), rfqId: data.id, name: b.name, type: b.type, qty: Number(b.qty) || 0, unitPrice: b.unitPrice ?? 0, totalPrice: b.totalPrice ?? 0, currency: b.currency ?? "EUR", assignedContractId: b.assignedContractId ?? null, sortOrder: i })));
+    }
+  }
+  if (data.conversionItems) {
+    await db.delete(dbConversionRfqConversionItems).where(eq(dbConversionRfqConversionItems.rfqId, data.id));
+    if (data.conversionItems.length > 0) {
+      await db.insert(dbConversionRfqConversionItems).values(data.conversionItems.map((c: any, i: number) => ({ id: c.id || crypto.randomUUID(), rfqId: data.id, name: c.name, cost: Number(c.cost) || 0, sortOrder: i })));
+    }
+  }
   
   await db.insert(dbConversionRfqAuditLog).values({
     id: crypto.randomUUID(),
     rfqId: data.id,
-    action: "RFQ Creado",
-    newValue: "Estado: Pendiente",
+    action: isDraft ? "Borrador Guardado" : "RFQ Creado",
+    newValue: `Estado: ${valuesToSave.status}`,
     justification: "Sistema Automático",
     userName: "Nordex Supply Chain"
   });
@@ -246,6 +293,9 @@ export const updateRfqStatus = createServerFn({ method: "POST" }).inputValidator
 });
 
 export const deleteConversionRfq = createServerFn({ method: "POST" }).inputValidator((d: { rfqId: string }) => d).handler(async ({ data }) => {
+  await db.delete(dbConversionRfqBomItems).where(eq(dbConversionRfqBomItems.rfqId, data.rfqId));
+  await db.delete(dbConversionRfqConversionItems).where(eq(dbConversionRfqConversionItems.rfqId, data.rfqId));
+  await db.delete(dbConversionRfqAuditLog).where(eq(dbConversionRfqAuditLog.rfqId, data.rfqId));
   await db.delete(dbConversionRfqs).where(eq(dbConversionRfqs.id, data.rfqId));
   return { success: true };
 });

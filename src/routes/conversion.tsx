@@ -1,6 +1,6 @@
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
 import { PageShell } from "@/components/page-shell";
-import { useState, useEffect, lazy, Suspense, Fragment, useMemo, useCallback } from "react";
+import { useState, useEffect, lazy, Suspense, Fragment, useMemo, useCallback, useRef } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import {
@@ -124,6 +124,8 @@ import {
   Building2,
   ShieldCheck,
   RotateCcw,
+  Bookmark,
+  Play,
 } from "lucide-react";
 import {
   Area,
@@ -1459,6 +1461,8 @@ function ConversionPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState<{ open: boolean, title: string, desc: string, onConfirm: () => void }>({ open: false, title: "", desc: "", onConfirm: () => {} });
   const [isCreatingRfq, setIsCreatingRfq] = useState(false);
+  const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
+  const isResumingDraftRef = useRef(false);
   const [isConfirmDispatchOpen, setIsConfirmDispatchOpen] = useState(false);
   const [isRegisteringCap, setIsRegisteringCap] = useState(false);
   const [triggeredAccelerations, setTriggeredAccelerations] = useState<string[]>([]);
@@ -2055,6 +2059,10 @@ function ConversionPage() {
 
   // Pre-fill values if project is selected in Create RFQ
   useEffect(() => {
+    if (isResumingDraftRef.current) {
+      isResumingDraftRef.current = false;
+      return;
+    }
     if (!newRfqProjectName) {
       setIncompleteProjectWarning(null);
       setBypassWarning(false);
@@ -2552,9 +2560,21 @@ function ConversionPage() {
       }
     }
 
-    setRfqs([...newCreatedRfqs, ...rfqs]);
+    if (activeDraftId) {
+      try {
+        await deleteConversionRfq({ data: { rfqId: activeDraftId } });
+      } catch (err) {
+        console.error("Failed to delete draft:", err);
+      }
+    }
+
+    setRfqs((prev) => {
+      const filtered = activeDraftId ? prev.filter((r) => r.id !== activeDraftId) : prev;
+      return [...newCreatedRfqs, ...filtered];
+    });
 
     // Reset form states
+    setActiveDraftId(null);
     setNewRfqProjectName("");
     setNewRfqManufacturers([]);
     setNewRfqProvider("");
@@ -2589,6 +2609,202 @@ function ConversionPage() {
     setIsConfirmDispatchOpen(false);
     setIsCreatingRfq(false);
     } finally { setIsSubmitting(false); }
+  };
+
+  const handleResumeDraft = (rfq: Rfq) => {
+    isResumingDraftRef.current = true;
+    setActiveDraftId(rfq.id);
+    setNewRfqProjectName(rfq.project || "");
+    setNewRfqModel(rfq.model || "");
+    setNewRfqQty(rfq.qty || 0);
+    setNewRfqSteel(rfq.steel || 0);
+    setNewRfqFlanges(rfq.flanges || 0);
+    setNewRfqProvider(rfq.steelProvider || "");
+    setNewRfqContract(rfq.steelContract || "");
+    setNewRfqFlangesProvider(rfq.flangesProvider || "");
+    setNewRfqFlangesContract(rfq.flangesContract || "");
+    setNewRfqDoorFramesProvider(rfq.doorFramesProvider || "");
+    setNewRfqDoorFramesContract(rfq.doorFramesContract || "");
+    setNewRfqInternalsProvider(rfq.internalsProvider || "");
+    setNewRfqInternalsContract(rfq.internalsContract || "");
+    if (rfq.internalsContracts && Array.isArray(rfq.internalsContracts) && rfq.internalsContracts.length > 0) {
+      setNewRfqInternalsAllocations(rfq.internalsContracts);
+    }
+    if (rfq.manufacturer && rfq.manufacturer !== "Draft (Pending Supplier)") {
+      const mfrs = rfq.manufacturer.split(",").map((s) => s.trim()).filter(Boolean);
+      setNewRfqManufacturers(mfrs);
+    } else {
+      setNewRfqManufacturers([]);
+    }
+    setNewRfqDestinationPort(rfq.destinationPort || "");
+    setNewRfqPaintingSystem(rfq.paintingSystem || "C4");
+    setNewRfqPartialNotes(rfq.partialScopeNotes || "");
+    setNewRfqHandlingFeeRate(rfq.handlingFeeRate || 0.02);
+    setNewRfqTowerTransportCost(rfq.towerTransportCost || 0);
+    setNewRfqSteelTariff(rfq.steelTariff || "");
+    setNewRfqFlangesTariff(rfq.flangesTariff || "");
+    if (rfq.consolidatedBOM && rfq.consolidatedBOM.length > 0) {
+      setNewRfqBOM([...rfq.consolidatedBOM]);
+    }
+    if (rfq.conversionItems && rfq.conversionItems.length > 0) {
+      setNewRfqConversionItems([...rfq.conversionItems]);
+    }
+    setRfqModalTab("scope");
+    setIsCreatingRfq(true);
+  };
+
+  const handleSaveDraft = async () => {
+    if (!newRfqProjectName) {
+      alert("Please select a project before saving as a draft.");
+      return;
+    }
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      const draftId = activeDraftId || `DRAFT-${Date.now().toString().slice(-6)}`;
+      const manuNames = newRfqManufacturers.length > 0 ? newRfqManufacturers.join(", ") : "Draft (Pending Supplier)";
+      const manuObj = newRfqManufacturers.length > 0 ? manufacturers.find((m) => m.name === newRfqManufacturers[0]) : null;
+
+      const estGrossSteel = Math.round(newRfqSteel * 1.03);
+      const flangeBomItem = newRfqBOM.find((b) => b.type === "flanges");
+      const defaultFlangeCur = flangeBomItem?.currency || "EUR";
+      const directBuyTotalPerTower = newRfqQty > 0 ? (newRfqBOM.reduce((sum, item) => sum + (Number(item.totalPrice) || 0), 0) / newRfqQty) : 0;
+      const handlingFeeAmountPerTower = directBuyTotalPerTower * (newRfqHandlingFeeRate || 0.02);
+      const estTowerCost = Math.round(directBuyTotalPerTower + handlingFeeAmountPerTower + (newRfqTargetConversionPerTower || 65000));
+      const estTotalLandedCost = Math.round(estTowerCost + (newRfqTowerTransportCost || 18500));
+
+      const draftRfq: Rfq = {
+        id: draftId,
+        project: newRfqProjectName,
+        manufacturer: manuNames,
+        manufacturerId: manuObj?.id,
+        status: "Borrador",
+        capable: null,
+        date: new Date().toISOString().split("T")[0],
+        model: newRfqModel,
+        qty: newRfqQty,
+        steel: newRfqSteel,
+        grossSteel: estGrossSteel,
+        scrapRate: 3.0,
+        flanges: newRfqFlanges,
+        flangeCurrency: defaultFlangeCur,
+        flangeExchangeRate: 1.0,
+        steelProvider: newRfqProvider,
+        steelContract: newRfqContract,
+        flangesProvider: newRfqFlangesProvider,
+        flangesContract: newRfqFlangesContract,
+        doorFramesProvider: newRfqDoorFramesProvider,
+        doorFramesContract: newRfqDoorFramesContract,
+        internalsProvider: newRfqInternalsAllocations.map((a) => a.supplierName).filter(Boolean).join(", ") || newRfqInternalsProvider,
+        internalsContract: newRfqInternalsAllocations.map((a) => a.contractId).filter(Boolean).join(", ") || newRfqInternalsContract,
+        internalsContracts: [...newRfqInternalsAllocations],
+        logisticsCostLadder: 0,
+        logisticsCostPlatform: 0,
+        logisticsCostLift: 0,
+        handlingFeeRate: newRfqHandlingFeeRate,
+        handlingFeeAmount: Math.round(handlingFeeAmountPerTower),
+        towerTransportCost: newRfqTowerTransportCost,
+        destinationPort: newRfqDestinationPort,
+        offeredIncoterm: "EXW",
+        discountTerms: "",
+        hasDiscount: false,
+        paintingSystem: newRfqPaintingSystem,
+        partialScopeNotes: newRfqPartialNotes,
+        steelTariff: newRfqSteelTariff,
+        flangesTariff: newRfqFlangesTariff,
+        towerCost: estTowerCost,
+        totalLandedCost: estTotalLandedCost,
+        sections: [...newRfqSections],
+        consolidatedBOM: [...newRfqBOM],
+        conversionItems: [...newRfqConversionItems],
+      };
+
+      await createConversionRfq({
+        data: {
+          id: draftId,
+          project: newRfqProjectName,
+          manufacturerId: manuObj?.id,
+          manufacturerName: manuNames,
+          status: "Borrador",
+          model: newRfqModel,
+          qty: newRfqQty,
+          steelTonnage: newRfqSteel,
+          grossSteelTonnage: estGrossSteel,
+          flangesTonnage: newRfqFlanges,
+          flangeCurrency: defaultFlangeCur,
+          flangeExchangeRate: 1.0,
+          steelProvider: newRfqProvider,
+          steelContract: newRfqContract,
+          flangesProvider: newRfqFlangesProvider,
+          flangesContract: newRfqFlangesContract,
+          doorFramesProvider: newRfqDoorFramesProvider,
+          doorFramesContract: newRfqDoorFramesContract,
+          internalsProvider: newRfqInternalsAllocations.map((a) => a.supplierName).filter(Boolean).join(", ") || newRfqInternalsProvider,
+          internalsContract: newRfqInternalsAllocations.map((a) => a.contractId).filter(Boolean).join(", ") || newRfqInternalsContract,
+          internalsContracts: newRfqInternalsAllocations,
+          handlingFeeRate: newRfqHandlingFeeRate,
+          handlingFeeAmount: Math.round(handlingFeeAmountPerTower),
+          towerTransportCost: newRfqTowerTransportCost,
+          destinationPort: newRfqDestinationPort,
+          offeredIncoterm: "EXW",
+          discountTerms: null,
+          hasDiscount: false,
+          paintingSystem: newRfqPaintingSystem,
+          partialScopeNotes: newRfqPartialNotes,
+          bomItems: newRfqBOM,
+          conversionItems: newRfqConversionItems,
+        },
+      });
+
+      setRfqs((prev) => {
+        const filtered = prev.filter((r) => r.id !== draftId);
+        return [draftRfq, ...filtered];
+      });
+
+      setIsCreatingRfq(false);
+      setActiveDraftId(null);
+    } catch (err: any) {
+      console.error("Error saving draft:", err);
+      alert(`Error saving draft: ${err.message || err}`);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleOpenNewRfq = () => {
+    setActiveDraftId(null);
+    setNewRfqProjectName("");
+    setNewRfqManufacturers([]);
+    setNewRfqProvider("");
+    setNewRfqContract("");
+    setIsSteelLocked(true);
+    setNewRfqFlangesProvider("");
+    setNewRfqFlangesContract("");
+    setIsFlangesLocked(true);
+    setNewRfqDoorFramesProvider("");
+    setNewRfqDoorFramesContract("");
+    setIsDoorFramesLocked(true);
+    setNewRfqInternalsProvider("");
+    setNewRfqInternalsContract("");
+    setNewRfqInternalsAllocations([]);
+    setIsInternalsLocked(true);
+    setNewRfqModel("");
+    setNewRfqQty(0);
+    setNewRfqSteel(0);
+    setNewRfqFlanges(0);
+    setNewRfqBOM([]);
+    setNewRfqConversionItems([]);
+    setNewRfqHandlingFeeRate(0.02);
+    setNewRfqTowerTransportCost(0);
+    setNewRfqDestinationPort("");
+    setNewRfqPartialNotes("");
+    setNewRfqSteelTariff("");
+    setNewRfqFlangesTariff("");
+    setRfqModalTab("scope");
+    setBypassWarning(false);
+    setIncompleteProjectWarning(null);
+    setReminderSent(false);
+    setIsCreatingRfq(true);
   };
 
   // Active contracts filtered by selected provider
@@ -2777,7 +2993,7 @@ function ConversionPage() {
             </Button>
             <Button
               size="sm"
-              onClick={() => setIsCreatingRfq(true)}
+              onClick={() => handleOpenNewRfq()}
               className="h-8 px-3 text-xs flex items-center gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground font-medium shadow-sm"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -3085,7 +3301,7 @@ function ConversionPage() {
                     </CardHeader>
                     <CardContent className="space-y-3 flex-1 flex flex-col justify-center p-6">
                       <Button
-                        onClick={() => setIsCreatingRfq(true)}
+                        onClick={() => handleOpenNewRfq()}
                         className="w-full flex items-center justify-between h-12 bg-primary hover:bg-primary/90 text-white rounded-xl transition duration-200"
                       >
                         <span className="font-semibold text-sm">
@@ -3182,6 +3398,7 @@ function ConversionPage() {
             };
 
             const awardedCount = allRfqs.filter((r) => r.status === "Adjudicado").length;
+            const draftRfqsCount = allRfqs.filter((r) => r.status === "Borrador").length;
 
             return (
               <>
@@ -3232,6 +3449,17 @@ function ConversionPage() {
                       }`}
                     >
                       Awarded ({awardedCount})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setRfqFilter("all"); setFilterStatus("Borrador"); }}
+                      className={`h-7 px-2.5 rounded-md text-xs font-medium transition-all ${
+                        filterStatus === "Borrador"
+                          ? "bg-purple-500/20 text-purple-600 dark:text-purple-400 border border-purple-500/30 font-semibold"
+                          : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                      }`}
+                    >
+                      Drafts ({draftRfqsCount})
                     </button>
                   </div>
 
@@ -3469,7 +3697,13 @@ function ConversionPage() {
                                     return (
                                       <TableRow
                                         key={rfq.id}
-                                        onClick={() => setSelectedRfq(rfq)}
+                                        onClick={() => {
+                                          if (rfq.status === "Borrador") {
+                                            handleResumeDraft(rfq);
+                                          } else {
+                                            setSelectedRfq(rfq);
+                                          }
+                                        }}
                                         className="h-8 cursor-pointer border-b border-border/40 hover:bg-primary/5 bg-background/50 transition-colors group select-none"
                                       >
                                         <TableCell className="w-8 p-0"></TableCell>
@@ -3480,7 +3714,9 @@ function ConversionPage() {
                                           <div className="flex items-center gap-2">
                                             <div
                                               className={`w-1.5 h-1.5 rounded-full ${
-                                                rfq.status === "Adjudicado"
+                                                rfq.status === "Borrador"
+                                                  ? "bg-purple-500"
+                                                  : rfq.status === "Adjudicado"
                                                   ? "bg-emerald-500"
                                                   : rfq.status === "Cotizado"
                                                   ? "bg-blue-500"
@@ -3536,6 +3772,11 @@ function ConversionPage() {
                                           )}
                                         </TableCell>
                                         <TableCell className="py-1 text-center">
+                                          {rfq.status === "Borrador" && (
+                                            <span className="text-[10px] text-purple-700 dark:text-purple-300 font-semibold bg-purple-500/15 border border-purple-500/20 px-2 py-0.5 rounded-full">
+                                              Draft
+                                            </span>
+                                          )}
                                           {rfq.status === "Cotizado" && (
                                             <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
                                               Quoted
@@ -3568,55 +3809,98 @@ function ConversionPage() {
                                           )}
                                         </TableCell>
                                         <TableCell className="py-1 text-right pr-2">
-                                          <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                            <Button
-                                              variant="ghost"
-                                              size="icon"
-                                              title="Edit RFQ"
-                                              onClick={(e) => {
-                                                e.stopPropagation();
-                                                setEditRfqData({
-                                                  id: rfq.id,
-                                                  project: rfq.project,
-                                                  originalStatus: rfq.status,
-                                                  status: rfq.status,
-                                                  originalQty: rfq.qty,
-                                                  qty: rfq.qty,
-                                                  wasAwarded: rfq.status === "Adjudicado",
-                                                  justification: "",
-                                                });
-                                                setEditRfqOpen(true);
-                                              }}
-                                              className="h-6 w-6 text-muted-foreground hover:text-blue-500 hover:bg-blue-500/10"
-                                            >
-                                              <Pencil className="h-3 w-3" />
-                                            </Button>
-                                            <Button
-                                              variant="ghost"
-                                              size="icon"
-                                              title="Delete RFQ"
-                                              onClick={async (e) => {
-                                                e.stopPropagation();
-                                                if (
-                                                  window.confirm(
-                                                    "Are you sure you want to permanently delete this RFQ?",
-                                                  )
-                                                ) {
-                                                  try {
-                                                    await deleteConversionRfq({
-                                                      data: { rfqId: rfq.id },
-                                                    });
-                                                    setRfqs(rfqs.filter((r) => r.id !== rfq.id));
-                                                  } catch (err) {
-                                                    alert("Error deleting RFQ.");
+                                          {rfq.status === "Borrador" ? (
+                                            <div className="flex items-center justify-end gap-1.5">
+                                              <Button
+                                                variant="outline"
+                                                size="sm"
+                                                title="Continuar Borrador"
+                                                onClick={(e) => {
+                                                  e.stopPropagation();
+                                                  handleResumeDraft(rfq);
+                                                }}
+                                                className="h-6 px-2 text-[11px] font-medium border-purple-500/40 text-purple-600 dark:text-purple-300 bg-purple-500/10 hover:bg-purple-500/20 gap-1 shadow-2xs"
+                                              >
+                                                <Play className="h-2.5 w-2.5 fill-current" />
+                                                Continuar
+                                              </Button>
+                                              <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                title="Eliminar Borrador"
+                                                onClick={async (e) => {
+                                                  e.stopPropagation();
+                                                  if (
+                                                    window.confirm(
+                                                      "Are you sure you want to permanently delete this Draft?",
+                                                    )
+                                                  ) {
+                                                    try {
+                                                      await deleteConversionRfq({
+                                                        data: { rfqId: rfq.id },
+                                                      });
+                                                      setRfqs(rfqs.filter((r) => r.id !== rfq.id));
+                                                    } catch (err) {
+                                                      alert("Error deleting Draft.");
+                                                    }
                                                   }
-                                                }
-                                              }}
-                                              className="h-6 w-6 text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10"
-                                            >
-                                              <Trash2 className="h-3 w-3" />
-                                            </Button>
-                                          </div>
+                                                }}
+                                                className="h-6 w-6 text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10"
+                                              >
+                                                <Trash2 className="h-3 w-3" />
+                                              </Button>
+                                            </div>
+                                          ) : (
+                                            <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                              <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                title="Edit RFQ"
+                                                onClick={(e) => {
+                                                  e.stopPropagation();
+                                                  setEditRfqData({
+                                                    id: rfq.id,
+                                                    project: rfq.project,
+                                                    originalStatus: rfq.status,
+                                                    status: rfq.status,
+                                                    originalQty: rfq.qty,
+                                                    qty: rfq.qty,
+                                                    wasAwarded: rfq.status === "Adjudicado",
+                                                    justification: "",
+                                                  });
+                                                  setEditRfqOpen(true);
+                                                }}
+                                                className="h-6 w-6 text-muted-foreground hover:text-blue-500 hover:bg-blue-500/10"
+                                              >
+                                                <Pencil className="h-3 w-3" />
+                                              </Button>
+                                              <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                title="Delete RFQ"
+                                                onClick={async (e) => {
+                                                  e.stopPropagation();
+                                                  if (
+                                                    window.confirm(
+                                                      "Are you sure you want to permanently delete this RFQ?",
+                                                    )
+                                                  ) {
+                                                    try {
+                                                      await deleteConversionRfq({
+                                                        data: { rfqId: rfq.id },
+                                                      });
+                                                      setRfqs(rfqs.filter((r) => r.id !== rfq.id));
+                                                    } catch (err) {
+                                                      alert("Error deleting RFQ.");
+                                                    }
+                                                  }
+                                                }}
+                                                className="h-6 w-6 text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10"
+                                              >
+                                                <Trash2 className="h-3 w-3" />
+                                              </Button>
+                                            </div>
+                                          )}
                                         </TableCell>
                                       </TableRow>
                                     );
@@ -3742,7 +4026,13 @@ function ConversionPage() {
                                     return (
                                       <TableRow
                                         key={rfq.id}
-                                        onClick={() => setSelectedRfq(rfq)}
+                                        onClick={() => {
+                                          if (rfq.status === "Borrador") {
+                                            handleResumeDraft(rfq);
+                                          } else {
+                                            setSelectedRfq(rfq);
+                                          }
+                                        }}
                                         className="h-8 cursor-pointer border-b border-border/40 hover:bg-primary/5 bg-background/50 transition-colors group select-none"
                                       >
                                         <TableCell className="w-8 p-0"></TableCell>
@@ -3753,7 +4043,9 @@ function ConversionPage() {
                                           <div className="flex items-center gap-2">
                                             <div
                                               className={`w-1.5 h-1.5 rounded-full ${
-                                                rfq.status === "Adjudicado"
+                                                rfq.status === "Borrador"
+                                                  ? "bg-purple-500"
+                                                  : rfq.status === "Adjudicado"
                                                   ? "bg-emerald-500"
                                                   : rfq.status === "Cotizado"
                                                   ? "bg-blue-500"
@@ -3814,6 +4106,11 @@ function ConversionPage() {
                                           )}
                                         </TableCell>
                                         <TableCell className="py-1 text-center">
+                                          {rfq.status === "Borrador" && (
+                                            <span className="text-[10px] text-purple-700 dark:text-purple-300 font-semibold bg-purple-500/15 border border-purple-500/20 px-2 py-0.5 rounded-full">
+                                              Draft
+                                            </span>
+                                          )}
                                           {rfq.status === "Cotizado" && (
                                             <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
                                               Quoted
@@ -3846,55 +4143,98 @@ function ConversionPage() {
                                           )}
                                         </TableCell>
                                         <TableCell className="py-1 text-right pr-2">
-                                          <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                            <Button
-                                              variant="ghost"
-                                              size="icon"
-                                              title="Edit RFQ"
-                                              onClick={(e) => {
-                                                e.stopPropagation();
-                                                setEditRfqData({
-                                                  id: rfq.id,
-                                                  project: rfq.project,
-                                                  originalStatus: rfq.status,
-                                                  status: rfq.status,
-                                                  originalQty: rfq.qty,
-                                                  qty: rfq.qty,
-                                                  wasAwarded: rfq.status === "Adjudicado",
-                                                  justification: "",
-                                                });
-                                                setEditRfqOpen(true);
-                                              }}
-                                              className="h-6 w-6 text-muted-foreground hover:text-blue-500 hover:bg-blue-500/10"
-                                            >
-                                              <Pencil className="h-3 w-3" />
-                                            </Button>
-                                            <Button
-                                              variant="ghost"
-                                              size="icon"
-                                              title="Delete RFQ"
-                                              onClick={async (e) => {
-                                                e.stopPropagation();
-                                                if (
-                                                  window.confirm(
-                                                    "Are you sure you want to permanently delete this RFQ?",
-                                                  )
-                                                ) {
-                                                  try {
-                                                    await deleteConversionRfq({
-                                                      data: { rfqId: rfq.id },
-                                                    });
-                                                    setRfqs(rfqs.filter((r) => r.id !== rfq.id));
-                                                  } catch (err) {
-                                                    alert("Error deleting RFQ.");
+                                          {rfq.status === "Borrador" ? (
+                                            <div className="flex items-center justify-end gap-1.5">
+                                              <Button
+                                                variant="outline"
+                                                size="sm"
+                                                title="Continuar Borrador"
+                                                onClick={(e) => {
+                                                  e.stopPropagation();
+                                                  handleResumeDraft(rfq);
+                                                }}
+                                                className="h-6 px-2 text-[11px] font-medium border-purple-500/40 text-purple-600 dark:text-purple-300 bg-purple-500/10 hover:bg-purple-500/20 gap-1 shadow-2xs"
+                                              >
+                                                <Play className="h-2.5 w-2.5 fill-current" />
+                                                Continuar
+                                              </Button>
+                                              <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                title="Eliminar Borrador"
+                                                onClick={async (e) => {
+                                                  e.stopPropagation();
+                                                  if (
+                                                    window.confirm(
+                                                      "Are you sure you want to permanently delete this Draft?",
+                                                    )
+                                                  ) {
+                                                    try {
+                                                      await deleteConversionRfq({
+                                                        data: { rfqId: rfq.id },
+                                                      });
+                                                      setRfqs(rfqs.filter((r) => r.id !== rfq.id));
+                                                    } catch (err) {
+                                                      alert("Error deleting Draft.");
+                                                    }
                                                   }
-                                                }
-                                              }}
-                                              className="h-6 w-6 text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10"
-                                            >
-                                              <Trash2 className="h-3 w-3" />
-                                            </Button>
-                                          </div>
+                                                }}
+                                                className="h-6 w-6 text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10"
+                                              >
+                                                <Trash2 className="h-3 w-3" />
+                                              </Button>
+                                            </div>
+                                          ) : (
+                                            <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                              <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                title="Edit RFQ"
+                                                onClick={(e) => {
+                                                  e.stopPropagation();
+                                                  setEditRfqData({
+                                                    id: rfq.id,
+                                                    project: rfq.project,
+                                                    originalStatus: rfq.status,
+                                                    status: rfq.status,
+                                                    originalQty: rfq.qty,
+                                                    qty: rfq.qty,
+                                                    wasAwarded: rfq.status === "Adjudicado",
+                                                    justification: "",
+                                                  });
+                                                  setEditRfqOpen(true);
+                                                }}
+                                                className="h-6 w-6 text-muted-foreground hover:text-blue-500 hover:bg-blue-500/10"
+                                              >
+                                                <Pencil className="h-3 w-3" />
+                                              </Button>
+                                              <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                title="Delete RFQ"
+                                                onClick={async (e) => {
+                                                  e.stopPropagation();
+                                                  if (
+                                                    window.confirm(
+                                                      "Are you sure you want to permanently delete this RFQ?",
+                                                    )
+                                                  ) {
+                                                    try {
+                                                      await deleteConversionRfq({
+                                                        data: { rfqId: rfq.id },
+                                                      });
+                                                      setRfqs(rfqs.filter((r) => r.id !== rfq.id));
+                                                    } catch (err) {
+                                                      alert("Error deleting RFQ.");
+                                                    }
+                                                  }
+                                                }}
+                                                className="h-6 w-6 text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10"
+                                              >
+                                                <Trash2 className="h-3 w-3" />
+                                              </Button>
+                                            </div>
+                                          )}
                                         </TableCell>
                                       </TableRow>
                                     );
@@ -3928,6 +4268,14 @@ function ConversionPage() {
                       <span>
                         Quoted: <strong className="text-blue-500">{acceptedCount}</strong>
                       </span>
+                      {draftRfqsCount > 0 && (
+                        <>
+                          <span className="opacity-40">•</span>
+                          <span>
+                            Drafts: <strong className="text-purple-500">{draftRfqsCount}</strong>
+                          </span>
+                        </>
+                      )}
                     </div>
                   </div>
                 </Card>
@@ -5880,7 +6228,10 @@ function ConversionPage() {
       </Sheet>
 
       {/* DIALOG SHEET 3: CREATE NEW RFQ - 4-TAB MODULAR WORKBENCH (ZERO EXCESS SCROLL) */}
-      <Sheet open={isCreatingRfq} onOpenChange={setIsCreatingRfq}>
+      <Sheet open={isCreatingRfq} onOpenChange={(open) => {
+        setIsCreatingRfq(open);
+        if (!open) setActiveDraftId(null);
+      }}>
         <SheetContent className="w-[96vw] max-w-[1440px] sm:max-w-[1440px] h-full flex flex-col p-0 overflow-hidden bg-background border-l border-border text-foreground shadow-2xl">
           <SheetHeader className="px-6 py-3 border-b border-border bg-muted/20 flex flex-row items-center justify-between shrink-0 space-y-0">
             <div className="flex items-center gap-3">
@@ -5888,11 +6239,20 @@ function ConversionPage() {
                 <FileText className="h-4.5 w-4.5" />
               </div>
               <div>
-                <SheetTitle className="text-base font-bold text-foreground">
-                  Create & Dispatch RFQs (VEGA Workbench)
-                </SheetTitle>
+                <div className="flex items-center gap-2">
+                  <SheetTitle className="text-base font-bold text-foreground">
+                    {activeDraftId ? `Editing Draft RFQ (${activeDraftId})` : "Create & Dispatch RFQs (VEGA Workbench)"}
+                  </SheetTitle>
+                  {activeDraftId && (
+                    <Badge className="bg-purple-500/20 text-purple-600 dark:text-purple-400 border-purple-500/30 text-[10px] font-semibold">
+                      Draft Mode
+                    </Badge>
+                  )}
+                </div>
                 <SheetDescription className="text-xs text-muted-foreground">
-                  Modular sourcing flow: Scope & partial lots, pre-allocated BOM contracts, multi-bidder dispatch & logistics.
+                  {activeDraftId
+                    ? "Resuming a saved draft. You can update this draft or complete all required parameters to dispatch."
+                    : "Modular sourcing flow: Scope & partial lots, pre-allocated BOM contracts, multi-bidder dispatch & logistics."}
                 </SheetDescription>
               </div>
             </div>
@@ -8276,10 +8636,25 @@ function ConversionPage() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => setIsCreatingRfq(false)}
+                  onClick={() => {
+                    setIsCreatingRfq(false);
+                    setActiveDraftId(null);
+                  }}
                   className="h-8 text-xs border-border hover:bg-muted text-foreground"
                 >
                   Cancel
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleSaveDraft}
+                  disabled={isSubmitting || !newRfqProjectName}
+                  className="h-8 text-xs border-purple-500/40 text-purple-600 dark:text-purple-400 bg-purple-500/10 hover:bg-purple-500/20 font-medium"
+                >
+                  <Bookmark className="h-3.5 w-3.5 mr-1 text-purple-500" />
+                  {activeDraftId ? "Actualizar Borrador" : "Guardar Borrador"}
                 </Button>
 
                 <Button
