@@ -7172,7 +7172,7 @@ function ConversionPage() {
                           title="Crea una variante contractual (Escenario alternativo) para este fabricante sin duplicarlo en los maestros"
                         >
                           <Plus className="h-3 w-3" />
-                          + Añadir Variante (Escenario B)
+                          Añadir Variante (Escenario B)
                         </Button>
                         {newRfqManufacturers.length > 1 && (
                           <Button
