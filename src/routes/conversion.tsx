@@ -2404,6 +2404,12 @@ function ConversionPage() {
       setRfqModalTab("scope");
       return;
     }
+    const projectMaxTowers = selectedProject?.qty || 0;
+    if (projectMaxTowers > 0 && newRfqQty > projectMaxTowers) {
+      alert(`Cannot dispatch RFQ: requested quantity (${newRfqQty} WTG) cannot exceed total project volume (${projectMaxTowers} WTG).`);
+      setRfqModalTab("scope");
+      return;
+    }
     if (newRfqQty > currentModelMaxQty) {
       alert(`Cannot dispatch RFQ: requested quantity (${newRfqQty}) exceeds available capacity for this project (${currentModelMaxQty} WTG).`);
       setRfqModalTab("scope");

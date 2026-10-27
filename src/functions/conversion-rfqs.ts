@@ -6,25 +6,37 @@ import {
   dbConversionRfqBomItems,
   dbConversionRfqConversionItems,
   dbConversionRfqAuditLog,
+  dbConversionProjects,
 } from "@/db/migrations/schema";
 import { eq, desc } from "drizzle-orm";
 import { lookupTcoRecord } from "./tco";
 
 export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async () => {
-  const rfqs = await db.select().from(dbConversionRfqs).orderBy(desc(dbConversionRfqs.createdAt));
+  const [rfqs, projs] = await Promise.all([
+    db.select().from(dbConversionRfqs).orderBy(desc(dbConversionRfqs.createdAt)),
+    db.select({ projectName: dbConversionProjects.projectName, qtyTowers: dbConversionProjects.qtyTowers }).from(dbConversionProjects),
+  ]);
+  const projsMap = new Map(projs.map((p) => [p.projectName, p.qtyTowers]));
+
   const bomItems = await db.select().from(dbConversionRfqBomItems);
   const convItems = await db.select().from(dbConversionRfqConversionItems);
-  return rfqs.map((rfq) => ({
-    id: rfq.id,
-    project: rfq.project ?? "",
-    manufacturer: rfq.manufacturerName ?? "",
-    manufacturerId: rfq.manufacturerId ?? "",
-    status: rfq.status ?? "Pendiente",
-    capable: rfq.capable ?? null,
-    date: rfq.date ?? "",
-    rejectionReason: rfq.rejectionReason ?? undefined,
-    model: rfq.model ?? "",
-    qty: rfq.qty ?? 0,
+  return rfqs.map((rfq) => {
+    const projectMaxTowers = projsMap.get(rfq.project ?? "") ?? null;
+    const safeQty = projectMaxTowers !== null && projectMaxTowers > 0
+      ? Math.min(rfq.qty ?? 0, projectMaxTowers)
+      : (rfq.qty ?? 0);
+
+    return {
+      id: rfq.id,
+      project: rfq.project ?? "",
+      manufacturer: rfq.manufacturerName ?? "",
+      manufacturerId: rfq.manufacturerId ?? "",
+      status: rfq.status ?? "Pendiente",
+      capable: rfq.capable ?? null,
+      date: rfq.date ?? "",
+      rejectionReason: rfq.rejectionReason ?? undefined,
+      model: rfq.model ?? "",
+      qty: safeQty,
     steel: rfq.steelTonnage ?? 0,
     grossSteel: rfq.grossSteelTonnage ?? Math.round((rfq.steelTonnage ?? 0) * 1.03),
     scrapRate: rfq.steelTonnage && rfq.steelTonnage > 0
@@ -59,10 +71,22 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
     consolidatedBOM: bomItems.filter((b) => b.rfqId === rfq.id).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map((b) => ({ id: b.id, name: b.name, type: b.type, qty: b.qty ?? 0, unitPrice: b.unitPrice ?? 0, totalPrice: b.totalPrice ?? 0, currency: b.currency ?? "EUR", assignedContractId: b.assignedContractId ?? undefined })),
     conversionItems: convItems.filter((c) => c.rfqId === rfq.id).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map((c) => ({ id: c.id, name: c.name, cost: c.cost ?? 0 })),
     tcoData: lookupTcoRecord(rfq.project),
-  }));
+    };
+  });
 });
 
 export const createConversionRfq = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: any }) => {
+  let requestedQty = Number(data.qty) || 0;
+  if (requestedQty <= 0) {
+    throw new Error("Cannot create RFQ: quantity must be at least 1 WTG.");
+  }
+  const projectRecord = (await db.select().from(dbConversionProjects).where(eq(dbConversionProjects.projectName, data.project)).limit(1))[0];
+  if (projectRecord && projectRecord.qtyTowers && projectRecord.qtyTowers > 0) {
+    if (requestedQty > projectRecord.qtyTowers) {
+      throw new Error(`Cannot create RFQ: requested quantity (${requestedQty} WTG) cannot exceed total project volume (${projectRecord.qtyTowers} WTG).`);
+    }
+  }
+
   await db.insert(dbConversionRfqs).values({
     id: data.id,
     project: data.project,
@@ -72,7 +96,7 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
     capable: null,
     date: new Date().toISOString().split("T")[0],
     model: data.model ?? null,
-    qty: data.qty ?? 0,
+    qty: requestedQty,
     steelTonnage: data.steelTonnage ?? 0,
     grossSteelTonnage: data.grossSteelTonnage ?? Math.round((data.steelTonnage ?? 0) * 1.03),
     flangesTonnage: data.flangesTonnage ?? 0,
@@ -194,8 +218,16 @@ export const updateRfqStatus = createServerFn({ method: "POST" }).inputValidator
     rejectionReason: data.rejectionReason ?? null 
   };
   
-  if (data.awardedQty !== undefined) {
-    updateData.qty = data.awardedQty;
+  if (data.awardedQty !== undefined && data.awardedQty !== null) {
+    const requestedQty = Number(data.awardedQty);
+    const rfqRecord = (await db.select().from(dbConversionRfqs).where(eq(dbConversionRfqs.id, data.rfqId)).limit(1))[0];
+    if (rfqRecord && rfqRecord.project) {
+      const proj = (await db.select().from(dbConversionProjects).where(eq(dbConversionProjects.projectName, rfqRecord.project)).limit(1))[0];
+      if (proj && proj.qtyTowers && proj.qtyTowers > 0 && requestedQty > proj.qtyTowers) {
+        throw new Error(`Cannot update RFQ: quantity (${requestedQty} WTG) cannot exceed total project towers (${proj.qtyTowers} WTG).`);
+      }
+    }
+    updateData.qty = requestedQty;
   }
   
   // If a justification is provided, it means this is an exceptional edit (e.g. unlocking an awarded RFQ)
