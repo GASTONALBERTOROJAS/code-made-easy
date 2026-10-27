@@ -7274,7 +7274,7 @@ function ConversionPage() {
                             <strong className="text-foreground font-bold">{curBaseName}</strong>
                             {isCurVariant ? (
                               <Badge className="text-[10px] font-mono bg-purple-500/20 text-purple-600 dark:text-purple-300 border-purple-500/40">
-                                Alternative Scenario (Variant)
+                                Alternative Scenario
                               </Badge>
                             ) : (
                               <Badge variant="outline" className="text-[10px] font-mono bg-background text-primary border-primary/30">
