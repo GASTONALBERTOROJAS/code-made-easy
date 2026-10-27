@@ -29,13 +29,16 @@ export const Route = createFileRoute("/conversion/projects/")({
   component: ConversionProjectsPage,
   loader: async () => {
     const [projects, manufacturers, capacities, rules, rfqs] = await Promise.all([
-      getConversionProjects(),
+      getConversionProjects().catch((err) => {
+        console.error("Error loading conversion projects in loader:", err);
+        return [];
+      }),
       getTowerManufacturers().catch(() => []),
       getConversionCapacities().catch(() => []),
       getConversionAllocationRules().catch(() => []),
       getConversionRfqs().catch(() => [])
     ]);
-    return { projects, manufacturers, capacities, rules, rfqs };
+    return { projects: projects ?? [], manufacturers, capacities, rules, rfqs };
   },
   errorComponent: ({ error }) => {
     return (
@@ -48,13 +51,19 @@ export const Route = createFileRoute("/conversion/projects/")({
   }
 });
 
-const formatDate = (dateString?: string) => {
-  if (!dateString) return '-';
-  const parts = dateString.split('-');
-  if (parts.length === 3) {
-    return `${parts[2]}/${parts[1]}/${parts[0]}`;
+const formatDate = (dateValue?: any) => {
+  if (!dateValue) return '-';
+  if (typeof dateValue === 'string') {
+    const parts = dateValue.split('-');
+    if (parts.length === 3) {
+      return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+    return dateValue;
   }
-  return dateString;
+  if (dateValue instanceof Date && !isNaN(dateValue.getTime())) {
+    return dateValue.toLocaleDateString('en-GB');
+  }
+  return String(dateValue);
 };
 
 function ConversionProjectsPage() {
@@ -867,7 +876,7 @@ function ConversionProjectsPage() {
                                             <div key={idx} className="grid grid-cols-[1fr_3fr_1fr_0.5fr] gap-2 items-start px-2 py-1 text-[10px] hover:bg-amber-500/5 rounded transition-colors">
                                               <span className="font-mono text-muted-foreground whitespace-nowrap">{comp.qty} {comp.unit}</span>
                                               <span className="font-medium text-foreground/80 break-words leading-tight">{comp.name}</span>
-                                              <span className="font-mono text-muted-foreground text-right">{comp.total.toLocaleString()}</span>
+                                              <span className="font-mono text-muted-foreground text-right">{comp.total?.toLocaleString() ?? 0}</span>
                                               <span className="font-mono text-muted-foreground text-right">{comp.currency}</span>
                                             </div>
                                           ))}

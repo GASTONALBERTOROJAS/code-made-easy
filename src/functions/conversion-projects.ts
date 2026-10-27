@@ -8,75 +8,86 @@ import { getFlangesDemandProjects, getFlangesContracts } from "./flanges-contrac
 import { getInternalsDemandProjects, getInternalsContracts } from "./internals-contracts";
 import { lookupTcoRecord } from "./tco";
 
+// In-flight mutex and cooldown to prevent parallel race conditions and DB thrashing
+let activeSyncPromise: Promise<{ success: boolean; error?: any }> | null = null;
+let lastSyncTimestamp = 0;
+const SYNC_COOLDOWN_MS = 30_000; // 30 seconds cooldown between background full syncs
+
 // 1. Function to safely run synchronization
 async function syncConversionData() {
-  console.log("Starting conversion data sync...");
-  try {
-    // We execute them in parallel but if one completely crashes the Node process we might have an issue.
-    // Instead we'll wrap each in its own try/catch block just in case (though getSteelDemandProjects has its own now, it's safer).
-    
-    let steelData: any = { projects: [] };
-    let flangesData: any = { projects: [] };
-    let internalsData: any = [];
+  const now = Date.now();
+  if (now - lastSyncTimestamp < SYNC_COOLDOWN_MS) {
+    return { success: true };
+  }
+  if (activeSyncPromise) {
+    return activeSyncPromise;
+  }
 
-    try { steelData = await getSteelDemandProjects(); } catch (e) { console.error("Steel sync error:", e); }
-    try { flangesData = await getFlangesDemandProjects(); } catch (e) { console.error("Flanges sync error:", e); }
-    try { internalsData = await getInternalsDemandProjects(); } catch (e) { console.error("Internals sync error:", e); }
-
-    const steelProjects = Array.isArray(steelData) ? steelData : (steelData?.projects || []);
-    const flangesProjects = Array.isArray(flangesData) ? flangesData : (flangesData?.projects || []);
-    const internalsProjects = Array.isArray(internalsData) ? internalsData : (internalsData?.projects || []);
-
-    // Create a base list of projects using steelProjects as reference (since they all come from Master Schedule)
-    const baseProjects = steelProjects.map((p: any) => ({
-      ...p,
-      name: p.name || "Unknown",
-      model: p.towers && p.towers.length > 0 
-        ? p.towers.map((t: any) => `${t.model} (${t.count})`).join(" | ") 
-        : (p.model || p.towerType || "Generic"),
-      qty: p.numTowers || p.qty || 0,
-      location: p.country,
-      steelRequiredT: p.steelRequiredT,
-      flangesRequiredSets: p.flangesRequiredSets,
-      internalsRequiredSets: p.numTowers || p.qty || 0,
-      steelAssignments: p.contractAssignments || [],
-      flangesAssignments: [],
-      internalsAssignments: []
-    }));
-
-    // Map flanges and internals assignments
-    for (const bp of baseProjects) {
-      const fp = flangesProjects.find((f: any) => f.name === bp.name);
-      if (fp) bp.flangesAssignments = fp.contractAssignments || [];
+  activeSyncPromise = (async () => {
+    console.log("Starting conversion data sync...");
+    try {
+      // We execute them in parallel but if one completely crashes the Node process we might have an issue.
+      // Instead we'll wrap each in its own try/catch block just in case (though getSteelDemandProjects has its own now, it's safer).
       
-      const ip = internalsProjects.find((i: any) => i.name === bp.name);
-      if (ip) bp.internalsAssignments = ip.contractAssignments || [];
-    }
+      let steelData: any = { projects: [] };
+      let flangesData: any = { projects: [] };
+      let internalsData: any = [];
 
-    // Upsert to Database
-    for (const project of baseProjects) {
-      const projectId = `conv-${project.name.replace(/\s+/g, '-').toLowerCase()}`;
-      
-      // Determine overall status based on assignments (Simple logic for now)
-      const isSteelCovered = project.steelAssignments.length > 0 && project.steelAssignments.reduce((acc: number, a: any) => acc + (a.tonnageAssigned || 0), 0) >= (project.steelRequiredT * 0.95);
-      const isFlangesCovered = project.flangesAssignments.length > 0 && project.flangesAssignments.reduce((acc: number, a: any) => acc + (a.setsAssigned || 0), 0) >= (project.flangesRequiredSets * 0.95);
-      const isInternalsCovered = project.internalsAssignments.length > 0 && project.internalsAssignments.reduce((acc: number, a: any) => acc + (a.setsAssigned || 0), 0) >= (project.internalsRequiredSets * 0.95);
+      try { steelData = await getSteelDemandProjects(); } catch (e) { console.error("Steel sync error:", e); }
+      try { flangesData = await getFlangesDemandProjects(); } catch (e) { console.error("Flanges sync error:", e); }
+      try { internalsData = await getInternalsDemandProjects(); } catch (e) { console.error("Internals sync error:", e); }
 
-      await db.insert(dbConversionProjects).values({
-        id: projectId,
-        projectName: project.name,
-        towerModel: project.model,
-        location: project.location,
-        qtyTowers: project.qty,
-        steelRequiredT: project.steelRequiredT,
-        flangesRequiredSets: project.flangesRequiredSets,
-        internalsRequiredSets: project.internalsRequiredSets,
-        steelStatus: isSteelCovered ? "Cubierto" : (project.steelAssignments.length > 0 ? "En progreso" : "Sin asignar"),
-        flangesStatus: isFlangesCovered ? "Cubierto" : (project.flangesAssignments.length > 0 ? "En progreso" : "Sin asignar"),
-        internalsStatus: isInternalsCovered ? "Cubierto" : (project.internalsAssignments.length > 0 ? "En progreso" : "Sin asignar"),
-      }).onConflictDoUpdate({
-        target: dbConversionProjects.id,
-        set: {
+      const steelProjects = Array.isArray(steelData) ? steelData : (steelData?.projects || []);
+      const flangesProjects = Array.isArray(flangesData) ? flangesData : (flangesData?.projects || []);
+      const internalsProjects = Array.isArray(internalsData) ? internalsData : (internalsData?.projects || []);
+
+      // Create a base list of projects using steelProjects as reference (since they all come from Master Schedule)
+      const baseProjects = steelProjects.map((p: any) => ({
+        ...p,
+        name: p.name || "Unknown",
+        model: p.towers && p.towers.length > 0 
+          ? p.towers.map((t: any) => `${t.model} (${t.count})`).join(" | ") 
+          : (p.model || p.towerType || "Generic"),
+        qty: p.numTowers || p.qty || 0,
+        location: p.country,
+        steelRequiredT: p.steelRequiredT,
+        flangesRequiredSets: p.flangesRequiredSets,
+        internalsRequiredSets: p.numTowers || p.qty || 0,
+        steelAssignments: p.contractAssignments || [],
+        flangesAssignments: [],
+        internalsAssignments: []
+      }));
+
+      // Map flanges and internals assignments
+      for (const bp of baseProjects) {
+        const fp = flangesProjects.find((f: any) => f.name === bp.name);
+        if (fp) bp.flangesAssignments = fp.contractAssignments || [];
+        
+        const ip = internalsProjects.find((i: any) => i.name === bp.name);
+        if (ip) bp.internalsAssignments = ip.contractAssignments || [];
+      }
+
+      // Deduplicate baseProjects by project name/id to avoid duplicate rows for the same project
+      const uniqueProjectsMap = new Map<string, typeof baseProjects[0]>();
+      for (const p of baseProjects) {
+        const pId = `conv-${p.name.replace(/\s+/g, '-').toLowerCase()}`;
+        if (!uniqueProjectsMap.has(pId)) {
+          uniqueProjectsMap.set(pId, p);
+        }
+      }
+      const uniqueProjects = Array.from(uniqueProjectsMap.values());
+
+      // Upsert to Database
+      for (const project of uniqueProjects) {
+        const projectId = `conv-${project.name.replace(/\s+/g, '-').toLowerCase()}`;
+        
+        // Determine overall status based on assignments (Simple logic for now)
+        const isSteelCovered = project.steelAssignments.length > 0 && project.steelAssignments.reduce((acc: number, a: any) => acc + (a.tonnageAssigned || 0), 0) >= (project.steelRequiredT * 0.95);
+        const isFlangesCovered = project.flangesAssignments.length > 0 && project.flangesAssignments.reduce((acc: number, a: any) => acc + (a.setsAssigned || 0), 0) >= (project.flangesRequiredSets * 0.95);
+        const isInternalsCovered = project.internalsAssignments.length > 0 && project.internalsAssignments.reduce((acc: number, a: any) => acc + (a.setsAssigned || 0), 0) >= (project.internalsRequiredSets * 0.95);
+
+        await db.insert(dbConversionProjects).values({
+          id: projectId,
           projectName: project.name,
           towerModel: project.model,
           location: project.location,
@@ -87,69 +98,100 @@ async function syncConversionData() {
           steelStatus: isSteelCovered ? "Cubierto" : (project.steelAssignments.length > 0 ? "En progreso" : "Sin asignar"),
           flangesStatus: isFlangesCovered ? "Cubierto" : (project.flangesAssignments.length > 0 ? "En progreso" : "Sin asignar"),
           internalsStatus: isInternalsCovered ? "Cubierto" : (project.internalsAssignments.length > 0 ? "En progreso" : "Sin asignar"),
-          lastSyncAt: new Date().toISOString(),
+        }).onConflictDoUpdate({
+          target: dbConversionProjects.id,
+          set: {
+            projectName: project.name,
+            towerModel: project.model,
+            location: project.location,
+            qtyTowers: project.qty,
+            steelRequiredT: project.steelRequiredT,
+            flangesRequiredSets: project.flangesRequiredSets,
+            internalsRequiredSets: project.internalsRequiredSets,
+            steelStatus: isSteelCovered ? "Cubierto" : (project.steelAssignments.length > 0 ? "En progreso" : "Sin asignar"),
+            flangesStatus: isFlangesCovered ? "Cubierto" : (project.flangesAssignments.length > 0 ? "En progreso" : "Sin asignar"),
+            internalsStatus: isInternalsCovered ? "Cubierto" : (project.internalsAssignments.length > 0 ? "En progreso" : "Sin asignar"),
+            lastSyncAt: new Date().toISOString(),
+          }
+        });
+
+        // Clear existing assignments for this project EXCEPT towers (which are manually assigned)
+        await db.delete(dbConversionProjectAssignments).where(
+          sql`${dbConversionProjectAssignments.conversionProjectId} = ${projectId} AND ${dbConversionProjectAssignments.moduleType} != 'towers'`
+        );
+
+        // Insert new assignments
+        const allAssignments: any[] = [];
+        
+        project.steelAssignments.forEach((a: any, index: number) => {
+          allAssignments.push({
+            id: `${projectId}-s-${index}`,
+            conversionProjectId: projectId,
+            moduleType: "steel",
+            supplierName: a.contractName ? a.contractName.split('-')[0] : "Desconocido",
+            contractId: a.contractId,
+            assignedQty: a.tonnageAssigned || 0
+          });
+        });
+
+        project.flangesAssignments.forEach((a: any, index: number) => {
+          allAssignments.push({
+            id: `${projectId}-f-${index}`,
+            conversionProjectId: projectId,
+            moduleType: "flanges",
+            supplierName: a.contractName ? a.contractName.split('-')[0] : "Desconocido",
+            contractId: a.contractId,
+            assignedQty: a.setsAssigned || 0
+          });
+        });
+
+        project.internalsAssignments.forEach((a: any, index: number) => {
+          allAssignments.push({
+            id: `${projectId}-i-${index}`,
+            conversionProjectId: projectId,
+            moduleType: "internals",
+            supplierName: a.contractName ? a.contractName.split('-')[0] : "Desconocido",
+            contractId: a.contractId,
+            assignedQty: a.setsAssigned || 0
+          });
+        });
+
+        if (allAssignments.length > 0) {
+          await db.insert(dbConversionProjectAssignments).values(allAssignments).onConflictDoUpdate({
+            target: dbConversionProjectAssignments.id,
+            set: {
+              supplierName: sql`excluded.supplier_name`,
+              contractId: sql`excluded.contract_id`,
+              assignedQty: sql`excluded.assigned_qty`,
+              moduleType: sql`excluded.module_type`,
+            }
+          });
         }
-      });
-
-      // Clear existing assignments for this project EXCEPT towers (which are manually assigned)
-      await db.delete(dbConversionProjectAssignments).where(
-        sql`${dbConversionProjectAssignments.conversionProjectId} = ${projectId} AND ${dbConversionProjectAssignments.moduleType} != 'towers'`
-      );
-
-      // Insert new assignments
-      const allAssignments: any[] = [];
-      
-      project.steelAssignments.forEach((a: any, index: number) => {
-        allAssignments.push({
-          id: `${projectId}-s-${index}`,
-          conversionProjectId: projectId,
-          moduleType: "steel",
-          supplierName: a.contractName ? a.contractName.split('-')[0] : "Desconocido",
-          contractId: a.contractId,
-          assignedQty: a.tonnageAssigned || 0
-        });
-      });
-
-      project.flangesAssignments.forEach((a: any, index: number) => {
-        allAssignments.push({
-          id: `${projectId}-f-${index}`,
-          conversionProjectId: projectId,
-          moduleType: "flanges",
-          supplierName: a.contractName ? a.contractName.split('-')[0] : "Desconocido",
-          contractId: a.contractId,
-          assignedQty: a.setsAssigned || 0
-        });
-      });
-
-      project.internalsAssignments.forEach((a: any, index: number) => {
-        allAssignments.push({
-          id: `${projectId}-i-${index}`,
-          conversionProjectId: projectId,
-          moduleType: "internals",
-          supplierName: a.contractName ? a.contractName.split('-')[0] : "Desconocido",
-          contractId: a.contractId,
-          assignedQty: a.setsAssigned || 0
-        });
-      });
-
-      if (allAssignments.length > 0) {
-        await db.insert(dbConversionProjectAssignments).values(allAssignments);
       }
+      
+      console.log("Conversion data sync completed successfully.");
+      lastSyncTimestamp = Date.now();
+      return { success: true };
+    } catch (err) {
+      console.error("Critical error during sync:", err);
+      return { success: false, error: err };
+    } finally {
+      activeSyncPromise = null;
     }
-    
-    console.log("Conversion data sync completed successfully.");
-    return { success: true };
-  } catch (err) {
-    console.error("Critical error during sync:", err);
-    return { success: false, error: err };
-  }
+  })();
+
+  return activeSyncPromise;
 }
 
 // 2. Fetcher Function that returns data immediately from DB (ultra fast)
 export const getConversionProjects = createServerFn({ method: "GET" }).handler(async () => {
   try {
-    // 1. Triggers the sync automatically when visited
-    await syncConversionData();
+    // 1. Triggers the sync automatically when visited with safe error handling
+    try {
+      await syncConversionData();
+    } catch (syncErr) {
+      console.error("Non-fatal sync error in getConversionProjects:", syncErr);
+    }
 
     // 2. Load fast from DB
     const projects = await db.select().from(dbConversionProjects);

@@ -317,7 +317,7 @@ const initialRfqs: Rfq[] = [];
 export const Route = createFileRoute("/conversion")({
   validateSearch: (search: Record<string, unknown>) => {
     return {
-      tab: (search.tab as string) || "dashboard",
+      tab: search.tab as string | undefined,
     };
   },
   loader: async () => {
