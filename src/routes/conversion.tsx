@@ -7661,7 +7661,6 @@ function ConversionPage() {
                                       <th className="px-3 py-1.5 font-medium">Item / Price Type</th>
                                       <th className="px-3 py-1.5 font-medium">Rate / Unit Price</th>
                                       <th className="px-3 py-1.5 font-medium">Conditions / Specification</th>
-                                      <th className="px-3 py-1.5 font-medium">Incoterm</th>
                                     </tr>
                                   </thead>
                                   <tbody className="divide-y divide-border/40">
@@ -7672,7 +7671,6 @@ function ConversionPage() {
                                           {p.currency || "EUR"} {(Number(p.basePrice) || 0).toLocaleString("en-US", { minimumFractionDigits: 2 })} / t
                                         </td>
                                         <td className="px-3 py-1.5 text-muted-foreground">{p.conditions || "Standard Base Condition"}</td>
-                                        <td className="px-3 py-1.5 text-muted-foreground">{p.incoterm || selectedSteelContract.incoterm || "As frame contract"}</td>
                                       </tr>
                                     ))}
                                   </tbody>
