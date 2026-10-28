@@ -7636,19 +7636,15 @@ function ConversionPage() {
                       ) : (
                         <div className="space-y-3.5">
                           {/* 1. General Commercial Terms */}
-                          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-4 gap-y-2.5 p-3 rounded-lg bg-muted/25 border border-border/50 text-[11px]">
+                          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-2.5 p-3 rounded-lg bg-muted/25 border border-border/50 text-[11px]">
                             <SteelDetailItem label="Supplier" value={`${selectedSteelContract.supplierName} (${selectedSteelContract.supplierCountry || "—"})`} />
-                            <SteelDetailItem label="Status / Year" value={`${selectedSteelContract.status?.toUpperCase() || "ACTIVE"} (${selectedSteelContract.year || "—"})`} />
-                            <SteelDetailItem label="Contract Incoterm" value={selectedSteelContract.incoterm || selectedSteelContract.globalIncoterm || "Not specified"} />
-                            <SteelDetailItem label="Validity Window" value={selectedSteelContract.validFrom ? `${selectedSteelContract.validFrom} → ${selectedSteelContract.validUntil || "—"}` : "—"} />
-                            <SteelDetailItem label="Production Lead Time" value={selectedSteelContract.productionTimeWeeks ? `${selectedSteelContract.productionTimeWeeks} wks` : "Not specified"} />
-                            <SteelDetailItem label="Contract Handling Fee" value={selectedSteelContract.handlingFeeRate !== undefined ? `${Math.round(selectedSteelContract.handlingFeeRate * 100)}%` : "Not specified"} />
+                            <SteelDetailItem label="Contract Incoterm" value={selectedSteelContract.incoterm || selectedSteelContract.globalIncoterm || "Defined per Tower Mfr"} />
+                            <SteelDetailItem label="Settlement Currency" value={selectedSteelContract.primaryCurrency || "EUR"} />
+                            <SteelDetailItem label="Destination Port" value={selectedSteelContract.portOfDestination || "As per project order"} />
                             <SteelDetailItem label="Contracted Volume" value={`${(selectedSteelContract.targetVolumeT || 0).toLocaleString()} t`} />
                             <SteelDetailItem label="Consumed Volume" value={`${(selectedSteelContract.consumedVolumeT || 0).toLocaleString()} t`} />
                             <SteelDetailItem label="Available Balance" value={`${Math.max(0, (selectedSteelContract.targetVolumeT || 0) - (selectedSteelContract.consumedVolumeT || 0)).toLocaleString()} t`} />
-                            <SteelDetailItem label="Destination Port" value={selectedSteelContract.portOfDestination || "As per project order"} />
-                            <SteelDetailItem label="Order Cut-Off" value={selectedSteelContract.orderCutOffDate || "—"} />
-                            <SteelDetailItem label="Settlement Currency" value={selectedSteelContract.primaryCurrency || "EUR"} />
+                            <SteelDetailItem label="Order Cut-Off" value={selectedSteelContract.orderCutOffDate ? (isNaN(Number(selectedSteelContract.orderCutOffDate)) ? String(selectedSteelContract.orderCutOffDate) : `${selectedSteelContract.orderCutOffDate} wks`) : "—"} />
                           </div>
 
                           {/* 2. Base Conditions & Prices */}
