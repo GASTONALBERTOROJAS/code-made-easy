@@ -7602,74 +7602,70 @@ function ConversionPage() {
                       </div>
                     </div>
 
-                    {/* STEEL 8 COMMERCIAL PARAMETERS & SURCHARGES STRIP (Original VEGA Commercial Baseline) */}
-                    <div className="p-3 rounded-lg bg-muted/40 border border-border/60 text-xs space-y-2 mt-2">
-                      <div className="flex items-center justify-between text-[11px] font-bold text-foreground">
-                        <span className="flex items-center gap-1.5 text-primary">
-                          <SlidersHorizontal className="h-3.5 w-3.5" /> Steel Surcharges & Commercial Baseline
+                    {/* 1. STEEL BUYER BASELINE DATA (Datos del Módulo de Compras) */}
+                    <div className="pt-3 border-t border-border/50 space-y-2.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="flex items-center gap-1.5 font-bold text-foreground text-[11.5px]">
+                          <SlidersHorizontal className="h-3.5 w-3.5 text-primary" /> Steel Buyer Commercial Baseline (Datos del Módulo de Compras)
                         </span>
-                        <Badge variant="outline" className="text-[10px] bg-background">
-                          8 VEGA Parameters
+                        <Badge variant="outline" className="text-[10px] font-mono bg-muted/40 text-muted-foreground border-border/60">
+                          Steel Buyer Module
                         </Badge>
                       </div>
                       <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-[11px] font-mono">
-                        <div className="bg-background/80 p-1.5 rounded border border-border/40">
+                        <div className="bg-muted/30 p-2 rounded-lg border border-border/40">
                           <span className="text-[10px] text-muted-foreground block font-sans">1. Base Price</span>
                           <span className="font-bold text-foreground">€1,250.50 / t</span>
                         </div>
-                        <div className="bg-background/80 p-1.5 rounded border border-border/40">
+                        <div className="bg-muted/30 p-2 rounded-lg border border-border/40">
                           <span className="text-[10px] text-muted-foreground block font-sans">2. Scrap Surcharge</span>
-                          <span className="font-bold text-amber-400">€150.00 / t</span>
+                          <span className="font-bold text-amber-500">€150.00 / t</span>
                         </div>
-                        <div className="bg-background/80 p-1.5 rounded border border-border/40">
+                        <div className="bg-muted/30 p-2 rounded-lg border border-border/40">
                           <span className="text-[10px] text-muted-foreground block font-sans">3. Alloy Surcharge</span>
-                          <span className="font-bold text-amber-400">€45.75 / t</span>
+                          <span className="font-bold text-amber-500">€45.75 / t</span>
                         </div>
-                        <div className="bg-background/80 p-1.5 rounded border border-border/40">
+                        <div className="bg-muted/30 p-2 rounded-lg border border-border/40">
                           <span className="text-[10px] text-muted-foreground block font-sans">4. Currency / FX</span>
                           <span className="font-bold text-foreground">EUR ({newRfqSteelExchangeRate.toFixed(2)})</span>
                         </div>
-                        <div className="bg-background/80 p-1.5 rounded border border-border/40">
-                          <span className="text-[10px] text-muted-foreground block font-sans">5. Incoterm</span>
-                          <span className="font-bold text-blue-400">{newRfqSteelIncoterm} Steel Mill</span>
+                        <div className="bg-muted/30 p-2 rounded-lg border border-border/40">
+                          <span className="text-[10px] text-muted-foreground block font-sans">5. Baseline Incoterm</span>
+                          <span className="font-bold text-blue-500">{newRfqSteelIncoterm} Steel Mill</span>
                         </div>
-                        <div className="bg-background/80 p-1.5 rounded border border-border/40">
+                        <div className="bg-muted/30 p-2 rounded-lg border border-border/40">
                           <span className="text-[10px] text-muted-foreground block font-sans">6. Steel Quantity</span>
                           <span className="font-bold text-foreground">{newRfqSteel} t Net ({Math.round(newRfqSteel * 1.03)} t Gross)</span>
                         </div>
-                        <div className="bg-background/80 p-1.5 rounded border border-border/40">
+                        <div className="bg-muted/30 p-2 rounded-lg border border-border/40">
                           <span className="text-[10px] text-muted-foreground block font-sans">7. Logistic Cost (TM)</span>
                           <span className="font-bold text-foreground">€{newRfqSteelLogisticCost.toFixed(2)} / t DAP</span>
                         </div>
-                        <div className="bg-background/80 p-1.5 rounded border border-border/40">
+                        <div className="bg-muted/30 p-2 rounded-lg border border-border/40">
                           <span className="text-[10px] text-muted-foreground block font-sans">8. Handling Fee</span>
-                          <span className="font-bold text-emerald-400">{Math.round(newRfqSteelHandlingFeeRate * 100)}% (€{Math.round((newRfqSteel * 1446.25) * newRfqSteelHandlingFeeRate).toLocaleString()})</span>
+                          <span className="font-bold text-emerald-500">{Math.round(newRfqSteelHandlingFeeRate * 100)}% (€{Math.round((newRfqSteel * 1446.25) * newRfqSteelHandlingFeeRate).toLocaleString()})</span>
                         </div>
                       </div>
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between pt-2 border-t border-border/40 text-[11px] gap-2">
-                        <div className="text-muted-foreground text-[10px]">
-                          Logistics Route: <strong className="text-foreground">DAP / DDP según contrato de compra</strong>
-                        </div>
+                      <div className="text-[10px] text-muted-foreground">
+                        Logistics Route: <strong className="text-foreground">DAP / DDP según contrato de compra</strong>
                       </div>
                     </div>
 
-                    {/* STEEL CONTRACT PARAMETERS TO COMPLETE (Nuevos Campos Agregados) */}
-                    <div className="p-3.5 rounded-xl bg-card border border-border space-y-3 mt-3">
-                      <div className="flex items-center justify-between text-xs font-bold text-foreground pb-2 border-b border-border/50">
-                        <span className="flex items-center gap-1.5 text-foreground">
-                          <Layers className="h-4 w-4 text-primary" /> Steel Contract Parameters (Campos para Completar)
+                    {/* 2. STEEL CONTRACT PARAMETERS (Campos Agregados para Completar) */}
+                    <div className="pt-3 border-t border-border/50 space-y-2.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="flex items-center gap-1.5 font-bold text-foreground text-[11.5px]">
+                          <Layers className="h-3.5 w-3.5 text-primary" /> Steel Contract Execution Parameters (Campos para Completar)
                         </span>
-                        <div className="flex items-center gap-1.5">
-                          <Badge variant="outline" className="text-[10px] font-mono bg-background border-border">
-                            8 Campos de Contrato
-                          </Badge>
-                        </div>
+                        <Badge variant="outline" className="text-[10px] font-mono bg-muted/40 text-muted-foreground border-border/60">
+                          8 Campos de Contrato
+                        </Badge>
                       </div>
 
                       {/* 8 Parameters Grid */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                         {/* 1. Port of Entry */}
-                        <div className="p-2.5 bg-background rounded-lg border border-border/60 shadow-2xs space-y-1">
+                        <div className="p-2.5 bg-background/80 rounded-lg border border-border/60 shadow-2xs space-y-1">
                           <div className="flex items-center justify-between">
                             <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                               1. Port of Entry
@@ -7691,7 +7687,7 @@ function ConversionPage() {
                         </div>
 
                         {/* 2. Exchange Rate */}
-                        <div className="p-2.5 bg-background rounded-lg border border-border/60 shadow-2xs space-y-1">
+                        <div className="p-2.5 bg-background/80 rounded-lg border border-border/60 shadow-2xs space-y-1">
                           <div className="flex items-center justify-between">
                             <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                               2. Exchange Rate
@@ -7718,7 +7714,7 @@ function ConversionPage() {
                         </div>
 
                         {/* 3. Logistic Cost */}
-                        <div className="p-2.5 bg-background rounded-lg border border-border/60 shadow-2xs space-y-1">
+                        <div className="p-2.5 bg-background/80 rounded-lg border border-border/60 shadow-2xs space-y-1">
                           <div className="flex items-center justify-between">
                             <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                               3. Logistic Cost
@@ -7745,7 +7741,7 @@ function ConversionPage() {
                         </div>
 
                         {/* 4. Incoterm */}
-                        <div className="p-2.5 bg-background rounded-lg border border-border/60 shadow-2xs space-y-1">
+                        <div className="p-2.5 bg-background/80 rounded-lg border border-border/60 shadow-2xs space-y-1">
                           <div className="flex items-center justify-between">
                             <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                               4. Incoterm
@@ -7770,7 +7766,7 @@ function ConversionPage() {
                         </div>
 
                         {/* 5. Handling Fee (%) */}
-                        <div className="p-2.5 bg-background rounded-lg border border-border/60 shadow-2xs space-y-1">
+                        <div className="p-2.5 bg-background/80 rounded-lg border border-border/60 shadow-2xs space-y-1">
                           <div className="flex items-center justify-between">
                             <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                               5. Handling Fee
@@ -7797,7 +7793,7 @@ function ConversionPage() {
                         </div>
 
                         {/* 6. Anti Dumping (%) */}
-                        <div className="p-2.5 bg-background rounded-lg border border-border/60 shadow-2xs space-y-1">
+                        <div className="p-2.5 bg-background/80 rounded-lg border border-border/60 shadow-2xs space-y-1">
                           <div className="flex items-center justify-between">
                             <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                               6. Anti Dumping
@@ -7824,7 +7820,7 @@ function ConversionPage() {
                         </div>
 
                         {/* 7. Tariff (%) - Tower Mfr Input */}
-                        <div className="p-2.5 bg-background rounded-lg border border-emerald-500/30 bg-emerald-500/5 shadow-2xs space-y-1">
+                        <div className="p-2.5 bg-background/80 rounded-lg border border-emerald-500/30 bg-emerald-500/5 shadow-2xs space-y-1">
                           <div className="flex items-center justify-between">
                             <label className="text-[10px] font-bold uppercase tracking-wider text-foreground">
                               7. Tariff (%)
@@ -7846,7 +7842,7 @@ function ConversionPage() {
                         </div>
 
                         {/* 8. Quantity (Tonnes) - Defined by Conversion */}
-                        <div className="p-2.5 bg-background rounded-lg border border-sky-500/30 bg-sky-500/5 shadow-2xs space-y-1">
+                        <div className="p-2.5 bg-background/80 rounded-lg border border-sky-500/30 bg-sky-500/5 shadow-2xs space-y-1">
                           <div className="flex items-center justify-between">
                             <label className="text-[10px] font-bold uppercase tracking-wider text-foreground">
                               8. Quantity (t)
@@ -7886,24 +7882,24 @@ function ConversionPage() {
                           </p>
                         </div>
                       </div>
+                    </div>
 
-                      {/* Commercial Settlement Summary Ribbon */}
-                      <div className="flex flex-wrap items-center justify-between pt-2.5 border-t border-border/50 text-[11px] gap-2">
-                        <div className="flex items-center gap-3 text-muted-foreground text-[10.5px]">
-                          <span>Base: <strong className="text-foreground">€1,250.50/t</strong></span>
-                          <span>•</span>
-                          <span>Scrap Surcharge: <strong className="text-amber-500">€150.00/t</strong></span>
-                          <span>•</span>
-                          <span>Alloy: <strong className="text-amber-500">€45.75/t</strong></span>
-                          <span>•</span>
-                          <span>Logistics: <strong className="text-foreground">€{Number(newRfqSteelLogisticCost || 0).toFixed(0)}/t ({newRfqSteelIncoterm})</strong></span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-[10.5px] text-muted-foreground">Estimated Steel Direct Buy:</span>
-                          <span className="font-mono font-bold text-foreground bg-background px-2 py-0.5 rounded border border-border text-xs">
-                            €{Math.round(newRfqSteel * (1446.25 + Number(newRfqSteelLogisticCost || 0))).toLocaleString()}
-                          </span>
-                        </div>
+                    {/* Commercial Settlement Summary Ribbon */}
+                    <div className="flex flex-wrap items-center justify-between pt-3 border-t border-border/50 text-[11px] gap-2">
+                      <div className="flex items-center gap-3 text-muted-foreground text-[10.5px]">
+                        <span>Base: <strong className="text-foreground">€1,250.50/t</strong></span>
+                        <span>•</span>
+                        <span>Scrap Surcharge: <strong className="text-amber-500">€150.00/t</strong></span>
+                        <span>•</span>
+                        <span>Alloy: <strong className="text-amber-500">€45.75/t</strong></span>
+                        <span>•</span>
+                        <span>Logistics: <strong className="text-foreground">€{Number(newRfqSteelLogisticCost || 0).toFixed(0)}/t ({newRfqSteelIncoterm})</strong></span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10.5px] text-muted-foreground">Estimated Steel Direct Buy:</span>
+                        <span className="font-mono font-bold text-foreground bg-background px-2.5 py-1 rounded-md border border-border text-xs shadow-2xs">
+                          €{Math.round(newRfqSteel * (1446.25 + Number(newRfqSteelLogisticCost || 0))).toLocaleString()}
+                        </span>
                       </div>
                     </div>
                   </div>
