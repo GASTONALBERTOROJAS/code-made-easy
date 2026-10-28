@@ -1522,7 +1522,6 @@ function ConversionPage() {
   const [newRfqSteel, setNewRfqSteel] = useState(0);
   const [newRfqFlanges, setNewRfqFlanges] = useState(0);
   const [newRfqFlangesStr, setNewRfqFlangesStr] = useState("");
-  const [newRfqFlangesTariff, setNewRfqFlangesTariff] = useState("");
   const [newRfqFlangesPortOfEntry, setNewRfqFlangesPortOfEntry] = useState("Rotterdam / Bilbao Port");
   const [newRfqFlangesExchangeRate, setNewRfqFlangesExchangeRate] = useState(1.0);
   const [newRfqFlangesLogisticCost, setNewRfqFlangesLogisticCost] = useState(0);
