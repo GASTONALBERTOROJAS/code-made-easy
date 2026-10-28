@@ -234,6 +234,12 @@ interface Rfq {
   hasDiscount?: boolean;
   paintingSystem?: string;
   partialScopeNotes?: string;
+  steelPortOfEntry?: string;
+  steelExchangeRate?: number;
+  steelLogisticCost?: number;
+  steelIncoterm?: string;
+  steelHandlingFeeRate?: number;
+  steelAntiDumping?: number;
   steelTariff?: string;
   flangesTariff?: string;
   towerCost?: number;
@@ -1023,6 +1029,13 @@ export interface ManufacturerContractConfig {
   internalsAllocations: InternalsAllocation[];
   isInternalsLocked: boolean;
   conversionContract?: string;
+  steelPortOfEntry?: string;
+  steelExchangeRate?: number;
+  steelLogisticCost?: number;
+  steelIncoterm?: string;
+  steelHandlingFeeRate?: number;
+  steelAntiDumping?: number;
+  steelTariff?: string;
   isSowCompliant: boolean;
   variantLabel?: string;
   variantKey?: string;
@@ -1495,6 +1508,12 @@ function ConversionPage() {
   const [newRfqSteel, setNewRfqSteel] = useState(0);
   const [newRfqFlanges, setNewRfqFlanges] = useState(0);
   const [newRfqSteelTariff, setNewRfqSteelTariff] = useState("");
+  const [newRfqSteelPortOfEntry, setNewRfqSteelPortOfEntry] = useState("Rotterdam / Bilbao Port");
+  const [newRfqSteelExchangeRate, setNewRfqSteelExchangeRate] = useState(1.0);
+  const [newRfqSteelLogisticCost, setNewRfqSteelLogisticCost] = useState(200.0);
+  const [newRfqSteelIncoterm, setNewRfqSteelIncoterm] = useState("FCA");
+  const [newRfqSteelHandlingFeeRate, setNewRfqSteelHandlingFeeRate] = useState(0.02);
+  const [newRfqSteelAntiDumping, setNewRfqSteelAntiDumping] = useState(0.0);
   const [newRfqFlangesTariff, setNewRfqFlangesTariff] = useState("");
   const [contractsByManufacturer, setContractsByManufacturer] = useState<Record<string, ManufacturerContractConfig>>({});
   const [activeContractTm, setActiveContractTm] = useState<string>("");
@@ -1787,6 +1806,13 @@ function ConversionPage() {
       setNewRfqInternalsAllocations([...config.internalsAllocations]);
 
       setNewRfqConversionContract(config.conversionContract || "SPOT");
+      if (config.steelPortOfEntry !== undefined) setNewRfqSteelPortOfEntry(config.steelPortOfEntry);
+      if (config.steelExchangeRate !== undefined) setNewRfqSteelExchangeRate(config.steelExchangeRate);
+      if (config.steelLogisticCost !== undefined) setNewRfqSteelLogisticCost(config.steelLogisticCost);
+      if (config.steelIncoterm !== undefined) setNewRfqSteelIncoterm(config.steelIncoterm);
+      if (config.steelHandlingFeeRate !== undefined) setNewRfqSteelHandlingFeeRate(config.steelHandlingFeeRate);
+      if (config.steelAntiDumping !== undefined) setNewRfqSteelAntiDumping(config.steelAntiDumping);
+      if (config.steelTariff !== undefined) setNewRfqSteelTariff(config.steelTariff);
 
       return {
         ...prev,
@@ -1817,6 +1843,13 @@ function ConversionPage() {
     if (updates.steelProvider !== undefined) setNewRfqProvider(updates.steelProvider);
     if (updates.steelContract !== undefined) setNewRfqContract(updates.steelContract);
     if (updates.isSteelLocked !== undefined) setIsSteelLocked(updates.isSteelLocked);
+    if (updates.steelPortOfEntry !== undefined) setNewRfqSteelPortOfEntry(updates.steelPortOfEntry);
+    if (updates.steelExchangeRate !== undefined) setNewRfqSteelExchangeRate(updates.steelExchangeRate);
+    if (updates.steelLogisticCost !== undefined) setNewRfqSteelLogisticCost(updates.steelLogisticCost);
+    if (updates.steelIncoterm !== undefined) setNewRfqSteelIncoterm(updates.steelIncoterm);
+    if (updates.steelHandlingFeeRate !== undefined) setNewRfqSteelHandlingFeeRate(updates.steelHandlingFeeRate);
+    if (updates.steelAntiDumping !== undefined) setNewRfqSteelAntiDumping(updates.steelAntiDumping);
+    if (updates.steelTariff !== undefined) setNewRfqSteelTariff(updates.steelTariff);
     if (updates.flangesProvider !== undefined) setNewRfqFlangesProvider(updates.flangesProvider);
     if (updates.flangesContract !== undefined) setNewRfqFlangesContract(updates.flangesContract);
     if (updates.isFlangesLocked !== undefined) setIsFlangesLocked(updates.isFlangesLocked);
@@ -2570,7 +2603,13 @@ function ConversionPage() {
         hasDiscount: false,
         paintingSystem: newRfqPaintingSystem,
         partialScopeNotes: newRfqPartialNotes,
-        steelTariff: newRfqSteelTariff,
+        steelPortOfEntry: mfrConfig.steelPortOfEntry || newRfqSteelPortOfEntry,
+        steelExchangeRate: mfrConfig.steelExchangeRate ?? newRfqSteelExchangeRate,
+        steelLogisticCost: mfrConfig.steelLogisticCost ?? newRfqSteelLogisticCost,
+        steelIncoterm: mfrConfig.steelIncoterm || newRfqSteelIncoterm,
+        steelHandlingFeeRate: mfrConfig.steelHandlingFeeRate ?? newRfqSteelHandlingFeeRate,
+        steelAntiDumping: mfrConfig.steelAntiDumping ?? newRfqSteelAntiDumping,
+        steelTariff: mfrConfig.steelTariff || newRfqSteelTariff,
         flangesTariff: newRfqFlangesTariff,
         towerCost: estTowerCost,
         totalLandedCost: estTotalLandedCost,
@@ -2601,6 +2640,13 @@ function ConversionPage() {
             flangeExchangeRate: 1.0,
             steelProvider: mfrConfig.steelProvider || newRfqProvider,
             steelContract: mfrConfig.steelContract || newRfqContract,
+            steelPortOfEntry: mfrConfig.steelPortOfEntry || newRfqSteelPortOfEntry,
+            steelExchangeRate: mfrConfig.steelExchangeRate ?? newRfqSteelExchangeRate,
+            steelLogisticCost: mfrConfig.steelLogisticCost ?? newRfqSteelLogisticCost,
+            steelIncoterm: mfrConfig.steelIncoterm || newRfqSteelIncoterm,
+            steelHandlingFeeRate: mfrConfig.steelHandlingFeeRate ?? newRfqSteelHandlingFeeRate,
+            steelAntiDumping: mfrConfig.steelAntiDumping ?? newRfqSteelAntiDumping,
+            steelTariff: mfrConfig.steelTariff || newRfqSteelTariff,
             flangesProvider: mfrConfig.flangesProvider || newRfqFlangesProvider,
             flangesContract: mfrConfig.flangesContract || newRfqFlangesContract,
             doorFramesProvider: mfrConfig.doorFramesProvider || newRfqDoorFramesProvider,
@@ -2705,6 +2751,12 @@ function ConversionPage() {
     setNewRfqDestinationPort("");
     setNewRfqConversionContract("SPOT");
     setNewRfqPartialNotes("");
+    setNewRfqSteelPortOfEntry("Rotterdam / Bilbao Port");
+    setNewRfqSteelExchangeRate(1.0);
+    setNewRfqSteelLogisticCost(200.0);
+    setNewRfqSteelIncoterm("FCA");
+    setNewRfqSteelHandlingFeeRate(0.02);
+    setNewRfqSteelAntiDumping(0.0);
     setNewRfqSteelTariff("");
     setNewRfqFlangesTariff("");
     setRfqModalTab("scope");
@@ -2726,6 +2778,13 @@ function ConversionPage() {
     setNewRfqFlanges(rfq.flanges || 0);
     setNewRfqProvider(rfq.steelProvider || "");
     setNewRfqContract(rfq.steelContract || "");
+    setNewRfqSteelPortOfEntry(rfq.steelPortOfEntry || "Rotterdam / Bilbao Port");
+    setNewRfqSteelExchangeRate(rfq.steelExchangeRate ?? 1.0);
+    setNewRfqSteelLogisticCost(rfq.steelLogisticCost ?? 200.0);
+    setNewRfqSteelIncoterm(rfq.steelIncoterm || "FCA");
+    setNewRfqSteelHandlingFeeRate(rfq.steelHandlingFeeRate ?? 0.02);
+    setNewRfqSteelAntiDumping(rfq.steelAntiDumping ?? 0.0);
+    setNewRfqSteelTariff(rfq.steelTariff || "");
     setNewRfqFlangesProvider(rfq.flangesProvider || "");
     setNewRfqFlangesContract(rfq.flangesContract || "");
     setNewRfqDoorFramesProvider(rfq.doorFramesProvider || "");
@@ -2747,7 +2806,6 @@ function ConversionPage() {
     setNewRfqPartialNotes(rfq.partialScopeNotes || "");
     setNewRfqHandlingFeeRate(rfq.handlingFeeRate || 0.02);
     setNewRfqTowerTransportCost(rfq.towerTransportCost || 0);
-    setNewRfqSteelTariff(rfq.steelTariff || "");
     setNewRfqFlangesTariff(rfq.flangesTariff || "");
     if (rfq.consolidatedBOM && rfq.consolidatedBOM.length > 0) {
       setNewRfqBOM([...rfq.consolidatedBOM]);
@@ -2797,6 +2855,13 @@ function ConversionPage() {
         flangeExchangeRate: 1.0,
         steelProvider: newRfqProvider,
         steelContract: newRfqContract,
+        steelPortOfEntry: newRfqSteelPortOfEntry,
+        steelExchangeRate: newRfqSteelExchangeRate,
+        steelLogisticCost: newRfqSteelLogisticCost,
+        steelIncoterm: newRfqSteelIncoterm,
+        steelHandlingFeeRate: newRfqSteelHandlingFeeRate,
+        steelAntiDumping: newRfqSteelAntiDumping,
+        steelTariff: newRfqSteelTariff,
         flangesProvider: newRfqFlangesProvider,
         flangesContract: newRfqFlangesContract,
         doorFramesProvider: newRfqDoorFramesProvider,
@@ -2817,7 +2882,6 @@ function ConversionPage() {
         hasDiscount: false,
         paintingSystem: newRfqPaintingSystem,
         partialScopeNotes: newRfqPartialNotes,
-        steelTariff: newRfqSteelTariff,
         flangesTariff: newRfqFlangesTariff,
         towerCost: estTowerCost,
         totalLandedCost: estTotalLandedCost,
@@ -2842,6 +2906,13 @@ function ConversionPage() {
           flangeExchangeRate: 1.0,
           steelProvider: newRfqProvider,
           steelContract: newRfqContract,
+          steelPortOfEntry: newRfqSteelPortOfEntry,
+          steelExchangeRate: newRfqSteelExchangeRate,
+          steelLogisticCost: newRfqSteelLogisticCost,
+          steelIncoterm: newRfqSteelIncoterm,
+          steelHandlingFeeRate: newRfqSteelHandlingFeeRate,
+          steelAntiDumping: newRfqSteelAntiDumping,
+          steelTariff: newRfqSteelTariff,
           flangesProvider: newRfqFlangesProvider,
           flangesContract: newRfqFlangesContract,
           doorFramesProvider: newRfqDoorFramesProvider,
@@ -7531,65 +7602,256 @@ function ConversionPage() {
                       </div>
                     </div>
 
-                    {/* STEEL 8 COMMERCIAL PARAMETERS & SURCHARGES STRIP */}
-                    <div className="p-3 rounded-lg bg-muted/40 border border-border/60 text-xs space-y-2 mt-2">
-                      <div className="flex items-center justify-between text-[11px] font-bold text-foreground">
+                    {/* STEEL 8 COMMERCIAL PARAMETERS & CONTRACTUAL CONDITIONS */}
+                    <div className="p-3.5 rounded-xl bg-muted/40 border border-border/70 space-y-3 mt-3">
+                      <div className="flex items-center justify-between text-xs font-bold text-foreground pb-2 border-b border-border/50">
                         <span className="flex items-center gap-1.5 text-primary">
-                          <SlidersHorizontal className="h-3.5 w-3.5" /> Steel Surcharges & Commercial Baseline
+                          <SlidersHorizontal className="h-4 w-4" /> Steel Supply Contract Parameters & Commercial Terms
                         </span>
-                        <Badge variant="outline" className="text-[10px] bg-background">
-                          8 VEGA Parameters
-                        </Badge>
-                      </div>
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-[11px] font-mono">
-                        <div className="bg-background/80 p-1.5 rounded border border-border/40">
-                          <span className="text-[10px] text-muted-foreground block font-sans">1. Base Price</span>
-                          <span className="font-bold text-foreground">€1,250.50 / t</span>
-                        </div>
-                        <div className="bg-background/80 p-1.5 rounded border border-border/40">
-                          <span className="text-[10px] text-muted-foreground block font-sans">2. Scrap Surcharge</span>
-                          <span className="font-bold text-amber-400">€150.00 / t</span>
-                        </div>
-                        <div className="bg-background/80 p-1.5 rounded border border-border/40">
-                          <span className="text-[10px] text-muted-foreground block font-sans">3. Alloy Surcharge</span>
-                          <span className="font-bold text-amber-400">€45.75 / t</span>
-                        </div>
-                        <div className="bg-background/80 p-1.5 rounded border border-border/40">
-                          <span className="text-[10px] text-muted-foreground block font-sans">4. Currency / FX</span>
-                          <span className="font-bold text-foreground">EUR (1.00)</span>
-                        </div>
-                        <div className="bg-background/80 p-1.5 rounded border border-border/40">
-                          <span className="text-[10px] text-muted-foreground block font-sans">5. Incoterm</span>
-                          <span className="font-bold text-blue-400">FCA Steel Mill</span>
-                        </div>
-                        <div className="bg-background/80 p-1.5 rounded border border-border/40">
-                          <span className="text-[10px] text-muted-foreground block font-sans">6. Steel Quantity</span>
-                          <span className="font-bold text-foreground">{newRfqSteel} t Net ({Math.round(newRfqSteel * 1.03)} t Gross)</span>
-                        </div>
-                        <div className="bg-background/80 p-1.5 rounded border border-border/40">
-                          <span className="text-[10px] text-muted-foreground block font-sans">7. Logistic Cost (TM)</span>
-                          <span className="font-bold text-foreground">€200.00 / t DAP</span>
-                        </div>
-                        <div className="bg-background/80 p-1.5 rounded border border-border/40">
-                          <span className="text-[10px] text-muted-foreground block font-sans">8. Handling Fee</span>
-                          <span className="font-bold text-emerald-400">{Math.round(newRfqHandlingFeeRate * 100)}% (€{Math.round((newRfqSteel * 1446.25) * newRfqHandlingFeeRate).toLocaleString()})</span>
+                        <div className="flex items-center gap-1.5">
+                          <Badge variant="outline" className="text-[10px] font-mono bg-background border-border">
+                            8 Governed Fields
+                          </Badge>
                         </div>
                       </div>
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between pt-2 border-t border-border/40 text-[11px] gap-2">
-                        <div className="text-muted-foreground text-[10px]">
-                          Logistics Route: <strong className="text-foreground">DAP / DDP según contrato de compra</strong>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <label className="text-[10px] font-semibold text-muted-foreground whitespace-nowrap">
-                            Customs Tariffs & Anti-Dumping:
-                          </label>
+
+                      {/* 8 Parameters Grid */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                        {/* 1. Port of Entry */}
+                        <div className="p-2.5 bg-background rounded-lg border border-border/60 shadow-2xs space-y-1">
+                          <div className="flex items-center justify-between">
+                            <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                              1. Port of Entry
+                            </label>
+                            <span className="text-[9px] font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 px-1.5 py-0.2 rounded">
+                              Steel Buyer
+                            </span>
+                          </div>
                           <Input
                             type="text"
-                            placeholder="Enter tariff or legal ref (e.g. 0.0% / Exempt)"
-                            value={newRfqSteelTariff}
-                            onChange={(e) => setNewRfqSteelTariff(e.target.value)}
-                            className="h-7 text-[11px] font-mono px-2 bg-background w-64 shadow-xs border-border/80 focus:border-primary"
+                            value={newRfqSteelPortOfEntry}
+                            onChange={(e) => updateActiveTmContracts({ steelPortOfEntry: e.target.value })}
+                            placeholder="e.g. Rotterdam / Bilbao Port"
+                            className="h-7 text-xs font-medium bg-muted/20"
                           />
+                          <p className="text-[9.5px] text-muted-foreground leading-tight">
+                            Designated by Nordex steel procurement buyer.
+                          </p>
+                        </div>
+
+                        {/* 2. Exchange Rate */}
+                        <div className="p-2.5 bg-background rounded-lg border border-border/60 shadow-2xs space-y-1">
+                          <div className="flex items-center justify-between">
+                            <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                              2. Exchange Rate
+                            </label>
+                            <span className="text-[9px] font-semibold bg-slate-500/10 text-slate-600 dark:text-slate-400 border border-slate-500/20 px-1.5 py-0.2 rounded font-mono">
+                              FX
+                            </span>
+                          </div>
+                          <div className="relative flex items-center">
+                            <Input
+                              type="number"
+                              step="0.0001"
+                              value={newRfqSteelExchangeRate}
+                              onChange={(e) => updateActiveTmContracts({ steelExchangeRate: Number(e.target.value) || 1.0 })}
+                              className="h-7 text-xs font-mono font-semibold bg-muted/20 pr-12"
+                            />
+                            <span className="absolute right-2 text-[10px] font-mono text-muted-foreground pointer-events-none">
+                              EUR
+                            </span>
+                          </div>
+                          <p className="text-[9.5px] text-muted-foreground leading-tight">
+                            Currency parity for steel mill commercial settlement.
+                          </p>
+                        </div>
+
+                        {/* 3. Logistic Cost */}
+                        <div className="p-2.5 bg-background rounded-lg border border-border/60 shadow-2xs space-y-1">
+                          <div className="flex items-center justify-between">
+                            <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                              3. Logistic Cost
+                            </label>
+                            <span className="text-[9px] font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 px-1.5 py-0.2 rounded">
+                              Freight
+                            </span>
+                          </div>
+                          <div className="relative flex items-center">
+                            <Input
+                              type="number"
+                              step="1"
+                              value={newRfqSteelLogisticCost}
+                              onChange={(e) => updateActiveTmContracts({ steelLogisticCost: Number(e.target.value) || 0 })}
+                              className="h-7 text-xs font-mono font-semibold bg-muted/20 pr-10"
+                            />
+                            <span className="absolute right-2 text-[10px] font-mono text-muted-foreground pointer-events-none">
+                              €/t
+                            </span>
+                          </div>
+                          <p className="text-[9.5px] text-muted-foreground leading-tight">
+                            Plate freight from mill/port to fabrication facility.
+                          </p>
+                        </div>
+
+                        {/* 4. Incoterm */}
+                        <div className="p-2.5 bg-background rounded-lg border border-border/60 shadow-2xs space-y-1">
+                          <div className="flex items-center justify-between">
+                            <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                              4. Incoterm
+                            </label>
+                            <span className="text-[9px] font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 px-1.5 py-0.2 rounded font-mono">
+                              ICC
+                            </span>
+                          </div>
+                          <select
+                            value={newRfqSteelIncoterm}
+                            onChange={(e) => updateActiveTmContracts({ steelIncoterm: e.target.value })}
+                            className="w-full h-7 text-xs bg-muted/20 rounded border border-border font-semibold text-foreground px-2 focus:ring-1 focus:ring-primary shadow-2xs"
+                          >
+                            <option value="FCA">FCA (Free Carrier)</option>
+                            <option value="DAP">DAP (Delivered at Place)</option>
+                            <option value="DDP">DDP (Delivered Duty Paid)</option>
+                            <option value="CIF">CIF (Cost, Insurance & Freight)</option>
+                          </select>
+                          <p className="text-[9.5px] text-muted-foreground leading-tight">
+                            Delivery terms agreed under steel supply frame.
+                          </p>
+                        </div>
+
+                        {/* 5. Handling Fee (%) */}
+                        <div className="p-2.5 bg-background rounded-lg border border-border/60 shadow-2xs space-y-1">
+                          <div className="flex items-center justify-between">
+                            <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                              5. Handling Fee
+                            </label>
+                            <span className="text-[9px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 px-1.5 py-0.2 rounded">
+                              Markup
+                            </span>
+                          </div>
+                          <div className="relative flex items-center">
+                            <Input
+                              type="number"
+                              step="0.1"
+                              value={Number((newRfqSteelHandlingFeeRate * 100).toFixed(1))}
+                              onChange={(e) => updateActiveTmContracts({ steelHandlingFeeRate: (Number(e.target.value) || 0) / 100 })}
+                              className="h-7 text-xs font-mono font-semibold bg-muted/20 pr-7"
+                            />
+                            <span className="absolute right-2 text-[10px] font-mono text-muted-foreground pointer-events-none">
+                              %
+                            </span>
+                          </div>
+                          <p className="text-[9.5px] text-muted-foreground leading-tight">
+                            Direct buy administrative management fee.
+                          </p>
+                        </div>
+
+                        {/* 6. Anti Dumping (%) */}
+                        <div className="p-2.5 bg-background rounded-lg border border-border/60 shadow-2xs space-y-1">
+                          <div className="flex items-center justify-between">
+                            <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                              6. Anti Dumping
+                            </label>
+                            <span className="text-[9px] font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 px-1.5 py-0.2 rounded">
+                              Duty
+                            </span>
+                          </div>
+                          <div className="relative flex items-center">
+                            <Input
+                              type="number"
+                              step="0.1"
+                              value={Number((newRfqSteelAntiDumping * 100).toFixed(1))}
+                              onChange={(e) => updateActiveTmContracts({ steelAntiDumping: (Number(e.target.value) || 0) / 100 })}
+                              className="h-7 text-xs font-mono font-semibold bg-muted/20 pr-7"
+                            />
+                            <span className="absolute right-2 text-[10px] font-mono text-muted-foreground pointer-events-none">
+                              %
+                            </span>
+                          </div>
+                          <p className="text-[9.5px] text-muted-foreground leading-tight">
+                            Trade defense anti-dumping duty surcharge.
+                          </p>
+                        </div>
+
+                        {/* 7. Tariff (%) - Tower Mfr Input */}
+                        <div className="p-2.5 bg-background rounded-lg border border-emerald-500/30 bg-emerald-500/5 shadow-2xs space-y-1">
+                          <div className="flex items-center justify-between">
+                            <label className="text-[10px] font-bold uppercase tracking-wider text-foreground">
+                              7. Tariff (%)
+                            </label>
+                            <span className="text-[9px] font-semibold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 px-1.5 py-0.2 rounded">
+                              Tower Mfr Input
+                            </span>
+                          </div>
+                          <Input
+                            type="text"
+                            value={newRfqSteelTariff}
+                            onChange={(e) => updateActiveTmContracts({ steelTariff: e.target.value })}
+                            placeholder="e.g. 0.0% or 3.7%"
+                            className="h-7 text-xs font-mono font-bold bg-background border-emerald-500/40"
+                          />
+                          <p className="text-[9.5px] text-emerald-700 dark:text-emerald-300 leading-tight">
+                            Customs import tariff declared by Tower Manufacturer.
+                          </p>
+                        </div>
+
+                        {/* 8. Quantity (Tonnes) - Defined by Conversion */}
+                        <div className="p-2.5 bg-background rounded-lg border border-sky-500/30 bg-sky-500/5 shadow-2xs space-y-1">
+                          <div className="flex items-center justify-between">
+                            <label className="text-[10px] font-bold uppercase tracking-wider text-foreground">
+                              8. Quantity (t)
+                            </label>
+                            <span className="text-[9px] font-semibold bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-500/30 px-1.5 py-0.2 rounded">
+                              Defined by Conversion
+                            </span>
+                          </div>
+                          <div className="relative flex items-center">
+                            <Input
+                              type="number"
+                              min="0"
+                              value={newRfqSteel || ""}
+                              onChange={(e) => {
+                                const val = Math.max(0, Number(e.target.value));
+                                setNewRfqSteel(val);
+                                setNewRfqBOM((prev) =>
+                                  prev.map((item) =>
+                                    item.type === "steel"
+                                      ? {
+                                          ...item,
+                                          qty: val,
+                                          totalPrice: Math.round(val * (item.unitPrice || 1250.5)),
+                                        }
+                                      : item
+                                  )
+                                );
+                              }}
+                              className="h-7 text-xs font-mono font-bold bg-background border-sky-500/40 pr-7"
+                            />
+                            <span className="absolute right-2 text-[10px] font-mono text-muted-foreground pointer-events-none">
+                              t
+                            </span>
+                          </div>
+                          <p className="text-[9.5px] text-sky-700 dark:text-sky-300 leading-tight">
+                            Net: <strong>{newRfqSteel.toLocaleString()} t</strong> | Gross (+3% scrap): <strong>~{Math.round(newRfqSteel * 1.03).toLocaleString()} t</strong>
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Commercial Settlement Summary Ribbon */}
+                      <div className="flex flex-wrap items-center justify-between pt-2.5 border-t border-border/50 text-[11px] gap-2">
+                        <div className="flex items-center gap-3 text-muted-foreground text-[10.5px]">
+                          <span>Base: <strong className="text-foreground">€1,250.50/t</strong></span>
+                          <span>•</span>
+                          <span>Scrap Surcharge: <strong className="text-amber-500">€150.00/t</strong></span>
+                          <span>•</span>
+                          <span>Alloy: <strong className="text-amber-500">€45.75/t</strong></span>
+                          <span>•</span>
+                          <span>Logistics: <strong className="text-foreground">€{Number(newRfqSteelLogisticCost || 0).toFixed(0)}/t ({newRfqSteelIncoterm})</strong></span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10.5px] text-muted-foreground">Estimated Steel Direct Buy:</span>
+                          <span className="font-mono font-bold text-foreground bg-background px-2 py-0.5 rounded border border-border text-xs">
+                            €{Math.round(newRfqSteel * (1446.25 + Number(newRfqSteelLogisticCost || 0))).toLocaleString()}
+                          </span>
                         </div>
                       </div>
                     </div>

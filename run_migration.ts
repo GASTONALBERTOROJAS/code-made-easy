@@ -442,6 +442,13 @@ async function run() {
       );
 
       ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "conversion_contract" text DEFAULT 'SPOT';
+      ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "steel_port_of_entry" text DEFAULT 'Rotterdam / Bilbao Port';
+      ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "steel_exchange_rate" real DEFAULT 1.0;
+      ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "steel_logistic_cost" real DEFAULT 200.0;
+      ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "steel_incoterm" text DEFAULT 'FCA';
+      ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "steel_handling_fee_rate" real DEFAULT 0.02;
+      ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "steel_anti_dumping" real DEFAULT 0.0;
+      ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "steel_tariff" text DEFAULT '0.0%';
     `);
 
     console.log("Migration successful!");

@@ -55,6 +55,13 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
     internalsContract: rfq.internalsContract ?? "",
     internalsContracts: (rfq.internalsContracts as any[]) ?? [],
     conversionContract: rfq.conversionContract ?? "SPOT",
+    steelPortOfEntry: rfq.steelPortOfEntry ?? "Rotterdam / Bilbao Port",
+    steelExchangeRate: rfq.steelExchangeRate ?? 1.0,
+    steelLogisticCost: rfq.steelLogisticCost ?? 200.0,
+    steelIncoterm: rfq.steelIncoterm ?? "FCA",
+    steelHandlingFeeRate: rfq.steelHandlingFeeRate ?? 0.02,
+    steelAntiDumping: rfq.steelAntiDumping ?? 0.0,
+    steelTariff: rfq.steelTariff ?? "0.0%",
     logisticsCostLadder: rfq.logisticsCostLadder ?? 0,
     logisticsCostPlatform: rfq.logisticsCostPlatform ?? 0,
     logisticsCostLift: rfq.logisticsCostLift ?? 0,
@@ -272,6 +279,13 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
     towerTransportCost: data.towerTransportCost ?? 0,
     destinationPort: data.destinationPort ?? null,
     conversionContract: data.conversionContract ?? "SPOT",
+    steelPortOfEntry: data.steelPortOfEntry ?? "Rotterdam / Bilbao Port",
+    steelExchangeRate: data.steelExchangeRate ?? 1.0,
+    steelLogisticCost: data.steelLogisticCost ?? 200.0,
+    steelIncoterm: data.steelIncoterm ?? "FCA",
+    steelHandlingFeeRate: data.steelHandlingFeeRate ?? 0.02,
+    steelAntiDumping: data.steelAntiDumping ?? 0.0,
+    steelTariff: data.steelTariff ?? "0.0%",
     offeredIncoterm: data.offeredIncoterm ?? "FCA",
     discountTerms: data.discountTerms ?? null,
     hasDiscount: data.hasDiscount ?? false,
@@ -364,6 +378,13 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
       flangeExchangeRate: valuesToSave.flangeExchangeRate,
       steelProvider: valuesToSave.steelProvider,
       steelContract: valuesToSave.steelContract,
+      steelPortOfEntry: valuesToSave.steelPortOfEntry,
+      steelExchangeRate: valuesToSave.steelExchangeRate,
+      steelLogisticCost: valuesToSave.steelLogisticCost,
+      steelIncoterm: valuesToSave.steelIncoterm,
+      steelHandlingFeeRate: valuesToSave.steelHandlingFeeRate,
+      steelAntiDumping: valuesToSave.steelAntiDumping,
+      steelTariff: valuesToSave.steelTariff,
       flangesProvider: valuesToSave.flangesProvider,
       flangesContract: valuesToSave.flangesContract,
       doorFramesProvider: valuesToSave.doorFramesProvider,
@@ -435,6 +456,7 @@ export const submitRfqPortalQuote = createServerFn({ method: "POST" })
     offeredIncoterm?: string;
     discountTerms?: string;
     hasDiscount?: boolean;
+    steelTariff?: string;
     conversionItems: { id: string; cost: number }[] 
   }) => d)
   .handler(async ({ data }) => {
@@ -476,6 +498,9 @@ export const submitRfqPortalQuote = createServerFn({ method: "POST" })
     }
     if (data.hasDiscount !== undefined) {
       updatePayload.hasDiscount = data.hasDiscount;
+    }
+    if (data.steelTariff !== undefined) {
+      updatePayload.steelTariff = data.steelTariff;
     }
 
     await db.update(dbConversionRfqs).set(updatePayload).where(eq(dbConversionRfqs.id, data.rfqId));
@@ -635,6 +660,7 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     offeredIncoterm?: string;
     discountTerms?: string;
     hasDiscount?: boolean;
+    steelTariff?: string;
     conversionItems: { id: string; cost: number }[] 
   }) => d)
   .handler(async ({ data }) => {
@@ -691,6 +717,9 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     }
     if (data.hasDiscount !== undefined) {
       updateFields.hasDiscount = data.hasDiscount;
+    }
+    if (data.steelTariff !== undefined) {
+      updateFields.steelTariff = data.steelTariff;
     }
 
     await db.update(dbConversionRfqs)

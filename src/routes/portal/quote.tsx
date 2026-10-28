@@ -69,6 +69,7 @@ function PortalQuotePage() {
   const [offeredIncoterm, setOfferedIncoterm] = useState<string>(() => data?.rfq?.offeredIncoterm || "EXW");
   const [hasDiscount, setHasDiscount] = useState<boolean>(() => Boolean(data?.rfq?.hasDiscount));
   const [discountTerms, setDiscountTerms] = useState<string>(() => data?.rfq?.discountTerms || "");
+  const [steelTariff, setSteelTariff] = useState<string>(() => data?.rfq?.steelTariff || "0.0%");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
   
@@ -91,6 +92,7 @@ function PortalQuotePage() {
       setOfferedIncoterm(data.rfq.offeredIncoterm || "EXW");
       setHasDiscount(Boolean(data.rfq.hasDiscount));
       setDiscountTerms(data.rfq.discountTerms || "");
+      setSteelTariff(data.rfq.steelTariff || "0.0%");
     }
   }, [data]);
 
@@ -159,6 +161,7 @@ function PortalQuotePage() {
           offeredIncoterm,
           hasDiscount,
           discountTerms,
+          steelTariff,
           conversionItems: updates
         }
       });
@@ -228,35 +231,95 @@ function PortalQuotePage() {
                 <div className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Project Volume</div>
                 <div className="font-bold text-primary text-lg">{totalWTG} Towers (WTG)</div>
               </div>
+              {/* Steel Quantity (Defined ONLY by Conversion, Read-only for TM) */}
               <div className="pt-2 border-t border-border/50 space-y-2">
-                <div className="flex justify-between items-center">
-                  <div className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">
-                    Net Weight (NX)
-                  </div>
-                  <div className="font-bold font-mono text-sm">{netSteel.toLocaleString()} t</div>
+                <div className="flex justify-between items-center text-xs">
+                  <span className="text-muted-foreground uppercase tracking-wider font-semibold">
+                    Steel Quantity
+                  </span>
+                  <span className="text-[10px] bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 px-1.5 py-0.5 rounded font-medium">
+                    Defined by Conversion
+                  </span>
                 </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="p-2.5 bg-muted/40 rounded-lg border border-border/60">
+                    <div className="text-[10px] text-muted-foreground uppercase font-semibold">Net Weight (NX)</div>
+                    <div className="font-mono font-bold text-sm text-foreground mt-0.5">{netSteel.toLocaleString()} t</div>
+                  </div>
+                  <div className="p-2.5 bg-muted/40 rounded-lg border border-border/60">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] text-muted-foreground uppercase font-semibold">Gross Weight</span>
+                      <span className="text-[9px] text-primary bg-primary/10 px-1 py-0.2 rounded font-mono font-medium">
+                        {scrapPercent >= 0 ? `+${scrapPercent}%` : `${scrapPercent}%`}
+                      </span>
+                    </div>
+                    <div className="font-mono font-bold text-sm text-foreground mt-0.5">{grossSteel.toLocaleString()} t</div>
+                  </div>
+                </div>
+                <p className="text-[10px] text-muted-foreground leading-tight">
+                  Tonnage allocated and fixed by Nordex Conversion department (Non-editable).
+                </p>
+              </div>
+
+              {/* Steel Contract Parameters & TM Tariff Key-in */}
+              <div className="pt-2 border-t border-border/50 space-y-2.5">
+                <div className="flex justify-between items-center text-xs">
+                  <span className="font-semibold text-muted-foreground uppercase tracking-wider text-[11px]">
+                    Steel Supply Conditions
+                  </span>
+                  <span className="text-[10px] bg-slate-500/10 text-slate-600 dark:text-slate-400 border border-slate-500/20 px-1.5 py-0.5 rounded font-medium">
+                    Contract Basis
+                  </span>
+                </div>
+
+                <div className="p-2.5 bg-muted/30 rounded-lg border border-border/60 text-xs space-y-1.5">
+                  <div className="flex justify-between items-center">
+                    <span className="text-muted-foreground text-[11px] flex items-center gap-1">
+                      <span>Port of Entry:</span>
+                      <span className="text-[9px] bg-amber-500/10 text-amber-600 dark:text-amber-400 px-1 rounded font-medium">Steel Buyer</span>
+                    </span>
+                    <span className="font-semibold text-foreground font-mono text-[11px]">{rfq?.steelPortOfEntry || "Rotterdam / Bilbao Port"}</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-muted-foreground text-[11px]">Delivery Incoterm:</span>
+                    <span className="font-semibold text-foreground font-mono text-[11px]">{rfq?.steelIncoterm || "FCA"}</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-muted-foreground text-[11px]">Logistic Cost:</span>
+                    <span className="font-semibold text-foreground font-mono text-[11px]">€{Number(rfq?.steelLogisticCost ?? 200).toFixed(0)}/t</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-muted-foreground text-[11px]">Handling Fee:</span>
+                    <span className="font-semibold text-foreground font-mono text-[11px]">{(Number(rfq?.steelHandlingFeeRate ?? 0.02) * 100).toFixed(1)}%</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-muted-foreground text-[11px]">Anti Dumping:</span>
+                    <span className="font-semibold text-foreground font-mono text-[11px]">{(Number(rfq?.steelAntiDumping ?? 0) * 100).toFixed(1)}%</span>
+                  </div>
+                </div>
+
+                {/* Tariff % Input (Defined by Tower Manufacturer) */}
                 <div className="p-3 bg-muted/40 rounded-lg border border-border/60 space-y-1.5">
                   <div className="flex justify-between items-center text-xs">
                     <label className="font-semibold text-foreground flex items-center gap-1.5">
-                      <span>Gross Weight (TM)</span>
-                      <span className="text-[10px] text-primary bg-primary/10 px-1.5 py-0.5 rounded font-mono font-medium">
-                        {scrapPercent >= 0 ? `+${scrapPercent}%` : `${scrapPercent}%`} scrap
+                      <span>Tariff (%)</span>
+                      <span className="text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 px-1.5 py-0.5 rounded font-mono font-medium">
+                        Defined by TM
                       </span>
                     </label>
                   </div>
                   <div className="relative flex items-center">
                     <Input
-                      type="number"
-                      required
-                      value={grossSteel || ""}
-                      onChange={(e) => setGrossSteel(Number(e.target.value))}
-                      placeholder="e.g. 1050"
-                      className="h-8 text-xs font-mono font-bold pr-7 bg-background"
+                      type="text"
+                      value={steelTariff}
+                      onChange={(e) => setSteelTariff(e.target.value)}
+                      placeholder="e.g. 0.0% or 3.7%"
+                      className="h-8 text-xs font-mono font-bold bg-background pr-7"
                     />
-                    <span className="absolute right-2 text-xs text-muted-foreground font-medium pointer-events-none">t</span>
+                    <span className="absolute right-2 text-xs text-muted-foreground font-medium pointer-events-none">%</span>
                   </div>
                   <p className="text-[10px] text-muted-foreground leading-tight">
-                    Required steel plate tonnage including cutting, beveling & process scrap (Default +5%).
+                    Applicable customs tariff for raw steel plates imported at your factory location.
                   </p>
                 </div>
               </div>
