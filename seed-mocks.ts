@@ -1,4 +1,4 @@
-﻿import { db } from './src/db/db.js';
+import { db } from './src/db/db.js';
 import { dbConversionRfqs, dbConversionRfqBomItems, dbConversionRfqConversionItems } from './src/db/migrations/schema.js';
 import { eq } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
@@ -13,11 +13,18 @@ async function seedMocks() {
   ];
   
   const BASE_CONVERSION_ITEMS = [
-    'Material: Ventilation Frame', 'Material: Oil Platform', 'Material: Bushings & Brackets', 'Material: Welding Consumables', 'Material: Painting',
-    'Labour: Cutting & Bevelling', 'Labour: Rolling', 'Labour: Blasting', 'Labour: Specialized Cleaning (NC 112)', 'Labour: Painting',
-    'Welding: Longitudinal', 'Welding: Circumferential (Inside)', 'Welding: Circumferential (Outside)', 'Welding: Bushing TIG Dressing',
-    'Assembly: Can & Flange', 'Assembly: Bushings', 'Assembly: Door Frame', 'Assembly: Ventilation Frame', 'Assembly: Oil Platform', 'Assembly: Tower Internals',
-    'QC: Measurement & Final Inspection', 'Logistics: Transport Tools Mounting', 'Logistics: Factory to Wind Farm Freight', 'Overhead: Financial Costs', 'Overhead: Mark-up & Profit'
+    'Material - Oil Platform',
+    'Material - Heavy Boiling Area',
+    'Material - Painting Area',
+    'Labour - Cutting, Bevelling & Rolling',
+    'Labour - Longitudinal welding',
+    'Labour - Fit up and Circular Welding',
+    'Labour - Internals Welding - Bushings and NC100/NC112 treatment',
+    'Labour - Blasting and TSM',
+    'Labour - Painting',
+    'Labour - Mounting the tower interiors',
+    'Labour - Final inspection',
+    'Mark-up, Profit, Overheads'
   ];
 
   const manus = ['GRI (Mock)', 'Windar (Mock)', 'CS Wind (Mock)'];

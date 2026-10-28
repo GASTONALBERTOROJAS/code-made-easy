@@ -292,31 +292,18 @@ const getCurrencySymbol = (cur: string) => {
 
 // Initial Data Mock
 export const BASE_CONVERSION_ITEMS = [
-  "Material: Ventilation Frame",
-  "Material: Oil Platform",
-  "Material: Bushings & Brackets",
-  "Material: Welding Consumables",
-  "Labour: Cutting & Bevelling",
-  "Labour: Rolling",
-  "Welding: Longitudinal",
-  "Assembly: Can & Flange",
-  "Welding: Circumferential (Inside)",
-  "Welding: Circumferential (Outside)",
-  "Assembly: Bushings",
-  "Welding: Bushing TIG Dressing",
-  "Assembly: Door Frame",
-  "Assembly: Ventilation Frame",
-  "Assembly: Oil Platform",
-  "QC: Measurement & Final Inspection",
-  "Material: Painting",
-  "Labour: Blasting",
-  "Labour: Specialized Cleaning (NC112)",
-  "Labour: Painting",
-  "Assembly: Tower Internals",
-  "Logistics: Transport Tools Mounting",
-  "Logistics: Factory to Wind Farm Freight",
-  "Overhead: Financial Costs",
-  "Overhead: Mark-up & Profit",
+  "Material - Oil Platform",
+  "Material - Heavy Boiling Area",
+  "Material - Painting Area",
+  "Labour - Cutting, Bevelling & Rolling",
+  "Labour - Longitudinal welding",
+  "Labour - Fit up and Circular Welding",
+  "Labour - Internals Welding - Bushings and NC100/NC112 treatment",
+  "Labour - Blasting and TSM",
+  "Labour - Painting",
+  "Labour - Mounting the tower interiors",
+  "Labour - Final inspection",
+  "Mark-up, Profit, Overheads",
 ];
 
 export const CRA_FRAMEWORK_OPTIONS = [
@@ -5884,55 +5871,34 @@ function ConversionPage() {
 
                 const CONVERSION_CATEGORIES = [
                   {
-                    name: "Materiales Secundarios (Secondary Materials)",
+                    name: "Materiales de Taller (Workshop Materials)",
                     keys: [
-                      "Material: Ventilation Frame",
-                      "Material: Oil Platform",
-                      "Material: Bushings & Brackets",
-                      "Material: Welding Consumables",
-                      "Material: Painting",
+                      "Material - Oil Platform",
+                      "Material - Heavy Boiling Area",
+                      "Material - Painting Area",
                     ],
                   },
                   {
-                    name: "Labor (Cutting, Preparation & Blasting)",
+                    name: "Corte, Conformado y Soldadura (Cutting & Welding Labour)",
                     keys: [
-                      "Labour: Cutting & Bevelling",
-                      "Labour: Rolling",
-                      "Labour: Blasting",
-                      "Labour: Specialized Cleaning (NC 112)",
-                      "Labour: Painting",
+                      "Labour - Cutting, Bevelling & Rolling",
+                      "Labour - Longitudinal welding",
+                      "Labour - Fit up and Circular Welding",
+                      "Labour - Internals Welding - Bushings and NC100/NC112 treatment",
                     ],
                   },
                   {
-                    name: "Soldadura (Welding)",
+                    name: "Tratamiento Superficial, Montaje y Calidad (Finishing, Internals & QC)",
                     keys: [
-                      "Welding: Longitudinal",
-                      "Welding: Circumferential (Inside)",
-                      "Welding: Circumferential (Outside)",
-                      "Welding: Bushing TIG Dressing",
+                      "Labour - Blasting and TSM",
+                      "Labour - Painting",
+                      "Labour - Mounting the tower interiors",
+                      "Labour - Final inspection",
                     ],
                   },
                   {
-                    name: "Ensamblaje (Assembly & Pre-Mounting)",
-                    keys: [
-                      "Assembly: Can & Flange",
-                      "Assembly: Bushings",
-                      "Assembly: Door Frame",
-                      "Assembly: Ventilation Frame",
-                      "Assembly: Oil Platform",
-                      "Assembly: Tower Internals",
-                    ],
-                  },
-                  {
-                    name: "Quality & Handling Tools",
-                    keys: [
-                      "QC: Measurement & Final Inspection",
-                      "Logistics: Transport Tools Mounting",
-                    ],
-                  },
-                  {
-                    name: "Gastos Generales & Margen (Overheads)",
-                    keys: ["Overhead: Financial Costs", "Overhead: Mark-up & Profit"],
+                    name: "Gastos Generales y Margen (Overheads & Margin)",
+                    keys: ["Mark-up, Profit, Overheads"],
                   },
                 ];
 
@@ -8211,7 +8177,7 @@ function ConversionPage() {
                           </Badge>
                         </div>
                         <p className="text-[11px] text-muted-foreground">
-                          Breakdown of fabrication activities (rolling, cutting, welding, C4/C5M painting, internal assembly, and transport) to be quoted by each manufacturer.
+                          Breakdown of fabrication activities (heavy boiling, cutting & rolling, welding, blasting & TSM, painting, mounting interiors, and final inspection) to be quoted by each manufacturer.
                         </p>
                       </div>
 
@@ -8229,7 +8195,7 @@ function ConversionPage() {
                             );
                           }}
                           className="h-7 text-[11px] text-muted-foreground hover:text-foreground"
-                          title="Reset to 23 standard baseline items"
+                          title="Reset to 12 standard baseline items"
                         >
                           <RotateCcw className="h-3 w-3 mr-1" /> Reset Base
                         </Button>
@@ -8334,7 +8300,7 @@ function ConversionPage() {
                           {newRfqConversionItems.length === 0 && (
                             <TableRow className="h-12 border-b border-border/50">
                               <TableCell colSpan={3} className="text-center text-xs text-muted-foreground">
-                                No items in the list. Click "Reset Base" to load the standard 23 concepts or "Add Custom Item".
+                                No items in the list. Click "Reset Base" to load the standard 12 concepts or "Add Custom Item".
                               </TableCell>
                             </TableRow>
                           )}
