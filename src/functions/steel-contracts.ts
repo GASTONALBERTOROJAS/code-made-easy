@@ -70,6 +70,8 @@ export const getSteelContracts = createServerFn({ method: "GET" }).handler(async
     validFrom: c.validFrom || "",
     validUntil: c.validUntil || "",
     incoterm: c.globalIncoterm || "",
+    portOfDestination: c.portOfDestination || "",
+    handlingFeeRate: c.handlingFeeRate !== null && c.handlingFeeRate !== undefined ? Number(c.handlingFeeRate) : 0.02,
     additionalConditions: c.additionalConditions,
     plateConditions: {
       minThickness: Number(c.plateMinThickness) || 0,
@@ -182,11 +184,12 @@ export const createSteelContract = createServerFn({ method: "POST" }).inputValid
   }
 
   // 4. Insert steel grades
-  if (data.plateConditions?.flangeTypes && data.plateConditions.flangeTypes.length > 0) {
-    const gToInsert = data.plateConditions.flangeTypes.map((g: string, i: number) => ({
+  const gradesList = data.plateConditions?.steelGrades || data.plateConditions?.flangeTypes;
+  if (gradesList && gradesList.length > 0) {
+    const gToInsert = gradesList.map((g: string, i: number) => ({
       id: `${id}-G${i}`,
       contractId: id,
-      flangeType: g
+      steelGrade: g
     }));
     await db.insert(dbSteelContractGrades).values(gToInsert);
   }

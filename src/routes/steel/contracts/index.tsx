@@ -484,6 +484,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
         maxWidth: parseInt(maxWidth) || 4000,
         maxLength: parseInt(maxLength) || 16000,
         maxWeight: parseFloat(maxWeight) || 32,
+        steelGrades,
         flangeTypes: [],
       },
       monthlyQuotas: hasQuotas ? monthlyQuotas.map(q => ({

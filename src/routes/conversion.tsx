@@ -3029,6 +3029,19 @@ function ConversionPage() {
   const filteredContracts = steelContractsDB.filter(
     (c) => c.status === "active" && (newRfqProvider ? c.supplierName === newRfqProvider : true),
   );
+
+  // Steel Contract Details (read-only reference values coming from the selected steel contract).
+  // Independent from the editable "Additional Parameters" fields of the RFQ.
+  const selectedSteelContract = steelContractsDB.find((c) => c.id === newRfqContract);
+  const steelContractBasePrice: number =
+    selectedSteelContract?.currencies?.find((p: any) => p.type === "Base Price")?.basePrice ||
+    selectedSteelContract?.currencies?.[0]?.basePrice ||
+    0;
+  const steelContractTotalSurcharges: number =
+    selectedSteelContract?.surcharges?.reduce((acc: number, s: any) => acc + (Number(s.amount) || 0), 0) || 0;
+  const formatEur = (n: number): string =>
+    `€${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
   const filteredFlangesContracts = flangesContractsDB.filter(
     (c) => c.status === "active" && (newRfqFlangesProvider ? c.supplierName === newRfqFlangesProvider : true),
   );
@@ -7602,255 +7615,271 @@ function ConversionPage() {
                       </div>
                     </div>
 
-                    {/* 1. STEEL BUYER BASELINE DATA (Datos del Módulo de Compras) */}
-                    <div className="pt-3 border-t border-border/50 space-y-2.5">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="flex items-center gap-1.5 font-bold text-foreground text-[11.5px]">
-                          <SlidersHorizontal className="h-3.5 w-3.5 text-primary" /> Steel Buyer Commercial Baseline (Datos del Módulo de Compras)
-                        </span>
-                        <Badge variant="outline" className="text-[10px] font-mono bg-muted/40 text-muted-foreground border-border/60">
-                          Steel Buyer Module
-                        </Badge>
+                    {/* CONTRACT DETAILS (real negotiated data from the frame agreement) */}
+                    <div className="pt-3 border-t border-border/60 space-y-3.5">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-foreground">Contract Details</span>
+                          {selectedSteelContract && (
+                            <Badge variant="outline" className="text-[10px] font-mono bg-muted/40 text-muted-foreground border-border/60">
+                              {selectedSteelContract.contractName || selectedSteelContract.id} • {selectedSteelContract.supplierName}
+                            </Badge>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-muted-foreground">Source: Steel Buyer module</span>
                       </div>
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-[11px] font-mono">
-                        <div className="bg-muted/30 p-2 rounded-lg border border-border/40">
-                          <span className="text-[10px] text-muted-foreground block font-sans">1. Base Price</span>
-                          <span className="font-bold text-foreground">€1,250.50 / t</span>
+
+                      {!selectedSteelContract ? (
+                        <div className="p-3.5 rounded-lg border border-dashed border-border/80 bg-muted/20 text-center text-[11.5px] text-muted-foreground">
+                          Select a Contract Reference above to load negotiated base conditions, prices, allowed manufacturers, and surcharges.
                         </div>
-                        <div className="bg-muted/30 p-2 rounded-lg border border-border/40">
-                          <span className="text-[10px] text-muted-foreground block font-sans">2. Scrap Surcharge</span>
-                          <span className="font-bold text-amber-500">€150.00 / t</span>
+                      ) : (
+                        <div className="space-y-3.5">
+                          {/* 1. General Commercial Terms */}
+                          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-4 gap-y-2.5 p-3 rounded-lg bg-muted/25 border border-border/50 text-[11px]">
+                            <SteelDetailItem label="Supplier" value={`${selectedSteelContract.supplierName} (${selectedSteelContract.supplierCountry || "—"})`} />
+                            <SteelDetailItem label="Status / Year" value={`${selectedSteelContract.status?.toUpperCase() || "ACTIVE"} (${selectedSteelContract.year || "—"})`} />
+                            <SteelDetailItem label="Contract Incoterm" value={selectedSteelContract.incoterm || selectedSteelContract.globalIncoterm || "Not specified"} />
+                            <SteelDetailItem label="Validity Window" value={selectedSteelContract.validFrom ? `${selectedSteelContract.validFrom} → ${selectedSteelContract.validUntil || "—"}` : "—"} />
+                            <SteelDetailItem label="Production Lead Time" value={selectedSteelContract.productionTimeWeeks ? `${selectedSteelContract.productionTimeWeeks} wks` : "Not specified"} />
+                            <SteelDetailItem label="Contract Handling Fee" value={selectedSteelContract.handlingFeeRate !== undefined ? `${Math.round(selectedSteelContract.handlingFeeRate * 100)}%` : "Not specified"} />
+                            <SteelDetailItem label="Contracted Volume" value={`${(selectedSteelContract.targetVolumeT || 0).toLocaleString()} t`} />
+                            <SteelDetailItem label="Consumed Volume" value={`${(selectedSteelContract.consumedVolumeT || 0).toLocaleString()} t`} />
+                            <SteelDetailItem label="Available Balance" value={`${Math.max(0, (selectedSteelContract.targetVolumeT || 0) - (selectedSteelContract.consumedVolumeT || 0)).toLocaleString()} t`} />
+                            <SteelDetailItem label="Destination Port" value={selectedSteelContract.portOfDestination || "As per project order"} />
+                            <SteelDetailItem label="Order Cut-Off" value={selectedSteelContract.orderCutOffDate || "—"} />
+                            <SteelDetailItem label="Settlement Currency" value={selectedSteelContract.primaryCurrency || "EUR"} />
+                          </div>
+
+                          {/* 2. Base Conditions & Prices */}
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between text-[11px] font-semibold text-muted-foreground">
+                              <span>Base Conditions & Negotiated Prices</span>
+                              <span className="text-[10px] text-muted-foreground">{selectedSteelContract.currencies?.length || 0} items</span>
+                            </div>
+                            {selectedSteelContract.currencies && selectedSteelContract.currencies.length > 0 ? (
+                              <div className="rounded-lg border border-border/50 overflow-hidden text-[11.5px]">
+                                <table className="w-full text-left">
+                                  <thead className="bg-muted/40 text-[10.5px] text-muted-foreground uppercase border-b border-border/50">
+                                    <tr>
+                                      <th className="px-3 py-1.5 font-medium">Item / Price Type</th>
+                                      <th className="px-3 py-1.5 font-medium">Rate / Unit Price</th>
+                                      <th className="px-3 py-1.5 font-medium">Conditions / Specification</th>
+                                      <th className="px-3 py-1.5 font-medium">Incoterm</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-border/40">
+                                    {selectedSteelContract.currencies.map((p: any, idx: number) => (
+                                      <tr key={idx} className="hover:bg-muted/15 transition-colors">
+                                        <td className="px-3 py-1.5 font-semibold text-foreground">{p.type || "Base Price"}</td>
+                                        <td className="px-3 py-1.5 font-mono font-bold text-foreground">
+                                          {p.currency || "EUR"} {(Number(p.basePrice) || 0).toLocaleString("en-US", { minimumFractionDigits: 2 })} / t
+                                        </td>
+                                        <td className="px-3 py-1.5 text-muted-foreground">{p.conditions || "Standard Base Condition"}</td>
+                                        <td className="px-3 py-1.5 text-muted-foreground">{p.incoterm || selectedSteelContract.incoterm || "As frame contract"}</td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            ) : (
+                              <div className="p-2 rounded border border-border/40 bg-muted/10 text-[11px] text-muted-foreground">
+                                No specific price items registered for this contract.
+                              </div>
+                            )}
+                          </div>
+
+                          {/* 3. Surcharges (Registered items only) */}
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between text-[11px] font-semibold text-muted-foreground">
+                              <span>Commercial Surcharges</span>
+                              <span className="text-[10px] text-muted-foreground">{selectedSteelContract.surcharges?.length || 0} items</span>
+                            </div>
+                            {selectedSteelContract.surcharges && selectedSteelContract.surcharges.length > 0 ? (
+                              <div className="rounded-lg border border-border/50 overflow-hidden text-[11.5px]">
+                                <table className="w-full text-left">
+                                  <thead className="bg-muted/40 text-[10.5px] text-muted-foreground uppercase border-b border-border/50">
+                                    <tr>
+                                      <th className="px-3 py-1.5 font-medium">Surcharge Concept</th>
+                                      <th className="px-3 py-1.5 font-medium">Amount</th>
+                                      <th className="px-3 py-1.5 font-medium">Description / Applied Rule</th>
+                                      <th className="px-3 py-1.5 font-medium">Type</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-border/40">
+                                    {selectedSteelContract.surcharges.map((s: any, idx: number) => (
+                                      <tr key={idx} className="hover:bg-muted/15 transition-colors">
+                                        <td className="px-3 py-1.5 font-semibold text-foreground capitalize">{s.type}</td>
+                                        <td className="px-3 py-1.5 font-mono font-bold text-amber-500">
+                                          +{s.currency || "EUR"} {(Number(s.amount) || 0).toLocaleString("en-US", { minimumFractionDigits: 2 })} / t
+                                        </td>
+                                        <td className="px-3 py-1.5 text-muted-foreground">{s.description || "—"}</td>
+                                        <td className="px-3 py-1.5 text-muted-foreground">
+                                          {s.isIndexed ? `Indexed (${s.indexSource || s.formula || "Market Index"})` : "Fixed"}
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            ) : (
+                              <div className="p-2 rounded border border-border/40 bg-muted/10 text-[11px] text-muted-foreground">
+                                No additional surcharges registered in this frame agreement.
+                              </div>
+                            )}
+                          </div>
+
+                          {/* 4. Allowed Manufacturers & Assigned Regions */}
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between text-[11px] font-semibold text-muted-foreground">
+                              <span>Allowed Tower Manufacturers & Freight (Defined by Contract)</span>
+                              <span className="text-[10px] text-muted-foreground">{selectedSteelContract.allowedManufacturers?.length || 0} allowed fabricators</span>
+                            </div>
+                            {selectedSteelContract.allowedManufacturers && selectedSteelContract.allowedManufacturers.length > 0 ? (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                                {selectedSteelContract.allowedManufacturers.map((m: any, idx: number) => (
+                                  <div key={idx} className="p-2.5 rounded-lg bg-muted/20 border border-border/40 text-[11px] space-y-1">
+                                    <div className="flex items-center justify-between">
+                                      <span className="font-bold text-foreground">{m.manufacturerId}</span>
+                                      <span className="text-[9.5px] px-1.5 py-0.2 rounded bg-muted/60 text-muted-foreground border border-border/50">
+                                        {m.region || "Global"}
+                                      </span>
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-1 text-[10.5px] text-muted-foreground">
+                                      <div>Incoterm: <strong className="text-foreground">{m.incoterm || "FCA"}</strong></div>
+                                      <div>Freight: <strong className="text-foreground">{m.freightCost !== undefined && m.freightCost !== null ? `€${Number(m.freightCost).toLocaleString()}/t` : "—"}</strong></div>
+                                      <div>Transit: <strong className="text-foreground">{m.transitTimeWeeks ? `${m.transitTimeWeeks} wks` : "—"}</strong></div>
+                                      <div>MOQ: <strong className="text-foreground">{m.moqT ? `${m.moqT.toLocaleString()} t` : "—"}</strong></div>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <div className="p-2 rounded border border-border/40 bg-muted/10 text-[11px] text-muted-foreground">
+                                All qualified manufacturers eligible (no manufacturer restriction defined in contract).
+                              </div>
+                            )}
+                          </div>
+
+                          {/* 5. Plate Technical Specifications */}
+                          <div className="p-2.5 rounded-lg bg-muted/15 border border-border/40 text-[11px] space-y-1.5">
+                            <div className="text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground">
+                              Plate Technical Dimensions & Supported Steel Grades
+                            </div>
+                            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[10.5px]">
+                              <div>Thickness: <strong className="text-foreground">{selectedSteelContract.plateConditions?.minThickness || 0} – {selectedSteelContract.plateConditions?.maxThickness || 0} mm</strong></div>
+                              <div>Max Width: <strong className="text-foreground">{selectedSteelContract.plateConditions?.maxWidth?.toLocaleString() || 0} mm</strong></div>
+                              <div>Max Length: <strong className="text-foreground">{selectedSteelContract.plateConditions?.maxLength?.toLocaleString() || 0} mm</strong></div>
+                              <div>Max Weight: <strong className="text-foreground">{selectedSteelContract.plateConditions?.maxWeight || 0} t</strong></div>
+                              <div>Steel Grades: <strong className="text-foreground">{selectedSteelContract.plateConditions?.steelGrades?.length ? selectedSteelContract.plateConditions.steelGrades.join(", ") : "Standard EN 10025-S355"}</strong></div>
+                            </div>
+                          </div>
+
+                          {selectedSteelContract.additionalConditions && (
+                            <div className="text-[10.5px] text-muted-foreground bg-muted/10 p-2 rounded border border-border/40">
+                              <strong>Additional Conditions:</strong> {selectedSteelContract.additionalConditions}
+                            </div>
+                          )}
                         </div>
-                        <div className="bg-muted/30 p-2 rounded-lg border border-border/40">
-                          <span className="text-[10px] text-muted-foreground block font-sans">3. Alloy Surcharge</span>
-                          <span className="font-bold text-amber-500">€45.75 / t</span>
-                        </div>
-                        <div className="bg-muted/30 p-2 rounded-lg border border-border/40">
-                          <span className="text-[10px] text-muted-foreground block font-sans">4. Currency / FX</span>
-                          <span className="font-bold text-foreground">EUR ({newRfqSteelExchangeRate.toFixed(2)})</span>
-                        </div>
-                        <div className="bg-muted/30 p-2 rounded-lg border border-border/40">
-                          <span className="text-[10px] text-muted-foreground block font-sans">5. Baseline Incoterm</span>
-                          <span className="font-bold text-blue-500">{newRfqSteelIncoterm} Steel Mill</span>
-                        </div>
-                        <div className="bg-muted/30 p-2 rounded-lg border border-border/40">
-                          <span className="text-[10px] text-muted-foreground block font-sans">6. Steel Quantity</span>
-                          <span className="font-bold text-foreground">{newRfqSteel} t Net ({Math.round(newRfqSteel * 1.03)} t Gross)</span>
-                        </div>
-                        <div className="bg-muted/30 p-2 rounded-lg border border-border/40">
-                          <span className="text-[10px] text-muted-foreground block font-sans">7. Logistic Cost (TM)</span>
-                          <span className="font-bold text-foreground">€{newRfqSteelLogisticCost.toFixed(2)} / t DAP</span>
-                        </div>
-                        <div className="bg-muted/30 p-2 rounded-lg border border-border/40">
-                          <span className="text-[10px] text-muted-foreground block font-sans">8. Handling Fee</span>
-                          <span className="font-bold text-emerald-500">{Math.round(newRfqSteelHandlingFeeRate * 100)}% (€{Math.round((newRfqSteel * 1446.25) * newRfqSteelHandlingFeeRate).toLocaleString()})</span>
-                        </div>
-                      </div>
-                      <div className="text-[10px] text-muted-foreground">
-                        Logistics Route: <strong className="text-foreground">DAP / DDP según contrato de compra</strong>
-                      </div>
+                      )}
                     </div>
 
-                    {/* 2. STEEL CONTRACT PARAMETERS (Campos Agregados para Completar) */}
-                    <div className="pt-3 border-t border-border/50 space-y-2.5">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="flex items-center gap-1.5 font-bold text-foreground text-[11.5px]">
-                          <Layers className="h-3.5 w-3.5 text-primary" /> Steel Contract Execution Parameters (Campos para Completar)
-                        </span>
-                        <Badge variant="outline" className="text-[10px] font-mono bg-muted/40 text-muted-foreground border-border/60">
-                          8 Campos de Contrato
-                        </Badge>
+                    {/* ADDITIONAL PARAMETERS (to be completed by Conversion) */}
+                    <div className="pt-3 border-t border-border/60 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-foreground">Additional Parameters</span>
+                        <span className="text-[11px] text-muted-foreground">To be completed</span>
                       </div>
-
-                      {/* 8 Parameters Grid */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                        {/* 1. Port of Entry */}
-                        <div className="p-2.5 bg-background/80 rounded-lg border border-border/60 shadow-2xs space-y-1">
-                          <div className="flex items-center justify-between">
-                            <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                              1. Port of Entry
-                            </label>
-                            <span className="text-[9px] font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 px-1.5 py-0.2 rounded">
-                              Steel Buyer
-                            </span>
-                          </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-3">
+                        <SteelField label="Port of Entry" hint="Port of arrival for the steel plates.">
                           <Input
                             type="text"
                             value={newRfqSteelPortOfEntry}
                             onChange={(e) => updateActiveTmContracts({ steelPortOfEntry: e.target.value })}
                             placeholder="e.g. Rotterdam / Bilbao Port"
-                            className="h-7 text-xs font-medium bg-muted/20"
+                            className="h-8 text-[13px] font-semibold"
                           />
-                          <p className="text-[9.5px] text-muted-foreground leading-tight">
-                            Designated by Nordex steel procurement buyer.
-                          </p>
-                        </div>
+                        </SteelField>
 
-                        {/* 2. Exchange Rate */}
-                        <div className="p-2.5 bg-background/80 rounded-lg border border-border/60 shadow-2xs space-y-1">
-                          <div className="flex items-center justify-between">
-                            <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                              2. Exchange Rate
-                            </label>
-                            <span className="text-[9px] font-semibold bg-slate-500/10 text-slate-600 dark:text-slate-400 border border-slate-500/20 px-1.5 py-0.2 rounded font-mono">
-                              FX
-                            </span>
-                          </div>
+                        <SteelField label="Exchange Rate" hint="Currency parity for commercial settlement.">
                           <div className="relative flex items-center">
                             <Input
                               type="number"
                               step="0.0001"
                               value={newRfqSteelExchangeRate}
                               onChange={(e) => updateActiveTmContracts({ steelExchangeRate: Number(e.target.value) || 1.0 })}
-                              className="h-7 text-xs font-mono font-semibold bg-muted/20 pr-12"
+                              className="h-8 text-[13px] font-semibold tabular-nums pr-12"
                             />
-                            <span className="absolute right-2 text-[10px] font-mono text-muted-foreground pointer-events-none">
-                              EUR
-                            </span>
+                            <span className="absolute right-2.5 text-[11px] text-muted-foreground pointer-events-none">EUR</span>
                           </div>
-                          <p className="text-[9.5px] text-muted-foreground leading-tight">
-                            Currency parity for steel mill commercial settlement.
-                          </p>
-                        </div>
+                        </SteelField>
 
-                        {/* 3. Logistic Cost */}
-                        <div className="p-2.5 bg-background/80 rounded-lg border border-border/60 shadow-2xs space-y-1">
-                          <div className="flex items-center justify-between">
-                            <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                              3. Logistic Cost
-                            </label>
-                            <span className="text-[9px] font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 px-1.5 py-0.2 rounded">
-                              Freight
-                            </span>
-                          </div>
+                        <SteelField label="Logistic Cost" hint="Plate freight to the fabrication facility.">
                           <div className="relative flex items-center">
                             <Input
                               type="number"
                               step="1"
                               value={newRfqSteelLogisticCost}
                               onChange={(e) => updateActiveTmContracts({ steelLogisticCost: Number(e.target.value) || 0 })}
-                              className="h-7 text-xs font-mono font-semibold bg-muted/20 pr-10"
+                              className="h-8 text-[13px] font-semibold tabular-nums pr-12"
                             />
-                            <span className="absolute right-2 text-[10px] font-mono text-muted-foreground pointer-events-none">
-                              €/t
-                            </span>
+                            <span className="absolute right-2.5 text-[11px] text-muted-foreground pointer-events-none">€/t</span>
                           </div>
-                          <p className="text-[9.5px] text-muted-foreground leading-tight">
-                            Plate freight from mill/port to fabrication facility.
-                          </p>
-                        </div>
+                        </SteelField>
 
-                        {/* 4. Incoterm */}
-                        <div className="p-2.5 bg-background/80 rounded-lg border border-border/60 shadow-2xs space-y-1">
-                          <div className="flex items-center justify-between">
-                            <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                              4. Incoterm
-                            </label>
-                            <span className="text-[9px] font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 px-1.5 py-0.2 rounded font-mono">
-                              ICC
-                            </span>
-                          </div>
+                        <SteelField label="Incoterm" hint="Delivery terms for the steel supply.">
                           <select
                             value={newRfqSteelIncoterm}
                             onChange={(e) => updateActiveTmContracts({ steelIncoterm: e.target.value })}
-                            className="w-full h-7 text-xs bg-muted/20 rounded border border-border font-semibold text-foreground px-2 focus:ring-1 focus:ring-primary shadow-2xs"
+                            className="w-full h-8 text-[13px] font-semibold bg-background rounded-md border border-input px-2 focus:outline-none focus:ring-1 focus:ring-primary"
                           >
                             <option value="FCA">FCA (Free Carrier)</option>
                             <option value="DAP">DAP (Delivered at Place)</option>
                             <option value="DDP">DDP (Delivered Duty Paid)</option>
-                            <option value="CIF">CIF (Cost, Insurance & Freight)</option>
+                            <option value="CIF">CIF (Cost, Insurance &amp; Freight)</option>
                           </select>
-                          <p className="text-[9.5px] text-muted-foreground leading-tight">
-                            Delivery terms agreed under steel supply frame.
-                          </p>
-                        </div>
+                        </SteelField>
 
-                        {/* 5. Handling Fee (%) */}
-                        <div className="p-2.5 bg-background/80 rounded-lg border border-border/60 shadow-2xs space-y-1">
-                          <div className="flex items-center justify-between">
-                            <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                              5. Handling Fee
-                            </label>
-                            <span className="text-[9px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 px-1.5 py-0.2 rounded">
-                              Markup
-                            </span>
-                          </div>
+                        <SteelField label="Handling Fee" hint="Administrative management fee.">
                           <div className="relative flex items-center">
                             <Input
                               type="number"
                               step="0.1"
                               value={Number((newRfqSteelHandlingFeeRate * 100).toFixed(1))}
                               onChange={(e) => updateActiveTmContracts({ steelHandlingFeeRate: (Number(e.target.value) || 0) / 100 })}
-                              className="h-7 text-xs font-mono font-semibold bg-muted/20 pr-7"
+                              className="h-8 text-[13px] font-semibold tabular-nums pr-8"
                             />
-                            <span className="absolute right-2 text-[10px] font-mono text-muted-foreground pointer-events-none">
-                              %
-                            </span>
+                            <span className="absolute right-2.5 text-[11px] text-muted-foreground pointer-events-none">%</span>
                           </div>
-                          <p className="text-[9.5px] text-muted-foreground leading-tight">
-                            Direct buy administrative management fee.
-                          </p>
-                        </div>
+                        </SteelField>
 
-                        {/* 6. Anti Dumping (%) */}
-                        <div className="p-2.5 bg-background/80 rounded-lg border border-border/60 shadow-2xs space-y-1">
-                          <div className="flex items-center justify-between">
-                            <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                              6. Anti Dumping
-                            </label>
-                            <span className="text-[9px] font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 px-1.5 py-0.2 rounded">
-                              Duty
-                            </span>
-                          </div>
+                        <SteelField label="Anti Dumping" hint="Anti-dumping duty surcharge.">
                           <div className="relative flex items-center">
                             <Input
                               type="number"
                               step="0.1"
                               value={Number((newRfqSteelAntiDumping * 100).toFixed(1))}
                               onChange={(e) => updateActiveTmContracts({ steelAntiDumping: (Number(e.target.value) || 0) / 100 })}
-                              className="h-7 text-xs font-mono font-semibold bg-muted/20 pr-7"
+                              className="h-8 text-[13px] font-semibold tabular-nums pr-8"
                             />
-                            <span className="absolute right-2 text-[10px] font-mono text-muted-foreground pointer-events-none">
-                              %
-                            </span>
+                            <span className="absolute right-2.5 text-[11px] text-muted-foreground pointer-events-none">%</span>
                           </div>
-                          <p className="text-[9.5px] text-muted-foreground leading-tight">
-                            Trade defense anti-dumping duty surcharge.
-                          </p>
-                        </div>
+                        </SteelField>
 
-                        {/* 7. Tariff (%) - Tower Mfr Input */}
-                        <div className="p-2.5 bg-background/80 rounded-lg border border-emerald-500/30 bg-emerald-500/5 shadow-2xs space-y-1">
-                          <div className="flex items-center justify-between">
-                            <label className="text-[10px] font-bold uppercase tracking-wider text-foreground">
-                              7. Tariff (%)
-                            </label>
-                            <span className="text-[9px] font-semibold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 px-1.5 py-0.2 rounded">
-                              Tower Mfr Input
-                            </span>
-                          </div>
+                        <SteelField label="Tariff" hint="Customs import tariff.">
                           <Input
                             type="text"
                             value={newRfqSteelTariff}
                             onChange={(e) => updateActiveTmContracts({ steelTariff: e.target.value })}
                             placeholder="e.g. 0.0% or 3.7%"
-                            className="h-7 text-xs font-mono font-bold bg-background border-emerald-500/40"
+                            className="h-8 text-[13px] font-semibold tabular-nums"
                           />
-                          <p className="text-[9.5px] text-emerald-700 dark:text-emerald-300 leading-tight">
-                            Customs import tariff declared by Tower Manufacturer.
-                          </p>
-                        </div>
+                        </SteelField>
 
-                        {/* 8. Quantity (Tonnes) - Defined by Conversion */}
-                        <div className="p-2.5 bg-background/80 rounded-lg border border-sky-500/30 bg-sky-500/5 shadow-2xs space-y-1">
-                          <div className="flex items-center justify-between">
-                            <label className="text-[10px] font-bold uppercase tracking-wider text-foreground">
-                              8. Quantity (t)
-                            </label>
-                            <span className="text-[9px] font-semibold bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-500/30 px-1.5 py-0.2 rounded">
-                              Defined by Conversion
-                            </span>
-                          </div>
+                        <SteelField
+                          label="Quantity"
+                          hint={`Net ${newRfqSteel.toLocaleString()} t | Gross (+3% scrap) ~${Math.round(newRfqSteel * 1.03).toLocaleString()} t`}
+                        >
                           <div className="relative flex items-center">
                             <Input
                               type="number"
@@ -7871,34 +7900,37 @@ function ConversionPage() {
                                   )
                                 );
                               }}
-                              className="h-7 text-xs font-mono font-bold bg-background border-sky-500/40 pr-7"
+                              className="h-8 text-[13px] font-semibold tabular-nums pr-8"
                             />
-                            <span className="absolute right-2 text-[10px] font-mono text-muted-foreground pointer-events-none">
-                              t
-                            </span>
+                            <span className="absolute right-2.5 text-[11px] text-muted-foreground pointer-events-none">t</span>
                           </div>
-                          <p className="text-[9.5px] text-sky-700 dark:text-sky-300 leading-tight">
-                            Net: <strong>{newRfqSteel.toLocaleString()} t</strong> | Gross (+3% scrap): <strong>~{Math.round(newRfqSteel * 1.03).toLocaleString()} t</strong>
-                          </p>
-                        </div>
+                        </SteelField>
                       </div>
                     </div>
 
-                    {/* Commercial Settlement Summary Ribbon */}
-                    <div className="flex flex-wrap items-center justify-between pt-3 border-t border-border/50 text-[11px] gap-2">
+                    {/* Estimated total */}
+                    <div className="flex flex-wrap items-center justify-between pt-3 border-t border-border/60 text-[11px] gap-2">
                       <div className="flex items-center gap-3 text-muted-foreground text-[10.5px]">
-                        <span>Base: <strong className="text-foreground">€1,250.50/t</strong></span>
+                        <span>
+                          Contract Base: <strong className="text-foreground">{steelContractBasePrice > 0 ? `${selectedSteelContract?.primaryCurrency || "EUR"} ${steelContractBasePrice.toLocaleString("en-US", { minimumFractionDigits: 2 })}/t` : "—"}</strong>
+                        </span>
+                        {steelContractTotalSurcharges > 0 && (
+                          <>
+                            <span>•</span>
+                            <span>
+                              Surcharges: <strong className="text-amber-500">+{selectedSteelContract?.primaryCurrency || "EUR"} {steelContractTotalSurcharges.toLocaleString("en-US", { minimumFractionDigits: 2 })}/t</strong>
+                            </span>
+                          </>
+                        )}
                         <span>•</span>
-                        <span>Scrap Surcharge: <strong className="text-amber-500">€150.00/t</strong></span>
-                        <span>•</span>
-                        <span>Alloy: <strong className="text-amber-500">€45.75/t</strong></span>
-                        <span>•</span>
-                        <span>Logistics: <strong className="text-foreground">€{Number(newRfqSteelLogisticCost || 0).toFixed(0)}/t ({newRfqSteelIncoterm})</strong></span>
+                        <span>
+                          Logistic Cost (to TM): <strong className="text-foreground">€{Number(newRfqSteelLogisticCost || 0).toFixed(0)}/t ({newRfqSteelIncoterm})</strong>
+                        </span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="text-[10.5px] text-muted-foreground">Estimated Steel Direct Buy:</span>
-                        <span className="font-mono font-bold text-foreground bg-background px-2.5 py-1 rounded-md border border-border text-xs shadow-2xs">
-                          €{Math.round(newRfqSteel * (1446.25 + Number(newRfqSteelLogisticCost || 0))).toLocaleString()}
+                        <span className="text-[11px] text-muted-foreground">Estimated Steel Direct Buy</span>
+                        <span className="text-[13px] font-semibold tabular-nums text-foreground bg-muted/40 px-2.5 py-1 rounded-md border border-border">
+                          €{Math.round(newRfqSteel * (steelContractBasePrice + steelContractTotalSurcharges + Number(newRfqSteelLogisticCost || 0))).toLocaleString()}
                         </span>
                       </div>
                     </div>
@@ -10466,5 +10498,34 @@ function ConversionPage() {
         </SheetContent>
       </Sheet>
     </PageShell>
+  );
+}
+
+/** Read-only label/value pair used in the Steel Contract Details section. */
+function SteelDetailItem({ label, value }: { label: string; value: string }): React.ReactElement {
+  return (
+    <div className="space-y-0.5">
+      <div className="text-[11px] text-muted-foreground">{label}</div>
+      <div className="text-[13px] font-semibold text-foreground tabular-nums">{value}</div>
+    </div>
+  );
+}
+
+/** Editable field wrapper (label + control + hint) used in the Steel Additional Parameters section. */
+function SteelField({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint: string;
+  children: React.ReactNode;
+}): React.ReactElement {
+  return (
+    <div className="space-y-1">
+      <label className="text-[11px] font-medium text-muted-foreground">{label}</label>
+      {children}
+      <p className="text-[10.5px] text-muted-foreground/80 leading-tight">{hint}</p>
+    </div>
   );
 }
