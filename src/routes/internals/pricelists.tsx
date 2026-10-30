@@ -85,6 +85,7 @@ import {
   updateInternalsPricelistMeta,
   createInternalsPricelist,
   getInternalsTowerBom,
+  getCategoryAliases,
   type PricelistHeader,
   type PricelistItem,
   type MarketIndex,
@@ -92,16 +93,22 @@ import {
   type PvoSimulationResult,
 } from "@/functions/internals-pricelists";
 import { getInternalsSuppliers } from "@/functions/internals-suppliers";
+import {
+  INTERNALS_COMPONENTS,
+  INTERNALS_CATEGORIES,
+  getInternalsComponentDestination,
+  type InternalsLogisticsDestination,
+} from "@/lib/types";
 
 export const Route = createFileRoute("/internals/pricelists")({
   loader: async () => {
     const [pricelistsData, marketIndices, matrixData, suppliersData, towerBomData, pvoData] = await Promise.all([
       getInternalsPricelists(),
       getInternalsMarketIndices(),
-      getInternalsComparisonMatrix({ data: { category: "LV-Cables", destinationRegion: "DE", roundFilter: "Latest / Final", groupBy: "tower" } }),
+      getInternalsComparisonMatrix({ data: { category: "Supply Cable (LV)", destinationRegion: "DE", roundFilter: "Latest / Final", groupBy: "tower" } }),
       getInternalsSuppliers(),
       getInternalsTowerBom({ data: {} }),
-      getInternalsPvoSimulation({ data: { category: "LV-Cables" } }),
+      getInternalsPvoSimulation({ data: { category: "Supply Cable (LV)" } }),
     ]);
     return {
       pricelists: pricelistsData.pricelists,
@@ -122,17 +129,43 @@ export const Route = createFileRoute("/internals/pricelists")({
   }),
 });
 
+export const COMPONENT_ICON_MAP: Record<string, string> = {
+  "Anchor Cage": "⚓",
+  "Supply Cable (LV)": "⚡",
+  "Power Cable (MV)": "🔌",
+  "Powercable Clamps": "🗜️",
+  "Tower Bolts": "🔩",
+  "Service Lift": "🛗",
+  "Ladder": "🪜",
+  "Interior Mechanical Internals": "🏗️",
+  "Network Cable": "🌐",
+  "Small Parts": "📦",
+  "Tarpaulins": "🛡️",
+  "Tower Door": "🚪",
+  "Tower Lighting": "💡",
+  "Tower Aviation Light": "🚨",
+  "Damper": "🧲",
+};
+
 const CATEGORY_NAMES_MAP: Record<string, string> = {
-  "LV-Cables": "⚡ Low Voltage Cables (LV-Cables)",
-  "MV-Cables": "🔌 Medium Voltage Cables (MV-Cables)",
-  "Tower Bolts": "🔩 Tower Bolts & Fasteners",
-  "Cable Clamps": "🗜️ Cable Clamps",
-  "Busbars": "⚡ Busbars & Conductor Bars",
-  "Ladders & Lifts": "🪜 Ladders & Service Lifts",
-  "Internal Platforms": "🏗️ Internal Platforms & Grids",
-  "Electrical & Lighting": "💡 Electrical Installation & Lighting",
-  "HVAC": "❄️ Ventilation & HVAC",
-  "General": "📦 General Components",
+  "Anchor Cage": "⚓ Anchor Cage (Direct to Site)",
+  "Supply Cable (LV)": "⚡ Supply Cable LV (To Tower Mfr)",
+  "Power Cable (MV)": "🔌 Power Cable MV (To Tower Mfr)",
+  "Powercable Clamps": "🗜️ Powercable Clamps (To Tower Mfr)",
+  "Tower Bolts": "🔩 Tower Bolts (Direct to Site)",
+  "Service Lift": "🛗 Service Lift (To Tower Mfr)",
+  "Ladder": "🪜 Ladder (To Tower Mfr)",
+  "Interior Mechanical Internals": "🏗️ Interior Mechanical Internals (To Tower Mfr)",
+  "Network Cable": "🌐 Network Cable (To Tower Mfr)",
+  "Small Parts": "📦 Small Parts (To Tower Mfr)",
+  "Tarpaulins": "🛡️ Tarpaulins (To Tower Mfr)",
+  "Tower Door": "🚪 Tower Door (To Tower Mfr)",
+  "Tower Lighting": "💡 Tower Lighting (To Tower Mfr)",
+  "Tower Aviation Light": "🚨 Tower Aviation Light (To Tower Mfr)",
+  "Damper": "🧲 Damper (To Tower Mfr)",
+  "LV-Cables": "⚡ Supply Cable (LV)",
+  "MV-Cables": "🔌 Power Cable (MV)",
+  "Cable Clamps": "🗜️ Powercable Clamps",
 };
 
 const DESTINATION_OPTIONS = [
@@ -157,7 +190,8 @@ function InternalsPriceListPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Filters & Global State
-  const [activeCategory, setActiveCategory] = useState<string>("LV-Cables");
+  const [activeCategory, setActiveCategory] = useState<string>("Supply Cable (LV)");
+  const [destinationFilter, setDestinationFilter] = useState<"ALL" | InternalsLogisticsDestination>("ALL");
   const [destRegion, setDestRegion] = useState<string>("DE");
   const [normFilter, setNormFilter] = useState<string>("ALL");
   const [roundFilter, setRoundFilter] = useState<string>("Latest / Final");
@@ -179,7 +213,12 @@ function InternalsPriceListPage() {
 
   const handleCategoryChange = (cat: string) => {
     setActiveCategory(cat);
-    if (cat === "Cable Clamps" || cat === "Tower Bolts") {
+    if (
+      cat === "Cable Clamps" ||
+      cat === "Powercable Clamps" ||
+      cat === "Tower Bolts" ||
+      cat === "Small Parts"
+    ) {
       setViewMode("tower");
     }
     setExpandedRows(new Set());
@@ -218,6 +257,7 @@ function InternalsPriceListPage() {
 
   // Create Pricelist Dialog State
   const [isNewPricelistOpen, setIsNewPricelistOpen] = useState(false);
+  const [newPlCategory, setNewPlCategory] = useState<string>("Supply Cable (LV)");
   const [newPlSupplierId, setNewPlSupplierId] = useState("");
   const [newPlYear, setNewPlYear] = useState<number>(2027);
   const [newPlRound, setNewPlRound] = useState<string>("Round 2");
@@ -298,10 +338,13 @@ function InternalsPriceListPage() {
 
   const categorySuppliers = useMemo(() => {
     if (!dbSuppliers) return [];
-    return dbSuppliers.filter(
-      (s) => s.categories && s.categories.includes(activeCategory)
+    const targetCat = newPlCategory || activeCategory;
+    const aliases = getCategoryAliases(targetCat);
+    const filtered = dbSuppliers.filter(
+      (s) => s.categories && aliases.some((a) => s.categories?.includes(a))
     );
-  }, [dbSuppliers, activeCategory]);
+    return filtered.length > 0 ? filtered : dbSuppliers;
+  }, [dbSuppliers, activeCategory, newPlCategory]);
 
   // --- MUTATIONS ---
   const updateCopperMutation = useMutation({
@@ -387,7 +430,9 @@ function InternalsPriceListPage() {
   };
 
   const handleCreatePricelist = () => {
-    const sup = categorySuppliers.find((s) => s.id === newPlSupplierId);
+    const sup =
+      categorySuppliers.find((s) => s.id === newPlSupplierId) ||
+      (dbSuppliers || []).find((s) => s.id === newPlSupplierId);
     if (!sup) {
       toast.error("Please select a valid supplier.");
       return;
@@ -400,7 +445,7 @@ function InternalsPriceListPage() {
       supplierId: sup.id,
       supplierName: sup.name,
       supplierCountry: sup.country || "Germany",
-      category: activeCategory,
+      category: newPlCategory || activeCategory,
       year: newPlYear,
       round: newPlRound,
       currency: newPlCurrency,
@@ -916,11 +961,14 @@ function InternalsPriceListPage() {
             variant="default"
             size="sm"
             onClick={() => {
+              setNewPlCategory(activeCategory);
               if (categorySuppliers.length > 0) {
                 setNewPlSupplierId(categorySuppliers[0].id);
                 if (categorySuppliers[0].incoterm) {
                   setNewPlIncoterm(categorySuppliers[0].incoterm);
                 }
+              } else if (dbSuppliers && dbSuppliers.length > 0) {
+                setNewPlSupplierId(dbSuppliers[0].id);
               } else {
                 setNewPlSupplierId("");
               }
@@ -1031,48 +1079,122 @@ function InternalsPriceListPage() {
         </div>
       }
     >
-      {/* 1. HORIZONTAL CATEGORY BAR (PILLS) */}
-      <div className="mb-5 flex flex-col gap-2">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-            <Layers className="w-3.5 h-3.5 text-primary" />
-            Select Internals Family:
-          </span>
-          <Link
-            to="/internals"
-            search={{ tab: "towers" }}
-            className="text-xs text-primary hover:underline flex items-center gap-1 font-medium transition-colors"
-          >
-            <Wrench className="w-3.5 h-3.5" />
-            Add or edit BOM items? Manage in Towers & Components →
-          </Link>
+      {/* 1. CANONICAL COMPONENTS SELECTOR (15 SYSTEMS) */}
+      <div className="mb-5 flex flex-col gap-3 p-4 rounded-xl border border-border/80 bg-card/80 backdrop-blur-xs shadow-xs">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 border-b border-border/60 pb-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <Layers className="w-4 h-4 text-primary" />
+              <h3 className="text-sm font-bold text-foreground tracking-tight">
+                Tower Internals Components
+              </h3>
+              <Badge variant="secondary" className="text-[10px] font-mono px-2 py-0">
+                15 Canonical Systems
+              </Badge>
+            </div>
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              Select a component to inspect supplier offers, multi-round negotiation matrices, landed DAP costs, and PVO simulation.
+            </p>
+          </div>
+
+          {/* Destination Filter Buttons */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="text-[11px] font-medium text-muted-foreground mr-1 flex items-center gap-1">
+              <Filter className="w-3 h-3" /> Logistics:
+            </span>
+            <button
+              type="button"
+              onClick={() => setDestinationFilter("ALL")}
+              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer ${
+                destinationFilter === "ALL"
+                  ? "bg-primary text-primary-foreground shadow-xs font-semibold"
+                  : "bg-muted/70 text-muted-foreground hover:text-foreground hover:bg-muted"
+              }`}
+            >
+              All (15)
+            </button>
+            <button
+              type="button"
+              onClick={() => setDestinationFilter("Tower Manufacturer")}
+              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
+                destinationFilter === "Tower Manufacturer"
+                  ? "bg-blue-600 text-white shadow-xs font-semibold"
+                  : "bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-500/20"
+              }`}
+            >
+              <span>🏭 Tower Mfr</span>
+              <span className="text-[10px] font-mono opacity-80">(13)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDestinationFilter("Parque")}
+              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
+                destinationFilter === "Parque"
+                  ? "bg-emerald-600 text-white shadow-xs font-semibold"
+                  : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
+              }`}
+            >
+              <span>🏞️ Directo a Parque</span>
+              <span className="text-[10px] font-mono opacity-80">(2)</span>
+            </button>
+          </div>
         </div>
-        <div className="flex items-center gap-2 overflow-x-auto pb-1.5 scrollbar-none">
-          {pricelistsData?.categories.map((c) => {
-            const isSelected = activeCategory === c;
-            const count = pricelistsData?.pricelists.filter((p) => p.category === c).length || 0;
+
+        {/* Component Cards Grid */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2 pt-1">
+          {INTERNALS_COMPONENTS.filter((comp) => {
+            if (destinationFilter !== "ALL" && comp.destination !== destinationFilter) {
+              return false;
+            }
+            return true;
+          }).map((comp) => {
+            const isSelected = activeCategory === comp.name;
+            const aliases = getCategoryAliases(comp.name);
+            const count = (pricelistsData?.pricelists || []).filter(
+              (p) => p.category === comp.name || aliases.includes(p.category)
+            ).length;
+            const isParque = comp.destination === "Parque";
+            const icon = COMPONENT_ICON_MAP[comp.name] || "📦";
+
             return (
               <button
-                key={c}
+                key={comp.id}
                 type="button"
-                onClick={() => handleCategoryChange(c)}
-                className={`px-3.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-all flex items-center gap-2 border cursor-pointer ${
+                onClick={() => handleCategoryChange(comp.name)}
+                className={`p-2.5 rounded-lg text-left transition-all cursor-pointer border flex flex-col justify-between gap-1.5 ${
                   isSelected
-                    ? "bg-primary text-primary-foreground border-primary shadow-xs font-semibold ring-2 ring-primary/20"
-                    : "bg-card hover:bg-muted text-muted-foreground hover:text-foreground border-border"
+                    ? "bg-primary/10 border-primary shadow-xs ring-2 ring-primary/30"
+                    : "bg-card/70 hover:bg-muted/80 text-muted-foreground hover:text-foreground border-border/80"
                 }`}
               >
-                <span>{CATEGORY_NAMES_MAP[c] || c}</span>
-                <Badge
-                  variant={isSelected ? "secondary" : "outline"}
-                  className={`text-[10px] px-1.5 py-0 h-4.5 ${
-                    isSelected
-                      ? "bg-white/20 text-white border-transparent"
-                      : "text-muted-foreground"
-                  }`}
-                >
-                  {count} {count === 1 ? "offer" : "offers"}
-                </Badge>
+                <div className="flex items-start justify-between gap-1">
+                  <span className="text-base select-none leading-none pt-0.5">{icon}</span>
+                  <Badge
+                    variant="outline"
+                    className={`text-[9px] px-1.5 py-0 h-4 leading-tight font-medium ${
+                      isParque
+                        ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                        : "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30"
+                    }`}
+                  >
+                    {isParque ? "Parque" : "Tower Mfr"}
+                  </Badge>
+                </div>
+
+                <div>
+                  <div
+                    className={`text-xs font-semibold leading-tight truncate ${
+                      isSelected ? "text-primary" : "text-foreground"
+                    }`}
+                    title={comp.name}
+                  >
+                    {comp.name}
+                  </div>
+                  <div className="text-[10px] text-muted-foreground flex items-center justify-between mt-1">
+                    <span>{count} {count === 1 ? "offer" : "offers"}</span>
+                    <span className="font-mono text-[9px] opacity-75">{comp.defaultUnit}</span>
+                  </div>
+                </div>
               </button>
             );
           })}
@@ -2368,47 +2490,90 @@ function InternalsPriceListPage() {
 
       {/* Modal: Create New Pricelist */}
       <Dialog open={isNewPricelistOpen} onOpenChange={setIsNewPricelistOpen}>
-        <DialogContent className="sm:max-w-[500px]">
+        <DialogContent className="sm:max-w-[520px]">
           <DialogHeader>
             <DialogTitle className="text-base font-bold flex items-center gap-2">
               <FileSpreadsheet className="w-4 h-4 text-primary" />
-              New Price List — {activeCategory}
+              New Price List — {newPlCategory}
             </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground">
-              Create a new round or offer for a supplier registered in this category.
+            <DialogDescription className="text-xs text-muted-foreground flex items-center gap-1.5 mt-0.5">
+              <span>Destination:</span>
+              <Badge
+                variant="outline"
+                className={`text-[9px] px-1.5 py-0 h-4 leading-tight font-medium ${
+                  getInternalsComponentDestination(newPlCategory) === "Parque"
+                    ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                    : "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30"
+                }`}
+              >
+                {getInternalsComponentDestination(newPlCategory) === "Parque"
+                  ? "Directo a Parque"
+                  : "Tower Manufacturer"}
+              </Badge>
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-2">
+            {/* Component System Selector */}
             <div className="grid gap-1.5">
-              <Label className="text-xs font-semibold">Approved Supplier *</Label>
-              {categorySuppliers.length > 0 ? (
-                <Select
-                  value={newPlSupplierId}
-                  onValueChange={(val) => {
-                    setNewPlSupplierId(val);
-                    const sup = categorySuppliers.find((s) => s.id === val);
-                    if (sup?.incoterm) {
-                      setNewPlIncoterm(sup.incoterm);
-                    }
-                  }}
-                >
-                  <SelectTrigger className="h-9 text-xs">
-                    <SelectValue placeholder="Select a supplier..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {categorySuppliers.map((s) => (
-                      <SelectItem key={s.id} value={s.id} className="text-xs">
-                        {s.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : (
-                <div className="p-3 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-md text-xs text-amber-800 dark:text-amber-300">
-                  No approved suppliers found for {activeCategory}.
-                </div>
-              )}
+              <Label className="text-xs font-semibold">Component System *</Label>
+              <Select
+                value={newPlCategory}
+                onValueChange={(val) => {
+                  setNewPlCategory(val);
+                  const aliases = getCategoryAliases(val);
+                  const matched = (dbSuppliers || []).filter(
+                    (s) => s.categories && aliases.some((a) => s.categories?.includes(a))
+                  );
+                  if (matched.length > 0) {
+                    setNewPlSupplierId(matched[0].id);
+                    if (matched[0].incoterm) setNewPlIncoterm(matched[0].incoterm);
+                  }
+                }}
+              >
+                <SelectTrigger className="h-9 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="max-h-64">
+                  {INTERNALS_COMPONENTS.map((c) => (
+                    <SelectItem key={c.name} value={c.name} className="text-xs">
+                      <span className="mr-1.5">{COMPONENT_ICON_MAP[c.name] || "📦"}</span>
+                      {c.name} — {c.destination === "Parque" ? "Directo a Parque" : "Tower Manufacturer"}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Approved Supplier Selector */}
+            <div className="grid gap-1.5">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold">Approved Supplier *</Label>
+                <span className="text-[10px] text-muted-foreground font-mono">
+                  {categorySuppliers.length} available
+                </span>
+              </div>
+              <Select
+                value={newPlSupplierId}
+                onValueChange={(val) => {
+                  setNewPlSupplierId(val);
+                  const sup = (dbSuppliers || []).find((s) => s.id === val);
+                  if (sup?.incoterm) {
+                    setNewPlIncoterm(sup.incoterm);
+                  }
+                }}
+              >
+                <SelectTrigger className="h-9 text-xs">
+                  <SelectValue placeholder="Select a supplier..." />
+                </SelectTrigger>
+                <SelectContent className="max-h-60">
+                  {categorySuppliers.map((s) => (
+                    <SelectItem key={s.id} value={s.id} className="text-xs">
+                      {s.name} ({s.country || "Global"})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="grid grid-cols-2 gap-3">

@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { eq, desc, sql, and, isNotNull } from "drizzle-orm";
+import { eq, desc, sql, and, isNotNull, inArray } from "drizzle-orm";
 import { z } from "zod";
 import crypto from "crypto";
 import { db } from "@/db";
@@ -13,6 +13,27 @@ import {
   dbMasterSchedule03Entrega,
 } from "@/db/migrations/schema";
 import { INTERNALS_CATEGORIES } from "@/lib/types";
+
+export function getCategoryAliases(cat: string): string[] {
+  const map: Record<string, string[]> = {
+    "Supply Cable (LV)": ["Supply Cable (LV)", "LV-Cables", "SUPPLY (LV) CABLE"],
+    "Power Cable (MV)": ["Power Cable (MV)", "MV-Cables", "POWER (MV) CABLE"],
+    "Powercable Clamps": ["Powercable Clamps", "Cable Clamps", "CABLE CLAMPS"],
+    "Anchor Cage": ["Anchor Cage", "ANCHOR CAGE"],
+    "Tower Bolts": ["Tower Bolts", "TOWER BOLTS"],
+    "Service Lift": ["Service Lift", "SERVICE LIFT"],
+    "Ladder": ["Ladder", "LADDER"],
+    "Interior Mechanical Internals": ["Interior Mechanical Internals", "Mechanical Internals", "MECH. INTERNALS"],
+    "Network Cable": ["Network Cable", "NETWORK CABLE"],
+    "Small Parts": ["Small Parts", "SMALL PARTS"],
+    "Tarpaulins": ["Tarpaulins", "TARPAULINS"],
+    "Tower Door": ["Tower Door", "TOWER DOOR"],
+    "Tower Lighting": ["Tower Lighting", "Lighting", "TOWER LIGHTING"],
+    "Tower Aviation Light": ["Tower Aviation Light", "Aviation Light", "TOWER AVIATION LIGHT"],
+    "Damper": ["Damper", "DAMPER"],
+  };
+  return map[cat] || [cat];
+}
 
 // --- TYPES ---
 export interface PricelistHeader {
@@ -173,7 +194,7 @@ export const createPricelistSchema = z.object({
   supplierId: z.string().optional(),
   supplierName: z.string().min(2, "Supplier name is required"),
   supplierCountry: z.string().optional().default("Germany"),
-  category: z.string().default("LV-Cables"),
+  category: z.string().default("Supply Cable (LV)"),
   year: z.number().default(2027),
   round: z.string().default("Round 1"),
   currency: z.string().default("EUR"),
@@ -258,7 +279,7 @@ export const getInternalsPricelists = createServerFn({ method: "GET" })
       return { pricelists: formatted, categories };
     } catch (err) {
       console.error("Error fetching pricelists:", err);
-      return { pricelists: [], categories: ["LV-Cables"] };
+      return { pricelists: [], categories: Array.from(INTERNALS_CATEGORIES) };
     }
   });
 
@@ -376,10 +397,14 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
     groupBy: "tower" | "component";
   }> => {
     try {
-      const category = data.category || "LV-Cables";
+      const category = data.category || "Supply Cable (LV)";
       const destRegion = data.destinationRegion || "DE";
       const roundFilter = data.roundFilter || "Latest / Final";
-      const isModularCategory = category === "Cable Clamps" || category === "Tower Bolts";
+      const isModularCategory =
+        category === "Cable Clamps" ||
+        category === "Powercable Clamps" ||
+        category === "Tower Bolts" ||
+        category === "Small Parts";
       const groupBy: "tower" | "component" = data.groupBy || (isModularCategory ? "tower" : "component");
 
       // 1. Get current copper rate
@@ -399,11 +424,12 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
         tariffMap[`${t.originCountry}_${t.destinationRegion}`] = Number(t.tariffRate);
       }
 
-      // 3. Get all pricelists for this category
+      // 3. Get all pricelists for this category (matching canonical name or legacy aliases)
+      const aliases = getCategoryAliases(category);
       const allPricelists = await db
         .select()
         .from(dbInternalsPricelists)
-        .where(eq(dbInternalsPricelists.category, category))
+        .where(inArray(dbInternalsPricelists.category, aliases))
         .orderBy(desc(dbInternalsPricelists.year), desc(dbInternalsPricelists.isAwarded));
 
       // Extract unique rounds available
@@ -530,10 +556,12 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
           landedDap = Number(it.salesPriceDapChina);
           isDirectDap = true;
         } else {
-          if (category === "Cable Clamps") {
+          if (category === "Cable Clamps" || category === "Powercable Clamps") {
             freight = 0.25;
           } else if (category === "Tower Bolts") {
             freight = 5.0;
+          } else if (category === "Small Parts") {
+            freight = 0.5;
           } else {
             if (origin === "CN") {
               freight = isEU ? 145 : (isUS ? 185 : (isIndia ? 120 : (isBrazil ? 190 : 95)));
@@ -688,15 +716,17 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
             }
           }
 
-          let genericKitName = "Complete Tower Component Kit";
-          if (category === "Cable Clamps") {
+          let genericKitName = `${category} Kit`;
+          if (category === "Cable Clamps" || category === "Powercable Clamps") {
             genericKitName = `Cable Clamp Kit (${subItemMap.size} types / ${totalTowerPieces} pcs)`;
           } else if (category === "Tower Bolts") {
             genericKitName = `Tower Bolt Set (${subItemMap.size} types / ${totalTowerPieces} pcs)`;
-          } else if (category === "LV-Cables") {
-            genericKitName = `LV-Cable Kit (${firstIt.componentName})`;
-          } else if (category === "MV-Cables") {
-            genericKitName = `MV-Cable Kit (${firstIt.componentName})`;
+          } else if (category === "Supply Cable (LV)" || category === "LV-Cables") {
+            genericKitName = `Supply Cable (LV) Kit (${firstIt.componentName})`;
+          } else if (category === "Power Cable (MV)" || category === "MV-Cables") {
+            genericKitName = `Power Cable (MV) Kit (${firstIt.componentName})`;
+          } else if (category === "Anchor Cage") {
+            genericKitName = `Anchor Cage Foundation Set (${firstIt.componentName})`;
           }
 
           rows.push({
@@ -879,7 +909,7 @@ export const getInternalsPvoSimulation = createServerFn({ method: "POST" })
   }) => d)
   .handler(async ({ data }): Promise<PvoSimulationResult> => {
     try {
-      const category = data.category || "LV-Cables";
+      const category = data.category || "Supply Cable (LV)";
 
       // 1. Get projects from master schedule
       const msRows = await db
@@ -963,10 +993,11 @@ export const getInternalsPvoSimulation = createServerFn({ method: "POST" })
       }
 
       // 2. Get Pricelist Items for 2027 and 2026 baselines
+      const pvoAliases = getCategoryAliases(category);
       const pricelists = await db
         .select()
         .from(dbInternalsPricelists)
-        .where(eq(dbInternalsPricelists.category, category));
+        .where(inArray(dbInternalsPricelists.category, pvoAliases));
 
       const activeSuppliers = Array.from(
         new Set(pricelists.filter((p) => p.year === 2027).map((p) => p.supplierName))
@@ -1250,7 +1281,7 @@ export const createInternalsPricelist = createServerFn({ method: "POST" })
         })
         .from(dbInternalsPricelistItems)
         .innerJoin(dbInternalsPricelists, eq(dbInternalsPricelistItems.pricelistId, dbInternalsPricelists.id))
-        .where(eq(dbInternalsPricelists.category, data.category));
+        .where(inArray(dbInternalsPricelists.category, getCategoryAliases(data.category)));
 
       const seen = new Set<string>();
       for (const item of existingItems) {

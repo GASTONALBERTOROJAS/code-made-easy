@@ -443,27 +443,14 @@ function InternalsDashboard() {
       title={t("internals.title")}
       subtitle={t("internals.subtitle")}
       actions={
-        (tab === "towers" || tab === "overview") && (
-          <>
-            <Button variant="outline" className="h-9 gap-1.5 border-border text-[13px] hover:bg-muted" onClick={() => setCatalogOpen(true)}>
-              <BookOpen className="h-4 w-4" strokeWidth={1.75} /> {t("internals.actions.catalog")}
-            </Button>
-            <Button variant="outline" className="h-9 gap-1.5 border-border text-[13px] hover:bg-muted" onClick={fetchHistory}>
-              <History className="h-4 w-4" strokeWidth={1.75} /> {t("internals.actions.history")}
-            </Button>
-            {tab === "towers" && (
-              <>
-                <Button variant="outline" className="h-9 gap-1.5 border-border text-[13px] hover:bg-muted" onClick={handleExport} disabled={isImporting}>
-                  <Download className="h-4 w-4" strokeWidth={1.75} /> {t("common.export")}
-                </Button>
-                <input type="file" ref={fileRef} className="hidden" accept=".xlsx,.xls" onChange={handleImport} />
-                <Button className="h-9 gap-1.5 bg-primary hover:bg-primary-dark text-[13px]" onClick={() => fileRef.current?.click()} disabled={isImporting}>
-                  <PackageCheck className="h-4 w-4" strokeWidth={1.75} /> {isImporting ? t("internals.actions.importing") : t("internals.actions.import")}
-                </Button>
-              </>
-            )}
-          </>
-        )
+        <>
+          <Button variant="outline" className="h-9 gap-1.5 border-border text-[13px] hover:bg-muted" onClick={() => setCatalogOpen(true)}>
+            <BookOpen className="h-4 w-4" strokeWidth={1.75} /> {t("internals.actions.catalog")}
+          </Button>
+          <Button variant="outline" className="h-9 gap-1.5 border-border text-[13px] hover:bg-muted" onClick={fetchHistory}>
+            <History className="h-4 w-4" strokeWidth={1.75} /> {t("internals.actions.history")}
+          </Button>
+        </>
       }
     >
       <Dialog open={catalogOpen} onOpenChange={setCatalogOpen}>
@@ -938,10 +925,6 @@ function InternalsDashboard() {
 
         <TabsContent value="suppliers" className="mt-0">
           <SuppliersPanel />
-        </TabsContent>
-
-        <TabsContent value="towers" className="mt-0">
-          <TowersPanel catalog={catalogList} />
         </TabsContent>
 
         <TabsContent value="projects" className="mt-0">
