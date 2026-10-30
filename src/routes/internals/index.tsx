@@ -1136,7 +1136,7 @@ function AddSupplierDialog({ onAdd }: { onAdd: (s: Supplier) => void }) {
       id: `S-${Math.floor(Math.random() * 1000)}`,
       name: name || "New Registered Supplier",
       email: email || "new@supplier.com",
-      country: country || "🌐 XX",
+      country: country || "XX",
       region: "Global",
       incoterm: incoterm || "TBD",
       role: "Distributor",
@@ -1669,7 +1669,7 @@ function TowersPanel({ catalog }: { catalog: any[] }) {
                       <td className="px-3 py-3 text-muted-foreground">{c.category}</td>
                       <td className="px-3 py-3">
                         <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium ${destination === 'Direct to Site' ? 'bg-primary-tint text-primary font-semibold border border-primary/20' : 'bg-muted text-muted-foreground'}`}>
-                          {destination === "Direct to Site" ? "📍 Direct to Site" : "Tower Manufacturer"}
+                          {destination === "Direct to Site" ? "Direct to Site" : "Tower Manufacturer"}
                         </span>
                       </td>
                       <td className="px-5 py-3 text-right font-mono text-foreground">

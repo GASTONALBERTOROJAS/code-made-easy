@@ -130,42 +130,42 @@ export const Route = createFileRoute("/internals/pricelists")({
 });
 
 export const COMPONENT_ICON_MAP: Record<string, string> = {
-  "Anchor Cage": "⚓",
-  "Supply Cable (LV)": "⚡",
-  "Power Cable (MV)": "🔌",
-  "Powercable Clamps": "🗜️",
-  "Tower Bolts": "🔩",
-  "Service Lift": "🛗",
-  "Ladder": "🪜",
-  "Interior Mechanical Internals": "🏗️",
-  "Network Cable": "🌐",
-  "Small Parts": "📦",
-  "Tarpaulins": "🛡️",
-  "Tower Door": "🚪",
-  "Tower Lighting": "💡",
-  "Tower Aviation Light": "🚨",
-  "Damper": "🧲",
+  "Anchor Cage": "",
+  "Supply Cable (LV)": "",
+  "Power Cable (MV)": "",
+  "Powercable Clamps": "",
+  "Tower Bolts": "",
+  "Service Lift": "",
+  "Ladder": "",
+  "Interior Mechanical Internals": "",
+  "Network Cable": "",
+  "Small Parts": "",
+  "Tarpaulins": "",
+  "Tower Door": "",
+  "Tower Lighting": "",
+  "Tower Aviation Light": "",
+  "Damper": "",
 };
 
 const CATEGORY_NAMES_MAP: Record<string, string> = {
-  "Anchor Cage": "⚓ Anchor Cage (Direct to Site)",
-  "Supply Cable (LV)": "⚡ Supply Cable LV (To Tower Mfr)",
-  "Power Cable (MV)": "🔌 Power Cable MV (Direct to Site)",
-  "Powercable Clamps": "🗜️ Powercable Clamps (To Tower Mfr)",
-  "Tower Bolts": "🔩 Tower Bolts (Direct to Site)",
-  "Service Lift": "🛗 Service Lift (To Tower Mfr)",
-  "Ladder": "🪜 Ladder (To Tower Mfr)",
-  "Interior Mechanical Internals": "🏗️ Interior Mechanical Internals (To Tower Mfr)",
-  "Network Cable": "🌐 Network Cable (To Tower Mfr)",
-  "Small Parts": "📦 Small Parts (To Tower Mfr)",
-  "Tarpaulins": "🛡️ Tarpaulins (To Tower Mfr)",
-  "Tower Door": "🚪 Tower Door (To Tower Mfr)",
-  "Tower Lighting": "💡 Tower Lighting (To Tower Mfr)",
-  "Tower Aviation Light": "🚨 Tower Aviation Light (To Tower Mfr)",
-  "Damper": "🧲 Damper (Direct to Site)",
-  "LV-Cables": "⚡ Supply Cable (LV)",
-  "MV-Cables": "🔌 Power Cable (MV)",
-  "Cable Clamps": "🗜️ Powercable Clamps",
+  "Anchor Cage": "Anchor Cage (Direct to Site)",
+  "Supply Cable (LV)": "Supply Cable LV (To Tower Mfr)",
+  "Power Cable (MV)": "Power Cable MV (Direct to Site)",
+  "Powercable Clamps": "Powercable Clamps (To Tower Mfr)",
+  "Tower Bolts": "Tower Bolts (Direct to Site)",
+  "Service Lift": "Service Lift (To Tower Mfr)",
+  "Ladder": "Ladder (To Tower Mfr)",
+  "Interior Mechanical Internals": "Interior Mechanical Internals (To Tower Mfr)",
+  "Network Cable": "Network Cable (To Tower Mfr)",
+  "Small Parts": "Small Parts (To Tower Mfr)",
+  "Tarpaulins": "Tarpaulins (To Tower Mfr)",
+  "Tower Door": "Tower Door (To Tower Mfr)",
+  "Tower Lighting": "Tower Lighting (To Tower Mfr)",
+  "Tower Aviation Light": "Tower Aviation Light (To Tower Mfr)",
+  "Damper": "Damper (Direct to Site)",
+  "LV-Cables": "Supply Cable (LV)",
+  "MV-Cables": "Power Cable (MV)",
+  "Cable Clamps": "Powercable Clamps",
 };
 
 const DESTINATION_OPTIONS = [
@@ -1122,7 +1122,7 @@ function InternalsPriceListPage() {
                   : "bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-500/20"
               }`}
             >
-              <span>🏭 Tower Mfr</span>
+              <span>Tower Mfr</span>
               <span className="text-[10px] font-mono opacity-80">
                 ({INTERNALS_COMPONENTS.filter((c) => c.destination === "Tower Manufacturer").length})
               </span>
@@ -1136,7 +1136,7 @@ function InternalsPriceListPage() {
                   : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
               }`}
             >
-              <span>🏞️ Direct to Site</span>
+              <span>Direct to Site</span>
               <span className="text-[10px] font-mono opacity-80">
                 ({INTERNALS_COMPONENTS.filter((c) => c.destination === "Direct to Site").length})
               </span>
@@ -1158,24 +1158,25 @@ function InternalsPriceListPage() {
               (p) => p.category === comp.name || aliases.includes(p.category)
             ).length;
             const isSite = comp.destination === "Direct to Site";
-            const icon = COMPONENT_ICON_MAP[comp.name] || "📦";
 
             return (
               <button
                 key={comp.id}
                 type="button"
                 onClick={() => handleCategoryChange(comp.name)}
-                className={`p-2.5 rounded-lg text-left transition-all cursor-pointer border flex flex-col justify-between gap-1.5 ${
+                className={`p-2.5 rounded-lg text-left transition-all cursor-pointer border flex flex-col justify-between gap-2 ${
                   isSelected
                     ? "bg-primary/10 border-primary shadow-xs ring-2 ring-primary/30"
                     : "bg-card/70 hover:bg-muted/80 text-muted-foreground hover:text-foreground border-border/80"
                 }`}
               >
-                <div className="flex items-start justify-between gap-1">
-                  <span className="text-base select-none leading-none pt-0.5">{icon}</span>
+                <div className="flex items-center justify-between gap-1 w-full">
+                  <span className="text-[10px] text-muted-foreground/80 font-mono font-medium truncate max-w-[100px]" title={comp.category}>
+                    {comp.category}
+                  </span>
                   <Badge
                     variant="outline"
-                    className={`text-[9px] px-1.5 py-0 h-4 leading-tight font-medium ${
+                    className={`text-[9px] px-1.5 py-0 h-4 leading-tight font-medium shrink-0 ${
                       isSite
                         ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
                         : "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30"
@@ -1185,10 +1186,10 @@ function InternalsPriceListPage() {
                   </Badge>
                 </div>
 
-                <div>
+                <div className="pt-0.5">
                   <div
                     className={`text-xs font-semibold leading-tight truncate ${
-                      isSelected ? "text-primary" : "text-foreground"
+                      isSelected ? "text-primary font-bold" : "text-foreground"
                     }`}
                     title={comp.name}
                   >
@@ -1825,7 +1826,6 @@ function InternalsPriceListPage() {
                                           }`}
                                         >
                                           YoY: {quote.deltaYoYPercent > 0 ? "+" : ""}{quote.deltaYoYPercent}%
-                                          {quote.deltaYoYPercent < 0 ? " 📉" : " 📈"}
                                         </span>
                                       )}
                                     </div>
@@ -2541,7 +2541,6 @@ function InternalsPriceListPage() {
                 <SelectContent className="max-h-64">
                   {INTERNALS_COMPONENTS.map((c) => (
                     <SelectItem key={c.name} value={c.name} className="text-xs">
-                      <span className="mr-1.5">{COMPONENT_ICON_MAP[c.name] || "📦"}</span>
                       {c.name} — {c.destination === "Direct to Site" ? "Direct to Site" : "Tower Manufacturer"}
                     </SelectItem>
                   ))}

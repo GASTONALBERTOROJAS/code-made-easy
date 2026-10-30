@@ -198,7 +198,7 @@ function InternalsProjectDetail() {
                           </TableCell>
                           <TableCell>
                             <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10.5px] font-medium ${destination === 'Direct to Site' ? 'bg-primary-tint text-primary font-semibold border border-primary/20' : 'bg-muted text-muted-foreground'}`}>
-                              {destination === "Direct to Site" ? "📍 Direct to Site" : "Tower Manufacturer"}
+                              {destination === "Direct to Site" ? "Direct to Site" : "Tower Manufacturer"}
                             </span>
                           </TableCell>
                           <TableCell className="text-right text-muted-foreground">{c.qty}</TableCell>

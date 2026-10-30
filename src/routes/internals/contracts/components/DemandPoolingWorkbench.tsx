@@ -177,7 +177,7 @@ export function DemandPoolingWorkbench({ poolingGroups }: DemandPoolingWorkbench
                   </div>
                   {group.anchorCageNordexAvailable && (
                     <Badge className="bg-amber-600 text-white text-[10.5px] font-semibold whitespace-nowrap ml-2">
-                      ⚡ Nordex Anchor Transfer Rate Available (€3,100–€4,200)
+                      Nordex Anchor Transfer Rate Available (€3,100–€4,200)
                     </Badge>
                   )}
                 </div>
