@@ -558,7 +558,7 @@ function InternalsPriceListPage() {
                 if (qty > 0) {
                   parsedItems.push({
                     towerModel: tower,
-                    componentName: `Abrazadera ${col.name}`,
+                    componentName: `Cable Clamp ${col.name}`,
                     sapCode: col.sapCode,
                     nxDoc: bomDoc,
                     norm: "Universal",
@@ -1129,16 +1129,16 @@ function InternalsPriceListPage() {
             </button>
             <button
               type="button"
-              onClick={() => setDestinationFilter("Parque")}
+              onClick={() => setDestinationFilter("Direct to Site")}
               className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-                destinationFilter === "Parque"
+                destinationFilter === "Direct to Site"
                   ? "bg-emerald-600 text-white shadow-xs font-semibold"
                   : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
               }`}
             >
-              <span>🏞️ Directo a Parque</span>
+              <span>🏞️ Direct to Site</span>
               <span className="text-[10px] font-mono opacity-80">
-                ({INTERNALS_COMPONENTS.filter((c) => c.destination === "Parque").length})
+                ({INTERNALS_COMPONENTS.filter((c) => c.destination === "Direct to Site").length})
               </span>
             </button>
           </div>
@@ -1157,7 +1157,7 @@ function InternalsPriceListPage() {
             const count = (pricelistsData?.pricelists || []).filter(
               (p) => p.category === comp.name || aliases.includes(p.category)
             ).length;
-            const isParque = comp.destination === "Parque";
+            const isSite = comp.destination === "Direct to Site";
             const icon = COMPONENT_ICON_MAP[comp.name] || "📦";
 
             return (
@@ -1176,12 +1176,12 @@ function InternalsPriceListPage() {
                   <Badge
                     variant="outline"
                     className={`text-[9px] px-1.5 py-0 h-4 leading-tight font-medium ${
-                      isParque
+                      isSite
                         ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
                         : "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30"
                     }`}
                   >
-                    {isParque ? "Parque" : "Tower Mfr"}
+                    {isSite ? "Direct to Site" : "Tower Mfr"}
                   </Badge>
                 </div>
 
@@ -2505,13 +2505,13 @@ function InternalsPriceListPage() {
               <Badge
                 variant="outline"
                 className={`text-[9px] px-1.5 py-0 h-4 leading-tight font-medium ${
-                  getInternalsComponentDestination(newPlCategory) === "Parque"
+                  getInternalsComponentDestination(newPlCategory) === "Direct to Site"
                     ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
                     : "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30"
                 }`}
               >
-                {getInternalsComponentDestination(newPlCategory) === "Parque"
-                  ? "Directo a Parque"
+                {getInternalsComponentDestination(newPlCategory) === "Direct to Site"
+                  ? "Direct to Site"
                   : "Tower Manufacturer"}
               </Badge>
             </DialogDescription>
@@ -2542,7 +2542,7 @@ function InternalsPriceListPage() {
                   {INTERNALS_COMPONENTS.map((c) => (
                     <SelectItem key={c.name} value={c.name} className="text-xs">
                       <span className="mr-1.5">{COMPONENT_ICON_MAP[c.name] || "📦"}</span>
-                      {c.name} — {c.destination === "Parque" ? "Directo a Parque" : "Tower Manufacturer"}
+                      {c.name} — {c.destination === "Direct to Site" ? "Direct to Site" : "Tower Manufacturer"}
                     </SelectItem>
                   ))}
                 </SelectContent>

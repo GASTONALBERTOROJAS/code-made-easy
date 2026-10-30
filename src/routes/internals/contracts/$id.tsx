@@ -278,7 +278,7 @@ function ContractDetail() {
       currencies: draftCurrencies.map(c => ({
         currency: c.currency,
         basePrice: parseFloat(c.basePrice) || 0,
-        conditions: c.conditions || "Precio base",
+        conditions: c.conditions || "Base Price",
         type: c.type || "Base Price"
       }))
     };
@@ -601,7 +601,7 @@ function ContractDetail() {
 
               {/* Manufacturers in use */}
               <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white flex flex-col">
-                <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><Factory className="h-4.5 w-4.5 text-primary" /> Fabricantes Destino</h3>
+                <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><Factory className="h-4.5 w-4.5 text-primary" /> Destination Manufacturers</h3>
                 
                 <div className="flex-1">
                   <h4 className="text-[11px] font-semibold text-muted-foreground mb-3 uppercase tracking-wider">{t("internals.contracts.details.regions.in_use" as any)}</h4>
@@ -1277,31 +1277,31 @@ function ContractDetail() {
               
               <Dialog open={isAddNoteOpen} onOpenChange={setIsAddNoteOpen}>
                 <DialogTrigger asChild>
-                  <Button variant="outline" size="sm" className="h-8 text-[12px]"><Plus className="h-3 w-3 mr-1" /> Añadir Nota</Button>
+                  <Button variant="outline" size="sm" className="h-8 text-[12px]"><Plus className="h-3 w-3 mr-1" /> Add Note</Button>
                 </DialogTrigger>
                 <DialogContent className="sm:max-w-[425px]">
                   <DialogHeader>
-                    <DialogTitle>Añadir Nuevo Evento</DialogTitle>
+                    <DialogTitle>Add New Event</DialogTitle>
                     <DialogDescription>
-                      Registra una nueva negociación, reunión o hito para este contrato.
+                      Record a new negotiation, meeting, or milestone for this contract.
                     </DialogDescription>
                   </DialogHeader>
                   <div className="grid gap-4 py-4">
                     <div className="space-y-2">
-                      <Label htmlFor="desc" className="text-[12px]">Descripción del hito</Label>
-                      <Input id="desc" value={newNoteDesc} onChange={(e) => setNewNoteDesc(e.target.value)} placeholder="Ej. Revisión de precios Q4..." className="h-8 text-[13px]" />
+                      <Label htmlFor="desc" className="text-[12px]">Milestone Description</Label>
+                      <Input id="desc" value={newNoteDesc} onChange={(e) => setNewNoteDesc(e.target.value)} placeholder="E.g. Q4 price review..." className="h-8 text-[13px]" />
                     </div>
                     <div className="space-y-2">
-                      <Label className="text-[12px]">Estado / Resultado</Label>
+                      <Label className="text-[12px]">Status / Outcome</Label>
                       <div className="flex gap-2">
-                        <button onClick={() => setNewNoteOutcome("pending")} className={`flex-1 py-1.5 text-[12px] rounded-md font-medium border ${newNoteOutcome === "pending" ? "border-warning bg-warning/10 text-warning" : "border-border text-muted-foreground hover:bg-muted/50"}`}>En proceso</button>
-                        <button onClick={() => setNewNoteOutcome("approved")} className={`flex-1 py-1.5 text-[12px] rounded-md font-medium border ${newNoteOutcome === "approved" ? "border-success bg-success/10 text-success" : "border-border text-muted-foreground hover:bg-muted/50"}`}>Aprobado</button>
-                        <button onClick={() => setNewNoteOutcome("rejected")} className={`flex-1 py-1.5 text-[12px] rounded-md font-medium border ${newNoteOutcome === "rejected" ? "border-danger bg-danger/10 text-danger" : "border-border text-muted-foreground hover:bg-muted/50"}`}>Rechazado</button>
+                        <button onClick={() => setNewNoteOutcome("pending")} className={`flex-1 py-1.5 text-[12px] rounded-md font-medium border ${newNoteOutcome === "pending" ? "border-warning bg-warning/10 text-warning" : "border-border text-muted-foreground hover:bg-muted/50"}`}>Pending</button>
+                        <button onClick={() => setNewNoteOutcome("approved")} className={`flex-1 py-1.5 text-[12px] rounded-md font-medium border ${newNoteOutcome === "approved" ? "border-success bg-success/10 text-success" : "border-border text-muted-foreground hover:bg-muted/50"}`}>Approved</button>
+                        <button onClick={() => setNewNoteOutcome("rejected")} className={`flex-1 py-1.5 text-[12px] rounded-md font-medium border ${newNoteOutcome === "rejected" ? "border-danger bg-danger/10 text-danger" : "border-border text-muted-foreground hover:bg-muted/50"}`}>Rejected</button>
                       </div>
                     </div>
                   </div>
                   <DialogFooter>
-                    <Button variant="outline" onClick={() => setIsAddNoteOpen(false)} className="h-8 text-[12px]">Cancelar</Button>
+                    <Button variant="outline" onClick={() => setIsAddNoteOpen(false)} className="h-8 text-[12px]">Cancel</Button>
                     <Button 
                       className="h-8 text-[12px]"
                       disabled={!newNoteDesc.trim()}
@@ -1324,7 +1324,7 @@ function ContractDetail() {
                         await addContractNegotiation({ data: { contractId: contract.id, ...newNote } });
                       }}
                     >
-                      Guardar Evento
+                      Save Event
                     </Button>
                   </DialogFooter>
                 </DialogContent>

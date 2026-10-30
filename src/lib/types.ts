@@ -276,7 +276,7 @@ export interface SupplierContact {
   name?: string;
 }
 
-export type InternalsLogisticsDestination = "Parque" | "Tower Manufacturer";
+export type InternalsLogisticsDestination = "Direct to Site" | "Tower Manufacturer";
 
 export interface InternalsComponentDef {
   id: string;
@@ -287,11 +287,11 @@ export interface InternalsComponentDef {
 }
 
 export const INTERNALS_COMPONENTS: readonly InternalsComponentDef[] = [
-  { id: "anchor-cage", name: "Anchor Cage", destination: "Parque", category: "Foundation & Anchors", defaultUnit: "Set" },
+  { id: "anchor-cage", name: "Anchor Cage", destination: "Direct to Site", category: "Foundation & Anchors", defaultUnit: "Set" },
   { id: "supply-cable-lv", name: "Supply Cable (LV)", destination: "Tower Manufacturer", category: "Cables & Power", defaultUnit: "Set" },
-  { id: "power-cable-mv", name: "Power Cable (MV)", destination: "Parque", category: "Cables & Power", defaultUnit: "Set" },
+  { id: "power-cable-mv", name: "Power Cable (MV)", destination: "Direct to Site", category: "Cables & Power", defaultUnit: "Set" },
   { id: "powercable-clamps", name: "Powercable Clamps", destination: "Tower Manufacturer", category: "Cables & Power", defaultUnit: "Set" },
-  { id: "tower-bolts", name: "Tower Bolts", destination: "Parque", category: "Fasteners & Hardware", defaultUnit: "Set" },
+  { id: "tower-bolts", name: "Tower Bolts", destination: "Direct to Site", category: "Fasteners & Hardware", defaultUnit: "Set" },
   { id: "service-lift", name: "Service Lift", destination: "Tower Manufacturer", category: "Access & Safety", defaultUnit: "Set" },
   { id: "ladder", name: "Ladder", destination: "Tower Manufacturer", category: "Access & Safety", defaultUnit: "Set" },
   { id: "interior-mechanical-internals", name: "Interior Mechanical Internals", destination: "Tower Manufacturer", category: "Platforms & Structures", defaultUnit: "Set" },
@@ -301,7 +301,7 @@ export const INTERNALS_COMPONENTS: readonly InternalsComponentDef[] = [
   { id: "tower-door", name: "Tower Door", destination: "Tower Manufacturer", category: "Doors & Access", defaultUnit: "Set" },
   { id: "tower-lighting", name: "Tower Lighting", destination: "Tower Manufacturer", category: "Lighting & Safety", defaultUnit: "Set" },
   { id: "tower-aviation-light", name: "Tower Aviation Light", destination: "Tower Manufacturer", category: "Lighting & Safety", defaultUnit: "Set" },
-  { id: "damper", name: "Damper", destination: "Parque", category: "Dampers & Vibration", defaultUnit: "Set" },
+  { id: "damper", name: "Damper", destination: "Direct to Site", category: "Dampers & Vibration", defaultUnit: "Set" },
 ] as const;
 
 export const INTERNALS_CATEGORIES = [
@@ -335,9 +335,11 @@ export function getInternalsComponentDestination(componentOrCategoryName: string
     lower.includes("bolt") ||
     lower.includes("power cable (mv)") ||
     lower.includes("mv-cable") ||
-    lower.includes("damper")
+    lower.includes("damper") ||
+    lower.includes("site") ||
+    lower.includes("parque")
   ) {
-    return "Parque";
+    return "Direct to Site";
   }
   return "Tower Manufacturer";
 }

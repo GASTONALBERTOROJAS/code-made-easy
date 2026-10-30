@@ -214,13 +214,14 @@ export const getComponentCatalog = createServerFn({ method: "GET" })
 
 export const addComponentToCatalog = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: { name: string; category: string; defaultUnit: string; destination?: string } }) => {
     try {
-      const isAnchorCage = data.name.trim().toUpperCase() === "ANCHOR CAGE";
+      const n = data.name.trim().toUpperCase();
+      const isDirectToSite = n === "ANCHOR CAGE" || n === "POWER CABLE (MV)" || n === "TOWER BOLTS" || n === "DAMPER";
       await db.insert(dbInternalsComponentCatalog).values({
         id: crypto.randomUUID(),
         name: data.name,
         category: data.category,
         defaultUnit: data.defaultUnit,
-        destination: isAnchorCage ? "Parque" : (data.destination || "Fábrica"),
+        destination: isDirectToSite ? "Direct to Site" : (data.destination || "Tower Manufacturer"),
       });
       return { success: true };
     } catch (err: any) {
@@ -233,14 +234,15 @@ export const updateComponentInCatalog = createServerFn({ method: "POST" }).input
       const oldComp = await db.select().from(dbInternalsComponentCatalog).where(eq(dbInternalsComponentCatalog.id, data.id)).limit(1);
       if (!oldComp.length) throw new Error("Component not found in catalog");
       const oldName = oldComp[0].name;
-      const isAnchorCage = data.name.trim().toUpperCase() === "ANCHOR CAGE";
+      const n = data.name.trim().toUpperCase();
+      const isDirectToSite = n === "ANCHOR CAGE" || n === "POWER CABLE (MV)" || n === "TOWER BOLTS" || n === "DAMPER";
 
       await db.update(dbInternalsComponentCatalog)
         .set({
           name: data.name,
           category: data.category,
           defaultUnit: data.defaultUnit,
-          destination: isAnchorCage ? "Parque" : (data.destination || "Fábrica")
+          destination: isDirectToSite ? "Direct to Site" : (data.destination || "Tower Manufacturer")
         })
         .where(eq(dbInternalsComponentCatalog.id, data.id));
 

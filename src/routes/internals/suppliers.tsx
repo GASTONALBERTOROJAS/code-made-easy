@@ -245,7 +245,7 @@ function SuppliersPage() {
     } else {
       setEditingSupplierId(null);
       setNewName("");
-      setNewCategories(["LV-Cables"]);
+      setNewCategories(["Supply Cable (LV)"]);
       setNewCountry("");
       setNewIncoterm("EXW");
       setNewStatus("active");
@@ -504,7 +504,7 @@ function SuppliersPage() {
                         <div className="grid gap-1">
                           <Label className="text-[10px] uppercase text-muted-foreground">Role / Title</Label>
                           <Input
-                            placeholder="Ej. KAM, Sales Lead"
+                            placeholder="E.g. KAM, Sales Lead"
                             value={contact.role || ""}
                             onChange={e => {
                               const updated = [...newContacts];
@@ -748,7 +748,7 @@ function SuppliersPage() {
                         {supplier.contacts && supplier.contacts.length > 0 ? (
                           supplier.contacts.slice(0, 2).map((c, i) => (
                             <div key={i} className="truncate">
-                              <span className="font-semibold text-foreground">{c.name || c.role || "Contacto"}</span>
+                              <span className="font-semibold text-foreground">{c.name || c.role || "Contact"}</span>
                               {c.email && <span className="ml-1 opacity-70">({c.email})</span>}
                             </div>
                           ))
@@ -756,7 +756,7 @@ function SuppliersPage() {
                           <span className="italic opacity-50">—</span>
                         )}
                         {supplier.contacts && supplier.contacts.length > 2 && (
-                          <span className="text-[10px] text-primary">+{supplier.contacts.length - 2} más...</span>
+                          <span className="text-[10px] text-primary">+{supplier.contacts.length - 2} more...</span>
                         )}
                       </div>
                     </td>

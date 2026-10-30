@@ -470,9 +470,9 @@ function InternalsDashboard() {
              <select value={newCatUnit} onChange={e => setNewCatUnit(e.target.value)} className="h-8 rounded-md border border-input bg-background px-2 text-[12px] w-24">
                 {standardUnits.map(u => <option key={u} value={u}>{u}</option>)}
              </select>
-             <select value={newCatDestination} onChange={e => setNewCatDestination(e.target.value)} className="h-8 rounded-md border border-input bg-background px-2 text-[12px] w-[110px]">
-                <option value="Fábrica">{t("internals.towers.destination.factory")}</option>
-                <option value="Parque">{t("internals.towers.destination.site")}</option>
+             <select value={newCatDestination} onChange={e => setNewCatDestination(e.target.value)} className="h-8 rounded-md border border-input bg-background px-2 text-[12px] w-[150px]">
+                <option value="Tower Manufacturer">Tower Manufacturer</option>
+                <option value="Direct to Site">Direct to Site</option>
              </select>
              <Button size="sm" className="h-8 text-[12px]" onClick={handleAddCatalog}>Add</Button>
           </div>
@@ -480,10 +480,10 @@ function InternalsDashboard() {
             <table className="w-full text-left text-[12.5px]">
               <thead className="bg-muted/40 text-[11px] uppercase tracking-wider text-muted-foreground border-b border-border">
                 <tr>
-                  <th className="px-4 py-2 font-semibold">Nombre</th>
+                  <th className="px-4 py-2 font-semibold">Name</th>
                   <th className="px-4 py-2 font-semibold">Category</th>
-                  <th className="px-4 py-2 font-semibold text-center">Und. Defecto</th>
-                  <th className="px-4 py-2 font-semibold text-center">{t("internals.towers.destination")}</th>
+                  <th className="px-4 py-2 font-semibold text-center">Default Unit</th>
+                  <th className="px-4 py-2 font-semibold text-center">Destination</th>
                   <th className="px-4 py-2 font-semibold w-10"></th>
                 </tr>
               </thead>
@@ -506,15 +506,21 @@ function InternalsDashboard() {
                           </select>
                         </td>
                         <td className="px-4 py-2">
-                          <select 
-                            value={editingCatData.name.trim().toUpperCase() === "ANCHOR CAGE" ? "Parque" : editingCatData.destination} 
-                            disabled={editingCatData.name.trim().toUpperCase() === "ANCHOR CAGE"}
-                            onChange={e => setEditingCatData(prev => ({ ...prev, destination: e.target.value }))} 
-                            className={`h-8 rounded-md border border-input bg-background px-2 text-[12px] w-full ${editingCatData.name.trim().toUpperCase() === "ANCHOR CAGE" ? "cursor-not-allowed bg-muted/50 font-semibold" : ""}`}
-                          >
-                            <option value="Fábrica">{t("internals.towers.destination.factory")}</option>
-                            <option value="Parque">{t("internals.towers.destination.site")}</option>
-                          </select>
+                          {(() => {
+                            const n = (editingCatData.name || "").trim().toUpperCase();
+                            const isDirect = n === "ANCHOR CAGE" || n === "POWER CABLE (MV)" || n === "TOWER BOLTS" || n === "DAMPER";
+                            return (
+                              <select 
+                                value={isDirect ? "Direct to Site" : (editingCatData.destination || "Tower Manufacturer")} 
+                                disabled={isDirect}
+                                onChange={e => setEditingCatData(prev => ({ ...prev, destination: e.target.value }))} 
+                                className={`h-8 rounded-md border border-input bg-background px-2 text-[12px] w-full ${isDirect ? "cursor-not-allowed bg-muted/50 font-semibold" : ""}`}
+                              >
+                                <option value="Tower Manufacturer">Tower Manufacturer</option>
+                                <option value="Direct to Site">Direct to Site</option>
+                              </select>
+                            );
+                          })()}
                         </td>
                         <td className="px-4 py-2 text-right">
                           <div className="flex justify-end gap-1">
@@ -534,7 +540,7 @@ function InternalsDashboard() {
                             <span>{c.name}</span>
                             {c.name.trim().toUpperCase() === "ANCHOR CAGE" && (
                               <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-primary/10 text-primary border border-primary/20">
-                                {t("internals.towers.mandatory")}
+                                Mandatory
                               </span>
                             )}
                           </div>
@@ -542,13 +548,19 @@ function InternalsDashboard() {
                         <td className="px-4 py-2 text-muted-foreground">{c.category}</td>
                         <td className="px-4 py-2 text-center text-muted-foreground font-mono">{c.defaultUnit}</td>
                         <td className="px-4 py-2 text-center">
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium ${c.destination === 'Parque' ? 'bg-primary-tint text-primary' : 'bg-muted text-muted-foreground'}`}>
-                            {c.destination === 'Parque' ? t("internals.towers.destination.site") : t("internals.towers.destination.factory")}
-                          </span>
+                          {(() => {
+                            const n = (c.name || "").trim().toUpperCase();
+                            const isDirect = n === "ANCHOR CAGE" || n === "POWER CABLE (MV)" || n === "TOWER BOLTS" || n === "DAMPER" || c.destination === "Direct to Site" || c.destination === "Parque";
+                            return (
+                              <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium ${isDirect ? 'bg-primary-tint text-primary' : 'bg-muted text-muted-foreground'}`}>
+                                {isDirect ? "Direct to Site" : "Tower Manufacturer"}
+                              </span>
+                            );
+                          })()}
                         </td>
                         <td className="px-4 py-2 text-right">
                           <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity" style={{ opacity: 1 }}>
-                            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-primary" onClick={() => { setEditingCatId(c.id); setEditingCatData({ name: c.name, category: c.category, defaultUnit: c.defaultUnit, destination: c.destination || "Fábrica" }); }}>
+                            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-primary" onClick={() => { setEditingCatId(c.id); setEditingCatData({ name: c.name, category: c.category, defaultUnit: c.defaultUnit, destination: c.destination || "Tower Manufacturer" }); }}>
                               <Edit2 className="h-3.5 w-3.5" />
                             </Button>
                             {c.name.trim().toUpperCase() !== "ANCHOR CAGE" && (
@@ -641,8 +653,12 @@ function InternalsDashboard() {
             const totalRules = rules.length;
 
             // 6. Components Destination Breakdown
-            const componentsToFactory = catalogRes.filter((c: any) => c.destination === 'Fábrica').length;
-            const componentsToSite = catalogRes.filter((c: any) => c.destination === 'Parque').length;
+            const isSiteComp = (c: any) => {
+              const n = (c.name || "").trim().toUpperCase();
+              return n === "ANCHOR CAGE" || n === "POWER CABLE (MV)" || n === "TOWER BOLTS" || n === "DAMPER" || c.destination === "Direct to Site" || c.destination === "Parque";
+            };
+            const componentsToSite = catalogRes.filter(isSiteComp).length;
+            const componentsToFactory = totalComponents - componentsToSite;
 
             // Chart Data: Sourcing Risk
             let singleSourced = 0;
@@ -938,15 +954,15 @@ function InternalsDashboard() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Building2 className="h-5 w-5 text-primary" />
-              {drilldownType === "total" && "Todos los Proyectos Activos"}
+              {drilldownType === "total" && "All Active Projects"}
               {drilldownType === "critical" && "Projects with Critical Lead Time (< 32 weeks)"}
-              {drilldownType === "assigned" && "Proyectos con Suministro Asignado (En Curso)"}
+              {drilldownType === "assigned" && "Projects with Assigned Supply (In Progress)"}
               {drilldownType === "pending" && "Projects with Pending Supply (At Risk / Delayed)"}
               {drilldownType === "suppliers" && "Qualified Internals Suppliers"}
             </DialogTitle>
             <DialogDescription>
               {drilldownType === "total" && "Complete list of internal projects currently in execution."}
-              {drilldownType === "critical" && "Proyectos con plazos de entrega cortos (menos de 32 semanas) que requieren seguimiento urgente."}
+              {drilldownType === "critical" && "Projects with short lead times (under 32 weeks) requiring urgent follow-up."}
               {drilldownType === "assigned" && "Projects with all suppliers allocated and active quotes."}
               {drilldownType === "pending" && "Projects with unassigned components or schedule deviations."}
               {drilldownType === "suppliers" && "Internals suppliers qualified in the system with contact details."}
@@ -1118,13 +1134,13 @@ function AddSupplierDialog({ onAdd }: { onAdd: (s: Supplier) => void }) {
   const handleSave = () => {
     const newSupplier: Supplier = {
       id: `S-${Math.floor(Math.random() * 1000)}`,
-      name: name || "Nuevo Proveedor Registrado",
-      email: email || "nuevo@proveedor.com",
+      name: name || "New Registered Supplier",
+      email: email || "new@supplier.com",
       country: country || "🌐 XX",
       region: "Global",
       incoterm: incoterm || "TBD",
       role: "Distributor",
-      components: selectedComponents.length > 0 ? selectedComponents : ["Componente nuevo"],
+      components: selectedComponents.length > 0 ? selectedComponents : ["New component"],
       active: true
     };
     onAdd(newSupplier);
@@ -1150,21 +1166,21 @@ function AddSupplierDialog({ onAdd }: { onAdd: (s: Supplier) => void }) {
         </DialogHeader>
         <div className="grid gap-4 py-4">
           <div className="grid gap-2">
-            <Label htmlFor="name" className="text-[12px]">Nombre de Empresa</Label>
-            <Input id="name" value={name} onChange={e => setName(e.target.value)} placeholder="Ej. Nordex Corp" className="h-9 text-[13px]" />
+            <Label htmlFor="name" className="text-[12px]">Company Name</Label>
+            <Input id="name" value={name} onChange={e => setName(e.target.value)} placeholder="E.g. Nordex Corp" className="h-9 text-[13px]" />
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="email" className="text-[12px]">Correo de Contacto</Label>
-            <Input id="email" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="contacto@empresa.com" className="h-9 text-[13px]" />
+            <Label htmlFor="email" className="text-[12px]">Contact Email</Label>
+            <Input id="email" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="contact@company.com" className="h-9 text-[13px]" />
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="grid gap-2">
               <Label htmlFor="country" className="text-[12px]">Country</Label>
-              <Input id="country" value={country} onChange={e => setCountry(e.target.value)} placeholder="Ej. 🇩🇪 DE" className="h-9 text-[13px]" />
+              <Input id="country" value={country} onChange={e => setCountry(e.target.value)} placeholder="E.g. 🇩🇪 DE" className="h-9 text-[13px]" />
             </div>
             <div className="grid gap-2">
               <Label htmlFor="incoterm" className="text-[12px]">Incoterm</Label>
-              <Input id="incoterm" value={incoterm} onChange={e => setIncoterm(e.target.value)} placeholder="Ej. DDP" className="h-9 text-[13px]" />
+              <Input id="incoterm" value={incoterm} onChange={e => setIncoterm(e.target.value)} placeholder="E.g. DDP" className="h-9 text-[13px]" />
             </div>
           </div>
           <div className="grid gap-2 mt-2">
@@ -1633,9 +1649,11 @@ function TowersPanel({ catalog }: { catalog: any[] }) {
                 </tr>
               ) : (
                 selected.components.map((c, i) => {
-                  const isAnchorCage = c.name.trim().toUpperCase() === "ANCHOR CAGE";
-                  const catEntry = catalog.find(cat => cat.name?.trim().toUpperCase() === c.name?.trim().toUpperCase());
-                  const destination = isAnchorCage ? "Parque" : (catEntry?.destination || "Fábrica");
+                  const n = (c.name || "").trim().toUpperCase();
+                  const isSite = n === "ANCHOR CAGE" || n === "POWER CABLE (MV)" || n === "TOWER BOLTS" || n === "DAMPER";
+                  const catEntry = catalog.find(cat => cat.name?.trim().toUpperCase() === n);
+                  const destination = isSite ? "Direct to Site" : (catEntry?.destination === "Direct to Site" || catEntry?.destination === "Parque" ? "Direct to Site" : "Tower Manufacturer");
+                  const isAnchorCage = n === "ANCHOR CAGE";
                   return (
                     <tr key={i} className={`border-t border-border hover:bg-muted/30 ${isAnchorCage ? "bg-primary/[0.02]" : ""}`}>
                       <td className="px-5 py-3 text-foreground">
@@ -1643,15 +1661,15 @@ function TowersPanel({ catalog }: { catalog: any[] }) {
                           <span className={isAnchorCage ? "font-semibold" : ""}>{c.name}</span>
                           {isAnchorCage && (
                             <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-primary/10 text-primary border border-primary/20">
-                              {t("internals.towers.mandatory")}
+                              Mandatory
                             </span>
                           )}
                         </div>
                       </td>
                       <td className="px-3 py-3 text-muted-foreground">{c.category}</td>
                       <td className="px-3 py-3">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium ${destination === 'Parque' ? 'bg-primary-tint text-primary font-semibold border border-primary/20' : 'bg-muted text-muted-foreground'}`}>
-                          {destination === "Parque" ? `📍 ${t("internals.towers.destination.site")}` : t("internals.towers.destination.factory")}
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium ${destination === 'Direct to Site' ? 'bg-primary-tint text-primary font-semibold border border-primary/20' : 'bg-muted text-muted-foreground'}`}>
+                          {destination === "Direct to Site" ? "📍 Direct to Site" : "Tower Manufacturer"}
                         </span>
                       </td>
                       <td className="px-5 py-3 text-right font-mono text-foreground">
@@ -2194,11 +2212,11 @@ function RegionsPanel() {
             <table className="w-full text-[13px]">
               <thead className="bg-muted/40">
                 <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground border-b border-border">
-                  <th className="px-4 py-2.5 font-semibold">Código / Proyecto</th>
-                  <th className="px-4 py-2.5 font-semibold">Modelo de Torre</th>
-                  <th className="px-4 py-2.5 font-semibold">Ubicación</th>
-                  <th className="px-4 py-2.5 font-semibold text-right">Plazo</th>
-                  <th className="px-4 py-2.5 font-semibold text-center">Estado</th>
+                  <th className="px-4 py-2.5 font-semibold">Code / Project</th>
+                  <th className="px-4 py-2.5 font-semibold">Tower Model</th>
+                  <th className="px-4 py-2.5 font-semibold">Location</th>
+                  <th className="px-4 py-2.5 font-semibold text-right">Lead Time</th>
+                  <th className="px-4 py-2.5 font-semibold text-center">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">

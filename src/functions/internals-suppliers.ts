@@ -8,7 +8,7 @@ import { type Supplier, type SupplierContact } from "@/lib/types";
 // --- VALIDATION SCHEMAS ---
 const supplierContactInputSchema = z.object({
   id: z.string().optional(),
-  country: z.string().min(1, "El país es obligatorio"),
+  country: z.string().min(1, "Country is required"),
   phone: z.string().optional(),
   email: z.string().optional(),
   role: z.string().optional(),
@@ -16,7 +16,7 @@ const supplierContactInputSchema = z.object({
 });
 
 export const addSupplierInputSchema = z.object({
-  name: z.string().min(2, "El nombre debe tener al menos 2 caracteres"),
+  name: z.string().min(2, "Name must be at least 2 characters"),
   notes: z.string().optional(),
   country: z.string().optional(),
   incoterm: z.string().optional(),

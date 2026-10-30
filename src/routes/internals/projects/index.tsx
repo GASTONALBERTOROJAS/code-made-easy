@@ -158,7 +158,7 @@ function getProjectComponents(project: any, towersCatalog: any[]) {
       qtyPerTower: 1,
       totalQty: totalWtg,
       unit: "set",
-      destination: "Parque"
+      destination: "Direct to Site"
     });
   }
 
@@ -1240,14 +1240,20 @@ function InternalsProjectsDashboard() {
                                         {projectComponents.map((comp, idx) => (
                                           <div key={idx} className="flex items-center justify-between text-[11.5px] py-1 border-b border-border/30 last:border-0">
                                             <div className="flex items-center gap-1.5 min-w-0">
-                                              <span className={cn(
-                                                "px-1 py-0.2 rounded text-[10px] font-semibold shrink-0",
-                                                comp.name === "ANCHOR CAGE" 
-                                                  ? "bg-emerald-500/10 text-emerald-700 border border-emerald-500/20"
-                                                  : "bg-muted text-muted-foreground border border-border/40"
-                                              )}>
-                                                {comp.destination === "Parque" ? (lang === "es" ? "Parque" : "Site") : (lang === "es" ? "Fábrica" : "Factory")}
-                                              </span>
+                                              {(() => {
+                                                const n = (comp.name || "").trim().toUpperCase();
+                                                const isSite = n === "ANCHOR CAGE" || n === "POWER CABLE (MV)" || n === "TOWER BOLTS" || n === "DAMPER" || comp.destination === "Direct to Site" || comp.destination === "Parque";
+                                                return (
+                                                  <span className={cn(
+                                                    "px-1 py-0.2 rounded text-[10px] font-semibold shrink-0",
+                                                    isSite 
+                                                      ? "bg-emerald-500/10 text-emerald-700 border border-emerald-500/20"
+                                                      : "bg-muted text-muted-foreground border border-border/40"
+                                                  )}>
+                                                    {isSite ? "Direct to Site" : "Tower Mfr"}
+                                                  </span>
+                                                );
+                                              })()}
                                               <span className="font-medium text-foreground truncate max-w-[130px]" title={comp.name}>
                                                 {comp.name}
                                               </span>

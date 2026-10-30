@@ -177,8 +177,10 @@ function InternalsProjectDetail() {
                   </TableHeader>
                   <TableBody>
                     {bom.components.map((c, i) => {
-                      const isAnchorCage = c.name.trim().toUpperCase() === "ANCHOR CAGE";
-                      const destination = isAnchorCage ? "Wind Farm" : (c.destination || "Factory");
+                      const n = (c.name || "").trim().toUpperCase();
+                      const isSite = n === "ANCHOR CAGE" || n === "POWER CABLE (MV)" || n === "TOWER BOLTS" || n === "DAMPER" || c.destination === "Direct to Site" || c.destination === "Parque";
+                      const destination = isSite ? "Direct to Site" : "Tower Manufacturer";
+                      const isAnchorCage = n === "ANCHOR CAGE";
                       return (
                         <TableRow key={i} className={isAnchorCage ? "bg-primary/[0.02]" : ""}>
                           <TableCell className="font-medium">
@@ -186,7 +188,7 @@ function InternalsProjectDetail() {
                               <span>{c.name}</span>
                               {isAnchorCage && (
                                 <Badge variant="outline" className="text-[10px] text-primary border-primary/30 font-semibold">
-                                  {t("internals.towers.mandatory")}
+                                  Mandatory
                                 </Badge>
                               )}
                             </div>
@@ -195,8 +197,8 @@ function InternalsProjectDetail() {
                             <Badge variant="secondary" className="font-normal">{c.category}</Badge>
                           </TableCell>
                           <TableCell>
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10.5px] font-medium ${destination === 'Parque' ? 'bg-primary-tint text-primary font-semibold border border-primary/20' : 'bg-muted text-muted-foreground'}`}>
-                              {destination === "Parque" ? `📍 ${t("internals.towers.destination.site")}` : t("internals.towers.destination.factory")}
+                            <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10.5px] font-medium ${destination === 'Direct to Site' ? 'bg-primary-tint text-primary font-semibold border border-primary/20' : 'bg-muted text-muted-foreground'}`}>
+                              {destination === "Direct to Site" ? "📍 Direct to Site" : "Tower Manufacturer"}
                             </span>
                           </TableCell>
                           <TableCell className="text-right text-muted-foreground">{c.qty}</TableCell>

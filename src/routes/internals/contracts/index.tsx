@@ -370,7 +370,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
           type: item.type,
           currency: item.currency,
           basePrice: parseFloat(item.basePrice) || 0,
-          conditions: item.conditions || "Precio base",
+          conditions: item.conditions || "Base Price",
           incoterm: item.incoterm,
           componentCategory: g.componentCategory,
           componentName: g.componentName,
@@ -414,7 +414,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       setAllowedManufacturersMap({}); setAdditionalConditions(""); setProductionTime("4"); setPaymentTerms("");
     } catch (e: any) {
       console.error("Save Contract Error:", e);
-      toast.error(e?.message || "Error al guardar el contrato en la base de datos.");
+      toast.error(e?.message || "Error saving contract to database.");
     } finally {
       setIsSaving(false);
     }
@@ -685,7 +685,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                   </div>
                   {isGlobalIncoterm ? (
                     <select value={incoterm} onChange={e => setIncoterm(e.target.value)} className="h-10 rounded-md border border-border bg-background px-3 text-[13px]">
-                      <option value="">Seleccionar...</option>
+                      <option value="">Select...</option>
                       {INCOTERMS.map(i => <option key={i} value={i}>{i}</option>)}
                     </select>
                   ) : (

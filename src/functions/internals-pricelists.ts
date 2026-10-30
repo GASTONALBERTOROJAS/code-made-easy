@@ -169,7 +169,7 @@ export interface PvoSimulationResult {
 // --- ZOD SCHEMAS ---
 const updateMarketIndexSchema = z.object({
   id: z.string(),
-  rate: z.number().positive("La tasa debe ser mayor a 0"),
+  rate: z.number().positive("Rate must be greater than 0"),
 });
 
 const updatePricelistItemSchema = z.object({
@@ -339,7 +339,7 @@ export const getInternalsPricelistDetails = createServerFn({ method: "POST" })
     }
   });
 
-// 3. Get Market Indices (Copper, Divisas, Granulado PA6)
+// 3. Get Market Indices (Copper, Foreign Exchange, PA6 Resin)
 export const getInternalsMarketIndices = createServerFn({ method: "GET" })
   .handler(async (): Promise<MarketIndex[]> => {
     try {
@@ -358,7 +358,7 @@ export const getInternalsMarketIndices = createServerFn({ method: "GET" })
     }
   });
 
-// 4. Update Market Index (p. ej. Cobre LME o EUR/RMB)
+// 4. Update Market Index (e.g. Copper LME or EUR/RMB)
 export const updateInternalsMarketIndex = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => updateMarketIndexSchema.parse(d))
   .handler(async ({ data }) => {
