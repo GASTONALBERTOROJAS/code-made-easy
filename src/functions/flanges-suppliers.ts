@@ -26,6 +26,7 @@ export const getFlangesSuppliers = createServerFn({ method: "GET" }).handler(asy
 });
 
 export const addFlangesSupplier = createServerFn({ method: "POST" })
+  .inputValidator((d: any) => d as any)
   .handler(async ({ data }: { data: any }) => {
   const newId = `S-${Date.now()}`;
   
@@ -52,6 +53,7 @@ export const addFlangesSupplier = createServerFn({ method: "POST" })
 });
 
 export const updateFlangesSupplier = createServerFn({ method: "POST" })
+  .inputValidator((d: any) => d as any)
   .handler(async ({ data }: { data: any }) => {
   // Update main info
   await db.update(dbFlangesSuppliers).set({
@@ -79,6 +81,7 @@ export const updateFlangesSupplier = createServerFn({ method: "POST" })
 });
 
 export const deleteFlangesSupplier = createServerFn({ method: "POST" })
+  .inputValidator((d: { id: string }) => d)
   .handler(async ({ data }: { data: { id: string } }) => {
   await db.delete(dbFlangesSuppliers).where(eq(dbFlangesSuppliers.id, data.id));
   return { success: true };

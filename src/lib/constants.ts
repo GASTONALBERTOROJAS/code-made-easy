@@ -36,6 +36,7 @@ export const COUNTRY_NAMES: Record<string, string> = {
 import type { ProjectStatus } from "./types";
 
 export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
+  draft: "Borrador",
   cao: "CAO",
   pre_release: "Pre-Release",
   pre_approved: "Pre-Aprobado",
@@ -46,6 +47,7 @@ export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
 };
 
 export const PROJECT_STATUS_COLORS: Record<ProjectStatus, string> = {
+  draft: "bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300",
   cao: "bg-info/10 text-info border-info/30",
   pre_release: "bg-warning/10 text-warning border-warning/30",
   pre_approved: "bg-primary/10 text-primary border-primary/30",
@@ -104,3 +106,62 @@ export const isManufacturerInRegion = (m: any, regionName?: string): boolean => 
 
   return false;
 };
+
+// ============================================================
+// OFFICIAL 12 CONVERSION ITEMS & PROCESS CATEGORIES
+// ============================================================
+export const BASE_CONVERSION_ITEMS = [
+  "Material - Oil Platform",
+  "Material - Heavy Boiling Area",
+  "Material - Painting Area",
+  "Labour - Cutting, Bevelling & Rolling",
+  "Labour - Longitudinal welding",
+  "Labour - Fit up and Circular Welding",
+  "Labour - Internals Welding - Bushings and NC100/NC112 treatment",
+  "Labour - Blasting and TSM",
+  "Labour - Painting",
+  "Labour - Mounting the tower interiors",
+  "Labour - Final inspection",
+  "Mark-up, Profit, Overheads",
+] as const;
+
+export type BaseConversionItemName = typeof BASE_CONVERSION_ITEMS[number];
+
+export const CONVERSION_CATEGORIES = [
+  {
+    category: "Workshop Materials",
+    description: "Materiales y consumibles de taller",
+    items: [
+      "Material - Oil Platform",
+      "Material - Heavy Boiling Area",
+      "Material - Painting Area",
+    ],
+  },
+  {
+    category: "Cutting, Bevelling & Welding",
+    description: "Corte, biselado, conformado y soldadura",
+    items: [
+      "Labour - Cutting, Bevelling & Rolling",
+      "Labour - Longitudinal welding",
+      "Labour - Fit up and Circular Welding",
+      "Labour - Internals Welding - Bushings and NC100/NC112 treatment",
+    ],
+  },
+  {
+    category: "Surface Treatment, Assembly & QC",
+    description: "Tratamiento superficial, montaje de internos y calidad",
+    items: [
+      "Labour - Blasting and TSM",
+      "Labour - Painting",
+      "Labour - Mounting the tower interiors",
+      "Labour - Final inspection",
+    ],
+  },
+  {
+    category: "Overheads & Margin",
+    description: "Gastos generales, margen y beneficio comercial",
+    items: [
+      "Mark-up, Profit, Overheads",
+    ],
+  },
+] as const;

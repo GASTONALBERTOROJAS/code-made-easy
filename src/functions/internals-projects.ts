@@ -19,23 +19,24 @@ export const getInternalsDemandProjects = createServerFn({ method: "GET" }).hand
     const key = row.projectKey || row.projectId;
     if (!key) continue;
 
+    const deliveryDate = row.installationStartDate || row.orderIntakeDate || row.substComplDate || null;
     if (!uniqueProjectsMap.has(key)) {
       uniqueProjectsMap.set(key, {
         projectId: key,
         projectKey: row.projectKey,
         projectName: row.projectName,
-        region: row.region,
+        region: row.towerManufacturerRegion || "",
         country: row.country,
-        wtgType: row.wtgType,
-        wtgTotal: parseInt(row.wtgTotal || "0"),
-        deliveryDate: row.deliveryDate,
+        wtgType: row.fullTower || "",
+        wtgTotal: Number(row.wtgTotal) || 0,
+        deliveryDate: deliveryDate,
       });
     } else {
       const existing = uniqueProjectsMap.get(key);
-      const rowDate = row.deliveryDate ? new Date(row.deliveryDate) : null;
+      const rowDate = deliveryDate ? new Date(deliveryDate as string) : null;
       const existingDate = existing.deliveryDate ? new Date(existing.deliveryDate) : null;
       if (rowDate && (!existingDate || rowDate < existingDate)) {
-        existing.deliveryDate = row.deliveryDate;
+        existing.deliveryDate = deliveryDate;
       }
     }
   }

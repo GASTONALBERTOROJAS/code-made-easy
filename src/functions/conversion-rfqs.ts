@@ -8,8 +8,9 @@ import {
   dbConversionRfqAuditLog,
   dbConversionProjects,
 } from "@/db/migrations/schema";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, and, asc } from "drizzle-orm";
 import { lookupTcoRecord } from "./tco";
+import { BASE_CONVERSION_ITEMS } from "@/lib/constants";
 
 export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async () => {
   const [rfqs, projs] = await Promise.all([
@@ -636,8 +637,24 @@ export const getRfqByToken = createServerFn({ method: "GET" })
       }
     }
 
-    const bomItems = await db.select().from(dbConversionRfqBomItems).where(eq(dbConversionRfqBomItems.rfqId, rfq.id));
-    const convItems = await db.select().from(dbConversionRfqConversionItems).where(eq(dbConversionRfqConversionItems.rfqId, rfq.id));
+    const bomItems = await db.select().from(dbConversionRfqBomItems).where(eq(dbConversionRfqBomItems.rfqId, rfq.id)).orderBy(asc(dbConversionRfqBomItems.sortOrder));
+    let convItems = await db.select().from(dbConversionRfqConversionItems).where(eq(dbConversionRfqConversionItems.rfqId, rfq.id)).orderBy(asc(dbConversionRfqConversionItems.sortOrder));
+
+    // Ensure RFQ conversion items strictly match the 12 official items
+    if (!convItems || convItems.length !== BASE_CONVERSION_ITEMS.length || !convItems.every((c, i) => c.name === BASE_CONVERSION_ITEMS[i])) {
+      const existingCosts = new Map((convItems || []).map((c) => [c.name.trim().toLowerCase(), Number(c.cost) || 0]));
+      await db.delete(dbConversionRfqConversionItems).where(eq(dbConversionRfqConversionItems.rfqId, rfq.id));
+      const newItems = BASE_CONVERSION_ITEMS.map((name, i) => ({
+        id: crypto.randomUUID(),
+        rfqId: rfq.id,
+        name,
+        cost: existingCosts.get(name.trim().toLowerCase()) || 0,
+        sortOrder: i,
+      }));
+      await db.insert(dbConversionRfqConversionItems).values(newItems);
+      convItems = await db.select().from(dbConversionRfqConversionItems).where(eq(dbConversionRfqConversionItems.rfqId, rfq.id)).orderBy(asc(dbConversionRfqConversionItems.sortOrder));
+    }
+
     const tcoData = lookupTcoRecord(rfq.project);
     
     return {

@@ -256,6 +256,7 @@ export const getAllocationRules = createServerFn({ method: "GET" }).handler(asyn
 });
 
 export const saveAllocationRules = createServerFn({ method: "POST" })
+  .inputValidator((d: any) => d as any)
   .handler(async ({ data }: { data: any }) => {
     // Delete all existing rules
     await db.delete(dbSteelAllocationRules);
@@ -589,3 +590,39 @@ export const updateCbamCost = createServerFn({ method: "POST" })
       .where(eq(dbSteelProjectAssignments.id, data.id));
     return { success: true };
   });
+
+export const deleteSteelContract = createServerFn({ method: "POST" })
+  .inputValidator((d: { id: string }) => d)
+  .handler(async ({ data }: { data: { id: string } }) => {
+    try {
+      await db.delete(dbSteelProjectAssignments).where(eq(dbSteelProjectAssignments.contractId, data.id));
+      await db.delete(dbSteelAllocationRules).where(eq(dbSteelAllocationRules.contractId, data.id));
+      await db.delete(dbSteelContractPrices).where(eq(dbSteelContractPrices.contractId, data.id));
+      await db.delete(dbSteelContractManufacturers).where(eq(dbSteelContractManufacturers.contractId, data.id));
+      await db.delete(dbSteelContractGrades).where(eq(dbSteelContractGrades.contractId, data.id));
+      await db.delete(dbSteelContractQuotas).where(eq(dbSteelContractQuotas.contractId, data.id));
+      await db.delete(dbSteelContractSurcharges).where(eq(dbSteelContractSurcharges.contractId, data.id));
+      await db.delete(dbSteelContractHistory).where(eq(dbSteelContractHistory.contractId, data.id));
+      await db.delete(dbSteelContracts).where(eq(dbSteelContracts.id, data.id));
+      return { success: true };
+    } catch (err: any) {
+      console.error("Error deleting steel contract:", err);
+      throw new Error(err?.message || "Error al eliminar el contrato");
+    }
+  });
+
+export const updateSteelContractStatus = createServerFn({ method: "POST" })
+  .inputValidator((d: { id: string; status: string }) => d)
+  .handler(async ({ data }: { data: { id: string; status: string } }) => {
+    try {
+      await db.update(dbSteelContracts)
+        .set({ status: data.status })
+        .where(eq(dbSteelContracts.id, data.id));
+      return { success: true };
+    } catch (err: any) {
+      console.error("Error updating steel contract status:", err);
+      throw new Error(err?.message || "Error al actualizar el estado del contrato");
+    }
+  });
+
+

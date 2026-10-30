@@ -127,19 +127,17 @@ export const Route = createFileRoute("/financial")({
     } catch (e) {
       console.error("Error loading financial projects data:", e);
       return {
-        projects: [],
+        projects: [] as FinancialProjectDetail[],
         summary: {
-          annualTowersQty: 129,
-          totalBudgetPool: 36420000,
-          totalActualCommitted: 35499000,
-          netAnnualSavings: 921000,
-          netSavingsPercentage: 2.5,
-          projectsCount: 8,
-          projectsWithSavingsCount: 6,
-          projectsWithOverrunCount: 2,
-          awardedProjectsCount: 4,
-          ruleBasedProjectsCount: 2,
-          departmentalSavings: { steel: 362000, flanges: 161000, internals: 114000, conversion: 184000, logistics: 100000 }
+          annualTowersQty: 0,
+          totalActualCommitted: 0,
+          avgCostPerTower: 0,
+          projectsCount: 0,
+          awardedProjectsCount: 0,
+          targetBudgetPool: null,
+          netAnnualSavings: null,
+          netSavingsPercentage: null,
+          departmentalCommitted: { steel: 0, flanges: 0, internals: 0, conversion: 0, logistics: 0 }
         }
       };
     }

@@ -42,7 +42,7 @@ export const getInternalsContracts = createServerFn({ method: "GET" }).handler(a
     targetVolumeSets: Number(c.targetVolumeSets) || 0,
     consumedVolumeSets: Number(c.consumedVolumeSets) || 0,
     orderCutOffDate: c.orderCutOffDate,
-    paymentTerms: c.paymentTerms,
+    paymentTerms: manufacturers.find(m => m.contractId === c.id && m.paymentTerms)?.paymentTerms || (c as any).paymentTerms || "",
     productionTimeWeeks: Number(c.productionTimeWeeks) || 0,
     validFrom: c.validFrom || "",
     validUntil: c.validUntil || "",
@@ -61,10 +61,12 @@ export const getInternalsContracts = createServerFn({ method: "GET" }).handler(a
     allowedManufacturers: manufacturers.filter(m => m.contractId === c.id).map(m => ({
       manufacturerId: m.manufacturerName || "",
       region: m.region || "",
-      incoterm: m.incoterm || "",
-      freightCost: m.freightCost?.toString() || "",
+      paymentTerms: m.paymentTerms || "",
+      incoterm: m.incoterms || "",
+      freightCost: m.freightCosts?.toString() || "",
       moq: m.moq?.toString() || "",
-      transitTime: m.transitTimeWeeks?.toString() || ""
+      transitTime: m.transitTimeWeeks?.toString() || "",
+      transitTimeWeeks: Number(m.transitTimeWeeks) || 0,
     })),
     monthlyQuotas: quotas.filter(q => q.contractId === c.id).map(q => ({
       month: q.month || "",
@@ -110,7 +112,6 @@ export const createInternalsContract = createServerFn({ method: "POST" }).inputV
     targetVolumeSets: data.targetVolumeSets || data.targetVolumeT || 0,
     consumedVolumeSets: 0,
     orderCutOffDate: data.orderCutOffDate,
-    paymentTerms: data.paymentTerms,
     productionTimeWeeks: data.productionTimeWeeks,
     validFrom: data.validFrom,
     validUntil: data.validUntil,
@@ -382,7 +383,7 @@ export const getInternalsDemandProjects = createServerFn({ method: "GET" }).hand
     }
 
     // Attach saved manual/validated assignments from DB
-    const projectSaved = savedAssignments.filter(sa => sa.projectId === p.id || sa.projectId === p.projectId || sa.projectId === p.projectKey);
+    const projectSaved = savedAssignments.filter(sa => sa.projectId === p.id || sa.projectId === (p as any).projectId || sa.projectId === (p as any).projectKey);
     const initialAssignments = projectSaved.map(sa => {
       const contract = contracts.find(c => c.id === sa.contractId);
       return {
@@ -453,8 +454,10 @@ export const getInternalsDemandProjects = createServerFn({ method: "GET" }).hand
             
             if (assigned > 0) {
               project.contractAssignments.push({
+                id: crypto.randomUUID(),
                 contractId: contract.id,
                 contractName: contract.contractName,
+                towerModel: "",
                 setsAssigned: assigned,
                 status: "draft", // Propuesta automática pendiente de validación
                 source: "auto",

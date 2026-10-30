@@ -135,7 +135,7 @@ function ConversionProjectsPage() {
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredProjects.map((project, idx) => (
+                filteredProjects.map((project: any, idx: number) => (
                   <TableRow 
                     key={idx} 
                     className="cursor-pointer hover:bg-muted/50 transition-colors"
@@ -403,7 +403,7 @@ function ConversionProjectsPage() {
                                         <div className="flex justify-between items-center pl-2">
                                           <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-blue-500/50"></span>Steel:</span>
                                           <div className="flex items-center gap-1">
-                                            {steelDiscrepancy && <AlertTriangle className="w-3 h-3 text-destructive" title="Discrepancy: The applied contract was not assigned to this project by Procurement" />}
+                                            {steelDiscrepancy && <span title="Discrepancy: The applied contract was not assigned to this project by Procurement"><AlertTriangle className="w-3 h-3 text-destructive" /></span>}
                                             <span className={`font-mono text-[10px] text-right ${steelDiscrepancy ? 'text-destructive font-bold' : ''}`}>
                                               {appliedSteelContract || t("conversion.badge.unassigned")}
                                             </span>
@@ -412,7 +412,7 @@ function ConversionProjectsPage() {
                                         <div className="flex justify-between items-center pl-2">
                                           <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-emerald-500/50"></span>Flanges:</span>
                                           <div className="flex items-center gap-1">
-                                            {flangesDiscrepancy && <AlertTriangle className="w-3 h-3 text-destructive" title="Discrepancy: The applied contract was not assigned to this project by Procurement" />}
+                                            {flangesDiscrepancy && <span title="Discrepancy: The applied contract was not assigned to this project by Procurement"><AlertTriangle className="w-3 h-3 text-destructive" /></span>}
                                             <span className={`font-mono text-[10px] text-right ${flangesDiscrepancy ? 'text-destructive font-bold' : ''}`}>
                                               {appliedFlangesContract || t("conversion.badge.unassigned")}
                                             </span>

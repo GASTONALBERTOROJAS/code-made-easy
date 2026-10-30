@@ -2,18 +2,22 @@ import { useEffect, useRef } from "react";
 import "leaflet/dist/leaflet.css";
 
 export interface MapProject {
+  id?: string;
   name: string;
-  weeks: number;
-  location: string;
+  weeks?: number;
+  location?: string;
   lat: number;
   lng: number;
-  sections: number;
-  model: string;
-  steelProvider: string;
+  sections?: number;
+  model?: string;
+  steelProvider?: string;
+  active?: boolean;
+  info?: string;
 }
 
 interface ProjectMapProps {
   projects: MapProject[];
+  manufacturers?: any[];
   height?: string;
 }
 
@@ -51,7 +55,7 @@ export function ProjectMap({ projects, height = "420px" }: ProjectMapProps) {
 
       // Render each project marker
       projects.forEach((proj) => {
-        const isDelayed = proj.weeks < 32;
+        const isDelayed = (proj.weeks ?? 35) < 32;
         const color = isDelayed ? "#ef4444" : "#22c55e";
         const shadowColor = isDelayed
           ? "rgba(239,68,68,0.6)"

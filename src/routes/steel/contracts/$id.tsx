@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useState, useMemo } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -42,7 +42,8 @@ import {
   addContractSurcharge,
   removeContractSurcharge,
   addContractNegotiation,
-  updateContractTowerBatchSurcharges
+  updateContractTowerBatchSurcharges,
+  deleteSteelContract
 } from "@/functions/steel-contracts";
 
 export const Route = createFileRoute("/steel/contracts/$id")({
@@ -335,12 +336,34 @@ function AddSurchargeDialog({
 // ============================================================
 function ContractDetail() {
   const { t, lang } = useI18n();
+  const navigate = useNavigate();
+  const router = useRouter();
   const { id } = Route.useParams();
   const { contracts, projects, manufacturers: loaderManufacturers } = Route.useLoaderData();
   const baseContract = contracts.find((c: any) => c.id === id);
   const [contract, setContract] = useState(baseContract);
   const contractCurrency = contract?.primaryCurrency || contract?.currencies?.[0]?.currency || "EUR";
   const [currentTab, setCurrentTab] = useState("projects");
+
+  const handleDeleteContract = async () => {
+    if (!contract) return;
+    const name = contract.contractName || contract.id;
+    const confirmMsg = lang === "es"
+      ? `¿Estás seguro de que deseas eliminar permanentemente el contrato "${name}"? Esta acción no se puede deshacer.`
+      : `Are you sure you want to permanently delete contract "${name}"? This action cannot be undone.`;
+    if (!window.confirm(confirmMsg)) return;
+
+    const toastId = toast.loading(lang === "es" ? "Eliminando contrato..." : "Deleting contract...");
+    try {
+      await deleteSteelContract({ data: { id: contract.id } });
+      await router.invalidate();
+      toast.success(lang === "es" ? "Contrato eliminado correctamente" : "Contract deleted successfully", { id: toastId });
+      navigate({ to: "/steel/contracts" });
+    } catch (err: any) {
+      console.error("Error deleting contract:", err);
+      toast.error((lang === "es" ? "Error al eliminar el contrato: " : "Error deleting contract: ") + (err?.message || "Error"), { id: toastId });
+    }
+  };
   
   // Master Schedule Full Towers extraction
   const availableFullTowers = useMemo(() => {
@@ -405,6 +428,7 @@ function ContractDetail() {
   const [draftCurrencies, setDraftCurrencies] = useState<any[]>(contract?.currencies || []);
   const [draftQuotas, setDraftQuotas] = useState<any[]>(contract?.monthlyQuotas || []);
   const [newGradeInput, setNewGradeInput] = useState("");
+  const [draftStatus, setDraftStatus] = useState(contract?.status || "active");
   const [draftBatchSurcharges, setDraftBatchSurcharges] = useState<TowerBatchSurcharges>(
     contract?.towerBatchSurcharges || {
       tower1: 80,
@@ -475,6 +499,7 @@ function ContractDetail() {
     };
     setContract(updatedContract);
     await updateContractBaseInfo({ data: updatedContract });
+    await router.invalidate();
     setIsEditingProjects(false);
   };
 
@@ -498,6 +523,7 @@ function ContractDetail() {
       tower4: 15,
       towerOver4: 0,
     });
+    setDraftStatus(contract.status || "active");
     setIsEditingDetails(true);
   };
 
@@ -505,6 +531,7 @@ function ContractDetail() {
     if (!contract) return;
     const updatedContract = {
       ...contract,
+      status: draftStatus || contract.status,
       productionTimeWeeks: Number(draftLeadTime) || 25,
       validFrom: formatForSave(draftValidFrom) || contract.validFrom,
       validUntil: formatForSave(draftValidUntil) || contract.validUntil,
@@ -542,6 +569,7 @@ function ContractDetail() {
         }
       })
     ]);
+    await router.invalidate();
     setIsEditingDetails(false);
   };
 
@@ -687,6 +715,15 @@ function ContractDetail() {
               <Button className="h-9 gap-1.5 bg-primary" onClick={startEditingDetails}><Edit className="w-4 h-4" /> Edit</Button>
             )
           )}
+          <Button 
+            variant="outline" 
+            onClick={handleDeleteContract} 
+            className="h-9 gap-1.5 text-[13px] border-danger/40 text-danger hover:bg-danger/10 hover:border-danger/60 transition-colors" 
+            title={lang === "es" ? "Eliminar Contrato" : "Delete Contract"}
+          >
+            <Trash2 className="h-4 w-4 text-danger" /> 
+            {lang === "es" ? "Eliminar" : "Delete"}
+          </Button>
         </div>
       }
     >
@@ -1017,7 +1054,23 @@ function ContractDetail() {
             <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
               <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><Factory className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.general.title")}</h3>
               <div className="grid grid-cols-2 md:grid-cols-5 gap-y-4 gap-x-6">
-                <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.general.status")}</p><Badge variant={contract.status === "active" ? "default" : "outline"} className="mt-1 uppercase text-[10px]">{t(`steel.contracts.status.${contract.status}` as never)}</Badge></div>
+                <div>
+                  <p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.general.status")}</p>
+                  {isEditingDetails ? (
+                    <select 
+                      value={draftStatus} 
+                      onChange={e => setDraftStatus(e.target.value)} 
+                      className="h-7 w-28 text-[11px] mt-1 bg-white border border-border rounded px-1.5 font-medium"
+                    >
+                      <option value="active">{t("steel.contracts.status.active")}</option>
+                      <option value="negotiating">{t("steel.contracts.status.negotiating")}</option>
+                      <option value="draft">{t("steel.contracts.status.draft")}</option>
+                      <option value="expired">{t("steel.contracts.status.expired")}</option>
+                    </select>
+                  ) : (
+                    <Badge variant={contract.status === "active" ? "default" : "outline"} className="mt-1 uppercase text-[10px]">{t(`steel.contracts.status.${contract.status}` as never)}</Badge>
+                  )}
+                </div>
                 <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.general.year")}</p><p className="mt-1 font-medium">{contract.year}</p></div>
                 
                 <div>

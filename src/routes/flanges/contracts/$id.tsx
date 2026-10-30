@@ -418,7 +418,7 @@ function ContractDetail() {
 
   // Projects Draft
   const [draftSupplier, setDraftSupplier] = useState(contract?.supplierName || "");
-  const [draftCountry, setDraftCountry] = useState(COUNTRY_NAMES[contract?.supplierCountry] || contract?.supplierCountry || "");
+  const [draftCountry, setDraftCountry] = useState((contract?.supplierCountry ? COUNTRY_NAMES[contract.supplierCountry] : undefined) || contract?.supplierCountry || "");
   const [draftVolume, setDraftVolume] = useState(String((contract?.targetVolumeSets && contract.targetVolumeSets > 0) ? contract.targetVolumeSets : (contract?.targetVolumeKg || "")));
   const [draftVolumeUnit, setDraftVolumeUnit] = useState<"sets" | "kg">((contract?.targetVolumeSets && contract.targetVolumeSets > 0) ? "sets" : "kg");
   const [draftIncotermScope, setDraftIncotermScope] = useState<"global" | "region" | "manufacturer">("global");
@@ -491,6 +491,7 @@ function ContractDetail() {
   };
 
   const startEditingProjects = () => {
+    if (!contract) return;
     setDraftSupplier(contract.supplierName);
     setDraftCountry(COUNTRY_NAMES[contract.supplierCountry] || contract.supplierCountry);
     const hasSets = (contract.targetVolumeSets && contract.targetVolumeSets > 0);
@@ -563,6 +564,7 @@ function ContractDetail() {
   };
 
   const saveProjects = async () => {
+    if (!contract) return;
     const volNum = parseInt(draftVolume) || (draftVolumeUnit === "sets" ? 500 : 50000);
     const targetSets = draftVolumeUnit === "sets" ? volNum : Math.round(volNum / 50000);
     const targetKg = draftVolumeUnit === "sets" ? volNum * 50000 : volNum;
@@ -592,11 +594,11 @@ function ContractDetail() {
             mode: rt.mode as any,
             weeks: Number(rt.weeks),
             cost: rt.cost !== "" && rt.cost !== undefined ? Number(rt.cost) : undefined,
-            currency: rt.currency || contract.primaryCurrency || "EUR",
+            currency: rt.currency || (contract as any).primaryCurrency || "EUR",
           }));
           const firstTransit = validRoutes[0]?.weeks || (mRoutes[0]?.weeks ? Number(mRoutes[0].weeks) : undefined);
           const firstCost = validRoutes[0]?.cost || 0;
-          const firstCurrency = validRoutes[0]?.currency || contract.primaryCurrency || "EUR";
+          const firstCurrency = validRoutes[0]?.currency || (contract as any).primaryCurrency || "EUR";
           const cName = (COUNTRY_NAMES as Record<string, string>)[m.country?.toUpperCase()] || m.country;
 
           const effMfrIncoterm = draftIncotermScope === "manufacturer"
@@ -619,8 +621,8 @@ function ContractDetail() {
         });
       })
     };
-    setContract(updatedContract);
-    await updateContractBaseInfo({ data: updatedContract });
+    setContract(updatedContract as any);
+    await updateContractBaseInfo({ data: updatedContract as any });
     setIsEditingProjects(false);
   };
 
@@ -635,6 +637,7 @@ function ContractDetail() {
   };
 
   const saveDetails = async () => {
+    if (!contract) return;
     const unrolledCurrencies: any[] = [];
     draftCurrencies.forEach((g: TierGroup) => {
       (g.prices || []).forEach(p => {
@@ -647,7 +650,7 @@ function ContractDetail() {
           applicableCountries: p.applicableCountries || [],
           minDiameter: g.minDiameter !== undefined && g.minDiameter !== null ? Number(g.minDiameter) : undefined,
           maxDiameter: g.maxDiameter !== undefined && g.maxDiameter !== null ? Number(g.maxDiameter) : undefined,
-          thresholdSets: g.thresholdSets !== undefined && g.thresholdSets !== null && g.thresholdSets !== "" ? Number(g.thresholdSets) : undefined,
+          thresholdSets: g.thresholdSets !== undefined && g.thresholdSets !== null && (g.thresholdSets as any) !== "" ? Number(g.thresholdSets) : undefined,
           tierLabel: g.tierLabel || undefined
         });
       });
@@ -688,7 +691,7 @@ function ContractDetail() {
   let predictedFutureVolumeSets = 0;
 
   assignedProjects.forEach(p => {
-    const assignment = p.contractAssignments.find(a => a.contractId === contract?.id);
+    const assignment = (p.contractAssignments || []).find(a => a.contractId === contract?.id);
     if (!assignment) return;
     
     const projectMonth = p.exworksSchedule[0]?.month || "9999-99";
@@ -737,8 +740,8 @@ function ContractDetail() {
     assignedProjects.forEach(p => {
       if (p.status === "delivered" || p.status === "sourcing_rejected") return;
       
-      const assignment = p.contractAssignments.find(a => a.contractId === contract?.id);
-      if (!assignment || !p.exworksSchedule || p.flangesRequiredT === 0) return;
+      const assignment = (p.contractAssignments || []).find(a => a.contractId === contract?.id);
+      if (!assignment || !p.exworksSchedule || !p.flangesRequiredT) return;
       
       const contractShare = assignment.tonnageAssigned / p.flangesRequiredT;
       
@@ -798,7 +801,7 @@ function ContractDetail() {
     await addContractSurcharge({ data: { contractId: contract!.id, ...s } as any });
   };
   const removeSurcharge = async (id: string) => {
-    setContract({ ...contract!, surcharges: (contract?.surcharges || []).filter(s => s.id !== id) });
+    setContract({ ...contract!, surcharges: (contract?.surcharges || []).filter((s: any) => s.id !== id) });
     await removeContractSurcharge({ data: { contractId: contract!.id, id } as any });
   };
 
@@ -959,7 +962,7 @@ function ContractDetail() {
               <p className="text-[12px] font-semibold text-muted-foreground mb-3 uppercase tracking-wider">{t("flanges.contracts.details.projects.breakdown")}</p>
               <div className="h-8 w-full bg-muted/30 rounded-full flex overflow-hidden shadow-inner relative">
                 {assignedProjects.map((p, idx) => {
-                  const assignment = p.contractAssignments.find(a => a.contractId === contract?.id);
+                  const assignment = (p.contractAssignments || []).find(a => a.contractId === contract?.id);
                   const tonnage = assignment?.tonnageAssigned || 0;
                   const pct = (tonnage / (contract?.targetVolumeKg || 1)) * 100;
                   if (pct === 0) return null;
@@ -977,10 +980,10 @@ function ContractDetail() {
               </div>
               <div className="flex flex-wrap gap-4 mt-4">
                 {assignedProjects.filter(p => {
-                   const assignment = p.contractAssignments.find(a => a.contractId === contract?.id);
+                   const assignment = (p.contractAssignments || []).find(a => a.contractId === contract?.id);
                    return (assignment?.tonnageAssigned || 0) > 0;
                 }).map((p, idx) => {
-                  const assignment = p.contractAssignments.find(a => a.contractId === contract?.id);
+                  const assignment = (p.contractAssignments || []).find(a => a.contractId === contract?.id);
                   const tonnage = assignment?.tonnageAssigned || 0;
                   return (
                     <div key={p.id} className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
@@ -1007,7 +1010,7 @@ function ContractDetail() {
                 </thead>
                 <tbody className="divide-y divide-muted/20">
                   {assignedProjects.map(p => {
-                    const assignment = p.contractAssignments.find(a => a.contractId === contract?.id);
+                    const assignment = (p.contractAssignments || []).find(a => a.contractId === contract?.id);
                     const tonnage = assignment?.tonnageAssigned || 0;
                     const pct = (tonnage / (contract?.targetVolumeKg || 1)) * 100;
                     return (

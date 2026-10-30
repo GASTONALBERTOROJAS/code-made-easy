@@ -59,9 +59,9 @@ export const getGlobalProjects = createServerFn({ method: "GET" }).handler(async
   }
 
   return Array.from(uniqueProjectsMap.values()).map(group => {
-    const factoryEntries = Array.from(group.factories.entries());
-    const supplier1 = factoryEntries[0] || ["-", 0];
-    const supplier2 = factoryEntries[1] || ["-", 0];
+    const factoryEntries: [string, number][] = Array.from(group.factories.entries());
+    const supplier1: [string, number] = factoryEntries[0] || ["-", 0];
+    const supplier2: [string, number] = factoryEntries[1] || ["-", 0];
 
     // Compute Domestic / Export Classification
     // Based ONLY on Tower Factory Country vs Project Installation Country.
@@ -73,7 +73,7 @@ export const getGlobalProjects = createServerFn({ method: "GET" }).handler(async
     return {
       ...group,
       _towerManufacturerCountry: undefined, // strip internal helper field
-      towerModels: Array.from(group.towerModels.entries()).map(([name, count]) => ({ name, count })),
+      towerModels: Array.from(group.towerModels.entries()).map((entry: any) => ({ name: String(entry[0]), count: Number(entry[1]) })),
       supplier1Name: supplier1[0],
       supplier1Count: supplier1[1],
       supplier2Name: supplier2[0],
@@ -144,7 +144,7 @@ function mapProjectDetails(rows: any[]) {
         acc.set(r.fullTower, (acc.get(r.fullTower) || 0) + 1);
       }
       return acc;
-    }, new Map<string, number>()).entries()).map(([name, count]) => ({ name, count })),
+    }, new Map<string, number>()).entries()).map((entry: any) => ({ name: String(entry[0]), count: Number(entry[1]) })),
 
     towerManufacturer: baseRow.towerManufacturer || "-",
     towerManufacturerCountry: baseRow.towerManufacturerCountry || "-",

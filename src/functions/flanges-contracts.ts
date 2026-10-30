@@ -41,14 +41,17 @@ export const getFlangesContracts = createServerFn({ method: "GET" }).handler(asy
     supplierCountry: c.supplierCountry || "",
     status: c.status || "active",
     year: Number(c.year) || new Date().getFullYear(),
+    targetVolumeT: Math.round((Number(c.targetVolumeKg) || 0) / 1000),
+    consumedVolumeT: Math.round((Number(c.consumedVolumeKg) || 0) / 1000),
     targetVolumeKg: Number(c.targetVolumeKg) || 0,
     consumedVolumeKg: Number(c.consumedVolumeKg) || 0,
     targetVolumeSets: Number(c.targetVolumeSets) || 0,
     consumedVolumeSets: Number(c.consumedVolumeSets) || 0,
     componentType: c.componentType || "flanges",
     orderCutOffDate: c.orderCutOffDate,
-    paymentTerms: c.paymentTerms,
+    paymentTerms: manufacturers.find(m => m.contractId === c.id && m.paymentTerms)?.paymentTerms || undefined,
     productionTimeWeeks: Number(c.productionTimeWeeks) || 0,
+    leadTimeDays: undefined as number | undefined,
     validFrom: c.validFrom || "",
     validUntil: c.validUntil || "",
     incoterm: c.globalIncoterm || "",
@@ -83,6 +86,7 @@ export const getFlangesContracts = createServerFn({ method: "GET" }).handler(asy
       })),
       moq: m.moq?.toString() || "",
       transitTime: m.transitTimeWeeks?.toString() || "",
+      transitTimeWeeks: Number(m.transitTimeWeeks) || 0,
       routes: m.routeType ? JSON.parse(m.routeType) : []
     })),
     monthlyQuotas: quotas.filter(q => q.contractId === c.id).map(q => ({
@@ -92,6 +96,7 @@ export const getFlangesContracts = createServerFn({ method: "GET" }).handler(asy
       regionScope: q.regionScope || "Global"
     })),
     surcharges: allSurcharges.filter(s => s.contractId === c.id).map(s => ({
+      id: s.id,
       type: s.type || "",
       description: s.description || "",
       isIndexed: s.isIndexed,
@@ -109,7 +114,7 @@ export const getFlangesContracts = createServerFn({ method: "GET" }).handler(asy
   }));
 });
 
-export const createFlangesContract = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+export const createFlangesContract = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: any }) => {
   const id = data.id || `CTR-${data.year || new Date().getFullYear()}-${Math.floor(Math.random() * 1000).toString().padStart(3, '0')}`;
   
   // 1. Insert main contract
@@ -126,7 +131,6 @@ export const createFlangesContract = createServerFn({ method: "POST" }).handler(
     consumedVolumeSets: 0,
     componentType: data.componentType || "flanges",
     orderCutOffDate: data.orderCutOffDate,
-    paymentTerms: data.paymentTerms,
     productionTimeWeeks: data.productionTimeWeeks,
     validFrom: data.validFrom,
     validUntil: data.validUntil,
@@ -173,6 +177,7 @@ export const createFlangesContract = createServerFn({ method: "POST" }).handler(
       region: m.region,
       manufacturerName: m.manufacturerId,
       incoterm: m.incoterm,
+      paymentTerms: m.paymentTerms ?? data.paymentTerms ?? null,
       freightCost: Number(m.freightCost) || 0,
       moq: Number(m.moq) || 0,
       transitTimeWeeks: Number(m.transitTimeWeeks) || 0,
@@ -230,6 +235,7 @@ export const getFlangesAllocationRules = createServerFn({ method: "GET" }).handl
 });
 
 export const saveFlangesAllocationRules = createServerFn({ method: "POST" })
+  .inputValidator((d: any) => d as any)
   .handler(async ({ data }: { data: any }) => {
     // Delete all existing rules
     await db.delete(dbFlangesAllocationRules);
@@ -302,13 +308,13 @@ export const getFlangesDemandProjects = createServerFn({ method: "GET" }).handle
           c.allowedManufacturers.some(m => m.manufacturerId.toLowerCase() === mName.toLowerCase())
         );
 
-        const mRules = rules.filter(r => r.towerManufacturerId.toLowerCase() === mName.toLowerCase());
+        const mRules = rules.filter(r => (r.towerManufacturerId || "").toLowerCase() === mName.toLowerCase());
         
         matchingContracts.sort((a, b) => {
           const ruleA = mRules.find(r => r.contractId === a.id);
           const ruleB = mRules.find(r => r.contractId === b.id);
-          const priorityA = ruleA ? ruleA.priority : 999;
-          const priorityB = ruleB ? ruleB.priority : 999;
+          const priorityA = ruleA?.priority ?? 999;
+          const priorityB = ruleB?.priority ?? 999;
           return priorityA - priorityB;
         });
 
@@ -320,9 +326,11 @@ export const getFlangesDemandProjects = createServerFn({ method: "GET" }).handle
           const contractAvailable = contract.targetVolumeKg - contract.consumedVolumeKg - currentAllocated;
           if (contractAvailable <= 0) continue;
 
-          // Calculate departure month based on transit time
-          const mData = contract.allowedManufacturers.find(m => m.manufacturerId.toLowerCase() === mName.toLowerCase());
-          const transitTimeWeeks = mData?.transitTimeWeeks || 16;
+          // Calculate departure month based on buyer-defined transit time for this manufacturer
+          const matchingMfr = contract.allowedManufacturers.find(
+            (m: any) => (m.manufacturerId || "").toLowerCase() === mName.toLowerCase()
+          );
+          const transitTimeWeeks = Number(matchingMfr?.transitTimeWeeks ?? matchingMfr?.transitTime) || 0;
           const transitMonths = Math.round(transitTimeWeeks / 4);
           const exwDate = new Date(`${exw.month}-01`);
           exwDate.setMonth(exwDate.getMonth() - transitMonths);
@@ -379,7 +387,7 @@ export const getFlangesDemandProjects = createServerFn({ method: "GET" }).handle
 });
 
 // Update Contract Endpoints
-export const updateContractBaseInfo = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+export const updateContractBaseInfo = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: any }) => {
   await db.update(dbFlangesContracts).set({
     status: data.status,
     year: data.year,
@@ -492,7 +500,7 @@ export const updateContractBaseInfo = createServerFn({ method: "POST" }).handler
   return { success: true };
 });
 
-export const addContractSurcharge = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+export const addContractSurcharge = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: any }) => {
   const newId = `${data.contractId}-S${Math.floor(Math.random() * 10000)}`;
   await db.insert(dbFlangesContractSurcharges).values({
     id: newId,
@@ -508,12 +516,12 @@ export const addContractSurcharge = createServerFn({ method: "POST" }).handler(a
   return { success: true };
 });
 
-export const removeContractSurcharge = createServerFn({ method: "POST" }).handler(async ({ data }: { data: { contractId: string, id: string } }) => {
+export const removeContractSurcharge = createServerFn({ method: "POST" }).inputValidator((d: { contractId: string, id: string }) => d).handler(async ({ data }: { data: { contractId: string, id: string } }) => {
   await db.delete(dbFlangesContractSurcharges).where(eq(dbFlangesContractSurcharges.id, data.id));
   return { success: true };
 });
 
-export const addContractNegotiation = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+export const addContractNegotiation = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: any }) => {
   const newId = `${data.contractId}-H${Math.floor(Math.random() * 10000)}`;
   await db.insert(dbFlangesContractHistory).values({
     id: newId,
@@ -568,7 +576,7 @@ export const getAdvancedAllocationRules = createServerFn({ method: "GET" }).hand
   });
 });
 
-export const saveAdvancedAllocationRule = createServerFn({ method: "POST" }).handler(async ({ data }: { data: any }) => {
+export const saveAdvancedAllocationRule = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: any }) => {
   const ruleId = data.id || `AR-${Math.random().toString(36).substr(2, 9)}`;
   
   const existing = await db.select().from(dbAdvancedAllocationRules).where(eq(dbAdvancedAllocationRules.id, ruleId));
@@ -615,7 +623,7 @@ export const saveAdvancedAllocationRule = createServerFn({ method: "POST" }).han
   return { success: true, id: ruleId };
 });
 
-export const deleteAdvancedAllocationRule = createServerFn({ method: "POST" }).handler(async ({ data }: { data: { id: string } }) => {
+export const deleteAdvancedAllocationRule = createServerFn({ method: "POST" }).inputValidator((d: { id: string }) => d).handler(async ({ data }: { data: { id: string } }) => {
   await db.delete(dbAdvancedAllocationActions).where(eq(dbAdvancedAllocationActions.ruleId, data.id));
   await db.delete(dbAdvancedAllocationRules).where(eq(dbAdvancedAllocationRules.id, data.id));
   return { success: true };

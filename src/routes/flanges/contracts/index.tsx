@@ -67,6 +67,21 @@ export const Route = createFileRoute("/flanges/contracts/")({
   component: ContractsList,
 });
 
+type PricingBlock = {
+  id: string;
+  isTiered: boolean;
+  currency: string;
+  applicableCountries: string[];
+  tiers: {
+    id: string;
+    basePrice: string;
+    conditions: string;
+    thresholdSets?: number | string;
+    tierIndex: number;
+    tierLabel: string;
+  }[];
+};
+
 // ============================================================
 // 3-segment bar: Consumed | Pending (CAO/PRE) | Remaining
 // ============================================================
@@ -76,13 +91,13 @@ function ContractBar({ contract, projects }: { contract: Contract, projects: Pro
   const hasTargetSets = (contract.targetVolumeSets || 0) > 0;
   const isSetsUnit = isDoorFrames || hasTargetSets;
   const unit = isSetsUnit ? " sets" : "t";
-  const total = isSetsUnit ? (contract.targetVolumeSets || 0) : contract.targetVolumeKg;
-  const consumed = isSetsUnit ? (contract.consumedVolumeSets || 0) : contract.consumedVolumeKg;
+  const total = isSetsUnit ? (contract.targetVolumeSets || 0) : (contract.targetVolumeKg || 0);
+  const consumed = isSetsUnit ? (contract.consumedVolumeSets || 0) : (contract.consumedVolumeKg || 0);
   const pending = projects
-    .filter(p => p.contractAssignments.some(a => a.contractId === contract.id))
+    .filter(p => (p.contractAssignments ?? []).some(a => a.contractId === contract.id))
     .filter(p => ["cao", "pre_release", "pre_approved"].includes(p.status))
     .reduce((sum, p) => {
-      const assignment = p.contractAssignments.find(a => a.contractId === contract.id);
+      const assignment = (p.contractAssignments ?? []).find(a => a.contractId === contract.id);
       return sum + (isSetsUnit ? (assignment?.setsAssigned || 0) : (assignment?.tonnageAssigned || 0));
     }, 0);
   const remaining = Math.max(total - consumed - pending, 0);
@@ -318,10 +333,12 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     regionName: string;
     countries?: string[];
     currency: string;
+    incoterm?: string;
+    mfrIncoterms?: Record<string, string>;
     excludedMfrs?: string[];
     selectedMfrs?: string[];
-    mfrRoutes?: Record<string, { id: string; name: string; weeks: number | ""; mode: string; cost?: number | "" }[]>;
-    routes?: { id: string; name: string; weeks: number | ""; mode: string; cost?: number | "" }[];
+    mfrRoutes?: Record<string, { id: string; name: string; weeks: number | ""; mode: string; cost?: number | ""; currency?: string }[]>;
+    routes?: { id: string; name: string; weeks: number | ""; mode: string; cost?: number | ""; currency?: string }[];
   }>>({});
 
   const matchedSupplier = suppliersDb?.find(s => s.name === supplier);
@@ -934,6 +951,8 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       status: "active",
       year: parseInt(yearStr) || 2026,
       componentType: componentType,
+      targetVolumeT: Math.round(targetKg / 1000),
+      consumedVolumeT: 0,
       targetVolumeKg: targetKg,
       consumedVolumeKg: 0,
       targetVolumeSets: targetSets,
@@ -2454,7 +2473,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                                       value={rt.weeks ?? ""}
                                                       onChange={e => {
                                                         const currentRoutes = [...(pricing.mfrRoutes?.[mfrKey] || [])];
-                                                        currentRoutes[idx].weeks = e.target.value;
+                                                        currentRoutes[idx].weeks = e.target.value === "" ? "" : Number(e.target.value);
                                                         setDraftRegionalMatrix(prev => ({
                                                           ...prev,
                                                           [r]: { ...prev[r], mfrRoutes: { ...(prev[r].mfrRoutes || {}), [mfrKey]: currentRoutes } }
@@ -2487,7 +2506,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                                             value={rt.cost ?? ""}
                                                             onChange={e => {
                                                               const currentRoutes = [...(pricing.mfrRoutes?.[mfrKey] || [])];
-                                                              currentRoutes[idx].cost = e.target.value;
+                                                              currentRoutes[idx].cost = e.target.value === "" ? "" : Number(e.target.value);
                                                               setDraftRegionalMatrix(prev => ({
                                                                 ...prev,
                                                                 [r]: { ...prev[r], mfrRoutes: { ...(prev[r].mfrRoutes || {}), [mfrKey]: currentRoutes } }
@@ -2813,8 +2832,8 @@ function ContractsList() {
   const hasFilters = filterStatuses.length > 0 || filterYears.length > 0 || filterRegions.length > 0 || filterComponentType !== "all";
 
   const activeCount = contracts.filter(c => c.status === "active").length;
-  const totalVolumeTons = contracts.filter(c => c.status === "active" && c.componentType !== "door_frames").reduce((acc, c) => acc + c.targetVolumeKg, 0);
-  const totalConsumedTons = contracts.filter(c => c.status === "active" && c.componentType !== "door_frames").reduce((acc, c) => acc + c.consumedVolumeKg + ((c as any).allocatedVolumeT || 0), 0);
+  const totalVolumeTons = contracts.filter(c => c.status === "active" && c.componentType !== "door_frames").reduce((acc, c) => acc + (c.targetVolumeKg || 0), 0);
+  const totalConsumedTons = contracts.filter(c => c.status === "active" && c.componentType !== "door_frames").reduce((acc, c) => acc + (c.consumedVolumeKg || 0) + ((c as any).allocatedVolumeT || 0), 0);
   const totalVolumeSets = contracts.filter(c => c.status === "active" && (c.targetVolumeSets || 0) > 0).reduce((acc, c) => acc + (c.targetVolumeSets || 0), 0);
   const totalConsumedSets = contracts.filter(c => c.status === "active" && (c.targetVolumeSets || 0) > 0).reduce((acc, c) => acc + (c.consumedVolumeSets || 0), 0);
   const fmt = (v: number) => new Intl.NumberFormat(lang === "es" ? "es-ES" : "en-US").format(Math.round(v));

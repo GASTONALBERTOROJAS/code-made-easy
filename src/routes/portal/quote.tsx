@@ -1,13 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getRfqByToken, submitQuoteByToken } from "@/functions/conversion-rfqs";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, Fragment } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useI18n } from "@/lib/i18n";
+import { BASE_CONVERSION_ITEMS, CONVERSION_CATEGORIES } from "@/lib/constants";
 import { Lock, Send, CheckCircle2, Factory, Coins, Layers, ArrowRight, Truck, FileText, ShieldCheck, Compass, BadgeCheck, PaintBucket, AlertTriangle, Info, Wrench, Sparkles } from "lucide-react";
 
 interface PortalQuoteData {
@@ -41,15 +43,35 @@ function PortalQuotePage() {
   const search = Route.useSearch();
   const { lang, t } = useI18n();
 
+  // Enforce the 12 official conversion processes
+  const standardConversionItems = useMemo(() => {
+    const rawItems = data?.conversionItems || [];
+    const itemMap = new Map<string, any>();
+    rawItems.forEach((it: any) => {
+      itemMap.set((it.name || "").trim().toLowerCase(), it);
+    });
+    return BASE_CONVERSION_ITEMS.map((name, idx) => {
+      const match = itemMap.get(name.trim().toLowerCase());
+      return {
+        id: match?.id || `ci-${idx}`,
+        name,
+        cost: match ? Number(match.cost) || 0 : 0,
+        sortOrder: idx,
+      };
+    });
+  }, [data?.conversionItems]);
+
   const [costs, setCosts] = useState<Record<string, number>>(() => {
-    if (data?.conversionItems) {
-      const initial: Record<string, number> = {};
-      data.conversionItems.forEach((item: any) => {
-        initial[item.id] = Number(item.cost) || 0;
-      });
-      return initial;
-    }
-    return {};
+    const initial: Record<string, number> = {};
+    const rawItems = data?.conversionItems || [];
+    const itemMap = new Map<string, any>();
+    rawItems.forEach((it: any) => itemMap.set((it.name || "").trim().toLowerCase(), it));
+    BASE_CONVERSION_ITEMS.forEach((name, idx) => {
+      const match = itemMap.get(name.trim().toLowerCase());
+      const id = match?.id || `ci-${idx}`;
+      initial[id] = match ? Number(match.cost) || 0 : 0;
+    });
+    return initial;
   });
   const [grossSteel, setGrossSteel] = useState<number>(() => {
     if (data?.rfq) {
@@ -76,8 +98,12 @@ function PortalQuotePage() {
   useEffect(() => {
     if (data?.conversionItems) {
       const initial: Record<string, number> = {};
-      data.conversionItems.forEach((item: any) => {
-        initial[item.id] = Number(item.cost) || 0;
+      const itemMap = new Map<string, any>();
+      data.conversionItems.forEach((it: any) => itemMap.set((it.name || "").trim().toLowerCase(), it));
+      BASE_CONVERSION_ITEMS.forEach((name, idx) => {
+        const match = itemMap.get(name.trim().toLowerCase());
+        const id = match?.id || `ci-${idx}`;
+        initial[id] = match ? Number(match.cost) || 0 : 0;
       });
       setCosts(initial);
     }
@@ -147,7 +173,7 @@ function PortalQuotePage() {
     if (!search.token) return;
     setIsSubmitting(true);
     try {
-      const updates = conversionItems.map((item: any) => ({
+      const updates = standardConversionItems.map((item) => ({
         id: item.id,
         cost: costs[item.id] || 0
       }));
@@ -173,7 +199,7 @@ function PortalQuotePage() {
     }
   };
 
-  const costPerTower = Object.values(costs).reduce((sum, cost) => sum + (Number(cost) || 0), 0);
+  const costPerTower = standardConversionItems.reduce((sum, item) => sum + (Number(costs[item.id]) || 0), 0);
   const totalProjectCost = costPerTower * totalWTG;
 
   const directBuyTotal = (bomItems || []).reduce((sum: number, item: any) => sum + (Number(item.totalPrice) || 0), 0);
@@ -666,9 +692,14 @@ function PortalQuotePage() {
 
           <Card className="border-primary/20 shadow-sm">
             <CardHeader className="bg-primary/5 pb-4">
-              <div className="flex justify-between items-start">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                 <div>
-                  <CardTitle className="text-lg text-primary">Tower Conversion Costs</CardTitle>
+                  <div className="flex items-center gap-2">
+                    <CardTitle className="text-lg text-primary">Tower Conversion Costs</CardTitle>
+                    <Badge variant="outline" className="font-mono text-[10.5px] bg-primary/10 text-primary border-primary/25">
+                      12 Official Processes
+                    </Badge>
+                  </div>
                   <CardDescription className="mt-1">
                     Enter your unit manufacturing costs per tower (€/tower) for each fabrication process.
                   </CardDescription>
@@ -676,11 +707,11 @@ function PortalQuotePage() {
                 <div className="flex items-center gap-3">
                   <div className="bg-muted/60 border border-border px-3.5 py-2 rounded-lg text-right">
                     <div className="text-[10.5px] text-muted-foreground uppercase tracking-wider font-semibold">Project Total ({totalWTG} WTG)</div>
-                    <div className="text-lg font-bold text-foreground">€ {totalProjectCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                    <div className="text-lg font-bold text-foreground font-mono">€ {totalProjectCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                   </div>
                   <div className="bg-primary text-primary-foreground px-4 py-2 rounded-lg text-right shadow-sm">
                     <div className="text-[10.5px] opacity-80 uppercase tracking-wider font-semibold">Cost per Tower</div>
-                    <div className="text-xl font-bold">€ {costPerTower.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                    <div className="text-xl font-bold font-mono">€ {costPerTower.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                   </div>
                 </div>
               </div>
@@ -688,38 +719,81 @@ function PortalQuotePage() {
             <CardContent className="p-0">
               <Table>
                 <TableHeader>
-                  <TableRow>
+                  <TableRow className="bg-muted/30">
+                    <TableHead className="w-12 text-center text-xs">#</TableHead>
                     <TableHead>Manufacturing Process / Operation</TableHead>
-                    <TableHead className="text-right w-44">Cost per Tower (€/tower)</TableHead>
-                    <TableHead className="text-right w-44">Project Total (€)</TableHead>
+                    <TableHead className="text-right w-48">Cost per Tower (€/tower)</TableHead>
+                    <TableHead className="text-right w-48">Project Total (€)</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {conversionItems.map((item: any) => {
-                    const itemUnitCost = Number(costs[item.id]) || 0;
-                    const itemTotalCost = itemUnitCost * totalWTG;
+                  {CONVERSION_CATEGORIES.map((cat, catIdx) => {
+                    const categoryItems = standardConversionItems.filter((it) =>
+                      (cat.items as readonly string[]).includes(it.name)
+                    );
+                    const categoryUnitTotal = categoryItems.reduce(
+                      (sum, it) => sum + (Number(costs[it.id]) || 0),
+                      0
+                    );
+                    const categoryProjectTotal = categoryUnitTotal * totalWTG;
+
                     return (
-                      <TableRow key={item.id} className="hover:bg-muted/20">
-                        <TableCell className="font-medium text-sm">{item.name}</TableCell>
-                        <TableCell>
-                          <div className="relative">
-                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">€</span>
-                            <Input 
-                              type="number"
-                              className="pl-7 text-right h-9 font-mono font-medium"
-                              value={costs[item.id] === 0 ? "" : costs[item.id]}
-                              onChange={(e) => {
-                                const val = parseFloat(e.target.value);
-                                setCosts(prev => ({ ...prev, [item.id]: isNaN(val) ? 0 : val }));
-                              }}
-                              placeholder="0.00"
-                            />
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-right font-mono font-medium text-xs text-muted-foreground pr-4">
-                          € {itemTotalCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </TableCell>
-                      </TableRow>
+                      <Fragment key={cat.category}>
+                        <TableRow className="bg-muted/40 hover:bg-muted/40 border-y border-border/80">
+                          <TableCell colSpan={2} className="py-2.5 px-4">
+                            <div className="flex items-center gap-2">
+                              <span className="font-semibold text-xs text-foreground tracking-wide uppercase">
+                                {catIdx + 1}. {cat.category}
+                              </span>
+                              <span className="text-[11px] text-muted-foreground font-normal">
+                                ({cat.description})
+                              </span>
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-right py-2.5 font-mono text-xs font-bold text-primary">
+                            € {categoryUnitTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </TableCell>
+                          <TableCell className="text-right py-2.5 font-mono text-xs font-bold text-muted-foreground pr-4">
+                            € {categoryProjectTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </TableCell>
+                        </TableRow>
+
+                        {categoryItems.map((item) => {
+                          const globalIdx = standardConversionItems.findIndex((x) => x.name === item.name) + 1;
+                          const itemUnitCost = Number(costs[item.id]) || 0;
+                          const itemTotalCost = itemUnitCost * totalWTG;
+                          return (
+                            <TableRow key={item.id} className="hover:bg-muted/20">
+                              <TableCell className="text-center font-mono text-xs text-muted-foreground">
+                                {globalIdx}
+                              </TableCell>
+                              <TableCell className="font-medium text-sm pl-2">
+                                {item.name}
+                              </TableCell>
+                              <TableCell>
+                                <div className="relative">
+                                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm font-semibold">€</span>
+                                  <Input 
+                                    type="number"
+                                    min="0"
+                                    step="any"
+                                    className="pl-7 text-right h-9 font-mono font-medium"
+                                    value={costs[item.id] === 0 ? "" : costs[item.id]}
+                                    onChange={(e) => {
+                                      const val = parseFloat(e.target.value);
+                                      setCosts(prev => ({ ...prev, [item.id]: isNaN(val) ? 0 : val }));
+                                    }}
+                                    placeholder="0.00"
+                                  />
+                                </div>
+                              </TableCell>
+                              <TableCell className="text-right font-mono font-medium text-xs text-muted-foreground pr-4">
+                                € {itemTotalCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </Fragment>
                     );
                   })}
                 </TableBody>

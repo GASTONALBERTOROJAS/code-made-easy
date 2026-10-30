@@ -59,12 +59,12 @@ export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handl
     const cbam = group.cbamRow;
     
     // Map the factories to the new supplier structure
-    const factoryEntries = Array.from(group.factories.entries());
-    const supplier1 = factoryEntries[0] || ["-", 0];
-    const supplier2 = factoryEntries[1] || ["-", 0];
+    const factoryEntries: [string, number][] = Array.from(group.factories.entries());
+    const supplier1: [string, number] = factoryEntries[0] || ["-", 0];
+    const supplier2: [string, number] = factoryEntries[1] || ["-", 0];
 
-    const calculatedWTG: number = Number(Array.from(group.factories.values()).reduce((sum: any, count: any) => sum + count, 0));
-    const aggregatedTowers = Array.from(group.towers.entries()).map(([model, count]) => ({ model, count }));
+    const calculatedWTG: number = Number(Array.from(group.factories.values()).reduce((sum: any, count: any) => Number(sum) + Number(count), 0));
+    const aggregatedTowers: Array<{ model: string; count: number }> = Array.from(group.towers.entries()).map((entry: any) => ({ model: String(entry[0]), count: Number(entry[1]) }));
 
     return {
       id: row.projectKey || "UNK",
@@ -78,7 +78,7 @@ export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handl
       numTowers: calculatedWTG > 0 ? calculatedWTG : (Number(row.wtgTotal) || 0),
       status: ((row.projectStatus?.toLowerCase().replace(/[-\s]+/g, '_') === "sig") ? "approved" : (row.projectStatus?.toLowerCase().replace(/[-\s]+/g, '_') as any)) || "cao",
       deliveryDate: "2026-12-01",
-      contractAssignments: [],
+      contractAssignments: [] as any[],
       supplier1Name: supplier1[0] as string,
       supplier1Count: supplier1[1] as number,
       supplier2Name: supplier2[0] as string,
@@ -191,6 +191,7 @@ export const getTowerManufacturers = createServerFn({ method: "GET" }).handler(a
     { name: "HAIZEA TECNO ARANDA", country: "ES", region: "Europe" },
     { name: "HAIZEA BILBAO OFFSHORE", country: "ES", region: "Europe" },
     { name: "MARTIFER", country: "PT", region: "Europe" },
+    { name: "GRI SPAIN", country: "ES", region: "Europe" },
     
     // Italy & Greece
     { name: "Pugliese", country: "IT", region: "Europe" },

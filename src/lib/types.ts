@@ -40,6 +40,7 @@ export type PlateConditions = {
   maxWidth: number;
   maxLength: number;
   maxWeight: number;
+  steelGrades?: string[];
   flangeTypes: string[];
 };
 
@@ -81,14 +82,23 @@ export interface TowerBatchSurcharges {
 
 export type Contract = {
   id: string;
+  createdAt?: string;
   contractName: string;
   supplierName: string;
   supplierCountry: string;
-  status: "active" | "expired" | "negotiating" | "draft";
+  status: "active" | "expired" | "negotiating" | "draft" | "consumed" | "inactive" | "Eliminado";
   year: number;
   targetVolumeT: number;
   consumedVolumeT: number;
   allocatedVolumeT?: number;
+  // Flanges & Door Frames specific (optional for other modules)
+  targetVolumeKg?: number;
+  consumedVolumeKg?: number;
+  targetVolumeSets?: number;
+  consumedVolumeSets?: number;
+  componentType?: "flanges" | "door_frames";
+  incotermScope?: "global" | "region" | "manufacturer";
+  globalIncoterm?: string;
   currencies: CurrencyOption[];
   primaryCurrency: string;
   validFrom: string;
@@ -102,6 +112,8 @@ export type Contract = {
   allowedManufacturers: { manufacturerId: string; incoterm?: string; freightCost?: number; freightCosts?: { minDiameter: number; maxDiameter: number; cost: number; }[]; moqT?: number; transitTimeWeeks?: number; }[];
   plateConditions?: PlateConditions;
   flangeSpecs?: FlangeSpecs;
+  flangeTypes?: string[];
+  leadTimeDays?: number;
   diameterGroups?: any;
   monthlyQuotas: MonthlyQuota[];
   consumptionHistory: ConsumptionRecord[];
@@ -197,6 +209,8 @@ export type Project = {
   deliveryDate: string;
   contractAssignments?: ProjectContractAssignment[];
   notes?: string;
+  towerManufacturer?: string;
+  towerManufacturerCountry?: string;
   towerManufacturerRegion?: string;
   steelCbamCost?: number | null;
   conversionCbamCost?: number | null;
@@ -307,7 +321,7 @@ export type Tower = {
 };
 
 export function getProjectsForContract(contractId: string, projects: Project[]): Project[] {
-  return projects.filter(p => p.contractAssignments.some(a => a.contractId === contractId));
+  return projects.filter(p => p.contractAssignments?.some(a => a.contractId === contractId));
 }
 
 export function checkPlateCompatibility(project: Project, contract: Contract): boolean {
@@ -322,10 +336,34 @@ export function checkPlateCompatibility(project: Project, contract: Contract): b
 }
 
 export function getEffectiveStatus(c: Contract): string {
-  if (c.consumedVolumeT >= c.targetVolumeT) return "consumed";
-  const today = new Date().toISOString().split('T')[0];
-  if (c.validUntil < today) return "expired";
-  return c.status;
+  if (!c) return "draft";
+  if (c.status === "draft" || c.status === "negotiating" || c.status === "inactive" || c.status === "expired") {
+    return c.status;
+  }
+  if (c.targetVolumeT > 0 && c.consumedVolumeT >= c.targetVolumeT) {
+    return "consumed";
+  }
+  if (c.validUntil) {
+    let validDate: Date | null = null;
+    if (c.validUntil.includes("/")) {
+      const parts = c.validUntil.split("/");
+      if (parts.length === 3) {
+        if (parts[0].length === 4) {
+          validDate = new Date(`${parts[0]}-${parts[1].padStart(2, "0")}-${parts[2].padStart(2, "0")}`);
+        } else {
+          validDate = new Date(`${parts[2]}-${parts[1].padStart(2, "0")}-${parts[0].padStart(2, "0")}`);
+        }
+      }
+    } else if (c.validUntil.includes("-")) {
+      validDate = new Date(c.validUntil);
+    }
+    if (validDate && !isNaN(validDate.getTime())) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      if (validDate < today) return "expired";
+    }
+  }
+  return c.status || "active";
 }
 
 export function getCompatibleContracts(project: Project, contracts: Contract[]): Contract[] {

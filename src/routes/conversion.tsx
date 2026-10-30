@@ -78,6 +78,8 @@ import {
   LayoutGrid,
   List,
   Ship,
+  Check,
+  ChevronsUpDown,
   CheckCircle2,
   XCircle,
   FileText,
@@ -248,6 +250,14 @@ interface Rfq {
   flangesIncoterm?: string;
   flangesHandlingFeeRate?: number;
   flangesAntiDumping?: number;
+  doorFramesTariff?: string;
+  doorFramesPortOfEntry?: string;
+  doorFramesExchangeRate?: number;
+  doorFramesLogisticCost?: number;
+  doorFramesIncoterm?: string;
+  doorFramesHandlingFeeRate?: number;
+  doorFramesAntiDumping?: number;
+  doorFramesQuantity?: number;
   towerCost?: number;
   totalLandedCost?: number;
   sections?: string[];
@@ -294,6 +304,8 @@ interface Project {
   handlingFeeRate?: number;
   towerTransportCost?: number;
   paintingSystem?: string;
+  towerManufacturer?: string;
+  towerManufacturerCountry?: string;
 }
 
 const getCurrencySymbol = (cur: string) => {
@@ -376,8 +388,19 @@ export const Route = createFileRoute("/conversion")({
       dbCapacities,
     };
   },
-  component: ConversionPage,
+  component: ConversionLayout,
 });
+
+function ConversionLayout() {
+  const location = useLocation();
+  const isExactConversion = location.pathname.replace(/\/$/, "") === "/conversion";
+
+  if (!isExactConversion) {
+    return <Outlet />;
+  }
+
+  return <ConversionPage />;
+}
 
 
 // ============================================================
@@ -1050,6 +1073,14 @@ export interface ManufacturerContractConfig {
   flangesAntiDumping?: number;
   flangesTariff?: string;
   flangesQuantity?: number;
+  doorFramesPortOfEntry?: string;
+  doorFramesExchangeRate?: number;
+  doorFramesLogisticCost?: number;
+  doorFramesIncoterm?: string;
+  doorFramesHandlingFeeRate?: number;
+  doorFramesAntiDumping?: number;
+  doorFramesTariff?: string;
+  doorFramesQuantity?: number;
   isSowCompliant: boolean;
   variantLabel?: string;
   variantKey?: string;
@@ -1057,7 +1088,6 @@ export interface ManufacturerContractConfig {
 }
 
 function ConversionPage() {
-  const location = useLocation();
   const search = Route.useSearch() as any;
   const tab = search?.tab || "dashboard";
   const navigate = Route.useNavigate();
@@ -1503,6 +1533,8 @@ function ConversionPage() {
 
   // Create RFQ form state
   const [newRfqProjectName, setNewRfqProjectName] = useState("");
+  const [isProjectSelectOpen, setIsProjectSelectOpen] = useState(false);
+  const [projectSearchQuery, setProjectSearchQuery] = useState("");
   const [newRfqManufacturers, setNewRfqManufacturers] = useState<string[]>([]);
   const [newRfqProvider, setNewRfqProvider] = useState("");
   const [newRfqContract, setNewRfqContract] = useState("");
@@ -1536,6 +1568,15 @@ function ConversionPage() {
   const [newRfqSteelHandlingFeeRate, setNewRfqSteelHandlingFeeRate] = useState(0.02);
   const [newRfqSteelAntiDumping, setNewRfqSteelAntiDumping] = useState(0.0);
   const [newRfqFlangesTariff, setNewRfqFlangesTariff] = useState("");
+  const [newRfqDoorFrames, setNewRfqDoorFrames] = useState(0);
+  const [newRfqDoorFramesStr, setNewRfqDoorFramesStr] = useState("");
+  const [newRfqDoorFramesPortOfEntry, setNewRfqDoorFramesPortOfEntry] = useState("Rotterdam / Bilbao Port");
+  const [newRfqDoorFramesExchangeRate, setNewRfqDoorFramesExchangeRate] = useState(1.0);
+  const [newRfqDoorFramesLogisticCost, setNewRfqDoorFramesLogisticCost] = useState(0);
+  const [newRfqDoorFramesIncoterm, setNewRfqDoorFramesIncoterm] = useState("FCA");
+  const [newRfqDoorFramesHandlingFeeRate, setNewRfqDoorFramesHandlingFeeRate] = useState(0.02);
+  const [newRfqDoorFramesAntiDumping, setNewRfqDoorFramesAntiDumping] = useState(0.0);
+  const [newRfqDoorFramesTariff, setNewRfqDoorFramesTariff] = useState("");
   const [contractsByManufacturer, setContractsByManufacturer] = useState<Record<string, ManufacturerContractConfig>>({});
   const [activeContractTm, setActiveContractTm] = useState<string>("");
   const [newRfqConversionContract, setNewRfqConversionContract] = useState<string>("SPOT");
@@ -1673,6 +1714,27 @@ function ConversionPage() {
   const selectedProject = useMemo(() => {
     return projectsDB.find((p) => p.name === newRfqProjectName) || null;
   }, [projectsDB, newRfqProjectName]);
+
+  const filteredProjectsForSelect = useMemo(() => {
+    if (!projectSearchQuery.trim()) {
+      return projectsDB.slice(0, 100);
+    }
+    const normalize = (str: string) =>
+      (str || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .trim();
+    const q = normalize(projectSearchQuery);
+    return projectsDB
+      .filter((p) => {
+        const name = normalize(p.name);
+        const country = normalize(p.installationCountry || p.country || "");
+        const mfr = normalize(p.towerManufacturer || "");
+        return name.includes(q) || country.includes(q) || mfr.includes(q);
+      })
+      .slice(0, 100);
+  }, [projectsDB, projectSearchQuery]);
 
   const tmCompatMap = useMemo(() => {
     const map: Record<string, TMCompatibilityResult> = {};
@@ -1845,6 +1907,17 @@ function ConversionPage() {
         setNewRfqFlanges(config.flangesQuantity);
         setNewRfqFlangesStr(String(config.flangesQuantity));
       }
+      if (config.doorFramesPortOfEntry !== undefined) setNewRfqDoorFramesPortOfEntry(config.doorFramesPortOfEntry);
+      if (config.doorFramesExchangeRate !== undefined) setNewRfqDoorFramesExchangeRate(config.doorFramesExchangeRate);
+      if (config.doorFramesLogisticCost !== undefined) setNewRfqDoorFramesLogisticCost(config.doorFramesLogisticCost);
+      if (config.doorFramesIncoterm !== undefined) setNewRfqDoorFramesIncoterm(config.doorFramesIncoterm);
+      if (config.doorFramesHandlingFeeRate !== undefined) setNewRfqDoorFramesHandlingFeeRate(config.doorFramesHandlingFeeRate);
+      if (config.doorFramesAntiDumping !== undefined) setNewRfqDoorFramesAntiDumping(config.doorFramesAntiDumping);
+      if (config.doorFramesTariff !== undefined) setNewRfqDoorFramesTariff(config.doorFramesTariff);
+      if (config.doorFramesQuantity !== undefined) {
+        setNewRfqDoorFrames(config.doorFramesQuantity);
+        setNewRfqDoorFramesStr(String(config.doorFramesQuantity));
+      }
 
       return {
         ...prev,
@@ -1899,6 +1972,17 @@ function ConversionPage() {
     if (updates.doorFramesProvider !== undefined) setNewRfqDoorFramesProvider(updates.doorFramesProvider);
     if (updates.doorFramesContract !== undefined) setNewRfqDoorFramesContract(updates.doorFramesContract);
     if (updates.isDoorFramesLocked !== undefined) setIsDoorFramesLocked(updates.isDoorFramesLocked);
+    if (updates.doorFramesPortOfEntry !== undefined) setNewRfqDoorFramesPortOfEntry(updates.doorFramesPortOfEntry);
+    if (updates.doorFramesExchangeRate !== undefined) setNewRfqDoorFramesExchangeRate(updates.doorFramesExchangeRate);
+    if (updates.doorFramesLogisticCost !== undefined) setNewRfqDoorFramesLogisticCost(updates.doorFramesLogisticCost);
+    if (updates.doorFramesIncoterm !== undefined) setNewRfqDoorFramesIncoterm(updates.doorFramesIncoterm);
+    if (updates.doorFramesHandlingFeeRate !== undefined) setNewRfqDoorFramesHandlingFeeRate(updates.doorFramesHandlingFeeRate);
+    if (updates.doorFramesAntiDumping !== undefined) setNewRfqDoorFramesAntiDumping(updates.doorFramesAntiDumping);
+    if (updates.doorFramesTariff !== undefined) setNewRfqDoorFramesTariff(updates.doorFramesTariff);
+    if (updates.doorFramesQuantity !== undefined) {
+      setNewRfqDoorFrames(updates.doorFramesQuantity);
+      setNewRfqDoorFramesStr(String(updates.doorFramesQuantity));
+    }
     if (updates.internalsProvider !== undefined) setNewRfqInternalsProvider(updates.internalsProvider);
     if (updates.internalsContract !== undefined) setNewRfqInternalsContract(updates.internalsContract);
     if (updates.internalsAllocations !== undefined) setNewRfqInternalsAllocations(updates.internalsAllocations);
@@ -2168,6 +2252,9 @@ function ConversionPage() {
     setNewRfqQty(newQty);
     setNewRfqSteel(calculatedSteel);
     setNewRfqFlanges(calculatedFlanges);
+    setNewRfqFlangesStr(calculatedFlanges > 0 ? String(calculatedFlanges) : "");
+    setNewRfqDoorFrames(newQty);
+    setNewRfqDoorFramesStr(newQty > 0 ? String(newQty) : "");
     setNewRfqBOM(buildRfqBomItems(selectedProject, newQty, calculatedSteel, calculatedFlanges, modelName));
   };
 
@@ -2178,6 +2265,9 @@ function ConversionPage() {
       setNewRfqQty(0);
       setNewRfqSteel(0);
       setNewRfqFlanges(0);
+      setNewRfqFlangesStr("");
+      setNewRfqDoorFrames(0);
+      setNewRfqDoorFramesStr("");
       setNewRfqBOM(buildRfqBomItems(selectedProject, 0, 0, 0, newRfqModel));
       return;
     }
@@ -2191,6 +2281,9 @@ function ConversionPage() {
     setNewRfqQty(safeQty);
     setNewRfqSteel(calculatedSteel);
     setNewRfqFlanges(calculatedFlanges);
+    setNewRfqFlangesStr(calculatedFlanges > 0 ? String(calculatedFlanges) : "");
+    setNewRfqDoorFrames(safeQty);
+    setNewRfqDoorFramesStr(safeQty > 0 ? String(safeQty) : "");
     setNewRfqBOM(buildRfqBomItems(selectedProject, safeQty, calculatedSteel, calculatedFlanges, newRfqModel));
   };
 
@@ -2236,6 +2329,9 @@ function ConversionPage() {
         setNewRfqQty(initialQty);
         setNewRfqSteel(calculatedSteel);
         setNewRfqFlanges(calculatedFlanges);
+        setNewRfqFlangesStr(calculatedFlanges > 0 ? String(calculatedFlanges) : "");
+        setNewRfqDoorFrames(initialQty);
+        setNewRfqDoorFramesStr(initialQty > 0 ? String(initialQty) : "");
         setNewRfqProvider(proj.steelProvider || "");
         setNewRfqContract(proj.steelContract || "");
         setIsSteelLocked(true);
@@ -2319,10 +2415,6 @@ function ConversionPage() {
       isCurrent = false;
     };
   }, [newRfqProjectName]);
-
-  if (location.pathname !== "/conversion") {
-    return <Outlet />;
-  }
 
   // Compute metrics
   const totalRfqsCount = rfqs.length;
@@ -2654,6 +2746,20 @@ function ConversionPage() {
         steelAntiDumping: mfrConfig.steelAntiDumping ?? newRfqSteelAntiDumping,
         steelTariff: mfrConfig.steelTariff || newRfqSteelTariff,
         flangesTariff: newRfqFlangesTariff,
+        flangesPortOfEntry: mfrConfig.flangesPortOfEntry || newRfqFlangesPortOfEntry,
+        flangesExchangeRate: mfrConfig.flangesExchangeRate ?? newRfqFlangesExchangeRate,
+        flangesLogisticCost: mfrConfig.flangesLogisticCost ?? newRfqFlangesLogisticCost,
+        flangesIncoterm: mfrConfig.flangesIncoterm || newRfqFlangesIncoterm,
+        flangesHandlingFeeRate: mfrConfig.flangesHandlingFeeRate ?? newRfqFlangesHandlingFeeRate,
+        flangesAntiDumping: mfrConfig.flangesAntiDumping ?? newRfqFlangesAntiDumping,
+        doorFramesTariff: mfrConfig.doorFramesTariff || newRfqDoorFramesTariff,
+        doorFramesPortOfEntry: mfrConfig.doorFramesPortOfEntry || newRfqDoorFramesPortOfEntry,
+        doorFramesExchangeRate: mfrConfig.doorFramesExchangeRate ?? newRfqDoorFramesExchangeRate,
+        doorFramesLogisticCost: mfrConfig.doorFramesLogisticCost ?? newRfqDoorFramesLogisticCost,
+        doorFramesIncoterm: mfrConfig.doorFramesIncoterm || newRfqDoorFramesIncoterm,
+        doorFramesHandlingFeeRate: mfrConfig.doorFramesHandlingFeeRate ?? newRfqDoorFramesHandlingFeeRate,
+        doorFramesAntiDumping: mfrConfig.doorFramesAntiDumping ?? newRfqDoorFramesAntiDumping,
+        doorFramesQuantity: mfrConfig.doorFramesQuantity ?? newRfqDoorFrames,
         towerCost: estTowerCost,
         totalLandedCost: estTotalLandedCost,
         sections: [...newRfqSections],
@@ -2794,6 +2900,15 @@ function ConversionPage() {
     setNewRfqFlangesIncoterm("FCA");
     setNewRfqFlangesHandlingFeeRate(0.02);
     setNewRfqFlangesAntiDumping(0.0);
+    setNewRfqDoorFrames(0);
+    setNewRfqDoorFramesStr("");
+    setNewRfqDoorFramesPortOfEntry("Rotterdam / Bilbao Port");
+    setNewRfqDoorFramesExchangeRate(1.0);
+    setNewRfqDoorFramesLogisticCost(0);
+    setNewRfqDoorFramesIncoterm("FCA");
+    setNewRfqDoorFramesHandlingFeeRate(0.02);
+    setNewRfqDoorFramesAntiDumping(0.0);
+    setNewRfqDoorFramesTariff("");
     setNewRfqBOM([]);
     setNewRfqConversionItems([]);
     setNewRfqHandlingFeeRate(0.02);
@@ -2847,6 +2962,16 @@ function ConversionPage() {
     setNewRfqFlangesTariff(rfq.flangesTariff || "");
     setNewRfqDoorFramesProvider(rfq.doorFramesProvider || "");
     setNewRfqDoorFramesContract(rfq.doorFramesContract || "");
+    setNewRfqDoorFramesPortOfEntry(rfq.doorFramesPortOfEntry || "Rotterdam / Bilbao Port");
+    setNewRfqDoorFramesExchangeRate(rfq.doorFramesExchangeRate ?? 1.0);
+    setNewRfqDoorFramesLogisticCost(rfq.doorFramesLogisticCost ?? 0);
+    setNewRfqDoorFramesIncoterm(rfq.doorFramesIncoterm || "FCA");
+    setNewRfqDoorFramesHandlingFeeRate(rfq.doorFramesHandlingFeeRate ?? 0.02);
+    setNewRfqDoorFramesAntiDumping(rfq.doorFramesAntiDumping ?? 0.0);
+    setNewRfqDoorFramesTariff(rfq.doorFramesTariff || "");
+    const dfQty = Number(rfq.doorFramesQuantity ?? (rfq.consolidatedBOM?.find((b) => b.type === "doorframes")?.qty ?? 0)) || 0;
+    setNewRfqDoorFrames(dfQty);
+    setNewRfqDoorFramesStr(dfQty > 0 ? String(dfQty) : "");
     setNewRfqInternalsProvider(rfq.internalsProvider || "");
     setNewRfqInternalsContract(rfq.internalsContract || "");
     if (rfq.internalsContracts && Array.isArray(rfq.internalsContracts) && rfq.internalsContracts.length > 0) {
@@ -2941,6 +3066,20 @@ function ConversionPage() {
         paintingSystem: newRfqPaintingSystem,
         partialScopeNotes: newRfqPartialNotes,
         flangesTariff: newRfqFlangesTariff,
+        flangesPortOfEntry: newRfqFlangesPortOfEntry,
+        flangesExchangeRate: newRfqFlangesExchangeRate,
+        flangesLogisticCost: newRfqFlangesLogisticCost,
+        flangesIncoterm: newRfqFlangesIncoterm,
+        flangesHandlingFeeRate: newRfqFlangesHandlingFeeRate,
+        flangesAntiDumping: newRfqFlangesAntiDumping,
+        doorFramesTariff: newRfqDoorFramesTariff,
+        doorFramesPortOfEntry: newRfqDoorFramesPortOfEntry,
+        doorFramesExchangeRate: newRfqDoorFramesExchangeRate,
+        doorFramesLogisticCost: newRfqDoorFramesLogisticCost,
+        doorFramesIncoterm: newRfqDoorFramesIncoterm,
+        doorFramesHandlingFeeRate: newRfqDoorFramesHandlingFeeRate,
+        doorFramesAntiDumping: newRfqDoorFramesAntiDumping,
+        doorFramesQuantity: newRfqDoorFrames,
         towerCost: estTowerCost,
         totalLandedCost: estTotalLandedCost,
         sections: [...newRfqSections],
@@ -3036,6 +3175,16 @@ function ConversionPage() {
     setNewRfqQty(0);
     setNewRfqSteel(0);
     setNewRfqFlanges(0);
+    setNewRfqFlangesStr("");
+    setNewRfqDoorFrames(0);
+    setNewRfqDoorFramesStr("");
+    setNewRfqDoorFramesPortOfEntry("Rotterdam / Bilbao Port");
+    setNewRfqDoorFramesExchangeRate(1.0);
+    setNewRfqDoorFramesLogisticCost(0);
+    setNewRfqDoorFramesIncoterm("FCA");
+    setNewRfqDoorFramesHandlingFeeRate(0.02);
+    setNewRfqDoorFramesAntiDumping(0.0);
+    setNewRfqDoorFramesTariff("");
     setNewRfqBOM([]);
     setNewRfqConversionItems([]);
     setNewRfqPartialNotes("");
@@ -3067,6 +3216,16 @@ function ConversionPage() {
     setNewRfqQty(0);
     setNewRfqSteel(0);
     setNewRfqFlanges(0);
+    setNewRfqFlangesStr("");
+    setNewRfqDoorFrames(0);
+    setNewRfqDoorFramesStr("");
+    setNewRfqDoorFramesPortOfEntry("Rotterdam / Bilbao Port");
+    setNewRfqDoorFramesExchangeRate(1.0);
+    setNewRfqDoorFramesLogisticCost(0);
+    setNewRfqDoorFramesIncoterm("FCA");
+    setNewRfqDoorFramesHandlingFeeRate(0.02);
+    setNewRfqDoorFramesAntiDumping(0.0);
+    setNewRfqDoorFramesTariff("");
     setNewRfqBOM([]);
     setNewRfqConversionItems([]);
     setNewRfqHandlingFeeRate(0.02);
@@ -3117,6 +3276,16 @@ function ConversionPage() {
   const filteredDoorFramesContracts = doorFramesContractsDB.filter(
     (c) => c.status === "active" && (newRfqDoorFramesProvider ? c.supplierName === newRfqDoorFramesProvider : true),
   );
+
+  // Door Frames Contract Details (read-only reference values coming from the selected door frames contract).
+  const selectedDoorFrameContract = doorFramesContractsDB.find(
+    (c: any) => c.id === newRfqDoorFramesContract || c.contractName === newRfqDoorFramesContract,
+  );
+  const rawDoorFrameBasePrice: number = Number(selectedDoorFrameContract?.currencies?.[0]?.basePrice) || 0;
+  const doorFramePricePerSet: number = rawDoorFrameBasePrice > 0 ? rawDoorFrameBasePrice : 3500;
+  const doorFrameContractTotalSurcharges: number =
+    selectedDoorFrameContract?.surcharges?.reduce((acc: number, s: any) => acc + (Number(s.amount) || 0), 0) || 0;
+
   const filteredInternalsContracts = internalsContractsDB.filter(
     (c) => c.status === "active" && (newRfqInternalsProvider ? c.supplierName === newRfqInternalsProvider : true),
   );
@@ -6791,23 +6960,131 @@ function ConversionPage() {
                           <span>Master Schedule Project</span>
                           <span className="text-[10px] text-muted-foreground">Required</span>
                         </label>
-                        <select
-                          required
-                          value={newRfqProjectName}
-                          onChange={(e) => setNewRfqProjectName(e.target.value)}
-                          className="w-full h-9 text-xs bg-background rounded-md border border-border text-foreground px-2.5 focus:ring-1 focus:ring-primary shadow-xs font-medium"
-                        >
-                          <option value="">-- Select Master Project --</option>
-                          {projectsDB.map((p) => {
-                            const alloc = getProjectAllocatedTowers(p.name);
-                            const remaining = Math.max(0, (p.qty || 0) - alloc);
-                            return (
-                              <option key={p.name} value={p.name}>
-                                {p.name} ({remaining === 0 ? "0 WTG available (Fully Allocated)" : `${remaining} of ${p.qty} WTG available`} - {p.installationCountry || p.country || "EU"})
-                              </option>
-                            );
-                          })}
-                        </select>
+                        <Popover open={isProjectSelectOpen} onOpenChange={setIsProjectSelectOpen}>
+                          <PopoverTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              role="combobox"
+                              aria-expanded={isProjectSelectOpen}
+                              className="w-full h-9 justify-between text-xs bg-background rounded-md border border-border text-foreground px-2.5 font-medium hover:bg-muted/30 focus:ring-1 focus:ring-primary shadow-xs"
+                            >
+                              <div className="flex items-center gap-2 truncate">
+                                <Search className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                                {selectedProject ? (
+                                  <span className="truncate font-semibold text-foreground">
+                                    {selectedProject.name}{" "}
+                                    <span className="text-muted-foreground font-normal">
+                                      ({(() => {
+                                        const alloc = getProjectAllocatedTowers(selectedProject.name);
+                                        const rem = Math.max(0, (selectedProject.qty || 0) - alloc);
+                                        return rem === 0 ? "0 WTG available" : `${rem} of ${selectedProject.qty} WTG available`;
+                                      })()} - {selectedProject.installationCountry || selectedProject.country || "EU"})
+                                    </span>
+                                  </span>
+                                ) : (
+                                  <span className="text-muted-foreground">Escribe o busca un proyecto del Master Schedule...</span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0 ml-2">
+                                {newRfqProjectName && (
+                                  <span
+                                    role="button"
+                                    tabIndex={0}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setNewRfqProjectName("");
+                                    }}
+                                    className="p-0.5 hover:bg-muted rounded text-muted-foreground hover:text-foreground cursor-pointer"
+                                    title="Limpiar selección"
+                                  >
+                                    <XCircle className="h-3.5 w-3.5" />
+                                  </span>
+                                )}
+                                <ChevronsUpDown className="h-3.5 w-3.5 opacity-50" />
+                              </div>
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-[490px] p-0 shadow-2xl border-border bg-popover z-[250]" align="start">
+                            <div className="p-2.5 border-b border-border bg-muted/20 space-y-2">
+                              <div className="relative">
+                                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                                <Input
+                                  type="text"
+                                  placeholder="Escribe el nombre del proyecto o país..."
+                                  value={projectSearchQuery}
+                                  onChange={(e) => setProjectSearchQuery(e.target.value)}
+                                  className="h-8 pl-8 pr-7 text-xs bg-background"
+                                  autoFocus
+                                />
+                                {projectSearchQuery && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setProjectSearchQuery("")}
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5"
+                                  >
+                                    <XCircle className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                              <div className="flex items-center justify-between px-1 text-[10.5px] text-muted-foreground">
+                                <span>{filteredProjectsForSelect.length} proyectos encontrados</span>
+                                <span>Total en Master Schedule: {projectsDB.length}</span>
+                              </div>
+                            </div>
+                            <div className="max-h-[290px] overflow-y-auto divide-y divide-border/30 p-1">
+                              {filteredProjectsForSelect.length === 0 ? (
+                                <div className="py-8 text-center text-xs text-muted-foreground">
+                                  No se encontró ningún proyecto con "{projectSearchQuery}"
+                                </div>
+                              ) : (
+                                filteredProjectsForSelect.map((p) => {
+                                  const alloc = getProjectAllocatedTowers(p.name);
+                                  const remaining = Math.max(0, (p.qty || 0) - alloc);
+                                  const isSelected = newRfqProjectName === p.name;
+                                  return (
+                                    <button
+                                      key={p.name}
+                                      type="button"
+                                      onClick={() => {
+                                        setNewRfqProjectName(p.name);
+                                        setIsProjectSelectOpen(false);
+                                        setProjectSearchQuery("");
+                                      }}
+                                      className={`w-full text-left px-3 py-2 rounded-md text-xs transition-colors flex items-center justify-between gap-3 ${
+                                        isSelected
+                                          ? "bg-primary/10 text-primary font-bold"
+                                          : "hover:bg-muted/50 text-foreground"
+                                      }`}
+                                    >
+                                      <div className="flex-1 min-w-0">
+                                        <div className="flex items-center gap-2">
+                                          <span className="font-semibold text-[12.5px] truncate">{p.name}</span>
+                                          {p.installationCountry || p.country ? (
+                                            <Badge variant="outline" className="text-[9.5px] px-1 py-0 h-4 bg-background shrink-0">
+                                              {p.installationCountry || p.country}
+                                            </Badge>
+                                          ) : null}
+                                        </div>
+                                        <div className="text-[11px] text-muted-foreground mt-0.5 flex items-center gap-2 flex-wrap">
+                                          <span className={remaining === 0 ? "text-amber-500 font-medium" : "text-emerald-500 font-medium"}>
+                                            {remaining === 0 ? "0 WTG disponibles (Totalmente Asignado)" : `${remaining} de ${p.qty} WTG disponibles`}
+                                          </span>
+                                          {p.towerManufacturer && p.towerManufacturer !== "-" && (
+                                            <span className="text-muted-foreground/80">· TM: {p.towerManufacturer}</span>
+                                          )}
+                                        </div>
+                                      </div>
+                                      {isSelected && (
+                                        <Check className="h-4 w-4 text-primary shrink-0" />
+                                      )}
+                                    </button>
+                                  );
+                                })
+                              )}
+                            </div>
+                          </PopoverContent>
+                        </Popover>
                       </div>
 
                       {newRfqProjectName && (
@@ -7707,7 +7984,7 @@ function ConversionPage() {
                           {/* 1. General Commercial Terms */}
                           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-2.5 p-3 rounded-lg bg-muted/25 border border-border/50 text-[11px]">
                             <SteelDetailItem label="Supplier" value={`${selectedSteelContract.supplierName} (${selectedSteelContract.supplierCountry || "—"})`} />
-                            <SteelDetailItem label="Contract Incoterm" value={selectedSteelContract.incoterm || selectedSteelContract.globalIncoterm || "Defined per Tower Mfr"} />
+                            <SteelDetailItem label="Contract Incoterm" value={selectedSteelContract.incoterm || (selectedSteelContract as any).globalIncoterm || "Defined per Tower Mfr"} />
                             <SteelDetailItem label="Settlement Currency" value={selectedSteelContract.primaryCurrency || "EUR"} />
                             <SteelDetailItem label="Destination Port" value={selectedSteelContract.portOfDestination || "As per project order"} />
                             <SteelDetailItem label="Contracted Volume" value={`${(selectedSteelContract.targetVolumeT || 0).toLocaleString()} t`} />
@@ -8125,9 +8402,9 @@ function ConversionPage() {
                           {/* 1. General Commercial Terms */}
                           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-2.5 p-3 rounded-lg bg-muted/25 border border-border/50 text-[11px]">
                             <SteelDetailItem label="Supplier" value={`${selectedFlangeContract.supplierName} (${selectedFlangeContract.supplierCountry || "—"})`} />
-                            <SteelDetailItem label="Contract Incoterm" value={selectedFlangeContract.incoterm || selectedFlangeContract.globalIncoterm || "Defined per Tower Mfr"} />
-                            <SteelDetailItem label="Settlement Currency" value={selectedFlangeContract.primaryCurrency || selectedFlangeContract.currencies?.[0]?.currency || "EUR"} />
-                            <SteelDetailItem label="Destination Port" value={selectedFlangeContract.portOfDestination || "As per project order"} />
+                            <SteelDetailItem label="Contract Incoterm" value={selectedFlangeContract.incoterm || (selectedFlangeContract as any).globalIncoterm || "Defined per Tower Mfr"} />
+                            <SteelDetailItem label="Settlement Currency" value={(selectedFlangeContract as any).primaryCurrency || selectedFlangeContract.currencies?.[0]?.currency || "EUR"} />
+                            <SteelDetailItem label="Destination Port" value={(selectedFlangeContract as any).portOfDestination || "As per project order"} />
                             <SteelDetailItem
                               label="Contracted Volume"
                               value={
@@ -8485,9 +8762,9 @@ function ConversionPage() {
                         <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
                           <DoorClosed className="h-4 w-4 text-primary" /> 3. Door Frames Contract
                         </span>
-                        {newRfqQty > 0 && (
+                        {newRfqDoorFrames > 0 && (
                           <Badge variant="secondary" className="text-[10px] font-mono bg-primary/10 text-primary border border-primary/25">
-                            Demand: {newRfqQty} sets
+                            Demand: {newRfqDoorFrames} sets
                           </Badge>
                         )}
                       </div>
@@ -8537,7 +8814,7 @@ function ConversionPage() {
                           }`}
                         >
                           {isDoorFramesLocked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
-                          {isDoorFramesLocked ? "Locked" : "Unlocked"}
+                          {isDoorFramesLocked ? "Locked (Pre-allocated)" : "Unlocked (Overridden)"}
                         </button>
                       )}
                     </div>
@@ -8584,6 +8861,381 @@ function ConversionPage() {
                           ))}
                           <option value="SPOT">SPOT Order</option>
                         </select>
+                      </div>
+                    </div>
+
+                    {/* DOOR FRAMES CONTRACT DETAILS (real negotiated data from the frame agreement) */}
+                    <div className="pt-3 border-t border-border/60 space-y-3.5">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-foreground">Contract Details</span>
+                          {selectedDoorFrameContract && (
+                            <Badge variant="outline" className="text-[10px] font-mono bg-muted/40 text-muted-foreground border-border/60">
+                              {selectedDoorFrameContract.contractName || selectedDoorFrameContract.id} • {selectedDoorFrameContract.supplierName}
+                            </Badge>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-muted-foreground">Source: Door Frames Buyer module</span>
+                      </div>
+
+                      {!selectedDoorFrameContract ? (
+                        <div className="p-3.5 rounded-lg border border-dashed border-border/80 bg-muted/20 text-center text-[11.5px] text-muted-foreground">
+                          Select a Contract Reference above to load negotiated base conditions, prices, allowed manufacturers, and surcharges.
+                        </div>
+                      ) : (
+                        <div className="space-y-3.5">
+                          {/* 1. General Commercial Terms */}
+                          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-2.5 p-3 rounded-lg bg-muted/25 border border-border/50 text-[11px]">
+                            <SteelDetailItem label="Supplier" value={`${selectedDoorFrameContract.supplierName} (${selectedDoorFrameContract.supplierCountry || "—"})`} />
+                            <SteelDetailItem label="Contract Incoterm" value={selectedDoorFrameContract.incoterm || (selectedDoorFrameContract as any).globalIncoterm || "Defined per Tower Mfr"} />
+                            <SteelDetailItem label="Settlement Currency" value={(selectedDoorFrameContract as any).primaryCurrency || selectedDoorFrameContract.currencies?.[0]?.currency || "EUR"} />
+                            <SteelDetailItem label="Destination Port" value={(selectedDoorFrameContract as any).portOfDestination || "As per project order"} />
+                            <SteelDetailItem
+                              label="Contracted Volume"
+                              value={
+                                selectedDoorFrameContract.targetVolumeSets
+                                  ? `${Number(selectedDoorFrameContract.targetVolumeSets).toLocaleString()} sets`
+                                  : (selectedDoorFrameContract.targetVolumeKg ? `${Math.round(Number(selectedDoorFrameContract.targetVolumeKg) / 1000).toLocaleString()} t` : "—")
+                              }
+                            />
+                            <SteelDetailItem
+                              label="Consumed Volume"
+                              value={
+                                selectedDoorFrameContract.consumedVolumeSets
+                                  ? `${Number(selectedDoorFrameContract.consumedVolumeSets).toLocaleString()} sets`
+                                  : (selectedDoorFrameContract.consumedVolumeKg ? `${Math.round(Number(selectedDoorFrameContract.consumedVolumeKg) / 1000).toLocaleString()} t` : "0 sets")
+                              }
+                            />
+                            <SteelDetailItem
+                              label="Available Balance"
+                              value={
+                                selectedDoorFrameContract.targetVolumeSets
+                                  ? `${Math.max(0, (selectedDoorFrameContract.targetVolumeSets || 0) - (selectedDoorFrameContract.consumedVolumeSets || 0)).toLocaleString()} sets`
+                                  : (selectedDoorFrameContract.targetVolumeKg ? `${Math.max(0, Math.round(((selectedDoorFrameContract.targetVolumeKg || 0) - (selectedDoorFrameContract.consumedVolumeKg || 0)) / 1000)).toLocaleString()} t` : "0 sets")
+                              }
+                            />
+                            <SteelDetailItem label="Order Cut-Off" value={selectedDoorFrameContract.orderCutOffDate ? (isNaN(Number(selectedDoorFrameContract.orderCutOffDate)) ? String(selectedDoorFrameContract.orderCutOffDate) : `${selectedDoorFrameContract.orderCutOffDate} wks`) : "—"} />
+                          </div>
+
+                          {/* 2. Base Conditions & Prices */}
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between text-[11px] font-semibold text-muted-foreground">
+                              <span>Base Conditions & Negotiated Prices</span>
+                              <span className="text-[10px] text-muted-foreground">{selectedDoorFrameContract.currencies?.length || 0} items</span>
+                            </div>
+                            {selectedDoorFrameContract.currencies && selectedDoorFrameContract.currencies.length > 0 ? (
+                              <div className="rounded-lg border border-border/50 overflow-hidden text-[11.5px]">
+                                <table className="w-full text-left">
+                                  <thead className="bg-muted/40 text-[10.5px] text-muted-foreground uppercase border-b border-border/50">
+                                    <tr>
+                                      <th className="px-3 py-1.5 font-medium">Item / Price Type</th>
+                                      <th className="px-3 py-1.5 font-medium">Rate / Unit Price</th>
+                                      <th className="px-3 py-1.5 font-medium">Conditions / Specification</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-border/40">
+                                    {selectedDoorFrameContract.currencies.map((p: any, idx: number) => {
+                                      const unit = "set";
+                                      return (
+                                        <tr key={idx} className="hover:bg-muted/15 transition-colors">
+                                          <td className="px-3 py-1.5 font-semibold text-foreground flex items-center gap-2">
+                                            <span>{p.type || "Base Price"}</span>
+                                            {p.tierLabel && (
+                                              <Badge variant="outline" className="text-[9.5px] font-mono bg-muted/30">
+                                                {p.tierLabel}
+                                              </Badge>
+                                            )}
+                                          </td>
+                                          <td className="px-3 py-1.5 font-mono font-bold text-foreground">
+                                            {p.currency || "EUR"} {(Number(p.basePrice) || 0).toLocaleString("en-US", { minimumFractionDigits: 2 })} / {unit}
+                                          </td>
+                                          <td className="px-3 py-1.5 text-muted-foreground">
+                                            {p.conditions || "Standard Base Condition"}
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            ) : (
+                              <div className="p-2 rounded border border-border/40 bg-muted/10 text-[11px] text-muted-foreground">
+                                No specific price items registered for this contract.
+                              </div>
+                            )}
+                          </div>
+
+                          {/* 3. Surcharges */}
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between text-[11px] font-semibold text-muted-foreground">
+                              <span>Commercial Surcharges</span>
+                              <span className="text-[10px] text-muted-foreground">{selectedDoorFrameContract.surcharges?.length || 0} items</span>
+                            </div>
+                            {selectedDoorFrameContract.surcharges && selectedDoorFrameContract.surcharges.length > 0 ? (
+                              <div className="rounded-lg border border-border/50 overflow-hidden text-[11.5px]">
+                                <table className="w-full text-left">
+                                  <thead className="bg-muted/40 text-[10.5px] text-muted-foreground uppercase border-b border-border/50">
+                                    <tr>
+                                      <th className="px-3 py-1.5 font-medium">Surcharge Concept</th>
+                                      <th className="px-3 py-1.5 font-medium">Amount</th>
+                                      <th className="px-3 py-1.5 font-medium">Description / Applied Rule</th>
+                                      <th className="px-3 py-1.5 font-medium">Type</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-border/40">
+                                    {selectedDoorFrameContract.surcharges.map((s: any, idx: number) => (
+                                      <tr key={idx} className="hover:bg-muted/15 transition-colors">
+                                        <td className="px-3 py-1.5 font-semibold text-foreground capitalize">{s.type}</td>
+                                        <td className="px-3 py-1.5 font-mono font-bold text-amber-500">
+                                          +{s.currency || "EUR"} {(Number(s.amount) || 0).toLocaleString("en-US", { minimumFractionDigits: 2 })} / set
+                                        </td>
+                                        <td className="px-3 py-1.5 text-muted-foreground">{s.description || "—"}</td>
+                                        <td className="px-3 py-1.5 text-muted-foreground">
+                                          {s.isIndexed ? `Indexed (${s.indexSource || s.formula || "Market Index"})` : "Fixed"}
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            ) : (
+                              <div className="p-2 rounded border border-border/40 bg-muted/10 text-[11px] text-muted-foreground">
+                                No additional surcharges registered in this frame agreement.
+                              </div>
+                            )}
+                          </div>
+
+                          {/* 4. Allowed Manufacturers & Assigned Regions */}
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between text-[11px] font-semibold text-muted-foreground">
+                              <span>Allowed Tower Manufacturers & Freight (Defined by Contract)</span>
+                              <span className="text-[10px] text-muted-foreground">{selectedDoorFrameContract.allowedManufacturers?.length || 0} allowed fabricators</span>
+                            </div>
+                            {selectedDoorFrameContract.allowedManufacturers && selectedDoorFrameContract.allowedManufacturers.length > 0 ? (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                                {selectedDoorFrameContract.allowedManufacturers.map((m: any, idx: number) => (
+                                  <div key={idx} className="p-2.5 rounded-lg bg-muted/20 border border-border/40 text-[11px] space-y-1">
+                                    <div className="flex items-center justify-between">
+                                      <span className="font-bold text-foreground">{m.manufacturerId}</span>
+                                      <span className="text-[9.5px] px-1.5 py-0.2 rounded bg-muted/60 text-muted-foreground border border-border/50">
+                                        {m.region || "Global"}
+                                      </span>
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-1 text-[10.5px] text-muted-foreground">
+                                      <div>Incoterm: <strong className="text-foreground">{m.incoterm || "DAP"}</strong></div>
+                                      <div>Freight: <strong className="text-foreground">{m.freightCost ? `€${Number(m.freightCost).toLocaleString()}/set` : "—"}</strong></div>
+                                      <div>Transit: <strong className="text-foreground">{m.transitTime ? `${m.transitTime} wks` : "—"}</strong></div>
+                                      <div>MOQ: <strong className="text-foreground">{m.moq ? `${m.moq} sets` : "—"}</strong></div>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <div className="p-2 rounded border border-border/40 bg-muted/10 text-[11px] text-muted-foreground">
+                                All qualified manufacturers eligible (no manufacturer restriction defined in contract).
+                              </div>
+                            )}
+                          </div>
+
+                          {/* 5. Door Frame Technical Specifications */}
+                          <div className="p-2.5 rounded-lg bg-muted/15 border border-border/40 text-[11px] space-y-1.5">
+                            <div className="text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground">
+                              Door Frame Technical Scope & Quality Specifications
+                            </div>
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[10.5px]">
+                              <div>Design Class: <strong className="text-foreground">{selectedDoorFrameContract.diameterClass || "Reinforced Tower Base Shell"}</strong></div>
+                              <div>Component Scope: <strong className="text-foreground">Fabricated & Machined Door Frame</strong></div>
+                              <div>Standards: <strong className="text-foreground">EN 10025 / ISO 12944</strong></div>
+                            </div>
+                          </div>
+
+                          {selectedDoorFrameContract.additionalConditions && (
+                            <div className="text-[10.5px] text-muted-foreground bg-muted/10 p-2 rounded border border-border/40">
+                              <strong>Additional Conditions:</strong> {selectedDoorFrameContract.additionalConditions}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* ADDITIONAL PARAMETERS (to be completed by Conversion) */}
+                    <div className="pt-3 border-t border-border/60 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-foreground">Additional Parameters</span>
+                        <span className="text-[11px] text-muted-foreground">To be completed</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-3">
+                        <SteelField label="Port of Entry" hint="Port of arrival for the door frame sets.">
+                          <Input
+                            type="text"
+                            value={newRfqDoorFramesPortOfEntry}
+                            onChange={(e) => updateActiveTmContracts({ doorFramesPortOfEntry: e.target.value })}
+                            placeholder="e.g. Rotterdam / Bilbao Port"
+                            className="h-8 text-[13px] font-semibold"
+                          />
+                        </SteelField>
+
+                        <SteelField label="Exchange Rate" hint="Currency parity for commercial settlement.">
+                          <div className="relative flex items-center">
+                            <Input
+                              type="number"
+                              step="0.0001"
+                              value={newRfqDoorFramesExchangeRate}
+                              onChange={(e) => updateActiveTmContracts({ doorFramesExchangeRate: Number(e.target.value) || 1.0 })}
+                              className="h-8 text-[13px] font-semibold tabular-nums pr-12"
+                            />
+                            <span className="absolute right-2.5 text-[11px] text-muted-foreground pointer-events-none">EUR</span>
+                          </div>
+                        </SteelField>
+
+                        <SteelField label="Logistic Cost" hint="Door frame sets freight to fabrication facility.">
+                          <div className="relative flex items-center">
+                            <Input
+                              type="number"
+                              step="1"
+                              value={newRfqDoorFramesLogisticCost}
+                              onChange={(e) => updateActiveTmContracts({ doorFramesLogisticCost: Number(e.target.value) || 0 })}
+                              className="h-8 text-[13px] font-semibold tabular-nums pr-12"
+                            />
+                            <span className="absolute right-2.5 text-[11px] text-muted-foreground pointer-events-none">€/set</span>
+                          </div>
+                        </SteelField>
+
+                        <SteelField label="Incoterm" hint="Delivery terms for the door frame sets.">
+                          <select
+                            value={newRfqDoorFramesIncoterm}
+                            onChange={(e) => updateActiveTmContracts({ doorFramesIncoterm: e.target.value })}
+                            className="h-8 text-[13px] font-semibold bg-background rounded border border-border text-foreground px-2 w-full"
+                          >
+                            <option value="FCA">FCA - Free Carrier</option>
+                            <option value="DAP">DAP - Delivered at Place</option>
+                            <option value="DDP">DDP - Delivered Duty Paid</option>
+                            <option value="CIF">CIF - Cost, Insurance & Freight</option>
+                            <option value="CFR">CFR - Cost and Freight</option>
+                            <option value="FOB">FOB - Free on Board</option>
+                            <option value="EXW">EXW - Ex Works</option>
+                          </select>
+                        </SteelField>
+
+                        <SteelField label="Handling Fee (%)" hint="Nordex commercial management fee.">
+                          <div className="relative flex items-center">
+                            <Input
+                              type="number"
+                              step="0.1"
+                              value={Number((newRfqDoorFramesHandlingFeeRate * 100).toFixed(1))}
+                              onChange={(e) => updateActiveTmContracts({ doorFramesHandlingFeeRate: (Number(e.target.value) || 0) / 100 })}
+                              className="h-8 text-[13px] font-semibold tabular-nums pr-8"
+                            />
+                            <span className="absolute right-2.5 text-[11px] text-muted-foreground pointer-events-none">%</span>
+                          </div>
+                        </SteelField>
+
+                        <SteelField label="Anti-Dumping (%)" hint="Applicable anti-dumping import duty.">
+                          <div className="relative flex items-center">
+                            <Input
+                              type="number"
+                              step="0.1"
+                              value={Number((newRfqDoorFramesAntiDumping * 100).toFixed(1))}
+                              onChange={(e) => updateActiveTmContracts({ doorFramesAntiDumping: (Number(e.target.value) || 0) / 100 })}
+                              className="h-8 text-[13px] font-semibold tabular-nums pr-8"
+                            />
+                            <span className="absolute right-2.5 text-[11px] text-muted-foreground pointer-events-none">%</span>
+                          </div>
+                        </SteelField>
+
+                        <SteelField label="Tariff" hint="Customs import tariff.">
+                          <Input
+                            type="text"
+                            value={newRfqDoorFramesTariff}
+                            onChange={(e) => updateActiveTmContracts({ doorFramesTariff: e.target.value })}
+                            placeholder="e.g. 0.0% or 14.9%"
+                            className="h-8 text-[13px] font-semibold tabular-nums"
+                          />
+                        </SteelField>
+
+                        <SteelField
+                          label="Quantity"
+                          hint={
+                            newRfqDoorFrames > 0
+                              ? `${newRfqDoorFrames} door frame sets`
+                              : "Demand in door frame sets (allows decimals e.g. 1.2 or 1.8)"
+                          }
+                        >
+                          <div className="relative flex items-center">
+                            <Input
+                              type="text"
+                              inputMode="decimal"
+                              value={newRfqDoorFramesStr !== "" ? newRfqDoorFramesStr : (newRfqDoorFrames > 0 ? String(newRfqDoorFrames) : "")}
+                              onChange={(e) => {
+                                const raw = e.target.value.replace(/,/g, ".");
+                                if (raw === "" || /^\d*\.?\d*$/.test(raw)) {
+                                  setNewRfqDoorFramesStr(raw);
+                                  const parsed = parseFloat(raw);
+                                  const val = isNaN(parsed) ? 0 : Math.max(0, parsed);
+                                  setNewRfqDoorFrames(val);
+                                  updateActiveTmContracts({ doorFramesQuantity: val });
+                                  setNewRfqBOM((prev) =>
+                                    prev.map((item) =>
+                                      item.type === "doorframes"
+                                        ? {
+                                            ...item,
+                                            qty: val,
+                                            totalPrice: Math.round(val * (item.unitPrice || doorFramePricePerSet)),
+                                          }
+                                        : item
+                                    )
+                                  );
+                                }
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === ",") {
+                                  e.preventDefault();
+                                }
+                              }}
+                              placeholder="e.g. 1.2 or 1.8"
+                              className="h-8 text-[13px] font-semibold tabular-nums pr-12"
+                            />
+                            <span className="absolute right-2.5 text-[11px] text-muted-foreground pointer-events-none">sets</span>
+                          </div>
+                        </SteelField>
+                      </div>
+                    </div>
+
+                    {/* Estimated total */}
+                    <div className="flex flex-wrap items-center justify-between pt-3 border-t border-border/60 text-[11px] gap-2">
+                      <div className="flex items-center gap-3 text-muted-foreground text-[10.5px]">
+                        <span>
+                          Contract Base:{" "}
+                          <strong className="text-foreground">
+                            {rawDoorFrameBasePrice > 0
+                              ? `${selectedDoorFrameContract?.currencies?.[0]?.currency || "EUR"} ${rawDoorFrameBasePrice.toLocaleString("en-US", { minimumFractionDigits: 2 })} / set`
+                              : "—"}
+                          </strong>
+                        </span>
+                        {doorFrameContractTotalSurcharges > 0 && (
+                          <>
+                            <span>•</span>
+                            <span>
+                              Surcharges:{" "}
+                              <strong className="text-amber-500">
+                                +{selectedDoorFrameContract?.currencies?.[0]?.currency || "EUR"} {doorFrameContractTotalSurcharges.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                              </strong>
+                            </span>
+                          </>
+                        )}
+                        <span>•</span>
+                        <span>
+                          Logistic Cost (to TM):{" "}
+                          <strong className="text-foreground">
+                            €{Number(newRfqDoorFramesLogisticCost || 0).toFixed(0)}/set ({newRfqDoorFramesIncoterm})
+                          </strong>
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] text-muted-foreground">Estimated Door Frames Direct Buy</span>
+                        <span className="text-[13px] font-semibold tabular-nums text-foreground bg-muted/40 px-2.5 py-1 rounded-md border border-border">
+                          €{Math.round(newRfqDoorFrames * (doorFramePricePerSet + doorFrameContractTotalSurcharges + Number(newRfqDoorFramesLogisticCost || 0))).toLocaleString()}
+                        </span>
                       </div>
                     </div>
                   </div>

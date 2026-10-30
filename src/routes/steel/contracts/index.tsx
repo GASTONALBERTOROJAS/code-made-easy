@@ -1,5 +1,5 @@
-import { useState, useMemo } from "react";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useState, useMemo, useEffect } from "react";
+import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
@@ -52,7 +52,7 @@ import { type Project } from "@/lib/types";
 import { useI18n } from "@/lib/i18n";
 
 
-import { getSteelContracts, createSteelContract } from "@/functions/steel-contracts";
+import { getSteelContracts, createSteelContract, deleteSteelContract, updateSteelContractStatus } from "@/functions/steel-contracts";
 import { getTowerManufacturers } from "@/functions/projects";
 import { getSteelSuppliers } from "@/functions/suppliers";
 
@@ -142,7 +142,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   const [countryOpen, setCountryOpen] = useState(false);
   const [volume, setVolume] = useState("");
   const [orderCutOff, setOrderCutOff] = useState("");
-  const [productionTime, setProductionTime] = useState("");
+  const [productionTime, setProductionTime] = useState("4");
   const [validFrom, setValidFrom] = useState("");
   const [validUntil, setValidUntil] = useState("");
   const [allowedManufacturersMap, setAllowedManufacturersMap] = useState<Record<string, { id: string, incoterm: string, freightCost: string, moq: string, transitTime: string, paymentTerms: string }[]>>({});
@@ -193,7 +193,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     delete nextDrafts[r];
     setManufacturerDrafts(nextDrafts);
   };
-  const [incoterm, setIncoterm] = useState("");
+  const [incoterm, setIncoterm] = useState("FCA");
   const [isGlobalIncoterm, setIsGlobalIncoterm] = useState(true);
   const [minThick, setMinThick] = useState("");
   const [maxThick, setMaxThick] = useState("");
@@ -392,29 +392,201 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
         maxWidth &&
         maxLength &&
         maxWeight &&
-        steelGrades.length > 0 &&
+        (steelGrades.length > 0 || newGradeInput.trim()) &&
         currencies.length > 0 &&
-        currencies.every(c => c.basePrice && c.conditions && (isGlobalIncoterm || c.incoterm))
+        currencies.every(c => c.basePrice && parseFloat(c.basePrice.toString()) > 0 && c.conditions)
       );
 
   const isValid = Boolean(
     supplier.trim() && 
     country && 
     volume && 
-    productionTime && 
+    parseFloat(volume) > 0 &&
+    (productionTime || "4") && 
     validFrom && 
     validUntil &&
-    (!isGlobalIncoterm || incoterm) &&
-    Object.values(allowedManufacturersMap).some(manufacturers => manufacturers.length > 0) &&
+    (!isGlobalIncoterm || incoterm || "FCA") &&
+    (Object.values(allowedManufacturersMap).some(manufacturers => manufacturers.length > 0) ||
+     Object.values(manufacturerDrafts).some(d => Boolean(d && d.id))) &&
     isPricingValid
   );
 
   const [isSaving, setIsSaving] = useState(false);
 
   const handleSave = async () => {
-    if (!isValid) {
-      toast.error(t("steel.contracts.new.missingFieldsTitle"), {
-        description: t("steel.contracts.new.missingFieldsDesc")
+    // 1. Auto-commit pending grade input if any
+    let effectiveGrades = [...steelGrades];
+    if (newGradeInput.trim()) {
+      const g = newGradeInput.trim().toUpperCase();
+      if (!effectiveGrades.includes(g)) {
+        effectiveGrades.push(g);
+        setSteelGrades(effectiveGrades);
+        setNewGradeInput("");
+      }
+    }
+
+    // Auto-extract quality grade if technical plate and no grades explicitly added
+    if (pricingStrategy === "technical_plate" && effectiveGrades.length === 0) {
+      currencies.forEach(c => {
+        if (c.type === "Quality Grade" && c.conditions) {
+          const cleanG = c.conditions.replace(/^(Grade: |Grado: )/i, "").trim().toUpperCase();
+          if (cleanG && cleanG !== "QUALITY GRADE" && !effectiveGrades.includes(cleanG)) {
+            effectiveGrades.push(cleanG);
+          }
+        }
+      });
+      if (effectiveGrades.length > 0) {
+        setSteelGrades(effectiveGrades);
+      }
+    }
+
+    // 2. Auto-commit any in-progress manufacturer draft in logistics
+    const currentMap = { ...allowedManufacturersMap };
+    let hasDraftCommitted = false;
+    Object.entries(manufacturerDrafts).forEach(([regionKey, draft]) => {
+      if (draft && draft.id) {
+        const existing = currentMap[regionKey] || [];
+        if (!existing.some(m => m.id === draft.id)) {
+          currentMap[regionKey] = [
+            ...existing,
+            {
+              ...draft,
+              paymentTerms: draft.paymentTerms || "60 days",
+              incoterm: draft.incoterm || incoterm || "FCA",
+            }
+          ];
+          hasDraftCommitted = true;
+        }
+      }
+    });
+    if (hasDraftCommitted) {
+      setAllowedManufacturersMap(currentMap);
+    }
+
+    // 3. Fallback defaults for global incoterm / production time if empty
+    const effProductionTime = productionTime || "4";
+    const effIncoterm = incoterm || (isGlobalIncoterm ? "FCA" : "");
+
+    // 4. Detailed Missing Fields validation with step tracking
+    const missingFields: { step: number; message: string }[] = [];
+
+    // General (Step 0)
+    if (!supplier.trim()) {
+      missingFields.push({
+        step: 0,
+        message: lang === "es" ? "Paso 1 (General): Selecciona un Proveedor" : "Step 1 (General): Select a Supplier"
+      });
+    }
+    if (!country) {
+      missingFields.push({
+        step: 0,
+        message: lang === "es" ? "Paso 1 (General): Selecciona el País de Origen" : "Step 1 (General): Select Origin Country"
+      });
+    }
+    if (!validFrom) {
+      missingFields.push({
+        step: 0,
+        message: lang === "es" ? "Paso 1 (General): Fecha 'Válido Desde' obligatoria" : "Step 1 (General): 'Valid From' date required"
+      });
+    }
+    if (!validUntil) {
+      missingFields.push({
+        step: 0,
+        message: lang === "es" ? "Paso 1 (General): Fecha 'Válido Hasta' obligatoria" : "Step 1 (General): 'Valid Until' date required"
+      });
+    }
+    if (!volume || parseFloat(volume) <= 0) {
+      missingFields.push({
+        step: 0,
+        message: lang === "es" ? "Paso 1 (General): Indica el Volumen Objetivo (t)" : "Step 1 (General): Specify Target Volume (t)"
+      });
+    }
+    if (!effProductionTime || parseFloat(effProductionTime) <= 0) {
+      missingFields.push({
+        step: 0,
+        message: lang === "es" ? "Paso 1 (General): Indica el Tiempo de Producción (semanas)" : "Step 1 (General): Specify Production Time (weeks)"
+      });
+    }
+
+    // Pricing (Step 1)
+    if (pricingStrategy === "tower_model") {
+      if (towerPriceRules.length === 0) {
+        missingFields.push({
+          step: 1,
+          message: lang === "es" ? "Paso 2 (Precios): Añade al menos una Tarifa" : "Step 2 (Pricing): Add at least one Rate"
+        });
+      } else {
+        towerPriceRules.forEach((rule, idx) => {
+          if (rule.towers.length === 0) {
+            missingFields.push({
+              step: 1,
+              message: lang === "es" 
+                ? `Paso 2 (Precios): Asigna al menos un modelo de torre a '${rule.name || `Tarifa ${idx + 1}`}'`
+                : `Step 2 (Pricing): Assign at least one tower model to '${rule.name || `Rate ${idx + 1}`}'`
+            });
+          }
+          if (!rule.price || parseFloat(rule.price.toString()) <= 0) {
+            missingFields.push({
+              step: 1,
+              message: lang === "es" 
+                ? `Paso 2 (Precios): Indica un precio válido para '${rule.name || `Tarifa ${idx + 1}`}'`
+                : `Step 2 (Pricing): Specify a valid price for '${rule.name || `Rate ${idx + 1}`}'`
+            });
+          }
+        });
+      }
+    } else {
+      if (currencies.length === 0 || currencies.some(c => !c.basePrice || parseFloat(c.basePrice.toString()) <= 0)) {
+        missingFields.push({
+          step: 1,
+          message: lang === "es" ? "Paso 2 (Precios): Indica el Coste/Precio Base del contrato (€/t)" : "Step 2 (Pricing): Specify Contract Base Price (€/t)"
+        });
+      }
+    }
+
+    // Logistics (Step 2)
+    if (isGlobalIncoterm && !effIncoterm) {
+      missingFields.push({
+        step: 2,
+        message: lang === "es" ? "Paso 3 (Logística): Selecciona el Incoterm Global" : "Step 3 (Logistics): Select Global Incoterm"
+      });
+    }
+    const hasAnyManufacturer = Object.values(currentMap).some(mfs => mfs.length > 0);
+    if (!hasAnyManufacturer) {
+      missingFields.push({
+        step: 2,
+        message: lang === "es" 
+          ? "Paso 3 (Logística): Añade al menos una región y un fabricante de torre (torrero permitido)"
+          : "Step 3 (Logistics): Add at least one region and select an allowed tower manufacturer"
+      });
+    }
+
+    // Technical (Step 3) - for technical_plate
+    if (pricingStrategy === "technical_plate") {
+      if (!minThick) missingFields.push({ step: 3, message: lang === "es" ? "Paso 4 (Técnico): Indica el Espesor Mínimo (mm)" : "Step 4 (Technical): Specify Min. thickness (mm)" });
+      if (!maxThick) missingFields.push({ step: 3, message: lang === "es" ? "Paso 4 (Técnico): Indica el Espesor Máximo (mm)" : "Step 4 (Technical): Specify Max. thickness (mm)" });
+      if (!maxWidth) missingFields.push({ step: 3, message: lang === "es" ? "Paso 4 (Técnico): Indica el Ancho Máximo (mm)" : "Step 4 (Technical): Specify Max. width (mm)" });
+      if (!maxLength) missingFields.push({ step: 3, message: lang === "es" ? "Paso 4 (Técnico): Indica la Longitud Máxima (mm)" : "Step 4 (Technical): Specify Max. length (mm)" });
+      if (!maxWeight) missingFields.push({ step: 3, message: lang === "es" ? "Paso 4 (Técnico): Indica el Peso Máximo por Chapa (t)" : "Step 4 (Technical): Specify Max. weight per plate (t)" });
+      if (effectiveGrades.length === 0) {
+        missingFields.push({
+          step: 3,
+          message: lang === "es" 
+            ? "Paso 4 (Técnico): Añade al menos un Grado de Acero (ej. S355M)" 
+            : "Step 4 (Technical): Add at least one Steel Grade (e.g. S355M)"
+        });
+      }
+    }
+
+    if (missingFields.length > 0) {
+      // Auto-navigate directly to the first step containing an error!
+      setActiveStep(missingFields[0].step);
+
+      toast.error(t("steel.contracts.new.missingFieldsTitle") || "Campos requeridos pendientes", {
+        description: (lang === "es"
+          ? "Por favor completa los siguientes campos obligatorios:\n\n• "
+          : "Please complete the following required fields:\n\n• ") + missingFields.map(m => m.message).join("\n• "),
+        duration: 9000
       });
       return;
     }
@@ -479,12 +651,12 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
         ...(isGlobalIncoterm ? { freightCost: m.freightCost ? parseFloat(m.freightCost) : undefined } : { incoterm: m.incoterm || "FCA", freightCost: m.freightCost ? parseFloat(m.freightCost) : undefined })
       }))),
       plateConditions: {
-        minThickness: parseInt(minThick) || 8,
-        maxThickness: parseInt(maxThick) || 80,
-        maxWidth: parseInt(maxWidth) || 4000,
-        maxLength: parseInt(maxLength) || 16000,
-        maxWeight: parseFloat(maxWeight) || 32,
-        steelGrades,
+        minThickness: parseInt(minThick) || 0,
+        maxThickness: parseInt(maxThick) || 0,
+        maxWidth: parseInt(maxWidth) || 0,
+        maxLength: parseInt(maxLength) || 0,
+        maxWeight: parseFloat(maxWeight) || 0,
+        steelGrades: effectiveGrades,
         flangeTypes: [],
       },
       monthlyQuotas: hasQuotas ? monthlyQuotas.map(q => ({
@@ -510,7 +682,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       setTowerBatchSurcharges({ tower1: 80, tower2: 50, tower3: 30, tower4: 15, towerOver4: 0 });
       setHasQuotas(false); setMonthlyQuotas([]);
       setAllowedManufacturersMap({}); setAdditionalConditions(""); setProductionTime("4");
-      setMinThick("8"); setMaxThick("80"); setMaxWidth("4000"); setMaxLength("16000"); setMaxWeight("32"); setSteelGrades([]); setNewGradeInput("");
+      setMinThick(""); setMaxThick(""); setMaxWidth(""); setMaxLength(""); setMaxWeight(""); setSteelGrades([]); setNewGradeInput("");
       setTowerPriceRules([{ id: "rule-1", name: "Tarifa 1", towers: [], price: "", notes: "" }]);
       setRuleSearchTerms({});
     } catch (e: any) {
@@ -527,6 +699,16 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       const grade = newGradeInput.trim().toUpperCase();
       if (!steelGrades.includes(grade)) {
         setSteelGrades([...steelGrades, grade]);
+      }
+      setNewGradeInput("");
+    }
+  };
+
+  const commitNewGrade = () => {
+    if (newGradeInput.trim()) {
+      const grade = newGradeInput.trim().toUpperCase();
+      if (!steelGrades.includes(grade)) {
+        setSteelGrades(prev => [...prev, grade]);
       }
       setNewGradeInput("");
     }
@@ -1372,7 +1554,17 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                       </div>
                       <div className="flex flex-col gap-3">
                         <div className="flex items-center gap-3 flex-wrap bg-background p-3 rounded-lg border border-border/50">
-                          <select value={draft.id} onChange={e => updateManufacturerDraft(r, "id", e.target.value)} className="h-10 rounded-md border border-border bg-muted/5 px-3 text-[13px] min-w-[220px]">
+                          <select 
+                            value={draft.id} 
+                            onChange={e => {
+                              const mId = e.target.value;
+                              updateManufacturerDraft(r, "id", mId);
+                              if (mId && !draft.paymentTerms) {
+                                updateManufacturerDraft(r, "paymentTerms", "60 days");
+                              }
+                            }} 
+                            className="h-10 rounded-md border border-border bg-muted/5 px-3 text-[13px] min-w-[220px]"
+                          >
                             <option value="">Add Tower Manufacturer</option>
                             {regionManufacturers.filter(m => !manufacturers.some(x => x.id === m.id)).map(m => <option key={m.id} value={m.id}>{m.name} ({m.country})</option>)}
                           </select>
@@ -1490,6 +1682,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                     value={newGradeInput}
                     onChange={e => setNewGradeInput(e.target.value)}
                     onKeyDown={handleAddGrade}
+                    onBlur={commitNewGrade}
                     placeholder={steelGrades.length === 0 ? t("steel.contracts.new.addGrade") : t("steel.contracts.new.addGradeMore")}
                     className="h-9 w-[180px] text-[13px] px-2 py-0 border-0 bg-transparent shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
                   />
@@ -1593,7 +1786,8 @@ function MultiSelectFilter({
 // MAIN ROUTE COMPONENT
 // ============================================================
 function ContractsList() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const router = useRouter();
   const { projects: loadedProjects, contracts: loadedContracts, manufacturersList, suppliersList } = Route.useLoaderData();
   const projects = loadedProjects as unknown as Project[];
   
@@ -1631,10 +1825,22 @@ function ContractsList() {
   const [filterYears, setFilterYears] = useState<string[]>([]);
   const [filterRegions, setFilterRegions] = useState<string[]>([]);
 
+  useEffect(() => {
+    setContracts(loadedContracts as unknown as Contract[]);
+  }, [loadedContracts]);
+
   const years = useMemo(() => [...new Set(contracts.map(c => c.year))].sort((a, b) => b - a), [contracts]);
 
-  const updateStatus = (id: string, newStatus: Contract["status"]) => {
-    setContracts(contracts.map(c => c.id === id ? { ...c, status: newStatus } : c));
+  const updateStatus = async (id: string, newStatus: Contract["status"]) => {
+    setContracts(prev => prev.map(c => c.id === id ? { ...c, status: newStatus } : c));
+    try {
+      await updateSteelContractStatus({ data: { id, status: newStatus } });
+      await router.invalidate();
+      toast.success(lang === "es" ? "Estado actualizado correctamente" : "Status updated successfully");
+    } catch (err: any) {
+      console.error("Error updating contract status:", err);
+      toast.error((lang === "es" ? "Error al actualizar estado: " : "Error updating status: ") + (err?.message || "Error"));
+    }
   };
 
   const cloneContract = async (id: string) => {
@@ -1669,9 +1875,28 @@ function ContractsList() {
       const res = await createSteelContract({ data: cloned });
       cloned.id = res.id;
       setContracts([cloned, ...contracts]);
+      await router.invalidate();
       toast.success("Contrato duplicado correctamente", { id: toastId });
     } catch (err: any) {
       toast.error(err.message || "Error al duplicar el contrato");
+    }
+  };
+
+  const deleteContract = async (id: string, name: string) => {
+    const confirmMsg = lang === "es"
+      ? `¿Estás seguro de que deseas eliminar permanentemente el contrato "${name}"? Esta acción no se puede deshacer.`
+      : `Are you sure you want to permanently delete contract "${name}"? This action cannot be undone.`;
+    if (!window.confirm(confirmMsg)) return;
+
+    const toastId = toast.loading(lang === "es" ? "Eliminando contrato..." : "Deleting contract...");
+    try {
+      await deleteSteelContract({ data: { id } });
+      setContracts(prev => prev.filter(c => c.id !== id));
+      await router.invalidate();
+      toast.success(lang === "es" ? "Contrato eliminado correctamente" : "Contract deleted successfully", { id: toastId });
+    } catch (err: any) {
+      console.error("Error deleting contract:", err);
+      toast.error((lang === "es" ? "Error al eliminar el contrato: " : "Error deleting contract: ") + (err?.message || "Error"), { id: toastId });
     }
   };
 
@@ -1709,7 +1934,7 @@ function ContractsList() {
     <PageShell
       title={t("steel.contracts.title")}
       subtitle={t("steel.contracts.subtitle")}
-      actions={<NewContractDialog onAdd={(c) => { setContracts([c, ...contracts]); }} contracts={contracts} manufacturersDb={manufacturers} suppliersDb={suppliersList} projects={projects} />}
+      actions={<NewContractDialog onAdd={(c) => { setContracts([c, ...contracts]); router.invalidate(); }} contracts={contracts} manufacturersDb={manufacturers} suppliersDb={suppliersList} projects={projects} />}
     >
       {/* KPIs */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
@@ -1803,7 +2028,6 @@ function ContractsList() {
                     <span>{t("steel.contracts.table.validity")}</span>
                   </div>
                 </th>
-                <th className="px-4 py-4 font-bold text-right"></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-muted/20">
@@ -1836,8 +2060,11 @@ function ContractsList() {
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
-                      <Button onClick={() => cloneContract(c.id)} variant="outline" size="sm" className="h-6 w-7 p-0 text-muted-foreground hover:text-primary hover:bg-primary/10 hover:border-primary/20 transition-all shadow-sm rounded bg-white" title="Duplicar Contrato">
+                      <Button onClick={() => cloneContract(c.id)} variant="outline" size="sm" className="h-6 w-7 p-0 text-muted-foreground hover:text-primary hover:bg-primary/10 hover:border-primary/20 transition-all shadow-sm rounded bg-white" title={lang === "es" ? "Duplicar Contrato" : "Duplicate Contract"}>
                         <Copy className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button onClick={() => deleteContract(c.id, c.contractName || c.id)} variant="outline" size="sm" className="h-6 w-7 p-0 text-muted-foreground hover:text-danger hover:bg-danger/10 hover:border-danger/30 transition-all shadow-sm rounded bg-white" title={lang === "es" ? "Eliminar Contrato" : "Delete Contract"}>
+                        <Trash2 className="h-3.5 w-3.5 text-danger" />
                       </Button>
                     </div>
                   </td>
@@ -1889,7 +2116,7 @@ function ContractsList() {
                 </tr>
               ))}
               {filtered.length === 0 && (
-                <tr><td colSpan={8} className="px-6 py-12 text-center text-muted-foreground">{t("steel.contracts.table.empty")}</td></tr>
+                <tr><td colSpan={9} className="px-6 py-12 text-center text-muted-foreground">{t("steel.contracts.table.empty")}</td></tr>
               )}
             </tbody>
           </table>

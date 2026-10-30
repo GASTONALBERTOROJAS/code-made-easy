@@ -10,7 +10,7 @@ async function seed() {
   console.log("Seeding proper assignment for Wilfersdorf...");
   try {
     const projects = await getMasterScheduleProjects();
-    const wilf = projects.find(p => p.projectName.includes("Wilfersdorf"));
+    const wilf = projects.find(p => p.name.includes("Wilfersdorf"));
     if (!wilf) {
       console.log("Project not found");
       process.exit(1);
@@ -31,13 +31,11 @@ async function seed() {
       await db.insert(dbSteelContractManufacturers).values({
         id: `st-m-${Date.now()}`,
         contractId: cId,
-        manufacturerId: mName,
         region: "Europe",
         manufacturerName: mName,
         incoterm: "DAP",
         freightCost: 1500,
         moq: 1,
-        routeType: "Land",
         transitTimeWeeks: 2
       });
 

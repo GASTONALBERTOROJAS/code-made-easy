@@ -27,8 +27,7 @@ import {
   AlertTriangle,
   Factory,
   Package,
-  X,
-  Check
+  X
 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -545,20 +544,28 @@ function ProjectsPage() {
                       const isPartiallyCovered = assignedTonnage > 0 && !isFullyCovered;
                       const coverageRatio = requiredTonnage > 0 ? Math.round((Math.min(assignedTonnage, requiredTonnage) / requiredTonnage) * 100) : 0;
 
-                      const isExpanded = expandedProjectId === p.id;
+                      const rowKey = `${p.id}_${p.name}`;
+                      const isExpanded = expandedProjectId === rowKey;
                       const countryName = COUNTRY_NAMES[p.destination || p.country] || p.destination || p.country || "Unknown";
 
                       return (
-                        <Fragment key={p.id}>
+                        <Fragment key={rowKey}>
                           <tr
                             className={cn("transition-colors group hover:bg-muted/20 cursor-pointer", isExpanded && "bg-primary/[0.03]")}
                             onClick={() => {
-                              setExpandedProjectId(prev => prev === p.id ? null : p.id);
+                              setExpandedProjectId(prev => prev === rowKey ? null : rowKey);
                             }}
                           >
                             <td className="sticky left-0 z-20 bg-card group-hover:bg-muted/30 transition-colors px-4 py-2.5 border-r border-border/40 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]">
                               <div className="flex items-center gap-2">
-                                <button type="button" className="text-muted-foreground hover:text-primary transition-transform">
+                                <button
+                                  type="button"
+                                  className="text-muted-foreground hover:text-primary transition-transform"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setExpandedProjectId(prev => prev === rowKey ? null : rowKey);
+                                  }}
+                                >
                                   <ChevronDown className={cn("h-4 w-4 transition-transform duration-200", !isExpanded && "-rotate-90")} />
                                 </button>
                                 <div className="min-w-0">
@@ -674,7 +681,7 @@ function ProjectsPage() {
                           {/* 4. EXPANDED QUICK-PREVIEW DRAWER ROW */}
                           {isExpanded && (
                             <tr className="bg-muted/15 border-t border-b border-primary/20">
-                              <td colSpan={10} className="p-4 pl-8 bg-muted/10">
+                              <td colSpan={9} className="p-4 pl-8 bg-muted/10">
                                 <div className="flex flex-col gap-3">
                                   <div className="flex items-center justify-between border-b border-border/50 pb-2">
                                     <div className="flex items-center gap-2">
@@ -691,31 +698,45 @@ function ProjectsPage() {
                                     </div>
                                   </div>
 
-                                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 text-[12.5px]">
+                                  {(() => {
+                                    const hasImportToEurope = p.contractAssignments?.some((a: any) => {
+                                      const contract = contracts.find(c => c.id === a.contractId);
+                                      if (!contract) return false;
+                                      const countryLower = contract.supplierCountry?.toLowerCase().trim() || "";
+                                      const euISO = ["es", "de", "dk", "pl", "it", "pt", "fr"];
+                                      const isEU = countryLower.includes("europe") || ["spain", "germany", "denmark", "poland", "italy", "portugal", "france"].some(c => countryLower.includes(c)) || euISO.includes(countryLower);
+                                      const isSupplierOutsideEU = contract.supplierCountry && !isEU;
+                                      const isFactoryInsideEU = p.towerManufacturerRegion === "Europe" || p.towerFactoryCountryISO2 === "ES" || p.towerFactoryCountryISO2 === "DE";
+                                      return isSupplierOutsideEU && isFactoryInsideEU;
+                                    });
 
-                                    {/* 1. Identificadores del Proyecto */}
-                                    <div className="flex flex-col gap-4">
-                                      <div className="space-y-1.5 bg-card/60 p-3 rounded-lg border border-border/60">
-                                        <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold flex items-center gap-1 mb-1">
-                                          <Info className="h-3.5 w-3.5 text-primary" />
-                                          {lang === "es" ? "Identificadores" : "Identifiers"}
-                                        </span>
-                                        <div className="space-y-1 text-[12px]">
-                                          <div className="flex justify-between items-center py-0.5 border-b border-border/30">
-                                            <span className="text-muted-foreground">Offer ID</span>
-                                            <span className="font-mono font-medium text-foreground">{p.offerId || "-"}</span>
-                                          </div>
-                                          <div className="flex justify-between items-center py-0.5 border-b border-border/30">
-                                            <span className="text-muted-foreground">Project ID / SAP</span>
-                                            <span className="font-mono font-medium text-foreground">{p.id}</span>
-                                          </div>
-                                          <div className="flex justify-between items-center py-0.5">
-                                            <span className="text-muted-foreground">Key Milestone</span>
-                                            <span className="font-semibold text-primary">{p.milestone || "04_3_0 (Exworks)"}</span>
+                                    return (
+                                      <div className={cn(
+                                        "grid gap-3.5 text-[12.5px]",
+                                        hasImportToEurope ? "grid-cols-1 md:grid-cols-2 lg:grid-cols-5" : "grid-cols-1 md:grid-cols-2 lg:grid-cols-4"
+                                      )}>
+
+                                        {/* 1. Identificadores del Proyecto */}
+                                        <div className="space-y-1.5 bg-card/60 p-3 rounded-lg border border-border/60">
+                                          <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold flex items-center gap-1 mb-1">
+                                            <Info className="h-3.5 w-3.5 text-primary" />
+                                            {lang === "es" ? "Identificadores" : "Identifiers"}
+                                          </span>
+                                          <div className="space-y-1 text-[12px]">
+                                            <div className="flex justify-between items-center py-0.5 border-b border-border/30">
+                                              <span className="text-muted-foreground">Offer ID</span>
+                                              <span className="font-mono font-medium text-foreground">{p.offerId || "-"}</span>
+                                            </div>
+                                            <div className="flex justify-between items-center py-0.5 border-b border-border/30">
+                                              <span className="text-muted-foreground">Project ID / SAP</span>
+                                              <span className="font-mono font-medium text-foreground">{p.id}</span>
+                                            </div>
+                                            <div className="flex justify-between items-center py-0.5">
+                                              <span className="text-muted-foreground">Key Milestone</span>
+                                              <span className="font-semibold text-primary">{p.milestone || "04_3_0 (Exworks)"}</span>
+                                            </div>
                                           </div>
                                         </div>
-                                      </div>
-                                    </div>
 
                                     {/* 2. Hitos del Cronograma */}
                                     <div className="space-y-1.5 bg-card/60 p-3 rounded-lg border border-border/60">
@@ -780,48 +801,34 @@ function ProjectsPage() {
                                       </div>
 
                                     {/* CBAM Editing Card */}
-                                    {(() => {
-                                      const hasImportToEurope = p.contractAssignments?.some((a: any) => {
-                                        const contract = contracts.find(c => c.id === a.contractId);
-                                        if (!contract) return false;
-                                        const countryLower = contract.supplierCountry.toLowerCase().trim();
-                                        const euISO = ["es", "de", "dk", "pl", "it", "pt", "fr"];
-                                        const isEU = countryLower.includes("europe") || ["spain", "germany", "denmark", "poland", "italy", "portugal", "france"].some(c => countryLower.includes(c)) || euISO.includes(countryLower);
-                                        const isSupplierOutsideEU = contract.supplierCountry && !isEU;
-                                        const isFactoryInsideEU = p.towerManufacturerRegion === "Europe" || p.towerFactoryCountryISO2 === "ES" || p.towerFactoryCountryISO2 === "DE";
-                                        return isSupplierOutsideEU && isFactoryInsideEU;
-                                      });
-
-                                      if (hasImportToEurope) {
-                                        const isEditing = p.id in cbamEditing;
-                                        return (
-                                          <div className="space-y-1.5 bg-warning/5 p-3 rounded-lg border border-warning/30">
-                                            <span className="text-[11px] uppercase tracking-wider text-warning font-bold flex items-center gap-1 mb-1">
-                                              <AlertTriangle className="h-3.5 w-3.5" /> CBAM Required
-                                            </span>
-                                            <div className="space-y-1.5 text-[12px]">
-                                              <div className="flex justify-between items-center py-0.5">
-                                                <span className="text-muted-foreground">Estimated Cost (€)</span>
-                                                <Input
-                                                  className="h-6 text-[11px] px-1.5 py-0 w-24 bg-white font-mono"
-                                                  placeholder="0.00"
-                                                  value={isEditing ? cbamEditing[p.id] : (p.steelCbamCost ?? "")}
-                                                  onFocus={() => setCbamEditing(prev => ({ ...prev, [p.id]: p.steelCbamCost?.toString() ?? "" }))}
-                                                  onChange={(e) => setCbamEditing(prev => ({ ...prev, [p.id]: e.target.value }))}
-                                                  onBlur={() => {
-                                                    handleCbamSave(p.id, cbamEditing[p.id] || "", p.steelCbamCost);
-                                                    setCbamEditing(prev => { const n = { ...prev }; delete n[p.id]; return n; });
-                                                  }}
-                                                  onKeyDown={(e) => {
-                                                    if (e.key === 'Enter') e.currentTarget.blur();
-                                                  }}
-                                                />
-                                              </div>
+                                    {hasImportToEurope && (() => {
+                                      const isEditing = p.id in cbamEditing;
+                                      return (
+                                        <div className="space-y-1.5 bg-warning/5 p-3 rounded-lg border border-warning/30">
+                                          <span className="text-[11px] uppercase tracking-wider text-warning font-bold flex items-center gap-1 mb-1">
+                                            <AlertTriangle className="h-3.5 w-3.5" /> CBAM Required
+                                          </span>
+                                          <div className="space-y-1.5 text-[12px]">
+                                            <div className="flex justify-between items-center py-0.5">
+                                              <span className="text-muted-foreground">Estimated Cost (€)</span>
+                                              <Input
+                                                className="h-6 text-[11px] px-1.5 py-0 w-24 bg-white font-mono"
+                                                placeholder="0.00"
+                                                value={isEditing ? cbamEditing[p.id] : (p.steelCbamCost ?? "")}
+                                                onFocus={() => setCbamEditing(prev => ({ ...prev, [p.id]: p.steelCbamCost?.toString() ?? "" }))}
+                                                onChange={(e) => setCbamEditing(prev => ({ ...prev, [p.id]: e.target.value }))}
+                                                onBlur={() => {
+                                                  handleCbamSave(p.id, cbamEditing[p.id] || "", p.steelCbamCost);
+                                                  setCbamEditing(prev => { const n = { ...prev }; delete n[p.id]; return n; });
+                                                }}
+                                                onKeyDown={(e) => {
+                                                  if (e.key === 'Enter') e.currentTarget.blur();
+                                                }}
+                                              />
                                             </div>
                                           </div>
-                                        );
-                                      }
-                                      return null;
+                                        </div>
+                                      );
                                     })()}
 
                                     {/* 4. Contratos Asignados — Manual Assignment */}
@@ -949,7 +956,7 @@ function ProjectsPage() {
                                                   onClick={openForm}
                                                   className="text-[10px] font-semibold text-primary bg-primary/10 hover:bg-primary/20 px-2 py-0.5 rounded-full transition-colors flex items-center gap-1"
                                                 >
-                                                  <Check className="h-3 w-3" /> {t("steel.projects.assignments.add" as never) || "+ Add"}
+                                                  {t("steel.projects.assignments.add" as never) || "+ Add"}
                                                 </button>
                                               )
                                             )}
@@ -1134,7 +1141,9 @@ function ProjectsPage() {
                                       );
                                     })()}
 
-                                  </div>
+                                      </div>
+                                    );
+                                  })()}
                                 </div>
                               </td>
                             </tr>

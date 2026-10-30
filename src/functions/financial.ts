@@ -1151,8 +1151,8 @@ export const getFinancialProjectsData = createServerFn({ method: "GET" })
       return {
         ...p,
         allocationType: isAwarded ? ("Awarded" as const) : p.allocationType,
-        decisionDate: matchingDecision?.decidedAt ? new Date(matchingDecision.decidedAt).toISOString().split("T")[0] : p.decisionDate,
-        signedBy: matchingDecision?.decidedBy || p.signedBy,
+        decisionDate: matchingDecision?.approvedAt ? new Date(matchingDecision.approvedAt).toISOString().split("T")[0] : p.decisionDate,
+        signedBy: matchingDecision?.approvedBy || p.signedBy,
         targetBudgetPerTower: null,
         targetBudgetTotalProject: null,
         savingsPerTower: null,
