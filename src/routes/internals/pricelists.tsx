@@ -150,7 +150,7 @@ export const COMPONENT_ICON_MAP: Record<string, string> = {
 const CATEGORY_NAMES_MAP: Record<string, string> = {
   "Anchor Cage": "⚓ Anchor Cage (Direct to Site)",
   "Supply Cable (LV)": "⚡ Supply Cable LV (To Tower Mfr)",
-  "Power Cable (MV)": "🔌 Power Cable MV (To Tower Mfr)",
+  "Power Cable (MV)": "🔌 Power Cable MV (Direct to Site)",
   "Powercable Clamps": "🗜️ Powercable Clamps (To Tower Mfr)",
   "Tower Bolts": "🔩 Tower Bolts (Direct to Site)",
   "Service Lift": "🛗 Service Lift (To Tower Mfr)",
@@ -162,7 +162,7 @@ const CATEGORY_NAMES_MAP: Record<string, string> = {
   "Tower Door": "🚪 Tower Door (To Tower Mfr)",
   "Tower Lighting": "💡 Tower Lighting (To Tower Mfr)",
   "Tower Aviation Light": "🚨 Tower Aviation Light (To Tower Mfr)",
-  "Damper": "🧲 Damper (To Tower Mfr)",
+  "Damper": "🧲 Damper (Direct to Site)",
   "LV-Cables": "⚡ Supply Cable (LV)",
   "MV-Cables": "🔌 Power Cable (MV)",
   "Cable Clamps": "🗜️ Powercable Clamps",
@@ -1111,7 +1111,7 @@ function InternalsPriceListPage() {
                   : "bg-muted/70 text-muted-foreground hover:text-foreground hover:bg-muted"
               }`}
             >
-              All (15)
+              All ({INTERNALS_COMPONENTS.length})
             </button>
             <button
               type="button"
@@ -1123,7 +1123,9 @@ function InternalsPriceListPage() {
               }`}
             >
               <span>🏭 Tower Mfr</span>
-              <span className="text-[10px] font-mono opacity-80">(13)</span>
+              <span className="text-[10px] font-mono opacity-80">
+                ({INTERNALS_COMPONENTS.filter((c) => c.destination === "Tower Manufacturer").length})
+              </span>
             </button>
             <button
               type="button"
@@ -1135,7 +1137,9 @@ function InternalsPriceListPage() {
               }`}
             >
               <span>🏞️ Directo a Parque</span>
-              <span className="text-[10px] font-mono opacity-80">(2)</span>
+              <span className="text-[10px] font-mono opacity-80">
+                ({INTERNALS_COMPONENTS.filter((c) => c.destination === "Parque").length})
+              </span>
             </button>
           </div>
         </div>

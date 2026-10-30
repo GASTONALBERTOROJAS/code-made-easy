@@ -289,7 +289,7 @@ export interface InternalsComponentDef {
 export const INTERNALS_COMPONENTS: readonly InternalsComponentDef[] = [
   { id: "anchor-cage", name: "Anchor Cage", destination: "Parque", category: "Foundation & Anchors", defaultUnit: "Set" },
   { id: "supply-cable-lv", name: "Supply Cable (LV)", destination: "Tower Manufacturer", category: "Cables & Power", defaultUnit: "Set" },
-  { id: "power-cable-mv", name: "Power Cable (MV)", destination: "Tower Manufacturer", category: "Cables & Power", defaultUnit: "Set" },
+  { id: "power-cable-mv", name: "Power Cable (MV)", destination: "Parque", category: "Cables & Power", defaultUnit: "Set" },
   { id: "powercable-clamps", name: "Powercable Clamps", destination: "Tower Manufacturer", category: "Cables & Power", defaultUnit: "Set" },
   { id: "tower-bolts", name: "Tower Bolts", destination: "Parque", category: "Fasteners & Hardware", defaultUnit: "Set" },
   { id: "service-lift", name: "Service Lift", destination: "Tower Manufacturer", category: "Access & Safety", defaultUnit: "Set" },
@@ -301,7 +301,7 @@ export const INTERNALS_COMPONENTS: readonly InternalsComponentDef[] = [
   { id: "tower-door", name: "Tower Door", destination: "Tower Manufacturer", category: "Doors & Access", defaultUnit: "Set" },
   { id: "tower-lighting", name: "Tower Lighting", destination: "Tower Manufacturer", category: "Lighting & Safety", defaultUnit: "Set" },
   { id: "tower-aviation-light", name: "Tower Aviation Light", destination: "Tower Manufacturer", category: "Lighting & Safety", defaultUnit: "Set" },
-  { id: "damper", name: "Damper", destination: "Tower Manufacturer", category: "Dampers & Vibration", defaultUnit: "Set" },
+  { id: "damper", name: "Damper", destination: "Parque", category: "Dampers & Vibration", defaultUnit: "Set" },
 ] as const;
 
 export const INTERNALS_CATEGORIES = [
@@ -330,7 +330,13 @@ export function getInternalsComponentDestination(componentOrCategoryName: string
   );
   if (comp) return comp.destination;
   const lower = componentOrCategoryName.toLowerCase();
-  if (lower.includes("anchor") || lower.includes("bolt")) {
+  if (
+    lower.includes("anchor") ||
+    lower.includes("bolt") ||
+    lower.includes("power cable (mv)") ||
+    lower.includes("mv-cable") ||
+    lower.includes("damper")
+  ) {
     return "Parque";
   }
   return "Tower Manufacturer";
