@@ -92,11 +92,15 @@ export const getSteelContracts = createServerFn({ method: "GET" }).handler(async
     primaryCurrency: prices.find(p => p.contractId === c.id)?.currency || "EUR",
     allowedManufacturers: manufacturers.filter(m => m.contractId === c.id).map(m => ({
       manufacturerId: m.manufacturerName || "",
+      manufacturerName: m.manufacturerName || "",
       region: m.region || "",
+      paymentTerms: m.paymentTerms || "",
       incoterm: m.incoterm || "",
-      freightCost: m.freightCost ? Number(m.freightCost) : undefined,
-      moqT: m.moq ? Number(m.moq) : undefined,
-      transitTimeWeeks: m.transitTimeWeeks ? Number(m.transitTimeWeeks) : undefined
+      freightCost: (m.freightCost !== null && m.freightCost !== undefined) ? Number(m.freightCost) : undefined,
+      moq: (m.moq !== null && m.moq !== undefined) ? Number(m.moq) : undefined,
+      moqT: (m.moq !== null && m.moq !== undefined) ? Number(m.moq) : undefined,
+      transitTime: (m.transitTimeWeeks !== null && m.transitTimeWeeks !== undefined) ? Number(m.transitTimeWeeks) : undefined,
+      transitTimeWeeks: (m.transitTimeWeeks !== null && m.transitTimeWeeks !== undefined) ? Number(m.transitTimeWeeks) : undefined
     })),
     monthlyQuotas: quotas.filter(q => q.contractId === c.id).map(q => ({
       month: q.month || "",
@@ -406,16 +410,66 @@ export const getSteelDemandProjects = createServerFn({ method: "GET" }).handler(
 
 // Update Contract Endpoints
 export const updateContractBaseInfo = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: any }) => {
-  await db.update(dbSteelContracts).set({
-    status: data.status,
-    year: data.year,
-    validFrom: data.validFrom,
-    validUntil: data.validUntil,
-    globalIncoterm: data.globalIncoterm,
-    additionalConditions: data.additionalConditions,
-  }).where(eq(dbSteelContracts.id, data.id));
+  const updateFields: Record<string, any> = {};
+  if (data.status !== undefined) updateFields.status = data.status;
+  if (data.year !== undefined) updateFields.year = data.year;
+  if (data.validFrom !== undefined) updateFields.validFrom = data.validFrom;
+  if (data.validUntil !== undefined) updateFields.validUntil = data.validUntil;
+  if (data.globalIncoterm !== undefined) updateFields.globalIncoterm = data.globalIncoterm;
+  if (data.additionalConditions !== undefined) updateFields.additionalConditions = data.additionalConditions;
+  if (data.supplierName !== undefined) updateFields.supplierName = data.supplierName;
+  if (data.supplierCountry !== undefined) updateFields.supplierCountry = data.supplierCountry;
+  if (data.targetVolumeT !== undefined) updateFields.targetVolumeT = Number(data.targetVolumeT) || 0;
+  if (data.productionTimeWeeks !== undefined) updateFields.productionTimeWeeks = Number(data.productionTimeWeeks) || 0;
 
-  if (data.monthlyQuotas && Array.isArray(data.monthlyQuotas)) {
+  if (data.plateConditions) {
+    if (data.plateConditions.minThickness !== undefined) updateFields.plateMinThickness = data.plateConditions.minThickness;
+    if (data.plateConditions.maxThickness !== undefined) updateFields.plateMaxThickness = data.plateConditions.maxThickness;
+    if (data.plateConditions.maxWidth !== undefined) updateFields.plateMaxWidth = data.plateConditions.maxWidth;
+    if (data.plateConditions.maxLength !== undefined) updateFields.plateMaxLength = data.plateConditions.maxLength;
+    if (data.plateConditions.maxWeight !== undefined) updateFields.plateMaxWeight = data.plateConditions.maxWeight;
+  }
+
+  if (Object.keys(updateFields).length > 0) {
+    await db.update(dbSteelContracts).set(updateFields).where(eq(dbSteelContracts.id, data.id));
+  }
+
+  // Update Steel Grades if provided
+  if (data.plateConditions?.steelGrades !== undefined && Array.isArray(data.plateConditions.steelGrades)) {
+    await db.delete(dbSteelContractGrades).where(eq(dbSteelContractGrades.contractId, data.id));
+    if (data.plateConditions.steelGrades.length > 0) {
+      await db.insert(dbSteelContractGrades).values(
+        data.plateConditions.steelGrades.map((g: string, i: number) => ({
+          id: `${data.id}-G${i}-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          contractId: data.id,
+          steelGrade: g
+        }))
+      );
+    }
+  }
+
+  // Update Allowed Manufacturers if provided
+  if (data.allowedManufacturers !== undefined && Array.isArray(data.allowedManufacturers)) {
+    await db.delete(dbSteelContractManufacturers).where(eq(dbSteelContractManufacturers.contractId, data.id));
+    if (data.allowedManufacturers.length > 0) {
+      await db.insert(dbSteelContractManufacturers).values(
+        data.allowedManufacturers.map((m: any, i: number) => ({
+          id: `${data.id}-M${i}-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          contractId: data.id,
+          region: m.region || "Global",
+          manufacturerName: m.manufacturerId || m.manufacturerName,
+          paymentTerms: m.paymentTerms || null,
+          incoterm: m.incoterm || null,
+          freightCost: (m.freightCost !== undefined && m.freightCost !== null && m.freightCost !== "") ? Math.max(0, Number(m.freightCost)) : null,
+          moq: (m.moq !== undefined && m.moq !== null && m.moq !== "") ? Math.max(0, Number(m.moq)) : ((m.moqT !== undefined && m.moqT !== null && m.moqT !== "") ? Math.max(0, Number(m.moqT)) : null),
+          transitTimeWeeks: (m.transitTime !== undefined && m.transitTime !== null && m.transitTime !== "") ? Math.max(0, Number(m.transitTime)) : ((m.transitTimeWeeks !== undefined && m.transitTimeWeeks !== null && m.transitTimeWeeks !== "") ? Math.max(0, Number(m.transitTimeWeeks)) : null),
+        }))
+      );
+    }
+  }
+
+  // Update Quotas if provided
+  if (data.monthlyQuotas !== undefined && Array.isArray(data.monthlyQuotas)) {
     // Delete existing quotas
     await db.delete(dbSteelContractQuotas).where(eq(dbSteelContractQuotas.contractId, data.id));
     
@@ -429,6 +483,24 @@ export const updateContractBaseInfo = createServerFn({ method: "POST" }).inputVa
           maxTonnage: q.maxTonnage || 0,
           consumed: q.consumed || 0,
           regionScope: q.regionScope || "Global"
+        }))
+      );
+    }
+  }
+
+  // Update Prices / Currencies if provided
+  if (data.currencies !== undefined && Array.isArray(data.currencies)) {
+    await db.delete(dbSteelContractPrices).where(eq(dbSteelContractPrices.contractId, data.id));
+    if (data.currencies.length > 0) {
+      await db.insert(dbSteelContractPrices).values(
+        data.currencies.map((p: any, i: number) => ({
+          id: `${data.id}-P${i}-${Date.now()}`,
+          contractId: data.id,
+          currency: p.currency || "EUR",
+          amount: Number(p.basePrice) || 0,
+          type: p.type || "Base Price",
+          conditions: p.conditions || "",
+          incoterm: p.incoterm || ""
         }))
       );
     }

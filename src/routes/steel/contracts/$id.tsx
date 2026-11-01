@@ -30,7 +30,7 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine,
 } from "recharts";
 import { toast } from "sonner";
-import { COUNTRY_NAMES, REGIONS, PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS } from "@/lib/constants";
+import { COUNTRY_NAMES, REGIONS, PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS, INCOTERMS } from "@/lib/constants";
 import { getProjectsForContract, type Contract, type Project, type CurrencyOption, type MonthlyQuota, type TowerBatchSurcharges, NORDEX_TOWER_MODELS } from "@/lib/types";
 import { useI18n } from "@/lib/i18n";
 import { getTowerManufacturers } from "@/functions/projects";
@@ -69,6 +69,18 @@ const PREDEFINED_CONDITIONS = [
   "Quality Grade",
   "Tower Model",
   "Custom..."
+];
+
+const PAYMENT_TERMS = [
+  "Net 30 days",
+  "Net 45 days",
+  "Net 60 days",
+  "EOM + 30 days",
+  "EOM + 45 days",
+  "EOM + 60 days",
+  "120 Days after arrival",
+  "Advance Payment",
+  "LC at sight"
 ];
 
 function AddSurchargeDialog({ 
@@ -424,7 +436,7 @@ function ContractDetail() {
   const [draftMaxWidth, setDraftMaxWidth] = useState(String(contract?.plateConditions?.maxWidth || 0));
   const [draftMaxLength, setDraftMaxLength] = useState(String(contract?.plateConditions?.maxLength || 0));
   const [draftMaxWeight, setDraftMaxWeight] = useState(String(contract?.plateConditions?.maxWeight || 0));
-  const [draftSteelGrades, setDraftSteelGrades] = useState<string[]>([]);
+  const [draftSteelGrades, setDraftSteelGrades] = useState<string[]>(contract?.plateConditions?.steelGrades || []);
   const [draftCurrencies, setDraftCurrencies] = useState<any[]>(contract?.currencies || []);
   const [draftQuotas, setDraftQuotas] = useState<any[]>(contract?.monthlyQuotas || []);
   const [newGradeInput, setNewGradeInput] = useState("");
@@ -475,10 +487,17 @@ function ContractDetail() {
     setDraftCountry(COUNTRY_NAMES[contract.supplierCountry] || contract.supplierCountry);
     setDraftVolume(String(contract.targetVolumeT));
     const mmap: Record<string, any[]> = {};
-    contract.allowedManufacturers.forEach((am: any) => {
+    (contract.allowedManufacturers || []).forEach((am: any) => {
       const region = am.region || "Global";
       if (!mmap[region]) mmap[region] = [];
-      mmap[region].push({ ...am, incoterm: am.incoterm || contract.incoterm || "" });
+      mmap[region].push({ 
+        ...am, 
+        incoterm: am.incoterm || contract.incoterm || "DAP",
+        paymentTerms: am.paymentTerms || "",
+        freightCost: am.freightCost !== undefined && am.freightCost !== null ? am.freightCost : "",
+        moq: am.moq !== undefined && am.moq !== null ? am.moq : (am.moqT !== undefined && am.moqT !== null ? am.moqT : ""),
+        transitTime: am.transitTime !== undefined && am.transitTime !== null ? am.transitTime : (am.transitTimeWeeks !== undefined && am.transitTimeWeeks !== null ? am.transitTimeWeeks : ""),
+      });
     });
     setDraftAllowedMfrs(mmap);
     setIsEditingProjects(true);
@@ -486,21 +505,32 @@ function ContractDetail() {
 
   const saveProjects = async () => {
     if (!contract) return;
+    const updatedAllowedMfrs = Object.entries(draftAllowedMfrs).flatMap(([region, mfrs]) => 
+      mfrs.map((am: any) => ({
+        ...am,
+        region,
+        freightCost: (am.freightCost !== undefined && am.freightCost !== null && am.freightCost !== "") ? Math.max(0, Number(am.freightCost)) : null,
+        moq: (am.moq !== undefined && am.moq !== null && am.moq !== "") ? Math.max(0, Number(am.moq)) : null,
+        moqT: (am.moq !== undefined && am.moq !== null && am.moq !== "") ? Math.max(0, Number(am.moq)) : null,
+        transitTime: (am.transitTime !== undefined && am.transitTime !== null && am.transitTime !== "") ? Math.max(0, Number(am.transitTime)) : null,
+        transitTimeWeeks: (am.transitTime !== undefined && am.transitTime !== null && am.transitTime !== "") ? Math.max(0, Number(am.transitTime)) : null,
+        paymentTerms: am.paymentTerms || null,
+        incoterm: am.incoterm || null,
+      }))
+    );
+
     const updatedContract = {
       ...contract,
       supplierName: draftSupplier,
       supplierCountry: draftCountry || "XX",
       targetVolumeT: parseInt(draftVolume) || 50000,
-      allowedManufacturers: Object.entries(draftAllowedMfrs).flatMap(([region, mfrs]) => 
-        mfrs.map((am: any) => {
-          return { ...am, region };
-        })
-      )
+      allowedManufacturers: updatedAllowedMfrs
     };
     setContract(updatedContract);
     await updateContractBaseInfo({ data: updatedContract });
     await router.invalidate();
     setIsEditingProjects(false);
+    toast.success("Contract manufacturer details saved successfully");
   };
 
   const startEditingDetails = () => {
@@ -513,7 +543,7 @@ function ContractDetail() {
     setDraftMaxWidth(String(contract.plateConditions.maxWidth || 0));
     setDraftMaxLength(String(contract.plateConditions.maxLength || 0));
     setDraftMaxWeight(String(contract.plateConditions.maxWeight || 0));
-    setDraftSteelGrades([]);
+    setDraftSteelGrades(contract.plateConditions?.steelGrades ? [...contract.plateConditions.steelGrades] : []);
     setDraftCurrencies(contract.currencies || []);
     setDraftQuotas(contract.monthlyQuotas || []);
     setDraftBatchSurcharges(contract.towerBatchSurcharges || {
@@ -543,6 +573,7 @@ function ContractDetail() {
         maxWidth: parseInt(draftMaxWidth) || 0,
         maxLength: parseInt(draftMaxLength) || 0,
         maxWeight: parseInt(draftMaxWeight) || 0,
+        steelGrades: draftSteelGrades,
       },
       currencies: draftCurrencies.map(c => ({
         currency: c.currency,
@@ -559,8 +590,9 @@ function ContractDetail() {
       })),
     };
     setContract(updatedContract);
+    const { allowedManufacturers, ...detailsToUpdate } = updatedContract;
     await Promise.all([
-      updateContractBaseInfo({ data: updatedContract }),
+      updateContractBaseInfo({ data: detailsToUpdate }),
       updateContractTowerBatchSurcharges({
         data: {
           contractId: contract.id,
@@ -916,7 +948,17 @@ function ContractDetail() {
                             <select onChange={e => { 
                               const val = e.target.value;
                               if (!val || manufacturers.some((m: any) => m.manufacturerId === val)) return;
-                              setDraftAllowedMfrs(prev => ({ ...prev, [r]: [...prev[r], { manufacturerId: val, incoterm: contract.incoterm || "" }] }));
+                              setDraftAllowedMfrs(prev => ({ 
+                                ...prev, 
+                                [r]: [...prev[r], { 
+                                  manufacturerId: val, 
+                                  incoterm: contract.incoterm || "DAP",
+                                  paymentTerms: "",
+                                  freightCost: "",
+                                  moq: "",
+                                  transitTime: ""
+                                }] 
+                              }));
                               e.target.value = ""; 
                             }} className="h-8 rounded-md border border-border bg-muted/10 px-2 text-[11px] w-full mb-2">
                               <option value="">Add Tower Manufacturer</option>
@@ -941,66 +983,120 @@ function ContractDetail() {
                                       <div className="flex items-center justify-between">
                                         <span className="text-muted-foreground">Cost:</span>
                                         <div className="relative w-16">
-                                          <input type="number" value={am.freightCost || ""} onChange={e => {
-                                            const v = e.target.value ? Number(e.target.value) : undefined;
-                                            setDraftAllowedMfrs(prev => {
-                                              const newMfrs = [...prev[r]];
-                                              newMfrs[amIndex] = { ...newMfrs[amIndex], freightCost: v };
-                                              return { ...prev, [r]: newMfrs };
-                                            });
-                                          }} className="h-6 w-full text-right pr-4 rounded border border-border text-[11px] bg-background" />
+                                          <input
+                                            type="number"
+                                            min={0}
+                                            value={am.freightCost ?? ""}
+                                            onKeyDown={e => {
+                                              if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
+                                            }}
+                                            onChange={e => {
+                                              const raw = e.target.value;
+                                              const v = raw !== "" ? Math.max(0, Number(raw)) : "";
+                                              setDraftAllowedMfrs(prev => {
+                                                const newMfrs = [...prev[r]];
+                                                newMfrs[amIndex] = { ...newMfrs[amIndex], freightCost: v };
+                                                return { ...prev, [r]: newMfrs };
+                                              });
+                                            }}
+                                            className="h-6 w-full text-right pr-4 rounded border border-border text-[11px] bg-background"
+                                          />
                                           <span className="absolute right-1 top-1.5 text-[9px] text-muted-foreground">€</span>
                                         </div>
                                       </div>
                                       <div className="flex items-center justify-between">
                                         <span className="text-muted-foreground">Min Qty:</span>
                                         <div className="relative w-16">
-                                          <input type="number" value={am.moq || ""} onChange={e => {
-                                            const v = e.target.value ? Number(e.target.value) : undefined;
-                                            setDraftAllowedMfrs(prev => {
-                                              const newMfrs = [...prev[r]];
-                                              newMfrs[amIndex] = { ...newMfrs[amIndex], moq: v };
-                                              return { ...prev, [r]: newMfrs };
-                                            });
-                                          }} className="h-6 w-full text-right pr-3 rounded border border-border text-[11px] bg-background" />
+                                          <input
+                                            type="number"
+                                            min={0}
+                                            value={am.moq ?? ""}
+                                            onKeyDown={e => {
+                                              if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
+                                            }}
+                                            onChange={e => {
+                                              const raw = e.target.value;
+                                              const v = raw !== "" ? Math.max(0, Number(raw)) : "";
+                                              setDraftAllowedMfrs(prev => {
+                                                const newMfrs = [...prev[r]];
+                                                newMfrs[amIndex] = { ...newMfrs[amIndex], moq: v, moqT: v };
+                                                return { ...prev, [r]: newMfrs };
+                                              });
+                                            }}
+                                            className="h-6 w-full text-right pr-3 rounded border border-border text-[11px] bg-background"
+                                          />
                                           <span className="absolute right-1 top-1.5 text-[9px] text-muted-foreground">t</span>
                                         </div>
                                       </div>
                                       <div className="flex items-center justify-between">
                                         <span className="text-muted-foreground">Transit:</span>
                                         <div className="relative w-16">
-                                          <input type="number" value={am.transitTime || ""} onChange={e => {
-                                            const v = e.target.value ? Number(e.target.value) : undefined;
-                                            setDraftAllowedMfrs(prev => {
-                                              const newMfrs = [...prev[r]];
-                                              newMfrs[amIndex] = { ...newMfrs[amIndex], transitTime: v };
-                                              return { ...prev, [r]: newMfrs };
-                                            });
-                                          }} className="h-6 w-full text-right pr-4 rounded border border-border text-[11px] bg-background" />
+                                          <input
+                                            type="number"
+                                            min={0}
+                                            value={am.transitTime ?? ""}
+                                            onKeyDown={e => {
+                                              if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
+                                            }}
+                                            onChange={e => {
+                                              const raw = e.target.value;
+                                              const v = raw !== "" ? Math.max(0, Number(raw)) : "";
+                                              setDraftAllowedMfrs(prev => {
+                                                const newMfrs = [...prev[r]];
+                                                newMfrs[amIndex] = { ...newMfrs[amIndex], transitTime: v, transitTimeWeeks: v };
+                                                return { ...prev, [r]: newMfrs };
+                                              });
+                                            }}
+                                            className="h-6 w-full text-right pr-4 rounded border border-border text-[11px] bg-background"
+                                          />
                                           <span className="absolute right-1 top-1.5 text-[9px] text-muted-foreground">wk</span>
                                         </div>
                                       </div>
                                       <div className="flex items-center justify-between">
                                         <span className="text-muted-foreground">Incoterm:</span>
-                                        <input type="text" value={am.incoterm || ""} onChange={e => {
-                                          const v = e.target.value;
-                                          setDraftAllowedMfrs(prev => {
-                                            const newMfrs = [...prev[r]];
-                                            newMfrs[amIndex] = { ...newMfrs[amIndex], incoterm: v };
-                                            return { ...prev, [r]: newMfrs };
-                                          });
-                                        }} className="h-6 w-16 rounded border border-border text-[11px] px-1 bg-background" />
+                                        <select
+                                          value={am.incoterm || ""}
+                                          onChange={e => {
+                                            const v = e.target.value;
+                                            setDraftAllowedMfrs(prev => {
+                                              const newMfrs = [...prev[r]];
+                                              newMfrs[amIndex] = { ...newMfrs[amIndex], incoterm: v };
+                                              return { ...prev, [r]: newMfrs };
+                                            });
+                                          }}
+                                          className="h-6 w-20 rounded border border-border text-[11px] px-1 bg-background font-medium"
+                                        >
+                                          <option value="">Select...</option>
+                                          {am.incoterm && !INCOTERMS.includes(am.incoterm) && (
+                                            <option value={am.incoterm}>{am.incoterm}</option>
+                                          )}
+                                          {INCOTERMS.map(inc => (
+                                            <option key={inc} value={inc}>{inc}</option>
+                                          ))}
+                                        </select>
                                       </div>
                                       <div className="flex items-center justify-between col-span-2 mt-1">
                                         <span className="text-muted-foreground">Payment Terms:</span>
-                                        <input type="text" value={am.paymentTerms || ""} onChange={e => {
-                                          const v = e.target.value;
-                                          setDraftAllowedMfrs(prev => {
-                                            const newMfrs = [...prev[r]];
-                                            newMfrs[amIndex] = { ...newMfrs[amIndex], paymentTerms: v };
-                                            return { ...prev, [r]: newMfrs };
-                                          });
-                                        }} className="h-6 w-[160px] rounded border border-border text-[11px] px-2 bg-background" placeholder="e.g. 60 days Net" />
+                                        <select
+                                          value={am.paymentTerms || ""}
+                                          onChange={e => {
+                                            const v = e.target.value;
+                                            setDraftAllowedMfrs(prev => {
+                                              const newMfrs = [...prev[r]];
+                                              newMfrs[amIndex] = { ...newMfrs[amIndex], paymentTerms: v };
+                                              return { ...prev, [r]: newMfrs };
+                                            });
+                                          }}
+                                          className="h-6 w-[170px] rounded border border-border text-[11px] px-1 bg-background font-medium"
+                                        >
+                                          <option value="">Select Payment Terms...</option>
+                                          {am.paymentTerms && !PAYMENT_TERMS.includes(am.paymentTerms) && (
+                                            <option value={am.paymentTerms}>{am.paymentTerms}</option>
+                                          )}
+                                          {PAYMENT_TERMS.map(pt => (
+                                            <option key={pt} value={pt}>{pt}</option>
+                                          ))}
+                                        </select>
                                       </div>
                                     </div>
                                   </div>
@@ -1028,10 +1124,31 @@ function ContractDetail() {
                               <div key={m.manufacturerId} className="p-2.5 rounded-lg border border-primary/20 bg-white shadow-sm">
                                 <span className="font-semibold text-[12px] text-primary-dark">{m.manufacturerId}</span>
                                 <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 mt-2 text-[10.5px]">
-                                  {m.incoterm && <div className="text-muted-foreground flex justify-between"><span>Incoterm:</span> <strong className="text-foreground">{m.incoterm}</strong></div>}
-                                  {m.freightCost && <div className="text-muted-foreground flex justify-between"><span>Cost:</span> <strong className="text-foreground">{m.freightCost}€/t</strong></div>}
-                                  {m.moq && <div className="text-muted-foreground flex justify-between"><span>Min Qty:</span> <strong className="text-foreground">{m.moq}t</strong></div>}
-                                  {m.transitTime && <div className="text-muted-foreground flex justify-between"><span>Transit:</span> <strong className="text-foreground">{m.transitTime} wk</strong></div>}
+                                  {m.incoterm && (
+                                    <div className="text-muted-foreground flex justify-between">
+                                      <span>Incoterm:</span> <strong className="text-foreground">{m.incoterm}</strong>
+                                    </div>
+                                  )}
+                                  {(m.freightCost !== undefined && m.freightCost !== null && m.freightCost !== "") && (
+                                    <div className="text-muted-foreground flex justify-between">
+                                      <span>Cost:</span> <strong className="text-foreground">{m.freightCost}€/t</strong>
+                                    </div>
+                                  )}
+                                  {Boolean(m.moq || m.moqT) && (
+                                    <div className="text-muted-foreground flex justify-between">
+                                      <span>Min Qty:</span> <strong className="text-foreground">{m.moq || m.moqT}t</strong>
+                                    </div>
+                                  )}
+                                  {Boolean(m.transitTime || m.transitTimeWeeks) && (
+                                    <div className="text-muted-foreground flex justify-between">
+                                      <span>Transit:</span> <strong className="text-foreground">{m.transitTime || m.transitTimeWeeks} wk</strong>
+                                    </div>
+                                  )}
+                                  {m.paymentTerms && (
+                                    <div className="text-muted-foreground flex justify-between col-span-2 pt-1 border-t border-border/40">
+                                      <span>Payment Terms:</span> <strong className="text-foreground font-medium">{m.paymentTerms}</strong>
+                                    </div>
+                                  )}
                                 </div>
                               </div>
                             ))}
@@ -1179,7 +1296,7 @@ function ContractDetail() {
                           />
                           <div className="flex flex-wrap gap-1">
                             {draftSteelGrades.map((g: string) => (
-                              <Badge key={g} variant="secondary" className="text-[10px] py-0.5">{g}<button onClick={() => setDraftSteelGrades(draftSteelGrades.filter((x: string) => x !== g))} className="ml-1 leading-none hover:text-danger">×</button></Badge>
+                              <Badge key={g} variant="secondary" className="text-[10px] py-0.5">{g}<button type="button" onClick={() => setDraftSteelGrades(draftSteelGrades.filter((x: string) => x !== g))} className="ml-1 leading-none hover:text-danger">×</button></Badge>
                             ))}
                           </div>
                         </div>
