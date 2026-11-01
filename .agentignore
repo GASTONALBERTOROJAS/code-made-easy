@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-ssr/
+.tanstack/
+.wrangler/
+.git/
+scratch/
+src/lib/tco/full/
+cloudflared.exe
+*.log
