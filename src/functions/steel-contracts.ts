@@ -12,7 +12,7 @@ import {
   dbSteelAllocationRules,
   dbSteelProjectAssignments
 } from "@/db/migrations/schema";
-import { eq, and } from "drizzle-orm";
+import { eq, and, or, isNull, ne } from "drizzle-orm";
 import { type TowerBatchSurcharges } from "@/lib/types";
 
 export const getSteelContracts = createServerFn({ method: "GET" }).handler(async () => {
@@ -567,6 +567,40 @@ export const addContractNegotiation = createServerFn({ method: "POST" }).inputVa
   });
   return { success: true };
 });
+
+export const updateContractGeneralSurcharges = createServerFn({ method: "POST" })
+  .inputValidator((d: any) => d as any)
+  .handler(async ({ data }: { data: { contractId: string, surcharges: any[] } }) => {
+    // 1. Delete existing non-tower_batch surcharges for this contract
+    await db.delete(dbSteelContractSurcharges)
+      .where(
+        and(
+          eq(dbSteelContractSurcharges.contractId, data.contractId),
+          or(
+            isNull(dbSteelContractSurcharges.type),
+            ne(dbSteelContractSurcharges.type, "tower_batch")
+          )
+        )
+      );
+
+    // 2. Insert updated surcharges
+    if (data.surcharges && data.surcharges.length > 0) {
+      await db.insert(dbSteelContractSurcharges).values(
+        data.surcharges.map((s: any, idx: number) => ({
+          id: s.id && !String(s.id).startsWith("temp-") ? s.id : `${data.contractId}-S${idx}-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          contractId: data.contractId,
+          type: s.type || "plate_technical",
+          description: s.description || "",
+          isIndexed: Boolean(s.isIndexed),
+          currency: s.currency || "EUR",
+          amount: Number(s.amount) || 0,
+          indexSource: s.indexSource || null,
+          formula: s.formula || null,
+        }))
+      );
+    }
+    return { success: true };
+  });
 
 export const updateContractTowerBatchSurcharges = createServerFn({ method: "POST" })
   .inputValidator((d: any) => d as any)

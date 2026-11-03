@@ -44,6 +44,7 @@ import {
   removeContractSurcharge,
   addContractNegotiation,
   updateContractTowerBatchSurcharges,
+  updateContractGeneralSurcharges,
   deleteSteelContract
 } from "@/functions/steel-contracts";
 
@@ -191,6 +192,7 @@ function ContractDetail() {
   const [draftQuotas, setDraftQuotas] = useState<any[]>(contract?.monthlyQuotas || []);
   const [newGradeInput, setNewGradeInput] = useState("");
   const [draftStatus, setDraftStatus] = useState(contract?.status || "active");
+  const [draftSurcharges, setDraftSurcharges] = useState<any[]>(contract?.surcharges || []);
   const [draftBatchSurcharges, setDraftBatchSurcharges] = useState<TowerBatchSurcharges>(
     contract?.towerBatchSurcharges || {
       tower1: 80,
@@ -321,6 +323,7 @@ function ContractDetail() {
     setDraftSteelGrades(contract.plateConditions?.steelGrades ? [...contract.plateConditions.steelGrades] : []);
     setDraftCurrencies(contract.currencies || []);
     setDraftQuotas(contract.monthlyQuotas || []);
+    setDraftSurcharges(contract.surcharges ? JSON.parse(JSON.stringify(contract.surcharges)) : []);
     setDraftBatchSurcharges(contract.towerBatchSurcharges || {
       tower1: 80,
       tower2: 50,
@@ -1311,7 +1314,8 @@ function ContractDetail() {
                 {(() => {
                   const PLATE_TECHNICAL_TYPES = ["thickness", "quality_grade", "grade", "weight", "length", "z_test", "z-test", "ztesting"];
                   
-                  const allSurcharges = (contract.surcharges || []).filter((s: any) => {
+                  const surchargesSource = isEditingDetails ? draftSurcharges : (contract.surcharges || []);
+                  const allSurcharges = surchargesSource.filter((s: any) => {
                     const t = (s.type || "").toLowerCase().replace(/[- ]/g, "_");
                     return t !== "tower_batch";
                   });
@@ -1354,13 +1358,13 @@ function ContractDetail() {
                             <th className="px-4 py-2.5 font-semibold w-20">
                               {t("steel.contracts.details.surcharges.type")}
                             </th>
-                            <th className="px-4 py-2.5 font-semibold">
+                            <th className="px-4 py-2.5 font-semibold min-w-[160px]">
                               {t("steel.contracts.details.surcharges.description")}
                             </th>
-                            <th className="px-4 py-2.5 font-semibold text-right">
+                            <th className="px-4 py-2.5 font-semibold text-right min-w-[140px]">
                               {t("steel.contracts.details.surcharges.value")}
                             </th>
-                            <th className="px-4 py-2.5 font-semibold">
+                            <th className="px-4 py-2.5 font-semibold min-w-[100px]">
                               {t("steel.contracts.details.surcharges.index")}
                             </th>
                             <th className="px-2 py-2.5 w-8"></th>
@@ -1372,26 +1376,80 @@ function ContractDetail() {
                               const meta = getCategoryMeta(s);
                               return (
                                 <tr key={s.id} className="hover:bg-muted/5 transition-colors">
-                                  <td className="px-4 py-2.5">
+                                  <td className="px-4 py-2.5 align-middle">
                                     <Badge variant="outline" className={cn("text-[9.5px] font-bold uppercase", meta.badgeClass)}>
                                       {meta.label}
                                     </Badge>
                                   </td>
-                                  <td className="px-4 py-2.5">
+                                  <td className="px-4 py-2.5 align-middle">
                                     <Badge variant="outline" className={cn("text-[10px] uppercase font-bold", s.isIndexed ? "text-primary border-primary/30 bg-primary/5" : "text-amber-700 border-amber-300/50 bg-amber-50/60 dark:text-amber-400 dark:bg-amber-950/30")}>
                                       {s.isIndexed ? (lang === "es" ? "Indexado" : "Indexed") : (lang === "es" ? "Fijo" : "Fixed")}
                                     </Badge>
                                   </td>
-                                  <td className="px-4 py-2.5 font-medium text-[12.5px] text-foreground">
-                                    {s.description}
+                                  <td className="px-4 py-2.5 align-middle font-medium text-[12.5px] text-foreground">
+                                    {isEditingDetails ? (
+                                      <Input
+                                        value={s.description || ""}
+                                        onChange={e => {
+                                          const val = e.target.value;
+                                          setDraftSurcharges(prev => prev.map((item: any) => item.id === s.id ? { ...item, description: val } : item));
+                                        }}
+                                        className="h-8 text-[12px] bg-background border-border/80"
+                                      />
+                                    ) : (
+                                      s.description
+                                    )}
                                   </td>
-                                  <td className="px-4 py-2.5 font-mono text-[12px] text-right font-semibold">
-                                    {s.isIndexed ? s.formula : `+${s.amount} ${s.currency || "EUR"}/ton`}
+                                  <td className="px-4 py-2.5 align-middle font-mono text-[12px] text-right font-semibold">
+                                    {isEditingDetails ? (
+                                      s.isIndexed ? (
+                                        <Input
+                                          value={s.formula || ""}
+                                          onChange={e => {
+                                            const val = e.target.value;
+                                            setDraftSurcharges(prev => prev.map((item: any) => item.id === s.id ? { ...item, formula: val } : item));
+                                          }}
+                                          placeholder="Formula"
+                                          className="h-8 text-[12px] font-mono font-semibold text-right bg-background border-border/80"
+                                        />
+                                      ) : (
+                                        <div className="relative inline-block w-full">
+                                          <Input
+                                            type="number"
+                                            step="any"
+                                            min="0"
+                                            value={s.amount !== undefined && s.amount !== null ? s.amount : ""}
+                                            onChange={e => {
+                                              const val = e.target.value === "" ? 0 : parseFloat(e.target.value) || 0;
+                                              setDraftSurcharges(prev => prev.map((item: any) => item.id === s.id ? { ...item, amount: val } : item));
+                                            }}
+                                            className="h-8 text-[13px] font-mono font-semibold pr-16 text-right bg-background border-border/80"
+                                          />
+                                          <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10.5px] font-bold text-muted-foreground pointer-events-none">
+                                            +{s.currency || contractCurrency}/ton
+                                          </span>
+                                        </div>
+                                      )
+                                    ) : (
+                                      s.isIndexed ? s.formula : `+${s.amount} ${s.currency || "EUR"}/ton`
+                                    )}
                                   </td>
-                                  <td className="px-4 py-2.5 text-muted-foreground text-[11px]">
-                                    {s.isIndexed ? s.indexSource : "—"}
+                                  <td className="px-4 py-2.5 align-middle text-muted-foreground text-[11px]">
+                                    {isEditingDetails && s.isIndexed ? (
+                                      <Input
+                                        value={s.indexSource || ""}
+                                        onChange={e => {
+                                          const val = e.target.value;
+                                          setDraftSurcharges(prev => prev.map((item: any) => item.id === s.id ? { ...item, indexSource: val } : item));
+                                        }}
+                                        placeholder="Index Source"
+                                        className="h-8 text-[11px] bg-background border-border/80"
+                                      />
+                                    ) : (
+                                      s.isIndexed ? s.indexSource : "—"
+                                    )}
                                   </td>
-                                  <td className="px-2 py-2.5 text-right">
+                                  <td className="px-2 py-2.5 align-middle text-right">
                                     <button
                                       onClick={() => removeSurcharge(s.id)}
                                       className="text-muted-foreground hover:text-danger p-1 rounded transition-colors"
