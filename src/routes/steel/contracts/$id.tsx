@@ -469,10 +469,14 @@ function ContractDetail() {
     let runningTotal = 0;
     const data: any[] = [];
     
-    const monthMap: Record<string, string> = {
+    const monthMap: Record<string, string> = lang === "es" ? {
       "01": "Ene", "02": "Feb", "03": "Mar", "04": "Abr",
       "05": "May", "06": "Jun", "07": "Jul", "08": "Ago",
       "09": "Sep", "10": "Oct", "11": "Nov", "12": "Dic"
+    } : {
+      "01": "Jan", "02": "Feb", "03": "Mar", "04": "Apr",
+      "05": "May", "06": "Jun", "07": "Jul", "08": "Aug",
+      "09": "Sep", "10": "Oct", "11": "Nov", "12": "Dec"
     };
 
     sortedMonths.forEach(monthKey => {
@@ -694,7 +698,7 @@ function ContractDetail() {
 
               {/* Manufacturers in use */}
               <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-white flex flex-col">
-                <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><Factory className="h-4.5 w-4.5 text-primary" /> Fabricantes Destino</h3>
+                <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><Factory className="h-4.5 w-4.5 text-primary" /> {t("steel.contracts.details.destinationMfrs") || "Destination Manufacturers"}</h3>
                 
                 <div className="flex-1">
                   <h4 className="text-[11px] font-semibold text-muted-foreground mb-3 uppercase tracking-wider">{t("steel.contracts.details.regions.in_use")}</h4>
@@ -1059,10 +1063,10 @@ function ContractDetail() {
                       {isEditingDetails ? (
                         <div className="flex items-center gap-1 mt-1">
                           <Input type="number" value={draftMaxWeight} onChange={e => setDraftMaxWeight(e.target.value)} className="h-7 w-16 text-[11px] px-2" />
-                          <span className="text-[10px] text-muted-foreground">t</span>
+                          <span className="text-[10px] text-muted-foreground">tons</span>
                         </div>
                       ) : (
-                        <p className="text-[14px] font-semibold">{fmt(contract.plateConditions.maxWeight)}<span className="text-[11px] font-normal text-muted-foreground ml-0.5">t</span></p>
+                        <p className="text-[14px] font-semibold">{fmt(contract.plateConditions.maxWeight)}<span className="text-[11px] font-normal text-muted-foreground ml-0.5">tons</span></p>
                       )}
                     </div>
                   </div>
@@ -1526,7 +1530,7 @@ function ContractDetail() {
                             <div className="flex items-center justify-between w-full pr-4">
                               <span className="font-semibold text-[15px]">{year}</span>
                               <div className="flex items-center gap-4 text-[13px] font-normal text-muted-foreground">
-                                <span>{fmt(yearConsumed)} / {fmt(yearMax)}t</span>
+                                <span>{fmt(yearConsumed)} / {fmt(yearMax)} tons</span>
                                 <div className="w-24 h-1.5 bg-border rounded-full overflow-hidden hidden sm:block">
                                   <div className={`h-full rounded-full ${yearPct > 90 ? "bg-danger" : yearPct > 75 ? "bg-warning" : "bg-primary"}`} style={{ width: `${Math.min(yearPct, 100)}%` }} />
                                 </div>
@@ -1546,7 +1550,7 @@ function ContractDetail() {
                                         <span className="text-[9px] font-bold uppercase tracking-wider bg-primary/10 text-primary px-1.5 py-0.5 rounded-sm">{q.regionScope}</span>
                                       )}
                                     </div>
-                                    <p className="text-[17px] font-semibold">{fmt(q.consumed)}<span className="text-[11px] font-normal text-muted-foreground"> / {fmt(q.maxTonnage)}t</span></p>
+                                    <p className="text-[17px] font-semibold">{fmt(q.consumed)}<span className="text-[11px] font-normal text-muted-foreground"> / {fmt(q.maxTonnage)} tons</span></p>
                                     <div className="h-1.5 w-full bg-muted overflow-hidden rounded-full mt-2.5">
                                       <div className={`h-full rounded-full ${pct > 90 ? "bg-danger" : pct > 75 ? "bg-warning" : "bg-primary"}`} style={{ width: `${Math.min(pct, 100)}%` }} />
                                     </div>
@@ -1668,9 +1672,9 @@ function ContractDetail() {
                     <div className="space-y-2">
                       <Label className="text-[12px]">Status / Outcome</Label>
                       <div className="flex gap-2">
-                        <button onClick={() => setNewNoteOutcome("pending")} className={`flex-1 py-1.5 text-[12px] rounded-md font-medium border ${newNoteOutcome === "pending" ? "border-warning bg-warning/10 text-warning" : "border-border text-muted-foreground hover:bg-muted/50"}`}>En proceso</button>
-                        <button onClick={() => setNewNoteOutcome("approved")} className={`flex-1 py-1.5 text-[12px] rounded-md font-medium border ${newNoteOutcome === "approved" ? "border-success bg-success/10 text-success" : "border-border text-muted-foreground hover:bg-muted/50"}`}>Aprobado</button>
-                        <button onClick={() => setNewNoteOutcome("rejected")} className={`flex-1 py-1.5 text-[12px] rounded-md font-medium border ${newNoteOutcome === "rejected" ? "border-danger bg-danger/10 text-danger" : "border-border text-muted-foreground hover:bg-muted/50"}`}>Rejected</button>
+                        <button onClick={() => setNewNoteOutcome("pending")} className={`flex-1 py-1.5 text-[12px] rounded-md font-medium border ${newNoteOutcome === "pending" ? "border-warning bg-warning/10 text-warning" : "border-border text-muted-foreground hover:bg-muted/50"}`}>{t("steel.contracts.details.history.pending")}</button>
+                        <button onClick={() => setNewNoteOutcome("approved")} className={`flex-1 py-1.5 text-[12px] rounded-md font-medium border ${newNoteOutcome === "approved" ? "border-success bg-success/10 text-success" : "border-border text-muted-foreground hover:bg-muted/50"}`}>{t("steel.contracts.details.history.approved")}</button>
+                        <button onClick={() => setNewNoteOutcome("rejected")} className={`flex-1 py-1.5 text-[12px] rounded-md font-medium border ${newNoteOutcome === "rejected" ? "border-danger bg-danger/10 text-danger" : "border-border text-muted-foreground hover:bg-muted/50"}`}>{t("steel.contracts.details.history.rejected")}</button>
                       </div>
                     </div>
                   </div>
