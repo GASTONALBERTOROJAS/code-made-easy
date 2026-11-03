@@ -1466,11 +1466,11 @@ function ContractDetail() {
 
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-4">
                 {[
-                  { key: "tower1" as const, label: lang === "es" ? "1 Torre" : "1 Tower", desc: lang === "es" ? "Prototipo / Piloto" : "Pilot / Proto", defaultVal: 80 },
-                  { key: "tower2" as const, label: lang === "es" ? "2 Torres" : "2 Towers", desc: lang === "es" ? "Micro-lote" : "Micro batch", defaultVal: 50 },
-                  { key: "tower3" as const, label: lang === "es" ? "3 Torres" : "3 Towers", desc: lang === "es" ? "Lote reducido" : "Small batch", defaultVal: 30 },
-                  { key: "tower4" as const, label: lang === "es" ? "4 Torres" : "4 Towers", desc: lang === "es" ? "Lote mínimo" : "Min batch", defaultVal: 15 },
-                  { key: "towerOver4" as const, label: lang === "es" ? "> 4 Torres" : "> 4 Towers", desc: lang === "es" ? `Serie estándar (0 ${contractCurrency}/ton)` : `Series standard (0 ${contractCurrency}/ton)`, defaultVal: 0 },
+                  { key: "tower1" as const, label: lang === "es" ? "1 Torre" : "1 Tower", defaultVal: 80 },
+                  { key: "tower2" as const, label: lang === "es" ? "2 Torres" : "2 Towers", defaultVal: 50 },
+                  { key: "tower3" as const, label: lang === "es" ? "3 Torres" : "3 Towers", defaultVal: 30 },
+                  { key: "tower4" as const, label: lang === "es" ? "4 Torres" : "4 Towers", defaultVal: 15 },
+                  { key: "towerOver4" as const, label: lang === "es" ? "> 4 Torres" : "> 4 Towers", defaultVal: 0 },
                 ].map(tier => {
                   const currentVal = draftBatchSurcharges[tier.key] ?? tier.defaultVal;
                   return (
@@ -1478,9 +1478,8 @@ function ContractDetail() {
                       key={tier.key}
                       className="p-3.5 rounded-xl border border-border bg-muted/5 hover:border-primary/30 transition-all flex flex-col justify-between gap-2.5 shadow-2xs"
                     >
-                      <div className="flex items-center justify-between">
+                      <div>
                         <span className="text-[13px] font-bold text-foreground">{tier.label}</span>
-                        <span className="text-[10px] text-muted-foreground font-medium">{tier.desc}</span>
                       </div>
                       <div className="relative">
                         <Input

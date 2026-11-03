@@ -1440,18 +1440,15 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
 
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                     {[
-                      { key: "tower1" as const, label: lang === "es" ? "1 Torre" : "1 Tower", sub: lang === "es" ? "Piloto / Prototipo" : "Pilot / Proto", defaultVal: 80 },
-                      { key: "tower2" as const, label: lang === "es" ? "2 Torres" : "2 Towers", sub: lang === "es" ? "Micro-lote" : "Micro batch", defaultVal: 50 },
-                      { key: "tower3" as const, label: lang === "es" ? "3 Torres" : "3 Towers", sub: lang === "es" ? "Lote reducido" : "Small batch", defaultVal: 30 },
-                      { key: "tower4" as const, label: lang === "es" ? "4 Torres" : "4 Towers", sub: lang === "es" ? "Lote mínimo" : "Min batch", defaultVal: 15 },
-                      { key: "towerOver4" as const, label: lang === "es" ? "> 4 Torres" : "> 4 Towers", sub: lang === "es" ? "Serie (Sin recargo)" : "Series (Standard)", defaultVal: 0 },
+                      { key: "tower1" as const, label: lang === "es" ? "1 Torre" : "1 Tower", defaultVal: 80 },
+                      { key: "tower2" as const, label: lang === "es" ? "2 Torres" : "2 Towers", defaultVal: 50 },
+                      { key: "tower3" as const, label: lang === "es" ? "3 Torres" : "3 Towers", defaultVal: 30 },
+                      { key: "tower4" as const, label: lang === "es" ? "4 Torres" : "4 Towers", defaultVal: 15 },
+                      { key: "towerOver4" as const, label: lang === "es" ? "> 4 Torres" : "> 4 Towers", defaultVal: 0 },
                     ].map(tier => (
                       <div key={tier.key} className="p-3 rounded-lg border border-border/80 bg-muted/5 hover:border-primary/40 transition-colors flex flex-col justify-between gap-2">
                         <div>
-                          <div className="flex items-center justify-between">
-                            <span className="text-[13px] font-bold text-foreground">{tier.label}</span>
-                            <span className="text-[10px] text-muted-foreground">{tier.sub}</span>
-                          </div>
+                          <span className="text-[13px] font-bold text-foreground">{tier.label}</span>
                         </div>
                         <div className="relative mt-1">
                           <Input
