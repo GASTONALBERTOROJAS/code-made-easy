@@ -1097,10 +1097,6 @@ function InternalsPriceListPage() {
         const prevComponent = currentIndex > 0 ? filteredComponents[currentIndex - 1] : null;
         const nextComponent = currentIndex >= 0 && currentIndex < filteredComponents.length - 1 ? filteredComponents[currentIndex + 1] : null;
 
-        const currentAliases = getCategoryAliases(currentComponent.name);
-        const currentOfferCount = (pricelistsData?.pricelists || []).filter(
-          (p) => p.category === currentComponent.name || currentAliases.includes(p.category)
-        ).length;
 
         // Group filtered components by category
         const categoryMap: Record<string, Array<(typeof INTERNALS_COMPONENTS)[number]>> = {};
@@ -1115,73 +1111,34 @@ function InternalsPriceListPage() {
           <div className="mb-5 p-3 sm:px-4 sm:py-3 rounded-xl border border-border/80 bg-card/90 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
               <Select value={activeCategory} onValueChange={handleCategoryChange}>
-                <SelectTrigger className="h-11 w-full sm:w-[380px] bg-background border-border/80 shadow-2xs rounded-xl px-3 hover:border-primary/50 transition-colors">
+                <SelectTrigger className="h-11 w-full sm:w-[340px] bg-background border-border/80 shadow-2xs rounded-xl px-3 hover:border-primary/50 transition-colors">
                   <div className="flex items-center gap-2.5 truncate text-left">
                     <div className="p-1.5 rounded-lg bg-primary/10 text-primary shrink-0">
                       <Layers className="w-4 h-4" />
                     </div>
                     <div className="flex flex-col truncate">
-                      <div className="flex items-center gap-1.5 truncate">
-                        <span className="text-[13px] font-bold text-foreground truncate">
-                          {currentComponent.name}
-                        </span>
-                        <Badge
-                          variant="outline"
-                          className={cn(
-                            "text-[9px] px-1.5 py-0 h-4 font-semibold shrink-0",
-                            currentComponent.destination === "Direct to Site"
-                              ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
-                              : "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30"
-                          )}
-                        >
-                          {currentComponent.destination === "Direct to Site" ? "Site" : "Tower Mfr"}
-                        </Badge>
-                      </div>
+                      <span className="text-[13px] font-bold text-foreground truncate">
+                        {currentComponent.name}
+                      </span>
                       <span className="text-[10.5px] text-muted-foreground font-medium truncate">
-                        {currentComponent.category} · {currentOfferCount} {currentOfferCount === 1 ? "offer" : "offers"}
+                        {currentComponent.category}
                       </span>
                     </div>
                   </div>
                 </SelectTrigger>
-                <SelectContent className="max-h-[380px] w-[380px]">
+                <SelectContent className="max-h-[380px] w-[340px]">
                   {groupedCategories.map(([categoryName, comps]) => (
                     <SelectGroup key={categoryName}>
                       <SelectLabel className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground/90 px-2 py-1.5 bg-muted/30">
                         {categoryName}
                       </SelectLabel>
-                      {comps.map((comp) => {
-                        const aliases = getCategoryAliases(comp.name);
-                        const count = (pricelistsData?.pricelists || []).filter(
-                          (p) => p.category === comp.name || aliases.includes(p.category)
-                        ).length;
-                        const isSite = comp.destination === "Direct to Site";
-
-                        return (
-                          <SelectItem key={comp.id} value={comp.name} className="cursor-pointer py-1.5 px-2">
-                            <div className="flex items-center justify-between gap-2 w-full">
-                              <span className="font-semibold text-[12.5px] text-foreground">
-                                {comp.name}
-                              </span>
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                <Badge
-                                  variant="outline"
-                                  className={cn(
-                                    "text-[9px] px-1.5 py-0 h-4 font-medium",
-                                    isSite
-                                      ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
-                                      : "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30"
-                                  )}
-                                >
-                                  {isSite ? "Site" : "Mfr"}
-                                </Badge>
-                                <span className="text-[10px] text-muted-foreground font-mono">
-                                  {count} {count === 1 ? "offer" : "offers"}
-                                </span>
-                              </div>
-                            </div>
-                          </SelectItem>
-                        );
-                      })}
+                      {comps.map((comp) => (
+                        <SelectItem key={comp.id} value={comp.name} className="cursor-pointer py-1.5 px-2">
+                          <span className="font-medium text-[13px] text-foreground">
+                            {comp.name}
+                          </span>
+                        </SelectItem>
+                      ))}
                     </SelectGroup>
                   ))}
                 </SelectContent>
@@ -1239,7 +1196,7 @@ function InternalsPriceListPage() {
                     : "bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-500/20 border border-blue-500/20"
                 }`}
               >
-                <span>Tower Mfr</span>
+                <span>Tower Manufacturer</span>
                 <span className="text-[10px] font-mono opacity-80">
                   ({INTERNALS_COMPONENTS.filter((c) => c.destination === "Tower Manufacturer").length})
                 </span>
