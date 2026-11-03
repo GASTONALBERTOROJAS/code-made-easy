@@ -915,36 +915,31 @@ function ContractDetail() {
                         <div key={region} className="mb-4">
                           <p className="text-[12px] font-bold text-primary-dark mb-2">{region}</p>
                           <div className="flex flex-col gap-2">
-                            {mfrs.map((m: any) => (
-                              <div key={m.manufacturerId} className="p-2.5 rounded-lg border border-primary/20 bg-white shadow-sm">
-                                <span className="font-semibold text-[12px] text-primary-dark">{m.manufacturerId}</span>
-                                <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 mt-2 text-[10.5px]">
-                                  {m.incoterm && (
-                                    <div className="text-muted-foreground flex justify-between">
-                                      <span>Incoterm:</span> <strong className="text-foreground">{m.incoterm}</strong>
+                            {mfrs.map((m: any) => {
+                              const tm = loaderManufacturers?.find((x: any) => x.id === m.manufacturerId);
+                              return (
+                                <div key={m.manufacturerId} className="p-2.5 rounded-lg border border-primary/20 bg-white shadow-sm">
+                                  <span className="font-semibold text-[12px] text-primary-dark">{tm ? tm.name : m.manufacturerId}</span>
+                                  <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 mt-2 text-[11px]">
+                                    <div className="text-muted-foreground flex items-center gap-1.5">
+                                      <span>Incoterm:</span> <strong className="text-foreground font-semibold">{m.incoterm || "—"}</strong>
                                     </div>
-                                  )}
-                                  {(m.freightCost !== undefined && m.freightCost !== null && m.freightCost !== "") && (
-                                    <div className="text-muted-foreground flex justify-between">
-                                      <span>Cost:</span> <strong className="text-foreground">{m.freightCost}€/t</strong>
+                                    <div className="text-muted-foreground flex items-center gap-1.5">
+                                      <span>Cost:</span> <strong className="text-foreground font-semibold">{(m.freightCost !== undefined && m.freightCost !== null && m.freightCost !== "") ? `${m.freightCost}€/t` : "—"}</strong>
                                     </div>
-                                  )}
-                                  <div className="text-muted-foreground flex justify-between">
-                                    <span>MOQ:</span> <strong className="text-foreground">{(m.moq !== undefined && m.moq !== null && m.moq !== "") ? `${m.moq}t` : (m.moqT !== undefined && m.moqT !== null && m.moqT !== "") ? `${m.moqT}t` : "—"}</strong>
+                                    <div className="text-muted-foreground flex items-center gap-1.5">
+                                      <span>MOQ:</span> <strong className="text-foreground font-semibold">{(m.moq !== undefined && m.moq !== null && m.moq !== "") ? `${m.moq}t` : (m.moqT !== undefined && m.moqT !== null && m.moqT !== "") ? `${m.moqT}t` : "—"}</strong>
+                                    </div>
+                                    <div className="text-muted-foreground flex items-center gap-1.5">
+                                      <span>Transit:</span> <strong className="text-foreground font-semibold">{(m.transitTime || m.transitTimeWeeks) ? `${m.transitTime || m.transitTimeWeeks} wk` : "—"}</strong>
+                                    </div>
+                                    <div className="text-muted-foreground flex items-center gap-1.5 col-span-2 pt-1.5 border-t border-border/40">
+                                      <span>Payment Terms:</span> <strong className="text-foreground font-semibold">{m.paymentTerms || "—"}</strong>
+                                    </div>
                                   </div>
-                                  {Boolean(m.transitTime || m.transitTimeWeeks) && (
-                                    <div className="text-muted-foreground flex justify-between">
-                                      <span>Transit:</span> <strong className="text-foreground">{m.transitTime || m.transitTimeWeeks} wk</strong>
-                                    </div>
-                                  )}
-                                  {m.paymentTerms && (
-                                    <div className="text-muted-foreground flex justify-between col-span-2 pt-1 border-t border-border/40">
-                                      <span>Payment Terms:</span> <strong className="text-foreground font-medium">{m.paymentTerms}</strong>
-                                    </div>
-                                  )}
                                 </div>
-                              </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         </div>
                       ))}
