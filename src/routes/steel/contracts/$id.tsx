@@ -24,7 +24,7 @@ import {
   ArrowLeft, Edit, Factory, Calendar, Clock, DollarSign, Activity,
   Plus, Trash2, Globe2, TrendingUp, TrendingDown, AlertTriangle,
   FolderKanban, BarChart3, History, Coins, MapPin, CheckCircle,
-  Search, Check, X, Layers,
+  Search, Check, X, Layers, FileText,
 } from "lucide-react";
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine,
@@ -961,176 +961,230 @@ function ContractDetail() {
         <TabsContent value="details" className="mt-0">
           <div className="flex flex-col gap-6 transition-all">
 
-            {/* General */}
-            <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
-              <h3 className="text-[15px] font-semibold mb-4 flex items-center gap-2"><Factory className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.general.title")}</h3>
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-y-4 gap-x-6">
+            {/* Split Details Layout: Contract Terms & Plate Specs */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+              {/* Card 1: Contract Terms */}
+              <Card className="p-6 border-border shadow-[var(--shadow-sm)] flex flex-col justify-between">
                 <div>
-                  <p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.general.status")}</p>
-                  {isEditingDetails ? (
-                    <select 
-                      value={draftStatus} 
-                      onChange={e => setDraftStatus(e.target.value)} 
-                      className="h-7 w-28 text-[11px] mt-1 bg-white border border-border rounded px-1.5 font-medium"
-                    >
-                      <option value="active">{t("steel.contracts.status.active")}</option>
-                      <option value="negotiating">{t("steel.contracts.status.negotiating")}</option>
-                      <option value="draft">{t("steel.contracts.status.draft")}</option>
-                      <option value="expired">{t("steel.contracts.status.expired")}</option>
-                    </select>
-                  ) : (
-                    <Badge variant={contract.status === "active" ? "default" : "outline"} className="mt-1 uppercase text-[10px]">{t(`steel.contracts.status.${contract.status}` as never)}</Badge>
-                  )}
-                </div>
-                <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.general.year")}</p><p className="mt-1 font-medium">{contract.year}</p></div>
-                
-                <div>
-                  <p className="text-[12px] text-muted-foreground flex items-center gap-1.5">
-                    <Calendar className="h-3 w-3 text-primary" />
-                    <span>{t("steel.contracts.details.general.validity")}</span>
-                    <span className="text-[9.5px] font-mono px-1 py-0.2 bg-muted/70 rounded text-muted-foreground font-semibold">PO</span>
-                  </p>
-                  {isEditingDetails ? (
-                    <div className="flex items-center gap-1 mt-1">
-                      <Input type="text" placeholder="DD/MM/YYYY" value={draftValidFrom} onChange={e => setDraftValidFrom(e.target.value)} className="h-7 w-24 text-[11px] px-2" />
-                      <span className="text-muted-foreground">→</span>
-                      <Input type="text" placeholder="DD/MM/YYYY" value={draftValidUntil} onChange={e => setDraftValidUntil(e.target.value)} className="h-7 w-24 text-[11px] px-2" />
-                    </div>
-                  ) : (
-                    <div>
-                      <p className="mt-1 font-medium text-[13px]">{contract.validFrom.includes("-") ? `${contract.validFrom.split("-")[2]}/${contract.validFrom.split("-")[1]}/${contract.validFrom.split("-")[0]}` : contract.validFrom} → {contract.validUntil.includes("-") ? `${contract.validUntil.split("-")[2]}/${contract.validUntil.split("-")[1]}/${contract.validUntil.split("-")[0]}` : contract.validUntil}</p>
-                      <p className="text-[10.5px] text-muted-foreground leading-tight mt-0.5" title={t("steel.contracts.details.validityTooltip" as never)}>
-                        {t("steel.contracts.details.validitySub" as never)}
-                      </p>
-                    </div>
-                  )}
-                </div>
-                
-                <div>
-                  <p className="text-[12px] text-muted-foreground flex items-center gap-1"><Clock className="h-3 w-3" /> {t("steel.contracts.details.general.lead_time")}</p>
-                  {isEditingDetails ? (
-                    <div className="flex items-center gap-1 mt-1">
-                      <Input type="number" min="0" value={draftLeadTime} onChange={e => setDraftLeadTime(e.target.value)} className="h-7 w-16 text-[11px] px-2 text-right" />
-                      <span className="text-[11px] text-muted-foreground">{t("steel.contracts.details.general.days")}</span>
-                    </div>
-                  ) : (
-                    <p className="mt-1 font-medium text-[13px]">{contract.productionTimeWeeks} weeks</p>
-                  )}
-                </div>
-
-                <div>
-                  <p className="text-[12px] text-muted-foreground flex items-center gap-1"><Coins className="h-3 w-3" /> {t("steel.contracts.details.currencies.title")}</p>
-                  <div className="flex flex-wrap gap-1 mt-1">
-                    {[...new Set(((isEditingDetails ? draftCurrencies : contract.currencies) || []).map((c: any) => c.currency))].map((cur, i) => (
-                      <Badge key={i} variant="secondary" className="px-2 py-0.5 text-[11px] font-medium bg-primary/10 text-primary border border-primary/20">{String(cur)}</Badge>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="col-span-2 md:col-span-5 pt-4 border-t border-muted/20">
-                  <p className="text-[12px] text-muted-foreground font-semibold mb-3 uppercase tracking-wider">{t("steel.contracts.details.general.plate_conditions")}</p>
-                  
-                  {/* Numeric Plate Conditions */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
-                    <div className="bg-muted/10 p-3 rounded-lg border border-border">
-                      <p className="text-[11px] text-muted-foreground mb-1">{t("steel.contracts.details.general.thickness")}</p>
-                      {isEditingDetails ? (
-                        <div className="flex items-center gap-1 mt-1">
-                          <Input type="number" value={draftMinThick} onChange={e => setDraftMinThick(e.target.value)} className="h-7 w-14 text-[11px] px-2" />
-                          <span className="text-[12px]">-</span>
-                          <Input type="number" value={draftMaxThick} onChange={e => setDraftMaxThick(e.target.value)} className="h-7 w-14 text-[11px] px-2" />
-                          <span className="text-[10px] text-muted-foreground">mm</span>
-                        </div>
-                      ) : (
-                        <p className="text-[14px] font-semibold">{contract.plateConditions.minThickness} - {contract.plateConditions.maxThickness}<span className="text-[11px] font-normal text-muted-foreground ml-0.5">mm</span></p>
-                      )}
-                    </div>
-                    
-                    <div className="bg-muted/10 p-3 rounded-lg border border-border">
-                      <p className="text-[11px] text-muted-foreground mb-1">{t("steel.contracts.details.general.dims")}</p>
-                      {isEditingDetails ? (
-                        <div className="flex items-center gap-1 mt-1">
-                          <Input type="number" value={draftMaxWidth} onChange={e => setDraftMaxWidth(e.target.value)} className="h-7 w-16 text-[11px] px-2" />
-                          <span className="text-[12px]">x</span>
-                          <Input type="number" value={draftMaxLength} onChange={e => setDraftMaxLength(e.target.value)} className="h-7 w-16 text-[11px] px-2" />
-                          <span className="text-[10px] text-muted-foreground">mm</span>
-                        </div>
-                      ) : (
-                        <p className="text-[14px] font-semibold">{fmt(contract.plateConditions.maxWidth)}<span className="text-[11px] font-normal text-muted-foreground mx-0.5">x</span>{fmt(contract.plateConditions.maxLength)}<span className="text-[11px] font-normal text-muted-foreground ml-0.5">mm</span></p>
-                      )}
-                    </div>
-
-                    <div className="bg-muted/10 p-3 rounded-lg border border-border">
-                      <p className="text-[11px] text-muted-foreground mb-1">{t("steel.contracts.details.general.weight")}</p>
-                      {isEditingDetails ? (
-                        <div className="flex items-center gap-1 mt-1">
-                          <Input type="number" value={draftMaxWeight} onChange={e => setDraftMaxWeight(e.target.value)} className="h-7 w-16 text-[11px] px-2" />
-                          <span className="text-[10px] text-muted-foreground">tons</span>
-                        </div>
-                      ) : (
-                        <p className="text-[14px] font-semibold">{fmt(contract.plateConditions.maxWeight)}<span className="text-[11px] font-normal text-muted-foreground ml-0.5">tons</span></p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Steel Grades - Exact same format as creation */}
-                  <div className="grid gap-1.5">
-                    <Label className="text-[12px] font-semibold text-foreground flex items-center gap-1.5">
-                      <Layers className="w-3.5 h-3.5 text-primary" />
-                      <span>{t("steel.contracts.details.general.grades")}</span>
-                    </Label>
-                    {isEditingDetails ? (
-                      <div className="flex flex-wrap gap-2 items-center bg-background p-3.5 rounded-xl border border-border shadow-xs min-h-[56px]">
-                        {draftSteelGrades.map((g: string) => (
-                          <Badge
-                            key={g}
-                            variant="secondary"
-                            className="font-bold text-[13px] flex items-center gap-1.5 pl-3.5 pr-2 py-1.5 bg-primary/10 text-primary hover:bg-primary/20"
-                          >
-                            {g}
-                            <button
-                              type="button"
-                              onClick={() => toggleSteelGrade(g)}
-                              className="h-5 w-5 rounded-full hover:bg-primary/20 flex items-center justify-center transition-colors text-primary hover:text-danger leading-none"
-                            >
-                              <span className="sr-only">{t("common.delete")}</span>
-                              ×
-                            </button>
-                          </Badge>
-                        ))}
-                        <Input 
-                          value={newGradeInput}
-                          onChange={e => setNewGradeInput(e.target.value)}
-                          onKeyDown={handleAddGrade}
-                          onBlur={commitNewGrade}
-                          placeholder={draftSteelGrades.length === 0 ? t("steel.contracts.new.addGrade") : t("steel.contracts.new.addGradeMore")}
-                          className="h-9 flex-1 min-w-[180px] text-[13px] px-2 py-0 border-0 bg-transparent shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
-                        />
-                      </div>
-                    ) : contract.plateConditions?.steelGrades?.length > 0 ? (
-                      <div className="flex flex-wrap gap-2 items-center bg-background p-3.5 rounded-xl border border-border min-h-[50px]">
-                        {contract.plateConditions.steelGrades.map((g: string) => (
-                          <Badge
-                            key={g}
-                            variant="secondary"
-                            className="font-bold text-[13px] px-3.5 py-1.5 bg-primary/10 text-primary border border-primary/20"
-                          >
-                            {g}
-                          </Badge>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="flex items-center bg-background p-3.5 rounded-xl border border-border min-h-[50px]">
-                        <span className="text-[12px] italic text-muted-foreground">
-                          {lang === "es" ? "Todas las calidades estándar" : "All standard grades"}
-                        </span>
-                      </div>
+                  <div className="flex items-center justify-between mb-4 pb-2 border-b border-border/50">
+                    <h3 className="text-[15px] font-semibold flex items-center gap-2">
+                      <FileText className="h-4 w-4 text-primary" />
+                      {lang === "es" ? "Condiciones del Contrato" : "Contract Terms"}
+                    </h3>
+                    {!isEditingDetails && (
+                      <Badge variant={contract.status === "active" ? "default" : "outline"} className="uppercase text-[10px] font-bold tracking-wide">
+                        {t(`steel.contracts.status.${contract.status}` as never)}
+                      </Badge>
                     )}
                   </div>
-                </div>
 
-              </div>
-            </Card>
+                  <div className="grid grid-cols-2 gap-4 text-[12px]">
+                    {/* Status (when editing) */}
+                    {isEditingDetails && (
+                      <div>
+                        <p className="text-[11px] font-medium text-muted-foreground mb-1">{t("steel.contracts.details.general.status")}</p>
+                        <select 
+                          value={draftStatus} 
+                          onChange={e => setDraftStatus(e.target.value)} 
+                          className="h-8 w-full text-[11.5px] bg-background border border-border rounded-md px-2 font-medium focus:outline-none focus:ring-1 focus:ring-primary/40"
+                        >
+                          <option value="active">{t("steel.contracts.status.active")}</option>
+                          <option value="negotiating">{t("steel.contracts.status.negotiating")}</option>
+                          <option value="draft">{t("steel.contracts.status.draft")}</option>
+                          <option value="expired">{t("steel.contracts.status.expired")}</option>
+                        </select>
+                      </div>
+                    )}
+
+                    {/* Year */}
+                    <div>
+                      <p className="text-[11px] font-medium text-muted-foreground mb-1">{t("steel.contracts.details.general.year")}</p>
+                      <p className="text-[13px] font-semibold text-foreground mt-0.5">{contract.year}</p>
+                    </div>
+
+                    {/* Lead Time */}
+                    <div>
+                      <p className="text-[11px] font-medium text-muted-foreground flex items-center gap-1.5 mb-1">
+                        <Clock className="h-3.5 w-3.5 text-primary" />
+                        <span>{t("steel.contracts.details.general.lead_time")}</span>
+                      </p>
+                      {isEditingDetails ? (
+                        <div className="flex items-center gap-1.5">
+                          <Input type="number" min="0" value={draftLeadTime} onChange={e => setDraftLeadTime(e.target.value)} className="h-8 w-20 text-[11.5px] px-2 text-right" />
+                          <span className="text-[11px] text-muted-foreground font-medium">weeks</span>
+                        </div>
+                      ) : (
+                        <p className="text-[13px] font-semibold text-foreground mt-0.5">{contract.productionTimeWeeks} weeks</p>
+                      )}
+                    </div>
+
+                    {/* Currencies */}
+                    <div className={isEditingDetails ? "" : "col-span-1"}>
+                      <p className="text-[11px] font-medium text-muted-foreground flex items-center gap-1.5 mb-1">
+                        <Coins className="h-3.5 w-3.5 text-primary" />
+                        <span>{t("steel.contracts.details.currencies.title")}</span>
+                      </p>
+                      <div className="flex flex-wrap gap-1 mt-0.5">
+                        {[...new Set(((isEditingDetails ? draftCurrencies : contract.currencies) || []).map((c: any) => c.currency))].map((cur, i) => (
+                          <Badge key={i} variant="secondary" className="px-2 py-0.5 text-[11px] font-semibold bg-primary/10 text-primary border border-primary/20">{String(cur)}</Badge>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Validity Window */}
+                    <div className="col-span-2 pt-2.5 border-t border-border/40">
+                      <p className="text-[11px] font-medium text-muted-foreground flex items-center gap-1.5 mb-1">
+                        <Calendar className="h-3.5 w-3.5 text-primary" />
+                        <span>{t("steel.contracts.details.general.validity")}</span>
+                        <span className="text-[9.5px] font-mono px-1.5 py-0.2 bg-muted/70 rounded text-muted-foreground font-semibold">PO Window</span>
+                      </p>
+                      {isEditingDetails ? (
+                        <div className="flex items-center gap-2 mt-1">
+                          <Input type="text" placeholder="DD/MM/YYYY" value={draftValidFrom} onChange={e => setDraftValidFrom(e.target.value)} className="h-8 w-28 text-[11.5px] px-2" />
+                          <span className="text-muted-foreground">→</span>
+                          <Input type="text" placeholder="DD/MM/YYYY" value={draftValidUntil} onChange={e => setDraftValidUntil(e.target.value)} className="h-8 w-28 text-[11.5px] px-2" />
+                        </div>
+                      ) : (
+                        <div>
+                          <p className="text-[13px] font-semibold text-foreground mt-0.5">
+                            {contract.validFrom.includes("-") ? `${contract.validFrom.split("-")[2]}/${contract.validFrom.split("-")[1]}/${contract.validFrom.split("-")[0]}` : contract.validFrom} → {contract.validUntil.includes("-") ? `${contract.validUntil.split("-")[2]}/${contract.validUntil.split("-")[1]}/${contract.validUntil.split("-")[0]}` : contract.validUntil}
+                          </p>
+                          <p className="text-[10.5px] text-muted-foreground leading-tight mt-0.5" title={t("steel.contracts.details.validityTooltip" as never)}>
+                            {t("steel.contracts.details.validitySub" as never)}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </Card>
+
+              {/* Card 2: Plate Technical Conditions */}
+              <Card className="p-6 border-border shadow-[var(--shadow-sm)] flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-4 pb-2 border-b border-border/50">
+                    <h3 className="text-[15px] font-semibold flex items-center gap-2">
+                      <Factory className="h-4 w-4 text-primary" />
+                      {t("steel.contracts.details.general.plate_conditions")}
+                    </h3>
+                  </div>
+
+                  <div className="space-y-3.5">
+                    {/* 3 Metric Cards */}
+                    <div className="grid grid-cols-3 gap-2.5">
+                      {/* Thickness */}
+                      <div className="bg-muted/15 p-2.5 rounded-xl border border-border/60">
+                        <p className="text-[10.5px] font-medium text-muted-foreground mb-1">{t("steel.contracts.details.general.thickness")}</p>
+                        {isEditingDetails ? (
+                          <div className="flex items-center gap-1 mt-1">
+                            <Input type="number" value={draftMinThick} onChange={e => setDraftMinThick(e.target.value)} className="h-7 w-12 text-[11px] px-1 text-center" />
+                            <span className="text-[11px] text-muted-foreground">-</span>
+                            <Input type="number" value={draftMaxThick} onChange={e => setDraftMaxThick(e.target.value)} className="h-7 w-12 text-[11px] px-1 text-center" />
+                            <span className="text-[10px] text-muted-foreground font-medium">mm</span>
+                          </div>
+                        ) : (
+                          <p className="text-[13.5px] font-bold text-foreground">
+                            {contract.plateConditions.minThickness} - {contract.plateConditions.maxThickness}
+                            <span className="text-[10.5px] font-normal text-muted-foreground ml-0.5">mm</span>
+                          </p>
+                        )}
+                      </div>
+
+                      {/* Dimensions */}
+                      <div className="bg-muted/15 p-2.5 rounded-xl border border-border/60">
+                        <p className="text-[10.5px] font-medium text-muted-foreground mb-1">{t("steel.contracts.details.general.dims")}</p>
+                        {isEditingDetails ? (
+                          <div className="flex items-center gap-1 mt-1">
+                            <Input type="number" value={draftMaxWidth} onChange={e => setDraftMaxWidth(e.target.value)} className="h-7 w-14 text-[11px] px-1 text-center" />
+                            <span className="text-[11px] text-muted-foreground">×</span>
+                            <Input type="number" value={draftMaxLength} onChange={e => setDraftMaxLength(e.target.value)} className="h-7 w-14 text-[11px] px-1 text-center" />
+                            <span className="text-[10px] text-muted-foreground font-medium">mm</span>
+                          </div>
+                        ) : (
+                          <p className="text-[13.5px] font-bold text-foreground">
+                            {fmt(contract.plateConditions.maxWidth)}
+                            <span className="text-[10.5px] font-normal text-muted-foreground mx-0.5">×</span>
+                            {fmt(contract.plateConditions.maxLength)}
+                            <span className="text-[10.5px] font-normal text-muted-foreground ml-0.5">mm</span>
+                          </p>
+                        )}
+                      </div>
+
+                      {/* Max Weight */}
+                      <div className="bg-muted/15 p-2.5 rounded-xl border border-border/60">
+                        <p className="text-[10.5px] font-medium text-muted-foreground mb-1">{t("steel.contracts.details.general.weight")}</p>
+                        {isEditingDetails ? (
+                          <div className="flex items-center gap-1 mt-1">
+                            <Input type="number" value={draftMaxWeight} onChange={e => setDraftMaxWeight(e.target.value)} className="h-7 w-16 text-[11px] px-1.5 text-center" />
+                            <span className="text-[10px] text-muted-foreground font-medium">tons</span>
+                          </div>
+                        ) : (
+                          <p className="text-[13.5px] font-bold text-foreground">
+                            {fmt(contract.plateConditions.maxWeight)}
+                            <span className="text-[10.5px] font-normal text-muted-foreground ml-0.5">tons</span>
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Steel Grades integrated directly below */}
+                    <div className="pt-2 border-t border-border/40">
+                      <Label className="text-[11px] font-medium text-muted-foreground flex items-center gap-1.5 mb-1.5">
+                        <Layers className="w-3.5 h-3.5 text-primary" />
+                        <span>{t("steel.contracts.details.general.grades")}</span>
+                      </Label>
+                      {isEditingDetails ? (
+                        <div className="flex flex-wrap gap-1.5 items-center bg-background p-2 rounded-xl border border-border shadow-2xs min-h-[46px]">
+                          {draftSteelGrades.map((g: string) => (
+                            <Badge
+                              key={g}
+                              variant="secondary"
+                              className="font-bold text-[12px] flex items-center gap-1.5 pl-3 pr-1.5 py-1 bg-primary/10 text-primary hover:bg-primary/20"
+                            >
+                              {g}
+                              <button
+                                type="button"
+                                onClick={() => toggleSteelGrade(g)}
+                                className="h-4 w-4 rounded-full hover:bg-primary/20 flex items-center justify-center transition-colors text-primary hover:text-danger leading-none"
+                              >
+                                <span className="sr-only">{t("common.delete")}</span>
+                                ×
+                              </button>
+                            </Badge>
+                          ))}
+                          <Input 
+                            value={newGradeInput}
+                            onChange={e => setNewGradeInput(e.target.value)}
+                            onKeyDown={handleAddGrade}
+                            onBlur={commitNewGrade}
+                            placeholder={draftSteelGrades.length === 0 ? t("steel.contracts.new.addGrade") : t("steel.contracts.new.addGradeMore")}
+                            className="h-7 flex-1 min-w-[140px] text-[12px] px-2 py-0 border-0 bg-transparent shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
+                          />
+                        </div>
+                      ) : contract.plateConditions?.steelGrades?.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5 items-center">
+                          {contract.plateConditions.steelGrades.map((g: string) => (
+                            <Badge
+                              key={g}
+                              variant="secondary"
+                              className="font-bold text-[12px] px-3 py-1 bg-primary/10 text-primary border border-primary/20"
+                            >
+                              {g}
+                            </Badge>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="py-0.5">
+                          <span className="text-[11.5px] italic text-muted-foreground">
+                            {lang === "es" ? "Todas las calidades estándar" : "All standard grades"}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </Card>
+            </div>
 
 
             {/* Tables Container */}
