@@ -228,6 +228,21 @@ function InternalsPriceListPage() {
     setExpandedRows(new Set());
   };
 
+  const handleDestinationFilterChange = (dest: "ALL" | InternalsLogisticsDestination) => {
+    setDestinationFilter(dest);
+    if (dest !== "ALL") {
+      const isCurrentInDest = INTERNALS_COMPONENTS.some(
+        (c) => c.name === activeCategory && c.destination === dest
+      );
+      if (!isCurrentInDest) {
+        const firstInDest = INTERNALS_COMPONENTS.find((c) => c.destination === dest);
+        if (firstInDest) {
+          handleCategoryChange(firstInDest.name);
+        }
+      }
+    }
+  };
+
   const handleToggleExpandAll = () => {
     if (expandedRows.size >= filteredMatrixRows.length && filteredMatrixRows.length > 0) {
       setExpandedRows(new Set());
@@ -1092,11 +1107,14 @@ function InternalsPriceListPage() {
           return true;
         });
 
-        const currentComponent = INTERNALS_COMPONENTS.find(c => c.name === activeCategory) || INTERNALS_COMPONENTS[0];
-        const currentIndex = filteredComponents.findIndex(c => c.name === activeCategory);
+        // Ensure currentComponent is in the filtered list
+        const currentComponent =
+          filteredComponents.find((c) => c.name === activeCategory) ||
+          filteredComponents[0] ||
+          INTERNALS_COMPONENTS[0];
+        const currentIndex = filteredComponents.findIndex((c) => c.name === currentComponent.name);
         const prevComponent = currentIndex > 0 ? filteredComponents[currentIndex - 1] : null;
         const nextComponent = currentIndex >= 0 && currentIndex < filteredComponents.length - 1 ? filteredComponents[currentIndex + 1] : null;
-
 
         // Group filtered components by category
         const categoryMap: Record<string, Array<(typeof INTERNALS_COMPONENTS)[number]>> = {};
@@ -1110,7 +1128,7 @@ function InternalsPriceListPage() {
         return (
           <div className="mb-5 p-3 sm:px-4 sm:py-3 rounded-xl border border-border/80 bg-card/90 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-              <Select value={activeCategory} onValueChange={handleCategoryChange}>
+              <Select key={destinationFilter} value={currentComponent.name} onValueChange={handleCategoryChange}>
                 <SelectTrigger className="h-11 w-full sm:w-[340px] bg-background border-border/80 shadow-2xs rounded-xl px-3 hover:border-primary/50 transition-colors">
                   <div className="flex items-center gap-2.5 truncate text-left">
                     <div className="p-1.5 rounded-lg bg-primary/10 text-primary shrink-0">
@@ -1178,7 +1196,7 @@ function InternalsPriceListPage() {
               </span>
               <button
                 type="button"
-                onClick={() => setDestinationFilter("ALL")}
+                onClick={() => handleDestinationFilterChange("ALL")}
                 className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer ${
                   destinationFilter === "ALL"
                     ? "bg-primary text-primary-foreground shadow-xs font-semibold"
@@ -1189,7 +1207,7 @@ function InternalsPriceListPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setDestinationFilter("Tower Manufacturer")}
+                onClick={() => handleDestinationFilterChange("Tower Manufacturer")}
                 className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
                   destinationFilter === "Tower Manufacturer"
                     ? "bg-blue-600 text-white shadow-xs font-semibold"
@@ -1203,7 +1221,7 @@ function InternalsPriceListPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setDestinationFilter("Direct to Site")}
+                onClick={() => handleDestinationFilterChange("Direct to Site")}
                 className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
                   destinationFilter === "Direct to Site"
                     ? "bg-emerald-600 text-white shadow-xs font-semibold"
