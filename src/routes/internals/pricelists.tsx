@@ -953,8 +953,114 @@ function InternalsPriceListPage() {
   }, [activeCategory]);
 
   const activeCategoryPricelists = useMemo(() => {
-    return (pricelistsData?.pricelists || []).filter((pl) => pl.category === activeCategory);
+    const aliases = getCategoryAliases(activeCategory);
+    return (pricelistsData?.pricelists || []).filter(
+      (pl) => pl.category === activeCategory || aliases.includes(pl.category)
+    );
   }, [pricelistsData?.pricelists, activeCategory]);
+
+  const supplierCoverage = useMemo(() => {
+    const aliases = getCategoryAliases(activeCategory);
+
+    // 1. All pricelists for activeCategory (matching category or any alias)
+    const categoryPls = (pricelistsData?.pricelists || []).filter(
+      (pl) => pl.category === activeCategory || aliases.includes(pl.category)
+    );
+
+    // Group pricelists by supplier name
+    const plsBySupplier = new Map<string, typeof categoryPls>();
+    categoryPls.forEach((pl) => {
+      const key = pl.supplierName.trim().toLowerCase();
+      if (!plsBySupplier.has(key)) {
+        plsBySupplier.set(key, []);
+      }
+      plsBySupplier.get(key)!.push(pl);
+    });
+
+    // 2. All suppliers from dbSuppliers registered for this category
+    const registeredSuppliers = (dbSuppliers || []).filter(
+      (s) => s.categories && aliases.some((a) => s.categories?.includes(a))
+    );
+
+    // 3. Union of all suppliers: from registeredSuppliers + any supplier with a pricelist in categoryPls
+    const allSuppliersMap = new Map<string, { id?: string; name: string; country?: string | null; status?: string }>();
+
+    registeredSuppliers.forEach((s) => {
+      allSuppliersMap.set(s.name.trim().toLowerCase(), {
+        id: s.id,
+        name: s.name,
+        country: s.country,
+        status: s.status,
+      });
+    });
+
+    categoryPls.forEach((pl) => {
+      const key = pl.supplierName.trim().toLowerCase();
+      if (!allSuppliersMap.has(key)) {
+        allSuppliersMap.set(key, {
+          name: pl.supplierName,
+          country: pl.supplierCountry,
+          status: "active",
+        });
+      }
+    });
+
+    // 4. Split into withPriceList and withoutPriceList
+    const withPriceList: Array<{
+      name: string;
+      country?: string | null;
+      status: string;
+      isAwarded: boolean;
+      awardedSow: number;
+      year: number;
+    }> = [];
+
+    const withoutPriceList: Array<{
+      name: string;
+      country?: string | null;
+      status: string;
+    }> = [];
+
+    allSuppliersMap.forEach((sup, key) => {
+      const pls = plsBySupplier.get(key);
+      if (pls && pls.length > 0) {
+        const primaryPl = pls.find((p) => p.isAwarded) || pls[0];
+        withPriceList.push({
+          name: sup.name,
+          country: sup.country || primaryPl.supplierCountry,
+          status: primaryPl.status || "Approved",
+          isAwarded: !!primaryPl.isAwarded,
+          awardedSow: primaryPl.awardedSow || 0,
+          year: primaryPl.year,
+        });
+      } else {
+        withoutPriceList.push({
+          name: sup.name,
+          country: sup.country,
+          status: sup.status || "Active",
+        });
+      }
+    });
+
+    const total = allSuppliersMap.size;
+    const coveredCount = withPriceList.length;
+    const pendingCount = withoutPriceList.length;
+    const percent = total > 0 ? Math.round((coveredCount / total) * 100) : 0;
+
+    const awarded = withPriceList.filter((s) => s.isAwarded);
+    const primaryYear = withPriceList[0]?.year || new Date().getFullYear();
+
+    return {
+      total,
+      coveredCount,
+      pendingCount,
+      percent,
+      withPriceList,
+      withoutPriceList,
+      awarded,
+      primaryYear,
+    };
+  }, [dbSuppliers, pricelistsData?.pricelists, activeCategory]);
 
   const coverageStats = useMemo(() => {
     const rows = matrixData?.rows || [];
@@ -1240,114 +1346,155 @@ function InternalsPriceListPage() {
 
       {/* 2. EXECUTIVE SOURCING SUMMARY STRIP */}
       <div className={`grid grid-cols-1 md:grid-cols-3 ${isCopperCategory ? "lg:grid-cols-4" : ""} gap-4 mb-6`}>
-        {/* Card 1: Tower Coverage */}
+        {/* Card 1: Suppliers With Price List */}
         <Card className="p-4 bg-card/60 backdrop-blur-sm border-border flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-blue-500" />
-              Offer Coverage
+            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              Suppliers With Price List
             </span>
             <Badge
-              variant={coverageStats.percent === 100 ? "default" : "secondary"}
-              className={`text-[10px] ${
-                coverageStats.percent === 100
+              variant={supplierCoverage.percent === 100 ? "default" : "secondary"}
+              className={`text-[10px] font-semibold ${
+                supplierCoverage.percent === 100
                   ? "bg-emerald-600/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
                   : ""
               }`}
             >
-              {coverageStats.percent}% covered
+              {supplierCoverage.percent}% covered
             </Badge>
           </div>
           <div className="mt-2">
             <div className="text-2xl font-bold tracking-tight text-foreground">
-              {coverageStats.covered}
+              {supplierCoverage.coveredCount}
               <span className="text-xs font-normal text-muted-foreground ml-1.5">
-                / {coverageStats.total} towers quoted
+                / {supplierCoverage.total} registered
               </span>
             </div>
             <Progress
-              value={coverageStats.percent}
+              value={supplierCoverage.percent}
               className="h-1.5 mt-2 bg-muted"
             />
           </div>
-          <div className="text-[11px] text-muted-foreground mt-2">
-            {coverageStats.missing === 0 && coverageStats.total > 0 ? (
-              <span className="text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
-                ✓ Full catalog with registered quotes
-              </span>
+          <div className="text-[11px] text-muted-foreground mt-2 truncate">
+            {supplierCoverage.withPriceList.length > 0 ? (
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {supplierCoverage.withPriceList.map((s) => (
+                  <span
+                    key={s.name}
+                    className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-muted/60 text-foreground border border-border/60"
+                  >
+                    {s.name}
+                    <span className="ml-1 text-[9px] text-emerald-600 dark:text-emerald-400 capitalize">
+                      ({s.status})
+                    </span>
+                  </span>
+                ))}
+              </div>
             ) : (
-              <span>
-                {coverageStats.missing} tower(s) without quote in {activeCategory}
-              </span>
+              <span>No price lists registered for {activeCategory}</span>
             )}
           </div>
         </Card>
 
-        {/* Card 2: Best Landed Offer & Destination */}
-        <Card className="p-4 bg-card/60 backdrop-blur-sm border-border flex flex-col justify-between border-l-4 border-l-emerald-500">
+        {/* Card 2: Suppliers Without Price List */}
+        <Card className={`p-4 bg-card/60 backdrop-blur-sm border-border flex flex-col justify-between ${
+          supplierCoverage.pendingCount > 0 ? "border-l-4 border-l-amber-500" : ""
+        }`}>
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-              <Award className="w-3.5 h-3.5 text-emerald-500" />
-              Recommended Supplier
+            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              Suppliers Without Price List
             </span>
-            <div className="w-36">
-              <Select value={destRegion} onValueChange={(val) => setDestRegion(val)}>
-                <SelectTrigger className="h-6 text-[11px] px-2 bg-background border-muted" title="Change Landed DAP delivery port/country">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="max-h-60">
-                  {DESTINATION_OPTIONS.map((d) => (
-                    <SelectItem key={d.value} value={d.value} className="text-xs">
-                      <span className="mr-1">{d.flag}</span> {d.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <div className="text-2xl font-bold tracking-tight text-foreground mt-2 truncate">
-            {bestSupplierOverall?.name || "No quotes"}
-          </div>
-          <div className="text-[11px] text-muted-foreground mt-1">
-            {bestSupplierOverall && bestSupplierOverall.wins > 0 ? (
-              <span>
-                Leading on <strong className="text-foreground">{bestSupplierOverall.wins}</strong> of {bestSupplierOverall.total} towers (Landed DAP {destRegion})
-              </span>
-            ) : (
-              <span>Calculating freight and customs to {destRegion}</span>
-            )}
-          </div>
-        </Card>
-
-        {/* Card 3: Competing Suppliers */}
-        <Card className="p-4 bg-card/60 backdrop-blur-sm border-border flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-              <Building2 className="w-3.5 h-3.5 text-blue-500" />
-              Competing Suppliers
-            </span>
-            <Badge className="bg-primary/10 text-primary border-primary/20 text-[10px]">
-              {roundFilter}
+            <Badge
+              variant="outline"
+              className={`text-[10px] font-semibold ${
+                supplierCoverage.pendingCount === 0
+                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                  : "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30"
+              }`}
+            >
+              {supplierCoverage.pendingCount === 0 ? "All up to date" : "Missing quotes"}
             </Badge>
           </div>
-          <div className="text-2xl font-bold tracking-tight text-foreground mt-2">
-            {matrixData?.suppliers.length || 0}
-            <span className="text-xs font-normal text-muted-foreground ml-1.5">bidders</span>
+          <div className="mt-2">
+            <div className="text-2xl font-bold tracking-tight text-foreground">
+              {supplierCoverage.pendingCount}
+              <span className="text-xs font-normal text-muted-foreground ml-1.5">
+                suppliers pending
+              </span>
+            </div>
+            <div className="text-[11px] text-muted-foreground mt-2 min-h-[24px] flex items-center">
+              {supplierCoverage.pendingCount > 0 ? (
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {supplierCoverage.withoutPriceList.map((s) => (
+                    <span
+                      key={s.name}
+                      className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-500/10 text-amber-800 dark:text-amber-200 border border-amber-500/20"
+                    >
+                      {s.name}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+                  All registered suppliers have a definitive price list
+                </span>
+              )}
+            </div>
           </div>
-          <div
-            className="text-[11px] text-muted-foreground truncate mt-1"
-            title={matrixData?.suppliers.map((s) => s.name).join(", ")}
-          >
-            {matrixData?.suppliers.map((s) => s.name).join(", ") || "No suppliers in this round"}
+          <div className="text-[10px] text-muted-foreground/80 mt-1">
+            {supplierCoverage.pendingCount > 0
+              ? "Suppliers registered for this category with no uploaded pricelist"
+              : "100% price list coverage across qualified suppliers"}
           </div>
         </Card>
 
-        {/* Card 4 (Conditional): Cobre LME Cash (Hedging) */}
+        {/* Card 3: Award & Commercial Status */}
+        <Card className="p-4 bg-card/60 backdrop-blur-sm border-border flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              Award & Commercial Status
+            </span>
+            <Badge variant="outline" className="text-[10px] font-mono">
+              {supplierCoverage.primaryYear}
+            </Badge>
+          </div>
+          <div className="mt-2">
+            <div className="text-2xl font-bold tracking-tight text-foreground truncate">
+              {supplierCoverage.awarded.length > 0
+                ? supplierCoverage.awarded.map((a) => a.name).join(", ")
+                : supplierCoverage.withPriceList.length > 0
+                ? "Pending Award"
+                : "No Quotes"}
+            </div>
+            <div className="text-[11px] text-muted-foreground mt-1 truncate">
+              {supplierCoverage.awarded.length > 0 ? (
+                <span>
+                  Awarded SOW:{" "}
+                  <strong className="text-foreground">
+                    {supplierCoverage.awarded
+                      .map((a) => `${a.name} (${Math.round((a.awardedSow || 0) * 100)}%)`)
+                      .join(", ")}
+                  </strong>
+                </span>
+              ) : supplierCoverage.withPriceList.length > 0 ? (
+                <span>
+                  {supplierCoverage.withPriceList.length} definitive price {supplierCoverage.withPriceList.length === 1 ? "list" : "lists"} ready for allocation
+                </span>
+              ) : (
+                <span>Upload a definitive price list to begin allocation</span>
+              )}
+            </div>
+          </div>
+          <div className="text-[10px] text-muted-foreground/80 mt-2">
+            Category: {activeCategory}
+          </div>
+        </Card>
+
+        {/* Card 4 (Conditional): Copper LME Cash (Hedging) - No icons */}
         {isCopperCategory && (
           <Card className="p-4 bg-card/60 backdrop-blur-sm border-border flex flex-col justify-between border-l-4 border-l-amber-500">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-                <Coins className="w-3.5 h-3.5 text-amber-500" />
+              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 Copper LME Cash (Hedging)
               </span>
               <Badge variant="outline" className="text-[10px] text-amber-600 bg-amber-50 dark:bg-amber-950/40">
@@ -1364,11 +1511,11 @@ function InternalsPriceListPage() {
                   onChange={(e) => setCopperRateInput(e.target.value)}
                   autoFocus
                 />
-                <Button size="sm" className="h-8 px-2.5" onClick={handleSaveCopper} disabled={updateCopperMutation.isPending}>
-                  <Save className="w-3.5 h-3.5" />
+                <Button size="sm" className="h-8 px-2.5 font-medium" onClick={handleSaveCopper} disabled={updateCopperMutation.isPending}>
+                  Save
                 </Button>
-                <Button size="sm" variant="ghost" className="h-8 px-2" onClick={() => setIsEditingCopper(false)}>
-                  ✕
+                <Button size="sm" variant="ghost" className="h-8 px-2 font-medium" onClick={() => setIsEditingCopper(false)}>
+                  Cancel
                 </Button>
               </div>
             ) : (
@@ -1380,15 +1527,15 @@ function InternalsPriceListPage() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-7 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                  className="h-7 text-xs text-muted-foreground hover:text-foreground cursor-pointer font-medium"
                   onClick={() => setIsEditingCopper(true)}
                 >
-                  <Edit className="w-3 h-3 mr-1" /> Edit
+                  Edit
                 </Button>
               </div>
             )}
             <div className="text-[11px] text-muted-foreground mt-1">
-              Recalculates metal surcharge globally in real-time
+              Impacts copper adder formulas dynamically
             </div>
           </Card>
         )}
