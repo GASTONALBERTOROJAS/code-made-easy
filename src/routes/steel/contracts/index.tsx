@@ -659,7 +659,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
           .map((c, idx) => ({
             id: `S-legacy-${idx}`,
             type: c.type.toLowerCase().replace(/ /g, "_"),
-            description: `${c.type} ${c.conditions || ""}`.trim(),
+            description: `${c.type} ${c.conditions || ""}`.trim().replace(/^Quality Grade Grade:/i, "Quality Grade:"),
             isIndexed: false,
             currency: contractCurrency,
             amount: parseFloat(c.basePrice) || 0,

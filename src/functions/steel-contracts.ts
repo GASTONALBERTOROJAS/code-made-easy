@@ -130,7 +130,7 @@ export const getSteelContracts = createServerFn({ method: "GET" }).handler(async
         .map(p => ({
           id: p.id,
           type: p.type?.toLowerCase().replace(/ /g, "_") || "custom",
-          description: `${p.type} ${p.conditions || ""}`.trim(),
+          description: `${p.type} ${p.conditions || ""}`.trim().replace(/^Quality Grade Grade:/i, "Quality Grade:"),
           isIndexed: false,
           currency: p.currency || "EUR",
           amount: Number(p.amount) || 0,
