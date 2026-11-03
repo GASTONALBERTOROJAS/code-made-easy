@@ -1,8 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getMasterScheduleProjects } from "./projects";
 import { db } from "@/db";
-import { 
-  dbSteelContracts, 
+import {
+  dbSteelContracts,
   dbSteelContractPrices,
   dbSteelContractManufacturers,
   dbSteelContractGrades,
@@ -18,7 +18,7 @@ import { type TowerBatchSurcharges } from "@/lib/types";
 export const getSteelContracts = createServerFn({ method: "GET" }).handler(async () => {
   // Fetch all contracts
   const contracts = await db.select().from(dbSteelContracts);
-  
+
   // Fetch related data
   const prices = await db.select().from(dbSteelContractPrices);
   const manufacturers = await db.select().from(dbSteelContractManufacturers);
@@ -26,7 +26,7 @@ export const getSteelContracts = createServerFn({ method: "GET" }).handler(async
   const quotas = await db.select().from(dbSteelContractQuotas);
   const allSurcharges = await db.select().from(dbSteelContractSurcharges);
   const allHistory = await db.select().from(dbSteelContractHistory);
-  
+
   // Reconstruct nested structure
   return contracts.map(c => {
     const contractSurcharges = allSurcharges.filter(s => s.contractId === c.id);
@@ -56,104 +56,104 @@ export const getSteelContracts = createServerFn({ method: "GET" }).handler(async
     }
 
     return {
-    id: c.id,
-    contractName: c.contractName || c.id,
-    supplierName: c.supplierName || "",
-    supplierCountry: c.supplierCountry || "",
-    status: (c.status as "active" | "expired" | "negotiating" | "draft") || "active",
-    year: Number(c.year) || new Date().getFullYear(),
-    targetVolumeT: Number(c.targetVolumeT) || 0,
-    consumedVolumeT: Number(c.consumedVolumeT) || 0,
-    orderCutOffDate: c.orderCutOffDate?.toString() || "",
-    paymentTerms: manufacturers.find(m => m.contractId === c.id)?.paymentTerms || undefined,
-    productionTimeWeeks: Number(c.productionTimeWeeks) || 0,
-    validFrom: c.validFrom || "",
-    validUntil: c.validUntil || "",
-    incoterm: c.globalIncoterm || "",
-    portOfDestination: c.portOfDestination || "",
-    handlingFeeRate: c.handlingFeeRate !== null && c.handlingFeeRate !== undefined ? Number(c.handlingFeeRate) : 0.02,
-    additionalConditions: c.additionalConditions,
-    plateConditions: {
-      minThickness: Number(c.plateMinThickness) || 0,
-      maxThickness: Number(c.plateMaxThickness) || 0,
-      maxWidth: Number(c.plateMaxWidth) || 0,
-      maxLength: Number(c.plateMaxLength) || 0,
-      maxWeight: Number(c.plateMaxWeight) || 0,
-      steelGrades: grades.filter(g => g.contractId === c.id).map(g => g.steelGrade || ""),
-      flangeTypes: []
-    },
-    ...(() => {
-      const contractPrices = prices.filter(p => p.contractId === c.id);
-      const basePrices = contractPrices.filter(p => !p.type || p.type === "Base Price" || p.type === "Tower Model");
-      return {
-        currencies: (basePrices.length > 0 ? basePrices : contractPrices).map(p => ({
-          currency: p.currency || "EUR",
-          basePrice: Number(p.amount) || 0,
-          type: p.type || "Base Price",
-          conditions: p.conditions || "",
-          incoterm: p.incoterm || ""
-        }))
-      };
-    })(),
-    primaryCurrency: prices.find(p => p.contractId === c.id)?.currency || "EUR",
-    allowedManufacturers: manufacturers.filter(m => m.contractId === c.id).map(m => ({
-      manufacturerId: m.manufacturerName || "",
-      manufacturerName: m.manufacturerName || "",
-      region: m.region || "",
-      paymentTerms: m.paymentTerms || "",
-      incoterm: m.incoterm || "",
-      freightCost: (m.freightCost !== null && m.freightCost !== undefined) ? Number(m.freightCost) : undefined,
-      moq: (m.moq !== null && m.moq !== undefined) ? Number(m.moq) : undefined,
-      moqT: (m.moq !== null && m.moq !== undefined) ? Number(m.moq) : undefined,
-      transitTime: (m.transitTimeWeeks !== null && m.transitTimeWeeks !== undefined) ? Number(m.transitTimeWeeks) : undefined,
-      transitTimeWeeks: (m.transitTimeWeeks !== null && m.transitTimeWeeks !== undefined) ? Number(m.transitTimeWeeks) : undefined
-    })),
-    monthlyQuotas: quotas.filter(q => q.contractId === c.id).map(q => ({
-      month: q.month || "",
-      maxTonnage: Number(q.maxTonnage) || 0,
-      consumed: Number(q.consumed) || 0,
-      regionScope: q.regionScope || "Global"
-    })),
-    surcharges: [
-      ...allSurcharges.filter(s => s.contractId === c.id).map(s => ({
-        id: s.id,
-        type: s.type || "",
-        description: s.description || "",
-        isIndexed: s.isIndexed || false,
-        currency: s.currency || "",
-        amount: Number(s.amount) || 0,
-        indexSource: s.indexSource || "",
-        formula: s.formula || ""
+      id: c.id,
+      contractName: c.contractName || c.id,
+      supplierName: c.supplierName || "",
+      supplierCountry: c.supplierCountry || "",
+      status: (c.status as "active" | "expired" | "negotiating" | "draft") || "active",
+      year: Number(c.year) || new Date().getFullYear(),
+      targetVolumeT: Number(c.targetVolumeT) || 0,
+      consumedVolumeT: Number(c.consumedVolumeT) || 0,
+      orderCutOffDate: c.orderCutOffDate?.toString() || "",
+      paymentTerms: manufacturers.find(m => m.contractId === c.id)?.paymentTerms || undefined,
+      productionTimeWeeks: Number(c.productionTimeWeeks) || 0,
+      validFrom: c.validFrom || "",
+      validUntil: c.validUntil || "",
+      incoterm: c.globalIncoterm || "",
+      portOfDestination: c.portOfDestination || "",
+      handlingFeeRate: c.handlingFeeRate !== null && c.handlingFeeRate !== undefined ? Number(c.handlingFeeRate) : 0.02,
+      additionalConditions: c.additionalConditions,
+      plateConditions: {
+        minThickness: Number(c.plateMinThickness) || 0,
+        maxThickness: Number(c.plateMaxThickness) || 0,
+        maxWidth: Number(c.plateMaxWidth) || 0,
+        maxLength: Number(c.plateMaxLength) || 0,
+        maxWeight: Number(c.plateMaxWeight) || 0,
+        steelGrades: grades.filter(g => g.contractId === c.id).map(g => g.steelGrade || ""),
+        flangeTypes: []
+      },
+      ...(() => {
+        const contractPrices = prices.filter(p => p.contractId === c.id);
+        const basePrices = contractPrices.filter(p => !p.type || p.type === "Base Price" || p.type === "Tower Model");
+        return {
+          currencies: (basePrices.length > 0 ? basePrices : contractPrices).map(p => ({
+            currency: p.currency || "EUR",
+            basePrice: Number(p.amount) || 0,
+            type: p.type || "Base Price",
+            conditions: p.conditions || "",
+            incoterm: p.incoterm || ""
+          }))
+        };
+      })(),
+      primaryCurrency: prices.find(p => p.contractId === c.id)?.currency || "EUR",
+      allowedManufacturers: manufacturers.filter(m => m.contractId === c.id).map(m => ({
+        manufacturerId: m.manufacturerName || "",
+        manufacturerName: m.manufacturerName || "",
+        region: m.region || "",
+        paymentTerms: m.paymentTerms || "",
+        incoterm: m.incoterm || "",
+        freightCost: (m.freightCost !== null && m.freightCost !== undefined) ? Number(m.freightCost) : undefined,
+        moq: (m.moq !== null && m.moq !== undefined) ? Number(m.moq) : undefined,
+        moqT: (m.moq !== null && m.moq !== undefined) ? Number(m.moq) : undefined,
+        transitTime: (m.transitTimeWeeks !== null && m.transitTimeWeeks !== undefined) ? Number(m.transitTimeWeeks) : undefined,
+        transitTimeWeeks: (m.transitTimeWeeks !== null && m.transitTimeWeeks !== undefined) ? Number(m.transitTimeWeeks) : undefined
       })),
-      ...prices
-        .filter(p => p.contractId === c.id && p.type && p.type !== "Base Price" && p.type !== "Tower Model")
-        .map(p => ({
-          id: p.id,
-          type: p.type?.toLowerCase().replace(/ /g, "_") || "custom",
-          description: `${p.type} ${p.conditions || ""}`.trim().replace(/^Quality Grade Grade:/i, "Quality Grade:"),
-          isIndexed: false,
-          currency: p.currency || "EUR",
-          amount: Number(p.amount) || 0,
-          indexSource: "",
-          formula: ""
-        }))
-    ],
-    towerBatchSurcharges,
-    consumptionHistory: [],
-    negotiations: allHistory.filter(h => h.contractId === c.id).map(h => ({
-      id: h.id,
-      date: h.date || "",
-      year: Number(h.year) || new Date().getFullYear(),
-      description: h.description || "",
-      outcome: (h.outcome as "approved" | "rejected" | "pending") || "pending"
-    }))
-  };
+      monthlyQuotas: quotas.filter(q => q.contractId === c.id).map(q => ({
+        month: q.month || "",
+        maxTonnage: Number(q.maxTonnage) || 0,
+        consumed: Number(q.consumed) || 0,
+        regionScope: q.regionScope || "Global"
+      })),
+      surcharges: [
+        ...allSurcharges.filter(s => s.contractId === c.id).map(s => ({
+          id: s.id,
+          type: s.type || "",
+          description: s.description || "",
+          isIndexed: s.isIndexed || false,
+          currency: s.currency || "",
+          amount: Number(s.amount) || 0,
+          indexSource: s.indexSource || "",
+          formula: s.formula || ""
+        })),
+        ...prices
+          .filter(p => p.contractId === c.id && p.type && p.type !== "Base Price" && p.type !== "Tower Model")
+          .map(p => ({
+            id: p.id,
+            type: p.type?.toLowerCase().replace(/ /g, "_") || "custom",
+            description: `${p.type} ${p.conditions || ""}`.trim().replace(/^Quality Grade Grade:/i, "Quality Grade:"),
+            isIndexed: false,
+            currency: p.currency || "EUR",
+            amount: Number(p.amount) || 0,
+            indexSource: "",
+            formula: ""
+          }))
+      ],
+      towerBatchSurcharges,
+      consumptionHistory: [],
+      negotiations: allHistory.filter(h => h.contractId === c.id).map(h => ({
+        id: h.id,
+        date: h.date || "",
+        year: Number(h.year) || new Date().getFullYear(),
+        description: h.description || "",
+        outcome: (h.outcome as "approved" | "rejected" | "pending") || "pending"
+      }))
+    };
   });
 });
 
 export const createSteelContract = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: any }) => {
   const id = data.id || `CTR-${data.year || new Date().getFullYear()}-${Math.floor(Math.random() * 1000).toString().padStart(3, '0')}`;
-  
+
   // 1. Insert main contract
   await db.insert(dbSteelContracts).values({
     id,
@@ -284,7 +284,7 @@ export const saveAllocationRules = createServerFn({ method: "POST" })
   .handler(async ({ data }: { data: any }) => {
     // Delete all existing rules
     await db.delete(dbSteelAllocationRules);
-    
+
     // Insert new rules
     if (data && data.length > 0) {
       const toInsert = data.map((r: any) => ({
@@ -295,9 +295,9 @@ export const saveAllocationRules = createServerFn({ method: "POST" })
       }));
       await db.insert(dbSteelAllocationRules).values(toInsert);
     }
-    
+
     return { success: true };
-});
+  });
 
 
 export const getSteelDemandProjects = createServerFn({ method: "GET" }).handler(async (): Promise<{ projects: any[]; contracts: any[] }> => {
@@ -336,90 +336,90 @@ export const getSteelDemandProjects = createServerFn({ method: "GET" }).handler(
     // 2. Assignment logic month by month (only on remaining tonnage)
     if (remainingTonnage > 0) {
       for (const exw of project.exworksSchedule) {
-      let monthRemaining = exw.tonnage;
-      
-      const manufacturers = [project.supplier1Name, project.supplier2Name].filter(m => m && m !== "-");
+        let monthRemaining = exw.tonnage;
 
-      for (const mName of manufacturers) {
-        if (monthRemaining <= 0) break;
+        const manufacturers = [project.supplier1Name, project.supplier2Name].filter(m => m && m !== "-");
 
-        const matchingContracts = contracts.filter(c => 
-          c.status === "active" && 
-          c.allowedManufacturers.some(m => m.manufacturerId.toLowerCase() === mName.toLowerCase())
-        );
-
-        const mRules = rules.filter(r => (r.towerManufacturerId || "").toLowerCase() === mName.toLowerCase());
-        
-        matchingContracts.sort((a, b) => {
-          // 1. Sort by best cost (lowest base price)
-          const costA = a.currencies?.[0]?.basePrice || 999999;
-          const costB = b.currencies?.[0]?.basePrice || 999999;
-          
-          if (costA !== costB) {
-            return costA - costB;
-          }
-
-          // 2. Fallback to manual priority rules
-          const ruleA = mRules.find(r => r.contractId === a.id);
-          const ruleB = mRules.find(r => r.contractId === b.id);
-          const priorityA = (ruleA && ruleA.priority != null) ? Number(ruleA.priority) : 999;
-          const priorityB = (ruleB && ruleB.priority != null) ? Number(ruleB.priority) : 999;
-          return priorityA - priorityB;
-        });
-
-        for (const contract of matchingContracts) {
+        for (const mName of manufacturers) {
           if (monthRemaining <= 0) break;
-          
-          // @ts-ignore - dynamic tracking property
-          const currentAllocated = contract.allocatedVolumeT || 0;
-          const contractAvailable = contract.targetVolumeT - contract.consumedVolumeT - currentAllocated;
-          if (contractAvailable <= 0) continue;
 
-          // Calculate departure month based on transit time
-          const mData = contract.allowedManufacturers.find(m => m.manufacturerId.toLowerCase() === mName.toLowerCase());
-          const transitTimeWeeks = mData?.transitTimeWeeks || 16;
-          const transitMonths = Math.round(transitTimeWeeks / 4);
-          const exwDate = new Date(`${exw.month}-01`);
-          exwDate.setMonth(exwDate.getMonth() - transitMonths);
-          const departureMonth = exwDate.toISOString().slice(0, 7);
+          const matchingContracts = contracts.filter(c =>
+            c.status === "active" &&
+            c.allowedManufacturers.some(m => m.manufacturerId.toLowerCase() === mName.toLowerCase())
+          );
 
-          let quotaAvailable = contractAvailable;
-          const quota = contract.monthlyQuotas.find(q => q.month === departureMonth);
-          if (quota) {
+          const mRules = rules.filter(r => (r.towerManufacturerId || "").toLowerCase() === mName.toLowerCase());
+
+          matchingContracts.sort((a, b) => {
+            // 1. Sort by best cost (lowest base price)
+            const costA = a.currencies?.[0]?.basePrice || 999999;
+            const costB = b.currencies?.[0]?.basePrice || 999999;
+
+            if (costA !== costB) {
+              return costA - costB;
+            }
+
+            // 2. Fallback to manual priority rules
+            const ruleA = mRules.find(r => r.contractId === a.id);
+            const ruleB = mRules.find(r => r.contractId === b.id);
+            const priorityA = (ruleA && ruleA.priority != null) ? Number(ruleA.priority) : 999;
+            const priorityB = (ruleB && ruleB.priority != null) ? Number(ruleB.priority) : 999;
+            return priorityA - priorityB;
+          });
+
+          for (const contract of matchingContracts) {
+            if (monthRemaining <= 0) break;
+
+            // @ts-ignore - dynamic tracking property
+            const currentAllocated = contract.allocatedVolumeT || 0;
+            const contractAvailable = contract.targetVolumeT - contract.consumedVolumeT - currentAllocated;
+            if (contractAvailable <= 0) continue;
+
+            // Calculate departure month based on transit time
+            const mData = contract.allowedManufacturers.find(m => m.manufacturerId.toLowerCase() === mName.toLowerCase());
+            const transitTimeWeeks = mData?.transitTimeWeeks || 16;
+            const transitMonths = Math.round(transitTimeWeeks / 4);
+            const exwDate = new Date(`${exw.month}-01`);
+            exwDate.setMonth(exwDate.getMonth() - transitMonths);
+            const departureMonth = exwDate.toISOString().slice(0, 7);
+
+            let quotaAvailable = contractAvailable;
+            const quota = contract.monthlyQuotas.find(q => q.month === departureMonth);
+            if (quota) {
+              // @ts-ignore
+              const quotaAllocated = quota.allocated || 0;
+              quotaAvailable = Math.min(quotaAvailable, quota.maxTonnage - quota.consumed - quotaAllocated);
+            }
+
+            if (quotaAvailable <= 0) continue;
+
+            const assigned = Math.min(monthRemaining, quotaAvailable);
+
+            const existingAssignment = assignments.find(a => a.contractId === contract.id);
+            if (existingAssignment) {
+              existingAssignment.tonnageAssigned += assigned;
+            } else {
+              assignments.push({ contractId: contract.id, contractName: contract.contractName, tonnageAssigned: assigned });
+            }
+
+            monthRemaining -= assigned;
+            remainingTonnage -= assigned;
             // @ts-ignore
-            const quotaAllocated = quota.allocated || 0;
-            quotaAvailable = Math.min(quotaAvailable, quota.maxTonnage - quota.consumed - quotaAllocated);
-          }
-          
-          if (quotaAvailable <= 0) continue;
-
-          const assigned = Math.min(monthRemaining, quotaAvailable);
-          
-          const existingAssignment = assignments.find(a => a.contractId === contract.id);
-          if (existingAssignment) {
-            existingAssignment.tonnageAssigned += assigned;
-          } else {
-            assignments.push({ contractId: contract.id, contractName: contract.contractName, tonnageAssigned: assigned });
-          }
-          
-          monthRemaining -= assigned;
-          remainingTonnage -= assigned;
-          // @ts-ignore
-          contract.allocatedVolumeT = currentAllocated + assigned;
-          if (quota) {
-            // @ts-ignore
-            quota.allocated = (quota.allocated || 0) + assigned;
+            contract.allocatedVolumeT = currentAllocated + assigned;
+            if (quota) {
+              // @ts-ignore
+              quota.allocated = (quota.allocated || 0) + assigned;
+            }
           }
         }
       }
     }
-    }
 
     (project as any).contractAssignments = assignments;
-    
+
     // Distinguish between pure SPOT (no contracts matched at all) vs SHORTFALL (contract matched but ran out of volume)
     const hasUnmetDemand = remainingTonnage > 0 && project.steelRequiredT > 0;
-    
+
     (project as any).spotRequired = hasUnmetDemand && assignments.length === 0;
     (project as any).volumeShortfall = hasUnmetDemand && assignments.length > 0;
     (project as any).shortfallTonnage = hasUnmetDemand ? remainingTonnage : 0;
@@ -497,7 +497,7 @@ export const updateContractBaseInfo = createServerFn({ method: "POST" }).inputVa
   if (data.monthlyQuotas !== undefined && Array.isArray(data.monthlyQuotas)) {
     // Delete existing quotas
     await db.delete(dbSteelContractQuotas).where(eq(dbSteelContractQuotas.contractId, data.id));
-    
+
     // Insert new quotas
     if (data.monthlyQuotas.length > 0) {
       await db.insert(dbSteelContractQuotas).values(
@@ -574,7 +574,7 @@ export const updateContractTowerBatchSurcharges = createServerFn({ method: "POST
     // Delete existing tower_batch surcharges for this contract
     await db.delete(dbSteelContractSurcharges)
       .where(and(eq(dbSteelContractSurcharges.contractId, data.contractId), eq(dbSteelContractSurcharges.type, "tower_batch")));
-    
+
     // Insert new 5 rows
     const curr = data.currency || "EUR";
     const entries = [
@@ -599,8 +599,8 @@ export const updateContractTowerBatchSurcharges = createServerFn({ method: "POST
 
 // ---- EU country list for CBAM calculation (ISO2 codes) ----
 const EU_COUNTRIES = new Set([
-  'AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE',
-  'IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE'
+  'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE',
+  'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE'
 ]);
 
 // Full country name → ISO2
