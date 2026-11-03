@@ -1422,19 +1422,14 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                 {/* Tower Batch Size Surcharges Card */}
                 <div className="rounded-xl border border-border bg-background p-5 space-y-4 shadow-sm">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/60 pb-3">
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-2">
-                        <Factory className="w-4 h-4 text-primary" />
-                        <h4 className="text-[14px] font-bold text-foreground">
-                          {t("steel.contracts.batch.calloutTitle" as never)}
-                        </h4>
-                        <Badge variant="outline" className="text-[10.5px] font-semibold bg-primary/5 text-primary border-primary/20">
-                          {lang === "es" ? `Aplicado a la chapa (${contractCurrency}/ton)` : `Applied to plate steel (${contractCurrency}/ton)`}
-                        </Badge>
-                      </div>
-                      <p className="text-[12px] text-muted-foreground mt-1 leading-relaxed">
-                        {t("steel.contracts.batch.calloutDesc" as never, { curr: contractCurrency })}
-                      </p>
+                    <div className="flex items-center gap-2">
+                      <Factory className="w-4 h-4 text-primary" />
+                      <h4 className="text-[14px] font-bold text-foreground">
+                        {t("steel.contracts.batch.calloutTitle" as never)}
+                      </h4>
+                      <Badge variant="outline" className="text-[10.5px] font-semibold bg-primary/5 text-primary border-primary/20">
+                        {lang === "es" ? `Aplicado a la chapa (${contractCurrency}/ton)` : `Applied to plate steel (${contractCurrency}/ton)`}
+                      </Badge>
                     </div>
                   </div>
 

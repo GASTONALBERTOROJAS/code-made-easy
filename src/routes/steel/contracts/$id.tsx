@@ -1436,19 +1436,14 @@ function ContractDetail() {
             {/* Tower Batch Surcharges Card */}
             <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <Factory className="h-4 w-4 text-primary" />
-                    <h3 className="text-[15px] font-semibold text-foreground">
-                      {t("steel.contracts.batch.calloutTitle" as never)}
-                    </h3>
-                    <Badge variant="outline" className="text-[10.5px] font-bold text-primary border-primary/20 bg-primary/5">
-                      {lang === "es" ? `Aplicado a la chapa (${contractCurrency}/ton)` : `Applied to plate steel (${contractCurrency}/ton)`}
-                    </Badge>
-                  </div>
-                  <p className="text-[12px] text-muted-foreground mt-1 leading-relaxed">
-                    {t("steel.contracts.batch.calloutDesc" as never, { curr: contractCurrency })}
-                  </p>
+                <div className="flex items-center gap-2">
+                  <Factory className="h-4 w-4 text-primary" />
+                  <h3 className="text-[15px] font-semibold text-foreground">
+                    {t("steel.contracts.batch.calloutTitle" as never)}
+                  </h3>
+                  <Badge variant="outline" className="text-[10.5px] font-bold text-primary border-primary/20 bg-primary/5">
+                    {lang === "es" ? `Aplicado a la chapa (${contractCurrency}/ton)` : `Applied to plate steel (${contractCurrency}/ton)`}
+                  </Badge>
                 </div>
                 {!isEditingDetails && (
                   <Button
