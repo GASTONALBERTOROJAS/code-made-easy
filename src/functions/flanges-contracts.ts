@@ -310,7 +310,34 @@ export const getFlangesDemandProjects = createServerFn({ method: "GET" }).handle
 
         const mRules = rules.filter(r => (r.towerManufacturerId || "").toLowerCase() === mName.toLowerCase());
         
+        const isTurkeyMfr = mName.toLowerCase().includes("-tr") || 
+                            mName.toLowerCase().includes("turkey") || 
+                            (project.towerFactoryCountryISO2 === "TR");
+
         matchingContracts.sort((a, b) => {
+          // Turkey Domestic vs Export logic: check final project destination
+          // Domestic (destination in TR) -> Wuxi Paike (Priority 1)
+          // Export without CBAM (outside TR & outside EU) -> Wuxi Paike (Priority 1)
+          // Export with CBAM (in EU) -> Iraeta (Priority 1) + Wuxi Paike (Priority 2)
+          if (isTurkeyMfr) {
+            const destISO2 = toISO2(project.country || project.projectInstallationCountry || "");
+            const isDomestic = destISO2 === "TR";
+            const isExportCBAM = !isDomestic && EU_COUNTRIES.has(destISO2);
+
+            const isA_Iraeta = (a.supplierName || a.contractName || "").toLowerCase().includes("iraeta");
+            const isB_Iraeta = (b.supplierName || b.contractName || "").toLowerCase().includes("iraeta");
+            const isA_Wuxi = (a.supplierName || a.contractName || "").toLowerCase().includes("wuxi");
+            const isB_Wuxi = (b.supplierName || b.contractName || "").toLowerCase().includes("wuxi");
+
+            if (isExportCBAM) {
+              if (isA_Iraeta && !isB_Iraeta) return -1;
+              if (!isA_Iraeta && isB_Iraeta) return 1;
+            } else {
+              if (isA_Wuxi && !isB_Wuxi) return -1;
+              if (!isA_Wuxi && isB_Wuxi) return 1;
+            }
+          }
+
           const ruleA = mRules.find(r => r.contractId === a.id);
           const ruleB = mRules.find(r => r.contractId === b.id);
           const priorityA = ruleA?.priority ?? 999;
@@ -672,6 +699,7 @@ export const saveProjectAssignment = createServerFn({ method: "POST" })
     towerModel: string;
     towerManufacturer: string;
     towerManufacturerCountry: string;
+    projectCountry?: string;
     contractId: string;
     numTowersAssigned: number;
     supplierCountry: string;
@@ -679,7 +707,9 @@ export const saveProjectAssignment = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const manufacturerISO2 = toISO2(data.towerManufacturerCountry);
     const supplierISO2 = toISO2(data.supplierCountry);
-    const cbamApplies = !EU_COUNTRIES.has(supplierISO2) && EU_COUNTRIES.has(manufacturerISO2);
+    const destinationISO2 = toISO2(data.projectCountry || "");
+    const entersEU = EU_COUNTRIES.has(destinationISO2) || EU_COUNTRIES.has(manufacturerISO2);
+    const cbamApplies = !EU_COUNTRIES.has(supplierISO2) && entersEU;
     const id = data.id || crypto.randomUUID();
 
     await db.delete(dbFlangesProjectAssignments).where(

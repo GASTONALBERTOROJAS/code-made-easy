@@ -1697,6 +1697,7 @@ function ProjectsPage() {
                                               towerModel: form.towerModel,
                                               towerManufacturer: form.towerManufacturer,
                                               towerManufacturerCountry: form.towerManufacturerCountry,
+                                              projectCountry: p.country || p.projectInstallationCountry || "",
                                               contractId: form.contractId,
                                               numTowersAssigned: form.numTowers,
                                               supplierCountry: selectedContract?.supplierCountry || "",
