@@ -574,6 +574,7 @@ export const dbInternalsTariffs = schema03Entrega.table("db_internals_tariffs", 
 export const dbInternalsLogisticsContracts = schema03Entrega.table("db_internals_logistics_contracts", {
 	id: text("id").primaryKey(), // e.g. "LOG-2026-LYNXEO-DEU" or UUID
 	supplyContractId: text("supply_contract_id").references(() => dbInternalsContracts.id, { onDelete: "cascade" }),
+	supplierId: text("supplier_id").references(() => dbInternalsSuppliers.id, { onDelete: "set null" }),
 	supplierName: text("supplier_name").notNull(),
 	logisticsProvider: text("logistics_provider").notNull(), // e.g. "DHL Global Forwarding", "Kuehne+Nagel", "Supplier Direct", "Nordex Logistics"
 	incoterm: text("incoterm").notNull().default("EXW"), // "EXW", "DAP", "FCA", "DDP"
