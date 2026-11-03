@@ -978,65 +978,13 @@ function ContractDetail() {
                     )}
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4 text-[12px]">
-                    {/* Status (when editing) */}
-                    {isEditingDetails && (
-                      <div>
-                        <p className="text-[11px] font-medium text-muted-foreground mb-1">{t("steel.contracts.details.general.status")}</p>
-                        <select 
-                          value={draftStatus} 
-                          onChange={e => setDraftStatus(e.target.value)} 
-                          className="h-8 w-full text-[11.5px] bg-background border border-border rounded-md px-2 font-medium focus:outline-none focus:ring-1 focus:ring-primary/40"
-                        >
-                          <option value="active">{t("steel.contracts.status.active")}</option>
-                          <option value="negotiating">{t("steel.contracts.status.negotiating")}</option>
-                          <option value="draft">{t("steel.contracts.status.draft")}</option>
-                          <option value="expired">{t("steel.contracts.status.expired")}</option>
-                        </select>
-                      </div>
-                    )}
-
-                    {/* Year */}
-                    <div>
-                      <p className="text-[11px] font-medium text-muted-foreground mb-1">{t("steel.contracts.details.general.year")}</p>
-                      <p className="text-[13px] font-semibold text-foreground mt-0.5">{contract.year}</p>
-                    </div>
-
-                    {/* Lead Time */}
-                    <div>
-                      <p className="text-[11px] font-medium text-muted-foreground flex items-center gap-1.5 mb-1">
-                        <Clock className="h-3.5 w-3.5 text-primary" />
-                        <span>{t("steel.contracts.details.general.lead_time")}</span>
-                      </p>
-                      {isEditingDetails ? (
-                        <div className="flex items-center gap-1.5">
-                          <Input type="number" min="0" value={draftLeadTime} onChange={e => setDraftLeadTime(e.target.value)} className="h-8 w-20 text-[11.5px] px-2 text-right" />
-                          <span className="text-[11px] text-muted-foreground font-medium">weeks</span>
-                        </div>
-                      ) : (
-                        <p className="text-[13px] font-semibold text-foreground mt-0.5">{contract.productionTimeWeeks} weeks</p>
-                      )}
-                    </div>
-
-                    {/* Currencies */}
-                    <div className={isEditingDetails ? "" : "col-span-1"}>
-                      <p className="text-[11px] font-medium text-muted-foreground flex items-center gap-1.5 mb-1">
-                        <Coins className="h-3.5 w-3.5 text-primary" />
-                        <span>{t("steel.contracts.details.currencies.title")}</span>
-                      </p>
-                      <div className="flex flex-wrap gap-1 mt-0.5">
-                        {[...new Set(((isEditingDetails ? draftCurrencies : contract.currencies) || []).map((c: any) => c.currency))].map((cur, i) => (
-                          <Badge key={i} variant="secondary" className="px-2 py-0.5 text-[11px] font-semibold bg-primary/10 text-primary border border-primary/20">{String(cur)}</Badge>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Validity Window */}
-                    <div className="col-span-2 pt-2.5 border-t border-border/40">
+                  <div className="space-y-3.5 text-[12px]">
+                    {/* 1. Validity (First at top) */}
+                    <div className="pb-3 border-b border-border/40">
                       <p className="text-[11px] font-medium text-muted-foreground flex items-center gap-1.5 mb-1">
                         <Calendar className="h-3.5 w-3.5 text-primary" />
                         <span>{t("steel.contracts.details.general.validity")}</span>
-                        <span className="text-[9.5px] font-mono px-1.5 py-0.2 bg-muted/70 rounded text-muted-foreground font-semibold">PO Window</span>
+                        <span className="text-[9.5px] font-mono px-1.5 py-0.2 bg-muted/70 rounded text-muted-foreground font-semibold">PO</span>
                       </p>
                       {isEditingDetails ? (
                         <div className="flex items-center gap-2 mt-1">
@@ -1045,15 +993,65 @@ function ContractDetail() {
                           <Input type="text" placeholder="DD/MM/YYYY" value={draftValidUntil} onChange={e => setDraftValidUntil(e.target.value)} className="h-8 w-28 text-[11.5px] px-2" />
                         </div>
                       ) : (
+                        <p className="text-[13.5px] font-semibold text-foreground mt-0.5">
+                          {contract.validFrom.includes("-") ? `${contract.validFrom.split("-")[2]}/${contract.validFrom.split("-")[1]}/${contract.validFrom.split("-")[0]}` : contract.validFrom} → {contract.validUntil.includes("-") ? `${contract.validUntil.split("-")[2]}/${contract.validUntil.split("-")[1]}/${contract.validUntil.split("-")[0]}` : contract.validUntil}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* 2. Grid for other contract details */}
+                    <div className="grid grid-cols-2 gap-4">
+                      {/* Status (when editing) */}
+                      {isEditingDetails && (
                         <div>
-                          <p className="text-[13px] font-semibold text-foreground mt-0.5">
-                            {contract.validFrom.includes("-") ? `${contract.validFrom.split("-")[2]}/${contract.validFrom.split("-")[1]}/${contract.validFrom.split("-")[0]}` : contract.validFrom} → {contract.validUntil.includes("-") ? `${contract.validUntil.split("-")[2]}/${contract.validUntil.split("-")[1]}/${contract.validUntil.split("-")[0]}` : contract.validUntil}
-                          </p>
-                          <p className="text-[10.5px] text-muted-foreground leading-tight mt-0.5" title={t("steel.contracts.details.validityTooltip" as never)}>
-                            {t("steel.contracts.details.validitySub" as never)}
-                          </p>
+                          <p className="text-[11px] font-medium text-muted-foreground mb-1">{t("steel.contracts.details.general.status")}</p>
+                          <select 
+                            value={draftStatus} 
+                            onChange={e => setDraftStatus(e.target.value)} 
+                            className="h-8 w-full text-[11.5px] bg-background border border-border rounded-md px-2 font-medium focus:outline-none focus:ring-1 focus:ring-primary/40"
+                          >
+                            <option value="active">{t("steel.contracts.status.active")}</option>
+                            <option value="negotiating">{t("steel.contracts.status.negotiating")}</option>
+                            <option value="draft">{t("steel.contracts.status.draft")}</option>
+                            <option value="expired">{t("steel.contracts.status.expired")}</option>
+                          </select>
                         </div>
                       )}
+
+                      {/* Year */}
+                      <div>
+                        <p className="text-[11px] font-medium text-muted-foreground mb-1">{t("steel.contracts.details.general.year")}</p>
+                        <p className="text-[13px] font-semibold text-foreground mt-0.5">{contract.year}</p>
+                      </div>
+
+                      {/* Lead Time */}
+                      <div>
+                        <p className="text-[11px] font-medium text-muted-foreground flex items-center gap-1.5 mb-1">
+                          <Clock className="h-3.5 w-3.5 text-primary" />
+                          <span>{t("steel.contracts.details.general.lead_time")}</span>
+                        </p>
+                        {isEditingDetails ? (
+                          <div className="flex items-center gap-1.5">
+                            <Input type="number" min="0" value={draftLeadTime} onChange={e => setDraftLeadTime(e.target.value)} className="h-8 w-20 text-[11.5px] px-2 text-right" />
+                            <span className="text-[11px] text-muted-foreground font-medium">weeks</span>
+                          </div>
+                        ) : (
+                          <p className="text-[13px] font-semibold text-foreground mt-0.5">{contract.productionTimeWeeks} weeks</p>
+                        )}
+                      </div>
+
+                      {/* Currencies */}
+                      <div className="col-span-2 pt-2 border-t border-border/40">
+                        <p className="text-[11px] font-medium text-muted-foreground flex items-center gap-1.5 mb-1">
+                          <Coins className="h-3.5 w-3.5 text-primary" />
+                          <span>{t("steel.contracts.details.currencies.title")}</span>
+                        </p>
+                        <div className="flex flex-wrap gap-1 mt-0.5">
+                          {[...new Set(((isEditingDetails ? draftCurrencies : contract.currencies) || []).map((c: any) => c.currency))].map((cur, i) => (
+                            <Badge key={i} variant="secondary" className="px-2 py-0.5 text-[11px] font-semibold bg-primary/10 text-primary border border-primary/20">{String(cur)}</Badge>
+                          ))}
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
