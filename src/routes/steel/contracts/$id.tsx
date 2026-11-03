@@ -799,11 +799,12 @@ function ContractDetail() {
                                         </div>
                                       </div>
                                       <div className="flex items-center justify-between">
-                                        <span className="text-muted-foreground">Min Qty:</span>
+                                        <span className="text-muted-foreground">MOQ:</span>
                                         <div className="relative w-16">
                                           <input
                                             type="number"
                                             min={0}
+                                            placeholder="0"
                                             value={am.moq ?? ""}
                                             onKeyDown={e => {
                                               if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
@@ -928,11 +929,9 @@ function ContractDetail() {
                                       <span>Cost:</span> <strong className="text-foreground">{m.freightCost}€/t</strong>
                                     </div>
                                   )}
-                                  {Boolean(m.moq || m.moqT) && (
-                                    <div className="text-muted-foreground flex justify-between">
-                                      <span>Min Qty:</span> <strong className="text-foreground">{m.moq || m.moqT}t</strong>
-                                    </div>
-                                  )}
+                                  <div className="text-muted-foreground flex justify-between">
+                                    <span>MOQ:</span> <strong className="text-foreground">{(m.moq !== undefined && m.moq !== null && m.moq !== "") ? `${m.moq}t` : (m.moqT !== undefined && m.moqT !== null && m.moqT !== "") ? `${m.moqT}t` : "—"}</strong>
+                                  </div>
                                   {Boolean(m.transitTime || m.transitTimeWeeks) && (
                                     <div className="text-muted-foreground flex justify-between">
                                       <span>Transit:</span> <strong className="text-foreground">{m.transitTime || m.transitTimeWeeks} wk</strong>

@@ -1587,7 +1587,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                             <option value="">Add Tower Manufacturer</option>
                             {regionManufacturers.filter(m => !manufacturers.some(x => x.id === m.id)).map(m => <option key={m.id} value={m.id}>{m.name} ({m.country})</option>)}
                           </select>
-                          <Input type="number" min="0" value={draft.moq} onChange={e => updateManufacturerDraft(r, "moq", e.target.value)} placeholder="Min Qty (t)" className="h-10 text-[13px] w-[130px]" />
+                          <Input type="number" min="0" value={draft.moq} onChange={e => updateManufacturerDraft(r, "moq", e.target.value)} placeholder="MOQ (t)" className="h-10 text-[13px] w-[130px]" />
                           <Input type="number" min="0" value={draft.transitTime} onChange={e => updateManufacturerDraft(r, "transitTime", e.target.value)} placeholder="Transit (weeks)" className="h-10 text-[13px] w-[130px]" />
                           {!isGlobalIncoterm && (
                       <select value={draft.incoterm} onChange={e => updateManufacturerDraft(r, "incoterm", e.target.value)} onKeyDown={e => e.key === 'Enter' && addManufacturer(r)} className="h-10 rounded-md border border-border bg-muted/5 px-3 text-[13px] w-[110px]">
