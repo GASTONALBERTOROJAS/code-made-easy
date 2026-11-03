@@ -1443,7 +1443,7 @@ function ContractDetail() {
                       {t("steel.contracts.batch.calloutTitle" as never)}
                     </h3>
                     <Badge variant="outline" className="text-[10.5px] font-bold text-primary border-primary/20 bg-primary/5">
-                      {lang === "es" ? `Aplicado a la chapa (${contractCurrency}/t)` : `Applied to plate steel (${contractCurrency}/t)`}
+                      {lang === "es" ? `Aplicado a la chapa (${contractCurrency}/ton)` : `Applied to plate steel (${contractCurrency}/ton)`}
                     </Badge>
                   </div>
                   <p className="text-[12px] text-muted-foreground mt-1 leading-relaxed">
@@ -1470,7 +1470,7 @@ function ContractDetail() {
                   { key: "tower2" as const, label: lang === "es" ? "2 Torres" : "2 Towers", desc: lang === "es" ? "Micro-lote" : "Micro batch", defaultVal: 50 },
                   { key: "tower3" as const, label: lang === "es" ? "3 Torres" : "3 Towers", desc: lang === "es" ? "Lote reducido" : "Small batch", defaultVal: 30 },
                   { key: "tower4" as const, label: lang === "es" ? "4 Torres" : "4 Towers", desc: lang === "es" ? "Lote mínimo" : "Min batch", defaultVal: 15 },
-                  { key: "towerOver4" as const, label: lang === "es" ? "> 4 Torres" : "> 4 Towers", desc: lang === "es" ? `Serie estándar (0 ${contractCurrency}/t)` : `Series standard (0 ${contractCurrency}/t)`, defaultVal: 0 },
+                  { key: "towerOver4" as const, label: lang === "es" ? "> 4 Torres" : "> 4 Towers", desc: lang === "es" ? `Serie estándar (0 ${contractCurrency}/ton)` : `Series standard (0 ${contractCurrency}/ton)`, defaultVal: 0 },
                 ].map(tier => {
                   const currentVal = draftBatchSurcharges[tier.key] ?? tier.defaultVal;
                   return (
@@ -1492,10 +1492,10 @@ function ContractDetail() {
                             const val = parseFloat(e.target.value) || 0;
                             setDraftBatchSurcharges(prev => ({ ...prev, [tier.key]: val }));
                           }}
-                          className="h-9 text-[13px] font-bold pr-12 text-right bg-background border-border/80"
+                          className="h-9 text-[13px] font-bold pr-16 text-right bg-background border-border/80"
                         />
                         <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-muted-foreground pointer-events-none">
-                          +{contractCurrency}/t
+                          +{contractCurrency}/ton
                         </span>
                       </div>
                     </div>

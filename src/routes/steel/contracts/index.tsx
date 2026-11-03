@@ -1463,10 +1463,10 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                               const val = parseFloat(e.target.value) || 0;
                               setTowerBatchSurcharges(prev => ({ ...prev, [tier.key]: val }));
                             }}
-                            className="h-9 text-[13px] font-bold pr-11 text-right bg-background"
+                            className="h-9 text-[13px] font-bold pr-16 text-right bg-background"
                           />
                           <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-muted-foreground pointer-events-none">
-                            +{contractCurrency}/t
+                            +{contractCurrency}/ton
                           </span>
                         </div>
                       </div>
