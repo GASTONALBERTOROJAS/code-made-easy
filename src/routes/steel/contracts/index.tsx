@@ -45,7 +45,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs";
-import { REGIONS, COUNTRY_NAMES } from "@/lib/constants";
+import { REGIONS, COUNTRY_NAMES, AVAILABLE_STEEL_GRADES } from "@/lib/constants";
 import { getEffectiveStatus, type Contract, type MonthlyQuota, type TowerBatchSurcharges, NORDEX_TOWER_MODELS } from "@/lib/types";
 import { AddSurchargeDialog, type SurchargeItem } from "@/components/steel-add-surcharge-dialog";
 import { getMasterScheduleProjects } from "@/functions/projects";
@@ -126,7 +126,6 @@ const PREDEFINED_CONDITIONS = [
   "Custom..."
 ];
 
-const AVAILABLE_STEEL_GRADES = ["S355M", "S355ML", "S420M", "S460M", "S500M", "S355J2+N", "S355NL"];
 const INCOTERMS = ["EXW", "FCA", "CPT", "CIP", "DAP", "DPU", "DDP", "FAS", "FOB", "CFR", "CIF"];
 const PAYMENT_TERMS = ["Net 30 days", "Net 45 days", "Net 60 days", "EOM + 30 days", "EOM + 45 days", "EOM + 60 days", "120 Days after arrival", "Advance Payment", "LC at sight"];
 

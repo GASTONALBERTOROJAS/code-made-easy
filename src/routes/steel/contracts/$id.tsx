@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
@@ -30,7 +30,7 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine,
 } from "recharts";
 import { toast } from "sonner";
-import { COUNTRY_NAMES, REGIONS, PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS, INCOTERMS } from "@/lib/constants";
+import { COUNTRY_NAMES, REGIONS, PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS, INCOTERMS, AVAILABLE_STEEL_GRADES } from "@/lib/constants";
 import { getProjectsForContract, type Contract, type Project, type CurrencyOption, type MonthlyQuota, type TowerBatchSurcharges, NORDEX_TOWER_MODELS } from "@/lib/types";
 import { useI18n } from "@/lib/i18n";
 import { AddSurchargeDialog } from "@/components/steel-add-surcharge-dialog";
@@ -98,6 +98,12 @@ function ContractDetail() {
   const { contracts, projects, manufacturers: loaderManufacturers } = Route.useLoaderData();
   const baseContract = contracts.find((c: any) => c.id === id);
   const [contract, setContract] = useState(baseContract);
+
+  useEffect(() => {
+    if (baseContract) {
+      setContract(baseContract);
+    }
+  }, [baseContract]);
   const contractCurrency = contract?.primaryCurrency || contract?.currencies?.[0]?.currency || "EUR";
   const [currentTab, setCurrentTab] = useState("projects");
 
@@ -277,6 +283,29 @@ function ContractDetail() {
     toast.success("Contract manufacturer details saved successfully");
   };
 
+  const handleAddGrade = (gradeValue?: string) => {
+    const raw = (gradeValue !== undefined ? gradeValue : newGradeInput).trim();
+    if (!raw) return;
+    const pieces = raw.split(/[,;\s]+/).map(p => p.trim().toUpperCase()).filter(Boolean);
+    const next = [...draftSteelGrades];
+    for (const p of pieces) {
+      if (!next.includes(p)) {
+        next.push(p);
+      }
+    }
+    setDraftSteelGrades(next);
+    setNewGradeInput("");
+  };
+
+  const toggleGrade = (g: string) => {
+    const upper = g.trim().toUpperCase();
+    if (draftSteelGrades.includes(upper)) {
+      setDraftSteelGrades(draftSteelGrades.filter(x => x !== upper));
+    } else {
+      setDraftSteelGrades([...draftSteelGrades, upper]);
+    }
+  };
+
   const startEditingDetails = () => {
     if (!contract) return;
     setDraftValidFrom(contract.validFrom.includes("-") ? `${contract.validFrom.split("-")[2]}/${contract.validFrom.split("-")[1]}/${contract.validFrom.split("-")[0]}` : contract.validFrom);
@@ -298,11 +327,24 @@ function ContractDetail() {
       towerOver4: 0,
     });
     setDraftStatus(contract.status || "active");
+    setNewGradeInput("");
     setIsEditingDetails(true);
   };
 
   const saveDetails = async () => {
     if (!contract) return;
+
+    // Auto-commit any pending grade input before saving
+    let effectiveGrades = [...draftSteelGrades];
+    if (newGradeInput.trim()) {
+      const pieces = newGradeInput.trim().split(/[,;\s]+/).map(p => p.trim().toUpperCase()).filter(Boolean);
+      for (const p of pieces) {
+        if (!effectiveGrades.includes(p)) effectiveGrades.push(p);
+      }
+      setDraftSteelGrades(effectiveGrades);
+      setNewGradeInput("");
+    }
+
     const updatedContract = {
       ...contract,
       status: draftStatus || contract.status,
@@ -317,7 +359,7 @@ function ContractDetail() {
         maxWidth: parseInt(draftMaxWidth) || 0,
         maxLength: parseInt(draftMaxLength) || 0,
         maxWeight: parseInt(draftMaxWeight) || 0,
-        steelGrades: draftSteelGrades,
+        steelGrades: effectiveGrades,
       },
       currencies: draftCurrencies.map(c => ({
         currency: c.currency,
@@ -335,18 +377,24 @@ function ContractDetail() {
     };
     setContract(updatedContract);
     const { allowedManufacturers, ...detailsToUpdate } = updatedContract;
-    await Promise.all([
-      updateContractBaseInfo({ data: detailsToUpdate }),
-      updateContractTowerBatchSurcharges({
-        data: {
-          contractId: contract.id,
-          towerBatchSurcharges: draftBatchSurcharges,
-          currency: contractCurrency
-        }
-      })
-    ]);
-    await router.invalidate();
-    setIsEditingDetails(false);
+    try {
+      await Promise.all([
+        updateContractBaseInfo({ data: detailsToUpdate }),
+        updateContractTowerBatchSurcharges({
+          data: {
+            contractId: contract.id,
+            towerBatchSurcharges: draftBatchSurcharges,
+            currency: contractCurrency
+          }
+        })
+      ]);
+      await router.invalidate();
+      setIsEditingDetails(false);
+      toast.success(lang === "es" ? "Detalles del contrato guardados con éxito" : "Contract details saved successfully");
+    } catch (err: any) {
+      console.error("Error saving contract details:", err);
+      toast.error((lang === "es" ? "Error al guardar los detalles: " : "Error saving details: ") + (err?.message || "Error"));
+    }
   };
 
   if (!contract) return <div className="p-8 text-center text-muted-foreground">{t("steel.contracts.details.not_found")}</div>;
@@ -979,7 +1027,9 @@ function ContractDetail() {
 
                 <div className="col-span-2 md:col-span-5 pt-4 border-t border-muted/20">
                   <p className="text-[12px] text-muted-foreground font-semibold mb-3 uppercase tracking-wider">{t("steel.contracts.details.general.plate_conditions")}</p>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  
+                  {/* Numeric Plate Conditions */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
                     <div className="bg-muted/10 p-3 rounded-lg border border-border">
                       <p className="text-[11px] text-muted-foreground mb-1">{t("steel.contracts.details.general.thickness")}</p>
                       {isEditingDetails ? (
@@ -1019,43 +1069,151 @@ function ContractDetail() {
                         <p className="text-[14px] font-semibold">{fmt(contract.plateConditions.maxWeight)}<span className="text-[11px] font-normal text-muted-foreground ml-0.5">t</span></p>
                       )}
                     </div>
+                  </div>
 
-                    <div className="bg-muted/10 p-3 rounded-lg border border-border">
-                      <p className="text-[11px] text-muted-foreground mb-1.5">{t("steel.contracts.details.general.grades")}</p>
-                      {isEditingDetails ? (
-                        <div className="flex flex-col gap-2">
-                          <Input 
-                            placeholder="Press enter to add..." 
-                            value={newGradeInput} 
-                            onChange={e => setNewGradeInput(e.target.value)}
-                            onKeyDown={e => {
-                              if (e.key === 'Enter' && newGradeInput.trim()) {
-                                e.preventDefault();
-                                const g = newGradeInput.trim().toUpperCase();
-                                if (!draftSteelGrades.includes(g)) setDraftSteelGrades([...draftSteelGrades, g]);
-                                setNewGradeInput("");
-                              }
-                            }}
-                            className="h-7 text-[11px] px-2 bg-white" 
-                          />
-                          <div className="flex flex-wrap gap-1">
-                            {draftSteelGrades.map((g: string) => (
-                              <Badge key={g} variant="secondary" className="text-[10px] py-0.5">{g}<button type="button" onClick={() => setDraftSteelGrades(draftSteelGrades.filter((x: string) => x !== g))} className="ml-1 leading-none hover:text-danger">×</button></Badge>
-                            ))}
-                          </div>
-                        </div>
-                      ) : contract.plateConditions?.steelGrades?.length > 0 ? (
-                        <div className="flex flex-wrap gap-1">
-                          {contract.plateConditions.steelGrades.map((g: string) => (
-                            <Badge key={g} variant="secondary" className="text-[10px] py-0.5 bg-muted/50">{g}</Badge>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="flex flex-wrap gap-1">
-                          <span className="text-[11px] italic text-muted-foreground">All standard grades</span>
+                  {/* Steel Grades Full Section */}
+                  <div className="bg-muted/10 p-3.5 rounded-xl border border-border">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2.5">
+                      <div>
+                        <p className="text-[12px] font-semibold text-foreground flex items-center gap-1.5">
+                          <Layers className="w-3.5 h-3.5 text-primary" />
+                          <span>{t("steel.contracts.details.general.grades")}</span>
+                        </p>
+                        <p className="text-[10.5px] text-muted-foreground mt-0.5">
+                          {isEditingDetails 
+                            ? (lang === "es" ? "Haz clic en las calidades estándar o escribe calidades personalizadas." : "Click standard grades to toggle or type custom grades.")
+                            : (lang === "es" ? "Calidades de chapa gruesa cubiertas por este contrato." : "Heavy plate steel grades covered by this contract.")}
+                        </p>
+                      </div>
+                      {isEditingDetails && (
+                        <div className="flex items-center gap-1.5 self-end sm:self-auto">
+                          <Button 
+                            type="button" 
+                            variant="ghost" 
+                            size="sm" 
+                            onClick={() => setDraftSteelGrades(Array.from(new Set([...draftSteelGrades, ...AVAILABLE_STEEL_GRADES])))}
+                            className="h-6 text-[10.5px] px-2 text-primary hover:bg-primary/10"
+                          >
+                            <Check className="w-3 h-3 mr-1" />
+                            {lang === "es" ? "Todas estándar" : "All standard"}
+                          </Button>
+                          {draftSteelGrades.length > 0 && (
+                            <Button 
+                              type="button" 
+                              variant="ghost" 
+                              size="sm" 
+                              onClick={() => setDraftSteelGrades([])}
+                              className="h-6 text-[10.5px] px-2 text-muted-foreground hover:text-danger"
+                            >
+                              <X className="w-3 h-3 mr-1" />
+                              {lang === "es" ? "Limpiar" : "Clear"}
+                            </Button>
+                          )}
                         </div>
                       )}
                     </div>
+
+                    {isEditingDetails ? (
+                      <div className="space-y-3">
+                        {/* Quick Selection Buttons for Standard Grades */}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[10.5px] font-medium text-muted-foreground mr-1">
+                            {lang === "es" ? "Estándar:" : "Standard:"}
+                          </span>
+                          {AVAILABLE_STEEL_GRADES.map((g: string) => {
+                            const isSelected = draftSteelGrades.includes(g);
+                            return (
+                              <button
+                                key={g}
+                                type="button"
+                                onClick={() => toggleGrade(g)}
+                                className={cn(
+                                  "h-6 px-2.5 rounded-md text-[11px] font-medium transition-colors flex items-center gap-1 border cursor-pointer",
+                                  isSelected
+                                    ? "bg-primary text-primary-foreground border-primary shadow-2xs font-semibold"
+                                    : "bg-background text-muted-foreground border-border/80 hover:border-primary/40 hover:text-foreground"
+                                )}
+                              >
+                                {isSelected ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3 text-muted-foreground" />}
+                                {g}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Custom Grade Input with + Button and Datalist */}
+                        <div className="flex items-center gap-2 max-w-sm">
+                          <div className="relative flex-1">
+                            <Input 
+                              placeholder={lang === "es" ? "Escribe un grado (ej. S355ML)..." : "Type a grade (e.g. S355ML)..."} 
+                              value={newGradeInput} 
+                              list="contract-available-steel-grades"
+                              onChange={e => setNewGradeInput(e.target.value)}
+                              onKeyDown={e => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleAddGrade();
+                                }
+                              }}
+                              onBlur={() => handleAddGrade()}
+                              className="h-8 text-[12px] px-2.5 bg-background border-border" 
+                            />
+                            <datalist id="contract-available-steel-grades">
+                              {AVAILABLE_STEEL_GRADES.map(g => (
+                                <option key={g} value={g} />
+                              ))}
+                            </datalist>
+                          </div>
+                          <Button 
+                            type="button" 
+                            size="sm" 
+                            variant="secondary"
+                            onClick={() => handleAddGrade()}
+                            className="h-8 text-[11px] px-3 font-semibold gap-1 shrink-0"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            {lang === "es" ? "Añadir" : "Add"}
+                          </Button>
+                        </div>
+
+                        {/* Selected Grades Badges */}
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                          <span className="text-[10.5px] font-medium text-muted-foreground mr-1">
+                            {lang === "es" ? "Seleccionados:" : "Selected:"}
+                          </span>
+                          {draftSteelGrades.length > 0 ? (
+                            draftSteelGrades.map((g: string) => (
+                              <Badge key={g} variant="secondary" className="text-[11px] py-1 px-2.5 font-semibold bg-primary/10 text-primary border border-primary/20 flex items-center gap-1.5">
+                                {g}
+                                <button 
+                                  type="button" 
+                                  onClick={() => setDraftSteelGrades(draftSteelGrades.filter((x: string) => x !== g))} 
+                                  className="h-4 w-4 rounded-full hover:bg-primary/20 flex items-center justify-center transition-colors text-primary hover:text-danger leading-none ml-0.5"
+                                >
+                                  ×
+                                </button>
+                              </Badge>
+                            ))
+                          ) : (
+                            <span className="text-[11px] italic text-muted-foreground">
+                              {lang === "es" ? "Ninguna calidad seleccionada (aplica a calidades estándar)" : "No grades selected (applies to all standard grades)"}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ) : contract.plateConditions?.steelGrades?.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {contract.plateConditions.steelGrades.map((g: string) => (
+                          <Badge key={g} variant="secondary" className="text-[11px] py-1 px-2.5 font-semibold bg-primary/10 text-primary border border-primary/20">{g}</Badge>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap gap-1">
+                        <span className="text-[11px] italic text-muted-foreground">
+                          {lang === "es" ? "Todas las calidades estándar" : "All standard grades"}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -1102,7 +1260,7 @@ function ContractDetail() {
                               newCur[i].conditions = e.target.value !== "Custom..." ? e.target.value : "";
                               setDraftCurrencies(newCur);
                             }} className="h-7 w-full max-w-[120px] rounded-md border border-input bg-muted/10 px-1 text-[11px]">
-                              {["Base Price", "Thickness", "Weight", "Length", "Z-Testing", "Base Metal Surcharge", "Alloy Surcharge", "Quality Grade", "Tower Model", "Custom..."].map(cond => <option key={cond} value={cond}>{cond}</option>)}
+                              {["Base Price", "Tower Model", "Custom..."].map(cond => <option key={cond} value={cond}>{cond}</option>)}
                             </select>
                           </td>
                           <td className="px-2 py-2">

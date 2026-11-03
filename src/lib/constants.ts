@@ -165,3 +165,14 @@ export const CONVERSION_CATEGORIES = [
     ],
   },
 ] as const;
+
+
+export const AVAILABLE_STEEL_GRADES = [
+  "S355M",
+  "S355ML",
+  "S420M",
+  "S460M",
+  "S500M",
+  "S355J2+N",
+  "S355NL",
+] as const;

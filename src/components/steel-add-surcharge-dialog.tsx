@@ -8,6 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { Plus, Layers, Check, X, Search } from "lucide-react";
 import { NORDEX_TOWER_MODELS } from "@/lib/types";
+import { AVAILABLE_STEEL_GRADES } from "@/lib/constants";
 
 export interface SurchargeItem {
   id: string;
@@ -197,8 +198,16 @@ export function AddSurchargeDialog({
                   value={condition} 
                   onChange={e => setCondition(e.target.value)} 
                   placeholder={getPlaceholder(surchargeType)} 
+                  list={surchargeType === "grade" ? "surcharge-available-grades" : undefined}
                   className="h-9 text-[13px]" 
                 />
+                {surchargeType === "grade" && (
+                  <datalist id="surcharge-available-grades">
+                    {AVAILABLE_STEEL_GRADES.map(g => (
+                      <option key={g} value={g} />
+                    ))}
+                  </datalist>
+                )}
               </div>
             )}
           </div>

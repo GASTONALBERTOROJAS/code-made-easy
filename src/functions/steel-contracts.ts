@@ -457,9 +457,14 @@ export const updateContractBaseInfo = createServerFn({ method: "POST" }).inputVa
   // Update Steel Grades if provided
   if (data.plateConditions?.steelGrades !== undefined && Array.isArray(data.plateConditions.steelGrades)) {
     await db.delete(dbSteelContractGrades).where(eq(dbSteelContractGrades.contractId, data.id));
-    if (data.plateConditions.steelGrades.length > 0) {
+    const cleanGrades: string[] = Array.from(new Set<string>(
+      data.plateConditions.steelGrades
+        .map((g: any) => (typeof g === "string" ? g.trim().toUpperCase() : ""))
+        .filter((g: string): g is string => Boolean(g))
+    ));
+    if (cleanGrades.length > 0) {
       await db.insert(dbSteelContractGrades).values(
-        data.plateConditions.steelGrades.map((g: string, i: number) => ({
+        cleanGrades.map((g: string, i: number) => ({
           id: `${data.id}-G${i}-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
           contractId: data.id,
           steelGrade: g
