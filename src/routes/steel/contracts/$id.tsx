@@ -668,17 +668,17 @@ function ContractDetail() {
               <Card className="p-6 border-0 shadow-[var(--shadow-card)] rounded-2xl bg-gradient-to-br from-muted/20 to-white">
                 <h3 className="text-[15px] font-semibold mb-5 flex items-center gap-2"><Activity className="h-4.5 w-4.5 text-primary" /> {t("steel.contracts.details.balance.title")}</h3>
                 <div className="space-y-4">
-                  <div className="flex justify-between text-[13px]"><span className="text-muted-foreground font-medium">{t("steel.contracts.details.balance.consumed")}</span><span className="font-semibold">{fmt(totalConsumed)}t</span></div>
-                  <div className="flex justify-between text-[13px]"><span className="text-muted-foreground font-medium">Forecast (Master Schedule)</span><span className="font-semibold text-primary">{fmt(predictedFutureVolume)}t</span></div>
+                  <div className="flex justify-between text-[13px]"><span className="text-muted-foreground font-medium">{t("steel.contracts.details.balance.consumed")}</span><span className="font-semibold">{fmt(totalConsumed)} tons</span></div>
+                  <div className="flex justify-between text-[13px]"><span className="text-muted-foreground font-medium">Forecast (Master Schedule)</span><span className="font-semibold text-primary">{fmt(predictedFutureVolume)} tons</span></div>
                   <div className="flex justify-between text-[13px] items-center">
                     <span className="text-muted-foreground font-medium">{t("steel.contracts.details.balance.target")}</span>
                     {isEditingProjects ? (
                       <div className="flex items-center gap-1">
                         <Input type="number" min="0" value={draftVolume} onChange={e => setDraftVolume(e.target.value)} className="h-7 text-[12px] w-20 text-right px-2" />
-                        <span className="text-muted-foreground font-medium">t</span>
+                        <span className="text-muted-foreground font-medium">tons</span>
                       </div>
                     ) : (
-                      <span className="font-semibold">{fmt(contract.targetVolumeT)}t</span>
+                      <span className="font-semibold">{fmt(contract.targetVolumeT)} tons</span>
                     )}
                   </div>
                   <div className="h-2.5 w-full bg-muted/40 overflow-hidden rounded-full shadow-inner">
@@ -687,7 +687,7 @@ function ContractDetail() {
                   <p className="text-[12px] text-right text-muted-foreground font-medium">{percentageUsed.toFixed(1)}{t("steel.contracts.details.balance.pct_used")}</p>
                   <div className="pt-4 border-t border-muted/30">
                     <p className="text-[13px] text-muted-foreground font-medium">{t("steel.contracts.details.balance.available")}</p>
-                    <p className={`text-3xl font-light mt-1 ${percentageUsed > 90 ? "text-danger" : "text-success"}`}>{fmt(remaining)}<span className="text-sm font-normal ml-1">t</span></p>
+                    <p className={`text-3xl font-light mt-1 ${percentageUsed > 90 ? "text-danger" : "text-success"}`}>{fmt(remaining)}<span className="text-sm font-normal ml-1.5">tons</span></p>
                   </div>
                 </div>
               </Card>
@@ -1593,7 +1593,7 @@ function ContractDetail() {
                         <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "var(--color-muted-foreground)" }} dy={10} />
                         <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "var(--color-muted-foreground)" }} tickFormatter={(val) => `${val/1000}k`} domain={[0, contract.targetVolumeT * 1.1]} />
                         <Tooltip contentStyle={{ borderRadius: "12px", border: "none", boxShadow: "var(--shadow-lg)", backgroundColor: "var(--color-card)", fontSize: "13px" }} itemStyle={{ fontWeight: 500 }} formatter={(value: number) => [`${fmt(value)}t`, t("steel.contracts.details.forecast.tons")]} />
-                        <ReferenceLine y={contract.targetVolumeT} stroke="var(--color-danger)" strokeDasharray="4 4" label={{ value: `${t("steel.contracts.details.forecast.limit")}: ${fmt(contract.targetVolumeT)}t`, position: "insideTopLeft", fontSize: 12, fill: "var(--color-danger)", fontWeight: 600 }} />
+                        <ReferenceLine y={contract.targetVolumeT} stroke="var(--color-danger)" strokeDasharray="4 4" label={{ value: `${t("steel.contracts.details.forecast.limit")}: ${fmt(contract.targetVolumeT)} tons`, position: "insideTopLeft", fontSize: 12, fill: "var(--color-danger)", fontWeight: 600 }} />
                         <Area type="monotone" dataKey="cumulativeConsumed" stroke="var(--color-primary)" strokeWidth={3} fillOpacity={1} fill="url(#colorCons)" name={t("steel.contracts.details.forecast.real_consumption")} />
                         <Area type="monotone" dataKey="predictedCumulative" stroke="var(--color-warning)" strokeWidth={3} strokeDasharray="6 4" fillOpacity={1} fill="url(#colorPred)" name={t("steel.contracts.details.forecast.projected_demand")} />
                       </AreaChart>
@@ -1607,8 +1607,8 @@ function ContractDetail() {
               <Card className="p-6 border-border shadow-[var(--shadow-sm)]">
                 <h3 className="text-[14px] font-semibold mb-4">{t("steel.contracts.details.forecast.projection")}</h3>
                 <div className="space-y-4">
-                  <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.forecast.final_demand")}</p><p className={`text-xl font-bold ${finalPredictedVolume > contract.targetVolumeT ? "text-danger" : ""}`}>{fmt(finalPredictedVolume)}<span className="text-sm font-normal text-muted-foreground"> / {fmt(contract.targetVolumeT)} t</span></p></div>
-                  <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.forecast.projected_balance")}</p><p className="text-xl font-bold">{fmt(contract.targetVolumeT - finalPredictedVolume)}<span className="text-sm font-normal text-muted-foreground"> t</span></p></div>
+                  <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.forecast.final_demand")}</p><p className={`text-xl font-bold ${finalPredictedVolume > contract.targetVolumeT ? "text-danger" : ""}`}>{fmt(finalPredictedVolume)}<span className="text-sm font-normal text-muted-foreground"> / {fmt(contract.targetVolumeT)} tons</span></p></div>
+                  <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.forecast.projected_balance")}</p><p className="text-xl font-bold">{fmt(contract.targetVolumeT - finalPredictedVolume)}<span className="text-sm font-normal text-muted-foreground"> tons</span></p></div>
                   <div><p className="text-[12px] text-muted-foreground">{t("steel.contracts.details.forecast.depletion")}</p><p className="text-xl font-bold">{depletionDate}</p></div>
                   <div className="pt-3 border-t border-border">
                     <p className="text-[12px] text-muted-foreground mb-1 flex items-center gap-1.5">
