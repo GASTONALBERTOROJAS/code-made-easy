@@ -928,10 +928,10 @@ function ContractDetail() {
                                       <span>Cost:</span> <strong className="text-foreground font-semibold">{(m.freightCost !== undefined && m.freightCost !== null && m.freightCost !== "") ? `${m.freightCost}€/t` : "—"}</strong>
                                     </div>
                                     <div className="text-muted-foreground flex items-center gap-1.5">
-                                      <span>MOQ:</span> <strong className="text-foreground font-semibold">{(m.moq !== undefined && m.moq !== null && m.moq !== "") ? `${m.moq}t` : (m.moqT !== undefined && m.moqT !== null && m.moqT !== "") ? `${m.moqT}t` : "—"}</strong>
+                                      <span>MOQ:</span> <strong className="text-foreground font-semibold">{(m.moq !== undefined && m.moq !== null && m.moq !== "") ? `${m.moq} tons` : (m.moqT !== undefined && m.moqT !== null && m.moqT !== "") ? `${m.moqT} tons` : "—"}</strong>
                                     </div>
                                     <div className="text-muted-foreground flex items-center gap-1.5">
-                                      <span>Transit:</span> <strong className="text-foreground font-semibold">{(m.transitTime || m.transitTimeWeeks) ? `${m.transitTime || m.transitTimeWeeks} wk` : "—"}</strong>
+                                      <span>Transit:</span> <strong className="text-foreground font-semibold">{(m.transitTime || m.transitTimeWeeks) ? `${m.transitTime || m.transitTimeWeeks} weeks` : "—"}</strong>
                                     </div>
                                     <div className="text-muted-foreground flex items-center gap-1.5 col-span-2 pt-1.5 border-t border-border/40">
                                       <span>Payment Terms:</span> <strong className="text-foreground font-semibold">{m.paymentTerms || "—"}</strong>
