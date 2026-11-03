@@ -82,13 +82,19 @@ export const getSteelContracts = createServerFn({ method: "GET" }).handler(async
       steelGrades: grades.filter(g => g.contractId === c.id).map(g => g.steelGrade || ""),
       flangeTypes: []
     },
-    currencies: prices.filter(p => p.contractId === c.id).map(p => ({
-      currency: p.currency || "EUR",
-      basePrice: Number(p.amount) || 0,
-      type: p.type || "Base Price",
-      conditions: p.conditions || "",
-      incoterm: p.incoterm || ""
-    })),
+    ...(() => {
+      const contractPrices = prices.filter(p => p.contractId === c.id);
+      const basePrices = contractPrices.filter(p => !p.type || p.type === "Base Price" || p.type === "Tower Model");
+      return {
+        currencies: (basePrices.length > 0 ? basePrices : contractPrices).map(p => ({
+          currency: p.currency || "EUR",
+          basePrice: Number(p.amount) || 0,
+          type: p.type || "Base Price",
+          conditions: p.conditions || "",
+          incoterm: p.incoterm || ""
+        }))
+      };
+    })(),
     primaryCurrency: prices.find(p => p.contractId === c.id)?.currency || "EUR",
     allowedManufacturers: manufacturers.filter(m => m.contractId === c.id).map(m => ({
       manufacturerId: m.manufacturerName || "",
@@ -108,16 +114,30 @@ export const getSteelContracts = createServerFn({ method: "GET" }).handler(async
       consumed: Number(q.consumed) || 0,
       regionScope: q.regionScope || "Global"
     })),
-    surcharges: allSurcharges.filter(s => s.contractId === c.id).map(s => ({
-      id: s.id,
-      type: s.type || "",
-      description: s.description || "",
-      isIndexed: s.isIndexed || false,
-      currency: s.currency || "",
-      amount: Number(s.amount) || 0,
-      indexSource: s.indexSource || "",
-      formula: s.formula || ""
-    })),
+    surcharges: [
+      ...allSurcharges.filter(s => s.contractId === c.id).map(s => ({
+        id: s.id,
+        type: s.type || "",
+        description: s.description || "",
+        isIndexed: s.isIndexed || false,
+        currency: s.currency || "",
+        amount: Number(s.amount) || 0,
+        indexSource: s.indexSource || "",
+        formula: s.formula || ""
+      })),
+      ...prices
+        .filter(p => p.contractId === c.id && p.type && p.type !== "Base Price" && p.type !== "Tower Model")
+        .map(p => ({
+          id: p.id,
+          type: p.type?.toLowerCase().replace(/ /g, "_") || "custom",
+          description: `${p.type} ${p.conditions || ""}`.trim(),
+          isIndexed: false,
+          currency: p.currency || "EUR",
+          amount: Number(p.amount) || 0,
+          indexSource: "",
+          formula: ""
+        }))
+    ],
     towerBatchSurcharges,
     consumptionHistory: [],
     negotiations: allHistory.filter(h => h.contractId === c.id).map(h => ({

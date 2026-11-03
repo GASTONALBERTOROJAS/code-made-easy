@@ -47,6 +47,7 @@ import {
 } from "@/components/ui/tabs";
 import { REGIONS, COUNTRY_NAMES } from "@/lib/constants";
 import { getEffectiveStatus, type Contract, type MonthlyQuota, type TowerBatchSurcharges, NORDEX_TOWER_MODELS } from "@/lib/types";
+import { AddSurchargeDialog, type SurchargeItem } from "@/components/steel-add-surcharge-dialog";
 import { getMasterScheduleProjects } from "@/functions/projects";
 import { type Project } from "@/lib/types";
 import { useI18n } from "@/lib/i18n";
@@ -204,6 +205,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   const [newGradeInput, setNewGradeInput] = useState("");
   const [contractCurrency, setContractCurrency] = useState("EUR");
   const [currencies, setCurrencies] = useState([{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }]);
+  const [surcharges, setSurcharges] = useState<SurchargeItem[]>([]);
   const [towerBatchSurcharges, setTowerBatchSurcharges] = useState<TowerBatchSurcharges>({
     tower1: 80,
     tower2: 50,
@@ -394,7 +396,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
         maxWeight &&
         (steelGrades.length > 0 || newGradeInput.trim()) &&
         currencies.length > 0 &&
-        currencies.every(c => c.basePrice && parseFloat(c.basePrice.toString()) > 0 && c.conditions)
+        currencies.some(c => (c.type === "Base Price" || !c.type) && c.basePrice && parseFloat(c.basePrice.toString()) > 0)
       );
 
   const isValid = Boolean(
@@ -626,20 +628,45 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
               incoterm: rule.name || `Combination ${rIdx + 1}`
             }))
           )
-        : currencies.map(c => ({
-            type: c.type,
-            currency: contractCurrency,
-            basePrice: parseFloat(c.basePrice) || 0,
-            conditions: c.conditions || "Base price",
-            incoterm: isGlobalIncoterm ? undefined : (c.incoterm || undefined)
-          })),
+        : currencies
+            .filter(c => !c.type || c.type === "Base Price")
+            .map(c => ({
+              type: "Base Price",
+              currency: contractCurrency,
+              basePrice: parseFloat(c.basePrice) || 0,
+              conditions: c.conditions || "Base price",
+              incoterm: isGlobalIncoterm ? undefined : (c.incoterm || undefined)
+            })),
       primaryCurrency: contractCurrency,
       validFrom: formatDateForSave(validFrom) || "2026-07-01",
       validUntil: formatDateForSave(validUntil) || "2027-06-30",
       productionTimeWeeks: parseInt(productionTime) || 4,
       orderCutOffDate: orderCutOff || undefined,
       ...(isGlobalIncoterm ? { globalIncoterm: incoterm || "FCA" } : {}),
-      surcharges: [],
+      surcharges: [
+        ...surcharges.map((s, idx) => ({
+          id: s.id || `S-${idx}`,
+          type: s.type || "custom",
+          description: s.description || "",
+          isIndexed: Boolean(s.isIndexed),
+          currency: s.currency || contractCurrency,
+          amount: Number(s.amount) || 0,
+          indexSource: s.indexSource || "",
+          formula: s.formula || "",
+        })),
+        ...currencies
+          .filter(c => c.type && c.type !== "Base Price")
+          .map((c, idx) => ({
+            id: `S-legacy-${idx}`,
+            type: c.type.toLowerCase().replace(/ /g, "_"),
+            description: `${c.type} ${c.conditions || ""}`.trim(),
+            isIndexed: false,
+            currency: contractCurrency,
+            amount: parseFloat(c.basePrice) || 0,
+            indexSource: "",
+            formula: ""
+          }))
+      ],
       towerBatchSurcharges,
       notes: additionalConditions || undefined,
       allowedManufacturers: Object.entries(allowedManufacturersMap).flatMap(([region, mfs]) => mfs.map(m => ({
@@ -679,6 +706,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       setOpen(false);
       setSupplier(""); setCountry(""); setVolume(""); setIncoterm("FCA"); setIsGlobalIncoterm(true);
       setContractCurrency("EUR"); setCurrencies([{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }]);
+      setSurcharges([]);
       setTowerBatchSurcharges({ tower1: 80, tower2: 50, tower3: 30, tower4: 15, towerOver4: 0 });
       setHasQuotas(false); setMonthlyQuotas([]);
       setAllowedManufacturersMap({}); setAdditionalConditions(""); setProductionTime("4");
@@ -1247,60 +1275,41 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                   </div>
                 ) : (
                   <div>
-                <div className="flex items-center justify-between mb-2">
-                  <div className="space-y-0.5">
-                    <Label className="text-[14px] font-bold text-foreground">{t("steel.contracts.new.pricing")} <span className="text-danger">*</span></Label>
-                    <p className="text-[12px] text-muted-foreground">{t("steel.contracts.new.pricingDesc")}</p>
-                  </div>
-                  <Button type="button" variant="outline" onClick={addCurrency} className="h-9 text-[13px] px-4 bg-muted/20">
-                    <Plus className="w-4 h-4 mr-2" /> {t("steel.contracts.new.addCondition")}
-                  </Button>
-                </div>
-
-                <div className="bg-muted/5 border border-border rounded-xl p-4 space-y-3 shadow-sm">
-                  <div className="hidden md:grid grid-cols-[160px_90px_130px_1fr_40px] gap-3 px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                    <div>{t("steel.contracts.details.basePrices.type") || "Tipo"}</div>
-                    <div className="text-center">{t("steel.contracts.details.currencies.title") || "Moneda"}</div>
-                    <div>{t("steel.contracts.details.basePrices.basePrice") || "Coste"} <span className="text-danger">*</span></div>
-                    <div>{t("steel.contracts.details.basePrices.condition") || "Condición / Detalle"}</div>
-                    <div></div>
+                {/* Section 1: Precios Base (Base Prices) */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="space-y-0.5">
+                      <Label className="text-[14px] font-bold text-foreground flex items-center gap-2">
+                        <DollarSign className="w-4 h-4 text-primary" />
+                        {t("steel.contracts.details.basePrices.title") || (lang === "es" ? "Precios Base" : "Base Prices")} <span className="text-danger">*</span>
+                      </Label>
+                      <p className="text-[12px] text-muted-foreground">
+                        {t("steel.contracts.new.pricingDesc") || (lang === "es" ? "Coste base por tonelada de chapa de acero" : "Base cost per ton of plate steel")}
+                      </p>
+                    </div>
+                    <Button type="button" variant="outline" size="sm" onClick={addCurrency} className="h-8 text-[12px] px-3 bg-muted/20">
+                      <Plus className="w-3.5 h-3.5 mr-1.5" /> {lang === "es" ? "Añadir Precio Base" : "Add Base Price"}
+                    </Button>
                   </div>
 
-                  {currencies.map((curr, idx) => {
-                    const getConditionLabel = (cond: string) => {
-                      switch (cond) {
-                        case "Base Price": return t("steel.contracts.new.cond.base");
-                        case "Quality Grade": return t("steel.contracts.new.cond.quality");
-                        case "Thickness": return t("steel.contracts.new.cond.thickness");
-                        case "Weight": return t("steel.contracts.new.cond.weight");
-                        case "Length": return t("steel.contracts.new.cond.length");
-                        case "Z-Testing": return t("steel.contracts.new.cond.ztest");
-                        case "Base Metal Surcharge": return t("steel.contracts.new.cond.baseMetal");
-                        case "Alloy Surcharge": return t("steel.contracts.new.cond.alloy");
-                        case "Tower Model": return t("steel.contracts.new.cond.towerModel" as never) || "Modelo de Torre";
-                        case "Custom...": return t("steel.contracts.new.cond.custom");
-                        default: return cond;
-                      }
-                    };
-                    const getPlaceholder = (cond: string) => {
-                      switch (cond) {
-                        case "Thickness": return t("steel.contracts.new.cond.placeholder.thickness");
-                        case "Weight": return t("steel.contracts.new.cond.placeholder.weight");
-                        case "Length": return t("steel.contracts.new.cond.placeholder.length");
-                        case "Tower Model": return t("steel.contracts.new.cond.placeholder.towerModel" as never) || "Ej. N163/5.X, N149/5.X...";
-                        default: return t("steel.contracts.new.cond.placeholder.other");
-                      }
-                    };
+                  <div className="bg-muted/5 border border-border rounded-xl p-3.5 space-y-2.5 shadow-xs">
+                    <div className="hidden md:grid grid-cols-[140px_90px_130px_1fr_40px] gap-3 px-3 pb-1 text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground">
+                      <div>{t("steel.contracts.details.basePrices.type") || "Tipo"}</div>
+                      <div className="text-center">{t("steel.contracts.details.currencies.title") || "Moneda"}</div>
+                      <div>{t("steel.contracts.details.basePrices.basePrice") || "Coste"} <span className="text-danger">*</span></div>
+                      <div>{t("steel.contracts.details.basePrices.condition") || "Condición / Detalle"}</div>
+                      <div></div>
+                    </div>
 
-                    return (
-                      <div key={idx} className="grid grid-cols-[160px_90px_130px_1fr_auto] gap-3 items-start bg-background p-3 rounded-lg border border-border shadow-sm">
+                    {currencies.map((curr, idx) => (
+                      <div key={idx} className="grid grid-cols-[140px_90px_130px_1fr_auto] gap-3 items-center bg-background p-2.5 rounded-lg border border-border shadow-xs">
                         <div>
-                          <select value={curr.type} onChange={e => updateCurrency(idx, "type", e.target.value)} className="h-10 w-full rounded-md border border-border bg-muted/10 px-3 text-[13px] font-medium">
-                            {PREDEFINED_CONDITIONS.map(cond => <option key={cond} value={cond}>{getConditionLabel(cond)}</option>)}
-                          </select>
+                          <div className="h-9 flex items-center px-2.5 rounded-md border border-border bg-muted/10 text-[12.5px] font-semibold text-foreground">
+                            {curr.type || "Base Price"}
+                          </div>
                         </div>
                         <div>
-                          <div className="h-10 flex items-center justify-center px-2 rounded-md border border-primary/20 bg-primary/5 text-[12px] font-bold text-primary select-none">
+                          <div className="h-9 flex items-center justify-center px-2 rounded-md border border-primary/20 bg-primary/5 text-[12px] font-bold text-primary select-none">
                             {contractCurrency}/t
                           </div>
                         </div>
@@ -1310,92 +1319,103 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                             step="any"
                             value={curr.basePrice} 
                             onChange={e => updateCurrency(idx, "basePrice", e.target.value)} 
-                            placeholder={t("steel.contracts.new.cond.cost")} 
-                            className="h-10 text-[13px] font-semibold pr-10 text-right" 
+                            placeholder="0.00" 
+                            className="h-9 text-[13px] font-semibold pr-10 text-right" 
                           />
                           <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-muted-foreground pointer-events-none">
                             {contractCurrency}
                           </span>
                         </div>
                         <div>
-                          {curr.type === "Quality Grade" ? (
-                            <>
-                              <Input
-                                list="available-grades"
-                                value={curr.conditions.replace("Grade: ", "") === "Quality Grade" ? "" : curr.conditions.replace("Grade: ", "")}
-                                onChange={e => updateCurrency(idx, "conditions", `Grade: ${e.target.value.toUpperCase()}`)}
-                                onBlur={e => {
-                                  const val = e.target.value.trim().toUpperCase();
-                                  if (val && !steelGrades.includes(val)) {
-                                    setSteelGrades(prev => [...prev, val]);
-                                  }
-                                }}
-                                onKeyDown={e => {
-                                  if (e.key === 'Enter') {
-                                    e.preventDefault();
-                                    const val = e.currentTarget.value.trim().toUpperCase();
-                                    if (val && !steelGrades.includes(val)) {
-                                      setSteelGrades(prev => [...prev, val]);
-                                    }
-                                  }
-                                }}
-                                placeholder={t("steel.contracts.new.gradeExample")}
-                                className="h-10 w-full rounded-md border border-border bg-background px-3 text-[13px]"
-                              />
-                              <datalist id="available-grades">
-                                {steelGrades.map(grade => (
-                                  <option key={grade} value={grade} />
-                                ))}
-                              </datalist>
-                            </>
-                          ) : curr.type === "Tower Model" ? (
-                            <>
-                              <Input
-                                list="available-tower-models"
-                                value={curr.conditions.replace(/^(Model: |Modelo: )/i, "") === "Tower Model" ? "" : curr.conditions.replace(/^(Model: |Modelo: )/i, "")}
-                                onChange={e => updateCurrency(idx, "conditions", `Model: ${e.target.value.trim()}`)}
-                                placeholder={t("steel.contracts.new.cond.placeholder.towerModel" as never)}
-                                className="h-10 w-full rounded-md border border-border bg-background px-3 text-[13px]"
-                              />
-                              <datalist id="available-tower-models">
-                                {NORDEX_TOWER_MODELS.map(model => (
-                                  <option key={model} value={model} />
-                                ))}
-                              </datalist>
-                            </>
-                          ) : curr.type !== "Base Price" ? (
-                            <Input 
-                              value={curr.conditions === curr.type ? "" : curr.conditions} 
-                              onChange={e => updateCurrency(idx, "conditions", e.target.value)} 
-                              placeholder={getPlaceholder(curr.type)}
-                              className="h-10 text-[13px]" 
-                            />
-                          ) : (
-                            <Input 
-                              value={curr.conditions === "Base Price" ? "" : curr.conditions} 
-                              onChange={e => updateCurrency(idx, "conditions", e.target.value)} 
-                              placeholder="Base Price"
-                              className="h-10 text-[13px]" 
-                            />
-                          )}
+                          <Input 
+                            value={curr.conditions} 
+                            onChange={e => updateCurrency(idx, "conditions", e.target.value)} 
+                            placeholder={lang === "es" ? "Ej. Precio Base Estándar, Según Incoterm..." : "E.g. Standard Base Price..."}
+                            className="h-9 text-[12.5px]" 
+                          />
                         </div>
                         {currencies.length > 1 ? (
-                          <Button variant="ghost" onClick={() => removeCurrency(idx)} className="h-10 w-10 p-0 shrink-0 text-danger hover:text-danger hover:bg-danger/10"><Trash2 className="w-4 h-4" /></Button>
-                        ) : <div className="w-10" />}
+                          <Button variant="ghost" size="sm" onClick={() => removeCurrency(idx)} className="h-8 w-8 p-0 text-danger hover:bg-danger/10">
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </Button>
+                        ) : <div className="w-8" />}
                       </div>
-                    );
-                  })}
+                    ))}
+                  </div>
                 </div>
 
-                {/* Info tip: plate technical surcharges (only for technical_plate / Rest of World) */}
-                <div className="flex items-start gap-3 rounded-xl border border-emerald-200/60 bg-emerald-50/40 px-4 py-3 mt-3">
-                  <Info className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
-                  <div className="text-[12px] text-emerald-900/80 leading-relaxed">
-                    <span className="font-bold">{lang === "es" ? "Recargos técnicos de chapa (Espesor / Grado):" : "Plate Technical Surcharges (Thickness / Grade):"}</span>{" "}
-                    {lang === "es"
-                      ? "Agrégalos en la tabla de Precios Base de arriba usando el tipo \"Thickness\" o \"Quality Grade\". Por ejemplo: 'Thickness ≥40mm → +25 €/t', 'Grade S420M → +45 €/t'. En la vista de detalle del contrato aparecerán clasificados automáticamente en la sección \"Técnicos de Chapa\"."
-                      : "Add them in the Base Prices table above using the \"Thickness\" or \"Quality Grade\" condition types. E.g. 'Thickness ≥40mm → +25 €/t', 'Grade S420M → +45 €/t'. In the contract detail view they'll automatically appear under the \"Plate Technical\" section."}
+                {/* Section 2: Recargos Técnicos e Indexados (Surcharges) */}
+                <div className="space-y-3 pt-2 border-t border-border/60">
+                  <div className="flex items-center justify-between">
+                    <div className="space-y-0.5">
+                      <Label className="text-[14px] font-bold text-foreground flex items-center gap-2">
+                        <DollarSign className="w-4 h-4 text-amber-600" />
+                        {t("steel.contracts.details.surcharges.title") || (lang === "es" ? "Recargos Técnicos e Indexados (Surcharges)" : "Technical & Market Surcharges")}
+                      </Label>
+                      <p className="text-[12px] text-muted-foreground">
+                        {lang === "es"
+                          ? "Recargos opcionales por espesor, ancho, peso, grado de calidad, metal base, aleación o modelo de torre."
+                          : "Optional surcharges for thickness, width, weight, grade, base metal, alloy or tower models."}
+                      </p>
+                    </div>
+                    <AddSurchargeDialog 
+                      onAdd={s => setSurcharges(prev => [...prev, s])} 
+                      contractCurrency={contractCurrency} 
+                      availableFullTowers={availableFullTowers} 
+                    />
                   </div>
+
+                  {surcharges.length > 0 ? (
+                    <div className="border border-border rounded-xl overflow-hidden bg-background shadow-xs">
+                      <table className="w-full text-[12.5px]">
+                        <thead className="bg-muted/40">
+                          <tr className="text-left text-[10.5px] uppercase tracking-wider text-muted-foreground border-b border-border">
+                            <th className="px-3.5 py-2 font-semibold">{t("steel.contracts.details.surcharges.type") || "Tipo"}</th>
+                            <th className="px-3.5 py-2 font-semibold">{t("steel.contracts.details.surcharges.description") || "Descripción"}</th>
+                            <th className="px-3.5 py-2 font-semibold text-right">{t("steel.contracts.details.surcharges.value") || "Valor"}</th>
+                            <th className="px-3.5 py-2 font-semibold">{t("steel.contracts.details.surcharges.index") || "Índice / Fuente"}</th>
+                            <th className="px-2 py-2 w-8"></th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                          {surcharges.map((s, sIdx) => (
+                            <tr key={s.id || sIdx} className="hover:bg-muted/5">
+                              <td className="px-3.5 py-2.5">
+                                <Badge variant="outline" className={`text-[10px] uppercase font-bold ${s.isIndexed ? "text-primary border-primary/30 bg-primary/5" : "text-amber-700 border-amber-300/50 bg-amber-50/60"}`}>
+                                  {s.isIndexed ? (lang === "es" ? "Indexado" : "Indexed") : (lang === "es" ? "Fijo" : "Fixed")}
+                                </Badge>
+                              </td>
+                              <td className="px-3.5 py-2.5 font-medium">{s.description}</td>
+                              <td className="px-3.5 py-2.5 font-mono text-right font-semibold">
+                                {s.isIndexed ? (s.formula || "Fórmula") : `+${s.amount} ${s.currency || contractCurrency}/t`}
+                              </td>
+                              <td className="px-3.5 py-2.5 text-muted-foreground text-[11px]">
+                                {s.isIndexed ? `${s.indexSource || ""}` : "—"}
+                              </td>
+                              <td className="px-2 py-2.5 text-right">
+                                <button 
+                                  type="button" 
+                                  onClick={() => setSurcharges(prev => prev.filter((_, idx) => idx !== sIdx))} 
+                                  className="text-muted-foreground hover:text-danger p-1 rounded transition-colors"
+                                  title={lang === "es" ? "Eliminar recargo" : "Remove surcharge"}
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <div className="p-4 rounded-xl border border-dashed border-border/80 text-center bg-background/50">
+                      <p className="text-[12px] text-muted-foreground italic">
+                        {lang === "es" 
+                          ? "Sin recargos técnicos configurados (opcional). Haz clic en '+ Añadir Recargo' si el contrato incluye recargos específicos." 
+                          : "No surcharges configured (optional). Click '+ Add Surcharge' if this contract includes specific surcharges."}
+                      </p>
+                    </div>
+                  )}
                 </div>
                 </div>
                 )}
