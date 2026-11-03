@@ -1429,7 +1429,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                           {t("steel.contracts.batch.calloutTitle" as never)}
                         </h4>
                         <Badge variant="outline" className="text-[10.5px] font-semibold bg-primary/5 text-primary border-primary/20">
-                          {lang === "es" ? `Aplicado a la chapa (${contractCurrency}/t)` : `Applied to plate steel (${contractCurrency}/t)`}
+                          {lang === "es" ? `Aplicado a la chapa (${contractCurrency}/ton)` : `Applied to plate steel (${contractCurrency}/ton)`}
                         </Badge>
                       </div>
                       <p className="text-[12px] text-muted-foreground mt-1 leading-relaxed">
@@ -1440,34 +1440,66 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
 
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                     {[
-                      { key: "tower1" as const, label: lang === "es" ? "1 Torre" : "1 Tower", defaultVal: 80 },
-                      { key: "tower2" as const, label: lang === "es" ? "2 Torres" : "2 Towers", defaultVal: 50 },
-                      { key: "tower3" as const, label: lang === "es" ? "3 Torres" : "3 Towers", defaultVal: 30 },
-                      { key: "tower4" as const, label: lang === "es" ? "4 Torres" : "4 Towers", defaultVal: 15 },
-                      { key: "towerOver4" as const, label: lang === "es" ? "> 4 Torres" : "> 4 Towers", defaultVal: 0 },
-                    ].map(tier => (
-                      <div key={tier.key} className="p-3 rounded-lg border border-border/80 bg-muted/5 hover:border-primary/40 transition-colors flex flex-col justify-between gap-2">
-                        <div>
-                          <span className="text-[13px] font-bold text-foreground">{tier.label}</span>
+                      { key: "tower1" as const, label: lang === "es" ? "1 Torre" : "1 Tower", defaultVal: 80, isBase: false },
+                      { key: "tower2" as const, label: lang === "es" ? "2 Torres" : "2 Towers", defaultVal: 50, isBase: false },
+                      { key: "tower3" as const, label: lang === "es" ? "3 Torres" : "3 Towers", defaultVal: 30, isBase: false },
+                      { key: "tower4" as const, label: lang === "es" ? "4 Torres" : "4 Towers", defaultVal: 15, isBase: false },
+                      { key: "towerOver4" as const, label: lang === "es" ? "> 4 Torres" : "> 4 Towers", defaultVal: 0, isBase: true },
+                    ].map(tier => {
+                      const currentVal = towerBatchSurcharges[tier.key];
+                      return (
+                        <div
+                          key={tier.key}
+                          className={cn(
+                            "p-3.5 rounded-xl border transition-all flex flex-col justify-between gap-3 shadow-2xs",
+                            tier.isBase
+                              ? "border-emerald-500/30 bg-emerald-500/5 hover:border-emerald-500/50"
+                              : "border-border/80 bg-background hover:border-primary/40"
+                          )}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-[13px] font-bold text-foreground">{tier.label}</span>
+                            {tier.isBase ? (
+                              <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 rounded-md">
+                                {lang === "es" ? "Base" : "Base"}
+                              </span>
+                            ) : (
+                              <span className="text-[10.5px] font-medium text-muted-foreground/70">
+                                {lang === "es" ? "Recargo" : "Surcharge"}
+                              </span>
+                            )}
+                          </div>
+                          <div className="relative">
+                            <Input
+                              type="number"
+                              step="any"
+                              min="0"
+                              value={currentVal}
+                              onChange={e => {
+                                const val = parseFloat(e.target.value) || 0;
+                                setTowerBatchSurcharges(prev => ({ ...prev, [tier.key]: val }));
+                              }}
+                              className={cn(
+                                "h-9 text-[14px] font-bold pr-16 text-right transition-colors border-border/80",
+                                tier.isBase && currentVal === 0
+                                  ? "bg-emerald-500/5 text-emerald-700 dark:text-emerald-400 border-emerald-500/20"
+                                  : "bg-muted/10 text-foreground"
+                              )}
+                            />
+                            <span
+                              className={cn(
+                                "absolute right-2.5 top-1/2 -translate-y-1/2 text-[10.5px] font-bold pointer-events-none",
+                                tier.isBase && currentVal === 0
+                                  ? "text-emerald-700/80 dark:text-emerald-400/80"
+                                  : "text-muted-foreground"
+                              )}
+                            >
+                              +{contractCurrency}/ton
+                            </span>
+                          </div>
                         </div>
-                        <div className="relative mt-1">
-                          <Input
-                            type="number"
-                            step="any"
-                            min="0"
-                            value={towerBatchSurcharges[tier.key]}
-                            onChange={e => {
-                              const val = parseFloat(e.target.value) || 0;
-                              setTowerBatchSurcharges(prev => ({ ...prev, [tier.key]: val }));
-                            }}
-                            className="h-9 text-[13px] font-bold pr-16 text-right bg-background"
-                          />
-                          <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-muted-foreground pointer-events-none">
-                            +{contractCurrency}/ton
-                          </span>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
 
