@@ -1296,137 +1296,122 @@ function ContractDetail() {
                 </table>
               </Card>
 
-              {/* Surcharges — grouped by category */}
+              {/* Surcharges — unified table */}
               <Card className="p-6 border-border shadow-[var(--shadow-sm)] h-full flex flex-col">
                 <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-[15px] font-semibold flex items-center gap-2"><DollarSign className="h-4 w-4 text-muted-foreground" /> {t("steel.contracts.details.surcharges.title")}</h3>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-[15px] font-semibold flex items-center gap-2">
+                      <DollarSign className="h-4 w-4 text-muted-foreground" />
+                      {t("steel.contracts.details.surcharges.title")}
+                    </h3>
+                  </div>
                   <AddSurchargeDialog onAdd={addSurcharge} availableCurrencies={[contractCurrency]} contractCurrency={contractCurrency} availableFullTowers={availableFullTowers} />
                 </div>
 
-                {/* ── Group 1: Plate Technical (Thickness / Grade / Weight / Z-Test) ── */}
                 {(() => {
                   const PLATE_TECHNICAL_TYPES = ["thickness", "quality_grade", "grade", "weight", "length", "z_test", "z-test", "ztesting"];
                   
-                  const towerModelSurcharges = (contract.surcharges || []).filter((s: any) => {
+                  const allSurcharges = (contract.surcharges || []).filter((s: any) => {
                     const t = (s.type || "").toLowerCase().replace(/[- ]/g, "_");
-                    if (t === "tower_batch") return false;
-                    const d = (s.description || "").toLowerCase();
-                    return t === "tower_model" || t === "model" || Boolean(s.model) || (d.includes("modelo") || d.includes("tower model") || d.includes("model "));
+                    return t !== "tower_batch";
                   });
 
-                  const plateSurcharges = (contract.surcharges || []).filter((s: any) => {
+                  const getCategoryMeta = (s: any) => {
                     const t = (s.type || "").toLowerCase().replace(/[- ]/g, "_");
-                    if (t === "tower_batch" || t === "tower_model" || t === "model" || s.model) return false;
                     const d = (s.description || "").toLowerCase();
-                    if (d.includes("modelo") || d.includes("tower model")) return false;
-                    return (
+                    if (t === "tower_model" || t === "model" || Boolean(s.model) || d.includes("modelo") || d.includes("tower model") || d.includes("model ")) {
+                      return {
+                        label: lang === "es" ? "Modelo Torre" : "Tower Model",
+                        badgeClass: "text-purple-700 bg-purple-50 border-purple-200/60 dark:text-purple-400 dark:bg-purple-950/40 dark:border-purple-800/40"
+                      };
+                    }
+                    if (
                       PLATE_TECHNICAL_TYPES.includes(t) ||
                       d.includes("thick") || d.includes("espesor") ||
                       d.includes("grade") || d.includes("grado") ||
                       d.includes("z-test") || d.includes("z test") ||
                       (!s.isIndexed && (d.includes("weight") || d.includes("length")))
-                    );
-                  });
-
-                  const marketSurcharges = (contract.surcharges || []).filter((s: any) => {
-                    const t = (s.type || "").toLowerCase().replace(/[- ]/g, "_");
-                    if (t === "tower_batch" || t === "tower_model" || t === "model" || s.model) return false;
-                    const d = (s.description || "").toLowerCase();
-                    if (d.includes("modelo") || d.includes("tower model")) return false;
-                    const isPlate = PLATE_TECHNICAL_TYPES.includes(t) ||
-                      d.includes("thick") || d.includes("espesor") ||
-                      d.includes("grade") || d.includes("grado") ||
-                      d.includes("z-test") || d.includes("z test") ||
-                      (!s.isIndexed && (d.includes("weight") || d.includes("length")));
-                    return !isPlate;
-                  });
-
-                  const SurchargeRow = ({ s }: { s: any }) => (
-                    <tr key={s.id} className="hover:bg-muted/5">
-                      <td className="px-4 py-2.5">
-                        <Badge variant="outline" className={`text-[10px] uppercase font-bold ${s.isIndexed ? "text-primary border-primary/30 bg-primary/5" : "text-amber-700 border-amber-300/50 bg-amber-50/60"}`}>
-                          {s.isIndexed ? (lang === "es" ? "Indexado" : "Indexed") : (lang === "es" ? "Fijo" : "Fixed")}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-2.5 font-medium text-[12.5px]">{s.description}</td>
-                      <td className="px-4 py-2.5 font-mono text-[12px] text-right font-semibold">{s.isIndexed ? s.formula : `+${s.amount} ${s.currency || "EUR"}/t`}</td>
-                      <td className="px-4 py-2.5 text-muted-foreground text-[11px]">{s.isIndexed ? s.indexSource : "—"}</td>
-                      <td className="px-2 py-2.5 text-right">
-                        <button onClick={() => removeSurcharge(s.id)} className="text-muted-foreground hover:text-danger p-1 rounded"><Trash2 className="h-3.5 w-3.5" /></button>
-                      </td>
-                    </tr>
-                  );
-
-                  const TableHead = () => (
-                    <thead className="bg-muted/30">
-                      <tr className="text-left text-[10px] uppercase tracking-wider text-muted-foreground">
-                        <th className="px-4 py-2 font-semibold w-20">{t("steel.contracts.details.surcharges.type")}</th>
-                        <th className="px-4 py-2 font-semibold">{t("steel.contracts.details.surcharges.description")}</th>
-                        <th className="px-4 py-2 font-semibold text-right">{t("steel.contracts.details.surcharges.value")}</th>
-                        <th className="px-4 py-2 font-semibold">{t("steel.contracts.details.surcharges.index")}</th>
-                        <th className="px-2 py-2 w-8"></th>
-                      </tr>
-                    </thead>
-                  );
+                    ) {
+                      return {
+                        label: lang === "es" ? "Técnico Chapa" : "Plate Technical",
+                        badgeClass: "text-emerald-700 bg-emerald-50 border-emerald-200/60 dark:text-emerald-400 dark:bg-emerald-950/40 dark:border-emerald-800/40"
+                      };
+                    }
+                    return {
+                      label: lang === "es" ? "Mercado" : "Market / Index",
+                      badgeClass: "text-blue-700 bg-blue-50 border-blue-200/60 dark:text-blue-400 dark:bg-blue-950/40 dark:border-blue-800/40"
+                    };
+                  };
 
                   return (
-                    <div className="space-y-5 flex-1">
-                      {/* Plate Technical */}
-                      <div>
-                        <div className="flex items-center gap-2 mb-2">
-                          <span className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200/60 px-2 py-0.5 rounded-full">
-                            {lang === "es" ? "Técnicos de Chapa (Espesor / Grado)" : "Plate Technical (Thickness / Grade)"}
-                          </span>
-                          <span className="text-[10px] text-muted-foreground">{lang === "es" ? "Aplicado estrictamente a chapa (€/t)" : "Applied strictly to plate steel (€/t)"}</span>
-                        </div>
-                        <table className="w-full text-[12.5px] rounded-lg overflow-hidden border border-border/50">
-                          <TableHead />
-                          <tbody className="divide-y divide-border/50">
-                            {plateSurcharges.length > 0
-                              ? plateSurcharges.map((s: any) => <SurchargeRow key={s.id} s={s} />)
-                              : <tr><td colSpan={5} className="px-4 py-3 text-center text-muted-foreground text-[11px] italic">{lang === "es" ? "Sin recargos técnicos de chapa" : "No plate technical surcharges"}</td></tr>
-                            }
-                          </tbody>
-                        </table>
-                      </div>
-
-                      {/* Tower Model (Catalog) */}
-                      <div>
-                        <div className="flex items-center gap-2 mb-2">
-                          <span className="text-[10.5px] font-bold uppercase tracking-wider text-purple-700 bg-purple-50 border border-purple-200/60 px-2 py-0.5 rounded-full">
-                            {t("steel.contracts.details.surcharges.towerModelGroup" as never)}
-                          </span>
-                          <span className="text-[10px] text-muted-foreground">{t("steel.contracts.details.surcharges.towerModelDesc" as never, { curr: contractCurrency })}</span>
-                        </div>
-                        <table className="w-full text-[12.5px] rounded-lg overflow-hidden border border-border/50">
-                          <TableHead />
-                          <tbody className="divide-y divide-border/50">
-                            {towerModelSurcharges.length > 0
-                              ? towerModelSurcharges.map((s: any) => <SurchargeRow key={s.id} s={s} />)
-                              : <tr><td colSpan={5} className="px-4 py-3 text-center text-muted-foreground text-[11px] italic">{lang === "es" ? "Sin recargos por modelo de torre" : "No tower model surcharges"}</td></tr>
-                            }
-                          </tbody>
-                        </table>
-                      </div>
-
-                      {/* Market / Indexed */}
-                      <div>
-                        <div className="flex items-center gap-2 mb-2">
-                          <span className="text-[10.5px] font-bold uppercase tracking-wider text-blue-700 bg-blue-50 border border-blue-200/60 px-2 py-0.5 rounded-full">
-                            {lang === "es" ? "Mercado / Indexados" : "Market / Indexed"}
-                          </span>
-                          <span className="text-[10px] text-muted-foreground">{lang === "es" ? "Recargos variables o indexados a índice de mercado" : "Variable or market-indexed surcharges"}</span>
-                        </div>
-                        <table className="w-full text-[12.5px] rounded-lg overflow-hidden border border-border/50">
-                          <TableHead />
-                          <tbody className="divide-y divide-border/50">
-                            {marketSurcharges.length > 0
-                              ? marketSurcharges.map((s: any) => <SurchargeRow key={s.id} s={s} />)
-                              : <tr><td colSpan={5} className="px-4 py-3 text-center text-muted-foreground text-[11px] italic">{lang === "es" ? "Sin recargos de mercado" : "No market surcharges"}</td></tr>
-                            }
-                          </tbody>
-                        </table>
-                      </div>
+                    <div className="flex-1 overflow-x-auto">
+                      <table className="w-full text-[12.5px] rounded-lg overflow-hidden border border-border/50">
+                        <thead className="bg-muted/30">
+                          <tr className="text-left text-[10px] uppercase tracking-wider text-muted-foreground">
+                            <th className="px-4 py-2.5 font-semibold w-28">
+                              {lang === "es" ? "Categoría" : "Category"}
+                            </th>
+                            <th className="px-4 py-2.5 font-semibold w-20">
+                              {t("steel.contracts.details.surcharges.type")}
+                            </th>
+                            <th className="px-4 py-2.5 font-semibold">
+                              {t("steel.contracts.details.surcharges.description")}
+                            </th>
+                            <th className="px-4 py-2.5 font-semibold text-right">
+                              {t("steel.contracts.details.surcharges.value")}
+                            </th>
+                            <th className="px-4 py-2.5 font-semibold">
+                              {t("steel.contracts.details.surcharges.index")}
+                            </th>
+                            <th className="px-2 py-2.5 w-8"></th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border/50">
+                          {allSurcharges.length > 0 ? (
+                            allSurcharges.map((s: any) => {
+                              const meta = getCategoryMeta(s);
+                              return (
+                                <tr key={s.id} className="hover:bg-muted/5 transition-colors">
+                                  <td className="px-4 py-2.5">
+                                    <Badge variant="outline" className={cn("text-[9.5px] font-bold uppercase", meta.badgeClass)}>
+                                      {meta.label}
+                                    </Badge>
+                                  </td>
+                                  <td className="px-4 py-2.5">
+                                    <Badge variant="outline" className={cn("text-[10px] uppercase font-bold", s.isIndexed ? "text-primary border-primary/30 bg-primary/5" : "text-amber-700 border-amber-300/50 bg-amber-50/60 dark:text-amber-400 dark:bg-amber-950/30")}>
+                                      {s.isIndexed ? (lang === "es" ? "Indexado" : "Indexed") : (lang === "es" ? "Fijo" : "Fixed")}
+                                    </Badge>
+                                  </td>
+                                  <td className="px-4 py-2.5 font-medium text-[12.5px] text-foreground">
+                                    {s.description}
+                                  </td>
+                                  <td className="px-4 py-2.5 font-mono text-[12px] text-right font-semibold">
+                                    {s.isIndexed ? s.formula : `+${s.amount} ${s.currency || "EUR"}/ton`}
+                                  </td>
+                                  <td className="px-4 py-2.5 text-muted-foreground text-[11px]">
+                                    {s.isIndexed ? s.indexSource : "—"}
+                                  </td>
+                                  <td className="px-2 py-2.5 text-right">
+                                    <button
+                                      onClick={() => removeSurcharge(s.id)}
+                                      className="text-muted-foreground hover:text-danger p-1 rounded transition-colors"
+                                      title={lang === "es" ? "Eliminar recargo" : "Delete surcharge"}
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          ) : (
+                            <tr>
+                              <td colSpan={6} className="px-4 py-4 text-left text-muted-foreground text-[12px]">
+                                {lang === "es" ? "Sin recargos registrados para este contrato." : "No surcharges registered for this contract."}
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
                     </div>
                   );
                 })()}
