@@ -97,6 +97,9 @@ import {
   type PvoSimulationResult,
 } from "@/functions/internals-pricelists";
 import { getInternalsSuppliers } from "@/functions/internals-suppliers";
+import { getInternalsLogisticsContracts, deleteInternalsLogisticsContract } from "@/functions/internals-logistics";
+import { NewLogisticsContractDialog } from "./contracts/components/NewLogisticsContractDialog";
+import type { InternalsLogisticsContract, InternalsLogisticsTier } from "@/lib/types";
 import {
   INTERNALS_COMPONENTS,
   INTERNALS_CATEGORIES,
@@ -106,13 +109,14 @@ import {
 
 export const Route = createFileRoute("/internals/pricelists")({
   loader: async () => {
-    const [pricelistsData, marketIndices, matrixData, suppliersData, towerBomData, pvoData] = await Promise.all([
+    const [pricelistsData, marketIndices, matrixData, suppliersData, towerBomData, pvoData, logisticsContractsData] = await Promise.all([
       getInternalsPricelists(),
       getInternalsMarketIndices(),
       getInternalsComparisonMatrix({ data: { category: "Supply Cable (LV)", destinationRegion: "DE", roundFilter: "Latest / Final", groupBy: "tower" } }),
       getInternalsSuppliers(),
       getInternalsTowerBom({ data: {} }),
       getInternalsPvoSimulation({ data: { category: "Supply Cable (LV)" } }),
+      getInternalsLogisticsContracts(),
     ]);
     return {
       pricelists: pricelistsData.pricelists,
@@ -122,6 +126,7 @@ export const Route = createFileRoute("/internals/pricelists")({
       suppliers: suppliersData,
       towerBom: towerBomData,
       pvo: pvoData,
+      logisticsContracts: logisticsContractsData,
     };
   },
   component: InternalsPriceListPage,
@@ -354,6 +359,61 @@ function InternalsPriceListPage() {
     queryFn: () => getInternalsSuppliers(),
     initialData: loaderData.suppliers,
   });
+
+  const { data: logisticsContracts = [] } = useQuery({
+    queryKey: ["internals-logistics-contracts"],
+    queryFn: () => getInternalsLogisticsContracts(),
+    initialData: (loaderData as any).logisticsContracts || [],
+  });
+
+  const [activeMainTab, setActiveMainTab] = useState<"price_list" | "logistics">("price_list");
+  const [logisticsSearch, setLogisticsSearch] = useState("");
+  const [logisticsDestFilter, setLogisticsDestFilter] = useState<string>("all");
+
+  const relevantLogisticsContracts = useMemo(() => {
+    if (!logisticsContracts) return [];
+    const aliases = getCategoryAliases(activeCategory);
+
+    // Get all supplier names associated with activeCategory
+    const categorySupplierNames = new Set<string>();
+    (dbSuppliers || []).forEach((s) => {
+      if (s.categories && aliases.some((a) => s.categories?.includes(a))) {
+        categorySupplierNames.add(s.name.trim().toLowerCase());
+      }
+    });
+
+    (pricelistsData?.pricelists || []).forEach((pl) => {
+      if (pl.category === activeCategory || aliases.includes(pl.category)) {
+        categorySupplierNames.add(pl.supplierName.trim().toLowerCase());
+      }
+    });
+
+    return (logisticsContracts as InternalsLogisticsContract[]).filter((c: InternalsLogisticsContract) => {
+      const cSup = c.supplierName.trim().toLowerCase();
+      const search = logisticsSearch.trim().toLowerCase();
+      if (
+        search &&
+        !c.id.toLowerCase().includes(search) &&
+        !cSup.includes(search) &&
+        !c.logisticsProvider.toLowerCase().includes(search) &&
+        !c.destinationName.toLowerCase().includes(search)
+      ) {
+        return false;
+      }
+
+      if (logisticsDestFilter !== "all" && c.deliveryDestinationType !== logisticsDestFilter) {
+        return false;
+      }
+
+      if (categorySupplierNames.size === 0) return true;
+      return (
+        categorySupplierNames.has(cSup) ||
+        Array.from(categorySupplierNames).some(
+          (name) => cSup.includes(name) || name.includes(cSup)
+        )
+      );
+    });
+  }, [logisticsContracts, dbSuppliers, pricelistsData?.pricelists, activeCategory, logisticsSearch, logisticsDestFilter]);
 
   const categorySuppliers = useMemo(() => {
     if (!dbSuppliers) return [];
@@ -1452,28 +1512,22 @@ function InternalsPriceListPage() {
         )}
       </div>
 
-      {/* 3. MAIN TABS INTERFACE */}
-      <Tabs defaultValue="matrix" className="w-full">
-        <TabsList className="grid grid-cols-3 max-w-xl mb-4 bg-muted/60 p-1">
-          <TabsTrigger value="matrix" className="text-xs font-medium cursor-pointer">
-            <Layers className="w-3.5 h-3.5 mr-1.5" />
-            Comparison & Benchmark
+      {/* 3. MAIN INTERFACE: SUPPLIER PRICE LIST vs LOGISTICS AGREEMENTS */}
+      <Tabs defaultValue="price_list" className="w-full">
+        <TabsList className="grid grid-cols-2 max-w-md mb-4 bg-muted/60 p-1">
+          <TabsTrigger value="price_list" className="text-xs font-semibold cursor-pointer">
+            Supplier Price List
           </TabsTrigger>
-          <TabsTrigger value="pricelists" className="text-xs font-medium cursor-pointer">
-            <FileSpreadsheet className="w-3.5 h-3.5 mr-1.5" />
-            Supplier Offers ({activeCategoryPricelists.length})
-          </TabsTrigger>
-          <TabsTrigger value="pvo_simulator" className="text-xs font-medium cursor-pointer">
-            <Calculator className="w-3.5 h-3.5 mr-1.5 text-emerald-600" />
-            Annual Demand & PVO
+          <TabsTrigger value="logistics" className="text-xs font-semibold cursor-pointer">
+            Logistics Agreements
           </TabsTrigger>
         </TabsList>
 
         {/* ============================================================== */}
-        {/* TAB 1: MULTI-SUPPLIER BENCHMARK & COMPARISON MATRIX            */}
+        {/* VIEW 1: SUPPLIER PRICE LIST (MATERIAL COST PER TOWER / ITEM)   */}
         {/* ============================================================== */}
-        <TabsContent value="matrix" className="space-y-4">
-          {/* Controls & Filters Bar */}
+        <TabsContent value="price_list" className="space-y-4">
+          {/* Controls & Action Bar */}
           <Card className="p-3.5 bg-card/60 backdrop-blur-sm border-border">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               {/* Primary Search & View Mode */}
@@ -1519,7 +1573,7 @@ function InternalsPriceListPage() {
                         ? "bg-primary text-primary-foreground shadow-xs"
                         : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
                     }`}
-                    title="Show individual component item lines"
+                    title="Show individual component item lines (useful for Small Internals & Hardware)"
                   >
                     <Layers className="w-3 h-3" /> Components
                   </button>
@@ -1545,24 +1599,8 @@ function InternalsPriceListPage() {
                 )}
               </div>
 
-              {/* Secondary Filters: Ronda & Norma */}
+              {/* Standards Filter & Action Buttons */}
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] font-medium text-muted-foreground">Round:</span>
-                  <Select value={roundFilter} onValueChange={(val) => setRoundFilter(val)}>
-                    <SelectTrigger className="w-36 text-xs h-8 bg-background">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {matrixData?.availableRounds.map((r) => (
-                        <SelectItem key={r} value={r} className="text-xs">
-                          {r}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
                 <div className="flex items-center gap-1">
                   <span className="text-[11px] font-medium text-muted-foreground">Standard:</span>
                   <div className="flex border rounded-md overflow-hidden bg-background">
@@ -1583,9 +1621,53 @@ function InternalsPriceListPage() {
                   </div>
                 </div>
 
-                <Badge variant="outline" className="text-[11px] text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 border-emerald-500/20 py-0.5 ml-1" title="Landed DAP: Delivery price at destination including freight and customs">
-                  <CheckCircle2 className="w-3 h-3 mr-1" /> Landed DAP {destRegion}
-                </Badge>
+                <div className="h-4 w-px bg-border mx-1" />
+
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs font-medium gap-1.5 cursor-pointer"
+                  onClick={() => {
+                    if (activeCategoryPricelists.length > 0) {
+                      setImportTargetPricelistId(activeCategoryPricelists[0].id);
+                    }
+                    setIsImportModalOpen(true);
+                  }}
+                >
+                  <Upload className="w-3.5 h-3.5 text-primary" />
+                  Import Excel
+                </Button>
+
+                <Button
+                  size="sm"
+                  className="h-8 text-xs font-medium gap-1.5 cursor-pointer"
+                  onClick={() => {
+                    setNewPlCategory(activeCategory);
+                    if (categorySuppliers.length > 0) {
+                      setNewPlSupplierId(categorySuppliers[0].id);
+                    }
+                    setIsNewPricelistOpen(true);
+                  }}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  New Price List
+                </Button>
+
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm" className="h-8 text-xs px-2 cursor-pointer">
+                      <Download className="w-3.5 h-3.5" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onClick={handleDownloadOfficialRfqTemplate} className="text-xs cursor-pointer">
+                      Download Official RFQ Template
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={handleExportMatrixToExcel} className="text-xs cursor-pointer">
+                      Export Benchmark Matrix
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
             </div>
           </Card>
@@ -1599,68 +1681,44 @@ function InternalsPriceListPage() {
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-foreground">
-                    No offers recorded for {CATEGORY_NAMES_MAP[activeCategory] || activeCategory}
+                    No price lists recorded for {CATEGORY_NAMES_MAP[activeCategory] || activeCategory}
                   </h3>
                   <p className="text-xs text-muted-foreground mt-1">
-                    To start benchmarking, download the official RFQ template or import a supplier offer.
+                    Upload a definitive supplier price list or create a new one to populate material costs by tower model.
                   </p>
-                </div>
-
-                {/* 3 Steps Guide */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-left pt-2">
-                  <div className="p-3.5 rounded-lg border bg-background/60 shadow-2xs">
-                    <div className="text-[10px] font-bold text-primary uppercase tracking-wider">Step 1</div>
-                    <div className="text-xs font-semibold text-foreground mt-1">Download RFQ</div>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Official Excel template with all Nordex tower models and SAP codes.
-                    </p>
-                  </div>
-                  <div className="p-3.5 rounded-lg border bg-background/60 shadow-2xs">
-                    <div className="text-[10px] font-bold text-primary uppercase tracking-wider">Step 2</div>
-                    <div className="text-xs font-semibold text-foreground mt-1">Send to Tender</div>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Suppliers fill in their unit prices and delivery incoterms.
-                    </p>
-                  </div>
-                  <div className="p-3.5 rounded-lg border bg-background/60 shadow-2xs">
-                    <div className="text-[10px] font-bold text-primary uppercase tracking-wider">Step 3</div>
-                    <div className="text-xs font-semibold text-foreground mt-1">Upload Offer</div>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
-                      The system automatically computes Landed DAP Cost and rankings.
-                    </p>
-                  </div>
                 </div>
 
                 <div className="flex items-center justify-center gap-2 pt-2">
                   <Button
                     variant="default"
                     size="sm"
-                    onClick={handleDownloadOfficialRfqTemplate}
-                    className="gap-1.5 text-xs font-semibold cursor-pointer shadow-xs"
-                  >
-                    <FileSpreadsheet className="w-3.5 h-3.5" />
-                    Download Official RFQ
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
                     onClick={() => {
+                      setNewPlCategory(activeCategory);
                       if (categorySuppliers.length > 0) {
                         setNewPlSupplierId(categorySuppliers[0].id);
                       }
                       setIsNewPricelistOpen(true);
                     }}
-                    className="gap-1.5 text-xs cursor-pointer"
+                    className="gap-1.5 text-xs font-semibold cursor-pointer shadow-xs"
                   >
-                    <Plus className="w-3.5 h-3.5 text-primary" />
-                    Create Manual Offer
+                    <Plus className="w-3.5 h-3.5" />
+                    New Price List
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setIsImportModalOpen(true)}
+                    className="gap-1.5 text-xs font-medium cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-primary" />
+                    Upload Excel (.xlsx)
                   </Button>
                 </div>
               </div>
             </Card>
           ) : (
             <Card className="overflow-hidden border-border">
-              <div className="overflow-x-auto max-h-[620px]">
+              <div className="overflow-x-auto max-h-[640px]">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead className="bg-muted/80 backdrop-blur-sm sticky top-0 z-10 border-b border-border shadow-xs">
                     <tr>
@@ -1688,11 +1746,11 @@ function InternalsPriceListPage() {
                         <th className="p-3 font-semibold text-muted-foreground text-center w-24">Copper (kg)</th>
                       )}
 
-                      {/* Dynamic Supplier Columns */}
+                      {/* 1 Column per Supplier */}
                       {matrixData?.suppliers.map((sup) => (
                         <th
-                          key={`${sup.name}_${sup.round}`}
-                          className={`p-3 font-semibold text-center border-l min-w-[190px] ${
+                          key={sup.name}
+                          className={`p-3 font-semibold text-center border-l min-w-[180px] ${
                             sup.isAwarded
                               ? "bg-emerald-50/50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400"
                               : "text-muted-foreground"
@@ -1707,10 +1765,10 @@ function InternalsPriceListPage() {
                             )}
                           </div>
                           <div className="text-[10px] font-normal text-muted-foreground">
-                            {sup.country} · {sup.round}
+                            {sup.country || "-"}
                           </div>
                           <div className="text-[9px] font-mono text-muted-foreground/80 mt-0.5">
-                            {viewMode === "tower" ? "Total Kit Landed DAP" : "Landed DAP Price"}
+                            {viewMode === "tower" ? "Material Kit Price" : "Unit Material Price"}
                           </div>
                         </th>
                       ))}
@@ -1720,9 +1778,8 @@ function InternalsPriceListPage() {
                     {filteredMatrixRows.length === 0 ? (
                       <tr>
                         <td colSpan={12} className="p-12 text-center text-muted-foreground">
-                          <Search className="w-8 h-8 mx-auto mb-2 opacity-30" />
-                          <p className="text-sm font-semibold text-foreground">No towers found matching the selected filters</p>
-                          <p className="text-xs text-muted-foreground mt-1">Try changing your search term or resetting standard and round filters.</p>
+                          <p className="text-sm font-semibold text-foreground">No towers or components found</p>
+                          <p className="text-xs text-muted-foreground mt-1">Try resetting standard filters or search term.</p>
                           <Button
                             variant="outline"
                             size="sm"
@@ -1738,572 +1795,391 @@ function InternalsPriceListPage() {
                       </tr>
                     ) : (
                       filteredMatrixRows.map((row, rIdx) => {
-                    const isExpanded = expandedRows.has(row.towerModel);
-                    const hasSubItems = row.subItems && row.subItems.length > 0;
+                        const isExpanded = expandedRows.has(row.towerModel);
+                        const hasSubItems = row.subItems && row.subItems.length > 0;
 
-                    return (
-                      <Fragment key={row.towerModel || rIdx}>
-                        <tr className="hover:bg-muted/30 transition-colors">
-                          {/* Tower */}
-                          <td className="p-3 text-foreground min-w-[240px]">
-                            {viewMode === "tower" && hasSubItems ? (
-                              <button
-                                type="button"
-                                onClick={() => toggleRowExpand(row.towerModel)}
-                                className="flex items-start gap-2 text-left group w-full cursor-pointer"
-                              >
-                                <div
-                                  className={`mt-0.5 p-1 rounded-md transition-colors ${
-                                    isExpanded
-                                      ? "bg-primary text-primary-foreground"
-                                      : "bg-muted text-muted-foreground group-hover:bg-primary/20 group-hover:text-primary"
-                                  }`}
-                                >
-                                  {isExpanded ? (
-                                    <ChevronDown className="w-3.5 h-3.5" />
-                                  ) : (
-                                    <ChevronRight className="w-3.5 h-3.5" />
-                                  )}
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <div className="font-semibold text-[13px] leading-snug text-foreground">
-                                    {row.fullTowerName || row.towerModel}
-                                  </div>
-                                  <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                                    <Badge variant="secondary" className="font-mono text-[11px] py-0 px-1.5 font-medium">
-                                      {row.towerModel}
-                                    </Badge>
-                                    {row.norm && (
-                                      <Badge variant="outline" className="text-[10px] py-0 px-1 font-normal">
-                                        {row.norm}
-                                      </Badge>
-                                    )}
-                                    <span className="text-[11px] text-primary font-medium hover:underline">
-                                      {isExpanded
-                                        ? "Hide BOM"
-                                        : `View BOM (${row.subItems?.length || 0} items · ${row.totalQuantity || row.quantity || 1} pcs)`}
-                                    </span>
-                                  </div>
-                                </div>
-                              </button>
-                            ) : (
-                              <div>
-                                <div className="font-semibold text-[13px] leading-snug text-foreground">
-                                  {row.fullTowerName || row.towerModel}
-                                </div>
-                                <div className="flex items-center gap-1.5 mt-1">
-                                  <Badge variant="secondary" className="font-mono text-[11px] py-0 px-1.5 font-medium">
-                                    {row.towerModel}
-                                  </Badge>
-                                  {row.norm && (
-                                    <Badge variant="outline" className="text-[10px] py-0 px-1 font-normal">
-                                      {row.norm}
-                                    </Badge>
-                                  )}
-                                </div>
-                              </div>
-                            )}
-                          </td>
-
-                          {/* Component Name & SAP */}
-                          <td className="p-3">
-                            <div className="font-medium text-foreground truncate max-w-[220px]" title={row.componentName}>
-                              {row.componentName}
-                            </div>
-                            <div className="text-[11px] text-muted-foreground font-mono flex items-center gap-2">
-                              <span>SAP: {row.sapCode}</span>
-                              {row.nxDoc && row.nxDoc !== "-" && <span>NX: {row.nxDoc}</span>}
-                            </div>
-                          </td>
-
-                          {/* Raw Material / Specs */}
-                          {viewMode === "tower" ? (
-                            <td className="p-3 text-center">
-                              <Badge className="bg-primary/10 text-primary font-bold text-xs px-2 py-0.5 font-mono">
-                                {row.totalQuantity || row.quantity || 1} pcs / kit
-                              </Badge>
-                              <div className="text-[10px] text-muted-foreground mt-0.5">
-                                {row.itemCount ? `${row.itemCount} distinct items` : "Single kit"}
-                              </div>
-                            </td>
-                          ) : activeCategory === "Tower Bolts" ? (
-                            <>
-                              <td className="p-3 text-center">
-                                <span className="bg-muted px-2 py-0.5 rounded text-[11px] font-medium">
-                                  {row.flangeLocation || "Flange"}
-                                </span>
-                              </td>
-                              <td className="p-3 text-center font-mono font-bold text-primary">
-                                {row.quantity || 1} pcs
-                              </td>
-                            </>
-                          ) : activeCategory === "Cable Clamps" ? (
-                            <>
-                              <td className="p-3 text-center">
-                                <span className="bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 px-2 py-0.5 rounded text-[11px] font-medium">
-                                  Polyamide PA6
-                                </span>
-                              </td>
-                              <td className="p-3 text-center font-mono font-bold text-primary">
-                                {row.quantity || 1} pcs
-                              </td>
-                            </>
-                          ) : (
-                            <td className="p-3 text-center font-mono font-medium">
-                              {row.cuContentKg > 0 ? (
-                                <span className="text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded">
-                                  {row.cuContentKg} kg
-                                </span>
-                              ) : (
-                                <span className="text-muted-foreground">-</span>
-                              )}
-                            </td>
-                          )}
-
-                          {/* Dynamic Supplier Quotes */}
-                          {matrixData?.suppliers.map((sup) => {
-                            const quote = row.quotes[sup.name];
-                            return (
-                              <td
-                                key={`${sup.name}_${sup.round}`}
-                                className={`p-3 text-center border-l ${
-                                  quote?.isLowest
-                                    ? "bg-emerald-500/10 font-bold text-emerald-700 dark:text-emerald-300"
-                                    : ""
-                                }`}
-                              >
-                                {quote ? (
-                                  <div>
-                                    <div className="text-sm font-bold flex items-center justify-center gap-1">
-                                      {quote.landedDap.toLocaleString("en-US", { minimumFractionDigits: 2 })} €
-                                      {quote.isLowest && (
-                                        <Badge className="bg-emerald-600 text-white text-[9px] px-1 py-0 h-3.5">
-                                          ★ Top
-                                        </Badge>
-                                      )}
-                                    </div>
-                                    <div className="text-[10px] text-muted-foreground flex items-center justify-center gap-1 mt-0.5">
-                                      {quote.cuPrice > 0 ? (
-                                        <span>H: {quote.hollowPrice.toFixed(0)}€ + Cu: {quote.cuPrice.toFixed(0)}€</span>
+                        return (
+                          <Fragment key={row.towerModel || rIdx}>
+                            <tr className="hover:bg-muted/30 transition-colors">
+                              {/* Tower */}
+                              <td className="p-3 text-foreground min-w-[240px]">
+                                {viewMode === "tower" && hasSubItems ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleRowExpand(row.towerModel)}
+                                    className="flex items-start gap-2 text-left w-full group cursor-pointer"
+                                  >
+                                    <div className="mt-0.5 p-0.5 rounded text-muted-foreground group-hover:text-foreground">
+                                      {isExpanded ? (
+                                        <ChevronDown className="w-3.5 h-3.5 text-primary" />
                                       ) : (
-                                        <span>Base: {quote.hollowPrice.toFixed(0)}€</span>
+                                        <ChevronRight className="w-3.5 h-3.5" />
                                       )}
-                                      {quote.isDirectDap && (
-                                        <Badge variant="outline" className="text-[8px] py-0 px-1 border-blue-400 text-blue-600">
-                                          Official DAP
+                                    </div>
+                                    <div>
+                                      <div className="font-semibold text-[13px] leading-snug group-hover:text-primary transition-colors">
+                                        {row.fullTowerName || row.towerModel}
+                                      </div>
+                                      <div className="flex items-center gap-1.5 mt-1">
+                                        <Badge variant="secondary" className="font-mono text-[11px] py-0 px-1.5 font-medium">
+                                          {row.towerModel}
+                                        </Badge>
+                                        {row.norm && (
+                                          <Badge variant="outline" className="text-[10px] py-0 px-1 font-normal">
+                                            {row.norm}
+                                          </Badge>
+                                        )}
+                                        <span className="text-[11px] text-primary font-medium hover:underline">
+                                          {isExpanded
+                                            ? "Hide BOM"
+                                            : `View BOM (${row.subItems?.length || 0} items · ${row.totalQuantity || row.quantity || 1} pcs)`}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  </button>
+                                ) : (
+                                  <div>
+                                    <div className="font-semibold text-[13px] leading-snug text-foreground">
+                                      {row.fullTowerName || row.towerModel}
+                                    </div>
+                                    <div className="flex items-center gap-1.5 mt-1">
+                                      <Badge variant="secondary" className="font-mono text-[11px] py-0 px-1.5 font-medium">
+                                        {row.towerModel}
+                                      </Badge>
+                                      {row.norm && (
+                                        <Badge variant="outline" className="text-[10px] py-0 px-1 font-normal">
+                                          {row.norm}
                                         </Badge>
                                       )}
                                     </div>
-
-                                    {viewMode === "tower" && row.totalQuantity && row.totalQuantity > 1 && (
-                                      <div className="text-[10px] text-muted-foreground font-mono">
-                                        Avg: {(quote.landedDap / row.totalQuantity).toFixed(2)} €/pc
-                                      </div>
-                                    )}
-
-                                    <div className="flex items-center justify-center gap-2 mt-0.5">
-                                      {!quote.isLowest && quote.deltaPercent > 0 && (
-                                        <span className="text-[10px] text-amber-600 font-medium">+{quote.deltaPercent}%</span>
-                                      )}
-                                      {quote.deltaYoYPercent !== null && (
-                                        <span
-                                          className={`text-[10px] font-semibold flex items-center ${
-                                            quote.deltaYoYPercent < 0
-                                              ? "text-emerald-600"
-                                              : quote.deltaYoYPercent > 0
-                                              ? "text-rose-600"
-                                              : "text-muted-foreground"
-                                          }`}
-                                        >
-                                          YoY: {quote.deltaYoYPercent > 0 ? "+" : ""}{quote.deltaYoYPercent}%
-                                        </span>
-                                      )}
-                                    </div>
                                   </div>
-                                ) : (
-                                  <span className="text-muted-foreground">-</span>
                                 )}
                               </td>
-                            );
-                          })}
-                        </tr>
 
-                        {/* Nested Expandable Row with BOM Sub-Table */}
-                        {viewMode === "tower" && isExpanded && hasSubItems && (
-                          <tr className="bg-muted/15 border-b border-border/80">
-                            <td colSpan={3 + (matrixData?.suppliers.length || 0)} className="p-3 pl-8">
-                              <div className="bg-card/90 backdrop-blur-xs rounded-lg border border-border/80 p-3 shadow-xs">
-                                <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-border/50">
-                                  <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                                    <Layers className="w-3.5 h-3.5 text-primary" />
-                                    Component BOM Breakdown — {row.towerModel} ({row.subItems?.length || 0} items):
-                                  </span>
-                                  <span className="text-[11px] text-muted-foreground">
-                                    Total pieces in kit: <strong className="text-foreground font-mono">{row.totalQuantity || row.quantity} pcs</strong>
-                                  </span>
+                              {/* Component Name & SAP */}
+                              <td className="p-3">
+                                <div className="font-medium text-foreground truncate max-w-[220px]" title={row.componentName}>
+                                  {row.componentName || "-"}
                                 </div>
-                                <div className="overflow-x-auto">
-                                  <table className="w-full text-left text-xs border-collapse">
-                                    <thead>
-                                      <tr className="border-b text-[10px] text-muted-foreground uppercase bg-muted/40">
-                                        <th className="p-2 font-semibold">Component / Model</th>
-                                        <th className="p-2 font-semibold">SAP / NX-Doc</th>
-                                        <th className="p-2 font-semibold text-center">Quantity / Tower</th>
-                                        {matrixData?.suppliers.map((sup) => (
-                                          <th key={sup.name} className="p-2 font-semibold text-center border-l min-w-[130px]">
-                                            {sup.name}
-                                          </th>
-                                        ))}
-                                      </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-border/40">
-                                      {row.subItems?.map((sub, sIdx) => (
-                                        <tr key={sIdx} className="hover:bg-muted/30">
-                                          <td className="p-2 font-medium text-foreground">{sub.componentName}</td>
-                                          <td className="p-2 font-mono text-[11px] text-muted-foreground">
-                                            {sub.sapCode} · {sub.nxDoc}
-                                          </td>
-                                          <td className="p-2 text-center font-mono font-bold text-primary">
-                                            {sub.quantity} pcs
-                                          </td>
-                                          {matrixData?.suppliers.map((sup) => {
-                                            const sq = sub.quotes[sup.name];
-                                            return (
-                                              <td key={sup.name} className="p-2 text-center border-l font-mono">
-                                                {sq ? (
-                                                  <div>
-                                                    <span className="font-semibold text-foreground">
-                                                      {sq.lineTotal.toLocaleString("en-US", { minimumFractionDigits: 2 })} €
-                                                    </span>
-                                                    <span className="text-[10px] text-muted-foreground block">
-                                                      ({sq.unitPrice.toFixed(2)} €/pc)
-                                                    </span>
-                                                  </div>
-                                                ) : (
-                                                  <span className="text-muted-foreground">-</span>
-                                                )}
-                                              </td>
-                                            );
-                                          })}
-                                        </tr>
-                                      ))}
-                                    </tbody>
-                                  </table>
+                                <div className="text-[11px] text-muted-foreground font-mono flex items-center gap-2">
+                                  <span>SAP: {row.sapCode || "-"}</span>
+                                  {row.nxDoc && row.nxDoc !== "-" && <span>NX: {row.nxDoc}</span>}
                                 </div>
-                              </div>
-                            </td>
-                          </tr>
-                        )}
-                      </Fragment>
-                    );
-                  })
-                )}
-              </tbody>
-              </table>
-            </div>
-          </Card>
-        )}
-      </TabsContent>
+                              </td>
 
-        {/* ============================================================== */}
-        {/* TAB 2: PRICELISTS MANAGER & EXCEL IMPORT                       */}
-        {/* ============================================================== */}
-        <TabsContent value="pricelists" className="space-y-4">
-          {/* Header Action Bar */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-4 bg-card/60 backdrop-blur-sm border rounded-lg">
-            <div>
-              <h2 className="text-sm font-bold text-foreground flex items-center gap-1.5">
-                {activeCategory} Price Lists
-              </h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {categorySuppliers.length} approved supplier(s) in database for this category.
-              </p>
-            </div>
+                              {/* Specs */}
+                              {viewMode === "tower" ? (
+                                <td className="p-3 text-center">
+                                  <Badge className="bg-primary/10 text-primary font-bold text-xs px-2 py-0.5 font-mono">
+                                    {row.totalQuantity || row.quantity || 1} pcs / kit
+                                  </Badge>
+                                  <div className="text-[10px] text-muted-foreground mt-0.5">
+                                    {row.itemCount ? `${row.itemCount} distinct items` : "Single kit"}
+                                  </div>
+                                </td>
+                              ) : activeCategory === "Tower Bolts" ? (
+                                <>
+                                  <td className="p-3 text-center">
+                                    <span className="bg-muted px-2 py-0.5 rounded text-[11px] font-medium">
+                                      {row.flangeLocation || "-"}
+                                    </span>
+                                  </td>
+                                  <td className="p-3 text-center font-mono font-bold text-primary">
+                                    {row.quantity || 1} pcs
+                                  </td>
+                                </>
+                              ) : activeCategory === "Cable Clamps" ? (
+                                <>
+                                  <td className="p-3 text-center">
+                                    <span className="bg-muted px-2 py-0.5 rounded text-[11px] font-medium">
+                                      {"Clamp"}
+                                    </span>
+                                  </td>
+                                  <td className="p-3 text-center font-mono font-bold text-primary">
+                                    {row.quantity || 1} pcs
+                                  </td>
+                                </>
+                              ) : (
+                                <td className="p-3 text-center font-mono font-medium">
+                                  {row.cuContentKg > 0 ? (
+                                    <span className="text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded">
+                                      {row.cuContentKg} kg
+                                    </span>
+                                  ) : (
+                                    <span className="text-muted-foreground">-</span>
+                                  )}
+                                </td>
+                              )}
 
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                className="text-xs gap-1.5 cursor-pointer"
-                onClick={() => {
-                  if (activeCategoryPricelists.length > 0) {
-                    setImportTargetPricelistId(activeCategoryPricelists[0].id);
-                  }
-                  setIsImportModalOpen(true);
-                }}
-              >
-                <Upload className="w-3.5 h-3.5 text-primary" />
-                Upload Offer (Excel)
-              </Button>
+                              {/* Dynamic Supplier Material Price Cells */}
+                              {matrixData?.suppliers.map((sup) => {
+                                const quote = row.quotes[sup.name];
+                                return (
+                                  <td
+                                    key={sup.name}
+                                    className={`p-3 text-center border-l ${
+                                      quote?.isLowest
+                                        ? "bg-emerald-500/10 font-bold text-emerald-700 dark:text-emerald-300"
+                                        : ""
+                                    }`}
+                                  >
+                                    {quote ? (
+                                      <div>
+                                        <div className="text-sm font-bold flex items-center justify-center gap-1">
+                                          {quote.landedDap.toLocaleString("en-US", { minimumFractionDigits: 2 })} €
+                                        </div>
+                                        <div className="text-[10px] text-muted-foreground flex items-center justify-center gap-1 mt-0.5">
+                                          {quote.cuPrice > 0 ? (
+                                            <span>H: {quote.hollowPrice.toFixed(0)}€ + Cu: {quote.cuPrice.toFixed(0)}€</span>
+                                          ) : (
+                                            <span>Base: {quote.hollowPrice.toFixed(0)}€</span>
+                                          )}
+                                        </div>
+                                      </div>
+                                    ) : (
+                                      <span className="text-muted-foreground font-medium">-</span>
+                                    )}
+                                  </td>
+                                );
+                              })}
+                            </tr>
 
-              <Button
-                size="sm"
-                className="text-xs gap-1.5 bg-primary text-primary-foreground font-medium shadow-xs cursor-pointer"
-                onClick={() => {
-                  if (categorySuppliers.length > 0) {
-                    setNewPlSupplierId(categorySuppliers[0].id);
-                  } else {
-                    setNewPlSupplierId("");
-                  }
-                  setIsNewPricelistOpen(true);
-                }}
-              >
-                <Plus className="w-3.5 h-3.5" />
-                New Price List
-              </Button>
-            </div>
-          </div>
-
-          {/* Cards Grid or Empty State */}
-          {activeCategoryPricelists.length === 0 ? (
-            <Card className="p-10 text-center border-dashed border-2 flex flex-col items-center justify-center bg-card/40">
-              <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mb-4">
-                <FileSpreadsheet className="w-6 h-6 text-primary" />
-              </div>
-              <h3 className="text-base font-bold text-foreground">
-                No offers recorded for {activeCategory}
-              </h3>
-              <p className="text-xs text-muted-foreground max-w-md mt-1 mb-6">
-                No supplier price lists have been imported yet for this family in the current campaign. You can upload an Excel offer or create a new manual list.
-              </p>
-              <div className="flex items-center gap-3">
-                <Button
-                  size="sm"
-                  className="text-xs gap-1.5 cursor-pointer"
-                  onClick={() => {
-                    if (categorySuppliers.length > 0) {
-                      setNewPlSupplierId(categorySuppliers[0].id);
-                    } else {
-                      setNewPlSupplierId("");
-                    }
-                    setIsNewPricelistOpen(true);
-                  }}
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  New Price List
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="text-xs gap-1.5 cursor-pointer"
-                  onClick={() => setIsImportModalOpen(true)}
-                >
-                  <Upload className="w-3.5 h-3.5 text-primary" />
-                  Upload Offer (Excel)
-                </Button>
+                            {/* Expanded Sub-items (BOM breakdown) */}
+                            {isExpanded && hasSubItems && (
+                              <tr className="bg-muted/15 border-b-2 border-border/60">
+                                <td colSpan={3 + (matrixData?.suppliers.length || 0)} className="p-3 pl-8">
+                                  <div className="rounded-lg border bg-background/95 p-3 shadow-2xs">
+                                    <div className="text-xs font-semibold text-foreground mb-2 flex items-center gap-2">
+                                      <Layers className="w-3.5 h-3.5 text-primary" />
+                                      Bill of Materials Breakdown — {row.fullTowerName || row.towerModel}
+                                    </div>
+                                    <div className="overflow-x-auto">
+                                      <table className="w-full text-xs">
+                                        <thead>
+                                          <tr className="border-b text-muted-foreground text-[11px]">
+                                            <th className="p-1.5 text-left">Sub-Component Item</th>
+                                            <th className="p-1.5 text-left">SAP / Part Number</th>
+                                            <th className="p-1.5 text-left">NX Document</th>
+                                            <th className="p-1.5 text-center">Qty / Tower</th>
+                                            <th className="p-1.5 text-center">Unit</th>
+                                          </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-border/40">
+                                          {row.subItems!.map((sub, sIdx) => (
+                                            <tr key={sub.sapCode || sIdx} className="hover:bg-muted/30">
+                                              <td className="p-1.5 font-medium text-foreground">{sub.componentName || "-"}</td>
+                                              <td className="p-1.5 font-mono text-[11px] text-muted-foreground">{sub.sapCode || "-"}</td>
+                                              <td className="p-1.5 font-mono text-[11px] text-muted-foreground">{sub.nxDoc || "-"}</td>
+                                              <td className="p-1.5 text-center font-bold text-primary">{sub.quantity || 1}</td>
+                                              <td className="p-1.5 text-center text-muted-foreground">pcs</td>
+                                            </tr>
+                                          ))}
+                                        </tbody>
+                                      </table>
+                                    </div>
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </Fragment>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
               </div>
             </Card>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {activeCategoryPricelists.map((pl) => (
-                <Card key={pl.id} className="p-5 border-border flex flex-col justify-between hover:shadow-md transition-shadow">
-                  <div>
-                    <div className="flex items-start justify-between gap-2 mb-2">
-                      <div>
-                        <h3 className="font-bold text-base text-foreground flex items-center gap-1.5">
-                          {pl.supplierName}
-                          <span className="text-xs font-normal text-muted-foreground">({pl.supplierCountry})</span>
-                        </h3>
-                        <div className="text-xs text-muted-foreground mt-0.5">{pl.round} · Campaign {pl.year}</div>
-                      </div>
-                      {pl.isAwarded ? (
-                        <Badge className="bg-emerald-600 text-white text-xs">
-                          <Award className="w-3 h-3 mr-1" />
-                          {Math.round(pl.awardedSow * 100)}% SOW
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline" className="text-xs text-muted-foreground">
-                          {pl.status}
-                        </Badge>
-                      )}
-                    </div>
-
-                    <p className="text-xs text-muted-foreground mt-2 line-clamp-2">
-                      {pl.notes || "Official price list uploaded by procurement buyer."}
-                    </p>
-                  </div>
-
-                  <div className="pt-4 mt-4 border-t border-border flex items-center justify-between">
-                    <div className="text-xs">
-                      <span className="font-bold text-foreground">{pl.itemCount}</span>{" "}
-                      <span className="text-muted-foreground">towers quoted</span>
-                    </div>
-                    <Button
-                      variant="default"
-                      size="sm"
-                      className="text-xs cursor-pointer"
-                      onClick={() => setSelectedPricelistId(pl.id)}
-                    >
-                      <Eye className="w-3.5 h-3.5 mr-1" />
-                      View / Edit Lines
-                    </Button>
-                  </div>
-                </Card>
-              ))}
-            </div>
           )}
         </TabsContent>
 
         {/* ============================================================== */}
-        {/* TAB 3: PVO & MASTER SCHEDULE DEMAND                             */}
+        {/* VIEW 2: LOGISTICS AGREEMENTS (TIERED FREIGHT BY QUANTITY)      */}
         {/* ============================================================== */}
-        <TabsContent value="pvo_simulator" className="space-y-6">
-          {/* Header Card with Real Demand from Master Schedule */}
-          <Card className="p-6 border-border">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
-              <div>
-                <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-                  <Calculator className="w-5 h-5 text-emerald-600" />
-                  Purchasing Volume Obligation (PVO) — Master Schedule Demand 2027
-                </h3>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Calculated in real-time by cross-referencing planned wind turbine deliveries with Landed DAP prices per region.
-                </p>
-              </div>
-              <Badge className="bg-emerald-600 text-white font-mono text-xs px-3 py-1 self-start sm:self-auto">
-                {pvoData?.totalWtg.toLocaleString("en-US")} Planned Wind Turbines
-              </Badge>
-            </div>
-
-            {/* Regional Demand & 100% PVO Table */}
-            <div className="overflow-x-auto border rounded-lg mb-6">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-muted/70 border-b">
-                  <tr>
-                    <th className="p-3 font-semibold">Region / Delivery Hub</th>
-                    <th className="p-3 font-semibold text-center w-28">Demand (WTG)</th>
-                    {pvoData?.suppliers.map((sup) => (
-                      <th key={sup} className="p-3 font-semibold text-right">
-                        100% PVO {sup}
-                      </th>
-                    ))}
-                    <th className="p-3 font-semibold text-center w-36">Best Regional Offer</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {pvoData?.regionalBreakdown.map((r) => (
-                    <tr key={r.region} className="hover:bg-muted/30">
-                      <td className="p-3 font-medium text-foreground">
-                        {r.regionName}
-                        <Badge variant="outline" className="ml-2 font-mono text-[10px]">{r.region}</Badge>
-                      </td>
-                      <td className="p-3 text-center font-bold font-mono">
-                        {r.wtgCount} towers
-                      </td>
-                      {pvoData.suppliers.map((sup) => {
-                        const pvo = r.supplierPvo[sup] || 0;
-                        const isBest = sup === r.lowestSupplier;
-                        return (
-                          <td
-                            key={sup}
-                            className={`p-3 text-right font-mono ${
-                              isBest ? "font-bold text-emerald-600 bg-emerald-50/40 dark:bg-emerald-950/20" : ""
-                            }`}
-                          >
-                            {(pvo / 1_000_000).toFixed(2)} M€
-                          </td>
-                        );
-                      })}
-                      <td className="p-3 text-center">
-                        <Badge className="bg-emerald-600/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-[11px]">
-                          ★ {r.lowestSupplier}
-                        </Badge>
-                      </td>
-                    </tr>
+        <TabsContent value="logistics" className="space-y-4">
+          {/* Top Bar for Logistics */}
+          <Card className="p-3.5 bg-card/60 backdrop-blur-sm border-border">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <div className="relative w-64">
+                  <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-muted-foreground" />
+                  <Input
+                    placeholder="Search logistics agreements..."
+                    value={logisticsSearch}
+                    onChange={(e) => setLogisticsSearch(e.target.value)}
+                    className="pl-8 text-xs h-8 bg-background"
+                  />
+                  {logisticsSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setLogisticsSearch("")}
+                      className="absolute right-2.5 top-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+                <div className="flex border rounded-md overflow-hidden bg-background">
+                  {["all", "to_tower_manufacturer", "direct_to_site"].map((dest) => (
+                    <button
+                      key={dest}
+                      type="button"
+                      onClick={() => setLogisticsDestFilter(dest)}
+                      className={`text-[11px] px-2.5 py-1 font-medium transition-colors cursor-pointer ${
+                        logisticsDestFilter === dest
+                          ? "bg-primary text-primary-foreground font-semibold"
+                          : "text-muted-foreground hover:bg-muted"
+                      }`}
+                    >
+                      {dest === "all" ? "All Destinations" : dest === "to_tower_manufacturer" ? "To Tower Mfr" : "Direct to Site"}
+                    </button>
                   ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Dual Sourcing Simulator & Savings KPI Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center pt-2 border-t">
-              {/* Sliders */}
-              <div className="space-y-6 bg-muted/30 p-5 rounded-lg border border-border">
-                <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-1">
-                  Market Share Allocation (Dual Sourcing)
-                </div>
-
-                {/* Lynxeo Slider */}
-                <div>
-                  <div className="flex justify-between items-center mb-2">
-                    <span className="text-sm font-semibold flex items-center gap-2">
-                      <span className="w-3 h-3 rounded-full bg-emerald-500 inline-block" />
-                      Lynxeo (Poland / EU)
-                    </span>
-                    <span className="text-base font-bold text-emerald-600">{sowLynxeo}%</span>
-                  </div>
-                  <Slider
-                    value={[sowLynxeo]}
-                    max={100}
-                    step={1}
-                    onValueChange={(val) => {
-                      const l = val[0];
-                      setSowLynxeo(l);
-                      setSowFarEast(100 - l);
-                    }}
-                  />
-                  <div className="text-[11px] text-muted-foreground mt-1">
-                    Primary European supplier · Lower freight & 0% tariff in EU
-                  </div>
-                </div>
-
-                {/* Far East Slider */}
-                <div>
-                  <div className="flex justify-between items-center mb-2">
-                    <span className="text-sm font-semibold flex items-center gap-2">
-                      <span className="w-3 h-3 rounded-full bg-blue-500 inline-block" />
-                      Far East Cable (China / Asia)
-                    </span>
-                    <span className="text-base font-bold text-blue-600">{sowFarEast}%</span>
-                  </div>
-                  <Slider
-                    value={[sowFarEast]}
-                    max={100}
-                    step={1}
-                    onValueChange={(val) => {
-                      const f = val[0];
-                      setSowFarEast(f);
-                      setSowLynxeo(100 - f);
-                    }}
-                  />
-                  <div className="text-[11px] text-muted-foreground mt-1">
-                    Asian supplier · Lower manufacturing cost (Hollow)
-                  </div>
                 </div>
               </div>
 
-              {/* Real-time KPI Card */}
-              <div className="grid grid-cols-2 gap-4">
-                <Card className="p-4 bg-card border-border">
-                  <div className="text-xs text-muted-foreground">Total Projected Spend</div>
-                  <div className="text-2xl font-bold text-foreground mt-1">
-                    {((pvoData?.totalProjectedCost || 0) / 1_000_000).toFixed(2)} M€
-                  </div>
-                  <div className="text-[11px] text-muted-foreground mt-1">Contracted demand 2027</div>
-                </Card>
-
-                <Card className="p-4 bg-emerald-50 dark:bg-emerald-950/20 border-emerald-500/30">
-                  <div className="text-xs text-emerald-700 dark:text-emerald-400 font-medium">Estimated Net Savings (YoY)</div>
-                  <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
-                    {((pvoData?.netSavings || 0) / 1_000).toFixed(0)} k€
-                  </div>
-                  <div className="text-[11px] text-emerald-600/80 font-medium mt-1">
-                    {pvoData?.netSavingsPercent.toFixed(1)}% vs. 2026 Contract
-                  </div>
-                </Card>
-
-                {pvoData?.spendPerSupplier.map((s) => (
-                  <Card key={s.supplierName} className="p-4 bg-card border-border">
-                    <div className="text-xs text-muted-foreground">Allocated Spend: {s.supplierName}</div>
-                    <div className="text-lg font-bold text-foreground mt-1">
-                      {(s.spendAmount / 1_000_000).toFixed(2)} M€
-                    </div>
-                    <div className="text-[11px] text-muted-foreground">Share: {s.sow}%</div>
-                  </Card>
-                ))}
+              {/* Action Button: New Logistics Agreement */}
+              <div className="flex items-center gap-2">
+                <NewLogisticsContractDialog
+                  supplyContracts={activeCategoryPricelists.map((pl) => ({
+                    id: pl.id,
+                    contractName: `${pl.supplierName} - ${pl.category}`,
+                    supplierName: pl.supplierName,
+                    supplierCountry: pl.supplierCountry || undefined,
+                    year: pl.year,
+                  }))}
+                  onContractCreated={() => {
+                    queryClient.invalidateQueries({ queryKey: ["internals-logistics-contracts"] });
+                  }}
+                />
               </div>
             </div>
           </Card>
+
+          {/* Logistics Agreements Table */}
+          {relevantLogisticsContracts.length === 0 ? (
+            <Card className="p-8 border-dashed border-2 text-center bg-card/40 my-2">
+              <div className="max-w-md mx-auto space-y-3">
+                <div className="w-10 h-10 rounded-full bg-muted/60 text-muted-foreground flex items-center justify-center mx-auto text-lg font-bold">
+                  -
+                </div>
+                <h3 className="text-sm font-bold text-foreground">
+                  No logistics agreements recorded for {activeCategory}
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Logistics agreements allow consolidating orders across projects to reduce shipping freight by volume tiers.
+                </p>
+                <div className="pt-2">
+                  <NewLogisticsContractDialog
+                    supplyContracts={activeCategoryPricelists.map((pl) => ({
+                      id: pl.id,
+                      contractName: `${pl.supplierName} - ${pl.category}`,
+                      supplierName: pl.supplierName,
+                      supplierCountry: pl.supplierCountry || undefined,
+                      year: pl.year,
+                    }))}
+                    onContractCreated={() => {
+                      queryClient.invalidateQueries({ queryKey: ["internals-logistics-contracts"] });
+                    }}
+                  />
+                </div>
+              </div>
+            </Card>
+          ) : (
+            <Card className="overflow-hidden border-border">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="bg-muted/80 backdrop-blur-sm sticky top-0 z-10 border-b border-border shadow-xs">
+                    <tr>
+                      <th className="p-3 font-semibold text-muted-foreground">Contract ID & Provider</th>
+                      <th className="p-3 font-semibold text-muted-foreground">Supplier</th>
+                      <th className="p-3 font-semibold text-muted-foreground">Incoterm</th>
+                      <th className="p-3 font-semibold text-muted-foreground">Destination & Routing</th>
+                      <th className="p-3 font-semibold text-muted-foreground text-center">Transit</th>
+                      <th className="p-3 font-semibold text-muted-foreground">Volume Discount Tiers (€/Set)</th>
+                      <th className="p-3 font-semibold text-muted-foreground text-center">Status</th>
+                      <th className="p-3 font-semibold text-muted-foreground text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {relevantLogisticsContracts.map((c: InternalsLogisticsContract) => {
+                      const isDirect = c.deliveryDestinationType === "direct_to_site";
+                      return (
+                        <tr key={c.id} className="hover:bg-muted/30 transition-colors">
+                          <td className="p-3">
+                            <div className="font-mono font-bold text-foreground">{c.id}</div>
+                            <div className="text-[11px] text-muted-foreground">{c.logisticsProvider || "-"}</div>
+                          </td>
+                          <td className="p-3 font-semibold text-foreground">
+                            {c.supplierName || "-"}
+                          </td>
+                          <td className="p-3">
+                            <Badge variant="outline" className="font-mono text-[10px]">
+                              {c.incoterm || "-"}
+                            </Badge>
+                          </td>
+                          <td className="p-3">
+                            <div className="font-medium text-foreground">{c.destinationName || "-"}</div>
+                            <div className="text-[10px] text-muted-foreground">
+                              {isDirect ? "Direct to Site" : "To Tower Manufacturer"}
+                              {c.originCountry && ` · ${c.originCountry} → ${c.destinationCountry || "EU"}`}
+                            </div>
+                          </td>
+                          <td className="p-3 text-center text-muted-foreground">
+                            {c.transitTimeWeeks ? `${c.transitTimeWeeks} wks` : "-"}
+                          </td>
+                          <td className="p-3">
+                            {c.tiers && c.tiers.length > 0 ? (
+                              <div className="flex flex-wrap gap-1.5 items-center">
+                                {c.tiers.map((t: InternalsLogisticsTier) => {
+                                  const label = t.maxQuantity ? `${t.minQuantity}–${t.maxQuantity} sets` : `${t.minQuantity}+ sets`;
+                                  return (
+                                    <span
+                                      key={t.id || `${t.minQuantity}-${t.maxQuantity}`}
+                                      className="px-2 py-0.5 rounded text-[10px] font-mono bg-muted/60 text-foreground border border-border/60"
+                                    >
+                                      <span className="text-muted-foreground mr-1">{label}:</span>
+                                      <span className="font-bold">{t.costPerSet.toLocaleString("en-US")} €</span>
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <span className="text-muted-foreground">-</span>
+                            )}
+                          </td>
+                          <td className="p-3 text-center">
+                            <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase ${
+                              c.status === "active" ? "bg-emerald-500/10 text-emerald-600" : "bg-muted text-muted-foreground"
+                            }`}>
+                              {c.status || "-"}
+                            </span>
+                          </td>
+                          <td className="p-3 text-right">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 w-7 p-0 text-muted-foreground hover:text-rose-600 cursor-pointer"
+                              onClick={async () => {
+                                if (!confirm(`Delete logistics agreement ${c.id}?`)) return;
+                                try {
+                                  await deleteInternalsLogisticsContract({ data: { id: c.id } });
+                                  toast.success(`Logistics agreement ${c.id} deleted.`);
+                                  queryClient.invalidateQueries({ queryKey: ["internals-logistics-contracts"] });
+                                } catch (e: any) {
+                                  toast.error(e.message || "Failed to delete");
+                                }
+                              }}
+                            >
+                              ✕
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          )}
         </TabsContent>
       </Tabs>
 
