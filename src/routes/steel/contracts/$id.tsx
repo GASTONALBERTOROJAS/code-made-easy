@@ -1210,84 +1210,141 @@ function ContractDetail() {
                 <table className="w-full text-[13px]">
                   <thead className="bg-muted/40">
                     <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
-                      <th className="px-4 py-2 font-semibold">{t("steel.contracts.details.basePrices.type")}</th>
-                      <th className="px-4 py-2 font-semibold">{t("steel.contracts.details.basePrices.condition")}</th>
-                      <th className="px-4 py-2 font-semibold">{t("steel.contracts.details.basePrices.basePrice")}</th>
-                      {isEditingDetails && <th className="px-2 py-2"></th>}
+                      <th className="px-4 py-2.5 font-semibold w-36">{t("steel.contracts.details.basePrices.type")}</th>
+                      <th className="px-4 py-2.5 font-semibold">{t("steel.contracts.details.basePrices.condition")}</th>
+                      <th className="px-4 py-2.5 font-semibold text-right w-36">{t("steel.contracts.details.basePrices.basePrice")}</th>
+                      {isEditingDetails && <th className="px-2 py-2.5 w-8"></th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
                     {isEditingDetails ? (
-                      draftCurrencies.map((c: any, i: number) => (
-                        <tr key={i} className="hover:bg-muted/5">
-                          <td className="px-2 py-2">
-                            <select value={c.type} onChange={e => {
-                              const newCur = [...draftCurrencies];
-                              newCur[i].type = e.target.value;
-                              newCur[i].conditions = e.target.value !== "Custom..." ? e.target.value : "";
-                              setDraftCurrencies(newCur);
-                            }} className="h-7 w-full max-w-[120px] rounded-md border border-input bg-muted/10 px-1 text-[11px]">
-                              {["Base Price", "Tower Model", "Custom..."].map(cond => <option key={cond} value={cond}>{cond}</option>)}
-                            </select>
-                          </td>
-                          <td className="px-2 py-2">
-                            {c.type === "Tower Model" ? (
-                              <>
-                                <Input 
-                                  list={`tower-models-draft-${i}`}
-                                  placeholder="Model (e.g. N163/5.X - 118m - TS118)" 
-                                  value={c.conditions} 
+                      draftCurrencies.map((c: any, i: number) => {
+                        const isStandardBase = c.type === "Base Price" || !c.type;
+                        return (
+                          <tr key={i} className="hover:bg-muted/5 transition-colors">
+                            <td className="px-2 py-2 align-middle">
+                              <select
+                                value={c.type}
+                                onChange={e => {
+                                  const newCur = [...draftCurrencies];
+                                  newCur[i].type = e.target.value;
+                                  if (e.target.value === "Base Price") {
+                                    newCur[i].conditions = lang === "es" ? "Tarifa General Contrato" : "General Contract Baseline";
+                                  } else if (e.target.value !== "Custom...") {
+                                    newCur[i].conditions = "";
+                                  }
+                                  setDraftCurrencies(newCur);
+                                }}
+                                className="h-8 w-full max-w-[130px] rounded-md border border-input bg-background px-2 text-[11.5px] font-medium"
+                              >
+                                {["Base Price", "Tower Model", "Custom..."].map(cond => (
+                                  <option key={cond} value={cond}>
+                                    {cond === "Base Price" ? (lang === "es" ? "Base Estándar" : "Standard Base") : cond}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="px-2 py-2 align-middle">
+                              {c.type === "Tower Model" ? (
+                                <>
+                                  <Input 
+                                    list={`tower-models-draft-${i}`}
+                                    placeholder="Model (e.g. N163/5.X - 118m - TS118)" 
+                                    value={c.conditions} 
+                                    onChange={e => {
+                                      const newCur = [...draftCurrencies];
+                                      newCur[i].conditions = e.target.value;
+                                      setDraftCurrencies(newCur);
+                                    }} 
+                                    className="h-8 w-full text-[12px] px-2 bg-background border-border/80" 
+                                  />
+                                  <datalist id={`tower-models-draft-${i}`}>
+                                    {(availableFullTowers.length > 0 ? availableFullTowers : NORDEX_TOWER_MODELS).map(m => <option key={m} value={m} />)}
+                                  </datalist>
+                                </>
+                              ) : (
+                                <Input
+                                  placeholder={isStandardBase ? (lang === "es" ? "Tarifa General Contrato" : "General Contract Baseline") : "Conditions"}
+                                  value={c.conditions}
                                   onChange={e => {
                                     const newCur = [...draftCurrencies];
                                     newCur[i].conditions = e.target.value;
                                     setDraftCurrencies(newCur);
-                                  }} 
-                                  className="h-7 w-full text-[11px] px-2" 
+                                  }}
+                                  className="h-8 w-full text-[12px] px-2 bg-background border-border/80"
                                 />
-                                <datalist id={`tower-models-draft-${i}`}>
-                                  {(availableFullTowers.length > 0 ? availableFullTowers : NORDEX_TOWER_MODELS).map(m => <option key={m} value={m} />)}
-                                </datalist>
-                              </>
-                            ) : (
-                              <Input placeholder="Conditions" value={c.conditions} onChange={e => {
-                                const newCur = [...draftCurrencies];
-                                newCur[i].conditions = e.target.value;
-                                setDraftCurrencies(newCur);
-                              }} className="h-7 w-full text-[11px] px-2" />
-                            )}
-                          </td>
-                          <td className="px-2 py-2">
-                            <div className="flex items-center gap-1">
-                              <Input type="number" placeholder="Cost" value={c.basePrice} onChange={e => {
-                                const newCur = [...draftCurrencies];
-                                newCur[i].basePrice = e.target.value;
-                                newCur[i].currency = contractCurrency;
-                                setDraftCurrencies(newCur);
-                              }} className="h-7 w-20 text-[11px] px-2 text-right font-semibold" />
-                              <span className="h-7 px-2 rounded-md border border-primary/20 bg-primary/5 flex items-center text-[11px] font-bold text-primary select-none">
-                                {contractCurrency}/t
-                              </span>
-                            </div>
-                          </td>
-                          <td className="px-1 py-2 text-right">
-                            <button onClick={() => setDraftCurrencies(draftCurrencies.filter((_: any, idx: number) => idx !== i))} className="text-muted-foreground hover:text-danger p-1"><Trash2 className="h-3.5 w-3.5" /></button>
-                          </td>
-                        </tr>
-                      ))
+                              )}
+                            </td>
+                            <td className="px-2 py-2 align-middle">
+                              <div className="flex items-center gap-1 justify-end">
+                                <Input
+                                  type="number"
+                                  step="any"
+                                  min="0"
+                                  placeholder="Cost"
+                                  value={c.basePrice}
+                                  onChange={e => {
+                                    const newCur = [...draftCurrencies];
+                                    newCur[i].basePrice = e.target.value;
+                                    newCur[i].currency = contractCurrency;
+                                    setDraftCurrencies(newCur);
+                                  }}
+                                  className="h-8 w-24 text-[12px] px-2 text-right font-mono font-semibold bg-background border-border/80"
+                                />
+                                <span className="h-8 px-2 rounded-md border border-primary/20 bg-primary/5 flex items-center text-[10.5px] font-bold text-primary select-none whitespace-nowrap">
+                                  {contractCurrency}/ton
+                                </span>
+                              </div>
+                            </td>
+                            <td className="px-1 py-2 align-middle text-right">
+                              <button
+                                onClick={() => setDraftCurrencies(draftCurrencies.filter((_: any, idx: number) => idx !== i))}
+                                className="text-muted-foreground hover:text-danger p-1 rounded transition-colors"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
                     ) : (
                       (contract.currencies || []).map((cur: any, i: number) => {
-                        const typeLabel = cur.type === "Base Price" ? t("steel.contracts.new.cond.base") :
+                        const isStandardBase = cur.type === "Base Price" || !cur.type;
+                        const typeLabel = isStandardBase ? (lang === "es" ? "Base Estándar" : "Standard Base") :
                                           cur.type === "Thickness" ? t("steel.contracts.new.cond.thickness") :
                                           cur.type === "Weight" ? t("steel.contracts.new.cond.weight") :
                                           cur.type === "Quality Grade" ? t("steel.contracts.new.cond.quality") :
                                           cur.type === "Tower Model" ? (t("steel.contracts.new.cond.towerModel" as never) || "Modelo de Torre") :
                                           cur.type === "Custom..." ? t("steel.contracts.new.cond.custom") :
-                                          cur.type || t("steel.contracts.new.cond.base");
+                                          cur.type;
+
+                        const conditionText = isStandardBase && (!cur.conditions || cur.conditions.trim().toLowerCase() === "base price" || cur.conditions.trim().toLowerCase() === "precio base")
+                          ? (lang === "es" ? "Tarifa General Contrato" : "General Contract Baseline")
+                          : cur.conditions;
+
                         return (
-                          <tr key={i}>
-                            <td className="px-4 py-3"><Badge variant="outline" className="text-[10px] uppercase font-bold text-foreground">{typeLabel}</Badge></td>
-                            <td className="px-4 py-3 font-medium uppercase text-[11px] tracking-wider text-muted-foreground">{cur.conditions}</td>
-                            <td className="px-4 py-3 font-mono text-[13px] font-semibold">{cur.basePrice} {cur.currency}/t</td>
+                          <tr key={i} className="hover:bg-muted/5 transition-colors">
+                            <td className="px-4 py-3 align-middle">
+                              <Badge
+                                variant="outline"
+                                className={cn(
+                                  "text-[9.5px] uppercase font-bold",
+                                  isStandardBase
+                                    ? "text-emerald-700 bg-emerald-50 border-emerald-200/60 dark:text-emerald-400 dark:bg-emerald-950/40 dark:border-emerald-800/40"
+                                    : cur.type === "Tower Model"
+                                    ? "text-purple-700 bg-purple-50 border-purple-200/60 dark:text-purple-400 dark:bg-purple-950/40 dark:border-purple-800/40"
+                                    : "text-foreground border-border"
+                                )}
+                              >
+                                {typeLabel}
+                              </Badge>
+                            </td>
+                            <td className="px-4 py-3 align-middle font-medium text-[12px] text-foreground">
+                              {conditionText}
+                            </td>
+                            <td className="px-4 py-3 align-middle font-mono text-[13px] font-semibold text-right">
+                              {cur.basePrice} {cur.currency || contractCurrency}/ton
+                            </td>
                           </tr>
                         );
                       })

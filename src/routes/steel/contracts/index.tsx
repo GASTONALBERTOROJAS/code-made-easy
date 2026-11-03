@@ -203,7 +203,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   const [steelGrades, setSteelGrades] = useState<string[]>([]);
   const [newGradeInput, setNewGradeInput] = useState("");
   const [contractCurrency, setContractCurrency] = useState("EUR");
-  const [currencies, setCurrencies] = useState([{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }]);
+  const [currencies, setCurrencies] = useState([{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "General Baseline", incoterm: "" }]);
   const [surcharges, setSurcharges] = useState<SurchargeItem[]>([]);
   const [towerBatchSurcharges, setTowerBatchSurcharges] = useState<TowerBatchSurcharges>({
     tower1: 80,
@@ -362,7 +362,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   };
 
   const addCurrency = () => {
-    setCurrencies([...currencies, { currency: contractCurrency, basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }]);
+    setCurrencies([...currencies, { currency: contractCurrency, basePrice: "", type: "Base Price", conditions: "General Baseline", incoterm: "" }]);
   };
   const updateCurrency = (index: number, field: string, value: string) => {
     const newCurrencies = [...currencies];
@@ -704,7 +704,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       onAdd(newContract);
       setOpen(false);
       setSupplier(""); setCountry(""); setVolume(""); setIncoterm("FCA"); setIsGlobalIncoterm(true);
-      setContractCurrency("EUR"); setCurrencies([{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "Base Price", incoterm: "" }]);
+      setContractCurrency("EUR"); setCurrencies([{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "General Baseline", incoterm: "" }]);
       setSurcharges([]);
       setTowerBatchSurcharges({ tower1: 80, tower2: 50, tower3: 30, tower4: 15, towerOver4: 0 });
       setHasQuotas(false); setMonthlyQuotas([]);
