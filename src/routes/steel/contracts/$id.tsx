@@ -770,20 +770,21 @@ function ContractDetail() {
                               {manufacturers.map((am: any, amIndex: number) => {
                                 const tm = loaderManufacturers.find((x: any) => x.id === am.manufacturerId);
                                 return (
-                                  <div key={am.manufacturerId} className="flex flex-col p-2.5 rounded-lg bg-muted/10 border border-border">
-                                    <div className="flex items-center justify-between mb-2">
-                                      <span className="text-[12px] font-semibold text-foreground">{tm ? tm.name : am.manufacturerId}</span>
-                                      <button onClick={() => {
-                                        setDraftAllowedMfrs(prev => ({ ...prev, [r]: prev[r].filter(x => x.manufacturerId !== am.manufacturerId) }));
-                                      }} className="text-[10px] text-danger hover:underline">Delete</button>
-                                    </div>
-                                    <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-[11px]">
-                                      <div className="flex items-center justify-between">
-                                        <span className="text-muted-foreground">Cost:</span>
-                                        <div className="relative w-16">
+                                  <div key={am.manufacturerId} className="flex flex-col p-3 rounded-xl bg-white border border-border shadow-xs">
+                                      <div className="flex items-center justify-between mb-2.5 pb-1.5 border-b border-border/50">
+                                        <span className="text-[12px] font-semibold text-foreground">{tm ? tm.name : am.manufacturerId}</span>
+                                        <button onClick={() => {
+                                          setDraftAllowedMfrs(prev => ({ ...prev, [r]: prev[r].filter(x => x.manufacturerId !== am.manufacturerId) }));
+                                        }} className="text-[11px] text-danger hover:underline font-medium">Delete</button>
+                                      </div>
+                                      <div className="grid grid-cols-2 gap-2.5 text-[11px]">
+                                        {/* Cost */}
+                                        <div className="flex flex-col gap-1">
+                                          <label className="text-[10.5px] font-medium text-muted-foreground">Cost (€/t)</label>
                                           <input
                                             type="number"
                                             min={0}
+                                            placeholder="0"
                                             value={am.freightCost ?? ""}
                                             onKeyDown={e => {
                                               if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
@@ -797,14 +798,13 @@ function ContractDetail() {
                                                 return { ...prev, [r]: newMfrs };
                                               });
                                             }}
-                                            className="h-6 w-full text-right pr-4 rounded border border-border text-[11px] bg-background"
+                                            className="h-7.5 w-full px-2 rounded-md border border-border text-[11px] bg-background focus:outline-none focus:ring-1 focus:ring-primary/40"
                                           />
-                                          <span className="absolute right-1 top-1.5 text-[9px] text-muted-foreground">€</span>
                                         </div>
-                                      </div>
-                                      <div className="flex items-center justify-between">
-                                        <span className="text-muted-foreground">MOQ:</span>
-                                        <div className="relative w-16">
+
+                                        {/* MOQ */}
+                                        <div className="flex flex-col gap-1">
+                                          <label className="text-[10.5px] font-medium text-muted-foreground">MOQ (tons)</label>
                                           <input
                                             type="number"
                                             min={0}
@@ -822,17 +822,17 @@ function ContractDetail() {
                                                 return { ...prev, [r]: newMfrs };
                                               });
                                             }}
-                                            className="h-6 w-full text-right pr-3 rounded border border-border text-[11px] bg-background"
+                                            className="h-7.5 w-full px-2 rounded-md border border-border text-[11px] bg-background focus:outline-none focus:ring-1 focus:ring-primary/40"
                                           />
-                                          <span className="absolute right-1 top-1.5 text-[9px] text-muted-foreground">t</span>
                                         </div>
-                                      </div>
-                                      <div className="flex items-center justify-between">
-                                        <span className="text-muted-foreground">Transit:</span>
-                                        <div className="relative w-16">
+
+                                        {/* Transit */}
+                                        <div className="flex flex-col gap-1">
+                                          <label className="text-[10.5px] font-medium text-muted-foreground">Transit (weeks)</label>
                                           <input
                                             type="number"
                                             min={0}
+                                            placeholder="0"
                                             value={am.transitTime ?? ""}
                                             onKeyDown={e => {
                                               if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
@@ -846,59 +846,61 @@ function ContractDetail() {
                                                 return { ...prev, [r]: newMfrs };
                                               });
                                             }}
-                                            className="h-6 w-full text-right pr-4 rounded border border-border text-[11px] bg-background"
+                                            className="h-7.5 w-full px-2 rounded-md border border-border text-[11px] bg-background focus:outline-none focus:ring-1 focus:ring-primary/40"
                                           />
-                                          <span className="absolute right-1 top-1.5 text-[9px] text-muted-foreground">wk</span>
+                                        </div>
+
+                                        {/* Incoterm */}
+                                        <div className="flex flex-col gap-1">
+                                          <label className="text-[10.5px] font-medium text-muted-foreground">Incoterm</label>
+                                          <select
+                                            value={am.incoterm || ""}
+                                            onChange={e => {
+                                              const v = e.target.value;
+                                              setDraftAllowedMfrs(prev => {
+                                                const newMfrs = [...prev[r]];
+                                                newMfrs[amIndex] = { ...newMfrs[amIndex], incoterm: v };
+                                                return { ...prev, [r]: newMfrs };
+                                              });
+                                            }}
+                                            className="h-7.5 w-full rounded-md border border-border text-[11px] px-2 bg-background font-medium focus:outline-none focus:ring-1 focus:ring-primary/40"
+                                          >
+                                            <option value="">Select...</option>
+                                            {am.incoterm && !INCOTERMS.includes(am.incoterm) && (
+                                              <option value={am.incoterm}>{am.incoterm}</option>
+                                            )}
+                                            {INCOTERMS.map(inc => (
+                                              <option key={inc} value={inc}>{inc}</option>
+                                            ))}
+                                          </select>
+                                        </div>
+
+                                        {/* Payment Terms */}
+                                        <div className="flex flex-col gap-1 col-span-2 pt-0.5">
+                                          <label className="text-[10.5px] font-medium text-muted-foreground">Payment Terms</label>
+                                          <select
+                                            value={am.paymentTerms || ""}
+                                            onChange={e => {
+                                              const v = e.target.value;
+                                              setDraftAllowedMfrs(prev => {
+                                                const newMfrs = [...prev[r]];
+                                                newMfrs[amIndex] = { ...newMfrs[amIndex], paymentTerms: v };
+                                                return { ...prev, [r]: newMfrs };
+                                              });
+                                            }}
+                                            className="h-7.5 w-full rounded-md border border-border text-[11px] px-2 bg-background font-medium focus:outline-none focus:ring-1 focus:ring-primary/40"
+                                          >
+                                            <option value="">Select Payment Terms...</option>
+                                            {am.paymentTerms && !PAYMENT_TERMS.includes(am.paymentTerms) && (
+                                              <option value={am.paymentTerms}>{am.paymentTerms}</option>
+                                            )}
+                                            {PAYMENT_TERMS.map(pt => (
+                                              <option key={pt} value={pt}>{pt}</option>
+                                            ))}
+                                          </select>
                                         </div>
                                       </div>
-                                      <div className="flex items-center justify-between">
-                                        <span className="text-muted-foreground">Incoterm:</span>
-                                        <select
-                                          value={am.incoterm || ""}
-                                          onChange={e => {
-                                            const v = e.target.value;
-                                            setDraftAllowedMfrs(prev => {
-                                              const newMfrs = [...prev[r]];
-                                              newMfrs[amIndex] = { ...newMfrs[amIndex], incoterm: v };
-                                              return { ...prev, [r]: newMfrs };
-                                            });
-                                          }}
-                                          className="h-6 w-20 rounded border border-border text-[11px] px-1 bg-background font-medium"
-                                        >
-                                          <option value="">Select...</option>
-                                          {am.incoterm && !INCOTERMS.includes(am.incoterm) && (
-                                            <option value={am.incoterm}>{am.incoterm}</option>
-                                          )}
-                                          {INCOTERMS.map(inc => (
-                                            <option key={inc} value={inc}>{inc}</option>
-                                          ))}
-                                        </select>
-                                      </div>
-                                      <div className="flex items-center justify-between col-span-2 mt-1">
-                                        <span className="text-muted-foreground">Payment Terms:</span>
-                                        <select
-                                          value={am.paymentTerms || ""}
-                                          onChange={e => {
-                                            const v = e.target.value;
-                                            setDraftAllowedMfrs(prev => {
-                                              const newMfrs = [...prev[r]];
-                                              newMfrs[amIndex] = { ...newMfrs[amIndex], paymentTerms: v };
-                                              return { ...prev, [r]: newMfrs };
-                                            });
-                                          }}
-                                          className="h-6 w-[170px] rounded border border-border text-[11px] px-1 bg-background font-medium"
-                                        >
-                                          <option value="">Select Payment Terms...</option>
-                                          {am.paymentTerms && !PAYMENT_TERMS.includes(am.paymentTerms) && (
-                                            <option value={am.paymentTerms}>{am.paymentTerms}</option>
-                                          )}
-                                          {PAYMENT_TERMS.map(pt => (
-                                            <option key={pt} value={pt}>{pt}</option>
-                                          ))}
-                                        </select>
-                                      </div>
                                     </div>
-                                  </div>
                                 );
                               })}
                             </div>
