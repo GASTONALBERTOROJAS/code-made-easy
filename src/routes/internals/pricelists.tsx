@@ -1737,9 +1737,9 @@ function InternalsPriceListPage() {
               <div className="flex flex-wrap items-center gap-2">
 
                 <Button
-                  variant="outline"
+                  variant="default"
                   size="sm"
-                  className="h-8 text-xs font-medium gap-1.5 cursor-pointer"
+                  className="h-8 text-xs font-semibold gap-1.5 cursor-pointer shadow-xs"
                   onClick={() => {
                     setImportSelectedSupplierId("");
                     setSupplierValidationStatus({ status: "idle", message: "" });
@@ -1749,40 +1749,9 @@ function InternalsPriceListPage() {
                     setIsImportModalOpen(true);
                   }}
                 >
-                  <Upload className="w-3.5 h-3.5 text-primary" />
+                  <Upload className="w-3.5 h-3.5" />
                   Import Excel
                 </Button>
-
-                <Button
-                  size="sm"
-                  className="h-8 text-xs font-medium gap-1.5 cursor-pointer"
-                  onClick={() => {
-                    setNewPlCategory(activeCategory);
-                    if (categorySuppliers.length > 0) {
-                      setNewPlSupplierId(categorySuppliers[0].id);
-                    }
-                    setIsNewPricelistOpen(true);
-                  }}
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  New Price List
-                </Button>
-
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="sm" className="h-8 text-xs px-2 cursor-pointer">
-                      <Download className="w-3.5 h-3.5" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={handleDownloadOfficialRfqTemplate} className="text-xs cursor-pointer">
-                      Download Official RFQ Template
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={handleExportMatrixToExcel} className="text-xs cursor-pointer">
-                      Export Benchmark Matrix
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
               </div>
             </div>
           </Card>
@@ -1803,24 +1772,9 @@ function InternalsPriceListPage() {
                   </p>
                 </div>
 
-                <div className="flex items-center justify-center gap-2 pt-2">
+                <div className="flex items-center justify-center pt-2">
                   <Button
                     variant="default"
-                    size="sm"
-                    onClick={() => {
-                      setNewPlCategory(activeCategory);
-                      if (categorySuppliers.length > 0) {
-                        setNewPlSupplierId(categorySuppliers[0].id);
-                      }
-                      setIsNewPricelistOpen(true);
-                    }}
-                    className="gap-1.5 text-xs font-semibold cursor-pointer shadow-xs"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    New Price List
-                  </Button>
-                  <Button
-                    variant="outline"
                     size="sm"
                     onClick={() => {
                       setImportSelectedSupplierId("");
@@ -1830,9 +1784,9 @@ function InternalsPriceListPage() {
                       setImportDetectedFormat("");
                       setIsImportModalOpen(true);
                     }}
-                    className="gap-1.5 text-xs font-medium cursor-pointer"
+                    className="gap-1.5 text-xs font-semibold cursor-pointer shadow-xs"
                   >
-                    <Upload className="w-3.5 h-3.5 text-primary" />
+                    <Upload className="w-3.5 h-3.5" />
                     Upload Excel (.xlsx)
                   </Button>
                 </div>
