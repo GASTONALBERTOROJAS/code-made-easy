@@ -2175,7 +2175,7 @@ function InternalsPriceListPage() {
 
       {/* Modal: Bulk Import Excel */}
       <Dialog open={isImportModalOpen} onOpenChange={setIsImportModalOpen}>
-        <DialogContent className="sm:max-w-[900px] max-h-[90vh] flex flex-col">
+        <DialogContent className="sm:max-w-[850px] max-h-[90vh] flex flex-col">
           <DialogHeader>
             <DialogTitle className="text-base font-bold flex items-center gap-2">
               <Upload className="w-4 h-4 text-primary" />
@@ -2188,51 +2188,53 @@ function InternalsPriceListPage() {
 
           <div className="space-y-4 py-2 flex-1 overflow-y-auto">
               {/* Supplier Select */}
-              <div className="grid gap-1.5">
-                <div className="flex items-center justify-between">
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2">
                   <Label className="text-xs font-semibold">
                     Supplier <span className="text-destructive">*</span>
                   </Label>
                   <span className="text-[11px] text-muted-foreground">
-                    {suppliersForActiveCategory.length} registered for {activeCategory}
+                    ({suppliersForActiveCategory.length} registered for {activeCategory})
                   </span>
                 </div>
-                <Select
-                  value={importSelectedSupplierId}
-                  onValueChange={(val) => {
-                    setImportSelectedSupplierId(val);
-                    setImportFileName("");
-                    setImportPreviewItems([]);
-                    setDiffSummary(null);
-                    setIsDiffConfirmed(false);
-                    setDiffFilter("all");
-                    setSupplierValidationStatus({ status: "idle", message: "" });
-                    if (fileInputRef.current) fileInputRef.current.value = "";
-                  }}
-                >
-                  <SelectTrigger className="h-9 text-xs">
-                    <SelectValue placeholder="Select supplier registered for this component..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {suppliersForActiveCategory.length === 0 ? (
-                      <div className="p-2 text-xs text-muted-foreground text-center">
-                        No suppliers assigned to {activeCategory} in Suppliers database.
-                      </div>
-                    ) : (
-                      suppliersForActiveCategory.map((s) => (
-                        <SelectItem key={s.id} value={s.id} className="text-xs">
-                          {s.name}
-                        </SelectItem>
-                      ))
-                    )}
-                  </SelectContent>
-                </Select>
+                <div className="w-full max-w-sm">
+                  <Select
+                    value={importSelectedSupplierId}
+                    onValueChange={(val) => {
+                      setImportSelectedSupplierId(val);
+                      setImportFileName("");
+                      setImportPreviewItems([]);
+                      setDiffSummary(null);
+                      setIsDiffConfirmed(false);
+                      setDiffFilter("all");
+                      setSupplierValidationStatus({ status: "idle", message: "" });
+                      if (fileInputRef.current) fileInputRef.current.value = "";
+                    }}
+                  >
+                    <SelectTrigger className="h-9 text-xs">
+                      <SelectValue placeholder="Select supplier registered for this component..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {suppliersForActiveCategory.length === 0 ? (
+                        <div className="p-2 text-xs text-muted-foreground text-center">
+                          No suppliers assigned to {activeCategory} in Suppliers database.
+                        </div>
+                      ) : (
+                        suppliersForActiveCategory.map((s) => (
+                          <SelectItem key={s.id} value={s.id} className="text-xs">
+                            {s.name}
+                          </SelectItem>
+                        ))
+                      )}
+                    </SelectContent>
+                  </Select>
+                </div>
                 {!importSelectedSupplierId ? (
                   <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
                     Please select the supplier before uploading the Excel file.
                   </p>
                 ) : (
-                  <div className="mt-1 flex items-center justify-between bg-muted/40 border border-border/80 rounded-md p-2.5">
+                  <div className="mt-2 flex items-center justify-between bg-muted/40 border border-border/80 rounded-md p-2.5">
                     <div className="text-[11px] text-muted-foreground pr-2">
                       <span className="font-semibold text-foreground">Need the template?</span> Download pre-filled Excel with current prices for{" "}
                       <span className="font-medium text-foreground">
