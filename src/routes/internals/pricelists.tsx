@@ -420,6 +420,16 @@ function InternalsPriceListPage() {
     });
   }, [logisticsContracts, dbSuppliers, pricelistsData?.pricelists, activeCategory, logisticsSearch]);
 
+  const contractsBySupplier = useMemo(() => {
+    const map = new Map<string, InternalsLogisticsContract[]>();
+    for (const c of relevantLogisticsContracts) {
+      const list = map.get(c.supplierName) || [];
+      list.push(c);
+      map.set(c.supplierName, list);
+    }
+    return map;
+  }, [relevantLogisticsContracts]);
+
   const categorySuppliers = useMemo(() => {
     if (!dbSuppliers) return [];
     const targetCat = newPlCategory || activeCategory;
@@ -2426,7 +2436,7 @@ function InternalsPriceListPage() {
             </div>
           </Card>
 
-          {/* Logistics Agreements Table */}
+          {/* Logistics Agreements Section */}
           {relevantLogisticsContracts.length === 0 ? (
             <Card className="p-8 border-dashed border-2 text-center bg-card/40 my-2">
               <div className="max-w-md mx-auto space-y-3">
@@ -2461,9 +2471,126 @@ function InternalsPriceListPage() {
               </div>
             </Card>
           ) : (
-            <Card className="overflow-hidden border-border">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
+            <div className="space-y-4">
+              {/* Dynamic 2D Matrix Cards per Supplier (matching LV-Cable DAP structure) */}
+              {Array.from(contractsBySupplier.entries()).map(([supName, supContracts]) => {
+                const firstContract = supContracts[0];
+                const destColumns = supContracts.map((c) => {
+                  const tagMatch = c.destinationName.match(/\(([^)]+)\)/);
+                  return {
+                    id: c.id,
+                    name: c.destinationName,
+                    tag: tagMatch ? tagMatch[1] : c.destinationName,
+                    country: c.destinationCountry,
+                    contract: c,
+                  };
+                });
+
+                // Distinct tiers sorted by minQuantity
+                const tierMap = new Map<string, { min: number; max: number | null; label: string }>();
+                supContracts.forEach((c) => {
+                  c.tiers.forEach((t) => {
+                    const key = `${t.minQuantity}-${t.maxQuantity ?? "plus"}`;
+                    if (!tierMap.has(key)) {
+                      tierMap.set(key, {
+                        min: t.minQuantity,
+                        max: t.maxQuantity,
+                        label: t.maxQuantity ? `${t.minQuantity}–${t.maxQuantity} sets` : `${t.minQuantity}+ sets`,
+                      });
+                    }
+                  });
+                });
+                const sortedTiers = Array.from(tierMap.values()).sort((a, b) => a.min - b.min);
+
+                return (
+                  <Card key={supName} className="p-4 bg-card border-border shadow-xs">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3 pb-2.5 border-b border-border/60">
+                      <div className="flex items-center gap-2">
+                        <Truck className="w-4 h-4 text-primary" />
+                        <span className="font-bold text-sm text-foreground">{supName}</span>
+                        <Badge variant="outline" className="font-mono text-[9px] uppercase border-blue-500/30 text-blue-700 dark:text-blue-400 bg-blue-500/10">
+                          {firstContract?.incoterm || "DAP"}
+                        </Badge>
+                        <span className="text-[11px] text-muted-foreground">
+                          Origin: <strong className="text-foreground">{firstContract?.originCountry || "EU"}</strong>
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded bg-muted/60 border text-[10px] font-medium">
+                          Logistics costs per tower!
+                        </span>
+                        {firstContract?.notes?.includes("8.18") && (
+                          <span className="text-[10px] font-mono text-muted-foreground">
+                            (1 EUR = 8.18 RMB)
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs text-left border-collapse">
+                        <thead>
+                          <tr className="bg-muted/50 border-b border-border">
+                            <th className="p-2.5 font-semibold text-muted-foreground min-w-[130px]">
+                              Quantity Tier
+                            </th>
+                            {destColumns.map((col) => (
+                              <th key={col.id} className="p-2.5 font-semibold text-center border-l min-w-[110px]">
+                                <div className="font-bold text-foreground text-xs">{col.tag}</div>
+                                <div className="text-[10px] text-muted-foreground font-normal truncate max-w-[100px] mx-auto" title={col.name}>
+                                  {col.country || col.name}
+                                </div>
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                          {sortedTiers.map((tier, tIdx) => {
+                            const isMaxTier = tIdx === sortedTiers.length - 1;
+                            return (
+                              <tr key={tier.label} className={`hover:bg-muted/20 transition-colors ${isMaxTier ? "bg-emerald-500/5 font-semibold" : ""}`}>
+                                <td className="p-2.5 font-medium text-foreground">
+                                  <span className="inline-block px-2 py-0.5 rounded bg-muted text-[11px] font-mono font-medium">
+                                    {tier.label}
+                                  </span>
+                                </td>
+                                {destColumns.map((col) => {
+                                  const matchingTier = col.contract.tiers.find(
+                                    (t) => t.minQuantity === tier.min && t.maxQuantity === tier.max
+                                  );
+                                  const cost = matchingTier ? matchingTier.costPerSet : null;
+                                  return (
+                                    <td key={col.id} className="p-2.5 text-center border-l font-mono">
+                                      {cost !== null ? (
+                                        <div className={isMaxTier ? "text-emerald-700 dark:text-emerald-300 font-bold" : "text-foreground"}>
+                                          {cost.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                                        </div>
+                                      ) : (
+                                        <span className="text-muted-foreground">-</span>
+                                      )}
+                                    </td>
+                                  );
+                                })}
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </Card>
+                );
+              })}
+
+              {/* Full Detailed Agreement Registry Table */}
+              <div className="pt-2">
+                <div className="flex items-center justify-between mb-2">
+                  <h4 className="text-xs font-bold text-foreground uppercase tracking-wider">
+                    Logistics Agreements Registry ({relevantLogisticsContracts.length} routes)
+                  </h4>
+                </div>
+                <Card className="overflow-hidden border-border">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs border-collapse">
                   <thead className="bg-muted/80 backdrop-blur-sm sticky top-0 z-10 border-b border-border shadow-xs">
                     <tr>
                       <th className="p-3 font-semibold text-muted-foreground">Contract ID & Provider</th>
@@ -2555,6 +2682,8 @@ function InternalsPriceListPage() {
                 </table>
               </div>
             </Card>
+              </div>
+            </div>
           )}
         </TabsContent>
       </Tabs>
