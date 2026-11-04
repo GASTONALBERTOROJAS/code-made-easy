@@ -2295,17 +2295,6 @@ function InternalsPriceListPage() {
                     </button>
                   )}
                 </div>
-                <Badge
-                  variant="outline"
-                  className={`text-[11px] font-medium h-8 px-2.5 flex items-center gap-1.5 ${
-                    getInternalsComponentDestination(activeCategory) === "Direct to Site"
-                      ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
-                      : "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30"
-                  }`}
-                >
-                  <Globe className="w-3.5 h-3.5" />
-                  <span>Destination: {getInternalsComponentDestination(activeCategory)}</span>
-                </Badge>
               </div>
 
               {/* Action Button: Import Logistics Excel */}
