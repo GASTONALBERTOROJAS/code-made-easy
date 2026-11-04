@@ -6,9 +6,10 @@ import {
   dbInternalsContracts,
   dbMasterSchedule03Entrega,
   dbInternalsTowerBomItems,
-  dbInternalsComponentCatalog
+  dbInternalsComponentCatalog,
+  dbInternalsSuppliers
 } from "@/db/migrations/schema";
-import { eq, asc, desc } from "drizzle-orm";
+import { eq, asc, desc, and, or } from "drizzle-orm";
 import { z } from "zod";
 import type { InternalsLogisticsContract, InternalsLogisticsTier, InternalsPoolingGroup, DeliveryDestinationType } from "@/lib/types";
 import { getInternalsDemandProjects } from "./internals-contracts";
@@ -43,6 +44,101 @@ export const logisticsContractInputSchema = z.object({
 });
 
 export type LogisticsContractInput = z.infer<typeof logisticsContractInputSchema>;
+
+export const importLogisticsAgreementsSchema = z.object({
+  supplierId: z.string().optional(),
+  supplierName: z.string().min(1, "Supplier name is required"),
+  agreements: z.array(
+    z.object({
+      id: z.string().optional(),
+      logisticsProvider: z.string().default("DHL Global Forwarding"),
+      incoterm: z.string().default("DAP"),
+      deliveryDestinationType: z.enum(["to_tower_manufacturer", "direct_to_site"]).default("to_tower_manufacturer"),
+      destinationName: z.string().min(1, "Destination is required"),
+      originCountry: z.string().optional().nullable(),
+      destinationCountry: z.string().optional().nullable(),
+      transitTimeWeeks: z.number().default(2),
+      currency: z.string().default("EUR"),
+      status: z.enum(["active", "draft", "expired"]).default("active"),
+      notes: z.string().optional().nullable(),
+      tiers: z.array(
+        z.object({
+          minQuantity: z.number().min(1),
+          maxQuantity: z.number().nullable().optional(),
+          costPerSet: z.number().min(0),
+          currency: z.string().default("EUR"),
+          notes: z.string().nullable().optional(),
+        })
+      ).default([]),
+    })
+  ),
+});
+
+export const previewLogisticsDiffSchema = z.object({
+  supplierId: z.string().optional(),
+  supplierName: z.string().min(1, "Supplier name is required"),
+  agreements: z.array(
+    z.object({
+      id: z.string().optional(),
+      logisticsProvider: z.string().default("DHL Global Forwarding"),
+      incoterm: z.string().default("DAP"),
+      deliveryDestinationType: z.enum(["to_tower_manufacturer", "direct_to_site"]).default("to_tower_manufacturer"),
+      destinationName: z.string().min(1, "Destination is required"),
+      originCountry: z.string().optional().nullable(),
+      destinationCountry: z.string().optional().nullable(),
+      transitTimeWeeks: z.number().default(2),
+      currency: z.string().default("EUR"),
+      status: z.enum(["active", "draft", "expired"]).default("active"),
+      notes: z.string().optional().nullable(),
+      tiers: z.array(
+        z.object({
+          minQuantity: z.number().min(1),
+          maxQuantity: z.number().nullable().optional(),
+          costPerSet: z.number().min(0),
+          currency: z.string().default("EUR"),
+          notes: z.string().nullable().optional(),
+        })
+      ).default([]),
+    })
+  ),
+});
+
+export interface LogisticsDiffTier {
+  minQuantity: number;
+  maxQuantity: number | null;
+  costPerSet: number;
+}
+
+export interface LogisticsDiffItem {
+  id?: string;
+  logisticsProvider: string;
+  deliveryDestinationType: "to_tower_manufacturer" | "direct_to_site";
+  destinationName: string;
+  incoterm: string;
+  originCountry?: string | null;
+  destinationCountry?: string | null;
+  transitTimeWeeks: number;
+  currentCostPerSet: number | null;
+  newCostPerSet: number;
+  diff: number;
+  pctChange: number;
+  currentTiers: LogisticsDiffTier[];
+  newTiers: LogisticsDiffTier[];
+  status: "new" | "unchanged" | "increased" | "decreased";
+}
+
+export interface LogisticsDiffSummary {
+  supplierId?: string;
+  supplierName: string;
+  totalAgreements: number;
+  newCount: number;
+  updatedCount: number;
+  increasedCount: number;
+  decreasedCount: number;
+  unchangedCount: number;
+  netVariance: number;
+  items: LogisticsDiffItem[];
+}
 
 // Direct-to-Site components identified by business requirements
 export const DIRECT_TO_SITE_CATEGORIES = ["Tower Bolts", "MV-Cables", "Anchor Cage", "Anchor Cages"];
@@ -215,6 +311,237 @@ export const deleteInternalsLogisticsContract = createServerFn({ method: "POST" 
     } catch (error: any) {
       console.error("Error deleting logistics contract:", error);
       throw new Error(error.message || "Failed to delete logistics contract");
+    }
+  });
+
+// ============================================================
+// PREVIEW LOGISTICS AGREEMENTS DIFF (COMPARISON BEFORE CONFIRMATION)
+// ============================================================
+export const previewInternalsLogisticsDiff = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => previewLogisticsDiffSchema.parse(d))
+  .handler(async ({ data }): Promise<LogisticsDiffSummary> => {
+    try {
+      const allContracts = await db.select().from(dbInternalsLogisticsContracts);
+      const allTiers = await db.select().from(dbInternalsLogisticsTiers).orderBy(asc(dbInternalsLogisticsTiers.minQuantity));
+
+      const cleanSup = data.supplierName.trim().toLowerCase();
+      const existingForSupplier = allContracts.filter((c) => {
+        if (data.supplierId && c.supplierId === data.supplierId) return true;
+        const cSup = (c.supplierName || "").toLowerCase().trim();
+        return cSup === cleanSup || cSup.includes(cleanSup) || cleanSup.includes(cSup);
+      });
+
+      const contractMap = new Map<string, typeof existingForSupplier[0]>();
+      for (const c of existingForSupplier) {
+        const key = `${(c.destinationName || "").trim().toLowerCase()}:::${c.deliveryDestinationType}`;
+        contractMap.set(key, c);
+      }
+
+      const diffItems: LogisticsDiffItem[] = [];
+      let newCount = 0;
+      let increasedCount = 0;
+      let decreasedCount = 0;
+      let unchangedCount = 0;
+      let netVariance = 0;
+
+      for (const ag of data.agreements) {
+        const key = `${ag.destinationName.trim().toLowerCase()}:::${ag.deliveryDestinationType}`;
+        const matched = contractMap.get(key);
+
+        const newTiers: LogisticsDiffTier[] = ag.tiers.map((t) => ({
+          minQuantity: t.minQuantity,
+          maxQuantity: t.maxQuantity ?? null,
+          costPerSet: Number(t.costPerSet) || 0,
+        }));
+
+        const newBaseCost = newTiers[0]?.costPerSet ?? 0;
+
+        if (matched) {
+          const matchedTiers = allTiers
+            .filter((t) => t.logisticsContractId === matched.id)
+            .map((t) => ({
+              minQuantity: Number(t.minQuantity) || 1,
+              maxQuantity: t.maxQuantity !== null ? Number(t.maxQuantity) : null,
+              costPerSet: Number(t.costPerSet) || 0,
+            }));
+
+          const currentBaseCost = matchedTiers[0]?.costPerSet ?? 0;
+          const diff = Number((newBaseCost - currentBaseCost).toFixed(2));
+          let pctChange = 0;
+          if (currentBaseCost > 0) {
+            pctChange = Number(((diff / currentBaseCost) * 100).toFixed(2));
+          }
+
+          let status: "unchanged" | "increased" | "decreased" = "unchanged";
+          if (diff > 0.01) {
+            status = "increased";
+            increasedCount++;
+            netVariance += diff;
+          } else if (diff < -0.01) {
+            status = "decreased";
+            decreasedCount++;
+            netVariance += diff;
+          } else {
+            unchangedCount++;
+          }
+
+          diffItems.push({
+            id: matched.id,
+            logisticsProvider: ag.logisticsProvider || matched.logisticsProvider,
+            deliveryDestinationType: ag.deliveryDestinationType,
+            destinationName: ag.destinationName,
+            incoterm: ag.incoterm || matched.incoterm,
+            originCountry: ag.originCountry || matched.originCountry,
+            destinationCountry: ag.destinationCountry || matched.destinationCountry,
+            transitTimeWeeks: ag.transitTimeWeeks || Number(matched.transitTimeWeeks) || 2,
+            currentCostPerSet: currentBaseCost,
+            newCostPerSet: newBaseCost,
+            diff,
+            pctChange,
+            currentTiers: matchedTiers,
+            newTiers,
+            status,
+          });
+        } else {
+          newCount++;
+          netVariance += newBaseCost;
+          diffItems.push({
+            id: ag.id,
+            logisticsProvider: ag.logisticsProvider,
+            deliveryDestinationType: ag.deliveryDestinationType,
+            destinationName: ag.destinationName,
+            incoterm: ag.incoterm,
+            originCountry: ag.originCountry,
+            destinationCountry: ag.destinationCountry,
+            transitTimeWeeks: ag.transitTimeWeeks,
+            currentCostPerSet: null,
+            newCostPerSet: newBaseCost,
+            diff: newBaseCost,
+            pctChange: 0,
+            currentTiers: [],
+            newTiers,
+            status: "new",
+          });
+        }
+      }
+
+      const updatedCount = increasedCount + decreasedCount;
+
+      return {
+        supplierId: data.supplierId,
+        supplierName: data.supplierName,
+        totalAgreements: data.agreements.length,
+        newCount,
+        updatedCount,
+        increasedCount,
+        decreasedCount,
+        unchangedCount,
+        netVariance: Number(netVariance.toFixed(2)),
+        items: diffItems,
+      };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error("Error generating logistics diff preview:", msg);
+      throw new Error("Error generating logistics comparison: " + msg);
+    }
+  });
+
+// ============================================================
+// BULK IMPORT LOGISTICS AGREEMENTS (FROM EXCEL)
+// ============================================================
+export const importInternalsLogisticsAgreements = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => importLogisticsAgreementsSchema.parse(d))
+  .handler(async ({ data }) => {
+    try {
+      let insertedCount = 0;
+      let updatedCount = 0;
+
+      const allContracts = await db.select().from(dbInternalsLogisticsContracts);
+      const cleanSup = data.supplierName.trim().toLowerCase();
+
+      for (const ag of data.agreements) {
+        const existing = allContracts.find((c) => {
+          if (
+            data.supplierId &&
+            c.supplierId === data.supplierId &&
+            c.destinationName === ag.destinationName &&
+            c.deliveryDestinationType === ag.deliveryDestinationType
+          ) {
+            return true;
+          }
+          const cSup = (c.supplierName || "").toLowerCase().trim();
+          const matchSup = cSup === cleanSup || cSup.includes(cleanSup) || cleanSup.includes(cSup);
+          return (
+            matchSup &&
+            c.destinationName === ag.destinationName &&
+            c.deliveryDestinationType === ag.deliveryDestinationType
+          );
+        });
+
+        const contractId = existing?.id || ag.id || `LOG-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+
+        if (existing) {
+          await db
+            .update(dbInternalsLogisticsContracts)
+            .set({
+              logisticsProvider: ag.logisticsProvider,
+              incoterm: ag.incoterm,
+              deliveryDestinationType: ag.deliveryDestinationType,
+              destinationName: ag.destinationName,
+              originCountry: ag.originCountry || null,
+              destinationCountry: ag.destinationCountry || null,
+              transitTimeWeeks: ag.transitTimeWeeks,
+              currency: ag.currency,
+              status: ag.status,
+              notes: ag.notes || null,
+              updatedAt: new Date(),
+            })
+            .where(eq(dbInternalsLogisticsContracts.id, existing.id));
+
+          await db
+            .delete(dbInternalsLogisticsTiers)
+            .where(eq(dbInternalsLogisticsTiers.logisticsContractId, existing.id));
+          updatedCount++;
+        } else {
+          await db.insert(dbInternalsLogisticsContracts).values({
+            id: contractId,
+            supplierId: data.supplierId || null,
+            supplierName: data.supplierName,
+            logisticsProvider: ag.logisticsProvider,
+            incoterm: ag.incoterm,
+            deliveryDestinationType: ag.deliveryDestinationType,
+            destinationName: ag.destinationName,
+            originCountry: ag.originCountry || null,
+            destinationCountry: ag.destinationCountry || null,
+            transitTimeWeeks: ag.transitTimeWeeks,
+            currency: ag.currency,
+            status: ag.status,
+            notes: ag.notes || null,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          });
+          insertedCount++;
+        }
+
+        if (ag.tiers && ag.tiers.length > 0) {
+          const tierInserts = ag.tiers.map((t, idx) => ({
+            id: `TIER-${contractId}-${idx + 1}-${Date.now()}`,
+            logisticsContractId: contractId,
+            minQuantity: t.minQuantity,
+            maxQuantity: t.maxQuantity ?? null,
+            costPerSet: t.costPerSet,
+            currency: t.currency || "EUR",
+            notes: t.notes || null,
+          }));
+          await db.insert(dbInternalsLogisticsTiers).values(tierInserts);
+        }
+      }
+
+      return { success: true, insertedCount, updatedCount };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error("Error importing logistics agreements:", msg);
+      throw new Error("Error importing logistics agreements: " + msg);
     }
   });
 

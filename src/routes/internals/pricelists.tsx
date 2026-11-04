@@ -30,6 +30,7 @@ import {
   Percent,
   Plus,
   Upload,
+  Truck,
   FileCheck,
   Check,
   Wrench,
@@ -99,7 +100,14 @@ import {
   type PvoSimulationResult,
 } from "@/functions/internals-pricelists";
 import { getInternalsSuppliers } from "@/functions/internals-suppliers";
-import { getInternalsLogisticsContracts, deleteInternalsLogisticsContract } from "@/functions/internals-logistics";
+import {
+  getInternalsLogisticsContracts,
+  deleteInternalsLogisticsContract,
+  importInternalsLogisticsAgreements,
+  previewInternalsLogisticsDiff,
+  type LogisticsDiffItem,
+  type LogisticsDiffSummary,
+} from "@/functions/internals-logistics";
 import { NewLogisticsContractDialog } from "./contracts/components/NewLogisticsContractDialog";
 import type { InternalsLogisticsContract, InternalsLogisticsTier } from "@/lib/types";
 import {
@@ -256,6 +264,21 @@ function InternalsPriceListPage() {
   const [diffSummary, setDiffSummary] = useState<PricelistDiffSummary | null>(null);
   const [diffFilter, setDiffFilter] = useState<"all" | "changed" | "increased" | "decreased" | "new" | "unchanged">("all");
   const [isDiffConfirmed, setIsDiffConfirmed] = useState<boolean>(false);
+
+  // Logistics Agreements Excel Bulk Import State
+  const [isLogisticsImportModalOpen, setIsLogisticsImportModalOpen] = useState(false);
+  const [logisticsImportSelectedSupplierId, setLogisticsImportSelectedSupplierId] = useState<string>("");
+  const [logisticsSupplierValidationStatus, setLogisticsSupplierValidationStatus] = useState<{
+    status: "idle" | "valid" | "mismatch" | "unverified";
+    message: string;
+    conflictingSupplier?: string;
+  }>({ status: "idle", message: "" });
+  const [logisticsImportPreviewAgreements, setLogisticsImportPreviewAgreements] = useState<any[]>([]);
+  const [logisticsImportFileName, setLogisticsImportFileName] = useState<string>("");
+  const [logisticsDiffSummary, setLogisticsDiffSummary] = useState<LogisticsDiffSummary | null>(null);
+  const [logisticsDiffFilter, setLogisticsDiffFilter] = useState<"all" | "changed" | "increased" | "decreased" | "new" | "unchanged">("all");
+  const [isLogisticsDiffConfirmed, setIsLogisticsDiffConfirmed] = useState<boolean>(false);
+  const logisticsFileInputRef = useRef<HTMLInputElement>(null);
 
   // Create Pricelist Dialog State
   const [isNewPricelistOpen, setIsNewPricelistOpen] = useState(false);
@@ -500,6 +523,41 @@ function InternalsPriceListPage() {
     },
     onError: (err: any) => {
       toast.error(err.message || "Error during import");
+    },
+  });
+
+  const previewLogisticsDiffMutation = useMutation({
+    mutationFn: (data: { supplierId?: string; supplierName: string; agreements: any[] }) =>
+      previewInternalsLogisticsDiff({ data }),
+    onSuccess: (res: LogisticsDiffSummary) => {
+      setLogisticsDiffSummary(res);
+      setIsLogisticsDiffConfirmed(false);
+      setLogisticsDiffFilter(res.updatedCount > 0 || res.newCount > 0 ? "changed" : "all");
+    },
+    onError: (err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error("Error analyzing logistics rate differences: " + msg);
+    },
+  });
+
+  const importLogisticsAgreementsMutation = useMutation({
+    mutationFn: (data: { supplierId?: string; supplierName: string; agreements: any[] }) =>
+      importInternalsLogisticsAgreements({ data }),
+    onSuccess: (res: any) => {
+      queryClient.invalidateQueries({ queryKey: ["internals-logistics-contracts"] });
+      setIsLogisticsImportModalOpen(false);
+      setLogisticsImportPreviewAgreements([]);
+      setLogisticsImportFileName("");
+      setLogisticsImportSelectedSupplierId("");
+      setLogisticsDiffSummary(null);
+      setIsLogisticsDiffConfirmed(false);
+      setLogisticsDiffFilter("all");
+      setLogisticsSupplierValidationStatus({ status: "idle", message: "" });
+      toast.success(`Logistics import completed: ${res.insertedCount} new agreements, ${res.updatedCount} updated.`);
+    },
+    onError: (err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error("Error during logistics import: " + msg);
     },
   });
 
@@ -901,6 +959,275 @@ function InternalsPriceListPage() {
     const safeCatName = activeCategory.replace(/[^a-zA-Z0-9_-]/g, "_");
     XLSX.writeFile(wb, `${safeSupName}_${safeCatName}_PriceList_Template.xlsx`);
     toast.success(`Template downloaded with current data for ${sup.name}.`);
+  };
+
+  const handleDownloadLogisticsTemplate = () => {
+    if (!logisticsImportSelectedSupplierId) {
+      toast.warning("Please select a supplier first.");
+      return;
+    }
+    const selectedSup = (dbSuppliers || []).find((s) => s.id === logisticsImportSelectedSupplierId);
+    if (!selectedSup) return;
+
+    const supContracts = (logisticsContracts as InternalsLogisticsContract[]).filter(
+      (c) => c.supplierName === selectedSup.name
+    );
+
+    const templateRows: any[] = [];
+
+    if (supContracts.length > 0) {
+      for (const c of supContracts) {
+        const tier1 = c.tiers?.find((t) => t.minQuantity === 1);
+        const tier2 = c.tiers?.find((t) => t.minQuantity === 6 || (t.minQuantity > 1 && t.minQuantity <= 10));
+        const tier3 = c.tiers?.find((t) => t.minQuantity >= 11 || (t.maxQuantity === null && t.minQuantity > 1));
+
+        templateRows.push({
+          "Contract ID": c.id,
+          "Supplier Name *": selectedSup.name,
+          "Logistics Provider *": c.logisticsProvider || "DHL Global Forwarding",
+          "Destination Type *": c.deliveryDestinationType === "direct_to_site" ? "Direct to Site" : "To Tower Manufacturer",
+          "Destination Name *": c.destinationName,
+          "Incoterm": c.incoterm || "DAP",
+          "Origin Country": c.originCountry || selectedSup.country || "Germany",
+          "Destination Country": c.destinationCountry || "EU",
+          "Transit Time (Weeks)": c.transitTimeWeeks || 2,
+          "Tier 1-5 Sets Cost (€) *": tier1?.costPerSet ?? 10000,
+          "Tier 6-15 Sets Cost (€)": tier2?.costPerSet ?? 8500,
+          "Tier 16+ Sets Cost (€)": tier3?.costPerSet ?? 7000,
+        });
+      }
+    } else {
+      const defaultDestinations = [
+        { name: "Haizea Wind (Bilbao)", type: "To Tower Manufacturer", destCountry: "Spain" },
+        { name: "Kintech (Navarra)", type: "To Tower Manufacturer", destCountry: "Spain" },
+        { name: "GRI Towers (Sevilla)", type: "To Tower Manufacturer", destCountry: "Spain" },
+        { name: "Nordex Project Site Central Europe", type: "Direct to Site", destCountry: "Germany" },
+        { name: "Nordex Project Site Southern Europe", type: "Direct to Site", destCountry: "Spain" },
+      ];
+
+      for (const d of defaultDestinations) {
+        templateRows.push({
+          "Contract ID": "",
+          "Supplier Name *": selectedSup.name,
+          "Logistics Provider *": "DHL Global Forwarding",
+          "Destination Type *": d.type,
+          "Destination Name *": d.name,
+          "Incoterm": "DAP",
+          "Origin Country": selectedSup.country || "Germany",
+          "Destination Country": d.destCountry,
+          "Transit Time (Weeks)": 2,
+          "Tier 1-5 Sets Cost (€) *": 12000,
+          "Tier 6-15 Sets Cost (€)": 9500,
+          "Tier 16+ Sets Cost (€)": 7800,
+        });
+      }
+    }
+
+    const ws = XLSX.utils.json_to_sheet(templateRows);
+    ws["!cols"] = [
+      { wch: 22 },
+      { wch: 22 },
+      { wch: 26 },
+      { wch: 24 },
+      { wch: 30 },
+      { wch: 12 },
+      { wch: 16 },
+      { wch: 18 },
+      { wch: 20 },
+      { wch: 22 },
+      { wch: 22 },
+      { wch: 22 },
+    ];
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Logistics Agreements");
+    const safeSupName = selectedSup.name.replace(/[^a-zA-Z0-9_-]/g, "_");
+    XLSX.writeFile(wb, `Logistics_Agreements_Template_${safeSupName}.xlsx`);
+    toast.success(`Template downloaded with logistics data for ${selectedSup.name}.`);
+  };
+
+  const handleLogisticsExcelFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!logisticsImportSelectedSupplierId) {
+      toast.warning("Please select a supplier first before uploading the Excel file.");
+      if (logisticsFileInputRef.current) logisticsFileInputRef.current.value = "";
+      return;
+    }
+
+    setLogisticsImportFileName(file.name);
+
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try {
+        const bstr = evt.target?.result;
+        const wb = XLSX.read(bstr, { type: "binary" });
+
+        const selectedSup = (dbSuppliers || []).find((s) => s.id === logisticsImportSelectedSupplierId);
+        const otherSups = (dbSuppliers || []).filter((s) => s.id !== logisticsImportSelectedSupplierId);
+
+        // Multi-level mismatch check
+        const textParts: string[] = [file.name.toLowerCase(), ...wb.SheetNames.map((s) => s.toLowerCase())];
+        for (const sName of wb.SheetNames.slice(0, 5)) {
+          const wsSample = wb.Sheets[sName];
+          if (!wsSample) continue;
+          const sampleRows: any[][] = XLSX.utils.sheet_to_json(wsSample, { header: 1 });
+          for (let r = 0; r < Math.min(sampleRows.length, 15); r++) {
+            if (sampleRows[r]) {
+              textParts.push(JSON.stringify(sampleRows[r]).toLowerCase());
+            }
+          }
+        }
+        const fullSearchText = textParts.join(" ");
+
+        const checkSupplierMention = (name: string): boolean => {
+          const clean = name.toLowerCase().trim();
+          if (!clean || clean.length < 3) return false;
+          if (fullSearchText.includes(clean)) return true;
+          const tokens = clean
+            .split(/\s+/)
+            .filter((t) => !["cable", "cables", "group", "co", "ltd", "gmbh", "sa", "sl", "ag", "se"].includes(t));
+          if (tokens.length >= 2 && tokens.every((t) => fullSearchText.includes(t))) return true;
+          if (tokens.length === 1 && tokens[0].length >= 5 && fullSearchText.includes(tokens[0])) return true;
+          return false;
+        };
+
+        const conflictingSupplier = otherSups.find((s) => checkSupplierMention(s.name));
+        const selectedMatches = selectedSup ? checkSupplierMention(selectedSup.name) : false;
+
+        if (conflictingSupplier && !selectedMatches) {
+          setLogisticsSupplierValidationStatus({
+            status: "mismatch",
+            message: `Mismatch detected: This file references supplier "${conflictingSupplier.name}", but you selected "${selectedSup?.name}". Upload is blocked to prevent data corruption.`,
+            conflictingSupplier: conflictingSupplier.name,
+          });
+          setLogisticsImportPreviewAgreements([]);
+          setLogisticsDiffSummary(null);
+          setIsLogisticsDiffConfirmed(false);
+          toast.error(`Supplier mismatch! File belongs to "${conflictingSupplier.name}", not "${selectedSup?.name}".`);
+          if (logisticsFileInputRef.current) logisticsFileInputRef.current.value = "";
+          return;
+        }
+
+        if (conflictingSupplier && selectedMatches) {
+          setLogisticsSupplierValidationStatus({
+            status: "valid",
+            message: `Verified: File matches "${selectedSup?.name}". (Note: Document also references "${conflictingSupplier.name}")`,
+          });
+        } else if (selectedMatches) {
+          setLogisticsSupplierValidationStatus({
+            status: "valid",
+            message: `Verified: Document matches "${selectedSup?.name}".`,
+          });
+        } else {
+          setLogisticsSupplierValidationStatus({
+            status: "unverified",
+            message: `Supplier name not explicitly found in file content. Please confirm this offer belongs to "${selectedSup?.name}".`,
+          });
+        }
+
+        const sheetName = wb.SheetNames[0];
+        const ws = wb.Sheets[sheetName];
+        const rows: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1 });
+
+        let headerRowIdx = 0;
+        for (let r = 0; r < Math.min(rows.length, 10); r++) {
+          const rowStr = JSON.stringify(rows[r] || []).toLowerCase();
+          if (rowStr.includes("destination") || rowStr.includes("logistics") || rowStr.includes("provider") || rowStr.includes("tier")) {
+            headerRowIdx = r;
+            break;
+          }
+        }
+
+        const headers = (rows[headerRowIdx] || []).map((h: any) => String(h || "").trim().toLowerCase());
+        const providerIdx = headers.findIndex((h) => h.includes("provider") || h.includes("proveedor"));
+        const destTypeIdx = headers.findIndex((h) => h.includes("type") || h.includes("tipo"));
+        const destNameIdx = headers.findIndex((h) => h.includes("destination name") || h.includes("destino") || h.includes("destination"));
+        const incotermIdx = headers.findIndex((h) => h.includes("incoterm"));
+        const originIdx = headers.findIndex((h) => h.includes("origin") || h.includes("origen"));
+        const destCountryIdx = headers.findIndex((h) => h.includes("destination country") || h.includes("pais destino"));
+        const transitIdx = headers.findIndex((h) => h.includes("transit") || h.includes("transito"));
+        const tier1Idx = headers.findIndex((h) => h.includes("tier 1") || h.includes("1-5") || h.includes("tier 1-5"));
+        const tier2Idx = headers.findIndex((h) => h.includes("tier 2") || h.includes("6-15") || h.includes("tier 6-15"));
+        const tier3Idx = headers.findIndex((h) => h.includes("tier 3") || h.includes("16+") || h.includes("tier 16"));
+
+        const parsedAgreements: any[] = [];
+
+        for (let r = headerRowIdx + 1; r < rows.length; r++) {
+          const row = rows[r] || [];
+          const destName = destNameIdx >= 0 ? String(row[destNameIdx] || "").trim() : "";
+          if (!destName || destName.toLowerCase().includes("total") || destName.startsWith("#")) continue;
+
+          const rawDestType = destTypeIdx >= 0 ? String(row[destTypeIdx] || "").toLowerCase() : "";
+          const deliveryDestinationType =
+            rawDestType.includes("site") || rawDestType.includes("direct") ? "direct_to_site" : "to_tower_manufacturer";
+          const provider = providerIdx >= 0 && row[providerIdx] ? String(row[providerIdx]).trim() : "DHL Global Forwarding";
+          const incoterm = incotermIdx >= 0 && row[incotermIdx] ? String(row[incotermIdx]).trim() : "DAP";
+          const originCountry = originIdx >= 0 && row[originIdx] ? String(row[originIdx]).trim() : (selectedSup?.country || "Germany");
+          const destinationCountry = destCountryIdx >= 0 && row[destCountryIdx] ? String(row[destCountryIdx]).trim() : "EU";
+          const transitTimeWeeks = transitIdx >= 0 ? Number(row[transitIdx]) || 2 : 2;
+
+          const t1Cost = tier1Idx >= 0 ? Number(row[tier1Idx]) || 10000 : 10000;
+          const t2Cost = tier2Idx >= 0 && row[tier2Idx] !== undefined && row[tier2Idx] !== null ? Number(row[tier2Idx]) || (t1Cost * 0.85) : t1Cost * 0.85;
+          const t3Cost = tier3Idx >= 0 && row[tier3Idx] !== undefined && row[tier3Idx] !== null ? Number(row[tier3Idx]) || (t1Cost * 0.72) : t1Cost * 0.72;
+
+          parsedAgreements.push({
+            logisticsProvider: provider,
+            deliveryDestinationType,
+            destinationName: destName,
+            incoterm,
+            originCountry,
+            destinationCountry,
+            transitTimeWeeks,
+            currency: "EUR",
+            status: "active",
+            tiers: [
+              { minQuantity: 1, maxQuantity: 5, costPerSet: Number(t1Cost.toFixed(2)), currency: "EUR" },
+              { minQuantity: 6, maxQuantity: 15, costPerSet: Number(t2Cost.toFixed(2)), currency: "EUR" },
+              { minQuantity: 16, maxQuantity: null, costPerSet: Number(t3Cost.toFixed(2)), currency: "EUR" },
+            ],
+          });
+        }
+
+        setLogisticsImportPreviewAgreements(parsedAgreements);
+        setIsLogisticsDiffConfirmed(false);
+        previewLogisticsDiffMutation.mutate({
+          supplierId: selectedSup?.id,
+          supplierName: selectedSup?.name || "Supplier",
+          agreements: parsedAgreements,
+        });
+        toast.info(`Logistics Excel parsed: ${parsedAgreements.length} destination agreements processed.`);
+      } catch (err: any) {
+        toast.error("Error processing Logistics Excel: " + err.message);
+      }
+    };
+    reader.readAsBinaryString(file);
+  };
+
+  const handleConfirmLogisticsImport = () => {
+    if (!logisticsImportSelectedSupplierId) {
+      toast.error("Please select a supplier first.");
+      return;
+    }
+    if (logisticsSupplierValidationStatus.status === "mismatch") {
+      toast.error("Cannot import file: Supplier mismatch detected.");
+      return;
+    }
+    if (logisticsImportPreviewAgreements.length === 0) {
+      toast.error("No valid logistics agreements to import.");
+      return;
+    }
+    if (!isLogisticsDiffConfirmed) {
+      toast.warning("Please review the rate modifications and check the confirmation box to proceed.");
+      return;
+    }
+    const selectedSup = (dbSuppliers || []).find((s) => s.id === logisticsImportSelectedSupplierId);
+    importLogisticsAgreementsMutation.mutate({
+      supplierId: logisticsImportSelectedSupplierId,
+      supplierName: selectedSup?.name || "Supplier",
+      agreements: logisticsImportPreviewAgreements,
+    });
   };
 
   const handleDownloadTabularTemplate = () => {
@@ -1980,20 +2307,25 @@ function InternalsPriceListPage() {
                 </div>
               </div>
 
-              {/* Action Button: New Logistics Agreement */}
+              {/* Action Button: Import Logistics Excel */}
               <div className="flex items-center gap-2">
-                <NewLogisticsContractDialog
-                  supplyContracts={activeCategoryPricelists.map((pl) => ({
-                    id: pl.id,
-                    contractName: `${pl.supplierName} - ${pl.category}`,
-                    supplierName: pl.supplierName,
-                    supplierCountry: pl.supplierCountry || undefined,
-                    year: pl.year,
-                  }))}
-                  onContractCreated={() => {
-                    queryClient.invalidateQueries({ queryKey: ["internals-logistics-contracts"] });
+                <Button
+                  variant="default"
+                  size="sm"
+                  className="h-8 text-xs font-semibold gap-1.5 cursor-pointer shadow-xs"
+                  onClick={() => {
+                    setLogisticsImportSelectedSupplierId("");
+                    setLogisticsSupplierValidationStatus({ status: "idle", message: "" });
+                    setLogisticsImportPreviewAgreements([]);
+                    setLogisticsImportFileName("");
+                    setLogisticsDiffSummary(null);
+                    setIsLogisticsDiffConfirmed(false);
+                    setIsLogisticsImportModalOpen(true);
                   }}
-                />
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  Import Excel
+                </Button>
               </div>
             </div>
           </Card>
@@ -2012,18 +2344,23 @@ function InternalsPriceListPage() {
                   Logistics agreements allow consolidating orders across projects to reduce shipping freight by volume tiers.
                 </p>
                 <div className="pt-2">
-                  <NewLogisticsContractDialog
-                    supplyContracts={activeCategoryPricelists.map((pl) => ({
-                      id: pl.id,
-                      contractName: `${pl.supplierName} - ${pl.category}`,
-                      supplierName: pl.supplierName,
-                      supplierCountry: pl.supplierCountry || undefined,
-                      year: pl.year,
-                    }))}
-                    onContractCreated={() => {
-                      queryClient.invalidateQueries({ queryKey: ["internals-logistics-contracts"] });
+                  <Button
+                    variant="default"
+                    size="sm"
+                    onClick={() => {
+                      setLogisticsImportSelectedSupplierId("");
+                      setLogisticsSupplierValidationStatus({ status: "idle", message: "" });
+                      setLogisticsImportPreviewAgreements([]);
+                      setLogisticsImportFileName("");
+                      setLogisticsDiffSummary(null);
+                      setIsLogisticsDiffConfirmed(false);
+                      setIsLogisticsImportModalOpen(true);
                     }}
-                  />
+                    className="gap-1.5 text-xs font-semibold cursor-pointer shadow-xs"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    Upload Excel (.xlsx)
+                  </Button>
                 </div>
               </div>
             </Card>
@@ -2612,6 +2949,488 @@ function InternalsPriceListPage() {
               {importItemsMutation.isPending
                 ? "Applying Updates..."
                 : isDiffConfirmed
+                ? "Confirm & Apply Updates"
+                : "Review & Check Box to Confirm"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal: Bulk Import Logistics Agreements from Excel */}
+      <Dialog open={isLogisticsImportModalOpen} onOpenChange={setIsLogisticsImportModalOpen}>
+        <DialogContent className="sm:max-w-[850px] max-h-[90vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <Truck className="w-4 h-4 text-primary" />
+              Upload Logistics Agreements from Excel (.xlsx)
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Select supplier, upload completed freight offer and review tier differences before confirming.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2 flex-1 overflow-y-auto">
+            {/* Supplier Select */}
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2">
+                <Label className="text-xs font-semibold">
+                  Supplier <span className="text-destructive">*</span>
+                </Label>
+                <span className="text-[11px] text-muted-foreground">
+                  ({suppliersForActiveCategory.length} registered for {activeCategory})
+                </span>
+              </div>
+              <div className="w-full max-w-sm">
+                <Select
+                  value={logisticsImportSelectedSupplierId}
+                  onValueChange={(val) => {
+                    setLogisticsImportSelectedSupplierId(val);
+                    setLogisticsImportFileName("");
+                    setLogisticsImportPreviewAgreements([]);
+                    setLogisticsDiffSummary(null);
+                    setIsLogisticsDiffConfirmed(false);
+                    setLogisticsDiffFilter("all");
+                    setLogisticsSupplierValidationStatus({ status: "idle", message: "" });
+                    if (logisticsFileInputRef.current) logisticsFileInputRef.current.value = "";
+                  }}
+                >
+                  <SelectTrigger className="h-9 text-xs">
+                    <SelectValue placeholder="Select supplier registered for this component..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {suppliersForActiveCategory.length === 0 ? (
+                      <div className="p-2 text-xs text-muted-foreground text-center">
+                        No suppliers assigned to {activeCategory} in Suppliers database.
+                      </div>
+                    ) : (
+                      suppliersForActiveCategory.map((s) => (
+                        <SelectItem key={s.id} value={s.id} className="text-xs">
+                          {s.name}
+                        </SelectItem>
+                      ))
+                    )}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {!logisticsImportSelectedSupplierId ? (
+                <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
+                  Please select the supplier before uploading the logistics Excel file.
+                </p>
+              ) : (
+                <div className="mt-2 flex items-center justify-between bg-muted/40 border border-border/80 rounded-md p-2.5">
+                  <div className="text-[11px] text-muted-foreground pr-2">
+                    <span className="font-semibold text-foreground">Need the template?</span> Download pre-filled Excel with current logistics tiers for{" "}
+                    <span className="font-medium text-foreground">
+                      {(dbSuppliers || []).find((s) => s.id === logisticsImportSelectedSupplierId)?.name}
+                    </span>.
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleDownloadLogisticsTemplate}
+                    className="h-7 text-xs gap-1.5 px-2.5 shrink-0 cursor-pointer font-medium hover:bg-background shadow-2xs"
+                  >
+                    <Download className="w-3.5 h-3.5 text-primary" />
+                    Download Template (.xlsx)
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            {/* File Upload Box */}
+            <div
+              className={`border-2 border-dashed rounded-lg p-6 text-center transition-all ${
+                !logisticsImportSelectedSupplierId
+                  ? "border-muted/60 bg-muted/10 opacity-60 cursor-not-allowed"
+                  : "border-border hover:bg-muted/20 cursor-pointer"
+              }`}
+              onClick={() => {
+                if (!logisticsImportSelectedSupplierId) {
+                  toast.warning("Please select a supplier first before uploading the Excel file.");
+                  return;
+                }
+                logisticsFileInputRef.current?.click();
+              }}
+            >
+              <input
+                type="file"
+                ref={logisticsFileInputRef}
+                disabled={!logisticsImportSelectedSupplierId}
+                onChange={handleLogisticsExcelFileSelect}
+                accept=".xlsx, .xls, .csv"
+                className="hidden"
+              />
+              <FileSpreadsheet className="w-10 h-10 mx-auto mb-2 text-primary opacity-60" />
+              <p className="text-xs font-medium text-foreground">
+                {!logisticsImportSelectedSupplierId
+                  ? "Select a supplier above to enable file upload"
+                  : logisticsImportFileName
+                  ? logisticsImportFileName
+                  : "Click to select or drag and drop Logistics Excel file"}
+              </p>
+              <p className="text-[11px] text-muted-foreground mt-1">
+                Reads routing, destination, and volume freight tiers (Tier 1-5, Tier 6-15, Tier 16+)
+              </p>
+            </div>
+
+            {/* Validation Status Banners */}
+            {logisticsSupplierValidationStatus.status === "mismatch" && (
+              <div className="p-3 rounded-lg border border-destructive/40 bg-destructive/10 text-destructive text-xs flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold">Upload Blocked — Supplier Mismatch</span>
+                  <p className="mt-0.5 leading-relaxed">{logisticsSupplierValidationStatus.message}</p>
+                </div>
+              </div>
+            )}
+
+            {logisticsSupplierValidationStatus.status === "valid" && (
+              <div className="p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 text-xs flex items-center gap-2.5">
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <span className="font-medium">{logisticsSupplierValidationStatus.message}</span>
+              </div>
+            )}
+
+            {logisticsSupplierValidationStatus.status === "unverified" && (
+              <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300 text-xs flex items-center gap-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <span className="font-medium">{logisticsSupplierValidationStatus.message}</span>
+              </div>
+            )}
+
+            {/* Diff Analysis Loading State */}
+            {previewLogisticsDiffMutation.isPending && (
+              <div className="p-6 text-center border border-dashed rounded-lg bg-muted/20 space-y-2">
+                <RefreshCw className="w-5 h-5 text-primary animate-spin mx-auto" />
+                <p className="text-xs font-semibold text-foreground">
+                  Analyzing logistics rate differences against current ERP agreements...
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  Comparing freight tiers across destinations for{" "}
+                  {(dbSuppliers || []).find((s) => s.id === logisticsImportSelectedSupplierId)?.name}
+                </p>
+              </div>
+            )}
+
+            {/* Logistics Diff Comparison & Acceptance Section */}
+            {logisticsDiffSummary && !previewLogisticsDiffMutation.isPending && (
+              <div className="space-y-3 pt-1">
+                {/* Summary Metric Header */}
+                <div className="bg-muted/40 p-3 rounded-lg border space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-bold text-foreground flex items-center gap-2">
+                        <span>Logistics Rate Modifications Summary</span>
+                        <Badge variant="outline" className="text-[10px]">
+                          {logisticsDiffSummary.supplierName}
+                        </Badge>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        Comparison of freight tiers per set against active logistics agreements.
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-[10px] uppercase font-semibold text-muted-foreground block">
+                        Net Freight Impact (Base Tier)
+                      </span>
+                      <span
+                        className={`text-sm font-mono font-bold ${
+                          logisticsDiffSummary.netVariance > 0
+                            ? "text-rose-600 dark:text-rose-400"
+                            : logisticsDiffSummary.netVariance < 0
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : "text-foreground"
+                        }`}
+                      >
+                        {logisticsDiffSummary.netVariance > 0 ? "+" : ""}
+                        {logisticsDiffSummary.netVariance.toLocaleString("de-DE", {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}{" "}
+                        €/set
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* KPI Badges */}
+                  <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-border/60">
+                    <Badge variant="outline" className="text-[11px] font-mono">
+                      {logisticsDiffSummary.totalAgreements} agreements in file
+                    </Badge>
+                    {logisticsDiffSummary.increasedCount > 0 && (
+                      <Badge className="bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-[11px] font-mono">
+                        +{logisticsDiffSummary.increasedCount} higher rates
+                      </Badge>
+                    )}
+                    {logisticsDiffSummary.decreasedCount > 0 && (
+                      <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[11px] font-mono">
+                        -{logisticsDiffSummary.decreasedCount} reductions
+                      </Badge>
+                    )}
+                    {logisticsDiffSummary.newCount > 0 && (
+                      <Badge className="bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30 text-[11px] font-mono">
+                        +{logisticsDiffSummary.newCount} new agreements
+                      </Badge>
+                    )}
+                    {logisticsDiffSummary.unchangedCount > 0 && (
+                      <Badge variant="secondary" className="text-[11px] font-mono">
+                        {logisticsDiffSummary.unchangedCount} unchanged
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+
+                {/* Filter Pills Toolbar */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                    <span className="text-[11px] font-medium text-muted-foreground mr-0.5">View:</span>
+                    <button
+                      type="button"
+                      onClick={() => setLogisticsDiffFilter("all")}
+                      className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${
+                        logisticsDiffFilter === "all"
+                          ? "bg-primary text-primary-foreground font-semibold shadow-2xs"
+                          : "bg-muted text-muted-foreground hover:bg-muted/80"
+                      }`}
+                    >
+                      All ({logisticsDiffSummary.totalAgreements})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLogisticsDiffFilter("changed")}
+                      className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${
+                        logisticsDiffFilter === "changed"
+                          ? "bg-primary text-primary-foreground font-semibold shadow-2xs"
+                          : "bg-muted text-muted-foreground hover:bg-muted/80"
+                      }`}
+                    >
+                      Modifications ({logisticsDiffSummary.updatedCount + logisticsDiffSummary.newCount})
+                    </button>
+                    {logisticsDiffSummary.increasedCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setLogisticsDiffFilter("increased")}
+                        className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${
+                          logisticsDiffFilter === "increased"
+                            ? "bg-rose-600 text-white font-semibold shadow-2xs"
+                            : "bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20"
+                        }`}
+                      >
+                        Increases ({logisticsDiffSummary.increasedCount})
+                      </button>
+                    )}
+                    {logisticsDiffSummary.decreasedCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setLogisticsDiffFilter("decreased")}
+                        className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${
+                          logisticsDiffFilter === "decreased"
+                            ? "bg-emerald-600 text-white font-semibold shadow-2xs"
+                            : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
+                        }`}
+                      >
+                        Reductions ({logisticsDiffSummary.decreasedCount})
+                      </button>
+                    )}
+                    {logisticsDiffSummary.newCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setLogisticsDiffFilter("new")}
+                        className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${
+                          logisticsDiffFilter === "new"
+                            ? "bg-blue-600 text-white font-semibold shadow-2xs"
+                            : "bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-500/20"
+                        }`}
+                      >
+                        New Agreements ({logisticsDiffSummary.newCount})
+                      </button>
+                    )}
+                  </div>
+                  <span className="text-[11px] text-muted-foreground shrink-0 font-mono">
+                    Showing{" "}
+                    {
+                      logisticsDiffSummary.items.filter((it) => {
+                        if (logisticsDiffFilter === "all") return true;
+                        if (logisticsDiffFilter === "changed")
+                          return it.status === "increased" || it.status === "decreased" || it.status === "new";
+                        if (logisticsDiffFilter === "increased") return it.status === "increased";
+                        if (logisticsDiffFilter === "decreased") return it.status === "decreased";
+                        if (logisticsDiffFilter === "new") return it.status === "new";
+                        if (logisticsDiffFilter === "unchanged") return it.status === "unchanged";
+                        return true;
+                      }).length
+                    }{" "}
+                    routes
+                  </span>
+                </div>
+
+                {/* Comparison Table */}
+                <div className="max-h-56 overflow-y-auto border rounded-md">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-muted sticky top-0 border-b">
+                      <tr>
+                        <th className="p-2">Destination & Routing</th>
+                        <th className="p-2">Destination Type</th>
+                        <th className="p-2">Provider & Incoterm</th>
+                        <th className="p-2 text-right">Current Rate (T1)</th>
+                        <th className="p-2 text-right">New Rate (T1)</th>
+                        <th className="p-2 text-right">Difference</th>
+                        <th className="p-2 text-center">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {logisticsDiffSummary.items
+                        .filter((it) => {
+                          if (logisticsDiffFilter === "all") return true;
+                          if (logisticsDiffFilter === "changed")
+                            return it.status === "increased" || it.status === "decreased" || it.status === "new";
+                          if (logisticsDiffFilter === "increased") return it.status === "increased";
+                          if (logisticsDiffFilter === "decreased") return it.status === "decreased";
+                          if (logisticsDiffFilter === "new") return it.status === "new";
+                          if (logisticsDiffFilter === "unchanged") return it.status === "unchanged";
+                          return true;
+                        })
+                        .map((it, idx) => (
+                          <tr
+                            key={idx}
+                            className={`hover:bg-muted/40 transition-colors ${
+                              it.status === "increased"
+                                ? "bg-rose-500/[0.04]"
+                                : it.status === "decreased"
+                                ? "bg-emerald-500/[0.04]"
+                                : it.status === "new"
+                                ? "bg-blue-500/[0.04]"
+                                : ""
+                            }`}
+                          >
+                            <td className="p-2">
+                              <div className="font-medium text-foreground">{it.destinationName}</div>
+                              <div className="text-[10px] text-muted-foreground">
+                                {it.originCountry || "Origin"} → {it.destinationCountry || "EU"} · {it.transitTimeWeeks} wks
+                              </div>
+                            </td>
+                            <td className="p-2">
+                              <Badge variant="outline" className="text-[10px]">
+                                {it.deliveryDestinationType === "direct_to_site" ? "Direct to Site" : "To Tower Mfr"}
+                              </Badge>
+                            </td>
+                            <td className="p-2">
+                              <div className="truncate max-w-[150px] font-medium">{it.logisticsProvider}</div>
+                              <div className="text-[10px] font-mono text-muted-foreground">{it.incoterm}</div>
+                            </td>
+                            <td className="p-2 text-right font-mono text-muted-foreground">
+                              {it.currentCostPerSet !== null ? `${it.currentCostPerSet.toLocaleString("en-US")} €` : "—"}
+                            </td>
+                            <td className="p-2 text-right font-mono font-bold text-foreground">
+                              {it.newCostPerSet.toLocaleString("en-US")} €
+                            </td>
+                            <td className="p-2 text-right font-mono">
+                              {it.status === "increased" ? (
+                                <span className="text-rose-600 dark:text-rose-400 font-bold">
+                                  +{it.diff.toFixed(2)} € (+{it.pctChange}%)
+                                </span>
+                              ) : it.status === "decreased" ? (
+                                <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                                  {it.diff.toFixed(2)} € ({it.pctChange}%)
+                                </span>
+                              ) : it.status === "new" ? (
+                                <span className="text-blue-600 dark:text-blue-400 font-semibold">
+                                  +{it.newCostPerSet.toLocaleString("en-US")} € (new)
+                                </span>
+                              ) : (
+                                <span className="text-muted-foreground">0.00 € (0%)</span>
+                              )}
+                            </td>
+                            <td className="p-2 text-center">
+                              {it.status === "increased" ? (
+                                <Badge className="bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-[10px]">
+                                  Increased
+                                </Badge>
+                              ) : it.status === "decreased" ? (
+                                <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[10px]">
+                                  Decreased
+                                </Badge>
+                              ) : it.status === "new" ? (
+                                <Badge className="bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30 text-[10px]">
+                                  New Agreement
+                                </Badge>
+                              ) : (
+                                <Badge variant="outline" className="text-muted-foreground text-[10px]">
+                                  Unchanged
+                                </Badge>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Buyer Confirmation & Acceptance Box */}
+                <div
+                  className={`rounded-lg border-2 p-3.5 transition-all ${
+                    isLogisticsDiffConfirmed
+                      ? "border-primary bg-primary/[0.06]"
+                      : "border-primary/30 bg-primary/[0.02] hover:border-primary/50"
+                  }`}
+                >
+                  <div className="flex items-start gap-3">
+                    <Checkbox
+                      id="confirm-logistics-updates"
+                      checked={isLogisticsDiffConfirmed}
+                      onCheckedChange={(checked) => setIsLogisticsDiffConfirmed(Boolean(checked))}
+                      className="mt-0.5 cursor-pointer data-[state=checked]:bg-primary"
+                    />
+                    <div className="grid gap-1">
+                      <label
+                        htmlFor="confirm-logistics-updates"
+                        className="text-xs font-semibold text-foreground cursor-pointer leading-tight select-none"
+                      >
+                        I have reviewed the freight modifications and confirm applying these updates to the official logistics agreements for{" "}
+                        <span className="font-bold underline text-primary">
+                          {(dbSuppliers || []).find((s) => s.id === logisticsImportSelectedSupplierId)?.name || logisticsDiffSummary.supplierName}
+                        </span>.
+                      </label>
+                      <p className="text-[11px] text-muted-foreground">
+                        {logisticsDiffSummary.updatedCount > 0 ? (
+                          <span>
+                            Validation gate: <strong className="text-foreground">{logisticsDiffSummary.updatedCount} agreements</strong> will be updated in the system ({logisticsDiffSummary.increasedCount} rate increases, {logisticsDiffSummary.decreasedCount} reductions).
+                          </span>
+                        ) : logisticsDiffSummary.newCount > 0 ? (
+                          <span>All {logisticsDiffSummary.newCount} agreements will be registered as active logistics contracts.</span>
+                        ) : (
+                          <span>All freight rates in file match current records; no lines will be modified.</span>
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className="border-t pt-3">
+            <Button variant="outline" size="sm" onClick={() => setIsLogisticsImportModalOpen(false)}>
+              Close
+            </Button>
+            <Button
+              size="sm"
+              onClick={handleConfirmLogisticsImport}
+              disabled={
+                !logisticsImportSelectedSupplierId ||
+                logisticsSupplierValidationStatus.status === "mismatch" ||
+                logisticsImportPreviewAgreements.length === 0 ||
+                !isLogisticsDiffConfirmed ||
+                importLogisticsAgreementsMutation.isPending ||
+                previewLogisticsDiffMutation.isPending
+              }
+              className={isLogisticsDiffConfirmed ? "bg-primary font-bold shadow-xs cursor-pointer" : ""}
+            >
+              {importLogisticsAgreementsMutation.isPending
+                ? "Applying Updates..."
+                : isLogisticsDiffConfirmed
                 ? "Confirm & Apply Updates"
                 : "Review & Check Box to Confirm"}
             </Button>
