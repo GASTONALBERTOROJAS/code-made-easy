@@ -2131,7 +2131,7 @@ function InternalsPriceListPage() {
                     ) : (
                       suppliersForActiveCategory.map((s) => (
                         <SelectItem key={s.id} value={s.id} className="text-xs">
-                          {s.name} ({s.country || "Global"})
+                          {s.name}
                         </SelectItem>
                       ))
                     )}
@@ -2484,7 +2484,7 @@ function InternalsPriceListPage() {
                 <SelectContent className="max-h-60">
                   {categorySuppliers.map((s) => (
                     <SelectItem key={s.id} value={s.id} className="text-xs">
-                      {s.name} ({s.country || "Global"})
+                      {s.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
