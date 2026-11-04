@@ -369,11 +369,14 @@ function InternalsPriceListPage() {
 
   const [activeMainTab, setActiveMainTab] = useState<"price_list" | "logistics">("price_list");
   const [logisticsSearch, setLogisticsSearch] = useState("");
-  const [logisticsDestFilter, setLogisticsDestFilter] = useState<string>("all");
 
   const relevantLogisticsContracts = useMemo(() => {
     if (!logisticsContracts) return [];
     const aliases = getCategoryAliases(activeCategory);
+    const inherentDestType =
+      getInternalsComponentDestination(activeCategory) === "Direct to Site"
+        ? "direct_to_site"
+        : "to_tower_manufacturer";
 
     // Get all supplier names associated with activeCategory
     const categorySupplierNames = new Set<string>();
@@ -402,7 +405,8 @@ function InternalsPriceListPage() {
         return false;
       }
 
-      if (logisticsDestFilter !== "all" && c.deliveryDestinationType !== logisticsDestFilter) {
+      // Automatically filter by the selected component's inherent destination
+      if (c.deliveryDestinationType !== inherentDestType) {
         return false;
       }
 
@@ -414,7 +418,7 @@ function InternalsPriceListPage() {
         )
       );
     });
-  }, [logisticsContracts, dbSuppliers, pricelistsData?.pricelists, activeCategory, logisticsSearch, logisticsDestFilter]);
+  }, [logisticsContracts, dbSuppliers, pricelistsData?.pricelists, activeCategory, logisticsSearch]);
 
   const categorySuppliers = useMemo(() => {
     if (!dbSuppliers) return [];
@@ -969,8 +973,11 @@ function InternalsPriceListPage() {
     const selectedSup = (dbSuppliers || []).find((s) => s.id === logisticsImportSelectedSupplierId);
     if (!selectedSup) return;
 
+    const isDirectToSite = getInternalsComponentDestination(activeCategory) === "Direct to Site";
+    const inherentDestType = isDirectToSite ? "direct_to_site" : "to_tower_manufacturer";
+
     const supContracts = (logisticsContracts as InternalsLogisticsContract[]).filter(
-      (c) => c.supplierName === selectedSup.name
+      (c) => c.supplierName === selectedSup.name && c.deliveryDestinationType === inherentDestType
     );
 
     const templateRows: any[] = [];
@@ -985,7 +992,7 @@ function InternalsPriceListPage() {
           "Contract ID": c.id,
           "Supplier Name *": selectedSup.name,
           "Logistics Provider *": c.logisticsProvider || "DHL Global Forwarding",
-          "Destination Type *": c.deliveryDestinationType === "direct_to_site" ? "Direct to Site" : "To Tower Manufacturer",
+          "Destination Type *": isDirectToSite ? "Direct to Site" : "To Tower Manufacturer",
           "Destination Name *": c.destinationName,
           "Incoterm": c.incoterm || "DAP",
           "Origin Country": c.originCountry || selectedSup.country || "Germany",
@@ -997,20 +1004,24 @@ function InternalsPriceListPage() {
         });
       }
     } else {
-      const defaultDestinations = [
-        { name: "Haizea Wind (Bilbao)", type: "To Tower Manufacturer", destCountry: "Spain" },
-        { name: "Kintech (Navarra)", type: "To Tower Manufacturer", destCountry: "Spain" },
-        { name: "GRI Towers (Sevilla)", type: "To Tower Manufacturer", destCountry: "Spain" },
-        { name: "Nordex Project Site Central Europe", type: "Direct to Site", destCountry: "Germany" },
-        { name: "Nordex Project Site Southern Europe", type: "Direct to Site", destCountry: "Spain" },
-      ];
+      const defaultDestinations = isDirectToSite
+        ? [
+            { name: "Nordex Project Site Central Europe (Germany)", destCountry: "Germany" },
+            { name: "Nordex Project Site Southern Europe (Spain)", destCountry: "Spain" },
+            { name: "Nordex Project Site Nordic Region (Sweden)", destCountry: "Sweden" },
+          ]
+        : [
+            { name: "Haizea Wind (Bilbao)", destCountry: "Spain" },
+            { name: "Kintech (Navarra)", destCountry: "Spain" },
+            { name: "GRI Towers (Sevilla)", destCountry: "Spain" },
+          ];
 
       for (const d of defaultDestinations) {
         templateRows.push({
           "Contract ID": "",
           "Supplier Name *": selectedSup.name,
           "Logistics Provider *": "DHL Global Forwarding",
-          "Destination Type *": d.type,
+          "Destination Type *": isDirectToSite ? "Direct to Site" : "To Tower Manufacturer",
           "Destination Name *": d.name,
           "Incoterm": "DAP",
           "Origin Country": selectedSup.country || "Germany",
@@ -1875,22 +1886,20 @@ function InternalsPriceListPage() {
               <button
                 type="button"
                 onClick={() => handleDestinationFilterChange("ALL")}
-                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer ${
-                  destinationFilter === "ALL"
+                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer ${destinationFilter === "ALL"
                     ? "bg-primary text-primary-foreground shadow-xs font-semibold"
                     : "bg-muted/60 text-muted-foreground hover:text-foreground hover:bg-muted border border-border/60"
-                }`}
+                  }`}
               >
                 All ({INTERNALS_COMPONENTS.length})
               </button>
               <button
                 type="button"
                 onClick={() => handleDestinationFilterChange("Tower Manufacturer")}
-                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-                  destinationFilter === "Tower Manufacturer"
+                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${destinationFilter === "Tower Manufacturer"
                     ? "bg-blue-600 text-white shadow-xs font-semibold"
                     : "bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-500/20 border border-blue-500/20"
-                }`}
+                  }`}
               >
                 <span>Tower Manufacturer</span>
                 <span className="text-[10px] font-mono opacity-80">
@@ -1900,11 +1909,10 @@ function InternalsPriceListPage() {
               <button
                 type="button"
                 onClick={() => handleDestinationFilterChange("Direct to Site")}
-                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-                  destinationFilter === "Direct to Site"
+                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${destinationFilter === "Direct to Site"
                     ? "bg-emerald-600 text-white shadow-xs font-semibold"
                     : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 border border-emerald-500/20"
-                }`}
+                  }`}
               >
                 <span>Direct to Site</span>
                 <span className="text-[10px] font-mono opacity-80">
@@ -2139,11 +2147,10 @@ function InternalsPriceListPage() {
                       {matrixData?.suppliers.map((sup) => (
                         <th
                           key={sup.name}
-                          className={`p-3 font-semibold text-center border-l min-w-[180px] ${
-                            sup.isAwarded
+                          className={`p-3 font-semibold text-center border-l min-w-[180px] ${sup.isAwarded
                               ? "bg-emerald-50/50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400"
                               : "text-muted-foreground"
-                          }`}
+                            }`}
                         >
                           <div className="flex items-center justify-center gap-1">
                             <span>{sup.name}</span>
@@ -2200,59 +2207,58 @@ function InternalsPriceListPage() {
                               </div>
                             </td>
 
-                              {/* Component Name & SAP */}
-                              <td className="p-3">
-                                <div className="font-medium text-foreground truncate max-w-[220px]" title={row.componentName}>
-                                  {row.componentName || "-"}
-                                </div>
-                                <div className="text-[11px] text-muted-foreground font-mono flex items-center gap-2">
-                                  <span>SAP: {row.sapCode || "-"}</span>
-                                  {row.nxDoc && row.nxDoc !== "-" && <span>NX: {row.nxDoc}</span>}
-                                </div>
-                              </td>
+                            {/* Component Name & SAP */}
+                            <td className="p-3">
+                              <div className="font-medium text-foreground truncate max-w-[220px]" title={row.componentName}>
+                                {row.componentName || "-"}
+                              </div>
+                              <div className="text-[11px] text-muted-foreground font-mono flex items-center gap-2">
+                                <span>SAP: {row.sapCode || "-"}</span>
+                                {row.nxDoc && row.nxDoc !== "-" && <span>NX: {row.nxDoc}</span>}
+                              </div>
+                            </td>
 
-                              {/* Specs */}
-                              <td className="p-3 text-center">
-                                <Badge className="bg-primary/10 text-primary font-bold text-xs px-2 py-0.5 font-mono">
-                                  {row.totalQuantity || row.quantity || 1} pcs
-                                </Badge>
-                                <div className="text-[10px] text-muted-foreground mt-0.5">
-                                  {row.itemCount ? `${row.itemCount} distinct items` : "-"}
-                                </div>
-                              </td>
+                            {/* Specs */}
+                            <td className="p-3 text-center">
+                              <Badge className="bg-primary/10 text-primary font-bold text-xs px-2 py-0.5 font-mono">
+                                {row.totalQuantity || row.quantity || 1} pcs
+                              </Badge>
+                              <div className="text-[10px] text-muted-foreground mt-0.5">
+                                {row.itemCount ? `${row.itemCount} distinct items` : "-"}
+                              </div>
+                            </td>
 
-                              {/* Dynamic Supplier Material Price Cells */}
-                              {matrixData?.suppliers.map((sup) => {
-                                const quote = row.quotes[sup.name];
-                                return (
-                                  <td
-                                    key={sup.name}
-                                    className={`p-3 text-center border-l ${
-                                      quote?.isLowest
-                                        ? "bg-emerald-500/10 font-bold text-emerald-700 dark:text-emerald-300"
-                                        : ""
+                            {/* Dynamic Supplier Material Price Cells */}
+                            {matrixData?.suppliers.map((sup) => {
+                              const quote = row.quotes[sup.name];
+                              return (
+                                <td
+                                  key={sup.name}
+                                  className={`p-3 text-center border-l ${quote?.isLowest
+                                      ? "bg-emerald-500/10 font-bold text-emerald-700 dark:text-emerald-300"
+                                      : ""
                                     }`}
-                                  >
-                                    {quote ? (
-                                      <div>
-                                        <div className="text-sm font-bold flex items-center justify-center gap-1">
-                                          {quote.landedDap.toLocaleString("en-US", { minimumFractionDigits: 2 })} €
-                                        </div>
-                                        <div className="text-[10px] text-muted-foreground flex items-center justify-center gap-1 mt-0.5">
-                                          {quote.cuPrice > 0 ? (
-                                            <span>H: {quote.hollowPrice.toFixed(0)}€ + Cu: {quote.cuPrice.toFixed(0)}€</span>
-                                          ) : (
-                                            <span>Base: {quote.hollowPrice.toFixed(0)}€</span>
-                                          )}
-                                        </div>
+                                >
+                                  {quote ? (
+                                    <div>
+                                      <div className="text-sm font-bold flex items-center justify-center gap-1">
+                                        {quote.landedDap.toLocaleString("en-US", { minimumFractionDigits: 2 })} €
                                       </div>
-                                    ) : (
-                                      <span className="text-muted-foreground font-medium">-</span>
-                                    )}
-                                  </td>
-                                );
-                              })}
-                            </tr>
+                                      <div className="text-[10px] text-muted-foreground flex items-center justify-center gap-1 mt-0.5">
+                                        {quote.cuPrice > 0 ? (
+                                          <span>H: {quote.hollowPrice.toFixed(0)}€ + Cu: {quote.cuPrice.toFixed(0)}€</span>
+                                        ) : (
+                                          <span>Base: {quote.hollowPrice.toFixed(0)}€</span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <span className="text-muted-foreground font-medium">-</span>
+                                  )}
+                                </td>
+                              );
+                            })}
+                          </tr>
                         );
                       })
                     )}
@@ -2289,22 +2295,17 @@ function InternalsPriceListPage() {
                     </button>
                   )}
                 </div>
-                <div className="flex border rounded-md overflow-hidden bg-background">
-                  {["all", "to_tower_manufacturer", "direct_to_site"].map((dest) => (
-                    <button
-                      key={dest}
-                      type="button"
-                      onClick={() => setLogisticsDestFilter(dest)}
-                      className={`text-[11px] px-2.5 py-1 font-medium transition-colors cursor-pointer ${
-                        logisticsDestFilter === dest
-                          ? "bg-primary text-primary-foreground font-semibold"
-                          : "text-muted-foreground hover:bg-muted"
-                      }`}
-                    >
-                      {dest === "all" ? "All Destinations" : dest === "to_tower_manufacturer" ? "To Tower Mfr" : "Direct to Site"}
-                    </button>
-                  ))}
-                </div>
+                <Badge
+                  variant="outline"
+                  className={`text-[11px] font-medium h-8 px-2.5 flex items-center gap-1.5 ${
+                    getInternalsComponentDestination(activeCategory) === "Direct to Site"
+                      ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                      : "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30"
+                  }`}
+                >
+                  <Globe className="w-3.5 h-3.5" />
+                  <span>Destination: {getInternalsComponentDestination(activeCategory)}</span>
+                </Badge>
               </div>
 
               {/* Action Button: Import Logistics Excel */}
@@ -2428,9 +2429,8 @@ function InternalsPriceListPage() {
                             )}
                           </td>
                           <td className="p-3 text-center">
-                            <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase ${
-                              c.status === "active" ? "bg-emerald-500/10 text-emerald-600" : "bg-muted text-muted-foreground"
-                            }`}>
+                            <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase ${c.status === "active" ? "bg-emerald-500/10 text-emerald-600" : "bg-muted text-muted-foreground"
+                              }`}>
                               {c.status || "-"}
                             </span>
                           </td>
@@ -2478,304 +2478,327 @@ function InternalsPriceListPage() {
           </DialogHeader>
 
           <div className="space-y-4 py-2 flex-1 overflow-y-auto">
-              {/* Supplier Select */}
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-2">
-                  <Label className="text-xs font-semibold">
-                    Supplier <span className="text-destructive">*</span>
-                  </Label>
-                  <span className="text-[11px] text-muted-foreground">
-                    ({suppliersForActiveCategory.length} registered for {activeCategory})
-                  </span>
-                </div>
-                <div className="w-full max-w-sm">
-                  <Select
-                    value={importSelectedSupplierId}
-                    onValueChange={(val) => {
-                      setImportSelectedSupplierId(val);
-                      setImportFileName("");
-                      setImportPreviewItems([]);
-                      setDiffSummary(null);
-                      setIsDiffConfirmed(false);
-                      setDiffFilter("all");
-                      setSupplierValidationStatus({ status: "idle", message: "" });
-                      if (fileInputRef.current) fileInputRef.current.value = "";
-                    }}
-                  >
-                    <SelectTrigger className="h-9 text-xs">
-                      <SelectValue placeholder="Select supplier registered for this component..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {suppliersForActiveCategory.length === 0 ? (
-                        <div className="p-2 text-xs text-muted-foreground text-center">
-                          No suppliers assigned to {activeCategory} in Suppliers database.
-                        </div>
-                      ) : (
-                        suppliersForActiveCategory.map((s) => (
-                          <SelectItem key={s.id} value={s.id} className="text-xs">
-                            {s.name}
-                          </SelectItem>
-                        ))
-                      )}
-                    </SelectContent>
-                  </Select>
-                </div>
-                {!importSelectedSupplierId ? (
-                  <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
-                    Please select the supplier before uploading the Excel file.
-                  </p>
-                ) : (
-                  <div className="mt-2 flex items-center justify-between bg-muted/40 border border-border/80 rounded-md p-2.5">
-                    <div className="text-[11px] text-muted-foreground pr-2">
-                      <span className="font-semibold text-foreground">Need the template?</span> Download pre-filled Excel with current prices for{" "}
-                      <span className="font-medium text-foreground">
-                        {(dbSuppliers || []).find((s) => s.id === importSelectedSupplierId)?.name}
-                      </span>.
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={handleDownloadSupplierTemplate}
-                      className="h-7 text-xs gap-1.5 px-2.5 shrink-0 cursor-pointer font-medium hover:bg-background shadow-2xs"
-                    >
-                      <Download className="w-3.5 h-3.5 text-primary" />
-                      Download Template (.xlsx)
-                    </Button>
-                  </div>
-                )}
+            {/* Supplier Select */}
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2">
+                <Label className="text-xs font-semibold">
+                  Supplier <span className="text-destructive">*</span>
+                </Label>
+                <span className="text-[11px] text-muted-foreground">
+                  ({suppliersForActiveCategory.length} registered for {activeCategory})
+                </span>
               </div>
+              <div className="w-full max-w-sm">
+                <Select
+                  value={importSelectedSupplierId}
+                  onValueChange={(val) => {
+                    setImportSelectedSupplierId(val);
+                    setImportFileName("");
+                    setImportPreviewItems([]);
+                    setDiffSummary(null);
+                    setIsDiffConfirmed(false);
+                    setDiffFilter("all");
+                    setSupplierValidationStatus({ status: "idle", message: "" });
+                    if (fileInputRef.current) fileInputRef.current.value = "";
+                  }}
+                >
+                  <SelectTrigger className="h-9 text-xs">
+                    <SelectValue placeholder="Select supplier registered for this component..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {suppliersForActiveCategory.length === 0 ? (
+                      <div className="p-2 text-xs text-muted-foreground text-center">
+                        No suppliers assigned to {activeCategory} in Suppliers database.
+                      </div>
+                    ) : (
+                      suppliersForActiveCategory.map((s) => (
+                        <SelectItem key={s.id} value={s.id} className="text-xs">
+                          {s.name}
+                        </SelectItem>
+                      ))
+                    )}
+                  </SelectContent>
+                </Select>
+              </div>
+              {!importSelectedSupplierId ? (
+                <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
+                  Please select the supplier before uploading the Excel file.
+                </p>
+              ) : (
+                <div className="mt-2 flex items-center justify-between bg-muted/40 border border-border/80 rounded-md p-2.5">
+                  <div className="text-[11px] text-muted-foreground pr-2">
+                    <span className="font-semibold text-foreground">Need the template?</span> Download pre-filled Excel with current prices for{" "}
+                    <span className="font-medium text-foreground">
+                      {(dbSuppliers || []).find((s) => s.id === importSelectedSupplierId)?.name}
+                    </span>.
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleDownloadSupplierTemplate}
+                    className="h-7 text-xs gap-1.5 px-2.5 shrink-0 cursor-pointer font-medium hover:bg-background shadow-2xs"
+                  >
+                    <Download className="w-3.5 h-3.5 text-primary" />
+                    Download Template (.xlsx)
+                  </Button>
+                </div>
+              )}
+            </div>
 
-              {/* File Upload Box */}
-              <div
-                className={`border-2 border-dashed rounded-lg p-6 text-center transition-all ${
-                  !importSelectedSupplierId
-                    ? "border-muted/60 bg-muted/10 opacity-60 cursor-not-allowed"
-                    : "border-border hover:bg-muted/20 cursor-pointer"
+            {/* File Upload Box */}
+            <div
+              className={`border-2 border-dashed rounded-lg p-6 text-center transition-all ${!importSelectedSupplierId
+                  ? "border-muted/60 bg-muted/10 opacity-60 cursor-not-allowed"
+                  : "border-border hover:bg-muted/20 cursor-pointer"
                 }`}
-                onClick={() => {
-                  if (!importSelectedSupplierId) {
-                    toast.warning("Please select a supplier first before uploading the Excel file.");
-                    return;
-                  }
-                  fileInputRef.current?.click();
-                }}
-              >
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  disabled={!importSelectedSupplierId}
-                  onChange={handleExcelFileSelect}
-                  accept=".xlsx, .xls, .csv"
-                  className="hidden"
-                />
-                <FileSpreadsheet className="w-10 h-10 mx-auto mb-2 text-primary opacity-60" />
-                <p className="text-xs font-medium text-foreground">
-                  {!importSelectedSupplierId
-                    ? "Select a supplier above to enable file upload"
-                    : importFileName
+              onClick={() => {
+                if (!importSelectedSupplierId) {
+                  toast.warning("Please select a supplier first before uploading the Excel file.");
+                  return;
+                }
+                fileInputRef.current?.click();
+              }}
+            >
+              <input
+                type="file"
+                ref={fileInputRef}
+                disabled={!importSelectedSupplierId}
+                onChange={handleExcelFileSelect}
+                accept=".xlsx, .xls, .csv"
+                className="hidden"
+              />
+              <FileSpreadsheet className="w-10 h-10 mx-auto mb-2 text-primary opacity-60" />
+              <p className="text-xs font-medium text-foreground">
+                {!importSelectedSupplierId
+                  ? "Select a supplier above to enable file upload"
+                  : importFileName
                     ? importFileName
                     : "Click to select or drag and drop Excel file"}
+              </p>
+              <p className="text-[11px] text-muted-foreground mt-1">
+                Automatically detects format (Tabular or Clamp Matrix)
+              </p>
+            </div>
+
+            {/* Validation Status Banners */}
+            {supplierValidationStatus.status === "mismatch" && (
+              <div className="p-3 rounded-lg border border-destructive/40 bg-destructive/10 text-destructive text-xs flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold">Upload Blocked — Supplier Mismatch</span>
+                  <p className="mt-0.5 leading-relaxed">{supplierValidationStatus.message}</p>
+                </div>
+              </div>
+            )}
+
+            {supplierValidationStatus.status === "valid" && (
+              <div className="p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 text-xs flex items-center gap-2.5">
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <span className="font-medium">{supplierValidationStatus.message}</span>
+              </div>
+            )}
+
+            {supplierValidationStatus.status === "unverified" && (
+              <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300 text-xs flex items-center gap-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <span className="font-medium">{supplierValidationStatus.message}</span>
+              </div>
+            )}
+
+            {/* Format Detected Indicator */}
+            {importDetectedFormat && (
+              <div className="p-3 rounded-lg border bg-muted/40 flex items-center justify-between text-xs">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <div>
+                    <span className="font-semibold text-foreground">Detected format: </span>
+                    <span className="text-primary font-medium">{importDetectedFormat}</span>
+                  </div>
+                </div>
+                <Badge variant="secondary" className="font-mono text-[11px] font-semibold">
+                  {importPreviewItems.length} lines
+                </Badge>
+              </div>
+            )}
+
+            {/* Diff Analysis Loading State */}
+            {previewDiffMutation.isPending && (
+              <div className="p-6 text-center border border-dashed rounded-lg bg-muted/20 space-y-2">
+                <RefreshCw className="w-5 h-5 text-primary animate-spin mx-auto" />
+                <p className="text-xs font-semibold text-foreground">
+                  Analyzing price differences against current ERP rates...
                 </p>
-                <p className="text-[11px] text-muted-foreground mt-1">
-                  Automatically detects format (Tabular or Clamp Matrix)
+                <p className="text-[11px] text-muted-foreground">
+                  Comparing {importPreviewItems.length} lines against database records
                 </p>
               </div>
+            )}
 
-              {/* Validation Status Banners */}
-              {supplierValidationStatus.status === "mismatch" && (
-                <div className="p-3 rounded-lg border border-destructive/40 bg-destructive/10 text-destructive text-xs flex items-start gap-2.5">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <div>
-                    <span className="font-bold">Upload Blocked — Supplier Mismatch</span>
-                    <p className="mt-0.5 leading-relaxed">{supplierValidationStatus.message}</p>
-                  </div>
-                </div>
-              )}
-
-              {supplierValidationStatus.status === "valid" && (
-                <div className="p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 text-xs flex items-center gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                  <span className="font-medium">{supplierValidationStatus.message}</span>
-                </div>
-              )}
-
-              {supplierValidationStatus.status === "unverified" && (
-                <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300 text-xs flex items-center gap-2.5">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                  <span className="font-medium">{supplierValidationStatus.message}</span>
-                </div>
-              )}
-
-              {/* Format Detected Indicator */}
-              {importDetectedFormat && (
-                <div className="p-3 rounded-lg border bg-muted/40 flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            {/* Price Diff Comparison & Acceptance Section */}
+            {diffSummary && !previewDiffMutation.isPending && (
+              <div className="space-y-3 pt-1">
+                {/* Summary Metric Header */}
+                <div className="bg-muted/40 p-3 rounded-lg border space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <span className="font-semibold text-foreground">Detected format: </span>
-                      <span className="text-primary font-medium">{importDetectedFormat}</span>
-                    </div>
-                  </div>
-                  <Badge variant="secondary" className="font-mono text-[11px] font-semibold">
-                    {importPreviewItems.length} lines
-                  </Badge>
-                </div>
-              )}
-
-              {/* Diff Analysis Loading State */}
-              {previewDiffMutation.isPending && (
-                <div className="p-6 text-center border border-dashed rounded-lg bg-muted/20 space-y-2">
-                  <RefreshCw className="w-5 h-5 text-primary animate-spin mx-auto" />
-                  <p className="text-xs font-semibold text-foreground">
-                    Analyzing price differences against current ERP rates...
-                  </p>
-                  <p className="text-[11px] text-muted-foreground">
-                    Comparing {importPreviewItems.length} lines against database records
-                  </p>
-                </div>
-              )}
-
-              {/* Price Diff Comparison & Acceptance Section */}
-              {diffSummary && !previewDiffMutation.isPending && (
-                <div className="space-y-3 pt-1">
-                  {/* Summary Metric Header */}
-                  <div className="bg-muted/40 p-3 rounded-lg border space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <div className="text-xs font-bold text-foreground flex items-center gap-2">
-                          <span>Price Modifications Summary</span>
-                          <Badge variant="outline" className="text-[10px]">
-                            {diffSummary.supplierName}
-                          </Badge>
-                        </div>
-                        <p className="text-[11px] text-muted-foreground mt-0.5">
-                          {diffSummary.pricelistExists
-                            ? `Comparison with active price list in system. Review changes before confirming.`
-                            : `New price list for ${diffSummary.supplierName}. All lines will be registered as new.`}
-                        </p>
+                      <div className="text-xs font-bold text-foreground flex items-center gap-2">
+                        <span>Price Modifications Summary</span>
+                        <Badge variant="outline" className="text-[10px]">
+                          {diffSummary.supplierName}
+                        </Badge>
                       </div>
-                      <div className="text-right">
-                        <span className="text-[10px] uppercase font-semibold text-muted-foreground block">
-                          Net Price Impact
-                        </span>
-                        <span
-                          className={`text-sm font-mono font-bold ${
-                            diffSummary.netVariance > 0
-                              ? "text-rose-600 dark:text-rose-400"
-                              : diffSummary.netVariance < 0
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        {diffSummary.pricelistExists
+                          ? `Comparison with active price list in system. Review changes before confirming.`
+                          : `New price list for ${diffSummary.supplierName}. All lines will be registered as new.`}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-[10px] uppercase font-semibold text-muted-foreground block">
+                        Net Price Impact
+                      </span>
+                      <span
+                        className={`text-sm font-mono font-bold ${diffSummary.netVariance > 0
+                            ? "text-rose-600 dark:text-rose-400"
+                            : diffSummary.netVariance < 0
                               ? "text-emerald-600 dark:text-emerald-400"
                               : "text-foreground"
                           }`}
-                        >
-                          {diffSummary.netVariance > 0 ? "+" : ""}
-                          {diffSummary.netVariance.toLocaleString("de-DE", {
-                            minimumFractionDigits: 2,
-                            maximumFractionDigits: 2,
-                          })}{" "}
-                          €
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* KPI Badges */}
-                    <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-border/60">
-                      <Badge variant="outline" className="text-[11px] font-mono">
-                        {diffSummary.totalLines} lines in file
-                      </Badge>
-                      {diffSummary.increasedCount > 0 && (
-                        <Badge className="bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-[11px] font-mono">
-                          +{diffSummary.increasedCount} increases
-                        </Badge>
-                      )}
-                      {diffSummary.decreasedCount > 0 && (
-                        <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[11px] font-mono">
-                          -{diffSummary.decreasedCount} reductions
-                        </Badge>
-                      )}
-                      {diffSummary.newLines > 0 && (
-                        <Badge className="bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30 text-[11px] font-mono">
-                          +{diffSummary.newLines} new lines
-                        </Badge>
-                      )}
-                      {diffSummary.unchangedLines > 0 && (
-                        <Badge variant="secondary" className="text-[11px] font-mono">
-                          {diffSummary.unchangedLines} unchanged
-                        </Badge>
-                      )}
+                      >
+                        {diffSummary.netVariance > 0 ? "+" : ""}
+                        {diffSummary.netVariance.toLocaleString("de-DE", {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}{" "}
+                        €
+                      </span>
                     </div>
                   </div>
 
-                  {/* Filter Pills Toolbar */}
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                      <span className="text-[11px] font-medium text-muted-foreground mr-0.5">View:</span>
+                  {/* KPI Badges */}
+                  <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-border/60">
+                    <Badge variant="outline" className="text-[11px] font-mono">
+                      {diffSummary.totalLines} lines in file
+                    </Badge>
+                    {diffSummary.increasedCount > 0 && (
+                      <Badge className="bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-[11px] font-mono">
+                        +{diffSummary.increasedCount} increases
+                      </Badge>
+                    )}
+                    {diffSummary.decreasedCount > 0 && (
+                      <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[11px] font-mono">
+                        -{diffSummary.decreasedCount} reductions
+                      </Badge>
+                    )}
+                    {diffSummary.newLines > 0 && (
+                      <Badge className="bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30 text-[11px] font-mono">
+                        +{diffSummary.newLines} new lines
+                      </Badge>
+                    )}
+                    {diffSummary.unchangedLines > 0 && (
+                      <Badge variant="secondary" className="text-[11px] font-mono">
+                        {diffSummary.unchangedLines} unchanged
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+
+                {/* Filter Pills Toolbar */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                    <span className="text-[11px] font-medium text-muted-foreground mr-0.5">View:</span>
+                    <button
+                      type="button"
+                      onClick={() => setDiffFilter("all")}
+                      className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${diffFilter === "all"
+                          ? "bg-primary text-primary-foreground font-semibold shadow-2xs"
+                          : "bg-muted text-muted-foreground hover:bg-muted/80"
+                        }`}
+                    >
+                      All ({diffSummary.totalLines})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDiffFilter("changed")}
+                      className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${diffFilter === "changed"
+                          ? "bg-primary text-primary-foreground font-semibold shadow-2xs"
+                          : "bg-muted text-muted-foreground hover:bg-muted/80"
+                        }`}
+                    >
+                      Modifications ({diffSummary.updatedLines + diffSummary.newLines})
+                    </button>
+                    {diffSummary.increasedCount > 0 && (
                       <button
                         type="button"
-                        onClick={() => setDiffFilter("all")}
-                        className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${
-                          diffFilter === "all"
-                            ? "bg-primary text-primary-foreground font-semibold shadow-2xs"
-                            : "bg-muted text-muted-foreground hover:bg-muted/80"
-                        }`}
+                        onClick={() => setDiffFilter("increased")}
+                        className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${diffFilter === "increased"
+                            ? "bg-rose-600 text-white font-semibold shadow-2xs"
+                            : "bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20"
+                          }`}
                       >
-                        All ({diffSummary.totalLines})
+                        Increases ({diffSummary.increasedCount})
                       </button>
+                    )}
+                    {diffSummary.decreasedCount > 0 && (
                       <button
                         type="button"
-                        onClick={() => setDiffFilter("changed")}
-                        className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${
-                          diffFilter === "changed"
-                            ? "bg-primary text-primary-foreground font-semibold shadow-2xs"
-                            : "bg-muted text-muted-foreground hover:bg-muted/80"
-                        }`}
+                        onClick={() => setDiffFilter("decreased")}
+                        className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${diffFilter === "decreased"
+                            ? "bg-emerald-600 text-white font-semibold shadow-2xs"
+                            : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
+                          }`}
                       >
-                        Modifications ({diffSummary.updatedLines + diffSummary.newLines})
+                        Reductions ({diffSummary.decreasedCount})
                       </button>
-                      {diffSummary.increasedCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setDiffFilter("increased")}
-                          className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${
-                            diffFilter === "increased"
-                              ? "bg-rose-600 text-white font-semibold shadow-2xs"
-                              : "bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20"
+                    )}
+                    {diffSummary.newLines > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setDiffFilter("new")}
+                        className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${diffFilter === "new"
+                            ? "bg-blue-600 text-white font-semibold shadow-2xs"
+                            : "bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-500/20"
                           }`}
-                        >
-                          Increases ({diffSummary.increasedCount})
-                        </button>
-                      )}
-                      {diffSummary.decreasedCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setDiffFilter("decreased")}
-                          className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${
-                            diffFilter === "decreased"
-                              ? "bg-emerald-600 text-white font-semibold shadow-2xs"
-                              : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
-                          }`}
-                        >
-                          Reductions ({diffSummary.decreasedCount})
-                        </button>
-                      )}
-                      {diffSummary.newLines > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setDiffFilter("new")}
-                          className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${
-                            diffFilter === "new"
-                              ? "bg-blue-600 text-white font-semibold shadow-2xs"
-                              : "bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-500/20"
-                          }`}
-                        >
-                          New Lines ({diffSummary.newLines})
-                        </button>
-                      )}
-                    </div>
-                    <span className="text-[11px] text-muted-foreground shrink-0 font-mono">
-                      Showing{" "}
-                      {
-                        diffSummary.items.filter((it) => {
+                      >
+                        New Lines ({diffSummary.newLines})
+                      </button>
+                    )}
+                  </div>
+                  <span className="text-[11px] text-muted-foreground shrink-0 font-mono">
+                    Showing{" "}
+                    {
+                      diffSummary.items.filter((it) => {
+                        if (diffFilter === "all") return true;
+                        if (diffFilter === "changed")
+                          return it.status === "increased" || it.status === "decreased" || it.status === "new";
+                        if (diffFilter === "increased") return it.status === "increased";
+                        if (diffFilter === "decreased") return it.status === "decreased";
+                        if (diffFilter === "new") return it.status === "new";
+                        if (diffFilter === "unchanged") return it.status === "unchanged";
+                        return true;
+                      }).length
+                    }{" "}
+                    rows
+                  </span>
+                </div>
+
+                {/* Comparison Table */}
+                <div className="max-h-56 overflow-y-auto border rounded-md">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-muted sticky top-0 border-b">
+                      <tr>
+                        <th className="p-2">Tower</th>
+                        <th className="p-2">Component / SAP</th>
+                        <th className="p-2 text-right">Current Price</th>
+                        <th className="p-2 text-right">New Price</th>
+                        <th className="p-2 text-right">Difference</th>
+                        <th className="p-2 text-center">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {diffSummary.items
+                        .filter((it) => {
                           if (diffFilter === "all") return true;
                           if (diffFilter === "changed")
                             return it.status === "increased" || it.status === "decreased" || it.status === "new";
@@ -2784,150 +2807,118 @@ function InternalsPriceListPage() {
                           if (diffFilter === "new") return it.status === "new";
                           if (diffFilter === "unchanged") return it.status === "unchanged";
                           return true;
-                        }).length
-                      }{" "}
-                      rows
-                    </span>
-                  </div>
-
-                  {/* Comparison Table */}
-                  <div className="max-h-56 overflow-y-auto border rounded-md">
-                    <table className="w-full text-xs text-left">
-                      <thead className="bg-muted sticky top-0 border-b">
-                        <tr>
-                          <th className="p-2">Tower</th>
-                          <th className="p-2">Component / SAP</th>
-                          <th className="p-2 text-right">Current Price</th>
-                          <th className="p-2 text-right">New Price</th>
-                          <th className="p-2 text-right">Difference</th>
-                          <th className="p-2 text-center">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y">
-                        {diffSummary.items
-                          .filter((it) => {
-                            if (diffFilter === "all") return true;
-                            if (diffFilter === "changed")
-                              return it.status === "increased" || it.status === "decreased" || it.status === "new";
-                            if (diffFilter === "increased") return it.status === "increased";
-                            if (diffFilter === "decreased") return it.status === "decreased";
-                            if (diffFilter === "new") return it.status === "new";
-                            if (diffFilter === "unchanged") return it.status === "unchanged";
-                            return true;
-                          })
-                          .slice(0, 100)
-                          .map((it, idx) => (
-                            <tr
-                              key={idx}
-                              className={`hover:bg-muted/40 transition-colors ${
-                                it.status === "increased"
-                                  ? "bg-rose-500/[0.04]"
-                                  : it.status === "decreased"
+                        })
+                        .slice(0, 100)
+                        .map((it, idx) => (
+                          <tr
+                            key={idx}
+                            className={`hover:bg-muted/40 transition-colors ${it.status === "increased"
+                                ? "bg-rose-500/[0.04]"
+                                : it.status === "decreased"
                                   ? "bg-emerald-500/[0.04]"
                                   : it.status === "new"
-                                  ? "bg-blue-500/[0.04]"
-                                  : ""
+                                    ? "bg-blue-500/[0.04]"
+                                    : ""
                               }`}
-                            >
-                              <td className="p-2 font-mono font-medium">{it.towerModel}</td>
-                              <td className="p-2">
-                                <div className="truncate max-w-[220px] font-medium">{it.componentName}</div>
-                                {it.sapCode && (
-                                  <div className="text-[10px] font-mono text-muted-foreground">
-                                    SAP: {it.sapCode}
-                                  </div>
-                                )}
-                              </td>
-                              <td className="p-2 text-right font-mono text-muted-foreground">
-                                {it.currentPrice !== null ? `${it.currentPrice.toFixed(2)} €` : "—"}
-                              </td>
-                              <td className="p-2 text-right font-mono font-bold text-foreground">
-                                {it.newPrice.toFixed(2)} €
-                              </td>
-                              <td className="p-2 text-right font-mono">
-                                {it.status === "increased" ? (
-                                  <span className="text-rose-600 dark:text-rose-400 font-bold">
-                                    +{it.diff.toFixed(2)} € (+{it.pctChange}%)
-                                  </span>
-                                ) : it.status === "decreased" ? (
-                                  <span className="text-emerald-600 dark:text-emerald-400 font-bold">
-                                    {it.diff.toFixed(2)} € ({it.pctChange}%)
-                                  </span>
-                                ) : it.status === "new" ? (
-                                  <span className="text-blue-600 dark:text-blue-400 font-semibold">
-                                    +{it.newPrice.toFixed(2)} € (new)
-                                  </span>
-                                ) : (
-                                  <span className="text-muted-foreground">0.00 € (0%)</span>
-                                )}
-                              </td>
-                              <td className="p-2 text-center">
-                                {it.status === "increased" ? (
-                                  <Badge className="bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-[10px]">
-                                    Increased
-                                  </Badge>
-                                ) : it.status === "decreased" ? (
-                                  <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[10px]">
-                                    Decreased
-                                  </Badge>
-                                ) : it.status === "new" ? (
-                                  <Badge className="bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30 text-[10px]">
-                                    New Line
-                                  </Badge>
-                                ) : (
-                                  <Badge variant="outline" className="text-muted-foreground text-[10px]">
-                                    Unchanged
-                                  </Badge>
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                      </tbody>
-                    </table>
-                  </div>
+                          >
+                            <td className="p-2 font-mono font-medium">{it.towerModel}</td>
+                            <td className="p-2">
+                              <div className="truncate max-w-[220px] font-medium">{it.componentName}</div>
+                              {it.sapCode && (
+                                <div className="text-[10px] font-mono text-muted-foreground">
+                                  SAP: {it.sapCode}
+                                </div>
+                              )}
+                            </td>
+                            <td className="p-2 text-right font-mono text-muted-foreground">
+                              {it.currentPrice !== null ? `${it.currentPrice.toFixed(2)} €` : "—"}
+                            </td>
+                            <td className="p-2 text-right font-mono font-bold text-foreground">
+                              {it.newPrice.toFixed(2)} €
+                            </td>
+                            <td className="p-2 text-right font-mono">
+                              {it.status === "increased" ? (
+                                <span className="text-rose-600 dark:text-rose-400 font-bold">
+                                  +{it.diff.toFixed(2)} € (+{it.pctChange}%)
+                                </span>
+                              ) : it.status === "decreased" ? (
+                                <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                                  {it.diff.toFixed(2)} € ({it.pctChange}%)
+                                </span>
+                              ) : it.status === "new" ? (
+                                <span className="text-blue-600 dark:text-blue-400 font-semibold">
+                                  +{it.newPrice.toFixed(2)} € (new)
+                                </span>
+                              ) : (
+                                <span className="text-muted-foreground">0.00 € (0%)</span>
+                              )}
+                            </td>
+                            <td className="p-2 text-center">
+                              {it.status === "increased" ? (
+                                <Badge className="bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-[10px]">
+                                  Increased
+                                </Badge>
+                              ) : it.status === "decreased" ? (
+                                <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[10px]">
+                                  Decreased
+                                </Badge>
+                              ) : it.status === "new" ? (
+                                <Badge className="bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30 text-[10px]">
+                                  New Line
+                                </Badge>
+                              ) : (
+                                <Badge variant="outline" className="text-muted-foreground text-[10px]">
+                                  Unchanged
+                                </Badge>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
 
-                  {/* Buyer Confirmation & Acceptance Box */}
-                  <div
-                    className={`rounded-lg border-2 p-3.5 transition-all ${
-                      isDiffConfirmed
-                        ? "border-primary bg-primary/[0.06]"
-                        : "border-primary/30 bg-primary/[0.02] hover:border-primary/50"
+                {/* Buyer Confirmation & Acceptance Box */}
+                <div
+                  className={`rounded-lg border-2 p-3.5 transition-all ${isDiffConfirmed
+                      ? "border-primary bg-primary/[0.06]"
+                      : "border-primary/30 bg-primary/[0.02] hover:border-primary/50"
                     }`}
-                  >
-                    <div className="flex items-start gap-3">
-                      <Checkbox
-                        id="confirm-price-updates"
-                        checked={isDiffConfirmed}
-                        onCheckedChange={(checked) => setIsDiffConfirmed(Boolean(checked))}
-                        className="mt-0.5 cursor-pointer data-[state=checked]:bg-primary"
-                      />
-                      <div className="grid gap-1">
-                        <label
-                          htmlFor="confirm-price-updates"
-                          className="text-xs font-semibold text-foreground cursor-pointer leading-tight select-none"
-                        >
-                          I have reviewed the price modifications and confirm applying these updates to the official price list for{" "}
-                          <span className="font-bold underline text-primary">
-                            {(dbSuppliers || []).find((s) => s.id === importSelectedSupplierId)?.name || diffSummary.supplierName}
-                          </span>.
-                        </label>
-                        <p className="text-[11px] text-muted-foreground">
-                          {diffSummary.updatedLines > 0 ? (
-                            <span>
-                              Validation gate: <strong className="text-foreground">{diffSummary.updatedLines} existing price lines</strong> will be updated in the system ({diffSummary.increasedCount} increases, {diffSummary.decreasedCount} reductions).
-                            </span>
-                          ) : diffSummary.newLines > 0 ? (
-                            <span>All {diffSummary.newLines} lines will be registered as active reference pricing.</span>
-                          ) : (
-                            <span>All prices in file match current records; no lines will be modified.</span>
-                          )}
-                        </p>
-                      </div>
+                >
+                  <div className="flex items-start gap-3">
+                    <Checkbox
+                      id="confirm-price-updates"
+                      checked={isDiffConfirmed}
+                      onCheckedChange={(checked) => setIsDiffConfirmed(Boolean(checked))}
+                      className="mt-0.5 cursor-pointer data-[state=checked]:bg-primary"
+                    />
+                    <div className="grid gap-1">
+                      <label
+                        htmlFor="confirm-price-updates"
+                        className="text-xs font-semibold text-foreground cursor-pointer leading-tight select-none"
+                      >
+                        I have reviewed the price modifications and confirm applying these updates to the official price list for{" "}
+                        <span className="font-bold underline text-primary">
+                          {(dbSuppliers || []).find((s) => s.id === importSelectedSupplierId)?.name || diffSummary.supplierName}
+                        </span>.
+                      </label>
+                      <p className="text-[11px] text-muted-foreground">
+                        {diffSummary.updatedLines > 0 ? (
+                          <span>
+                            Validation gate: <strong className="text-foreground">{diffSummary.updatedLines} existing price lines</strong> will be updated in the system ({diffSummary.increasedCount} increases, {diffSummary.decreasedCount} reductions).
+                          </span>
+                        ) : diffSummary.newLines > 0 ? (
+                          <span>All {diffSummary.newLines} lines will be registered as active reference pricing.</span>
+                        ) : (
+                          <span>All prices in file match current records; no lines will be modified.</span>
+                        )}
+                      </p>
                     </div>
                   </div>
                 </div>
-              )}
-            </div>
+              </div>
+            )}
+          </div>
 
           <DialogFooter className="border-t pt-3">
             <Button variant="outline" size="sm" onClick={() => setIsImportModalOpen(false)}>
@@ -2949,8 +2940,8 @@ function InternalsPriceListPage() {
               {importItemsMutation.isPending
                 ? "Applying Updates..."
                 : isDiffConfirmed
-                ? "Confirm & Apply Updates"
-                : "Review & Check Box to Confirm"}
+                  ? "Confirm & Apply Updates"
+                  : "Review & Check Box to Confirm"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -3041,11 +3032,10 @@ function InternalsPriceListPage() {
 
             {/* File Upload Box */}
             <div
-              className={`border-2 border-dashed rounded-lg p-6 text-center transition-all ${
-                !logisticsImportSelectedSupplierId
+              className={`border-2 border-dashed rounded-lg p-6 text-center transition-all ${!logisticsImportSelectedSupplierId
                   ? "border-muted/60 bg-muted/10 opacity-60 cursor-not-allowed"
                   : "border-border hover:bg-muted/20 cursor-pointer"
-              }`}
+                }`}
               onClick={() => {
                 if (!logisticsImportSelectedSupplierId) {
                   toast.warning("Please select a supplier first before uploading the Excel file.");
@@ -3067,8 +3057,8 @@ function InternalsPriceListPage() {
                 {!logisticsImportSelectedSupplierId
                   ? "Select a supplier above to enable file upload"
                   : logisticsImportFileName
-                  ? logisticsImportFileName
-                  : "Click to select or drag and drop Logistics Excel file"}
+                    ? logisticsImportFileName
+                    : "Click to select or drag and drop Logistics Excel file"}
               </p>
               <p className="text-[11px] text-muted-foreground mt-1">
                 Reads routing, destination, and volume freight tiers (Tier 1-5, Tier 6-15, Tier 16+)
@@ -3136,13 +3126,12 @@ function InternalsPriceListPage() {
                         Net Freight Impact (Base Tier)
                       </span>
                       <span
-                        className={`text-sm font-mono font-bold ${
-                          logisticsDiffSummary.netVariance > 0
+                        className={`text-sm font-mono font-bold ${logisticsDiffSummary.netVariance > 0
                             ? "text-rose-600 dark:text-rose-400"
                             : logisticsDiffSummary.netVariance < 0
-                            ? "text-emerald-600 dark:text-emerald-400"
-                            : "text-foreground"
-                        }`}
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : "text-foreground"
+                          }`}
                       >
                         {logisticsDiffSummary.netVariance > 0 ? "+" : ""}
                         {logisticsDiffSummary.netVariance.toLocaleString("de-DE", {
@@ -3189,22 +3178,20 @@ function InternalsPriceListPage() {
                     <button
                       type="button"
                       onClick={() => setLogisticsDiffFilter("all")}
-                      className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${
-                        logisticsDiffFilter === "all"
+                      className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${logisticsDiffFilter === "all"
                           ? "bg-primary text-primary-foreground font-semibold shadow-2xs"
                           : "bg-muted text-muted-foreground hover:bg-muted/80"
-                      }`}
+                        }`}
                     >
                       All ({logisticsDiffSummary.totalAgreements})
                     </button>
                     <button
                       type="button"
                       onClick={() => setLogisticsDiffFilter("changed")}
-                      className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${
-                        logisticsDiffFilter === "changed"
+                      className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${logisticsDiffFilter === "changed"
                           ? "bg-primary text-primary-foreground font-semibold shadow-2xs"
                           : "bg-muted text-muted-foreground hover:bg-muted/80"
-                      }`}
+                        }`}
                     >
                       Modifications ({logisticsDiffSummary.updatedCount + logisticsDiffSummary.newCount})
                     </button>
@@ -3212,11 +3199,10 @@ function InternalsPriceListPage() {
                       <button
                         type="button"
                         onClick={() => setLogisticsDiffFilter("increased")}
-                        className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${
-                          logisticsDiffFilter === "increased"
+                        className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${logisticsDiffFilter === "increased"
                             ? "bg-rose-600 text-white font-semibold shadow-2xs"
                             : "bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20"
-                        }`}
+                          }`}
                       >
                         Increases ({logisticsDiffSummary.increasedCount})
                       </button>
@@ -3225,11 +3211,10 @@ function InternalsPriceListPage() {
                       <button
                         type="button"
                         onClick={() => setLogisticsDiffFilter("decreased")}
-                        className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${
-                          logisticsDiffFilter === "decreased"
+                        className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${logisticsDiffFilter === "decreased"
                             ? "bg-emerald-600 text-white font-semibold shadow-2xs"
                             : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
-                        }`}
+                          }`}
                       >
                         Reductions ({logisticsDiffSummary.decreasedCount})
                       </button>
@@ -3238,11 +3223,10 @@ function InternalsPriceListPage() {
                       <button
                         type="button"
                         onClick={() => setLogisticsDiffFilter("new")}
-                        className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${
-                          logisticsDiffFilter === "new"
+                        className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${logisticsDiffFilter === "new"
                             ? "bg-blue-600 text-white font-semibold shadow-2xs"
                             : "bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-500/20"
-                        }`}
+                          }`}
                       >
                         New Agreements ({logisticsDiffSummary.newCount})
                       </button>
@@ -3295,15 +3279,14 @@ function InternalsPriceListPage() {
                         .map((it, idx) => (
                           <tr
                             key={idx}
-                            className={`hover:bg-muted/40 transition-colors ${
-                              it.status === "increased"
+                            className={`hover:bg-muted/40 transition-colors ${it.status === "increased"
                                 ? "bg-rose-500/[0.04]"
                                 : it.status === "decreased"
-                                ? "bg-emerald-500/[0.04]"
-                                : it.status === "new"
-                                ? "bg-blue-500/[0.04]"
-                                : ""
-                            }`}
+                                  ? "bg-emerald-500/[0.04]"
+                                  : it.status === "new"
+                                    ? "bg-blue-500/[0.04]"
+                                    : ""
+                              }`}
                           >
                             <td className="p-2">
                               <div className="font-medium text-foreground">{it.destinationName}</div>
@@ -3370,11 +3353,10 @@ function InternalsPriceListPage() {
 
                 {/* Buyer Confirmation & Acceptance Box */}
                 <div
-                  className={`rounded-lg border-2 p-3.5 transition-all ${
-                    isLogisticsDiffConfirmed
+                  className={`rounded-lg border-2 p-3.5 transition-all ${isLogisticsDiffConfirmed
                       ? "border-primary bg-primary/[0.06]"
                       : "border-primary/30 bg-primary/[0.02] hover:border-primary/50"
-                  }`}
+                    }`}
                 >
                   <div className="flex items-start gap-3">
                     <Checkbox
@@ -3431,8 +3413,8 @@ function InternalsPriceListPage() {
               {importLogisticsAgreementsMutation.isPending
                 ? "Applying Updates..."
                 : isLogisticsDiffConfirmed
-                ? "Confirm & Apply Updates"
-                : "Review & Check Box to Confirm"}
+                  ? "Confirm & Apply Updates"
+                  : "Review & Check Box to Confirm"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -3450,11 +3432,10 @@ function InternalsPriceListPage() {
               <span>Destination:</span>
               <Badge
                 variant="outline"
-                className={`text-[9px] px-1.5 py-0 h-4 leading-tight font-medium ${
-                  getInternalsComponentDestination(newPlCategory) === "Direct to Site"
+                className={`text-[9px] px-1.5 py-0 h-4 leading-tight font-medium ${getInternalsComponentDestination(newPlCategory) === "Direct to Site"
                     ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
                     : "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30"
-                }`}
+                  }`}
               >
                 {getInternalsComponentDestination(newPlCategory) === "Direct to Site"
                   ? "Direct to Site"
