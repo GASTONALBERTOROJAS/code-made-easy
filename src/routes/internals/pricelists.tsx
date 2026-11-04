@@ -25,7 +25,6 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronDown,
-  ChevronUp,
   Calculator,
   Download,
   Percent,
@@ -204,23 +203,9 @@ function InternalsPriceListPage() {
   const [roundFilter, setRoundFilter] = useState<string>("Latest / Final");
   const [searchTerm, setSearchTerm] = useState<string>("");
   const viewMode = "tower";
-  const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
-
-  const toggleRowExpand = (towerModel: string) => {
-    setExpandedRows((prev) => {
-      const next = new Set(prev);
-      if (next.has(towerModel)) {
-        next.delete(towerModel);
-      } else {
-        next.add(towerModel);
-      }
-      return next;
-    });
-  };
 
   const handleCategoryChange = (cat: string) => {
     setActiveCategory(cat);
-    setExpandedRows(new Set());
   };
 
   const handleDestinationFilterChange = (dest: "ALL" | InternalsLogisticsDestination) => {
@@ -235,14 +220,6 @@ function InternalsPriceListPage() {
           handleCategoryChange(firstInDest.name);
         }
       }
-    }
-  };
-
-  const handleToggleExpandAll = () => {
-    if (expandedRows.size >= filteredMatrixRows.length && filteredMatrixRows.length > 0) {
-      setExpandedRows(new Set());
-    } else {
-      setExpandedRows(new Set(filteredMatrixRows.map((r) => r.towerModel)));
     }
   };
 
@@ -1540,25 +1517,6 @@ function InternalsPriceListPage() {
                     </button>
                   )}
                 </div>
-
-                {filteredMatrixRows.length > 0 && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleToggleExpandAll}
-                    className="h-8 text-xs text-muted-foreground hover:text-foreground gap-1 px-2.5 cursor-pointer"
-                  >
-                    {expandedRows.size >= filteredMatrixRows.length ? (
-                      <>
-                        <ChevronUp className="w-3.5 h-3.5" /> Collapse All
-                      </>
-                    ) : (
-                      <>
-                        <ChevronDown className="w-3.5 h-3.5" /> Expand BOM ({filteredMatrixRows.length})
-                      </>
-                    )}
-                  </Button>
-                )}
               </div>
 
               {/* Action Buttons */}
@@ -1719,66 +1677,24 @@ function InternalsPriceListPage() {
                       </tr>
                     ) : (
                       filteredMatrixRows.map((row, rIdx) => {
-                        const isExpanded = expandedRows.has(row.towerModel);
-                        const hasSubItems = row.subItems && row.subItems.length > 0;
-
                         return (
-                          <Fragment key={row.towerModel || rIdx}>
-                            <tr className="hover:bg-muted/30 transition-colors">
-                              {/* Tower */}
-                              <td className="p-3 text-foreground min-w-[240px]">
-                                {hasSubItems ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => toggleRowExpand(row.towerModel)}
-                                    className="flex items-start gap-2 text-left w-full group cursor-pointer"
-                                  >
-                                    <div className="mt-0.5 p-0.5 rounded text-muted-foreground group-hover:text-foreground">
-                                      {isExpanded ? (
-                                        <ChevronDown className="w-3.5 h-3.5 text-primary" />
-                                      ) : (
-                                        <ChevronRight className="w-3.5 h-3.5" />
-                                      )}
-                                    </div>
-                                    <div>
-                                      <div className="font-semibold text-[13px] leading-snug group-hover:text-primary transition-colors">
-                                        {row.fullTowerName || row.towerModel}
-                                      </div>
-                                      <div className="flex items-center gap-1.5 mt-1">
-                                        <Badge variant="secondary" className="font-mono text-[11px] py-0 px-1.5 font-medium">
-                                          {row.towerModel}
-                                        </Badge>
-                                        {row.norm && (
-                                          <Badge variant="outline" className="text-[10px] py-0 px-1 font-normal">
-                                            {row.norm}
-                                          </Badge>
-                                        )}
-                                        <span className="text-[11px] text-primary font-medium hover:underline">
-                                          {isExpanded
-                                            ? "Hide BOM"
-                                            : `View BOM (${row.subItems?.length || 0} items · ${row.totalQuantity || row.quantity || 1} pcs)`}
-                                        </span>
-                                      </div>
-                                    </div>
-                                  </button>
-                                ) : (
-                                  <div>
-                                    <div className="font-semibold text-[13px] leading-snug text-foreground">
-                                      {row.fullTowerName || row.towerModel}
-                                    </div>
-                                    <div className="flex items-center gap-1.5 mt-1">
-                                      <Badge variant="secondary" className="font-mono text-[11px] py-0 px-1.5 font-medium">
-                                        {row.towerModel}
-                                      </Badge>
-                                      {row.norm && (
-                                        <Badge variant="outline" className="text-[10px] py-0 px-1 font-normal">
-                                          {row.norm}
-                                        </Badge>
-                                      )}
-                                    </div>
-                                  </div>
+                          <tr key={row.towerModel || rIdx} className="hover:bg-muted/30 transition-colors">
+                            {/* Tower */}
+                            <td className="p-3 text-foreground min-w-[240px]">
+                              <div className="font-semibold text-[13px] leading-snug text-foreground">
+                                {row.fullTowerName || row.towerModel}
+                              </div>
+                              <div className="flex items-center gap-1.5 mt-1">
+                                <Badge variant="secondary" className="font-mono text-[11px] py-0 px-1.5 font-medium">
+                                  {row.towerModel}
+                                </Badge>
+                                {row.norm && (
+                                  <Badge variant="outline" className="text-[10px] py-0 px-1 font-normal">
+                                    {row.norm}
+                                  </Badge>
                                 )}
-                              </td>
+                              </div>
+                            </td>
 
                               {/* Component Name & SAP */}
                               <td className="p-3">
@@ -1833,45 +1749,6 @@ function InternalsPriceListPage() {
                                 );
                               })}
                             </tr>
-
-                            {/* Expanded Sub-items (BOM breakdown) */}
-                            {isExpanded && hasSubItems && (
-                              <tr className="bg-muted/15 border-b-2 border-border/60">
-                                <td colSpan={3 + (matrixData?.suppliers.length || 0)} className="p-3 pl-8">
-                                  <div className="rounded-lg border bg-background/95 p-3 shadow-2xs">
-                                    <div className="text-xs font-semibold text-foreground mb-2 flex items-center gap-2">
-                                      <Layers className="w-3.5 h-3.5 text-primary" />
-                                      Bill of Materials Breakdown — {row.fullTowerName || row.towerModel}
-                                    </div>
-                                    <div className="overflow-x-auto">
-                                      <table className="w-full text-xs">
-                                        <thead>
-                                          <tr className="border-b text-muted-foreground text-[11px]">
-                                            <th className="p-1.5 text-left">Sub-Component Item</th>
-                                            <th className="p-1.5 text-left">SAP / Part Number</th>
-                                            <th className="p-1.5 text-left">NX Document</th>
-                                            <th className="p-1.5 text-center">Qty / Tower</th>
-                                            <th className="p-1.5 text-center">Unit</th>
-                                          </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-border/40">
-                                          {row.subItems!.map((sub, sIdx) => (
-                                            <tr key={sub.sapCode || sIdx} className="hover:bg-muted/30">
-                                              <td className="p-1.5 font-medium text-foreground">{sub.componentName || "-"}</td>
-                                              <td className="p-1.5 font-mono text-[11px] text-muted-foreground">{sub.sapCode || "-"}</td>
-                                              <td className="p-1.5 font-mono text-[11px] text-muted-foreground">{sub.nxDoc || "-"}</td>
-                                              <td className="p-1.5 text-center font-bold text-primary">{sub.quantity || 1}</td>
-                                              <td className="p-1.5 text-center text-muted-foreground">pcs</td>
-                                            </tr>
-                                          ))}
-                                        </tbody>
-                                      </table>
-                                    </div>
-                                  </div>
-                                </td>
-                              </tr>
-                            )}
-                          </Fragment>
                         );
                       })
                     )}
