@@ -36,7 +36,7 @@ export const logisticsContractInputSchema = z.object({
   destinationName: z.string().min(1, "Destination name is required"),
   originCountry: z.string().nullable().optional(),
   destinationCountry: z.string().nullable().optional(),
-  transitTimeWeeks: z.number().min(0).default(2),
+  transitTimeWeeks: z.number().min(0).nullable().optional(),
   currency: z.string().default("EUR"),
   status: z.enum(["active", "draft", "expired"]).default("active"),
   notes: z.string().nullable().optional(),
@@ -57,7 +57,7 @@ export const importLogisticsAgreementsSchema = z.object({
       destinationName: z.string().min(1, "Destination is required"),
       originCountry: z.string().optional().nullable(),
       destinationCountry: z.string().optional().nullable(),
-      transitTimeWeeks: z.number().default(2),
+      transitTimeWeeks: z.number().nullable().optional(),
       currency: z.string().default("EUR"),
       status: z.enum(["active", "draft", "expired"]).default("active"),
       notes: z.string().optional().nullable(),
@@ -86,7 +86,7 @@ export const previewLogisticsDiffSchema = z.object({
       destinationName: z.string().min(1, "Destination is required"),
       originCountry: z.string().optional().nullable(),
       destinationCountry: z.string().optional().nullable(),
-      transitTimeWeeks: z.number().default(2),
+      transitTimeWeeks: z.number().nullable().optional(),
       currency: z.string().default("EUR"),
       status: z.enum(["active", "draft", "expired"]).default("active"),
       notes: z.string().optional().nullable(),
@@ -117,7 +117,7 @@ export interface LogisticsDiffItem {
   incoterm: string;
   originCountry?: string | null;
   destinationCountry?: string | null;
-  transitTimeWeeks: number;
+  transitTimeWeeks?: number | null;
   currentCostPerSet: number | null;
   newCostPerSet: number;
   diff: number;
@@ -190,7 +190,7 @@ export const getInternalsLogisticsContracts = createServerFn({ method: "GET" }).
           destinationName: c.destinationName,
           originCountry: c.originCountry,
           destinationCountry: c.destinationCountry,
-          transitTimeWeeks: Number(c.transitTimeWeeks) || 2,
+          transitTimeWeeks: c.transitTimeWeeks !== null && c.transitTimeWeeks !== undefined ? Number(c.transitTimeWeeks) : null,
           currency: c.currency || "EUR",
           status: (c.status as "active" | "draft" | "expired") || "active",
           notes: c.notes,
@@ -393,7 +393,7 @@ export const previewInternalsLogisticsDiff = createServerFn({ method: "POST" })
             incoterm: ag.incoterm || matched.incoterm,
             originCountry: ag.originCountry || matched.originCountry,
             destinationCountry: ag.destinationCountry || matched.destinationCountry,
-            transitTimeWeeks: ag.transitTimeWeeks || Number(matched.transitTimeWeeks) || 2,
+            transitTimeWeeks: ag.transitTimeWeeks ?? (matched.transitTimeWeeks !== null && matched.transitTimeWeeks !== undefined ? Number(matched.transitTimeWeeks) : null),
             currentCostPerSet: currentBaseCost,
             newCostPerSet: newBaseCost,
             diff,

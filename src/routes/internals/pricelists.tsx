@@ -430,6 +430,10 @@ function InternalsPriceListPage() {
     return map;
   }, [relevantLogisticsContracts]);
 
+  const hasAnyLogisticsTransit = useMemo(() => {
+    return relevantLogisticsContracts.some((c) => c.transitTimeWeeks !== null && c.transitTimeWeeks !== undefined);
+  }, [relevantLogisticsContracts]);
+
   const categorySuppliers = useMemo(() => {
     if (!dbSuppliers) return [];
     const targetCat = newPlCategory || activeCategory;
@@ -2450,6 +2454,7 @@ function InternalsPriceListPage() {
                   Logistics agreements allow consolidating orders across projects to reduce shipping freight by volume tiers.
                 </p>
                 <div className="pt-2">
+                {/* Check if any contract actually has transit time */}
                   <Button
                     variant="default"
                     size="sm"
@@ -2583,6 +2588,7 @@ function InternalsPriceListPage() {
 
               {/* Full Detailed Agreement Registry Table */}
               <div className="pt-2">
+                {/* Check if any contract actually has transit time */}
                 <div className="flex items-center justify-between mb-2">
                   <h4 className="text-xs font-bold text-foreground uppercase tracking-wider">
                     Logistics Agreements Registry ({relevantLogisticsContracts.length} routes)
@@ -2597,7 +2603,9 @@ function InternalsPriceListPage() {
                       <th className="p-3 font-semibold text-muted-foreground">Supplier</th>
                       <th className="p-3 font-semibold text-muted-foreground">Incoterm</th>
                       <th className="p-3 font-semibold text-muted-foreground">Destination & Routing</th>
-                      <th className="p-3 font-semibold text-muted-foreground text-center">Transit</th>
+                      {hasAnyLogisticsTransit && (
+                        <th className="p-3 font-semibold text-muted-foreground text-center">Transit</th>
+                      )}
                       <th className="p-3 font-semibold text-muted-foreground">Volume Discount Tiers (€/Set)</th>
                       <th className="p-3 font-semibold text-muted-foreground text-center">Status</th>
                       <th className="p-3 font-semibold text-muted-foreground text-right">Actions</th>
@@ -2627,9 +2635,11 @@ function InternalsPriceListPage() {
                               {c.originCountry && ` · ${c.originCountry} → ${c.destinationCountry || "EU"}`}
                             </div>
                           </td>
-                          <td className="p-3 text-center text-muted-foreground">
-                            {c.transitTimeWeeks ? `${c.transitTimeWeeks} wks` : "-"}
-                          </td>
+                          {hasAnyLogisticsTransit && (
+                            <td className="p-3 text-center text-muted-foreground">
+                              {c.transitTimeWeeks ? `${c.transitTimeWeeks} wks` : "-"}
+                            </td>
+                          )}
                           <td className="p-3">
                             {c.tiers && c.tiers.length > 0 ? (
                               <div className="flex flex-wrap gap-1.5 items-center">

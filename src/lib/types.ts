@@ -639,7 +639,7 @@ export interface InternalsLogisticsContract {
   destinationName: string;
   originCountry?: string | null;
   destinationCountry?: string | null;
-  transitTimeWeeks: number;
+  transitTimeWeeks?: number | null;
   currency: string;
   status: "active" | "draft" | "expired";
   notes?: string | null;

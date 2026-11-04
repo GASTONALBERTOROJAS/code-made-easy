@@ -77,7 +77,7 @@ export function LogisticsContractsSection({
   const factoryCount = logisticsContracts.filter(c => c.deliveryDestinationType === "to_tower_manufacturer").length;
   const avgTransitWeeks =
     logisticsContracts.length > 0
-      ? (logisticsContracts.reduce((sum, c) => sum + (c.transitTimeWeeks || 2), 0) / logisticsContracts.length).toFixed(1)
+      ? (logisticsContracts.filter(c => c.transitTimeWeeks).reduce((sum, c) => sum + (c.transitTimeWeeks || 0), 0) / (logisticsContracts.filter(c => c.transitTimeWeeks).length || 1)).toFixed(1)
       : "0";
 
   const handleDelete = async (id: string, e: React.MouseEvent) => {
@@ -281,7 +281,7 @@ export function LogisticsContractsSection({
                     <td className="px-4 py-4 text-muted-foreground font-medium text-[12.5px]">
                       <div className="flex items-center gap-1.5">
                         <Clock className="h-3.5 w-3.5 opacity-70" />
-                        <span>{c.transitTimeWeeks} wks</span>
+                        <span>{c.transitTimeWeeks ? `${c.transitTimeWeeks} wks` : "-"}</span>
                       </div>
                     </td>
 
