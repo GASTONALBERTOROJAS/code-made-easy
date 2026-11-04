@@ -2143,31 +2143,36 @@ function InternalsPriceListPage() {
                         Quantity / Items
                       </th>
 
-                      {/* 1 Column per Supplier */}
-                      {matrixData?.suppliers.map((sup) => (
-                        <th
-                          key={sup.name}
-                          className={`p-3 font-semibold text-center border-l min-w-[180px] ${sup.isAwarded
-                              ? "bg-emerald-50/50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400"
-                              : "text-muted-foreground"
-                            }`}
-                        >
-                          <div className="flex items-center justify-center gap-1">
-                            <span>{sup.name}</span>
-                            {sup.isAwarded && (
-                              <Badge className="bg-emerald-600 text-white text-[9px] px-1 py-0 h-4">
-                                {(sup.awardedSow * 100).toFixed(0)}% SOW
+                      {/* 1 Column per Supplier Offer */}
+                      {matrixData?.suppliers.map((sup) => {
+                        const colKey = sup.key || sup.name;
+                        return (
+                          <th
+                            key={colKey}
+                            className={`p-3 font-semibold text-center border-l min-w-[170px] ${sup.isAwarded
+                                ? "bg-emerald-50/50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400"
+                                : "text-muted-foreground"
+                              }`}
+                          >
+                            <div className="flex items-center justify-center gap-1">
+                              <span className="font-bold text-foreground text-xs">{sup.name}</span>
+                              {sup.isAwarded && (
+                                <Badge className="bg-emerald-600 text-white text-[9px] px-1 py-0 h-4">
+                                  {(sup.awardedSow * 100).toFixed(0)}% SOW
+                                </Badge>
+                              )}
+                            </div>
+                            <div className="text-[10px] font-medium text-muted-foreground mt-0.5 truncate max-w-[160px] mx-auto" title={sup.site || sup.country || "-"}>
+                              {sup.site || sup.country || "-"}
+                            </div>
+                            <div className="inline-block mt-1">
+                              <Badge variant="outline" className="text-[9px] font-mono px-1.5 py-0 uppercase border-primary/30 text-primary bg-primary/5">
+                                {sup.incoterm || "FCA"}
                               </Badge>
-                            )}
-                          </div>
-                          <div className="text-[10px] font-normal text-muted-foreground">
-                            {sup.country || "-"}
-                          </div>
-                          <div className="text-[9px] font-mono text-muted-foreground/80 mt-0.5">
-                            Material Price
-                          </div>
-                        </th>
-                      ))}
+                            </div>
+                          </th>
+                        );
+                      })}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -2207,33 +2212,27 @@ function InternalsPriceListPage() {
                               </div>
                             </td>
 
-                            {/* Component Name & SAP */}
+                            {/* Component Name */}
                             <td className="p-3">
                               <div className="font-medium text-foreground truncate max-w-[220px]" title={row.componentName}>
                                 {row.componentName || "-"}
                               </div>
-                              <div className="text-[11px] text-muted-foreground font-mono flex items-center gap-2">
-                                <span>SAP: {row.sapCode || "-"}</span>
-                                {row.nxDoc && row.nxDoc !== "-" && <span>NX: {row.nxDoc}</span>}
-                              </div>
                             </td>
 
-                            {/* Specs */}
+                            {/* Quantity */}
                             <td className="p-3 text-center">
-                              <Badge className="bg-primary/10 text-primary font-bold text-xs px-2 py-0.5 font-mono">
-                                {row.totalQuantity || row.quantity || 1} pcs
+                              <Badge variant="outline" className="font-semibold text-xs px-2 py-0.5 bg-background">
+                                1 Set
                               </Badge>
-                              <div className="text-[10px] text-muted-foreground mt-0.5">
-                                {row.itemCount ? `${row.itemCount} distinct items` : "-"}
-                              </div>
                             </td>
 
                             {/* Dynamic Supplier Material Price Cells */}
                             {matrixData?.suppliers.map((sup) => {
-                              const quote = row.quotes[sup.name];
+                              const colKey = sup.key || sup.name;
+                              const quote = row.quotes[colKey] || row.quotes[sup.name];
                               return (
                                 <td
-                                  key={sup.name}
+                                  key={colKey}
                                   className={`p-3 text-center border-l ${quote?.isLowest
                                       ? "bg-emerald-500/10 font-bold text-emerald-700 dark:text-emerald-300"
                                       : ""
@@ -2244,13 +2243,13 @@ function InternalsPriceListPage() {
                                       <div className="text-sm font-bold flex items-center justify-center gap-1">
                                         {quote.landedDap.toLocaleString("en-US", { minimumFractionDigits: 2 })} €
                                       </div>
-                                      <div className="text-[10px] text-muted-foreground flex items-center justify-center gap-1 mt-0.5">
-                                        {quote.cuPrice > 0 ? (
-                                          <span>H: {quote.hollowPrice.toFixed(0)}€ + Cu: {quote.cuPrice.toFixed(0)}€</span>
-                                        ) : (
-                                          <span>Base: {quote.hollowPrice.toFixed(0)}€</span>
-                                        )}
-                                      </div>
+                                      {quote.isLowest && (
+                                        <div className="mt-0.5">
+                                          <span className="inline-block text-[9px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 px-1.5 py-0.5 rounded-full">
+                                            Best Offer
+                                          </span>
+                                        </div>
+                                      )}
                                     </div>
                                   ) : (
                                     <span className="text-muted-foreground font-medium">-</span>

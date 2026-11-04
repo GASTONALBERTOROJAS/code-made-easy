@@ -448,7 +448,19 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
   }) => d)
   .handler(async ({ data }): Promise<{
     rows: ComparisonMatrixRow[];
-    suppliers: { name: string; country: string; isAwarded: boolean; awardedSow: number; round: string }[];
+    suppliers: {
+      id?: string;
+      key?: string;
+      name: string;
+      country: string;
+      site?: string;
+      incoterm?: string;
+      platform?: string;
+      year?: number;
+      isAwarded: boolean;
+      awardedSow: number;
+      round: string;
+    }[];
     availableRounds: string[];
     currentCopperRate: number;
     destinationRegion: string;
@@ -498,39 +510,41 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
 
       // Filter pricelists to include based on roundFilter
       let targetPricelists = allPricelists;
-      if (roundFilter === "Latest / Final") {
-        const latestBySupplier = new Map<string, typeof dbInternalsPricelists.$inferSelect>();
-        for (const pl of allPricelists) {
-          if (pl.year === 2026) continue;
-          if (!latestBySupplier.has(pl.supplierName)) {
-            latestBySupplier.set(pl.supplierName, pl);
-          } else {
-            const existing = latestBySupplier.get(pl.supplierName)!;
-            if (pl.isAwarded && !existing.isAwarded) {
-              latestBySupplier.set(pl.supplierName, pl);
-            }
-          }
-        }
-        targetPricelists = Array.from(latestBySupplier.values());
-      } else if (roundFilter !== "ALL") {
+      if (roundFilter !== "ALL" && roundFilter !== "Latest / Final") {
         targetPricelists = allPricelists.filter((p) => p.round === roundFilter);
       }
 
-      // Supplier metadata for columns
-      const supplierMetas: { name: string; country: string; isAwarded: boolean; awardedSow: number; round: string }[] = [];
+      // Supplier metadata for columns (distinct offer per pricelist)
+      const supplierMetas: {
+        id: string;
+        key: string;
+        name: string;
+        country: string;
+        site: string;
+        incoterm: string;
+        platform: string;
+        year: number;
+        isAwarded: boolean;
+        awardedSow: number;
+        round: string;
+      }[] = [];
       const plMap: Record<string, typeof dbInternalsPricelists.$inferSelect> = {};
 
       for (const pl of targetPricelists) {
         plMap[pl.id] = pl;
-        if (!supplierMetas.some((s) => s.name === pl.supplierName && s.round === pl.round)) {
-          supplierMetas.push({
-            name: pl.supplierName,
-            country: pl.supplierCountry || "",
-            isAwarded: Boolean(pl.isAwarded),
-            awardedSow: Number(pl.awardedSow || 0),
-            round: pl.round,
-          });
-        }
+        supplierMetas.push({
+          id: pl.id,
+          key: pl.id,
+          name: pl.supplierName,
+          country: pl.supplierCountry || "",
+          site: pl.manufacturingSite || pl.supplierCountry || "",
+          incoterm: pl.incoterm || "FCA",
+          platform: pl.platform || "",
+          year: pl.year,
+          isAwarded: Boolean(pl.isAwarded),
+          awardedSow: Number(pl.awardedSow || 0),
+          round: pl.round,
+        });
       }
 
       // Also build map for 2026 baseline pricelists to compute YoY deltas
@@ -692,113 +706,49 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
           const towerQuotes: Record<string, ComparisonSupplierQuote> = {};
 
           for (const sup of supplierMetas) {
-            let towerTotalLanded = 0;
-            let towerTotalHollow = 0;
-            let towerTotalCu = 0;
-            let towerTotalExw = 0;
-            let towerTotalFreight = 0;
-            let towerTotalTariff = 0;
-            let towerBaseline2026 = 0;
-            let hasAnyQuote = false;
-            let hasDirectDap = false;
-            let representativePl: typeof dbInternalsPricelists.$inferSelect | undefined;
+            const matchedItem = tItems.find((it) => it.pricelistId === sup.id);
 
-            for (const sub of subItemMap.values()) {
-              const matchedItem = tItems.find((it) => {
-                const pl = plMap[it.pricelistId || ""];
-                return pl && pl.supplierName === sup.name && it.componentName === sub.componentName;
-              });
+            if (matchedItem) {
+              const pl = plMap[matchedItem.pricelistId || ""];
+              const qCalc = calcItemQuote(matchedItem, pl);
 
-              if (matchedItem) {
-                hasAnyQuote = true;
-                const pl = plMap[matchedItem.pricelistId || ""];
-                representativePl = pl;
-                const qty = sub.quantity;
-                const qCalc = calcItemQuote(matchedItem, pl);
-
-                if (qCalc.isDirectDap) hasDirectDap = true;
-
-                sub.quotes[sup.name] = {
-                  supplierName: sup.name,
-                  unitPrice: qCalc.landedDap,
-                  lineTotal: Math.round(qCalc.landedDap * qty * 100) / 100,
-                  hollowPrice: qCalc.hollow,
-                  cuPrice: qCalc.cuPrice,
-                };
-
-                towerTotalLanded += qCalc.landedDap * qty;
-                towerTotalHollow += qCalc.hollow * qty;
-                towerTotalCu += qCalc.cuPrice * qty;
-                towerTotalExw += qCalc.exwPrice * qty;
-                towerTotalFreight += qCalc.freight * qty;
-                towerTotalTariff += qCalc.tariffAmount * qty;
-
-                // Baseline 2026 YoY
-                const bKey = `${matchedItem.towerModel}_${matchedItem.componentName}_${sup.name}`;
-                const bPrice = baselineMap.get(bKey);
-                if (bPrice && bPrice > 0) {
-                  towerBaseline2026 += bPrice * qty;
-                }
-              }
-            }
-
-            if (hasAnyQuote && representativePl) {
-              const roundedLanded = Math.round(towerTotalLanded * 100) / 100;
-              let deltaYoYPercent: number | null = null;
-              if (towerBaseline2026 > 0 && roundedLanded > 0) {
-                deltaYoYPercent = Math.round(((roundedLanded - towerBaseline2026) / towerBaseline2026) * 1000) / 10;
-              }
-
-              towerQuotes[sup.name] = {
-                pricelistId: representativePl.id,
+              towerQuotes[sup.key] = {
+                pricelistId: pl.id,
                 supplierName: sup.name,
-                supplierCountry: sup.country || "",
-                currency: representativePl.currency,
+                supplierCountry: sup.site || sup.country || "",
+                currency: pl.currency,
                 round: sup.round,
-                year: representativePl.year,
-                hollowPrice: Math.round(towerTotalHollow * 100) / 100,
-                cuPrice: Math.round(towerTotalCu * 100) / 100,
-                exwPrice: Math.round(towerTotalExw * 100) / 100,
-                freight: Math.round(towerTotalFreight * 100) / 100,
-                tariffRate: 0,
-                tariffAmount: Math.round(towerTotalTariff * 100) / 100,
-                landedDap: roundedLanded,
+                year: pl.year,
+                hollowPrice: qCalc.hollow,
+                cuPrice: qCalc.cuPrice,
+                exwPrice: qCalc.exwPrice,
+                freight: qCalc.freight,
+                tariffRate: qCalc.tariffRate,
+                tariffAmount: qCalc.tariffAmount,
+                landedDap: qCalc.landedDap,
                 isLowest: false,
                 deltaPercent: 0,
                 isAwarded: sup.isAwarded,
                 awardedSow: sup.awardedSow,
-                isDirectDap: hasDirectDap,
-                baseline2026Price: towerBaseline2026 > 0 ? Math.round(towerBaseline2026 * 100) / 100 : null,
-                deltaYoYPercent,
+                isDirectDap: qCalc.isDirectDap,
+                baseline2026Price: null,
+                deltaYoYPercent: null,
               };
             }
-          }
-
-          let genericKitName = `${category} Kit`;
-          if (category === "Cable Clamps" || category === "Powercable Clamps") {
-            genericKitName = `Cable Clamp Kit (${subItemMap.size} types / ${totalTowerPieces} pcs)`;
-          } else if (category === "Tower Bolts") {
-            genericKitName = `Tower Bolt Set (${subItemMap.size} types / ${totalTowerPieces} pcs)`;
-          } else if (category === "Supply Cable (LV)" || category === "LV-Cables") {
-            genericKitName = `Supply Cable (LV) Kit (${firstIt.componentName})`;
-          } else if (category === "Power Cable (MV)" || category === "MV-Cables") {
-            genericKitName = `Power Cable (MV) Kit (${firstIt.componentName})`;
-          } else if (category === "Anchor Cage") {
-            genericKitName = `Anchor Cage Foundation Set (${firstIt.componentName})`;
           }
 
           rows.push({
             towerModel: tModel,
             fullTowerName: firstIt.fullTowerName || tModel,
-            componentName: genericKitName,
-            sapCode: subItemMap.size === 1 ? Array.from(subItemMap.values())[0].sapCode : "Complete Kit",
+            componentName: category,
+            sapCode: firstIt.sapCode || "-",
             nxDoc: firstIt.nxDoc || "-",
             norm: firstIt.norm || "Universal",
-            cuContentKg: Math.round(Array.from(subItemMap.values()).reduce((sum, s) => sum + s.cuContentKg * s.quantity, 0) * 100) / 100,
+            cuContentKg: Number(firstIt.cuContentKg || 0),
             flangeLocation: firstIt.flangeLocation || null,
-            quantity: totalTowerPieces,
-            itemCount: subItemMap.size,
-            totalQuantity: totalTowerPieces,
+            quantity: 1,
+            itemCount: 1,
+            totalQuantity: 1,
             subItems: Array.from(subItemMap.values()),
             quotes: towerQuotes,
             lowestLandedPrice: 0,
@@ -809,20 +759,20 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
         // Compute lowest supplier & delta for each tower row
         for (const r of rows) {
           let minPrice = Infinity;
-          let minSup = "";
+          let minSupKey = "";
 
-          for (const [sup, q] of Object.entries(r.quotes)) {
+          for (const [k, q] of Object.entries(r.quotes)) {
             if (q.landedDap > 0 && q.landedDap < minPrice) {
               minPrice = q.landedDap;
-              minSup = sup;
+              minSupKey = k;
             }
           }
 
           if (minPrice < Infinity) {
             r.lowestLandedPrice = minPrice;
-            r.lowestSupplier = minSup;
-            if (r.quotes[minSup]) {
-              r.quotes[minSup].isLowest = true;
+            r.lowestSupplier = minSupKey;
+            if (r.quotes[minSupKey]) {
+              r.quotes[minSupKey].isLowest = true;
             }
 
             for (const q of Object.values(r.quotes)) {
