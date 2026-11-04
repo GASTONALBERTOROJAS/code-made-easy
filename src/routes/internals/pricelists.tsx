@@ -1096,7 +1096,7 @@ function InternalsPriceListPage() {
           "Incoterm": c.incoterm || "DAP",
           "Origin Country": c.originCountry || selectedSup.country || "Germany",
           "Destination Country": normalizeDestinationName(c.destinationCountry || c.destinationName) || "EU",
-          "Transit Time (Weeks)": c.transitTimeWeeks || 2,
+          "Transit Time (Weeks)": c.transitTimeWeeks ?? "",
           "Tier 1-5 Sets Cost (€) *": tier1?.costPerSet ?? 10000,
           "Tier 6-15 Sets Cost (€)": tier2?.costPerSet ?? 8500,
           "Tier 16+ Sets Cost (€)": tier3?.costPerSet ?? 7000,
@@ -2538,7 +2538,7 @@ function InternalsPriceListPage() {
                               <th key={col.id} className="p-2.5 font-semibold text-center border-l min-w-[110px]">
                                 <div className="font-bold text-foreground text-xs">{col.tag}</div>
                                 <div className="text-[10px] text-muted-foreground font-normal truncate max-w-[100px] mx-auto" title={col.name}>
-                                  {col.contract.transitTimeWeeks ? `${col.contract.transitTimeWeeks} wks · ${col.contract.incoterm || "DAP"}` : col.contract.incoterm || "DAP"}
+                                  {col.contract.incoterm || "DAP"}
                                 </div>
                               </th>
                             ))}
@@ -3515,7 +3515,7 @@ function InternalsPriceListPage() {
                             <td className="p-2">
                               <div className="font-medium text-foreground">{it.destinationName}</div>
                               <div className="text-[10px] text-muted-foreground">
-                                {it.originCountry || "Origin"} → {it.destinationCountry || "EU"} · {it.transitTimeWeeks} wks
+                                {it.originCountry || "Origin"} → {it.destinationCountry || "EU"}{it.transitTimeWeeks ? ` · ${it.transitTimeWeeks} wks` : ""}
                               </div>
                             </td>
                             <td className="p-2">
