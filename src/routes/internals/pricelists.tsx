@@ -2136,9 +2136,6 @@ function InternalsPriceListPage() {
                       <th className="p-3 font-semibold text-muted-foreground min-w-[200px]">
                         Tower / Model
                       </th>
-                      <th className="p-3 font-semibold text-muted-foreground min-w-[200px]">
-                        Component / SAP
-                      </th>
                       <th className="p-3 font-semibold text-muted-foreground text-center w-28">
                         Quantity / Items
                       </th>
@@ -2178,7 +2175,7 @@ function InternalsPriceListPage() {
                   <tbody className="divide-y divide-border">
                     {filteredMatrixRows.length === 0 ? (
                       <tr>
-                        <td colSpan={12} className="p-12 text-center text-muted-foreground">
+                        <td colSpan={(matrixData?.suppliers.length || 0) + 2} className="p-12 text-center text-muted-foreground">
                           <p className="text-sm font-semibold text-foreground">No towers or components found</p>
                           <p className="text-xs text-muted-foreground mt-1">Try resetting search term.</p>
                           <Button
@@ -2212,12 +2209,6 @@ function InternalsPriceListPage() {
                               </div>
                             </td>
 
-                            {/* Component Name */}
-                            <td className="p-3">
-                              <div className="font-medium text-foreground truncate max-w-[220px]" title={row.componentName}>
-                                {row.componentName || "-"}
-                              </div>
-                            </td>
 
                             {/* Quantity */}
                             <td className="p-3 text-center">
