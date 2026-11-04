@@ -40,7 +40,7 @@ import {
   X,
 } from "lucide-react";
 import * as XLSX from "xlsx";
-import { cn, normalizeCountryOrSite } from "@/lib/utils";
+import { cn, normalizeCountryOrSite, normalizeDestinationName } from "@/lib/utils";
 import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -1092,10 +1092,10 @@ function InternalsPriceListPage() {
           "Supplier Name *": selectedSup.name,
           "Logistics Provider *": c.logisticsProvider || "DHL Global Forwarding",
           "Destination Type *": isDirectToSite ? "Direct to Site" : "To Tower Manufacturer",
-          "Destination Name *": c.destinationName,
+          "Destination Name *": normalizeDestinationName(c.destinationName),
           "Incoterm": c.incoterm || "DAP",
           "Origin Country": c.originCountry || selectedSup.country || "Germany",
-          "Destination Country": c.destinationCountry || "EU",
+          "Destination Country": normalizeDestinationName(c.destinationCountry || c.destinationName) || "EU",
           "Transit Time (Weeks)": c.transitTimeWeeks || 2,
           "Tier 1-5 Sets Cost (€) *": tier1?.costPerSet ?? 10000,
           "Tier 6-15 Sets Cost (€)": tier2?.costPerSet ?? 8500,
@@ -1285,10 +1285,10 @@ function InternalsPriceListPage() {
           parsedAgreements.push({
             logisticsProvider: provider,
             deliveryDestinationType,
-            destinationName: destName,
+            destinationName: normalizeDestinationName(destName),
             incoterm,
             originCountry,
-            destinationCountry,
+            destinationCountry: normalizeDestinationName(destinationCountry) || normalizeDestinationName(destName),
             transitTimeWeeks,
             currency: "EUR",
             status: "active",
@@ -2480,8 +2480,8 @@ function InternalsPriceListPage() {
                   return {
                     id: c.id,
                     name: c.destinationName,
-                    tag: tagMatch ? tagMatch[1] : c.destinationName,
-                    country: c.destinationCountry,
+                    tag: normalizeDestinationName(c.destinationName),
+                    country: normalizeDestinationName(c.destinationCountry) || normalizeDestinationName(c.destinationName),
                     contract: c,
                   };
                 });
@@ -2538,7 +2538,7 @@ function InternalsPriceListPage() {
                               <th key={col.id} className="p-2.5 font-semibold text-center border-l min-w-[110px]">
                                 <div className="font-bold text-foreground text-xs">{col.tag}</div>
                                 <div className="text-[10px] text-muted-foreground font-normal truncate max-w-[100px] mx-auto" title={col.name}>
-                                  {col.country || col.name}
+                                  {col.contract.transitTimeWeeks ? `${col.contract.transitTimeWeeks} wks · ${col.contract.incoterm || "DAP"}` : col.contract.incoterm || "DAP"}
                                 </div>
                               </th>
                             ))}
@@ -2621,7 +2621,7 @@ function InternalsPriceListPage() {
                             </Badge>
                           </td>
                           <td className="p-3">
-                            <div className="font-medium text-foreground">{c.destinationName || "-"}</div>
+                            <div className="font-medium text-foreground">{normalizeDestinationName(c.destinationName) || "-"}</div>
                             <div className="text-[10px] text-muted-foreground">
                               {isDirect ? "Direct to Site" : "To Tower Manufacturer"}
                               {c.originCountry && ` · ${c.originCountry} → ${c.destinationCountry || "EU"}`}
