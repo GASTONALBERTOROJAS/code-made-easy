@@ -302,6 +302,9 @@ export const INTERNALS_COMPONENTS: readonly InternalsComponentDef[] = [
   { id: "tower-lighting", name: "Tower Lighting", destination: "Tower Manufacturer", category: "Lighting & Safety", defaultUnit: "Set" },
   { id: "tower-aviation-light", name: "Tower Aviation Light", destination: "Tower Manufacturer", category: "Lighting & Safety", defaultUnit: "Set" },
   { id: "damper", name: "Damper", destination: "Direct to Site", category: "Dampers & Vibration", defaultUnit: "Set" },
+  { id: "ventilation-system", name: "Ventilation System", destination: "Tower Manufacturer", category: "Ventilation & Cooling", defaultUnit: "Set" },
+  { id: "converter-cooler", name: "Converter Cooler", destination: "Tower Manufacturer", category: "Ventilation & Cooling", defaultUnit: "Set" },
+  { id: "fire-detection-system", name: "Fire Detection System", destination: "Tower Manufacturer", category: "Electrical & Communications", defaultUnit: "Set" },
 ] as const;
 
 export const INTERNALS_CATEGORIES = [
@@ -320,6 +323,9 @@ export const INTERNALS_CATEGORIES = [
   "Tower Lighting",
   "Tower Aviation Light",
   "Damper",
+  "Ventilation System",
+  "Converter Cooler",
+  "Fire Detection System",
 ] as const;
 
 export type InternalsCategory = typeof INTERNALS_CATEGORIES[number];

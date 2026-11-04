@@ -16,21 +16,24 @@ import { INTERNALS_CATEGORIES } from "@/lib/types";
 
 export function getCategoryAliases(cat: string): string[] {
   const map: Record<string, string[]> = {
-    "Supply Cable (LV)": ["Supply Cable (LV)", "LV-Cables", "SUPPLY (LV) CABLE"],
-    "Power Cable (MV)": ["Power Cable (MV)", "MV-Cables", "POWER (MV) CABLE"],
+    "Supply Cable (LV)": ["Supply Cable (LV)", "Supply (LV) Cable", "LV-Cables", "SUPPLY (LV) CABLE"],
+    "Power Cable (MV)": ["Power Cable (MV)", "Power (MV) Cable", "Power (MV) Cable         **Nordex's scope**", "Power Cables", "MV-Cables", "POWER (MV) CABLE"],
     "Powercable Clamps": ["Powercable Clamps", "Cable Clamps", "CABLE CLAMPS"],
     "Anchor Cage": ["Anchor Cage", "ANCHOR CAGE"],
     "Tower Bolts": ["Tower Bolts", "TOWER BOLTS"],
     "Service Lift": ["Service Lift", "SERVICE LIFT"],
-    "Ladder": ["Ladder", "LADDER"],
-    "Interior Mechanical Internals": ["Interior Mechanical Internals", "Mechanical Internals", "MECH. INTERNALS"],
+    "Ladder": ["Ladder", "Ladder incl. Fall Arrest", "LADDER", "LADDER INCL. FALL ARREST"],
+    "Interior Mechanical Internals": ["Interior Mechanical Internals", "Mech. Internals", "Mechanical Internals", "MECH. INTERNALS"],
     "Network Cable": ["Network Cable", "NETWORK CABLE"],
-    "Small Parts": ["Small Parts", "SMALL PARTS"],
+    "Small Parts": ["Small Parts", "Small Items", "SMALL PARTS", "SMALL ITEMS"],
     "Tarpaulins": ["Tarpaulins", "TARPAULINS"],
-    "Tower Door": ["Tower Door", "TOWER DOOR"],
+    "Tower Door": ["Tower Door", "Door Frame", "DOOR FRAME", "TOWER DOOR"],
     "Tower Lighting": ["Tower Lighting", "Lighting", "TOWER LIGHTING"],
     "Tower Aviation Light": ["Tower Aviation Light", "Aviation Light", "TOWER AVIATION LIGHT"],
     "Damper": ["Damper", "DAMPER"],
+    "Ventilation System": ["Ventilation System", "VENTILATION SYSTEM"],
+    "Converter Cooler": ["Converter Cooler", "CONVERTER COOLER"],
+    "Fire Detection System": ["Fire Detection System", "OPTION: Fire Detection System", "FIRE DETECTION SYSTEM"],
   };
   return map[cat] || [cat];
 }

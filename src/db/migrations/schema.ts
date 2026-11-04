@@ -518,6 +518,9 @@ export const dbInternalsPricelists = schema03Entrega.table("db_internals_priceli
 	isAwarded: boolean("is_awarded").default(false),
 	awardedSow: real("awarded_sow").default(0), // Share of wallet e.g. 0.46, 0.54
 	notes: text("notes"),
+	manufacturingSite: text("manufacturing_site"),
+	incoterm: text("incoterm"),
+	platform: text("platform"),
 	createdAt: timestamp("created_at").defaultNow(),
 	updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -547,6 +550,10 @@ export const dbInternalsPricelistItems = schema03Entrega.table("db_internals_pri
 	salesPriceDapChina: real("sales_price_dap_china"),
 	salesPriceDapSpain: real("sales_price_dap_spain"),
 	fcaPrice: real("fca_price"),
+	manufacturingSite: text("manufacturing_site"),
+	incoterm: text("incoterm"),
+	platform: text("platform"),
+	comments: text("comments"),
 	createdAt: timestamp("created_at").defaultNow(),
 });
 
