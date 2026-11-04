@@ -184,7 +184,7 @@ export function NewLogisticsContractDialog({
               <Input
                 value={id}
                 onChange={e => setId(e.target.value)}
-                placeholder="e.g. LOG-2026-LYNX-ESP"
+                placeholder="e.g. LOG-2027-LYNXEO-ESP"
                 className="h-9 font-mono text-[13px]"
                 required
               />

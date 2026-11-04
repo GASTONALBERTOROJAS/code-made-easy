@@ -557,39 +557,22 @@ export const getInternalsDemandPoolingAnalysis = createServerFn({ method: "GET" 
       ]);
 
       // Categories to evaluate for pooling
-      const POOLING_CATEGORIES = [
+      const POOLING_CATEGORIES: Array<{
+        key: string;
+        label: string;
+        defaultSupplier: string;
+        destType: DeliveryDestinationType;
+        destName: string;
+        logContractId: string;
+        anchorCageNordexAvailable?: boolean;
+      }> = [
         {
           key: "LV-Cables",
           label: "LV Power & Control Cables",
-          defaultSupplier: "Lynxeo Internals GmbH",
+          defaultSupplier: "Lynxeo",
           destType: "to_tower_manufacturer" as DeliveryDestinationType,
-          destName: "Haizea Wind (Spain)",
-          logContractId: "LOG-2026-LYNX-ESP"
-        },
-        {
-          key: "Service-Lifts",
-          label: "Service Lifts & Fall Arrest",
-          defaultSupplier: "Lynxeo Internals GmbH",
-          destType: "to_tower_manufacturer" as DeliveryDestinationType,
-          destName: "Kintech (Turkey)",
-          logContractId: "LOG-2026-LYNX-TUR"
-        },
-        {
-          key: "Anchor-Cages-Bolts",
-          label: "Anchor Cages & Heavy Foundation Bolts (Direct to Site)",
-          defaultSupplier: "Hailo Wind Systems",
-          destType: "direct_to_site" as DeliveryDestinationType,
-          destName: "Wind Farm Site Direct (EU)",
-          logContractId: "LOG-2026-HAILO-SITE",
-          anchorCageNordexAvailable: true
-        },
-        {
-          key: "Internal-Platforms",
-          label: "Internal Platforms & Ladders",
-          defaultSupplier: "Hailo Wind Systems",
-          destType: "to_tower_manufacturer" as DeliveryDestinationType,
-          destName: "Haizea Wind (Spain)",
-          logContractId: "LOG-2026-LYNX-ESP"
+          destName: "Spain y Portugal",
+          logContractId: "LOG-2027-LYNXEO-ESP-PRT"
         }
       ];
 
