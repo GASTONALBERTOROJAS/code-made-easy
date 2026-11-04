@@ -240,7 +240,12 @@ function InternalsPriceListPage() {
 
   // Excel Bulk Import Modal State
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
-  const [importTargetPricelistId, setImportTargetPricelistId] = useState<string>("");
+  const [importSelectedSupplierId, setImportSelectedSupplierId] = useState<string>("");
+  const [supplierValidationStatus, setSupplierValidationStatus] = useState<{
+    status: "idle" | "valid" | "mismatch" | "unverified";
+    message: string;
+    conflictingSupplier?: string;
+  }>({ status: "idle", message: "" });
   const [importPreviewItems, setImportPreviewItems] = useState<any[]>([]);
   const [importFileName, setImportFileName] = useState<string>("");
   const [importDetectedFormat, setImportDetectedFormat] = useState<string>("");
@@ -392,6 +397,14 @@ function InternalsPriceListPage() {
     return filtered.length > 0 ? filtered : dbSuppliers;
   }, [dbSuppliers, activeCategory, newPlCategory]);
 
+  const suppliersForActiveCategory = useMemo(() => {
+    if (!dbSuppliers) return [];
+    const aliases = getCategoryAliases(activeCategory);
+    return dbSuppliers.filter(
+      (s) => s.categories && aliases.some((a) => s.categories?.includes(a))
+    );
+  }, [dbSuppliers, activeCategory]);
+
   // --- MUTATIONS ---
   const updateCopperMutation = useMutation({
     mutationFn: (newRate: number) =>
@@ -448,7 +461,7 @@ function InternalsPriceListPage() {
   });
 
   const importItemsMutation = useMutation({
-    mutationFn: (data: { pricelistId: string; items: any[] }) =>
+    mutationFn: (data: { pricelistId?: string; supplierId?: string; category?: string; items: any[] }) =>
       importInternalsPricelistItems({ data }),
     onSuccess: (res: any) => {
       queryClient.invalidateQueries({ queryKey: ["internals-pricelists"] });
@@ -458,7 +471,9 @@ function InternalsPriceListPage() {
       setImportPreviewItems([]);
       setImportFileName("");
       setImportDetectedFormat("");
-      toast.success(`Import completed: ${res.insertedCount} new lines, ${res.updatedCount} updated.`);
+      setImportSelectedSupplierId("");
+      setSupplierValidationStatus({ status: "idle", message: "" });
+      toast.success(res?.message || `Import completed: ${res.insertedCount} new lines, ${res.updatedCount} updated.`);
     },
     onError: (err: any) => {
       toast.error(err.message || "Error during import");
@@ -503,6 +518,13 @@ function InternalsPriceListPage() {
   const handleExcelFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    if (!importSelectedSupplierId) {
+      toast.warning("Please select a supplier first before uploading the Excel file.");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
+
     setImportFileName(file.name);
 
     const reader = new FileReader();
@@ -510,6 +532,68 @@ function InternalsPriceListPage() {
       try {
         const bstr = evt.target?.result;
         const wb = XLSX.read(bstr, { type: "binary" });
+
+        const selectedSup = (dbSuppliers || []).find((s) => s.id === importSelectedSupplierId);
+        const otherSups = (dbSuppliers || []).filter((s) => s.id !== importSelectedSupplierId);
+
+        // Gather all searchable text from filename, sheet names, and first rows
+        const textParts: string[] = [file.name.toLowerCase(), ...wb.SheetNames.map((s) => s.toLowerCase())];
+        for (const sName of wb.SheetNames.slice(0, 5)) {
+          const wsSample = wb.Sheets[sName];
+          if (!wsSample) continue;
+          const sampleRows: any[][] = XLSX.utils.sheet_to_json(wsSample, { header: 1 });
+          for (let r = 0; r < Math.min(sampleRows.length, 15); r++) {
+            if (sampleRows[r]) {
+              textParts.push(JSON.stringify(sampleRows[r]).toLowerCase());
+            }
+          }
+        }
+        const fullSearchText = textParts.join(" ");
+
+        const checkSupplierMention = (name: string): boolean => {
+          const clean = name.toLowerCase().trim();
+          if (!clean || clean.length < 3) return false;
+          if (fullSearchText.includes(clean)) return true;
+          const tokens = clean
+            .split(/\s+/)
+            .filter((t) => !["cable", "cables", "group", "co", "ltd", "gmbh", "sa", "sl", "ag", "se"].includes(t));
+          if (tokens.length >= 2 && tokens.every((t) => fullSearchText.includes(t))) return true;
+          if (tokens.length === 1 && tokens[0].length >= 5 && fullSearchText.includes(tokens[0])) return true;
+          return false;
+        };
+
+        const conflictingSupplier = otherSups.find((s) => checkSupplierMention(s.name));
+        const selectedMatches = selectedSup ? checkSupplierMention(selectedSup.name) : false;
+
+        if (conflictingSupplier && !selectedMatches) {
+          setSupplierValidationStatus({
+            status: "mismatch",
+            message: `Mismatch detected: This file references supplier "${conflictingSupplier.name}", but you selected "${selectedSup?.name}". Upload is blocked to prevent data corruption.`,
+            conflictingSupplier: conflictingSupplier.name,
+          });
+          setImportPreviewItems([]);
+          setImportDetectedFormat("");
+          toast.error(`Supplier mismatch! File belongs to "${conflictingSupplier.name}", not "${selectedSup?.name}".`);
+          if (fileInputRef.current) fileInputRef.current.value = "";
+          return;
+        }
+
+        if (conflictingSupplier && selectedMatches) {
+          setSupplierValidationStatus({
+            status: "valid",
+            message: `Verified: File matches "${selectedSup?.name}". (Note: Document also references "${conflictingSupplier.name}")`,
+          });
+        } else if (selectedMatches) {
+          setSupplierValidationStatus({
+            status: "valid",
+            message: `Verified: Document matches "${selectedSup?.name}".`,
+          });
+        } else {
+          setSupplierValidationStatus({
+            status: "unverified",
+            message: `Supplier name not explicitly found in file content. Please confirm this offer belongs to "${selectedSup?.name}".`,
+          });
+        }
 
         // Check if file is a multi-column clamp/hardware matrix (e.g. id-Technik Cable Clamps)
         let isClampMatrix = false;
@@ -530,7 +614,17 @@ function InternalsPriceListPage() {
         }
 
         if (!isClampMatrix) {
-          targetSheetName = wb.SheetNames.find(s => s.toLowerCase().includes("27") || s.toLowerCase().includes("prysmian") || s.toLowerCase().includes("lynxeo") || s.toLowerCase().includes("zerbst")) || wb.SheetNames[0];
+          const supClean = (selectedSup?.name || "").toLowerCase();
+          const supSheet = wb.SheetNames.find(
+            (s) =>
+              s.toLowerCase().includes(supClean) ||
+              (supClean.includes("prysmian") && s.toLowerCase().includes("prysmian")) ||
+              (supClean.includes("lynxeo") && s.toLowerCase().includes("lynxeo"))
+          );
+          targetSheetName =
+            supSheet ||
+            wb.SheetNames.find((s) => s.toLowerCase().includes("27") || s.toLowerCase().includes("final")) ||
+            wb.SheetNames[0];
         }
 
         const ws = wb.Sheets[targetSheetName];
@@ -676,8 +770,12 @@ function InternalsPriceListPage() {
   };
 
   const handleConfirmImport = () => {
-    if (!importTargetPricelistId) {
-      toast.error("Please select the target price list.");
+    if (!importSelectedSupplierId) {
+      toast.error("Please select a supplier first.");
+      return;
+    }
+    if (supplierValidationStatus.status === "mismatch") {
+      toast.error("Cannot import file: Supplier mismatch detected.");
       return;
     }
     if (importPreviewItems.length === 0) {
@@ -685,7 +783,8 @@ function InternalsPriceListPage() {
       return;
     }
     importItemsMutation.mutate({
-      pricelistId: importTargetPricelistId,
+      supplierId: importSelectedSupplierId,
+      category: activeCategory,
       items: importPreviewItems,
     });
   };
@@ -1140,10 +1239,11 @@ function InternalsPriceListPage() {
             variant="outline"
             size="sm"
             onClick={() => {
-              const catPls = pricelistsData?.pricelists.filter((p) => p.category === activeCategory) || [];
-              if (catPls.length > 0) {
-                setImportTargetPricelistId(catPls[0].id);
-              }
+              setImportSelectedSupplierId("");
+              setSupplierValidationStatus({ status: "idle", message: "" });
+              setImportPreviewItems([]);
+              setImportFileName("");
+              setImportDetectedFormat("");
               setIsImportModalOpen(true);
             }}
             className="text-xs font-medium gap-1.5 cursor-pointer bg-card hover:bg-muted"
@@ -1527,9 +1627,11 @@ function InternalsPriceListPage() {
                   size="sm"
                   className="h-8 text-xs font-medium gap-1.5 cursor-pointer"
                   onClick={() => {
-                    if (activeCategoryPricelists.length > 0) {
-                      setImportTargetPricelistId(activeCategoryPricelists[0].id);
-                    }
+                    setImportSelectedSupplierId("");
+                    setSupplierValidationStatus({ status: "idle", message: "" });
+                    setImportPreviewItems([]);
+                    setImportFileName("");
+                    setImportDetectedFormat("");
                     setIsImportModalOpen(true);
                   }}
                 >
@@ -1606,7 +1708,14 @@ function InternalsPriceListPage() {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => setIsImportModalOpen(true)}
+                    onClick={() => {
+                      setImportSelectedSupplierId("");
+                      setSupplierValidationStatus({ status: "idle", message: "" });
+                      setImportPreviewItems([]);
+                      setImportFileName("");
+                      setImportDetectedFormat("");
+                      setIsImportModalOpen(true);
+                    }}
                     className="gap-1.5 text-xs font-medium cursor-pointer"
                   >
                     <Upload className="w-3.5 h-3.5 text-primary" />
@@ -1991,45 +2100,110 @@ function InternalsPriceListPage() {
 
           {importModalTab === "upload" ? (
             <div className="space-y-4 py-2 flex-1 overflow-y-auto">
-              {/* Target Pricelist Select */}
+              {/* Supplier Select */}
               <div className="grid gap-1.5">
-                <Label className="text-xs font-semibold">Target Price List</Label>
-                <Select value={importTargetPricelistId} onValueChange={setImportTargetPricelistId}>
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-semibold">
+                    Supplier <span className="text-destructive">*</span>
+                  </Label>
+                  <span className="text-[11px] text-muted-foreground">
+                    {suppliersForActiveCategory.length} registered for {activeCategory}
+                  </span>
+                </div>
+                <Select
+                  value={importSelectedSupplierId}
+                  onValueChange={(val) => {
+                    setImportSelectedSupplierId(val);
+                    setImportFileName("");
+                    setImportPreviewItems([]);
+                    setSupplierValidationStatus({ status: "idle", message: "" });
+                    if (fileInputRef.current) fileInputRef.current.value = "";
+                  }}
+                >
                   <SelectTrigger className="h-9 text-xs">
-                    <SelectValue placeholder="Select target price list..." />
+                    <SelectValue placeholder="Select supplier registered for this component..." />
                   </SelectTrigger>
                   <SelectContent>
-                    {pricelistsData?.pricelists
-                      .filter((p) => p.category === activeCategory)
-                      .map((p) => (
-                        <SelectItem key={p.id} value={p.id} className="text-xs">
-                          {p.supplierName} ({p.round} · {p.year})
+                    {suppliersForActiveCategory.length === 0 ? (
+                      <div className="p-2 text-xs text-muted-foreground text-center">
+                        No suppliers assigned to {activeCategory} in Suppliers database.
+                      </div>
+                    ) : (
+                      suppliersForActiveCategory.map((s) => (
+                        <SelectItem key={s.id} value={s.id} className="text-xs">
+                          {s.name} ({s.country || "Global"})
                         </SelectItem>
-                      ))}
+                      ))
+                    )}
                   </SelectContent>
                 </Select>
+                {!importSelectedSupplierId && (
+                  <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
+                    Please select the supplier before uploading the Excel file.
+                  </p>
+                )}
               </div>
 
               {/* File Upload Box */}
               <div
-                className="border-2 border-dashed border-border rounded-lg p-6 text-center hover:bg-muted/20 transition-colors cursor-pointer"
-                onClick={() => fileInputRef.current?.click()}
+                className={`border-2 border-dashed rounded-lg p-6 text-center transition-all ${
+                  !importSelectedSupplierId
+                    ? "border-muted/60 bg-muted/10 opacity-60 cursor-not-allowed"
+                    : "border-border hover:bg-muted/20 cursor-pointer"
+                }`}
+                onClick={() => {
+                  if (!importSelectedSupplierId) {
+                    toast.warning("Please select a supplier first before uploading the Excel file.");
+                    return;
+                  }
+                  fileInputRef.current?.click();
+                }}
               >
                 <input
                   type="file"
                   ref={fileInputRef}
+                  disabled={!importSelectedSupplierId}
                   onChange={handleExcelFileSelect}
                   accept=".xlsx, .xls, .csv"
                   className="hidden"
                 />
                 <FileSpreadsheet className="w-10 h-10 mx-auto mb-2 text-primary opacity-60" />
                 <p className="text-xs font-medium text-foreground">
-                  {importFileName ? importFileName : "Click to select or drag and drop Excel file"}
+                  {!importSelectedSupplierId
+                    ? "Select a supplier above to enable file upload"
+                    : importFileName
+                    ? importFileName
+                    : "Click to select or drag and drop Excel file"}
                 </p>
                 <p className="text-[11px] text-muted-foreground mt-1">
                   Automatically detects format (Tabular or Clamp Matrix)
                 </p>
               </div>
+
+              {/* Validation Status Banners */}
+              {supplierValidationStatus.status === "mismatch" && (
+                <div className="p-3 rounded-lg border border-destructive/40 bg-destructive/10 text-destructive text-xs flex items-start gap-2.5">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-bold">Upload Blocked — Supplier Mismatch</span>
+                    <p className="mt-0.5 leading-relaxed">{supplierValidationStatus.message}</p>
+                  </div>
+                </div>
+              )}
+
+              {supplierValidationStatus.status === "valid" && (
+                <div className="p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 text-xs flex items-center gap-2.5">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  <span className="font-medium">{supplierValidationStatus.message}</span>
+                </div>
+              )}
+
+              {supplierValidationStatus.status === "unverified" && (
+                <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300 text-xs flex items-center gap-2.5">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                  <span className="font-medium">{supplierValidationStatus.message}</span>
+                </div>
+              )}
 
               {/* Format Detected Indicator */}
               {importDetectedFormat && (
@@ -2216,7 +2390,12 @@ function InternalsPriceListPage() {
               <Button
                 size="sm"
                 onClick={handleConfirmImport}
-                disabled={!importTargetPricelistId || importPreviewItems.length === 0 || importItemsMutation.isPending}
+                disabled={
+                  !importSelectedSupplierId ||
+                  supplierValidationStatus.status === "mismatch" ||
+                  importPreviewItems.length === 0 ||
+                  importItemsMutation.isPending
+                }
               >
                 {importItemsMutation.isPending ? "Saving..." : "Confirm & Import"}
               </Button>

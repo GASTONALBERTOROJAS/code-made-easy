@@ -202,7 +202,9 @@ export const createPricelistSchema = z.object({
 });
 
 export const importPricelistItemsSchema = z.object({
-  pricelistId: z.string(),
+  pricelistId: z.string().optional(),
+  supplierId: z.string().optional(),
+  category: z.string().optional(),
   items: z.array(
     z.object({
       towerModel: z.string(),
@@ -1120,10 +1122,50 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => importPricelistItemsSchema.parse(d))
   .handler(async ({ data }) => {
     try {
+      let targetPricelistId = data.pricelistId;
+
+      if (!targetPricelistId && data.supplierId && data.category) {
+        const existingPl = await db
+          .select()
+          .from(dbInternalsPricelists)
+          .where(
+            and(
+              eq(dbInternalsPricelists.supplierId, data.supplierId),
+              eq(dbInternalsPricelists.category, data.category)
+            )
+          );
+        if (existingPl.length > 0) {
+          targetPricelistId = existingPl[0].id;
+        } else {
+          const sup = await db
+            .select()
+            .from(dbInternalsSuppliers)
+            .where(eq(dbInternalsSuppliers.id, data.supplierId));
+          const newId = `PL-${Date.now()}`;
+          await db.insert(dbInternalsPricelists).values({
+            id: newId,
+            supplierId: data.supplierId,
+            supplierName: sup[0]?.name || "Supplier",
+            supplierCountry: sup[0]?.country || "Germany",
+            category: data.category,
+            year: 2027,
+            round: "Final",
+            currency: "EUR",
+            status: "approved",
+            notes: "Imported via Excel",
+          });
+          targetPricelistId = newId;
+        }
+      }
+
+      if (!targetPricelistId) {
+        throw new Error("Could not determine target price list or supplier.");
+      }
+
       const pl = await db
         .select()
         .from(dbInternalsPricelists)
-        .where(eq(dbInternalsPricelists.id, data.pricelistId));
+        .where(eq(dbInternalsPricelists.id, targetPricelistId));
 
       if (pl.length === 0) {
         throw new Error("The specified price list does not exist.");
@@ -1138,7 +1180,7 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
           .from(dbInternalsPricelistItems)
           .where(
             and(
-              eq(dbInternalsPricelistItems.pricelistId, data.pricelistId),
+              eq(dbInternalsPricelistItems.pricelistId, targetPricelistId),
               eq(dbInternalsPricelistItems.towerModel, item.towerModel),
               eq(dbInternalsPricelistItems.componentName, item.componentName)
             )
@@ -1166,7 +1208,7 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
         } else {
           await db.insert(dbInternalsPricelistItems).values({
             id: crypto.randomUUID(),
-            pricelistId: data.pricelistId,
+            pricelistId: targetPricelistId,
             towerModel: item.towerModel,
             fullTowerName: item.fullTowerName,
             componentName: item.componentName,
@@ -1190,7 +1232,7 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
       await db
         .update(dbInternalsPricelists)
         .set({ updatedAt: new Date() })
-        .where(eq(dbInternalsPricelists.id, data.pricelistId));
+        .where(eq(dbInternalsPricelists.id, targetPricelistId));
 
       return { success: true, insertedCount, updatedCount };
     } catch (err: any) {
