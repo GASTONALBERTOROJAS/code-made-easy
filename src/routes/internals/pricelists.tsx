@@ -201,7 +201,6 @@ function InternalsPriceListPage() {
   const [activeCategory, setActiveCategory] = useState<string>("Supply Cable (LV)");
   const [destinationFilter, setDestinationFilter] = useState<"ALL" | InternalsLogisticsDestination>("ALL");
   const [destRegion, setDestRegion] = useState<string>("DE");
-  const [normFilter, setNormFilter] = useState<string>("ALL");
   const [roundFilter, setRoundFilter] = useState<string>("Latest / Final");
   const [searchTerm, setSearchTerm] = useState<string>("");
   const viewMode = "tower";
@@ -299,14 +298,14 @@ function InternalsPriceListPage() {
   }, [marketIndices]);
 
   const { data: matrixData, isFetching: isMatrixLoading, refetch: refetchMatrix } = useQuery({
-    queryKey: ["internals-matrix", activeCategory, destRegion, currentCopper, normFilter, roundFilter, viewMode],
+    queryKey: ["internals-matrix", activeCategory, destRegion, currentCopper, roundFilter, viewMode],
     queryFn: () =>
       getInternalsComparisonMatrix({
         data: {
           category: activeCategory,
           destinationRegion: destRegion,
           copperRateOverride: currentCopper,
-          normFilter: normFilter === "ALL" ? undefined : normFilter,
+          normFilter: undefined,
           roundFilter: roundFilter,
           groupBy: viewMode,
         },
@@ -1562,29 +1561,8 @@ function InternalsPriceListPage() {
                 )}
               </div>
 
-              {/* Standards Filter & Action Buttons */}
+              {/* Action Buttons */}
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1">
-                  <span className="text-[11px] font-medium text-muted-foreground">Standard:</span>
-                  <div className="flex border rounded-md overflow-hidden bg-background">
-                    {["ALL", "IEC", "UL/CSA"].map((n) => (
-                      <button
-                        key={n}
-                        type="button"
-                        onClick={() => setNormFilter(n)}
-                        className={`text-[11px] px-2 py-0.5 transition-colors cursor-pointer ${
-                          normFilter === n
-                            ? "bg-primary text-primary-foreground font-semibold"
-                            : "text-muted-foreground hover:bg-muted"
-                        }`}
-                      >
-                        {n === "ALL" ? "All" : n}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="h-4 w-px bg-border mx-1" />
 
                 <Button
                   variant="outline"
@@ -1728,15 +1706,12 @@ function InternalsPriceListPage() {
                       <tr>
                         <td colSpan={12} className="p-12 text-center text-muted-foreground">
                           <p className="text-sm font-semibold text-foreground">No towers or components found</p>
-                          <p className="text-xs text-muted-foreground mt-1">Try resetting standard filters or search term.</p>
+                          <p className="text-xs text-muted-foreground mt-1">Try resetting search term.</p>
                           <Button
                             variant="outline"
                             size="sm"
                             className="text-xs mt-3 cursor-pointer"
-                            onClick={() => {
-                              setSearchTerm("");
-                              setNormFilter("ALL");
-                            }}
+                            onClick={() => setSearchTerm("")}
                           >
                             Reset Filters
                           </Button>
