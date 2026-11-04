@@ -43,6 +43,7 @@ import { cn } from "@/lib/utils";
 import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -83,6 +84,7 @@ import {
   getInternalsComparisonMatrix,
   getInternalsPvoSimulation,
   importInternalsPricelistItems,
+  previewInternalsPricelistDiff,
   updateInternalsPricelistItem,
   updateInternalsPricelistMeta,
   createInternalsPricelist,
@@ -90,6 +92,8 @@ import {
   getCategoryAliases,
   type PricelistHeader,
   type PricelistItem,
+  type PricelistDiffItem,
+  type PricelistDiffSummary,
   type MarketIndex,
   type ComparisonMatrixRow,
   type PvoSimulationResult,
@@ -250,6 +254,9 @@ function InternalsPriceListPage() {
   const [importFileName, setImportFileName] = useState<string>("");
   const [importDetectedFormat, setImportDetectedFormat] = useState<string>("");
   const [importModalTab, setImportModalTab] = useState<"upload" | "templates">("upload");
+  const [diffSummary, setDiffSummary] = useState<PricelistDiffSummary | null>(null);
+  const [diffFilter, setDiffFilter] = useState<"all" | "changed" | "increased" | "decreased" | "new" | "unchanged">("all");
+  const [isDiffConfirmed, setIsDiffConfirmed] = useState<boolean>(false);
 
   // Create Pricelist Dialog State
   const [isNewPricelistOpen, setIsNewPricelistOpen] = useState(false);
@@ -460,6 +467,20 @@ function InternalsPriceListPage() {
     },
   });
 
+  const previewDiffMutation = useMutation({
+    mutationFn: (data: { supplierId: string; category: string; items: any[] }) =>
+      previewInternalsPricelistDiff({ data }),
+    onSuccess: (res: PricelistDiffSummary) => {
+      setDiffSummary(res);
+      setIsDiffConfirmed(false);
+      setDiffFilter(res.updatedLines > 0 || res.newLines > 0 ? "changed" : "all");
+    },
+    onError: (err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error("Error analyzing price differences: " + msg);
+    },
+  });
+
   const importItemsMutation = useMutation({
     mutationFn: (data: { pricelistId?: string; supplierId?: string; category?: string; items: any[] }) =>
       importInternalsPricelistItems({ data }),
@@ -472,6 +493,9 @@ function InternalsPriceListPage() {
       setImportFileName("");
       setImportDetectedFormat("");
       setImportSelectedSupplierId("");
+      setDiffSummary(null);
+      setIsDiffConfirmed(false);
+      setDiffFilter("all");
       setSupplierValidationStatus({ status: "idle", message: "" });
       toast.success(res?.message || `Import completed: ${res.insertedCount} new lines, ${res.updatedCount} updated.`);
     },
@@ -572,6 +596,8 @@ function InternalsPriceListPage() {
             conflictingSupplier: conflictingSupplier.name,
           });
           setImportPreviewItems([]);
+          setDiffSummary(null);
+          setIsDiffConfirmed(false);
           setImportDetectedFormat("");
           toast.error(`Supplier mismatch! File belongs to "${conflictingSupplier.name}", not "${selectedSup?.name}".`);
           if (fileInputRef.current) fileInputRef.current.value = "";
@@ -761,6 +787,12 @@ function InternalsPriceListPage() {
         }
 
         setImportPreviewItems(parsedItems);
+        setIsDiffConfirmed(false);
+        previewDiffMutation.mutate({
+          supplierId: importSelectedSupplierId,
+          category: activeCategory,
+          items: parsedItems,
+        });
         toast.info(`Excel parsed (${targetSheetName}): ${parsedItems.length} references processed.`);
       } catch (err: any) {
         toast.error("Error processing Excel file: " + err.message);
@@ -780,6 +812,10 @@ function InternalsPriceListPage() {
     }
     if (importPreviewItems.length === 0) {
       toast.error("No valid lines to import.");
+      return;
+    }
+    if (!isDiffConfirmed) {
+      toast.warning("Please review the price updates and check the confirmation box to proceed.");
       return;
     }
     importItemsMutation.mutate({
@@ -2140,7 +2176,7 @@ function InternalsPriceListPage() {
 
       {/* Modal: Bulk Import Excel */}
       <Dialog open={isImportModalOpen} onOpenChange={setIsImportModalOpen}>
-        <DialogContent className="sm:max-w-[780px] max-h-[88vh] flex flex-col">
+        <DialogContent className="sm:max-w-[900px] max-h-[90vh] flex flex-col">
           <DialogHeader>
             <DialogTitle className="text-base font-bold flex items-center gap-2">
               <Upload className="w-4 h-4 text-primary" />
@@ -2195,6 +2231,9 @@ function InternalsPriceListPage() {
                     setImportSelectedSupplierId(val);
                     setImportFileName("");
                     setImportPreviewItems([]);
+                    setDiffSummary(null);
+                    setIsDiffConfirmed(false);
+                    setDiffFilter("all");
                     setSupplierValidationStatus({ status: "idle", message: "" });
                     if (fileInputRef.current) fileInputRef.current.value = "";
                   }}
@@ -2319,38 +2358,307 @@ function InternalsPriceListPage() {
                 </div>
               )}
 
-              {/* Preview Table */}
-              {importPreviewItems.length > 0 && (
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-semibold">
-                      Line Items Preview ({importPreviewItems.length} detected)
-                    </span>
-                    <Badge className="bg-emerald-600 text-white text-[10px]">Ready to Import</Badge>
+              {/* Diff Analysis Loading State */}
+              {previewDiffMutation.isPending && (
+                <div className="p-6 text-center border border-dashed rounded-lg bg-muted/20 space-y-2">
+                  <RefreshCw className="w-5 h-5 text-primary animate-spin mx-auto" />
+                  <p className="text-xs font-semibold text-foreground">
+                    Analyzing price differences against current ERP rates...
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Comparing {importPreviewItems.length} lines against database records
+                  </p>
+                </div>
+              )}
+
+              {/* Price Diff Comparison & Acceptance Section */}
+              {diffSummary && !previewDiffMutation.isPending && (
+                <div className="space-y-3 pt-1">
+                  {/* Summary Metric Header */}
+                  <div className="bg-muted/40 p-3 rounded-lg border space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-bold text-foreground flex items-center gap-2">
+                          <span>Price Modifications Summary</span>
+                          <Badge variant="outline" className="text-[10px]">
+                            {diffSummary.supplierName}
+                          </Badge>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">
+                          {diffSummary.pricelistExists
+                            ? `Comparison with active price list in system. Review changes before confirming.`
+                            : `New price list for ${diffSummary.supplierName}. All lines will be registered as new.`}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-[10px] uppercase font-semibold text-muted-foreground block">
+                          Net Price Impact
+                        </span>
+                        <span
+                          className={`text-sm font-mono font-bold ${
+                            diffSummary.netVariance > 0
+                              ? "text-rose-600 dark:text-rose-400"
+                              : diffSummary.netVariance < 0
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : "text-foreground"
+                          }`}
+                        >
+                          {diffSummary.netVariance > 0 ? "+" : ""}
+                          {diffSummary.netVariance.toLocaleString("de-DE", {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })}{" "}
+                          €
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* KPI Badges */}
+                    <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-border/60">
+                      <Badge variant="outline" className="text-[11px] font-mono">
+                        {diffSummary.totalLines} lines in file
+                      </Badge>
+                      {diffSummary.increasedCount > 0 && (
+                        <Badge className="bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-[11px] font-mono">
+                          +{diffSummary.increasedCount} increases
+                        </Badge>
+                      )}
+                      {diffSummary.decreasedCount > 0 && (
+                        <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[11px] font-mono">
+                          -{diffSummary.decreasedCount} reductions
+                        </Badge>
+                      )}
+                      {diffSummary.newLines > 0 && (
+                        <Badge className="bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30 text-[11px] font-mono">
+                          +{diffSummary.newLines} new lines
+                        </Badge>
+                      )}
+                      {diffSummary.unchangedLines > 0 && (
+                        <Badge variant="secondary" className="text-[11px] font-mono">
+                          {diffSummary.unchangedLines} unchanged
+                        </Badge>
+                      )}
+                    </div>
                   </div>
-                  <div className="max-h-48 overflow-y-auto border rounded-md">
+
+                  {/* Filter Pills Toolbar */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                      <span className="text-[11px] font-medium text-muted-foreground mr-0.5">View:</span>
+                      <button
+                        type="button"
+                        onClick={() => setDiffFilter("all")}
+                        className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${
+                          diffFilter === "all"
+                            ? "bg-primary text-primary-foreground font-semibold shadow-2xs"
+                            : "bg-muted text-muted-foreground hover:bg-muted/80"
+                        }`}
+                      >
+                        All ({diffSummary.totalLines})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDiffFilter("changed")}
+                        className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${
+                          diffFilter === "changed"
+                            ? "bg-primary text-primary-foreground font-semibold shadow-2xs"
+                            : "bg-muted text-muted-foreground hover:bg-muted/80"
+                        }`}
+                      >
+                        Modifications ({diffSummary.updatedLines + diffSummary.newLines})
+                      </button>
+                      {diffSummary.increasedCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setDiffFilter("increased")}
+                          className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${
+                            diffFilter === "increased"
+                              ? "bg-rose-600 text-white font-semibold shadow-2xs"
+                              : "bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20"
+                          }`}
+                        >
+                          Increases ({diffSummary.increasedCount})
+                        </button>
+                      )}
+                      {diffSummary.decreasedCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setDiffFilter("decreased")}
+                          className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${
+                            diffFilter === "decreased"
+                              ? "bg-emerald-600 text-white font-semibold shadow-2xs"
+                              : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
+                          }`}
+                        >
+                          Reductions ({diffSummary.decreasedCount})
+                        </button>
+                      )}
+                      {diffSummary.newLines > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setDiffFilter("new")}
+                          className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${
+                            diffFilter === "new"
+                              ? "bg-blue-600 text-white font-semibold shadow-2xs"
+                              : "bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-500/20"
+                          }`}
+                        >
+                          New Lines ({diffSummary.newLines})
+                        </button>
+                      )}
+                    </div>
+                    <span className="text-[11px] text-muted-foreground shrink-0 font-mono">
+                      Showing{" "}
+                      {
+                        diffSummary.items.filter((it) => {
+                          if (diffFilter === "all") return true;
+                          if (diffFilter === "changed")
+                            return it.status === "increased" || it.status === "decreased" || it.status === "new";
+                          if (diffFilter === "increased") return it.status === "increased";
+                          if (diffFilter === "decreased") return it.status === "decreased";
+                          if (diffFilter === "new") return it.status === "new";
+                          if (diffFilter === "unchanged") return it.status === "unchanged";
+                          return true;
+                        }).length
+                      }{" "}
+                      rows
+                    </span>
+                  </div>
+
+                  {/* Comparison Table */}
+                  <div className="max-h-56 overflow-y-auto border rounded-md">
                     <table className="w-full text-xs text-left">
                       <thead className="bg-muted sticky top-0 border-b">
                         <tr>
                           <th className="p-2">Tower</th>
-                          <th className="p-2">Component</th>
-                          <th className="p-2">SAP</th>
-                          <th className="p-2 text-center">Qty</th>
-                          <th className="p-2 text-right">Quoted Price</th>
+                          <th className="p-2">Component / SAP</th>
+                          <th className="p-2 text-right">Current Price</th>
+                          <th className="p-2 text-right">New Price</th>
+                          <th className="p-2 text-right">Difference</th>
+                          <th className="p-2 text-center">Status</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y">
-                        {importPreviewItems.slice(0, 15).map((it, idx) => (
-                          <tr key={idx} className="hover:bg-muted/30">
-                            <td className="p-2 font-mono font-medium">{it.towerModel}</td>
-                            <td className="p-2 truncate max-w-[180px]">{it.componentName}</td>
-                            <td className="p-2 font-mono text-muted-foreground">{it.sapCode || "-"}</td>
-                            <td className="p-2 text-center font-mono font-semibold text-primary">{it.quantity || 1}</td>
-                            <td className="p-2 text-right font-mono font-semibold text-emerald-600">{it.hollowPrice?.toFixed(2)} €</td>
-                          </tr>
-                        ))}
+                        {diffSummary.items
+                          .filter((it) => {
+                            if (diffFilter === "all") return true;
+                            if (diffFilter === "changed")
+                              return it.status === "increased" || it.status === "decreased" || it.status === "new";
+                            if (diffFilter === "increased") return it.status === "increased";
+                            if (diffFilter === "decreased") return it.status === "decreased";
+                            if (diffFilter === "new") return it.status === "new";
+                            if (diffFilter === "unchanged") return it.status === "unchanged";
+                            return true;
+                          })
+                          .slice(0, 100)
+                          .map((it, idx) => (
+                            <tr
+                              key={idx}
+                              className={`hover:bg-muted/40 transition-colors ${
+                                it.status === "increased"
+                                  ? "bg-rose-500/[0.04]"
+                                  : it.status === "decreased"
+                                  ? "bg-emerald-500/[0.04]"
+                                  : it.status === "new"
+                                  ? "bg-blue-500/[0.04]"
+                                  : ""
+                              }`}
+                            >
+                              <td className="p-2 font-mono font-medium">{it.towerModel}</td>
+                              <td className="p-2">
+                                <div className="truncate max-w-[220px] font-medium">{it.componentName}</div>
+                                {it.sapCode && (
+                                  <div className="text-[10px] font-mono text-muted-foreground">
+                                    SAP: {it.sapCode}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="p-2 text-right font-mono text-muted-foreground">
+                                {it.currentPrice !== null ? `${it.currentPrice.toFixed(2)} €` : "—"}
+                              </td>
+                              <td className="p-2 text-right font-mono font-bold text-foreground">
+                                {it.newPrice.toFixed(2)} €
+                              </td>
+                              <td className="p-2 text-right font-mono">
+                                {it.status === "increased" ? (
+                                  <span className="text-rose-600 dark:text-rose-400 font-bold">
+                                    +{it.diff.toFixed(2)} € (+{it.pctChange}%)
+                                  </span>
+                                ) : it.status === "decreased" ? (
+                                  <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                                    {it.diff.toFixed(2)} € ({it.pctChange}%)
+                                  </span>
+                                ) : it.status === "new" ? (
+                                  <span className="text-blue-600 dark:text-blue-400 font-semibold">
+                                    +{it.newPrice.toFixed(2)} € (new)
+                                  </span>
+                                ) : (
+                                  <span className="text-muted-foreground">0.00 € (0%)</span>
+                                )}
+                              </td>
+                              <td className="p-2 text-center">
+                                {it.status === "increased" ? (
+                                  <Badge className="bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-[10px]">
+                                    Increased
+                                  </Badge>
+                                ) : it.status === "decreased" ? (
+                                  <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[10px]">
+                                    Decreased
+                                  </Badge>
+                                ) : it.status === "new" ? (
+                                  <Badge className="bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30 text-[10px]">
+                                    New Line
+                                  </Badge>
+                                ) : (
+                                  <Badge variant="outline" className="text-muted-foreground text-[10px]">
+                                    Unchanged
+                                  </Badge>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
                       </tbody>
                     </table>
+                  </div>
+
+                  {/* Buyer Confirmation & Acceptance Box */}
+                  <div
+                    className={`rounded-lg border-2 p-3.5 transition-all ${
+                      isDiffConfirmed
+                        ? "border-primary bg-primary/[0.06]"
+                        : "border-primary/30 bg-primary/[0.02] hover:border-primary/50"
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <Checkbox
+                        id="confirm-price-updates"
+                        checked={isDiffConfirmed}
+                        onCheckedChange={(checked) => setIsDiffConfirmed(Boolean(checked))}
+                        className="mt-0.5 cursor-pointer data-[state=checked]:bg-primary"
+                      />
+                      <div className="grid gap-1">
+                        <label
+                          htmlFor="confirm-price-updates"
+                          className="text-xs font-semibold text-foreground cursor-pointer leading-tight select-none"
+                        >
+                          I have reviewed the price modifications and confirm applying these updates to the official price list for{" "}
+                          <span className="font-bold underline text-primary">
+                            {(dbSuppliers || []).find((s) => s.id === importSelectedSupplierId)?.name || diffSummary.supplierName}
+                          </span>.
+                        </label>
+                        <p className="text-[11px] text-muted-foreground">
+                          {diffSummary.updatedLines > 0 ? (
+                            <span>
+                              Validation gate: <strong className="text-foreground">{diffSummary.updatedLines} existing price lines</strong> will be updated in the system ({diffSummary.increasedCount} increases, {diffSummary.decreasedCount} reductions).
+                            </span>
+                          ) : diffSummary.newLines > 0 ? (
+                            <span>All {diffSummary.newLines} lines will be registered as active reference pricing.</span>
+                          ) : (
+                            <span>All prices in file match current records; no lines will be modified.</span>
+                          )}
+                        </p>
+                      </div>
+                    </div>
                   </div>
                 </div>
               )}
@@ -2492,10 +2800,17 @@ function InternalsPriceListPage() {
                   !importSelectedSupplierId ||
                   supplierValidationStatus.status === "mismatch" ||
                   importPreviewItems.length === 0 ||
-                  importItemsMutation.isPending
+                  !isDiffConfirmed ||
+                  importItemsMutation.isPending ||
+                  previewDiffMutation.isPending
                 }
+                className={isDiffConfirmed ? "bg-primary font-bold shadow-xs cursor-pointer" : ""}
               >
-                {importItemsMutation.isPending ? "Saving..." : "Confirm & Import"}
+                {importItemsMutation.isPending
+                  ? "Applying Updates..."
+                  : isDiffConfirmed
+                  ? "Confirm & Apply Updates"
+                  : "Review & Check Box to Confirm"}
               </Button>
             )}
           </DialogFooter>

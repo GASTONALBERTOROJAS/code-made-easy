@@ -227,6 +227,59 @@ export const importPricelistItemsSchema = z.object({
   ),
 });
 
+export const previewPricelistDiffSchema = z.object({
+  supplierId: z.string().min(1, "Supplier ID is required"),
+  category: z.string().min(1, "Category is required"),
+  items: z.array(
+    z.object({
+      towerModel: z.string(),
+      fullTowerName: z.string().optional().nullable(),
+      componentName: z.string(),
+      sapCode: z.string().optional().nullable(),
+      nxDoc: z.string().optional().nullable(),
+      norm: z.string().optional().nullable().default("IEC"),
+      cuContentKg: z.number().default(0),
+      hollowPrice: z.number().default(0),
+      unitPriceExw: z.number().optional().nullable(),
+      freightCost: z.number().optional().nullable().default(0),
+      quantity: z.number().optional().nullable().default(1),
+      flangeLocation: z.string().optional().nullable(),
+      salesPriceDapGermany: z.number().optional().nullable(),
+      salesPriceDapSpain: z.number().optional().nullable(),
+      salesPriceDapTurkey: z.number().optional().nullable(),
+      salesPriceDapChina: z.number().optional().nullable(),
+    })
+  ),
+});
+
+export interface PricelistDiffItem {
+  towerModel: string;
+  componentName: string;
+  sapCode: string | null;
+  currentQuantity: number | null;
+  newQuantity: number;
+  currentPrice: number | null;
+  newPrice: number;
+  diff: number;
+  pctChange: number;
+  status: "new" | "unchanged" | "increased" | "decreased";
+}
+
+export interface PricelistDiffSummary {
+  supplierId: string;
+  supplierName: string;
+  category: string;
+  pricelistExists: boolean;
+  totalLines: number;
+  newLines: number;
+  updatedLines: number;
+  increasedCount: number;
+  decreasedCount: number;
+  unchangedLines: number;
+  netVariance: number;
+  items: PricelistDiffItem[];
+}
+
 // --- SERVER FUNCTIONS ---
 
 // 1. Get All Pricelists
@@ -1238,6 +1291,154 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
     } catch (err: any) {
       console.error("Error importing pricelist items:", err);
       throw new Error("Error importing price lines: " + err.message);
+    }
+  });
+
+// 7b. Preview Excel Pricelist Diff (Comparison before confirmation)
+export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => previewPricelistDiffSchema.parse(d))
+  .handler(async ({ data }): Promise<PricelistDiffSummary> => {
+    try {
+      const sup = await db
+        .select({ id: dbInternalsSuppliers.id, name: dbInternalsSuppliers.name })
+        .from(dbInternalsSuppliers)
+        .where(eq(dbInternalsSuppliers.id, data.supplierId));
+
+      const supplierName = sup[0]?.name || "Supplier";
+
+      const existingPl = await db
+        .select()
+        .from(dbInternalsPricelists)
+        .where(
+          and(
+            eq(dbInternalsPricelists.supplierId, data.supplierId),
+            eq(dbInternalsPricelists.category, data.category)
+          )
+        );
+
+      let existingItems: Array<{
+        towerModel: string;
+        componentName: string;
+        sapCode: string | null;
+        quantity: number | null;
+        hollowPrice: number;
+        unitPriceExw: number | null;
+      }> = [];
+
+      if (existingPl.length > 0) {
+        existingItems = await db
+          .select({
+            towerModel: dbInternalsPricelistItems.towerModel,
+            componentName: dbInternalsPricelistItems.componentName,
+            sapCode: dbInternalsPricelistItems.sapCode,
+            quantity: dbInternalsPricelistItems.quantity,
+            hollowPrice: dbInternalsPricelistItems.hollowPrice,
+            unitPriceExw: dbInternalsPricelistItems.unitPriceExw,
+          })
+          .from(dbInternalsPricelistItems)
+          .where(eq(dbInternalsPricelistItems.pricelistId, existingPl[0].id));
+      }
+
+      const mapByTowerComponent = new Map<string, typeof existingItems[0]>();
+      const mapBySap = new Map<string, typeof existingItems[0]>();
+
+      for (const it of existingItems) {
+        const key = `${it.towerModel.trim().toLowerCase()}:::${it.componentName.trim().toLowerCase()}`;
+        mapByTowerComponent.set(key, it);
+        if (it.sapCode && it.sapCode.trim()) {
+          mapBySap.set(it.sapCode.trim().toLowerCase(), it);
+        }
+      }
+
+      const diffItems: PricelistDiffItem[] = [];
+      let newLines = 0;
+      let increasedCount = 0;
+      let decreasedCount = 0;
+      let unchangedLines = 0;
+      let netVariance = 0;
+
+      for (const item of data.items) {
+        const key = `${item.towerModel.trim().toLowerCase()}:::${item.componentName.trim().toLowerCase()}`;
+        let matched = mapByTowerComponent.get(key);
+
+        if (!matched && item.sapCode && item.sapCode.trim()) {
+          matched = mapBySap.get(item.sapCode.trim().toLowerCase());
+        }
+
+        const newPrice = Number((item.hollowPrice ?? item.unitPriceExw ?? 0).toFixed(2));
+        const newQuantity = Number(item.quantity ?? 1);
+
+        if (matched) {
+          const currentPrice = Number((matched.hollowPrice ?? matched.unitPriceExw ?? 0).toFixed(2));
+          const diff = Number((newPrice - currentPrice).toFixed(2));
+          let pctChange = 0;
+          if (currentPrice > 0) {
+            pctChange = Number(((diff / currentPrice) * 100).toFixed(2));
+          }
+
+          let status: "unchanged" | "increased" | "decreased" = "unchanged";
+          if (diff > 0.009) {
+            status = "increased";
+            increasedCount++;
+            netVariance += diff * newQuantity;
+          } else if (diff < -0.009) {
+            status = "decreased";
+            decreasedCount++;
+            netVariance += diff * newQuantity;
+          } else {
+            unchangedLines++;
+          }
+
+          diffItems.push({
+            towerModel: item.towerModel,
+            componentName: item.componentName,
+            sapCode: item.sapCode || matched.sapCode || null,
+            currentQuantity: matched.quantity ?? 1,
+            newQuantity,
+            currentPrice,
+            newPrice,
+            diff,
+            pctChange,
+            status,
+          });
+        } else {
+          newLines++;
+          netVariance += newPrice * newQuantity;
+          diffItems.push({
+            towerModel: item.towerModel,
+            componentName: item.componentName,
+            sapCode: item.sapCode || null,
+            currentQuantity: null,
+            newQuantity,
+            currentPrice: null,
+            newPrice,
+            diff: newPrice,
+            pctChange: 0,
+            status: "new",
+          });
+        }
+      }
+
+      const updatedLines = increasedCount + decreasedCount;
+
+      return {
+        supplierId: data.supplierId,
+        supplierName,
+        category: data.category,
+        pricelistExists: existingPl.length > 0,
+        totalLines: data.items.length,
+        newLines,
+        updatedLines,
+        increasedCount,
+        decreasedCount,
+        unchangedLines,
+        netVariance: Number(netVariance.toFixed(2)),
+        items: diffItems,
+      };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error("Error generating pricelist diff preview:", msg);
+      throw new Error("Error generating price comparison: " + msg);
     }
   });
 
