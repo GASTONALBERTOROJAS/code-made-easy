@@ -12,7 +12,6 @@ import {
   Search,
   CheckCircle2,
   AlertCircle,
-  Building,
   Building2,
   Globe,
   Sliders,
@@ -205,7 +204,7 @@ function InternalsPriceListPage() {
   const [normFilter, setNormFilter] = useState<string>("ALL");
   const [roundFilter, setRoundFilter] = useState<string>("Latest / Final");
   const [searchTerm, setSearchTerm] = useState<string>("");
-  const [viewMode, setViewMode] = useState<"tower" | "component">("tower");
+  const viewMode = "tower";
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
 
   const toggleRowExpand = (towerModel: string) => {
@@ -222,14 +221,6 @@ function InternalsPriceListPage() {
 
   const handleCategoryChange = (cat: string) => {
     setActiveCategory(cat);
-    if (
-      cat === "Cable Clamps" ||
-      cat === "Powercable Clamps" ||
-      cat === "Tower Bolts" ||
-      cat === "Small Parts"
-    ) {
-      setViewMode("tower");
-    }
     setExpandedRows(new Set());
   };
 
@@ -1551,35 +1542,7 @@ function InternalsPriceListPage() {
                   )}
                 </div>
 
-                {/* View Mode Toggle */}
-                <div className="flex items-center rounded-lg border bg-background p-0.5 shadow-2xs">
-                  <button
-                    type="button"
-                    onClick={() => setViewMode("tower")}
-                    className={`text-xs px-2.5 py-1 rounded-md flex items-center gap-1.5 transition-all cursor-pointer font-medium ${
-                      viewMode === "tower"
-                        ? "bg-primary text-primary-foreground shadow-xs"
-                        : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-                    }`}
-                    title="Group by tower model and calculate total component kit price"
-                  >
-                    <Building className="w-3 h-3" /> Tower Model (Kit)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode("component")}
-                    className={`text-xs px-2.5 py-1 rounded-md flex items-center gap-1.5 transition-all cursor-pointer font-medium ${
-                      viewMode === "component"
-                        ? "bg-primary text-primary-foreground shadow-xs"
-                        : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-                    }`}
-                    title="Show individual component item lines (useful for Small Internals & Hardware)"
-                  >
-                    <Layers className="w-3 h-3" /> Components
-                  </button>
-                </div>
-
-                {viewMode === "tower" && filteredMatrixRows.length > 0 && (
+                {filteredMatrixRows.length > 0 && (
                   <Button
                     variant="ghost"
                     size="sm"
@@ -1723,28 +1686,14 @@ function InternalsPriceListPage() {
                   <thead className="bg-muted/80 backdrop-blur-sm sticky top-0 z-10 border-b border-border shadow-xs">
                     <tr>
                       <th className="p-3 font-semibold text-muted-foreground min-w-[200px]">
-                        {viewMode === "tower" ? "Tower / Model (BOM)" : "Tower / Model"}
+                        Tower / Model
                       </th>
                       <th className="p-3 font-semibold text-muted-foreground min-w-[200px]">
-                        {viewMode === "tower" ? "Kit / Configuration" : "Component / SAP"}
+                        Component / SAP
                       </th>
-                      {viewMode === "tower" ? (
-                        <th className="p-3 font-semibold text-muted-foreground text-center w-28">
-                          Kit Items
-                        </th>
-                      ) : activeCategory === "Tower Bolts" ? (
-                        <>
-                          <th className="p-3 font-semibold text-muted-foreground text-center w-28">Flange</th>
-                          <th className="p-3 font-semibold text-muted-foreground text-center w-24">QTY</th>
-                        </>
-                      ) : activeCategory === "Cable Clamps" ? (
-                        <>
-                          <th className="p-3 font-semibold text-muted-foreground text-center w-28">Material</th>
-                          <th className="p-3 font-semibold text-muted-foreground text-center w-24">QTY / Tower</th>
-                        </>
-                      ) : (
-                        <th className="p-3 font-semibold text-muted-foreground text-center w-24">Copper (kg)</th>
-                      )}
+                      <th className="p-3 font-semibold text-muted-foreground text-center w-28">
+                        Quantity / Items
+                      </th>
 
                       {/* 1 Column per Supplier */}
                       {matrixData?.suppliers.map((sup) => (
@@ -1768,7 +1717,7 @@ function InternalsPriceListPage() {
                             {sup.country || "-"}
                           </div>
                           <div className="text-[9px] font-mono text-muted-foreground/80 mt-0.5">
-                            {viewMode === "tower" ? "Material Kit Price" : "Unit Material Price"}
+                            Material Price
                           </div>
                         </th>
                       ))}
@@ -1803,7 +1752,7 @@ function InternalsPriceListPage() {
                             <tr className="hover:bg-muted/30 transition-colors">
                               {/* Tower */}
                               <td className="p-3 text-foreground min-w-[240px]">
-                                {viewMode === "tower" && hasSubItems ? (
+                                {hasSubItems ? (
                                   <button
                                     type="button"
                                     onClick={() => toggleRowExpand(row.towerModel)}
@@ -1868,48 +1817,14 @@ function InternalsPriceListPage() {
                               </td>
 
                               {/* Specs */}
-                              {viewMode === "tower" ? (
-                                <td className="p-3 text-center">
-                                  <Badge className="bg-primary/10 text-primary font-bold text-xs px-2 py-0.5 font-mono">
-                                    {row.totalQuantity || row.quantity || 1} pcs / kit
-                                  </Badge>
-                                  <div className="text-[10px] text-muted-foreground mt-0.5">
-                                    {row.itemCount ? `${row.itemCount} distinct items` : "Single kit"}
-                                  </div>
-                                </td>
-                              ) : activeCategory === "Tower Bolts" ? (
-                                <>
-                                  <td className="p-3 text-center">
-                                    <span className="bg-muted px-2 py-0.5 rounded text-[11px] font-medium">
-                                      {row.flangeLocation || "-"}
-                                    </span>
-                                  </td>
-                                  <td className="p-3 text-center font-mono font-bold text-primary">
-                                    {row.quantity || 1} pcs
-                                  </td>
-                                </>
-                              ) : activeCategory === "Cable Clamps" ? (
-                                <>
-                                  <td className="p-3 text-center">
-                                    <span className="bg-muted px-2 py-0.5 rounded text-[11px] font-medium">
-                                      {"Clamp"}
-                                    </span>
-                                  </td>
-                                  <td className="p-3 text-center font-mono font-bold text-primary">
-                                    {row.quantity || 1} pcs
-                                  </td>
-                                </>
-                              ) : (
-                                <td className="p-3 text-center font-mono font-medium">
-                                  {row.cuContentKg > 0 ? (
-                                    <span className="text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded">
-                                      {row.cuContentKg} kg
-                                    </span>
-                                  ) : (
-                                    <span className="text-muted-foreground">-</span>
-                                  )}
-                                </td>
-                              )}
+                              <td className="p-3 text-center">
+                                <Badge className="bg-primary/10 text-primary font-bold text-xs px-2 py-0.5 font-mono">
+                                  {row.totalQuantity || row.quantity || 1} pcs
+                                </Badge>
+                                <div className="text-[10px] text-muted-foreground mt-0.5">
+                                  {row.itemCount ? `${row.itemCount} distinct items` : "-"}
+                                </div>
+                              </td>
 
                               {/* Dynamic Supplier Material Price Cells */}
                               {matrixData?.suppliers.map((sup) => {
