@@ -40,7 +40,7 @@ import {
   X,
 } from "lucide-react";
 import * as XLSX from "xlsx";
-import { cn } from "@/lib/utils";
+import { cn, normalizeCountryOrSite } from "@/lib/utils";
 import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -843,7 +843,7 @@ function InternalsPriceListPage() {
               ? String(row[categoryIdx]).trim()
               : (nameIdx >= 0 && row[nameIdx] ? String(row[nameIdx]).trim() : activeCategory);
 
-            const siteVal = siteIdx >= 0 && row[siteIdx] ? String(row[siteIdx]).trim() : null;
+            const siteVal = siteIdx >= 0 && row[siteIdx] ? normalizeCountryOrSite(String(row[siteIdx]).trim()) : null;
             const incotermVal = incotermIdx >= 0 && row[incotermIdx] ? String(row[incotermIdx]).trim().toUpperCase() : "DAP";
             const platformVal = platformIdx >= 0 && row[platformIdx] ? String(row[platformIdx]).trim() : null;
             const commentsVal = commentsIdx >= 0 && row[commentsIdx] ? String(row[commentsIdx]).trim() : null;
@@ -941,7 +941,7 @@ function InternalsPriceListPage() {
       "Norm",
       "Category",
       "Quantity",
-      "Manufacturing Site",
+      "Manufacturing Site / Country",
       "Incoterm (DAP/FCA/EXW)",
       "Offered Price EUR",
       ...(isCableCategory ? ["Cu Content Kg"] : []),
@@ -967,7 +967,7 @@ function InternalsPriceListPage() {
           ? (r.quotes[sup.name] || Object.values(r.quotes).find((x: any) => x.supplierName === sup.name))
           : null;
         const currentPrice = q ? (Number(q.hollowPrice) || Number(q.landedDap) || "") : "";
-        const currentSite = q?.manufacturingSite || sup.country || "";
+        const currentSite = normalizeCountryOrSite(q?.manufacturingSite || sup.country || "");
         const currentIncoterm = q?.incoterm || "DAP";
 
         wsData.push([
@@ -1008,7 +1008,7 @@ function InternalsPriceListPage() {
             tw.norm,
             activeCategory,
             "1 Set",
-            sup.country || "",
+            normalizeCountryOrSite(sup.country) || "",
             "DAP",
             "",
             ...(isCableCategory ? [0] : []),
@@ -1354,7 +1354,7 @@ function InternalsPriceListPage() {
         "Norm",
         "Category",
         "Quantity",
-        "Manufacturing Site",
+        "Manufacturing Site / Country",
         "Incoterm (DAP/FCA/EXW)",
         "Offered Price EUR",
         "Comments",
