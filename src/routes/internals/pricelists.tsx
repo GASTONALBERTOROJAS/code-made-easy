@@ -253,7 +253,6 @@ function InternalsPriceListPage() {
   const [importPreviewItems, setImportPreviewItems] = useState<any[]>([]);
   const [importFileName, setImportFileName] = useState<string>("");
   const [importDetectedFormat, setImportDetectedFormat] = useState<string>("");
-  const [importModalTab, setImportModalTab] = useState<"upload" | "templates">("upload");
   const [diffSummary, setDiffSummary] = useState<PricelistDiffSummary | null>(null);
   const [diffFilter, setDiffFilter] = useState<"all" | "changed" | "increased" | "decreased" | "new" | "unchanged">("all");
   const [isDiffConfirmed, setIsDiffConfirmed] = useState<boolean>(false);
@@ -2183,38 +2182,11 @@ function InternalsPriceListPage() {
               Upload Supplier Offer from Excel (.xlsx)
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              Import price lists in standard tabular format (Cables/Fasteners) or multi-column matrix format (Clamps).
+              Select supplier, upload completed Excel offer and review price differences before confirming.
             </DialogDescription>
           </DialogHeader>
 
-          {/* Sub-Tabs: Upload vs Format Guide */}
-          <div className="flex border-b pb-2 gap-2 mt-1">
-            <button
-              type="button"
-              onClick={() => setImportModalTab("upload")}
-              className={`text-xs px-3 py-1.5 rounded-md font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
-                importModalTab === "upload"
-                  ? "bg-primary text-primary-foreground shadow-xs"
-                  : "text-muted-foreground hover:bg-muted"
-              }`}
-            >
-              <Upload className="w-3.5 h-3.5" /> Upload File
-            </button>
-            <button
-              type="button"
-              onClick={() => setImportModalTab("templates")}
-              className={`text-xs px-3 py-1.5 rounded-md font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
-                importModalTab === "templates"
-                  ? "bg-primary text-primary-foreground shadow-xs"
-                  : "text-muted-foreground hover:bg-muted"
-              }`}
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5" /> Supported Formats & Example Templates
-            </button>
-          </div>
-
-          {importModalTab === "upload" ? (
-            <div className="space-y-4 py-2 flex-1 overflow-y-auto">
+          <div className="space-y-4 py-2 flex-1 overflow-y-auto">
               {/* Supplier Select */}
               <div className="grid gap-1.5">
                 <div className="flex items-center justify-between">
@@ -2663,156 +2635,30 @@ function InternalsPriceListPage() {
                 </div>
               )}
             </div>
-          ) : (
-            /* Templates & Format Guide Tab */
-            <div className="space-y-4 py-2 flex-1 overflow-y-auto pr-1">
-              {/* Case 1: Tabular Format */}
-              <Card className="p-4 border-border space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm text-foreground">Case 1: Standard Tabular Format</span>
-                      <Badge variant="outline" className="text-[10px]">Cables · Fasteners · Equipment</Badge>
-                    </div>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      Traditional column-based structure where each row represents a product item or kit assigned to a tower.
-                    </p>
-                  </div>
-                  <Button size="sm" variant="outline" onClick={handleDownloadTabularTemplate} className="gap-1.5 text-xs shrink-0 cursor-pointer">
-                    <Download className="w-3.5 h-3.5 text-primary" /> Download Template (.xlsx)
-                  </Button>
-                </div>
-
-                <div className="overflow-x-auto border rounded-md">
-                  <table className="w-full text-[11px] text-left">
-                    <thead className="bg-muted font-mono border-b text-foreground">
-                      <tr>
-                        <th className="p-2">Tower Model *</th>
-                        <th className="p-2">Component Name *</th>
-                        <th className="p-2">SAP Number</th>
-                        <th className="p-2 text-center">Quantity</th>
-                        <th className="p-2 text-center">Incoterm</th>
-                        <th className="p-2 text-right">Quoted Price *</th>
-                        <th className="p-2 text-right">Cu Content Kg</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border font-mono">
-                      <tr className="hover:bg-muted/20">
-                        <td className="p-2 font-semibold">TS105</td>
-                        <td className="p-2 text-foreground">LV-Cable Set 3x240mm²</td>
-                        <td className="p-2 text-muted-foreground">8014520</td>
-                        <td className="p-2 text-center">1</td>
-                        <td className="p-2 text-center font-bold text-primary">FCA</td>
-                        <td className="p-2 text-right text-emerald-600 font-semibold">3,850.00 €</td>
-                        <td className="p-2 text-right">182.50 kg</td>
-                      </tr>
-                      <tr className="hover:bg-muted/20">
-                        <td className="p-2 font-semibold">TS105</td>
-                        <td className="p-2 text-foreground">Tower Bolts Foot Flange M48</td>
-                        <td className="p-2 text-muted-foreground">8025110</td>
-                        <td className="p-2 text-center">120</td>
-                        <td className="p-2 text-center font-bold text-primary">DAP</td>
-                        <td className="p-2 text-right text-emerald-600 font-semibold">18.50 €</td>
-                        <td className="p-2 text-right">0 kg</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-                <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
-                  <span className="font-semibold text-foreground">ℹ️ Region & Landed Cost:</span> Supply regions are not selected in this Excel; they are configured in the ERP when onboarding the supplier. The ERP engine automatically computes delivery cost to authorized destinations.
-                </div>
-              </Card>
-
-              {/* Case 2: Multi-Column Matrix Format */}
-              <Card className="p-4 border-border space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm text-foreground">Case 2: Multi-Column Matrix Format</span>
-                      <Badge variant="outline" className="text-[10px]">Clamps · Hardware Kits</Badge>
-                    </div>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      Horizontal matrix structure (ID-Technik style). Unit prices (€/pc) and SAP codes are located in column headers, while rows detail quantities per tower model.
-                    </p>
-                  </div>
-                  <Button size="sm" variant="default" onClick={handleDownloadMatrixTemplate} className="gap-1.5 text-xs shrink-0 cursor-pointer">
-                    <Download className="w-3.5 h-3.5" /> Download Template (.xlsx)
-                  </Button>
-                </div>
-
-                <div className="overflow-x-auto border rounded-md">
-                  <table className="w-full text-[11px] text-left">
-                    <tbody className="divide-y divide-border font-mono">
-                      <tr className="bg-muted/50 font-semibold text-muted-foreground">
-                        <td className="p-1.5 border-r">Row 2: Unit Prices</td>
-                        <td className="p-1.5">Unit Price:</td>
-                        <td className="p-1.5 font-bold text-emerald-600">4.85 €</td>
-                        <td className="p-1.5 font-bold text-emerald-600">7.20 €</td>
-                        <td className="p-1.5 font-bold text-emerald-600">1.45 €</td>
-                      </tr>
-                      <tr className="bg-muted font-bold text-foreground">
-                        <td className="p-1.5 border-r">Row 3: Component</td>
-                        <td className="p-1.5">Tower Model</td>
-                        <td className="p-1.5">Clamp K 26/38</td>
-                        <td className="p-1.5">Clamp K 50/75</td>
-                        <td className="p-1.5">Rubber-inlay</td>
-                      </tr>
-                      <tr className="bg-muted/30 text-muted-foreground">
-                        <td className="p-1.5 border-r">Row 4: SAP</td>
-                        <td className="p-1.5">SAP Number</td>
-                        <td className="p-1.5">8012615</td>
-                        <td className="p-1.5">8021810</td>
-                        <td className="p-1.5">8034501</td>
-                      </tr>
-                      <tr className="hover:bg-muted/20">
-                        <td className="p-1.5 border-r text-muted-foreground">Rows 5+: Quantities</td>
-                        <td className="p-1.5 font-semibold text-foreground">TS105</td>
-                        <td className="p-1.5 font-bold text-primary">48 pcs</td>
-                        <td className="p-1.5 font-bold text-primary">24 pcs</td>
-                        <td className="p-1.5 font-bold text-primary">24 pcs</td>
-                      </tr>
-                      <tr className="hover:bg-muted/20">
-                        <td className="p-1.5 border-r text-muted-foreground">Rows 5+: Quantities</td>
-                        <td className="p-1.5 font-semibold text-foreground">TS125-01</td>
-                        <td className="p-1.5 font-bold text-primary">60 pcs</td>
-                        <td className="p-1.5 font-bold text-primary">30 pcs</td>
-                        <td className="p-1.5 font-bold text-primary">30 pcs</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-                <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
-                  <span className="font-semibold text-foreground">ℹ️ How ERP calculates this:</span> The system multiplies each quantity by its column header unit price and sums all clamps to obtain the total kit price per tower.
-                </div>
-              </Card>
-            </div>
-          )}
 
           <DialogFooter className="border-t pt-3">
             <Button variant="outline" size="sm" onClick={() => setIsImportModalOpen(false)}>
               Close
             </Button>
-            {importModalTab === "upload" && (
-              <Button
-                size="sm"
-                onClick={handleConfirmImport}
-                disabled={
-                  !importSelectedSupplierId ||
-                  supplierValidationStatus.status === "mismatch" ||
-                  importPreviewItems.length === 0 ||
-                  !isDiffConfirmed ||
-                  importItemsMutation.isPending ||
-                  previewDiffMutation.isPending
-                }
-                className={isDiffConfirmed ? "bg-primary font-bold shadow-xs cursor-pointer" : ""}
-              >
-                {importItemsMutation.isPending
-                  ? "Applying Updates..."
-                  : isDiffConfirmed
-                  ? "Confirm & Apply Updates"
-                  : "Review & Check Box to Confirm"}
-              </Button>
-            )}
+            <Button
+              size="sm"
+              onClick={handleConfirmImport}
+              disabled={
+                !importSelectedSupplierId ||
+                supplierValidationStatus.status === "mismatch" ||
+                importPreviewItems.length === 0 ||
+                !isDiffConfirmed ||
+                importItemsMutation.isPending ||
+                previewDiffMutation.isPending
+              }
+              className={isDiffConfirmed ? "bg-primary font-bold shadow-xs cursor-pointer" : ""}
+            >
+              {importItemsMutation.isPending
+                ? "Applying Updates..."
+                : isDiffConfirmed
+                ? "Confirm & Apply Updates"
+                : "Review & Check Box to Confirm"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
