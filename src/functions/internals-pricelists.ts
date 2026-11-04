@@ -108,6 +108,8 @@ export interface ComparisonSupplierQuote {
   isDirectDap: boolean;
   baseline2026Price: number | null;
   deltaYoYPercent: number | null;
+  manufacturingSite?: string | null;
+  incoterm?: string | null;
 }
 
 export interface ComparisonMatrixSubItem {
@@ -143,6 +145,8 @@ export interface ComparisonMatrixRow {
   quantity?: number;
   itemCount?: number;
   totalQuantity?: number;
+  platform?: string | null;
+  comments?: string | null;
   subItems?: ComparisonMatrixSubItem[];
   quotes: Record<string, ComparisonSupplierQuote>;
   lowestLandedPrice: number;
@@ -226,6 +230,10 @@ export const importPricelistItemsSchema = z.object({
       salesPriceDapSpain: z.number().optional().nullable(),
       salesPriceDapTurkey: z.number().optional().nullable(),
       salesPriceDapChina: z.number().optional().nullable(),
+      manufacturingSite: z.string().optional().nullable(),
+      incoterm: z.string().optional().nullable(),
+      platform: z.string().optional().nullable(),
+      comments: z.string().optional().nullable(),
     })
   ),
 });
@@ -251,6 +259,10 @@ export const previewPricelistDiffSchema = z.object({
       salesPriceDapSpain: z.number().optional().nullable(),
       salesPriceDapTurkey: z.number().optional().nullable(),
       salesPriceDapChina: z.number().optional().nullable(),
+      manufacturingSite: z.string().optional().nullable(),
+      incoterm: z.string().optional().nullable(),
+      platform: z.string().optional().nullable(),
+      comments: z.string().optional().nullable(),
     })
   ),
 });
@@ -733,6 +745,8 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
                 isDirectDap: qCalc.isDirectDap,
                 baseline2026Price: null,
                 deltaYoYPercent: null,
+                manufacturingSite: sup.site || matchedItem.manufacturingSite || sup.country || "",
+                incoterm: sup.incoterm || matchedItem.incoterm || "FCA",
               };
             }
           }
@@ -749,6 +763,8 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
             quantity: 1,
             itemCount: 1,
             totalQuantity: 1,
+            platform: firstIt.platform || null,
+            comments: firstIt.comments || null,
             subItems: Array.from(subItemMap.values()),
             quotes: towerQuotes,
             lowestLandedPrice: 0,
@@ -1181,7 +1197,7 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
       let updatedCount = 0;
 
       for (const item of data.items) {
-        const existing = await db
+        let existing = await db
           .select({ id: dbInternalsPricelistItems.id })
           .from(dbInternalsPricelistItems)
           .where(
@@ -1191,6 +1207,19 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
               eq(dbInternalsPricelistItems.componentName, item.componentName)
             )
           );
+
+        if (existing.length === 0 && item.fullTowerName) {
+          existing = await db
+            .select({ id: dbInternalsPricelistItems.id })
+            .from(dbInternalsPricelistItems)
+            .where(
+              and(
+                eq(dbInternalsPricelistItems.pricelistId, targetPricelistId),
+                eq(dbInternalsPricelistItems.fullTowerName, item.fullTowerName),
+                eq(dbInternalsPricelistItems.componentName, item.componentName)
+              )
+            );
+        }
 
         if (existing.length > 0) {
           await db
@@ -1208,6 +1237,11 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
               salesPriceDapSpain: item.salesPriceDapSpain,
               salesPriceDapTurkey: item.salesPriceDapTurkey,
               salesPriceDapChina: item.salesPriceDapChina,
+              fullTowerName: item.fullTowerName ?? undefined,
+              manufacturingSite: item.manufacturingSite ?? undefined,
+              incoterm: item.incoterm ?? undefined,
+              platform: item.platform ?? undefined,
+              comments: item.comments ?? undefined,
             })
             .where(eq(dbInternalsPricelistItems.id, existing[0].id));
           updatedCount++;
@@ -1216,7 +1250,7 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
             id: crypto.randomUUID(),
             pricelistId: targetPricelistId,
             towerModel: item.towerModel,
-            fullTowerName: item.fullTowerName,
+            fullTowerName: item.fullTowerName ?? null,
             componentName: item.componentName,
             sapCode: item.sapCode,
             nxDoc: item.nxDoc,
@@ -1230,6 +1264,10 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
             salesPriceDapSpain: item.salesPriceDapSpain,
             salesPriceDapTurkey: item.salesPriceDapTurkey,
             salesPriceDapChina: item.salesPriceDapChina,
+            manufacturingSite: item.manufacturingSite ?? null,
+            incoterm: item.incoterm ?? null,
+            platform: item.platform ?? null,
+            comments: item.comments ?? null,
           });
           insertedCount++;
         }
@@ -1271,6 +1309,7 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
 
       let existingItems: Array<{
         towerModel: string;
+        fullTowerName: string | null;
         componentName: string;
         sapCode: string | null;
         quantity: number | null;
@@ -1282,6 +1321,7 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
         existingItems = await db
           .select({
             towerModel: dbInternalsPricelistItems.towerModel,
+            fullTowerName: dbInternalsPricelistItems.fullTowerName,
             componentName: dbInternalsPricelistItems.componentName,
             sapCode: dbInternalsPricelistItems.sapCode,
             quantity: dbInternalsPricelistItems.quantity,
@@ -1293,11 +1333,16 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
       }
 
       const mapByTowerComponent = new Map<string, typeof existingItems[0]>();
+      const mapByFullTowerComponent = new Map<string, typeof existingItems[0]>();
       const mapBySap = new Map<string, typeof existingItems[0]>();
 
       for (const it of existingItems) {
         const key = `${it.towerModel.trim().toLowerCase()}:::${it.componentName.trim().toLowerCase()}`;
         mapByTowerComponent.set(key, it);
+        if (it.fullTowerName && it.fullTowerName.trim()) {
+          const fullKey = `${it.fullTowerName.trim().toLowerCase()}:::${it.componentName.trim().toLowerCase()}`;
+          mapByFullTowerComponent.set(fullKey, it);
+        }
         if (it.sapCode && it.sapCode.trim()) {
           mapBySap.set(it.sapCode.trim().toLowerCase(), it);
         }
@@ -1313,6 +1358,11 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
       for (const item of data.items) {
         const key = `${item.towerModel.trim().toLowerCase()}:::${item.componentName.trim().toLowerCase()}`;
         let matched = mapByTowerComponent.get(key);
+
+        if (!matched && item.fullTowerName && item.fullTowerName.trim()) {
+          const fullKey = `${item.fullTowerName.trim().toLowerCase()}:::${item.componentName.trim().toLowerCase()}`;
+          matched = mapByFullTowerComponent.get(fullKey);
+        }
 
         if (!matched && item.sapCode && item.sapCode.trim()) {
           matched = mapBySap.get(item.sapCode.trim().toLowerCase());

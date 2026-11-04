@@ -811,14 +811,20 @@ function InternalsPriceListPage() {
           }
 
           const headers = (rows[headerRowIdx] || []).map((h: any) => String(h || "").trim().toLowerCase());
-          const towerIdx = headers.findIndex(h => h.includes("tower") || h === "torre");
-          const nameIdx = headers.findIndex(h => h.includes("name") || h.includes("component") || h.includes("material"));
+          const fullTowerIdx = headers.findIndex(h => h.includes("full tower") || h.includes("full_tower") || h.includes("nombre completo"));
+          const towerModelIdx = headers.findIndex(h => (h.includes("tower model") || h.includes("modelo") || h === "tower" || h === "torre") && !h.includes("full"));
+          const categoryIdx = headers.findIndex(h => h.includes("category") || h.includes("categoría") || h.includes("commodity"));
+          const nameIdx = headers.findIndex(h => h.includes("name") || h.includes("component") || h.includes("material") || h.includes("item"));
+          const siteIdx = headers.findIndex(h => h.includes("site") || h.includes("plant") || h.includes("planta") || h.includes("manufacturing") || h.includes("fabri"));
+          const incotermIdx = headers.findIndex(h => h.includes("incoterm"));
+          const platformIdx = headers.findIndex(h => h.includes("platform") || h.includes("plataforma"));
+          const commentsIdx = headers.findIndex(h => h.includes("comment") || h.includes("comentario") || h.includes("note") || h.includes("nota"));
           const sapIdx = headers.findIndex(h => h.includes("sap"));
           const nxIdx = headers.findIndex(h => h.includes("nx"));
           const normIdx = headers.findIndex(h => h.includes("norm"));
-          const cuKgIdx = headers.findIndex(h => h.includes("cu-content") || h.includes("cu-zahl") || h.includes("cobre"));
-          const hollowIdx = headers.findIndex(h => h.includes("hollow") || h.includes("price") || h.includes("offered") || h.includes("base") || h.includes("fca"));
-          const qtyIdx = headers.findIndex(h => h === "qty" || h.includes("quantity") || h.includes("cant"));
+          const cuKgIdx = headers.findIndex(h => h.includes("cu-content") || h.includes("cu-zahl") || h.includes("cobre") || h.includes("cu content"));
+          const hollowIdx = headers.findIndex(h => h.includes("offered") || h.includes("price") || h.includes("precio") || h.includes("hollow") || h.includes("cost") || h.includes("base") || h.includes("fca"));
+          const qtyIdx = headers.findIndex(h => h === "qty" || h.includes("quantity") || h.includes("cant") || h.includes("unit") || h.includes("unidad"));
           const dapDEIdx = headers.findIndex(h => h.includes("dap de") || h.includes("deu/dnk") || h.includes("rostock"));
           const dapESIdx = headers.findIndex(h => h.includes("dap es") || h.includes("esp/prt") || h.includes("vicarli"));
           const dapTRIdx = headers.findIndex(h => h.includes("dap türkei") || h.includes("dap tur"));
@@ -826,20 +832,47 @@ function InternalsPriceListPage() {
 
           for (let r = headerRowIdx + 1; r < rows.length; r++) {
             const row = rows[r] || [];
-            const tower = towerIdx >= 0 ? String(row[towerIdx] || "").trim() : "";
-            const name = nameIdx >= 0 ? String(row[nameIdx] || "").trim() : "";
-            if (!tower || !name) continue;
+            const fullTowerVal = fullTowerIdx >= 0 && row[fullTowerIdx] ? String(row[fullTowerIdx]).trim() : null;
+            let towerModelVal = towerModelIdx >= 0 && row[towerModelIdx] ? String(row[towerModelIdx]).trim() : "";
+            if (!towerModelVal && fullTowerVal) {
+              towerModelVal = fullTowerVal;
+            }
+            if (!towerModelVal && !fullTowerVal) continue;
+
+            const compNameVal = categoryIdx >= 0 && row[categoryIdx]
+              ? String(row[categoryIdx]).trim()
+              : (nameIdx >= 0 && row[nameIdx] ? String(row[nameIdx]).trim() : activeCategory);
+
+            const siteVal = siteIdx >= 0 && row[siteIdx] ? String(row[siteIdx]).trim() : null;
+            const incotermVal = incotermIdx >= 0 && row[incotermIdx] ? String(row[incotermIdx]).trim().toUpperCase() : "DAP";
+            const platformVal = platformIdx >= 0 && row[platformIdx] ? String(row[platformIdx]).trim() : null;
+            const commentsVal = commentsIdx >= 0 && row[commentsIdx] ? String(row[commentsIdx]).trim() : null;
+
+            let parsedQty = 1;
+            if (qtyIdx >= 0 && row[qtyIdx] !== undefined) {
+              const qNum = parseFloat(String(row[qtyIdx]).replace(/[^0-9.]/g, ""));
+              if (!isNaN(qNum) && qNum > 0) parsedQty = qNum;
+            }
+
+            const rawPrice = hollowIdx >= 0 && row[hollowIdx] !== undefined
+              ? (typeof row[hollowIdx] === "number" ? row[hollowIdx] : parseFloat(String(row[hollowIdx]).replace(/[^0-9.]/g, "")) || 0)
+              : 0;
 
             parsedItems.push({
-              towerModel: tower,
-              componentName: name,
+              towerModel: towerModelVal || fullTowerVal || "Standard",
+              fullTowerName: fullTowerVal,
+              componentName: compNameVal || activeCategory,
               sapCode: sapIdx >= 0 && row[sapIdx] ? String(row[sapIdx]).trim() : null,
               nxDoc: nxIdx >= 0 && row[nxIdx] ? String(row[nxIdx]).trim() : null,
               norm: normIdx >= 0 && row[normIdx] ? String(row[normIdx]).trim() : "IEC",
               cuContentKg: cuKgIdx >= 0 ? Number(row[cuKgIdx]) || 0 : 0,
-              hollowPrice: hollowIdx >= 0 ? Number(row[hollowIdx]) || 1000 : 1000,
-              quantity: qtyIdx >= 0 ? Number(row[qtyIdx]) || 1 : 1,
-              salesPriceDapGermany: dapDEIdx >= 0 ? Number(row[dapDEIdx]) || null : null,
+              hollowPrice: rawPrice,
+              quantity: parsedQty,
+              manufacturingSite: siteVal,
+              incoterm: incotermVal,
+              platform: platformVal,
+              comments: commentsVal,
+              salesPriceDapGermany: dapDEIdx >= 0 ? Number(row[dapDEIdx]) || null : (incotermVal === "DAP" ? rawPrice : null),
               salesPriceDapSpain: dapESIdx >= 0 ? Number(row[dapESIdx]) || null : null,
               salesPriceDapTurkey: dapTRIdx >= 0 ? Number(row[dapTRIdx]) || null : null,
               salesPriceDapChina: dapCNIdx >= 0 ? Number(row[dapCNIdx]) || null : null,
@@ -899,70 +932,126 @@ function InternalsPriceListPage() {
 
     const wb = XLSX.utils.book_new();
     const rows = filteredMatrixRows.length > 0 ? filteredMatrixRows : (matrixData?.rows || []);
+    const isCableCategory = activeCategory.toLowerCase().includes("cable");
+
+    const headers = [
+      "Full Tower Name",
+      "Tower Model",
+      "Platform",
+      "Norm",
+      "Category",
+      "Quantity",
+      "Manufacturing Site",
+      "Incoterm (DAP/FCA/EXW)",
+      "Offered Price EUR",
+      ...(isCableCategory ? ["Cu Content Kg"] : []),
+      "Comments",
+    ];
 
     const wsData: any[][] = [
-      [`Nordex ERP — Price List Template: ${activeCategory}`, "", "", "", "", "", "", "", ""],
-      [`Supplier: ${sup.name}`, `Category: ${activeCategory}`, `Year: 2027`, `Generated: ${new Date().toISOString().split("T")[0]}`, "", "", "", "", ""],
+      [`Nordex ERP — Official Price List Template: ${activeCategory}`, "", "", "", "", "", "", "", "", ""],
       [
-        "Tower Model",
-        "Component Name",
-        "SAP Number",
-        "NX Doc",
-        "Norm",
-        "Quantity",
-        "Offered Price EUR",
-        "Cu Content Kg",
-        "Lead Time Weeks"
+        `Supplier: ${sup.name}`,
+        `Category: ${activeCategory}`,
+        `Year: 2027`,
+        `Default Site: ${sup.country || ""}`,
+        `Generated: ${new Date().toISOString().split("T")[0]}`,
+        "", "", "", "", ""
       ],
+      headers,
     ];
 
     if (rows.length > 0) {
       rows.forEach((r) => {
-        const q = r.quotes ? r.quotes[sup.name] : null;
+        const q = r.quotes
+          ? (r.quotes[sup.name] || Object.values(r.quotes).find((x: any) => x.supplierName === sup.name))
+          : null;
+        const currentPrice = q ? (Number(q.hollowPrice) || Number(q.landedDap) || "") : "";
+        const currentSite = q?.manufacturingSite || sup.country || "";
+        const currentIncoterm = q?.incoterm || "DAP";
+
         wsData.push([
+          r.fullTowerName || r.towerModel,
           r.towerModel,
-          r.componentName || activeCategory,
-          r.sapCode || "",
-          r.nxDoc || "",
+          r.platform || "Delta 4000",
           r.norm || "IEC",
-          r.totalQuantity || r.quantity || 1,
-          q ? Number(q.hollowPrice) || Number(q.landedDap) || "" : "",
-          r.cuContentKg || 0,
-          6
+          activeCategory,
+          "1 Set",
+          currentSite,
+          currentIncoterm,
+          currentPrice,
+          ...(isCableCategory ? [r.cuContentKg || 0] : []),
+          "",
         ]);
       });
     } else {
-      wsData.push([
-        "TC120N",
-        activeCategory,
-        "8014520",
-        "NX-10293",
-        "IEC",
-        1,
-        "",
-        0,
-        6
-      ]);
+      const catalogTowers = Array.from(
+        new Map(
+          (towerBomData || []).map((b) => [
+            b.towerModel,
+            {
+              fullTowerName: b.fullTowerName || `Tower ${b.towerModel}`,
+              towerModel: b.towerModel,
+              platform: b.platform || "Delta 4000",
+              norm: b.norm || "IEC",
+            },
+          ])
+        ).values()
+      );
+
+      if (catalogTowers.length > 0) {
+        catalogTowers.forEach((tw) => {
+          wsData.push([
+            tw.fullTowerName,
+            tw.towerModel,
+            tw.platform,
+            tw.norm,
+            activeCategory,
+            "1 Set",
+            sup.country || "",
+            "DAP",
+            "",
+            ...(isCableCategory ? [0] : []),
+            "",
+          ]);
+        });
+      } else {
+        wsData.push([
+          "Tower N155 IECs TC120N TiN 50Hz NCV",
+          "TC120N",
+          "Delta 4000",
+          "IEC",
+          activeCategory,
+          "1 Set",
+          sup.country || "EU",
+          "DAP",
+          "",
+          ...(isCableCategory ? [0] : []),
+          "",
+        ]);
+      }
     }
 
     const ws = XLSX.utils.aoa_to_sheet(wsData);
     ws["!cols"] = [
-      { wch: 18 },
-      { wch: 34 },
-      { wch: 14 },
-      { wch: 16 },
-      { wch: 10 },
-      { wch: 10 },
+      { wch: 45 },
       { wch: 20 },
-      { wch: 16 },
-      { wch: 16 },
+      { wch: 14 },
+      { wch: 10 },
+      { wch: 25 },
+      { wch: 12 },
+      { wch: 20 },
+      { wch: 24 },
+      { wch: 20 },
+      ...(isCableCategory ? [{ wch: 16 }] : []),
+      { wch: 30 },
     ];
 
     const safeSupName = sup.name.replace(/[^a-zA-Z0-9_-]/g, "_");
     XLSX.utils.book_append_sheet(wb, ws, `${safeSupName.slice(0, 25)}`);
     const safeCatName = activeCategory.replace(/[^a-zA-Z0-9_-]/g, "_");
     XLSX.writeFile(wb, `${safeSupName}_${safeCatName}_PriceList_Template.xlsx`);
-    toast.success(`Template downloaded with current data for ${sup.name}.`);
+    toast.success(`Template downloaded with catalog towers for ${sup.name}.`);
   };
 
   const handleDownloadLogisticsTemplate = () => {
@@ -1243,84 +1332,81 @@ function InternalsPriceListPage() {
 
   const handleDownloadTabularTemplate = () => {
     const wb = XLSX.utils.book_new();
-    const wsData = [
+    const catalogTowers = Array.from(
+      new Map(
+        (towerBomData || []).map((b) => [
+          b.towerModel,
+          {
+            fullTowerName: b.fullTowerName || `Tower ${b.towerModel}`,
+            towerModel: b.towerModel,
+            platform: b.platform || "Delta 4000",
+            norm: b.norm || "IEC",
+          },
+        ])
+      ).values()
+    );
+
+    const wsData: any[][] = [
       [
+        "Full Tower Name",
         "Tower Model",
-        "Component Name",
-        "SAP Number",
-        "NX Doc",
+        "Platform",
         "Norm",
+        "Category",
         "Quantity",
-        "Incoterm (EXW/FCA/DAP)",
+        "Manufacturing Site",
+        "Incoterm (DAP/FCA/EXW)",
         "Offered Price EUR",
-        "Cu Content Kg",
-        "Lead Time Weeks"
+        "Comments",
       ],
-      [
-        "TS105",
-        "LV-Cable Set 3x240mm² 0.6/1kV",
-        "8014520",
-        "NX-DOC-10293",
-        "IEC",
-        1,
-        "FCA",
-        3850.00,
-        182.50,
-        6
-      ],
-      [
-        "TS105-01",
-        "LV-Cable Set 3x240mm² 0.6/1kV",
-        "8014520",
-        "NX-DOC-10293",
-        "IEC",
-        1,
-        "FCA",
-        3850.00,
-        182.50,
-        6
-      ],
-      [
-        "TS125-01",
-        "LV-Cable Set 3x240mm² 0.6/1kV",
-        "8014521",
-        "NX-DOC-10294",
-        "IEC",
-        1,
-        "FCA",
-        4420.00,
-        215.00,
-        6
-      ],
-      [
-        "TS105",
-        "Tower Bolts Foot Flange M48x380 10.9",
-        "8025110",
-        "NX-DOC-09941",
-        "IEC",
-        120,
-        "DAP",
-        18.50,
-        0,
-        4
-      ],
-      [
-        "TS105",
-        "Tower Bolts Flange T1-T2 M36x300 10.9",
-        "8025111",
-        "NX-DOC-09942",
-        "IEC",
-        96,
-        "DAP",
-        12.30,
-        0,
-        4
-      ]
     ];
+
+    if (catalogTowers.length > 0) {
+      catalogTowers.forEach((tw) => {
+        wsData.push([
+          tw.fullTowerName,
+          tw.towerModel,
+          tw.platform,
+          tw.norm,
+          activeCategory,
+          "1 Set",
+          "EU",
+          "DAP",
+          "",
+          "",
+        ]);
+      });
+    } else {
+      wsData.push([
+        "Tower N155 IECs TC120N TiN 50Hz NCV",
+        "TC120N",
+        "Delta 4000",
+        "IEC",
+        activeCategory,
+        "1 Set",
+        "EU",
+        "DAP",
+        "",
+        "",
+      ]);
+    }
+
     const ws = XLSX.utils.aoa_to_sheet(wsData);
+    ws["!cols"] = [
+      { wch: 45 },
+      { wch: 20 },
+      { wch: 14 },
+      { wch: 10 },
+      { wch: 25 },
+      { wch: 12 },
+      { wch: 20 },
+      { wch: 24 },
+      { wch: 20 },
+      { wch: 30 },
+    ];
     XLSX.utils.book_append_sheet(wb, ws, "Pricelist_Template");
     XLSX.writeFile(wb, "Nordex_Price_List_Template_Tabular.xlsx");
-    toast.success("Tabular template downloaded successfully.");
+    toast.success("Tabular template downloaded with catalog towers.");
   };
 
   const handleDownloadMatrixTemplate = () => {
@@ -1400,44 +1486,47 @@ function InternalsPriceListPage() {
 
       const itemsToExport = relevantBom.length > 0 ? relevantBom : (matrixData?.rows || []);
 
+      const isCable = activeCategory.toLowerCase().includes("cable");
       const rfqRows: any[] = itemsToExport.map((item: any) => ({
+        "Full Tower Name": item.fullTowerName || (item.towerModel ? `Tower ${item.towerModel}` : ""),
         "Tower Model": item.towerModel,
-        "Full Tower Name": item.fullTowerName || item.towerModel,
-        "Component Name": item.componentName,
-        "SAP Number": item.sapCode || "",
-        "NX Doc": item.nxDoc || "",
+        "Platform": item.platform || "Delta 4000",
         "Norm": item.norm || "IEC",
-        "Quantity": item.quantity || 1,
-        "Cu Content Kg": item.cuContentKg || 0,
-        "Flange Location": item.flangeLocation || "",
-        "Incoterm (EXW / FCA / DAP) [SUPPLIER]": "",
+        "Category": activeCategory,
+        "Quantity": "1 Set",
+        "Manufacturing Site [SUPPLIER]": "",
+        "Incoterm (DAP / FCA / EXW) [SUPPLIER]": "DAP",
         "Offered Price EUR [SUPPLIER]": "",
-        "Delivery Lead Time Weeks [SUPPLIER]": "",
+        ...(isCable ? { "Cu Content Kg": item.cuContentKg || 0 } : {}),
         "Comments / Notes [SUPPLIER]": "",
       }));
 
       if (rfqRows.length === 0) {
-        const distinctTowers = Array.from(
-          new Set(
-            (towerBomData || [])
-              .map((b) => b.towerModel)
-              .concat(["TS105", "TS105-01", "TS105-04", "TS125-01", "TS140-01", "TS149-01", "TS164-00"])
-          )
+        const catalogTowers = Array.from(
+          new Map(
+            (towerBomData || []).map((b) => [
+              b.towerModel,
+              {
+                fullTowerName: b.fullTowerName || `Tower ${b.towerModel}`,
+                towerModel: b.towerModel,
+                platform: b.platform || "Delta 4000",
+                norm: b.norm || "IEC",
+              },
+            ])
+          ).values()
         );
-        distinctTowers.forEach((tw) => {
+        catalogTowers.forEach((tw) => {
           rfqRows.push({
-            "Tower Model": tw,
-            "Full Tower Name": `Tower ${tw}`,
-            "Component Name": `${activeCategory} Kit for ${tw}`,
-            "SAP Number": "",
-            "NX Doc": "",
-            "Norm": "IEC",
-            "Quantity": 1,
-            "Cu Content Kg": activeCategory.includes("Cable") ? 180 : 0,
-            "Flange Location": activeCategory.includes("Bolt") ? "Foot Flange" : "",
-            "Incoterm (EXW / FCA / DAP) [SUPPLIER]": "",
+            "Full Tower Name": tw.fullTowerName,
+            "Tower Model": tw.towerModel,
+            "Platform": tw.platform,
+            "Norm": tw.norm,
+            "Category": activeCategory,
+            "Quantity": "1 Set",
+            "Manufacturing Site [SUPPLIER]": "",
+            "Incoterm (DAP / FCA / EXW) [SUPPLIER]": "DAP",
             "Offered Price EUR [SUPPLIER]": "",
-            "Delivery Lead Time Weeks [SUPPLIER]": "",
+            ...(isCable ? { "Cu Content Kg": 0 } : {}),
             "Comments / Notes [SUPPLIER]": "",
           });
         });
