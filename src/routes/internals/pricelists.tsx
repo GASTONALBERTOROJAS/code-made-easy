@@ -2143,29 +2143,56 @@ function InternalsPriceListPage() {
                       {/* 1 Column per Supplier Offer */}
                       {matrixData?.suppliers.map((sup) => {
                         const colKey = sup.key || sup.name;
+                        const incoterm = (sup.incoterm || "FCA").toUpperCase();
+                        const isDap = incoterm === "DAP";
+                        const isFca = incoterm === "FCA";
+
                         return (
                           <th
                             key={colKey}
-                            className={`p-3 font-semibold text-center border-l min-w-[170px] ${sup.isAwarded
-                                ? "bg-emerald-50/50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400"
+                            className={`p-3 font-semibold text-center border-l min-w-[175px] ${
+                              sup.isAwarded
+                                ? "bg-emerald-50/40 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400"
                                 : "text-muted-foreground"
-                              }`}
+                            }`}
                           >
-                            <div className="flex items-center justify-center gap-1">
-                              <span className="font-bold text-foreground text-xs">{sup.name}</span>
-                              {sup.isAwarded && (
-                                <Badge className="bg-emerald-600 text-white text-[9px] px-1 py-0 h-4">
-                                  {(sup.awardedSow * 100).toFixed(0)}% SOW
-                                </Badge>
-                              )}
-                            </div>
-                            <div className="text-[10px] font-medium text-muted-foreground mt-0.5 truncate max-w-[160px] mx-auto" title={sup.site || sup.country || "-"}>
-                              {sup.site || sup.country || "-"}
-                            </div>
-                            <div className="inline-block mt-1">
-                              <Badge variant="outline" className="text-[9px] font-mono px-1.5 py-0 uppercase border-primary/30 text-primary bg-primary/5">
-                                {sup.incoterm || "FCA"}
-                              </Badge>
+                            <div className="flex flex-col items-center gap-1.5">
+                              {/* Supplier Name & SOW */}
+                              <div className="flex items-center justify-center gap-1 w-full">
+                                <span className="font-bold text-foreground text-xs truncate max-w-[150px]" title={sup.name}>
+                                  {sup.name}
+                                </span>
+                                {sup.isAwarded && (
+                                  <Badge className="bg-emerald-600 text-white text-[9px] px-1 py-0 h-4 shrink-0 font-medium">
+                                    {(sup.awardedSow * 100).toFixed(0)}% SOW
+                                  </Badge>
+                                )}
+                              </div>
+
+                              {/* Logistics Pills: Site & Incoterm side by side */}
+                              <div className="flex items-center justify-center gap-1.5 w-full flex-wrap">
+                                {(sup.site || sup.country) && (
+                                  <span
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-muted/80 text-muted-foreground border border-border/80 max-w-[115px] truncate"
+                                    title={sup.site || sup.country}
+                                  >
+                                    <Building2 className="w-2.5 h-2.5 shrink-0 text-muted-foreground/70" />
+                                    <span className="truncate">{sup.site || sup.country}</span>
+                                  </span>
+                                )}
+
+                                <span
+                                  className={`inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase border ${
+                                    isDap
+                                      ? "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border-blue-200 dark:border-blue-800"
+                                      : isFca
+                                      ? "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-800"
+                                      : "bg-muted text-muted-foreground border-border"
+                                  }`}
+                                >
+                                  {incoterm}
+                                </span>
+                              </div>
                             </div>
                           </th>
                         );
