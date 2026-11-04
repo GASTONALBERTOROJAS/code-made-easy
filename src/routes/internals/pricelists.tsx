@@ -717,7 +717,7 @@ function InternalsPriceListPage() {
           let headerRowIdx = 2;
           for (let r = 0; r < Math.min(rows.length, 10); r++) {
             const rowStr = JSON.stringify(rows[r] || []).toLowerCase();
-            if (rowStr.includes("tower") || rowStr.includes("hollow") || rowStr.includes("name") || rowStr.includes("material")) {
+            if (rowStr.includes("tower") || rowStr.includes("hollow") || rowStr.includes("name") || rowStr.includes("material") || rowStr.includes("price") || rowStr.includes("offered")) {
               headerRowIdx = r;
               break;
             }
@@ -730,7 +730,7 @@ function InternalsPriceListPage() {
           const nxIdx = headers.findIndex(h => h.includes("nx"));
           const normIdx = headers.findIndex(h => h.includes("norm"));
           const cuKgIdx = headers.findIndex(h => h.includes("cu-content") || h.includes("cu-zahl") || h.includes("cobre"));
-          const hollowIdx = headers.findIndex(h => h.includes("hollow") || h.includes("base") || h.includes("fca"));
+          const hollowIdx = headers.findIndex(h => h.includes("hollow") || h.includes("price") || h.includes("offered") || h.includes("base") || h.includes("fca"));
           const qtyIdx = headers.findIndex(h => h === "qty" || h.includes("quantity") || h.includes("cant"));
           const dapDEIdx = headers.findIndex(h => h.includes("dap de") || h.includes("deu/dnk") || h.includes("rostock"));
           const dapESIdx = headers.findIndex(h => h.includes("dap es") || h.includes("esp/prt") || h.includes("vicarli"));
@@ -787,6 +787,85 @@ function InternalsPriceListPage() {
       category: activeCategory,
       items: importPreviewItems,
     });
+  };
+
+  const handleDownloadSupplierTemplate = () => {
+    if (!importSelectedSupplierId) {
+      toast.warning("Please select a supplier first.");
+      return;
+    }
+    const sup = (dbSuppliers || []).find((s) => s.id === importSelectedSupplierId);
+    if (!sup) {
+      toast.error("Supplier not found.");
+      return;
+    }
+
+    const wb = XLSX.utils.book_new();
+    const rows = filteredMatrixRows.length > 0 ? filteredMatrixRows : (matrixData?.rows || []);
+
+    const wsData: any[][] = [
+      [`Nordex ERP — Price List Template: ${activeCategory}`, "", "", "", "", "", "", "", ""],
+      [`Supplier: ${sup.name}`, `Category: ${activeCategory}`, `Year: 2027`, `Generated: ${new Date().toISOString().split("T")[0]}`, "", "", "", "", ""],
+      [
+        "Tower Model",
+        "Component Name",
+        "SAP Number",
+        "NX Doc",
+        "Norm",
+        "Quantity",
+        "Offered Price EUR",
+        "Cu Content Kg",
+        "Lead Time Weeks"
+      ],
+    ];
+
+    if (rows.length > 0) {
+      rows.forEach((r) => {
+        const q = r.quotes ? r.quotes[sup.name] : null;
+        wsData.push([
+          r.towerModel,
+          r.componentName || activeCategory,
+          r.sapCode || "",
+          r.nxDoc || "",
+          r.norm || "IEC",
+          r.totalQuantity || r.quantity || 1,
+          q ? Number(q.hollowPrice) || Number(q.landedDap) || "" : "",
+          r.cuContentKg || 0,
+          6
+        ]);
+      });
+    } else {
+      wsData.push([
+        "TC120N",
+        activeCategory,
+        "8014520",
+        "NX-10293",
+        "IEC",
+        1,
+        "",
+        0,
+        6
+      ]);
+    }
+
+    const ws = XLSX.utils.aoa_to_sheet(wsData);
+    ws["!cols"] = [
+      { wch: 18 },
+      { wch: 34 },
+      { wch: 14 },
+      { wch: 16 },
+      { wch: 10 },
+      { wch: 10 },
+      { wch: 20 },
+      { wch: 16 },
+      { wch: 16 },
+    ];
+
+    const safeSupName = sup.name.replace(/[^a-zA-Z0-9_-]/g, "_");
+    XLSX.utils.book_append_sheet(wb, ws, `${safeSupName.slice(0, 25)}`);
+    const safeCatName = activeCategory.replace(/[^a-zA-Z0-9_-]/g, "_");
+    XLSX.writeFile(wb, `${safeSupName}_${safeCatName}_PriceList_Template.xlsx`);
+    toast.success(`Template downloaded with current data for ${sup.name}.`);
   };
 
   const handleDownloadTabularTemplate = () => {
@@ -2137,10 +2216,29 @@ function InternalsPriceListPage() {
                     )}
                   </SelectContent>
                 </Select>
-                {!importSelectedSupplierId && (
+                {!importSelectedSupplierId ? (
                   <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
                     Please select the supplier before uploading the Excel file.
                   </p>
+                ) : (
+                  <div className="mt-1 flex items-center justify-between bg-muted/40 border border-border/80 rounded-md p-2.5">
+                    <div className="text-[11px] text-muted-foreground pr-2">
+                      <span className="font-semibold text-foreground">Need the template?</span> Download pre-filled Excel with current prices for{" "}
+                      <span className="font-medium text-foreground">
+                        {(dbSuppliers || []).find((s) => s.id === importSelectedSupplierId)?.name}
+                      </span>.
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleDownloadSupplierTemplate}
+                      className="h-7 text-xs gap-1.5 px-2.5 shrink-0 cursor-pointer font-medium hover:bg-background shadow-2xs"
+                    >
+                      <Download className="w-3.5 h-3.5 text-primary" />
+                      Download Template (.xlsx)
+                    </Button>
+                  </div>
                 )}
               </div>
 
