@@ -9530,7 +9530,7 @@ function ConversionPage() {
                       <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
                     )}
                     <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
-                      <Factory className="h-4 w-4 text-primary" /> 5. Conversion Operations & Quotation Breakdown
+                      <Factory className="h-4 w-4 text-primary" /> 5. Conversion
                     </span>
                     <Badge variant="secondary" className="text-[10px] font-mono bg-primary/10 text-primary border border-primary/20 font-bold">
                       {newRfqConversionItems.length} Concepts
@@ -9548,12 +9548,7 @@ function ConversionPage() {
 
                 {expandedContracts.conversion && (
                   <div className="p-4 pt-3 space-y-4 border-t border-border/40">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <p className="text-[11px] text-muted-foreground">
-                        Breakdown of fabrication activities (heavy boiling, cutting & rolling, welding, blasting & TSM, painting, mounting interiors, and final inspection) to be quoted by each manufacturer.
-                      </p>
-
-                      <div className="flex items-center gap-2">
+                    <div className="flex items-center justify-end gap-2">
                         <Button
                           type="button"
                           size="sm"
@@ -9586,7 +9581,6 @@ function ConversionPage() {
                           <Plus className="h-3 w-3 mr-1" /> Add Custom Item
                         </Button>
                       </div>
-                    </div>
 
                     {/* Commercial Agreement & Delivery Terms Strip */}
                     <div className="p-3.5 rounded-lg bg-muted/40 border border-border/60 text-xs space-y-3">
