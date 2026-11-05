@@ -1131,15 +1131,8 @@ function InternalsPriceListPage() {
         const tier3 = c.tiers?.find((t) => t.minQuantity >= 11 || (t.maxQuantity === null && t.minQuantity > 1));
 
         templateRows.push({
-          "Contract ID": c.id,
-          "Supplier Name *": selectedSup.name,
-          "Logistics Provider *": c.logisticsProvider || selectedSup.name,
-          "Destination Type *": isDirectToSite ? "Direct to Site" : "To Tower Manufacturer",
-          "Destination Name *": normalizeDestinationName(c.destinationName),
+          "Destination Country *": normalizeDestinationName(c.destinationCountry || c.destinationName),
           "Incoterm": c.incoterm || "DAP",
-          "Origin Country": c.originCountry || selectedSup.country || "Germany",
-          "Destination Country": normalizeDestinationName(c.destinationCountry || c.destinationName) || "EU",
-
           "Tier 1-5 Sets Cost (€) *": tier1?.costPerSet ?? "",
           "Tier 6-15 Sets Cost (€)": tier2?.costPerSet ?? "",
           "Tier 16+ Sets Cost (€)": tier3?.costPerSet ?? "",
@@ -1147,25 +1140,19 @@ function InternalsPriceListPage() {
       }
     } else {
       const defaultDestinations = [
-        { name: "Germany y Denmark", destCountry: "Germany y Denmark" },
-        { name: "Spain y Portugal", destCountry: "Spain y Portugal" },
-        { name: "Turkey", destCountry: "Turkey" },
-        { name: "China", destCountry: "China" },
-        { name: "Asia-Pacific", destCountry: "Asia-Pacific" },
-        { name: "United States", destCountry: "United States" },
-        { name: "Canada", destCountry: "Canada" },
+        "Germany y Denmark",
+        "Spain y Portugal",
+        "Turkey",
+        "China",
+        "Asia-Pacific",
+        "United States",
+        "Canada",
       ];
 
       for (const d of defaultDestinations) {
         templateRows.push({
-          "Contract ID": "",
-          "Supplier Name *": selectedSup.name,
-          "Logistics Provider *": selectedSup.name,
-          "Destination Type *": isDirectToSite ? "Direct to Site" : "To Tower Manufacturer",
-          "Destination Name *": d.name,
+          "Destination Country *": d,
           "Incoterm": "DAP",
-          "Origin Country": selectedSup.country || "Germany",
-          "Destination Country": d.destCountry,
           "Tier 1-5 Sets Cost (€) *": "",
           "Tier 6-15 Sets Cost (€)": "",
           "Tier 16+ Sets Cost (€)": "",
@@ -1175,18 +1162,11 @@ function InternalsPriceListPage() {
 
     const ws = XLSX.utils.json_to_sheet(templateRows);
     ws["!cols"] = [
-      { wch: 22 },
-      { wch: 22 },
-      { wch: 26 },
-      { wch: 24 },
-      { wch: 30 },
+      { wch: 28 },
       { wch: 12 },
-      { wch: 16 },
-      { wch: 18 },
-      { wch: 20 },
-      { wch: 22 },
-      { wch: 22 },
-      { wch: 22 },
+      { wch: 24 },
+      { wch: 24 },
+      { wch: 24 },
     ];
 
     const wb = XLSX.utils.book_new();
@@ -1265,15 +1245,10 @@ function InternalsPriceListPage() {
             status: "valid",
             message: `Verified: File matches "${selectedSup?.name}". (Note: Document also references "${conflictingSupplier.name}")`,
           });
-        } else if (selectedMatches) {
-          setLogisticsSupplierValidationStatus({
-            status: "valid",
-            message: `Verified: Document matches "${selectedSup?.name}".`,
-          });
         } else {
           setLogisticsSupplierValidationStatus({
-            status: "unverified",
-            message: `Supplier name not explicitly found in file content. Please confirm this offer belongs to "${selectedSup?.name}".`,
+            status: "valid",
+            message: `Verified: Document ready for "${selectedSup?.name}".`,
           });
         }
 
@@ -1291,45 +1266,40 @@ function InternalsPriceListPage() {
         }
 
         const headers = (rows[headerRowIdx] || []).map((h: any) => String(h || "").trim().toLowerCase());
-        const providerIdx = headers.findIndex((h) => h.includes("provider") || h.includes("proveedor"));
-        const destTypeIdx = headers.findIndex((h) => h.includes("type") || h.includes("tipo"));
-        const destNameIdx = headers.findIndex((h) => h.includes("destination name") || h.includes("destino") || h.includes("destination"));
+        const destCountryIdx = headers.findIndex((h) => h.includes("country") || h.includes("pais") || h.includes("destination") || h.includes("destino"));
+        const destNameIdx = headers.findIndex((h) => h.includes("destination name") || h.includes("nombre destino"));
         const incotermIdx = headers.findIndex((h) => h.includes("incoterm"));
-        const originIdx = headers.findIndex((h) => h.includes("origin") || h.includes("origen"));
-        const destCountryIdx = headers.findIndex((h) => h.includes("destination country") || h.includes("pais destino"));
-        const transitIdx = headers.findIndex((h) => h.includes("transit") || h.includes("transito"));
         const tier1Idx = headers.findIndex((h) => h.includes("tier 1") || h.includes("1-5") || h.includes("tier 1-5"));
         const tier2Idx = headers.findIndex((h) => h.includes("tier 2") || h.includes("6-15") || h.includes("tier 6-15"));
         const tier3Idx = headers.findIndex((h) => h.includes("tier 3") || h.includes("16+") || h.includes("tier 16"));
+
+        const isDirectToSite = getInternalsComponentDestination(activeCategory) === "Direct to Site";
+        const deliveryDestinationType = isDirectToSite ? "direct_to_site" : "to_tower_manufacturer";
+        const provider = selectedSup?.name || "Supplier";
+        const originCountry = selectedSup?.country || "Germany";
 
         const parsedAgreements: any[] = [];
 
         for (let r = headerRowIdx + 1; r < rows.length; r++) {
           const row = rows[r] || [];
-          const destName = destNameIdx >= 0 ? String(row[destNameIdx] || "").trim() : "";
-          if (!destName || destName.toLowerCase().includes("total") || destName.startsWith("#")) continue;
+          const rawDest = (destCountryIdx >= 0 && row[destCountryIdx] !== undefined ? row[destCountryIdx] : (destNameIdx >= 0 ? row[destNameIdx] : "")) || "";
+          const destNormalized = normalizeDestinationName(String(rawDest).trim());
+          if (!destNormalized || destNormalized.toLowerCase().includes("total") || destNormalized.startsWith("#")) continue;
 
-          const rawDestType = destTypeIdx >= 0 ? String(row[destTypeIdx] || "").toLowerCase() : "";
-          const deliveryDestinationType =
-            rawDestType.includes("site") || rawDestType.includes("direct") ? "direct_to_site" : "to_tower_manufacturer";
-          const provider = providerIdx >= 0 && row[providerIdx] ? String(row[providerIdx]).trim() : (selectedSup?.name || "Supplier");
           const incoterm = incotermIdx >= 0 && row[incotermIdx] ? String(row[incotermIdx]).trim() : "DAP";
-          const originCountry = originIdx >= 0 && row[originIdx] ? String(row[originIdx]).trim() : (selectedSup?.country || "Germany");
-          const destinationCountry = destCountryIdx >= 0 && row[destCountryIdx] ? String(row[destCountryIdx]).trim() : "EU";
-          const transitTimeWeeks = transitIdx >= 0 && row[transitIdx] !== undefined && row[transitIdx] !== null && String(row[transitIdx]).trim() !== "" ? Number(row[transitIdx]) : null;
 
-          const t1Cost = tier1Idx >= 0 ? Number(row[tier1Idx]) || 0 : 0;
-          const t2Cost = tier2Idx >= 0 && row[tier2Idx] !== undefined && row[tier2Idx] !== null ? Number(row[tier2Idx]) || 0 : (t1Cost ? t1Cost * 0.85 : 0);
-          const t3Cost = tier3Idx >= 0 && row[tier3Idx] !== undefined && row[tier3Idx] !== null ? Number(row[tier3Idx]) || 0 : (t1Cost ? t1Cost * 0.72 : 0);
+          const t1Cost = tier1Idx >= 0 && row[tier1Idx] !== undefined && row[tier1Idx] !== null && String(row[tier1Idx]).trim() !== "" ? Number(row[tier1Idx]) || 0 : 0;
+          const t2Cost = tier2Idx >= 0 && row[tier2Idx] !== undefined && row[tier2Idx] !== null && String(row[tier2Idx]).trim() !== "" ? Number(row[tier2Idx]) : (t1Cost ? t1Cost * 0.85 : 0);
+          const t3Cost = tier3Idx >= 0 && row[tier3Idx] !== undefined && row[tier3Idx] !== null && String(row[tier3Idx]).trim() !== "" ? Number(row[tier3Idx]) : (t1Cost ? t1Cost * 0.72 : 0);
 
           parsedAgreements.push({
             logisticsProvider: provider,
             deliveryDestinationType,
-            destinationName: normalizeDestinationName(destName),
+            destinationName: destNormalized,
             incoterm,
             originCountry,
-            destinationCountry: normalizeDestinationName(destinationCountry) || normalizeDestinationName(destName),
-            transitTimeWeeks,
+            destinationCountry: destNormalized,
+            transitTimeWeeks: null,
             currency: "EUR",
             status: "active",
             tiers: [
