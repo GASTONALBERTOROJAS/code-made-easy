@@ -8520,38 +8520,6 @@ function ConversionPage() {
                             )}
                           </div>
 
-                          {/* 4. Allowed Manufacturers & Assigned Regions */}
-                          <div className="space-y-1.5">
-                            <div className="flex items-center justify-between text-[11px] font-semibold text-muted-foreground">
-                              <span>Allowed Tower Manufacturers & Freight (Defined by Contract)</span>
-                              <span className="text-[10px] text-muted-foreground">{selectedFlangeContract.allowedManufacturers?.length || 0} allowed fabricators</span>
-                            </div>
-                            {selectedFlangeContract.allowedManufacturers && selectedFlangeContract.allowedManufacturers.length > 0 ? (
-                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                                {selectedFlangeContract.allowedManufacturers.map((m: any, idx: number) => (
-                                  <div key={idx} className="p-2.5 rounded-lg bg-muted/20 border border-border/40 text-[11px] space-y-1">
-                                    <div className="flex items-center justify-between">
-                                      <span className="font-bold text-foreground">{m.manufacturerId}</span>
-                                      <span className="text-[9.5px] px-1.5 py-0.2 rounded bg-muted/60 text-muted-foreground border border-border/50">
-                                        {m.region || "Global"}
-                                      </span>
-                                    </div>
-                                    <div className="grid grid-cols-2 gap-1 text-[10.5px] text-muted-foreground">
-                                      <div>Incoterm: <strong className="text-foreground">{m.incoterm || "DAP"}</strong></div>
-                                      <div>Freight: <strong className="text-foreground">{m.freightCost ? `€${Number(m.freightCost).toLocaleString()}/set` : "—"}</strong></div>
-                                      <div>Transit: <strong className="text-foreground">{m.transitTime ? `${m.transitTime} wks` : "—"}</strong></div>
-                                      <div>MOQ: <strong className="text-foreground">{m.moq ? `${m.moq} sets` : "—"}</strong></div>
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            ) : (
-                              <div className="p-2 rounded border border-border/40 bg-muted/10 text-[11px] text-muted-foreground">
-                                All qualified manufacturers eligible (no manufacturer restriction defined in contract).
-                              </div>
-                            )}
-                          </div>
-
                           {/* 5. Flange Technical Specifications */}
                           <div className="p-2.5 rounded-lg bg-muted/15 border border-border/40 text-[11px] space-y-1.5">
                             <div className="text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground">
@@ -9001,38 +8969,6 @@ function ConversionPage() {
                             ) : (
                               <div className="p-2 rounded border border-border/40 bg-muted/10 text-[11px] text-muted-foreground">
                                 No additional surcharges registered in this frame agreement.
-                              </div>
-                            )}
-                          </div>
-
-                          {/* 4. Allowed Manufacturers & Assigned Regions */}
-                          <div className="space-y-1.5">
-                            <div className="flex items-center justify-between text-[11px] font-semibold text-muted-foreground">
-                              <span>Allowed Tower Manufacturers & Freight (Defined by Contract)</span>
-                              <span className="text-[10px] text-muted-foreground">{selectedDoorFrameContract.allowedManufacturers?.length || 0} allowed fabricators</span>
-                            </div>
-                            {selectedDoorFrameContract.allowedManufacturers && selectedDoorFrameContract.allowedManufacturers.length > 0 ? (
-                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                                {selectedDoorFrameContract.allowedManufacturers.map((m: any, idx: number) => (
-                                  <div key={idx} className="p-2.5 rounded-lg bg-muted/20 border border-border/40 text-[11px] space-y-1">
-                                    <div className="flex items-center justify-between">
-                                      <span className="font-bold text-foreground">{m.manufacturerId}</span>
-                                      <span className="text-[9.5px] px-1.5 py-0.2 rounded bg-muted/60 text-muted-foreground border border-border/50">
-                                        {m.region || "Global"}
-                                      </span>
-                                    </div>
-                                    <div className="grid grid-cols-2 gap-1 text-[10.5px] text-muted-foreground">
-                                      <div>Incoterm: <strong className="text-foreground">{m.incoterm || "DAP"}</strong></div>
-                                      <div>Freight: <strong className="text-foreground">{m.freightCost ? `€${Number(m.freightCost).toLocaleString()}/set` : "—"}</strong></div>
-                                      <div>Transit: <strong className="text-foreground">{m.transitTime ? `${m.transitTime} wks` : "—"}</strong></div>
-                                      <div>MOQ: <strong className="text-foreground">{m.moq ? `${m.moq} sets` : "—"}</strong></div>
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            ) : (
-                              <div className="p-2 rounded border border-border/40 bg-muted/10 text-[11px] text-muted-foreground">
-                                All qualified manufacturers eligible (no manufacturer restriction defined in contract).
                               </div>
                             )}
                           </div>
