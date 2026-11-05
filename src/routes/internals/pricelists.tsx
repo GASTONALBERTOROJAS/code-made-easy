@@ -2602,9 +2602,6 @@ function InternalsPriceListPage() {
                               Comparing freight rates for {logisticsSelectedQty} sets volume
                             </div>
                           </th>
-                          <th className="p-3 font-semibold text-muted-foreground text-center w-36">
-                            Destination Type
-                          </th>
 
                           {/* 1 Column per Supplier Offering Logistics */}
                           {logisticsSuppliers.map((sup) => (
@@ -2638,7 +2635,7 @@ function InternalsPriceListPage() {
                       <tbody className="divide-y divide-border">
                         {filteredLogisticsDestinations.length === 0 ? (
                           <tr>
-                            <td colSpan={logisticsSuppliers.length + 2} className="p-12 text-center text-muted-foreground">
+                            <td colSpan={logisticsSuppliers.length + 1} className="p-12 text-center text-muted-foreground">
                               <p className="text-sm font-semibold text-foreground">No matching destinations found</p>
                               <p className="text-xs text-muted-foreground mt-1">Try resetting search filter.</p>
                               <Button
@@ -2657,7 +2654,6 @@ function InternalsPriceListPage() {
                               (c) => normalizeDestinationName(c.destinationName) === destName
                             );
                             const firstContract = contractsForDest[0];
-                            const isDirect = firstContract?.deliveryDestinationType === "direct_to_site";
 
                             // Calculate costs for all suppliers
                             const supplierOffers = logisticsSuppliers.map((sup) => {
@@ -2699,19 +2695,6 @@ function InternalsPriceListPage() {
                                   </div>
                                 </td>
 
-                                {/* Destination Type */}
-                                <td className="p-3 text-center">
-                                  <span
-                                    className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium border ${
-                                      isDirect
-                                        ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20"
-                                        : "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/20"
-                                    }`}
-                                  >
-                                    {isDirect ? "Direct to Site" : "To Tower Mfr"}
-                                  </span>
-                                </td>
-
                                 {/* Supplier Columns */}
                                 {supplierOffers.map(({ sup, tier, cost }) => {
                                   if (cost === null || cost === undefined) {
@@ -2725,8 +2708,6 @@ function InternalsPriceListPage() {
                                   }
 
                                   const isBest = minCost !== null && cost === minCost;
-                                  const isSoleProvider = !hasMultipleOffers;
-                                  const diffPct = minCost && !isBest ? ((cost - minCost) / minCost) * 100 : 0;
                                   const tierLabel = tier?.maxQuantity
                                     ? `${tier.minQuantity}–${tier.maxQuantity} sets`
                                     : `${tier?.minQuantity}+ sets`;
@@ -2757,18 +2738,8 @@ function InternalsPriceListPage() {
 
                                         <div className="flex items-center justify-center gap-1.5 flex-wrap">
                                           {isBest && hasMultipleOffers && (
-                                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-600 text-white shadow-2xs">
-                                              ★ Best Rate
-                                            </span>
-                                          )}
-                                          {!isBest && hasMultipleOffers && (
-                                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
-                                              +{diffPct.toFixed(1)}%
-                                            </span>
-                                          )}
-                                          {isSoleProvider && (
-                                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-medium bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20">
-                                              Sole Provider
+                                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-600 text-white shadow-2xs">
+                                              Best Offer
                                             </span>
                                           )}
                                           <span className="text-[10px] text-muted-foreground font-mono">
