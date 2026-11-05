@@ -1593,13 +1593,15 @@ function ConversionPage() {
     flanges: boolean;
     doorframes: boolean;
     internals: boolean;
+    conversion: boolean;
   }>({
     steel: false,
     flanges: false,
     doorframes: false,
     internals: false,
+    conversion: false,
   });
-  const toggleContractExpanded = (section: "steel" | "flanges" | "doorframes" | "internals") => {
+  const toggleContractExpanded = (section: "steel" | "flanges" | "doorframes" | "internals" | "conversion") => {
     setExpandedContracts((prev) => ({
       ...prev,
       [section]: !prev[section],
@@ -7880,13 +7882,13 @@ function ConversionPage() {
                 <div className="space-y-4">
                   {/* Quick Expand / Collapse Controls */}
                   <div className="flex items-center justify-between text-xs text-muted-foreground px-1 pb-1">
-                    <span>Direct buy supply contracts ({Object.values(expandedContracts).filter(Boolean).length}/4 expanded)</span>
+                    <span>Direct buy & conversion contracts ({Object.values(expandedContracts).filter(Boolean).length}/5 expanded)</span>
                     <div className="flex items-center gap-2">
                       <Button
                         type="button"
                         size="sm"
                         variant="ghost"
-                        onClick={() => setExpandedContracts({ steel: true, flanges: true, doorframes: true, internals: true })}
+                        onClick={() => setExpandedContracts({ steel: true, flanges: true, doorframes: true, internals: true, conversion: true })}
                         className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground"
                       >
                         Expand all
@@ -7896,7 +7898,7 @@ function ConversionPage() {
                         type="button"
                         size="sm"
                         variant="ghost"
-                        onClick={() => setExpandedContracts({ steel: false, flanges: false, doorframes: false, internals: false })}
+                        onClick={() => setExpandedContracts({ steel: false, flanges: false, doorframes: false, internals: false, conversion: false })}
                         className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground"
                       >
                         Collapse all
@@ -9307,7 +9309,7 @@ function ConversionPage() {
                       <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
                     )}
                     <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
-                      <Boxes className="h-4 w-4 text-primary" /> 4. Tower Internals Packages & BOM Scope
+                      <Boxes className="h-4 w-4 text-primary" /> 4. Tower Internals
                     </span>
                     {newRfqQty > 0 && (
                       <Badge variant="secondary" className="text-[10px] font-mono bg-primary/10 text-primary border border-primary/25">
@@ -9516,21 +9518,40 @@ function ConversionPage() {
               </div>
 
               {/* 5. CONVERSION QUOTATION ITEMS (FABRICATION & SERVICES TO QUOTE) */}
-                  <div className="p-4 rounded-xl border border-border bg-card/60 space-y-4 w-full">
+              <div className="rounded-xl border border-border bg-card/60 w-full transition-colors overflow-hidden">
+                <div
+                  onClick={() => toggleContractExpanded("conversion")}
+                  className="p-4 flex items-center justify-between cursor-pointer hover:bg-muted/20 select-none transition-colors"
+                >
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    {expandedContracts.conversion ? (
+                      <ChevronDown className="h-4 w-4 text-primary shrink-0" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+                    )}
+                    <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
+                      <Factory className="h-4 w-4 text-primary" /> 5. Conversion Operations & Quotation Breakdown
+                    </span>
+                    <Badge variant="secondary" className="text-[10px] font-mono bg-primary/10 text-primary border border-primary/20 font-bold">
+                      {newRfqConversionItems.length} Concepts
+                    </Badge>
+                    {newRfqConversionContract && (
+                      <Badge variant="outline" className="text-[10px] font-mono bg-muted/40 text-muted-foreground border-border/60">
+                        {newRfqConversionContract === "SPOT" ? "SPOT Order (FCA Market Rate)" : newRfqConversionContract}
+                      </Badge>
+                    )}
+                    <Badge variant="outline" className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 border-emerald-500/30 bg-emerald-500/10">
+                      FCA (Workshop Gate)
+                    </Badge>
+                  </div>
+                </div>
+
+                {expandedContracts.conversion && (
+                  <div className="p-4 pt-3 space-y-4 border-t border-border/40">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div className="space-y-0.5">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                            <Factory className="h-4 w-4 text-primary" /> 5. Conversion Operations & Quotation Breakdown
-                          </span>
-                          <Badge variant="secondary" className="text-[10px] font-mono bg-primary/10 text-primary border border-primary/20 font-bold">
-                            {newRfqConversionItems.length} Concepts
-                          </Badge>
-                        </div>
-                        <p className="text-[11px] text-muted-foreground">
-                          Breakdown of fabrication activities (heavy boiling, cutting & rolling, welding, blasting & TSM, painting, mounting interiors, and final inspection) to be quoted by each manufacturer.
-                        </p>
-                      </div>
+                      <p className="text-[11px] text-muted-foreground">
+                        Breakdown of fabrication activities (heavy boiling, cutting & rolling, welding, blasting & TSM, painting, mounting interiors, and final inspection) to be quoted by each manufacturer.
+                      </p>
 
                       <div className="flex items-center gap-2">
                         <Button
@@ -9691,8 +9712,10 @@ function ConversionPage() {
                       </Table>
                     </div>
                   </div>
-                </div>
-              </TabsContent>
+                )}
+              </div>
+            </div>
+          </TabsContent>
 
               {/* TAB 4: TCO & LANDED COST SIMULATION */}
               <TabsContent value="tco" className="flex-1 min-h-0 overflow-y-auto p-6 m-0 space-y-6">
