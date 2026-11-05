@@ -90,6 +90,7 @@ export const previewLogisticsDiffSchema = z.object({
       destinationCountry: z.string().optional().nullable(),
       transitTimeWeeks: z.number().nullable().optional(),
       currency: z.string().default("EUR"),
+      exchangeRate: z.number().nullable().optional().default(1.0),
       status: z.enum(["active", "draft", "expired"]).default("active"),
       notes: z.string().optional().nullable(),
       tiers: z.array(
@@ -117,6 +118,8 @@ export interface LogisticsDiffItem {
   deliveryDestinationType: "to_tower_manufacturer" | "direct_to_site";
   destinationName: string;
   incoterm: string;
+  currency?: string;
+  exchangeRate?: number;
   originCountry?: string | null;
   destinationCountry?: string | null;
   transitTimeWeeks?: number | null;
@@ -127,6 +130,7 @@ export interface LogisticsDiffItem {
   currentTiers: LogisticsDiffTier[];
   newTiers: LogisticsDiffTier[];
   status: "new" | "unchanged" | "increased" | "decreased";
+  changedTiersSummary?: string;
 }
 
 export interface LogisticsDiffSummary {
@@ -369,21 +373,87 @@ export const previewInternalsLogisticsDiff = createServerFn({ method: "POST" })
             }));
 
           const currentBaseCost = matchedTiers[0]?.costPerSet ?? 0;
-          const diff = Number((newBaseCost - currentBaseCost).toFixed(2));
+
+          // Compare every tier to detect changes across all volume brackets
+          const changedTiersList: string[] = [];
+          let anyIncrease = false;
+          let anyDecrease = false;
+          let primaryDiff = 0;
+          let totalDiff = 0;
+
+          const maxLen = Math.max(matchedTiers.length, newTiers.length);
+          for (let i = 0; i < maxLen; i++) {
+            const nt = newTiers[i];
+            const mt = matchedTiers.find((t) => nt && t.minQuantity === nt.minQuantity) || matchedTiers[i];
+
+            const oldCost = mt ? Number(mt.costPerSet) : 0;
+            const newCost = nt ? Number(nt.costPerSet) : 0;
+            const tDiff = Number((newCost - oldCost).toFixed(2));
+            const tierLabel = nt?.maxQuantity
+              ? `Tier ${nt.minQuantity}-${nt.maxQuantity}`
+              : nt
+              ? `Tier ${nt.minQuantity}+`
+              : `Tier ${i + 1}`;
+
+            if (i === 0) {
+              primaryDiff = tDiff;
+            }
+
+            if (Math.abs(tDiff) > 0.01) {
+              totalDiff += tDiff;
+              if (tDiff > 0) anyIncrease = true;
+              if (tDiff < 0) anyDecrease = true;
+              changedTiersList.push(
+                `${tierLabel}: ${oldCost.toLocaleString("en-US")} → ${newCost.toLocaleString("en-US")} € (${tDiff > 0 ? "+" : ""}${tDiff.toFixed(2)} €)`
+              );
+            }
+          }
+
+          // Also check changes in Incoterm, Currency or Exchange Rate
+          const incotermChanged = Boolean(
+            ag.incoterm && matched.incoterm && ag.incoterm.trim().toUpperCase() !== matched.incoterm.trim().toUpperCase()
+          );
+          const currencyChanged = Boolean(
+            ag.currency && matched.currency && ag.currency.trim().toUpperCase() !== matched.currency.trim().toUpperCase()
+          );
+          const fxChanged = Boolean(
+            ag.exchangeRate !== undefined &&
+            ag.exchangeRate !== null &&
+            matched.exchangeRate !== undefined &&
+            matched.exchangeRate !== null &&
+            Math.abs(Number(ag.exchangeRate) - Number(matched.exchangeRate)) > 0.001
+          );
+
+          if (incotermChanged) changedTiersList.push(`Incoterm: ${matched.incoterm} → ${ag.incoterm}`);
+          if (currencyChanged) changedTiersList.push(`Currency: ${matched.currency} → ${ag.currency}`);
+          if (fxChanged) changedTiersList.push(`FX: ${matched.exchangeRate} → ${ag.exchangeRate}`);
+
+          const hasAnyChange = changedTiersList.length > 0;
+          const displayDiff = Math.abs(primaryDiff) > 0.01 ? primaryDiff : Number(totalDiff.toFixed(2));
           let pctChange = 0;
-          if (currentBaseCost > 0) {
-            pctChange = Number(((diff / currentBaseCost) * 100).toFixed(2));
+          if (currentBaseCost > 0 && Math.abs(displayDiff) > 0.01) {
+            pctChange = Number(((displayDiff / currentBaseCost) * 100).toFixed(2));
           }
 
           let status: "unchanged" | "increased" | "decreased" = "unchanged";
-          if (diff > 0.01) {
-            status = "increased";
-            increasedCount++;
-            netVariance += diff;
-          } else if (diff < -0.01) {
-            status = "decreased";
-            decreasedCount++;
-            netVariance += diff;
+          if (hasAnyChange) {
+            if (anyIncrease && !anyDecrease) {
+              status = "increased";
+              increasedCount++;
+              netVariance += (totalDiff || primaryDiff);
+            } else if (anyDecrease && !anyIncrease) {
+              status = "decreased";
+              decreasedCount++;
+              netVariance += (totalDiff || primaryDiff);
+            } else if (anyIncrease && anyDecrease) {
+              status = totalDiff >= 0 ? "increased" : "decreased";
+              if (totalDiff >= 0) increasedCount++;
+              else decreasedCount++;
+              netVariance += totalDiff;
+            } else {
+              status = "increased";
+              increasedCount++;
+            }
           } else {
             unchangedCount++;
           }
@@ -394,26 +464,39 @@ export const previewInternalsLogisticsDiff = createServerFn({ method: "POST" })
             deliveryDestinationType: ag.deliveryDestinationType,
             destinationName: ag.destinationName,
             incoterm: ag.incoterm || matched.incoterm,
+            currency: ag.currency || matched.currency || "EUR",
+            exchangeRate: ag.exchangeRate ?? matched.exchangeRate ?? 1.0,
             originCountry: ag.originCountry || matched.originCountry,
             destinationCountry: ag.destinationCountry || matched.destinationCountry,
             transitTimeWeeks: ag.transitTimeWeeks ?? (matched.transitTimeWeeks !== null && matched.transitTimeWeeks !== undefined ? Number(matched.transitTimeWeeks) : null),
             currentCostPerSet: currentBaseCost,
             newCostPerSet: newBaseCost,
-            diff,
+            diff: displayDiff,
             pctChange,
             currentTiers: matchedTiers,
             newTiers,
             status,
+            changedTiersSummary: changedTiersList.join(" · "),
           });
         } else {
           newCount++;
           netVariance += newBaseCost;
+          const newTiersSummary = newTiers
+            .map((t, i) =>
+              t.maxQuantity
+                ? `T${i + 1} (${t.minQuantity}-${t.maxQuantity}): ${t.costPerSet.toLocaleString("en-US")} €`
+                : `T${i + 1} (${t.minQuantity}+): ${t.costPerSet.toLocaleString("en-US")} €`
+            )
+            .join(" · ");
+
           diffItems.push({
             id: ag.id,
             logisticsProvider: ag.logisticsProvider,
             deliveryDestinationType: ag.deliveryDestinationType,
             destinationName: ag.destinationName,
             incoterm: ag.incoterm,
+            currency: ag.currency || "EUR",
+            exchangeRate: ag.exchangeRate ?? 1.0,
             originCountry: ag.originCountry,
             destinationCountry: ag.destinationCountry,
             transitTimeWeeks: ag.transitTimeWeeks,
@@ -424,6 +507,7 @@ export const previewInternalsLogisticsDiff = createServerFn({ method: "POST" })
             currentTiers: [],
             newTiers,
             status: "new",
+            changedTiersSummary: newTiersSummary,
           });
         }
       }

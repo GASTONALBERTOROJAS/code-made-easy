@@ -3819,8 +3819,8 @@ function InternalsPriceListPage() {
                         <th className="p-2">Destination & Routing</th>
                         <th className="p-2">Destination Type</th>
                         <th className="p-2">Provider & Incoterm</th>
-                        <th className="p-2 text-right">Current Rate (T1)</th>
-                        <th className="p-2 text-right">New Rate (T1)</th>
+                        <th className="p-2 text-right">Current Rate</th>
+                        <th className="p-2 text-right">New Rate</th>
                         <th className="p-2 text-right">Difference</th>
                         <th className="p-2 text-center">Status</th>
                       </tr>
@@ -3854,6 +3854,11 @@ function InternalsPriceListPage() {
                               <div className="text-[10px] text-muted-foreground">
                                 {it.originCountry || "Origin"} → {it.destinationCountry || "EU"}{it.transitTimeWeeks ? ` · ${it.transitTimeWeeks} wks` : ""}
                               </div>
+                              {it.changedTiersSummary && (
+                                <div className="mt-1 text-[10px] font-mono text-primary font-medium bg-primary/10 border border-primary/20 px-1.5 py-0.5 rounded inline-block max-w-md">
+                                  {it.changedTiersSummary}
+                                </div>
+                              )}
                             </td>
                             <td className="p-2">
                               <Badge variant="outline" className="text-[10px]">
@@ -3865,19 +3870,29 @@ function InternalsPriceListPage() {
                               <div className="text-[10px] font-mono text-muted-foreground">{it.incoterm}</div>
                             </td>
                             <td className="p-2 text-right font-mono text-muted-foreground">
-                              {it.currentCostPerSet !== null ? `${it.currentCostPerSet.toLocaleString("en-US")} €` : "—"}
+                              <div>{it.currentCostPerSet !== null ? `${it.currentCostPerSet.toLocaleString("en-US")} €` : "—"}</div>
+                              {it.currentTiers && it.currentTiers.length > 1 && (
+                                <div className="text-[9px] text-muted-foreground/70">
+                                  T2: {it.currentTiers[1]?.costPerSet?.toLocaleString("en-US") ?? "—"} €
+                                </div>
+                              )}
                             </td>
                             <td className="p-2 text-right font-mono font-bold text-foreground">
-                              {it.newCostPerSet.toLocaleString("en-US")} €
+                              <div>{it.newCostPerSet.toLocaleString("en-US")} €</div>
+                              {it.newTiers && it.newTiers.length > 1 && (
+                                <div className="text-[9px] font-normal text-muted-foreground">
+                                  T2: {it.newTiers[1]?.costPerSet?.toLocaleString("en-US") ?? "—"} €
+                                </div>
+                              )}
                             </td>
                             <td className="p-2 text-right font-mono">
                               {it.status === "increased" ? (
                                 <span className="text-rose-600 dark:text-rose-400 font-bold">
-                                  +{it.diff.toFixed(2)} € (+{it.pctChange}%)
+                                  +{it.diff.toFixed(2)} € {it.pctChange !== 0 ? `(+${it.pctChange}%)` : ""}
                                 </span>
                               ) : it.status === "decreased" ? (
                                 <span className="text-emerald-600 dark:text-emerald-400 font-bold">
-                                  {it.diff.toFixed(2)} € ({it.pctChange}%)
+                                  {it.diff.toFixed(2)} € {it.pctChange !== 0 ? `(${it.pctChange}%)` : ""}
                                 </span>
                               ) : it.status === "new" ? (
                                 <span className="text-blue-600 dark:text-blue-400 font-semibold">
