@@ -156,6 +156,9 @@ const ProjectMap = lazy(() =>
 interface Manufacturer {
   id: string;
   name: string;
+  sapVendorNumber?: string;
+  companyAddress?: string;
+  facilitiesAddress?: string;
   country: string;
   region: string;
   notes?: string;

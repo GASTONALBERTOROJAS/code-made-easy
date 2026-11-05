@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Search, Plus, Building2, MapPin, Phone, Mail, FileText, Check, ChevronsUpDown, Trash2, Filter, Briefcase } from "lucide-react";
+import { Search, Plus, Building2, MapPin, Phone, Mail, FileText, Check, ChevronsUpDown, Trash2, Filter, Briefcase, Factory, Hash } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -30,7 +30,13 @@ import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { useI18n } from "@/lib/i18n";
 import { COUNTRY_NAMES } from "@/lib/constants";
-import { addConversionManufacturer, updateConversionManufacturer, deleteConversionManufacturer } from "@/functions/conversion-manufacturers";
+import { 
+  addConversionManufacturer, 
+  updateConversionManufacturer, 
+  deleteConversionManufacturer,
+  type ConversionManufacturerData,
+  type ConversionManufacturerContact
+} from "@/functions/conversion-manufacturers";
 
 interface TableFacetedFilterProps {
   title: string;
@@ -106,26 +112,20 @@ export function ConversionManufacturersTab({
   manufacturers,
   setManufacturers 
 }: { 
-  manufacturers: any[],
+  manufacturers: ConversionManufacturerData[],
   setManufacturers: React.Dispatch<React.SetStateAction<any[]>>
 }) {
   const { t } = useI18n();
   const [searchTerm, setSearchTerm] = useState("");
 
   const [filterName, setFilterName] = useState<string[]>([]);
-  const [filterCountry, setFilterCountry] = useState<string[]>([]);
-  const [filterPhone, setFilterPhone] = useState<string[]>([]);
-  const [filterEmail, setFilterEmail] = useState<string[]>([]);
-  const [filterRole, setFilterRole] = useState<string[]>([]);
+  const [filterSap, setFilterSap] = useState<string[]>([]);
   const [filterNotes, setFilterNotes] = useState<string[]>([]);
 
   // Calculate unique options
-  const uniqueNames = useMemo(() => Array.from(new Set(manufacturers.map(m => m.name))).sort(), [manufacturers]);
-  const uniqueCountries = useMemo(() => Array.from(new Set(manufacturers.flatMap(m => m.contacts?.map((c: any) => COUNTRY_NAMES[c.country] || c.country) || []))).sort(), [manufacturers]);
-  const uniquePhones = useMemo(() => Array.from(new Set(manufacturers.flatMap(m => m.contacts?.map((c: any) => c.phone) || []))).sort(), [manufacturers]);
-  const uniqueEmails = useMemo(() => Array.from(new Set(manufacturers.flatMap(m => m.contacts?.map((c: any) => c.email) || []))).sort(), [manufacturers]);
-  const uniqueRoles = useMemo(() => Array.from(new Set(manufacturers.flatMap(m => m.contacts?.map((c: any) => c.role || "") || []))).filter(Boolean).sort(), [manufacturers]);
-  const uniqueNotes = useMemo(() => Array.from(new Set(manufacturers.map(m => m.notes).filter(Boolean))).sort(), [manufacturers]);
+  const uniqueNames = useMemo(() => Array.from(new Set(manufacturers.map(m => m.name))).filter(Boolean).sort(), [manufacturers]);
+  const uniqueSaps = useMemo(() => Array.from(new Set(manufacturers.map(m => m.sapVendorNumber).filter(Boolean) as string[])).sort(), [manufacturers]);
+  const uniqueNotes = useMemo(() => Array.from(new Set(manufacturers.map(m => m.notes).filter(Boolean) as string[])).sort(), [manufacturers]);
 
   // Filtered manufacturers
   const filteredManufacturers = useMemo(() => {
@@ -137,9 +137,10 @@ export function ConversionManufacturersTab({
     return manufacturers.filter(m => {
       // Global search
       const q = searchTerm.toLowerCase();
-      const matchContactsGlobal = m.contacts?.some((c: any) => {
+      const matchContactsGlobal = m.contacts?.some((c) => {
         const cName = COUNTRY_NAMES[c.country] || c.country;
         return (
+          (c.name || "").toLowerCase().includes(q) ||
           cName.toLowerCase().includes(q) ||
           c.phone?.toLowerCase().includes(q) ||
           c.email?.toLowerCase().includes(q) ||
@@ -148,46 +149,55 @@ export function ConversionManufacturersTab({
       });
       const matchesGlobal = !q || (
         m.name?.toLowerCase().includes(q) ||
+        (m.sapVendorNumber || "").toLowerCase().includes(q) ||
+        (m.companyAddress || "").toLowerCase().includes(q) ||
+        (m.facilitiesAddress || "").toLowerCase().includes(q) ||
         matchContactsGlobal ||
-        m.notes?.toLowerCase().includes(q)
+        (m.notes || "").toLowerCase().includes(q)
       );
 
       // Column filters
       const matchesName = checkTerms(filterName, [m.name]);
-      const matchesNotes = checkTerms(filterNotes, [m.notes]);
-      const matchesCountry = checkTerms(filterCountry, (m.contacts || []).map((c: any) => COUNTRY_NAMES[c.country] || c.country));
-      const matchesPhone = checkTerms(filterPhone, (m.contacts || []).map((c: any) => c.phone));
-      const matchesEmail = checkTerms(filterEmail, (m.contacts || []).map((c: any) => c.email));
-      const matchesRole = checkTerms(filterRole, (m.contacts || []).map((c: any) => c.role || ""));
+      const matchesSap = checkTerms(filterSap, [m.sapVendorNumber || ""]);
+      const matchesNotes = checkTerms(filterNotes, [m.notes || ""]);
 
-      return matchesGlobal && matchesName && matchesNotes && matchesCountry && matchesPhone && matchesEmail && matchesRole;
+      return matchesGlobal && matchesName && matchesSap && matchesNotes;
     });
-  }, [manufacturers, searchTerm, filterName, filterCountry, filterPhone, filterEmail, filterRole, filterNotes]);
+  }, [manufacturers, searchTerm, filterName, filterSap, filterNotes]);
 
   // Dialog state
   const [dialogOpen, setDialogOpen] = useState(false);
   const [newName, setNewName] = useState("");
+  const [newSapVendorNumber, setNewSapVendorNumber] = useState("");
+  const [newCompanyAddress, setNewCompanyAddress] = useState("");
+  const [newFacilitiesAddress, setNewFacilitiesAddress] = useState("");
   const [selectedCountries, setSelectedCountries] = useState<string[]>([]);
-  const [newContacts, setNewContacts] = useState<any[]>([]);
+  const [newContacts, setNewContacts] = useState<ConversionManufacturerContact[]>([]);
   const [countryOpen, setCountryOpen] = useState(false);
   const [newNotes, setNewNotes] = useState("");
-  const [manufacturerToDelete, setManufacturerToDelete] = useState<any | null>(null);
+  const [manufacturerToDelete, setManufacturerToDelete] = useState<ConversionManufacturerData | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
 
-  const handleOpenDialog = (manufacturer?: any) => {
+  const handleOpenDialog = (manufacturer?: ConversionManufacturerData) => {
     if (manufacturer) {
-      setEditingId(manufacturer.id);
-      setNewName(manufacturer.name);
-      const uniqueCountries = Array.from(new Set(manufacturer.contacts?.map((c: any) => c.country).filter(Boolean) || [])) as string[];
+      setEditingId(manufacturer.id || null);
+      setNewName(manufacturer.name || "");
+      setNewSapVendorNumber(manufacturer.sapVendorNumber || "");
+      setNewCompanyAddress(manufacturer.companyAddress || "");
+      setNewFacilitiesAddress(manufacturer.facilitiesAddress || "");
+      const uniqueCountries = Array.from(new Set(manufacturer.contacts?.map((c) => c.country).filter(Boolean) || [])) as string[];
       if (manufacturer.country && !uniqueCountries.includes(manufacturer.country)) {
           uniqueCountries.unshift(manufacturer.country);
       }
       setSelectedCountries(uniqueCountries);
-      setNewContacts(manufacturer.contacts?.map((c: any) => ({...c})) || []);
-      setNewNotes(manufacturer.notes);
+      setNewContacts(manufacturer.contacts?.map((c) => ({...c})) || []);
+      setNewNotes(manufacturer.notes || "");
     } else {
       setEditingId(null);
       setNewName("");
+      setNewSapVendorNumber("");
+      setNewCompanyAddress("");
+      setNewFacilitiesAddress("");
       setSelectedCountries([]);
       setNewContacts([]);
       setNewNotes("");
@@ -196,7 +206,7 @@ export function ConversionManufacturersTab({
   };
 
   const handleDelete = async () => {
-    if (manufacturerToDelete) {
+    if (manufacturerToDelete && manufacturerToDelete.id) {
       setManufacturers(prev => prev.filter(m => m.id !== manufacturerToDelete.id));
       await deleteConversionManufacturer({ data: { id: manufacturerToDelete.id } });
       setManufacturerToDelete(null);
@@ -204,12 +214,15 @@ export function ConversionManufacturersTab({
   };
 
   const handleSave = async () => {
-    if (!newName || selectedCountries.length === 0) return;
+    if (!newName.trim() || selectedCountries.length === 0) return;
     
-    const payload = {
-      name: newName,
+    const payload: ConversionManufacturerData = {
+      name: newName.trim(),
+      sapVendorNumber: newSapVendorNumber.trim() || undefined,
+      companyAddress: newCompanyAddress.trim() || undefined,
+      facilitiesAddress: newFacilitiesAddress.trim() || undefined,
       contacts: newContacts,
-      notes: newNotes,
+      notes: newNotes.trim() || undefined,
       active: true,
       region: "",
       country: selectedCountries[0] || ""
@@ -228,7 +241,7 @@ export function ConversionManufacturersTab({
     setDialogOpen(false);
   };
 
-  const isFormValid = newName.trim().length >= 3 && selectedCountries.length > 0 &&
+  const isFormValid = newName.trim().length >= 2 && selectedCountries.length > 0 &&
     (newContacts.length === 0 || newContacts.every(c => 
       c.country.trim() !== "" &&
       c.phone.trim() !== "" && 
@@ -254,8 +267,8 @@ export function ConversionManufacturersTab({
           <Button onClick={() => handleOpenDialog()} className="bg-primary text-primary-foreground gap-2 h-10 px-4 shadow-sm font-medium whitespace-nowrap">
             <Plus className="w-4 h-4" /> {t("conversion.manu.addBtn")}
           </Button>
-          <DialogContent className="sm:max-w-[700px]">
-            <DialogHeader className="mb-4">
+          <DialogContent className="sm:max-w-[760px] max-h-[90vh] overflow-y-auto">
+            <DialogHeader className="mb-2">
               <DialogTitle className="text-xl">
                 {editingId ? t("conversion.manu.edit") : t("conversion.manu.add")}
               </DialogTitle>
@@ -264,69 +277,101 @@ export function ConversionManufacturersTab({
               </DialogDescription>
             </DialogHeader>
 
-            <div className="space-y-5">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="grid gap-2">
-                  <Label className="text-[12px] font-semibold">Nombre del fabricante <span className="text-danger">*</span></Label>
-                  <Input maxLength={100} value={newName} onChange={e => setNewName(e.target.value)} className="h-9" placeholder="CS Wind..." />
+            <div className="space-y-4">
+              {/* Row 1: Company Name & SAP Vendor Number */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid gap-1.5">
+                  <Label className="text-[12px] font-semibold">{t("conversion.manu.col.name")} <span className="text-danger">*</span></Label>
+                  <Input maxLength={100} value={newName} onChange={e => setNewName(e.target.value)} className="h-9 text-[13px]" placeholder="e.g. CS Wind, KGW, Welcon..." />
                 </div>
-                <div className="grid gap-2">
-                  <Label className="text-[12px] font-semibold">Países Operativos <span className="text-danger">*</span></Label>
-                  <Popover open={countryOpen} onOpenChange={setCountryOpen}>
-                    <PopoverTrigger asChild>
-                      <Button
-                        variant="outline"
-                        role="combobox"
-                        aria-expanded={countryOpen}
-                        className="w-full justify-between min-h-9 h-auto py-1.5 text-[13px] font-normal"
-                      >
-                        <div className="flex flex-wrap gap-1 text-left">
-                          {selectedCountries.length > 0 
-                            ? selectedCountries.map(c => COUNTRY_NAMES[c] || c).join(", ") 
-                            : "Seleccionar países..."}
-                        </div>
-                        <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-[280px] p-0">
-                      <Command>
-                        <CommandInput placeholder={t("conversion.manu.searchCountry") as string} />
-                        <CommandList>
-                          <CommandEmpty>No se encontró.</CommandEmpty>
-                          <CommandGroup>
-                            {Object.entries(COUNTRY_NAMES).sort((a, b) => a[1].localeCompare(b[1])).map(([code, name]) => {
-                              const isSelected = selectedCountries.includes(code);
-                              return (
-                                <CommandItem
-                                  key={code}
-                                  value={name}
-                                  onSelect={() => {
-                                    if (isSelected) {
-                                      setSelectedCountries(prev => prev.filter(c => c !== code));
-                                      setNewContacts(prev => prev.filter(c => c.country !== code));
-                                    } else {
-                                      setSelectedCountries(prev => [...prev, code]);
-                                      setNewContacts(prev => [...prev, { country: code, phone: "", email: "", role: "", name: "" }]);
-                                    }
-                                  }}
-                                  className="cursor-pointer"
-                                >
-                                  <Check className={cn("mr-2 h-4 w-4", isSelected ? "opacity-100" : "opacity-0")} />
-                                  {name}
-                                </CommandItem>
-                              );
-                            })}
-                          </CommandGroup>
-                        </CommandList>
-                      </Command>
-                    </PopoverContent>
-                  </Popover>
+                <div className="grid gap-1.5">
+                  <Label className="text-[12px] font-semibold flex items-center gap-1.5">
+                    <Hash className="w-3.5 h-3.5 text-muted-foreground" />
+                    {t("conversion.manu.col.sap")}
+                  </Label>
+                  <Input maxLength={50} value={newSapVendorNumber} onChange={e => setNewSapVendorNumber(e.target.value)} className="h-9 font-mono text-[13px]" placeholder="e.g. 104829, V-9021..." />
                 </div>
               </div>
 
-              <div className="grid gap-3 p-4 bg-muted/30 rounded-md border border-border">
+              {/* Row 2: Company Address & Facilities Address */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid gap-1.5">
+                  <Label className="text-[12px] font-semibold flex items-center gap-1.5">
+                    <Building2 className="w-3.5 h-3.5 text-muted-foreground" />
+                    {t("conversion.manu.col.companyAddress")}
+                  </Label>
+                  <Input value={newCompanyAddress} onChange={e => setNewCompanyAddress(e.target.value)} className="h-9 text-[13px]" placeholder="e.g. Hafenstraße 12, 18069 Rostock, Germany" />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label className="text-[12px] font-semibold flex items-center gap-1.5">
+                    <Factory className="w-3.5 h-3.5 text-muted-foreground" />
+                    {t("conversion.manu.col.facilitiesAddress")}
+                  </Label>
+                  <Input value={newFacilitiesAddress} onChange={e => setNewFacilitiesAddress(e.target.value)} className="h-9 text-[13px]" placeholder="e.g. Pier 3, Port of Bilbao, Spain" />
+                </div>
+              </div>
+
+              {/* Row 3: Operating Countries */}
+              <div className="grid gap-1.5">
+                <Label className="text-[12px] font-semibold">{t("conversion.manu.col.country")} <span className="text-danger">*</span></Label>
+                <Popover open={countryOpen} onOpenChange={setCountryOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="outline"
+                      role="combobox"
+                      aria-expanded={countryOpen}
+                      className="w-full justify-between min-h-9 h-auto py-1.5 text-[13px] font-normal"
+                    >
+                      <div className="flex flex-wrap gap-1 text-left">
+                        {selectedCountries.length > 0 
+                          ? selectedCountries.map(c => COUNTRY_NAMES[c] || c).join(", ") 
+                          : "Seleccionar países..."}
+                      </div>
+                      <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-[300px] p-0">
+                    <Command>
+                      <CommandInput placeholder={t("conversion.manu.searchCountry") as string} />
+                      <CommandList>
+                        <CommandEmpty>No se encontró.</CommandEmpty>
+                        <CommandGroup>
+                          {Object.entries(COUNTRY_NAMES).sort((a, b) => a[1].localeCompare(b[1])).map(([code, name]) => {
+                            const isSelected = selectedCountries.includes(code);
+                            return (
+                              <CommandItem
+                                key={code}
+                                value={name}
+                                onSelect={() => {
+                                  if (isSelected) {
+                                    setSelectedCountries(prev => prev.filter(c => c !== code));
+                                    setNewContacts(prev => prev.filter(c => c.country !== code));
+                                  } else {
+                                    setSelectedCountries(prev => [...prev, code]);
+                                    setNewContacts(prev => [...prev, { country: code, phone: "", email: "", role: "", name: "" }]);
+                                  }
+                                }}
+                                className="cursor-pointer"
+                              >
+                                <Check className={cn("mr-2 h-4 w-4", isSelected ? "opacity-100" : "opacity-0")} />
+                                {name}
+                              </CommandItem>
+                            );
+                          })}
+                        </CommandGroup>
+                      </CommandList>
+                    </Command>
+                  </PopoverContent>
+                </Popover>
+              </div>
+
+              {/* Row 4: Main Contacts Section */}
+              <div className="grid gap-3 p-4 bg-muted/20 rounded-lg border border-border">
                 <div className="flex items-center justify-between mb-1">
-                  <Label className="text-[12px] font-semibold">Operational Contacts</Label>
+                  <div>
+                    <Label className="text-[12.5px] font-semibold">{t("conversion.manu.col.mainContacts")}</Label>
+                    <p className="text-[11px] text-muted-foreground">Primary operational and commercial points of contact</p>
+                  </div>
                   <Button 
                     variant="outline" 
                     size="sm" 
@@ -334,9 +379,9 @@ export function ConversionManufacturersTab({
                       const initialCountry = selectedCountries.length === 1 ? selectedCountries[0] : "";
                       setNewContacts([...newContacts, { country: initialCountry, phone: "", email: "", role: "", name: "" }]);
                     }}
-                    className="h-7 text-[11px] px-2"
+                    className="h-7 text-[11px] px-2.5 gap-1"
                   >
-                    <Plus className="w-3 h-3 mr-1" />
+                    <Plus className="w-3.5 h-3.5" />
                     {t("conversion.manu.addContact")}
                   </Button>
                 </div>
@@ -345,8 +390,9 @@ export function ConversionManufacturersTab({
                   <p className="text-[12px] text-muted-foreground text-center py-4 italic">No contacts defined. Add one using the button above.</p>
                 ) : (
                   newContacts.map((contact, idx) => (
-                    <div key={idx} className="relative group p-3 rounded-lg border bg-background flex flex-col gap-3">
+                    <div key={idx} className="relative group p-3 rounded-lg border bg-background flex flex-col gap-2.5">
                       <button 
+                        type="button"
                         onClick={() => {
                           const updated = [...newContacts];
                           updated.splice(idx, 1);
@@ -358,7 +404,7 @@ export function ConversionManufacturersTab({
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
 
-                      <div className="grid grid-cols-[150px_1fr_1fr] gap-3 pr-8">
+                      <div className="grid grid-cols-1 sm:grid-cols-[140px_1fr_1fr] gap-2.5 pr-6">
                         <div className="grid gap-1">
                           <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Country</Label>
                           <select 
@@ -368,7 +414,7 @@ export function ConversionManufacturersTab({
                               updated[idx].country = e.target.value;
                               setNewContacts(updated);
                             }}
-                            className="flex h-8 w-full items-center justify-between rounded-md border border-input bg-background px-2 py-1 text-[12px] shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                            className="flex h-8 w-full items-center justify-between rounded-md border border-input bg-background px-2 py-1 text-[12px] shadow-sm"
                           >
                             <option value="">Select...</option>
                             {selectedCountries.map(code => (
@@ -377,9 +423,9 @@ export function ConversionManufacturersTab({
                           </select>
                         </div>
                         <div className="grid gap-1">
-                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Name</Label>
+                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Contact Name</Label>
                           <Input 
-                            placeholder="Contact name" 
+                            placeholder="e.g. John Doe" 
                             value={contact.name || ""} 
                             onChange={e => {
                               const updated = [...newContacts];
@@ -390,9 +436,9 @@ export function ConversionManufacturersTab({
                           />
                         </div>
                         <div className="grid gap-1">
-                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Role</Label>
+                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Role / Title</Label>
                           <Input 
-                            placeholder="E.g. KAM" 
+                            placeholder="e.g. Key Account Manager" 
                             value={contact.role || ""} 
                             onChange={e => {
                               const updated = [...newContacts];
@@ -404,7 +450,7 @@ export function ConversionManufacturersTab({
                         </div>
                       </div>
                       
-                      <div className="grid grid-cols-2 gap-3 pr-8">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pr-6">
                         <div className="grid gap-1">
                           <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Email</Label>
                           <Input 
@@ -437,13 +483,14 @@ export function ConversionManufacturersTab({
                 )}
               </div>
 
-              <div className="grid gap-2">
-                <Label className="text-[12px] font-semibold">Notes</Label>
+              {/* Row 5: Notes */}
+              <div className="grid gap-1.5">
+                <Label className="text-[12px] font-semibold">{t("conversion.manu.col.notes")}</Label>
                 <Textarea 
                   value={newNotes} 
                   onChange={e => setNewNotes(e.target.value)} 
-                  className="min-h-[80px] resize-none text-[13px]" 
-                  placeholder="Additional information about the fabricator..." 
+                  className="min-h-[70px] resize-none text-[13px]" 
+                  placeholder="Additional notes about qualifications, capabilities, or agreements..." 
                 />
               </div>
             </div>
@@ -462,43 +509,49 @@ export function ConversionManufacturersTab({
           <table className="w-full text-[13px] text-left">
             <thead className="bg-muted/30">
               <tr className="border-b border-border">
-                <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
+                {/* 1. Company Name */}
+                <th className="px-5 py-4 font-semibold text-muted-foreground whitespace-nowrap min-w-[200px]">
                   <div className="flex items-center gap-1.5">
                     {t("conversion.manu.col.name")}
                     <TableFacetedFilter title={t("conversion.manu.filter.name")} options={uniqueNames} selectedValues={filterName} onSelectedChange={setFilterName} />
                   </div>
                 </th>
-                <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
+                {/* 2. SAP Vendor No. */}
+                <th className="px-4 py-4 font-semibold text-muted-foreground whitespace-nowrap min-w-[130px]">
                   <div className="flex items-center gap-1.5">
-                    {t("conversion.manu.col.country")}
-                    <TableFacetedFilter title={t("conversion.manu.filter.country")} options={uniqueCountries} selectedValues={filterCountry} onSelectedChange={setFilterCountry} />
+                    {t("conversion.manu.col.sap")}
+                    {uniqueSaps.length > 0 && (
+                      <TableFacetedFilter title={t("conversion.manu.filter.sap" as any)} options={uniqueSaps} selectedValues={filterSap} onSelectedChange={setFilterSap} />
+                    )}
                   </div>
                 </th>
-                <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
+                {/* 3. Company Address */}
+                <th className="px-4 py-4 font-semibold text-muted-foreground min-w-[170px]">
                   <div className="flex items-center gap-1.5">
-                    {t("conversion.manu.col.phone")}
-                    <TableFacetedFilter title={t("conversion.manu.filter.phone")} options={uniquePhones} selectedValues={filterPhone} onSelectedChange={setFilterPhone} />
+                    {t("conversion.manu.col.companyAddress")}
                   </div>
                 </th>
-                <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
+                {/* 4. Facilities Address */}
+                <th className="px-4 py-4 font-semibold text-muted-foreground min-w-[170px]">
                   <div className="flex items-center gap-1.5">
-                    {t("conversion.manu.col.email")}
-                    <TableFacetedFilter title={t("conversion.manu.filter.email")} options={uniqueEmails} selectedValues={filterEmail} onSelectedChange={setFilterEmail} />
+                    {t("conversion.manu.col.facilitiesAddress")}
                   </div>
                 </th>
-                <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
+                {/* 5. Main Contacts */}
+                <th className="px-5 py-4 font-semibold text-muted-foreground min-w-[280px]">
                   <div className="flex items-center gap-1.5">
-                    {t("conversion.manu.col.role")}
-                    <TableFacetedFilter title={t("conversion.manu.filter.role")} options={uniqueRoles} selectedValues={filterRole} onSelectedChange={setFilterRole} />
+                    {t("conversion.manu.col.mainContacts")}
                   </div>
                 </th>
-                <th className="px-6 py-4 font-semibold text-muted-foreground">
+                {/* 6. Notes */}
+                <th className="px-4 py-4 font-semibold text-muted-foreground min-w-[180px]">
                   <div className="flex items-center gap-1.5">
                     {t("conversion.manu.col.notes")}
                     <TableFacetedFilter title={t("conversion.manu.filter.notes")} options={uniqueNotes} selectedValues={filterNotes} onSelectedChange={setFilterNotes} />
                   </div>
                 </th>
-                <th className="px-6 py-4 font-semibold text-muted-foreground text-right"></th>
+                {/* 7. Action */}
+                <th className="px-3 py-4 font-semibold text-muted-foreground text-right w-12"></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -509,68 +562,121 @@ export function ConversionManufacturersTab({
                     className="hover:bg-muted/20 transition-colors group cursor-pointer"
                     onClick={() => handleOpenDialog(manufacturer)}
                   >
-                    <td className="px-6 py-4 align-top">
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                    {/* 1. Company Name */}
+                    <td className="px-5 py-3.5 align-top">
+                      <div className="flex items-start gap-2.5">
+                        <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0 mt-0.5">
                           <Building2 className="w-4 h-4" />
                         </div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-[14px] text-foreground">{manufacturer.name}</span>
-                          {manufacturer.activeContracts !== undefined && manufacturer.activeContracts > 0 && (
-                            <Badge variant="default" className="text-[10px] px-1.5 py-0 h-5 bg-blue-500/15 text-blue-700 hover:bg-blue-500/25 border-0">
-                              {manufacturer.activeContracts} {manufacturer.activeContracts === 1 ? 'Active contract' : 'Active contracts'}
-                            </Badge>
-                          )}
+                        <div className="flex flex-col">
+                          <span className="font-semibold text-[13.5px] text-foreground leading-snug">{manufacturer.name}</span>
+                          <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                            {manufacturer.country && (
+                              <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+                                <MapPin className="w-3 h-3 opacity-60" />
+                                {COUNTRY_NAMES[manufacturer.country] || manufacturer.country}
+                              </span>
+                            )}
+                            {(manufacturer as any).activeContracts !== undefined && (manufacturer as any).activeContracts > 0 && (
+                              <Badge variant="default" className="text-[9.5px] px-1.5 py-0 h-4 bg-blue-500/15 text-blue-700 hover:bg-blue-500/25 border-0">
+                                {(manufacturer as any).activeContracts} {((manufacturer as any).activeContracts === 1) ? 'contract' : 'contracts'}
+                              </Badge>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </td>
-                    <td className="px-6 py-4 align-top">
-                      <div className="flex flex-col gap-2 text-muted-foreground">
-                        {(manufacturer.contacts || []).map((c: any, i: number) => (
-                          <div key={i} className="flex items-center gap-2 h-5">
-                            <MapPin className="w-4 h-4 shrink-0" />
-                            <span className="font-medium truncate">{COUNTRY_NAMES[c.country] || c.country}</span>
-                          </div>
-                        ))}
-                      </div>
+
+                    {/* 2. SAP Vendor Number */}
+                    <td className="px-4 py-3.5 align-top">
+                      {manufacturer.sapVendorNumber ? (
+                        <Badge variant="secondary" className="font-mono text-[11px] px-2 py-0.5 bg-muted/60 text-foreground border border-border/70">
+                          {manufacturer.sapVendorNumber}
+                        </Badge>
+                      ) : (
+                        <span className="text-[12px] text-muted-foreground/60 italic">—</span>
+                      )}
                     </td>
-                    <td className="px-6 py-4 align-top">
-                      <div className="flex flex-col gap-2 text-muted-foreground">
-                        {(manufacturer.contacts || []).map((c: any, i: number) => (
-                          <div key={i} className="flex items-center gap-2 h-5">
-                            <Phone className="w-3.5 h-3.5 shrink-0 opacity-70" />
-                            <span className="truncate">{c.phone || "—"}</span>
-                          </div>
-                        ))}
-                      </div>
+
+                    {/* 3. Company Address */}
+                    <td className="px-4 py-3.5 align-top text-[12px] text-muted-foreground max-w-[200px]">
+                      {manufacturer.companyAddress ? (
+                        <div className="flex items-start gap-1.5">
+                          <Building2 className="w-3.5 h-3.5 shrink-0 mt-0.5 text-muted-foreground/60" />
+                          <span className="line-clamp-2" title={manufacturer.companyAddress}>{manufacturer.companyAddress}</span>
+                        </div>
+                      ) : (
+                        <span className="italic text-muted-foreground/60">—</span>
+                      )}
                     </td>
-                    <td className="px-6 py-4 align-top">
-                      <div className="flex flex-col gap-2 text-muted-foreground">
-                        {(manufacturer.contacts || []).map((c: any, i: number) => (
-                          <div key={i} className="flex items-center gap-2 h-5">
-                            <Mail className="w-3.5 h-3.5 shrink-0 opacity-70" />
-                            <span className="truncate">{c.email || "—"}</span>
-                          </div>
-                        ))}
-                      </div>
+
+                    {/* 4. Facilities Address */}
+                    <td className="px-4 py-3.5 align-top text-[12px] text-muted-foreground max-w-[200px]">
+                      {manufacturer.facilitiesAddress ? (
+                        <div className="flex items-start gap-1.5">
+                          <Factory className="w-3.5 h-3.5 shrink-0 mt-0.5 text-muted-foreground/60" />
+                          <span className="line-clamp-2" title={manufacturer.facilitiesAddress}>{manufacturer.facilitiesAddress}</span>
+                        </div>
+                      ) : (
+                        <span className="italic text-muted-foreground/60">—</span>
+                      )}
                     </td>
-                    <td className="px-6 py-4 align-top">
-                      <div className="flex flex-col gap-2 text-muted-foreground">
-                        {(manufacturer.contacts || []).map((c: any, i: number) => (
-                          <div key={i} className="flex items-center gap-2 h-5">
-                            <Briefcase className="w-3.5 h-3.5 shrink-0 opacity-70" />
-                            <span className="truncate">{c.role || "—"}</span>
-                          </div>
-                        ))}
-                      </div>
+
+                    {/* 5. Main Contacts */}
+                    <td className="px-5 py-3.5 align-top">
+                      {manufacturer.contacts && manufacturer.contacts.length > 0 ? (
+                        <div className="flex flex-col gap-2">
+                          {manufacturer.contacts.map((c, i) => (
+                            <div key={i} className="text-[12px] space-y-0.5">
+                              <div className="flex items-center gap-1.5 font-medium text-foreground">
+                                <span className="font-semibold">{c.name || "Contact"}</span>
+                                {c.role && (
+                                  <Badge variant="outline" className="text-[9.5px] px-1.5 py-0 h-4 bg-muted/40 font-normal border-border/70">
+                                    {c.role}
+                                  </Badge>
+                                )}
+                                {c.country && (
+                                  <span className="text-[10px] text-muted-foreground font-normal">
+                                    ({COUNTRY_NAMES[c.country] || c.country})
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-3 text-[11px] text-muted-foreground flex-wrap">
+                                {c.email && (
+                                  <span className="flex items-center gap-1 hover:text-foreground">
+                                    <Mail className="w-3 h-3 opacity-60" />
+                                    <span>{c.email}</span>
+                                  </span>
+                                )}
+                                {c.phone && (
+                                  <span className="flex items-center gap-1 hover:text-foreground">
+                                    <Phone className="w-3 h-3 opacity-60" />
+                                    <span>{c.phone}</span>
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-[12px] text-muted-foreground/60 italic">—</span>
+                      )}
                     </td>
-                    <td className="px-6 py-4 align-top text-muted-foreground max-w-[300px] truncate" title={manufacturer.notes}>
-                      <div className="flex items-start gap-2">
-                        <FileText className="w-4 h-4 shrink-0 mt-0.5" />
-                        <span className="line-clamp-3">{manufacturer.notes || "—"}</span>
-                      </div>
+
+                    {/* 6. Notes */}
+                    <td className="px-4 py-3.5 align-top text-muted-foreground max-w-[240px]">
+                      {manufacturer.notes ? (
+                        <div className="flex items-start gap-1.5 text-[12px]" title={manufacturer.notes}>
+                          <FileText className="w-3.5 h-3.5 shrink-0 mt-0.5 opacity-60" />
+                          <span className="line-clamp-2 leading-relaxed">{manufacturer.notes}</span>
+                        </div>
+                      ) : (
+                        <span className="text-[12px] text-muted-foreground/60 italic">—</span>
+                      )}
                     </td>
-                    <td className="px-6 py-4 align-top text-right">
+
+                    {/* 7. Delete Action */}
+                    <td className="px-3 py-3.5 align-top text-right">
                       <Button 
                         variant="ghost" 
                         size="icon" 

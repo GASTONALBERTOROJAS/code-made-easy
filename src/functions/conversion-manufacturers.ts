@@ -3,6 +3,28 @@ import { db } from "../db/index";
 import { dbConversionManufacturers, dbConversionManufacturerContacts } from "../db/migrations/schema";
 import { eq, desc } from "drizzle-orm";
 
+export interface ConversionManufacturerContact {
+  id?: string;
+  name: string;
+  country: string;
+  phone: string;
+  email: string;
+  role: string;
+}
+
+export interface ConversionManufacturerData {
+  id?: string;
+  name: string;
+  sapVendorNumber?: string;
+  companyAddress?: string;
+  facilitiesAddress?: string;
+  region?: string;
+  country?: string;
+  notes?: string;
+  active?: boolean;
+  contacts?: ConversionManufacturerContact[];
+}
+
 export const getConversionManufacturers = createServerFn({ method: "GET" }).handler(async () => {
   const manufacturers = await db.select().from(dbConversionManufacturers).orderBy(desc(dbConversionManufacturers.createdAt));
   const allContacts = await db.select().from(dbConversionManufacturerContacts);
@@ -12,6 +34,9 @@ export const getConversionManufacturers = createServerFn({ method: "GET" }).hand
     return {
       id: m.id,
       name: m.name || "",
+      sapVendorNumber: m.sapVendorNumber || "",
+      companyAddress: m.companyAddress || "",
+      facilitiesAddress: m.facilitiesAddress || "",
       region: m.region || "",
       country: m.country || "",
       notes: m.notes || "",
@@ -30,22 +55,25 @@ export const getConversionManufacturers = createServerFn({ method: "GET" }).hand
 });
 
 export const addConversionManufacturer = createServerFn({ method: "POST" })
-  .inputValidator((d: any) => d as any)
-  .handler(async ({ data }: { data: any }) => {
+  .inputValidator((d: ConversionManufacturerData) => d)
+  .handler(async ({ data }) => {
     const newId = crypto.randomUUID();
     
     await db.insert(dbConversionManufacturers).values({
       id: newId,
       name: data.name,
-      region: data.region,
-      country: data.country,
-      notes: data.notes,
+      sapVendorNumber: data.sapVendorNumber || null,
+      companyAddress: data.companyAddress || null,
+      facilitiesAddress: data.facilitiesAddress || null,
+      region: data.region || "",
+      country: data.country || "",
+      notes: data.notes || null,
       active: true,
       createdAt: new Date().toISOString(),
     });
 
     if (data.contacts && data.contacts.length > 0) {
-      const contactsToInsert = data.contacts.map((c: any) => ({
+      const contactsToInsert = data.contacts.map((c) => ({
         id: crypto.randomUUID(),
         manufacturerId: newId,
         name: c.name,
@@ -61,14 +89,17 @@ export const addConversionManufacturer = createServerFn({ method: "POST" })
   });
 
 export const updateConversionManufacturer = createServerFn({ method: "POST" })
-  .inputValidator((d: any) => d as any)
-  .handler(async ({ data }: { data: any }) => {
+  .inputValidator((d: ConversionManufacturerData & { id: string }) => d)
+  .handler(async ({ data }) => {
     // Update main info
     await db.update(dbConversionManufacturers).set({
       name: data.name,
-      region: data.region,
-      country: data.country,
-      notes: data.notes,
+      sapVendorNumber: data.sapVendorNumber || null,
+      companyAddress: data.companyAddress || null,
+      facilitiesAddress: data.facilitiesAddress || null,
+      region: data.region || "",
+      country: data.country || "",
+      notes: data.notes || null,
       active: data.active
     }).where(eq(dbConversionManufacturers.id, data.id));
 
@@ -76,7 +107,7 @@ export const updateConversionManufacturer = createServerFn({ method: "POST" })
     await db.delete(dbConversionManufacturerContacts).where(eq(dbConversionManufacturerContacts.manufacturerId, data.id));
     
     if (data.contacts && data.contacts.length > 0) {
-      const contactsToInsert = data.contacts.map((c: any) => ({
+      const contactsToInsert = data.contacts.map((c) => ({
         id: crypto.randomUUID(),
         manufacturerId: data.id,
         name: c.name,

@@ -613,6 +613,9 @@ export const dbInternalsLogisticsTiers = schema03Entrega.table("db_internals_log
 export const dbConversionManufacturers = schema03Entrega.table("db_conversion_manufacturers", {
 	id: text("id").primaryKey(), // UUID
 	name: text("name"),
+	sapVendorNumber: text("sap_vendor_number"),
+	companyAddress: text("company_address"),
+	facilitiesAddress: text("facilities_address"),
 	region: text("region"),
 	country: text("country"),
 	notes: text("notes"),
