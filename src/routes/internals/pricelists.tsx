@@ -2728,18 +2728,7 @@ function InternalsPriceListPage() {
                     </table>
                   </div>
 
-                  {/* Matrix Footer Notes */}
-                  <div className="p-3 bg-muted/40 border-t border-border flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                    <div className="flex items-center gap-2">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-background border text-foreground font-medium">
-                        💡 Freight rates per tower
-                      </span>
-                      <span>All rates quoted in EUR under Incoterm DAP to tower manufacturer site.</span>
-                    </div>
-                    <div className="font-mono text-[10px]">
-                      Exchange rate: 1 EUR = 8.18 RMB (Far East)
-                    </div>
-                  </div>
+
                 </Card>
               )}
 
