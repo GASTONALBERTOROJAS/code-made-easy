@@ -1124,23 +1124,65 @@ function InternalsPriceListPage() {
       (c) => c.supplierName === selectedSup.name && c.deliveryDestinationType === inherentDestType
     );
 
+    // Identify unique tiers configured for this supplier, sorted by minQuantity
+    const supplierTierSpecs: { min: number; max: number | null; label: string; colName: string }[] = [];
+    const seenTiers = new Set<string>();
+
+    supContracts.forEach((c) => {
+      (c.tiers || []).forEach((t) => {
+        const key = `${t.minQuantity}-${t.maxQuantity ?? "plus"}`;
+        if (!seenTiers.has(key)) {
+          seenTiers.add(key);
+          const label =
+            t.maxQuantity !== null && t.maxQuantity !== undefined
+              ? `${t.minQuantity}–${t.maxQuantity} Sets`
+              : `${t.minQuantity}+ Sets`;
+          const colName = `Cost (${label})`;
+          supplierTierSpecs.push({
+            min: Number(t.minQuantity),
+            max: t.maxQuantity !== null && t.maxQuantity !== undefined ? Number(t.maxQuantity) : null,
+            label,
+            colName,
+          });
+        }
+      });
+    });
+
+    supplierTierSpecs.sort((a, b) => a.min - b.min);
+
+    // Fallback if supplier has no existing contracts yet
+    if (supplierTierSpecs.length === 0) {
+      supplierTierSpecs.push(
+        { min: 1, max: 4, label: "1–4 Sets", colName: "Cost (1–4 Sets)" },
+        { min: 5, max: 19, label: "5–19 Sets", colName: "Cost (5–19 Sets)" },
+        { min: 20, max: null, label: "20+ Sets", colName: "Cost (20+ Sets)" }
+      );
+    }
+
     const templateRows: any[] = [];
 
     if (supContracts.length > 0) {
       for (const c of supContracts) {
-        const tier1 = c.tiers?.find((t) => t.minQuantity === 1);
-        const tier2 = c.tiers?.find((t) => t.minQuantity === 6 || (t.minQuantity > 1 && t.minQuantity <= 10));
-        const tier3 = c.tiers?.find((t) => t.minQuantity >= 11 || (t.maxQuantity === null && t.minQuantity > 1));
-
-        templateRows.push({
+        const row: Record<string, any> = {
           "Destination Country *": normalizeDestinationName(c.destinationCountry || c.destinationName),
           "Incoterm": c.incoterm || "DAP",
           "Currency *": (c.currency || "EUR").toUpperCase(),
           "Exchange Rate (FX to EUR)": c.exchangeRate ?? 1.0,
-          "Tier 1-5 Sets Cost *": tier1?.costPerSet ?? "",
-          "Tier 6-15 Sets Cost": tier2?.costPerSet ?? "",
-          "Tier 16+ Sets Cost": tier3?.costPerSet ?? "",
+        };
+
+        supplierTierSpecs.forEach((spec, idx) => {
+          const matchingTier =
+            c.tiers?.find(
+              (t) =>
+                t.minQuantity === spec.min &&
+                (spec.max === null ? t.maxQuantity === null : t.maxQuantity === spec.max)
+            ) || c.tiers?.[idx];
+
+          const headerName = idx === 0 ? `${spec.colName} *` : spec.colName;
+          row[headerName] = matchingTier?.costPerSet ?? "";
         });
+
+        templateRows.push(row);
       }
     } else {
       const defaultDestinations = [
@@ -1154,34 +1196,39 @@ function InternalsPriceListPage() {
       ];
 
       for (const d of defaultDestinations) {
-        templateRows.push({
+        const row: Record<string, any> = {
           "Destination Country *": d,
           "Incoterm": "DAP",
           "Currency *": "EUR",
           "Exchange Rate (FX to EUR)": 1.0,
-          "Tier 1-5 Sets Cost *": "",
-          "Tier 6-15 Sets Cost": "",
-          "Tier 16+ Sets Cost": "",
+        };
+
+        supplierTierSpecs.forEach((spec, idx) => {
+          const headerName = idx === 0 ? `${spec.colName} *` : spec.colName;
+          row[headerName] = "";
         });
+
+        templateRows.push(row);
       }
     }
 
     const ws = XLSX.utils.json_to_sheet(templateRows);
-    ws["!cols"] = [
-      { wch: 28 },
-      { wch: 12 },
-      { wch: 14 },
-      { wch: 24 },
-      { wch: 22 },
-      { wch: 22 },
-      { wch: 22 },
+    const colWidths = [
+      { wch: 28 }, // Destination Country
+      { wch: 12 }, // Incoterm
+      { wch: 14 }, // Currency
+      { wch: 24 }, // Exchange Rate
     ];
+    supplierTierSpecs.forEach(() => {
+      colWidths.push({ wch: 20 });
+    });
+    ws["!cols"] = colWidths;
 
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Logistics Agreements");
     const safeSupName = selectedSup.name.replace(/[^a-zA-Z0-9_-]/g, "_");
     XLSX.writeFile(wb, `Logistics_Agreements_Template_${safeSupName}.xlsx`);
-    toast.success(`Template downloaded with logistics data for ${selectedSup.name}.`);
+    toast.success(`Template downloaded with ${supplierTierSpecs.length} volume tiers for ${selectedSup.name}.`);
   };
 
   const handleLogisticsExcelFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1273,15 +1320,75 @@ function InternalsPriceListPage() {
           }
         }
 
-        const headers = (rows[headerRowIdx] || []).map((h: any) => String(h || "").trim().toLowerCase());
-        const destCountryIdx = headers.findIndex((h) => h.includes("country") || h.includes("pais") || h.includes("destination") || h.includes("destino"));
-        const destNameIdx = headers.findIndex((h) => h.includes("destination name") || h.includes("nombre destino"));
-        const incotermIdx = headers.findIndex((h) => h.includes("incoterm"));
-        const currencyIdx = headers.findIndex((h) => h.includes("currency") || h.includes("moneda") || h.includes("divisa"));
-        const fxIdx = headers.findIndex((h) => h.includes("exchange") || h.includes("fx") || h.includes("tipo de cambio") || (h.includes("rate") && !h.includes("transit") && !h.includes("best")));
-        const tier1Idx = headers.findIndex((h) => h.includes("tier 1") || h.includes("1-5") || h.includes("tier 1-5"));
-        const tier2Idx = headers.findIndex((h) => h.includes("tier 2") || h.includes("6-15") || h.includes("tier 6-15"));
-        const tier3Idx = headers.findIndex((h) => h.includes("tier 3") || h.includes("16+") || h.includes("tier 16"));
+        const rawHeaders = (rows[headerRowIdx] || []).map((h: any) => String(h || "").trim());
+        const lowerHeaders = rawHeaders.map((h) => h.toLowerCase());
+
+        const destCountryIdx = lowerHeaders.findIndex((h) => h.includes("country") || h.includes("pais") || h.includes("destination") || h.includes("destino"));
+        const destNameIdx = lowerHeaders.findIndex((h) => h.includes("destination name") || h.includes("nombre destino"));
+        const incotermIdx = lowerHeaders.findIndex((h) => h.includes("incoterm"));
+        const currencyIdx = lowerHeaders.findIndex((h) => h.includes("currency") || h.includes("moneda") || h.includes("divisa"));
+        const fxIdx = lowerHeaders.findIndex((h) => h.includes("exchange") || h.includes("fx") || h.includes("tipo de cambio") || (h.includes("rate") && !h.includes("transit") && !h.includes("best")));
+
+        // Dynamically detect all tier columns in file
+        interface DetectedTierCol {
+          colIdx: number;
+          header: string;
+          minQuantity: number;
+          maxQuantity: number | null;
+        }
+
+        const detectedTierCols: DetectedTierCol[] = [];
+
+        rawHeaders.forEach((h, colIdx) => {
+          if (colIdx === destCountryIdx || colIdx === destNameIdx || colIdx === incotermIdx || colIdx === currencyIdx || colIdx === fxIdx) {
+            return;
+          }
+
+          const hClean = h.toLowerCase();
+          // Match range e.g. "1-2", "1–2", "3-4", "5-9", "5–19", "6-15", "1-4"
+          const rangeMatch = hClean.match(/(\d+)\s*[-–]\s*(\d+)/);
+          if (rangeMatch) {
+            detectedTierCols.push({
+              colIdx,
+              header: h,
+              minQuantity: parseInt(rangeMatch[1], 10),
+              maxQuantity: parseInt(rangeMatch[2], 10),
+            });
+            return;
+          }
+
+          // Match plus e.g. "10+", "16+", "20+"
+          const plusMatch = hClean.match(/(\d+)\s*\+/);
+          if (plusMatch) {
+            detectedTierCols.push({
+              colIdx,
+              header: h,
+              minQuantity: parseInt(plusMatch[1], 10),
+              maxQuantity: null,
+            });
+            return;
+          }
+
+          // Match "tier 1", "tier 2", "tier 3" if no numbers found
+          if (hClean.includes("tier 1") || hClean.includes("base")) {
+            detectedTierCols.push({ colIdx, header: h, minQuantity: 1, maxQuantity: 4 });
+          } else if (hClean.includes("tier 2")) {
+            detectedTierCols.push({ colIdx, header: h, minQuantity: 5, maxQuantity: 19 });
+          } else if (hClean.includes("tier 3")) {
+            detectedTierCols.push({ colIdx, header: h, minQuantity: 20, maxQuantity: null });
+          }
+        });
+
+        detectedTierCols.sort((a, b) => a.minQuantity - b.minQuantity);
+
+        // Fallback if no tier columns detected
+        if (detectedTierCols.length === 0) {
+          rawHeaders.forEach((h, colIdx) => {
+            if (colIdx !== destCountryIdx && colIdx !== destNameIdx && colIdx !== incotermIdx && colIdx !== currencyIdx && colIdx !== fxIdx) {
+              detectedTierCols.push({ colIdx, header: h, minQuantity: 1, maxQuantity: null });
+            }
+          });
+        }
 
         const isDirectToSite = getInternalsComponentDestination(activeCategory) === "Direct to Site";
         const deliveryDestinationType = isDirectToSite ? "direct_to_site" : "to_tower_manufacturer";
@@ -1300,9 +1407,16 @@ function InternalsPriceListPage() {
           const rowCurrency = currencyIdx >= 0 && row[currencyIdx] ? String(row[currencyIdx]).trim().toUpperCase() : "EUR";
           const rowFx = fxIdx >= 0 && row[fxIdx] !== undefined && row[fxIdx] !== null && String(row[fxIdx]).trim() !== "" ? Number(row[fxIdx]) || 1.0 : 1.0;
 
-          const t1Cost = tier1Idx >= 0 && row[tier1Idx] !== undefined && row[tier1Idx] !== null && String(row[tier1Idx]).trim() !== "" ? Number(row[tier1Idx]) || 0 : 0;
-          const t2Cost = tier2Idx >= 0 && row[tier2Idx] !== undefined && row[tier2Idx] !== null && String(row[tier2Idx]).trim() !== "" ? Number(row[tier2Idx]) : (t1Cost ? t1Cost * 0.85 : 0);
-          const t3Cost = tier3Idx >= 0 && row[tier3Idx] !== undefined && row[tier3Idx] !== null && String(row[tier3Idx]).trim() !== "" ? Number(row[tier3Idx]) : (t1Cost ? t1Cost * 0.72 : 0);
+          const parsedTiers = detectedTierCols.map((tc) => {
+            const rawVal = row[tc.colIdx];
+            const cost = rawVal !== undefined && rawVal !== null && String(rawVal).trim() !== "" ? Number(rawVal) : 0;
+            return {
+              minQuantity: tc.minQuantity,
+              maxQuantity: tc.maxQuantity,
+              costPerSet: Number(cost.toFixed(2)),
+              currency: rowCurrency,
+            };
+          });
 
           parsedAgreements.push({
             logisticsProvider: provider,
@@ -1315,11 +1429,7 @@ function InternalsPriceListPage() {
             currency: rowCurrency,
             exchangeRate: rowFx,
             status: "active",
-            tiers: [
-              { minQuantity: 1, maxQuantity: 5, costPerSet: Number(t1Cost.toFixed(2)), currency: rowCurrency },
-              { minQuantity: 6, maxQuantity: 15, costPerSet: Number(t2Cost.toFixed(2)), currency: rowCurrency },
-              { minQuantity: 16, maxQuantity: null, costPerSet: Number(t3Cost.toFixed(2)), currency: rowCurrency },
-            ],
+            tiers: parsedTiers,
           });
         }
 
@@ -2436,18 +2546,18 @@ function InternalsPriceListPage() {
                   )}
                 </div>
 
-                {/* Volume Tier Selector */}
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1">
-                    <Boxes className="w-3.5 h-3.5 text-primary" /> Volume Tier:
+                {/* Project Volume Simulation Selector */}
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1.5">
+                    <Boxes className="w-3.5 h-3.5 text-primary" /> Project Volume:
                   </span>
                   <div className="flex items-center gap-1 bg-muted/60 p-0.5 rounded-lg border border-border/80">
                     {[
-                      { label: "1–2 Sets", qty: 1 },
-                      { label: "3–4 Sets", qty: 3 },
-                      { label: "5–9 Sets", qty: 5 },
-                      { label: "10–19 Sets", qty: 10 },
-                      { label: "20+ Sets", qty: 20 },
+                      { label: "1 Tower", qty: 1 },
+                      { label: "3 Towers", qty: 3 },
+                      { label: "5 Towers", qty: 5 },
+                      { label: "10 Towers", qty: 10 },
+                      { label: "20+ Towers", qty: 20 },
                     ].map((opt) => {
                       const isSelected = logisticsSelectedQty === opt.qty;
                       return (
@@ -2465,6 +2575,21 @@ function InternalsPriceListPage() {
                         </button>
                       );
                     })}
+                  </div>
+                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground bg-muted/40 px-2 py-0.5 rounded border border-border/60">
+                    <span className="text-[10px]">Custom:</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={200}
+                      value={logisticsSelectedQty}
+                      onChange={(e) => {
+                        const v = parseInt(e.target.value, 10);
+                        if (!isNaN(v) && v >= 1) setLogisticsSelectedQty(v);
+                      }}
+                      className="w-12 h-6 text-xs font-mono font-bold text-center bg-background border border-border/80 rounded text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                    />
+                    <span className="text-[10px]">towers</span>
                   </div>
                 </div>
               </div>
@@ -2582,7 +2707,7 @@ function InternalsPriceListPage() {
                               <span>Delivery Destination / Region</span>
                             </div>
                             <div className="text-[10px] font-normal text-muted-foreground mt-0.5">
-                              Comparing freight rates for {logisticsSelectedQty} sets volume
+                              Simulating freight rates for {logisticsSelectedQty} tower{logisticsSelectedQty > 1 ? "s" : ""} (each provider applies matching tier)
                             </div>
                           </th>
 
@@ -3622,7 +3747,7 @@ function InternalsPriceListPage() {
                     : "Click to select or drag and drop Logistics Excel file"}
               </p>
               <p className="text-[11px] text-muted-foreground mt-1">
-                Reads routing, destination, and volume freight tiers (Tier 1-5, Tier 6-15, Tier 16+)
+                Reads destination, currency, exchange rate, and supplier-specific volume discount tiers
               </p>
             </div>
 
