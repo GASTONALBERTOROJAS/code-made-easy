@@ -437,13 +437,15 @@ function InternalsPriceListPage() {
   }, [relevantLogisticsContracts]);
 
   const logisticsSuppliers = useMemo(() => {
-    const map = new Map<string, { name: string; incoterm: string; origin: string }>();
+    const map = new Map<string, { name: string; incoterm: string; origin: string; currency: string; exchangeRate: number }>();
     relevantLogisticsContracts.forEach((c) => {
       if (!map.has(c.supplierName)) {
         map.set(c.supplierName, {
           name: c.supplierName,
           incoterm: c.incoterm || "DAP",
           origin: c.originCountry || "EU",
+          currency: (c.currency || "EUR").toUpperCase(),
+          exchangeRate: Number(c.exchangeRate) || 1.0,
         });
       }
     });
@@ -1133,9 +1135,11 @@ function InternalsPriceListPage() {
         templateRows.push({
           "Destination Country *": normalizeDestinationName(c.destinationCountry || c.destinationName),
           "Incoterm": c.incoterm || "DAP",
-          "Tier 1-5 Sets Cost (€) *": tier1?.costPerSet ?? "",
-          "Tier 6-15 Sets Cost (€)": tier2?.costPerSet ?? "",
-          "Tier 16+ Sets Cost (€)": tier3?.costPerSet ?? "",
+          "Currency *": (c.currency || "EUR").toUpperCase(),
+          "Exchange Rate (FX to EUR)": c.exchangeRate ?? 1.0,
+          "Tier 1-5 Sets Cost *": tier1?.costPerSet ?? "",
+          "Tier 6-15 Sets Cost": tier2?.costPerSet ?? "",
+          "Tier 16+ Sets Cost": tier3?.costPerSet ?? "",
         });
       }
     } else {
@@ -1153,9 +1157,11 @@ function InternalsPriceListPage() {
         templateRows.push({
           "Destination Country *": d,
           "Incoterm": "DAP",
-          "Tier 1-5 Sets Cost (€) *": "",
-          "Tier 6-15 Sets Cost (€)": "",
-          "Tier 16+ Sets Cost (€)": "",
+          "Currency *": "EUR",
+          "Exchange Rate (FX to EUR)": 1.0,
+          "Tier 1-5 Sets Cost *": "",
+          "Tier 6-15 Sets Cost": "",
+          "Tier 16+ Sets Cost": "",
         });
       }
     }
@@ -1164,9 +1170,11 @@ function InternalsPriceListPage() {
     ws["!cols"] = [
       { wch: 28 },
       { wch: 12 },
+      { wch: 14 },
       { wch: 24 },
-      { wch: 24 },
-      { wch: 24 },
+      { wch: 22 },
+      { wch: 22 },
+      { wch: 22 },
     ];
 
     const wb = XLSX.utils.book_new();
@@ -1269,6 +1277,8 @@ function InternalsPriceListPage() {
         const destCountryIdx = headers.findIndex((h) => h.includes("country") || h.includes("pais") || h.includes("destination") || h.includes("destino"));
         const destNameIdx = headers.findIndex((h) => h.includes("destination name") || h.includes("nombre destino"));
         const incotermIdx = headers.findIndex((h) => h.includes("incoterm"));
+        const currencyIdx = headers.findIndex((h) => h.includes("currency") || h.includes("moneda") || h.includes("divisa"));
+        const fxIdx = headers.findIndex((h) => h.includes("exchange") || h.includes("fx") || h.includes("tipo de cambio") || (h.includes("rate") && !h.includes("transit") && !h.includes("best")));
         const tier1Idx = headers.findIndex((h) => h.includes("tier 1") || h.includes("1-5") || h.includes("tier 1-5"));
         const tier2Idx = headers.findIndex((h) => h.includes("tier 2") || h.includes("6-15") || h.includes("tier 6-15"));
         const tier3Idx = headers.findIndex((h) => h.includes("tier 3") || h.includes("16+") || h.includes("tier 16"));
@@ -1287,6 +1297,8 @@ function InternalsPriceListPage() {
           if (!destNormalized || destNormalized.toLowerCase().includes("total") || destNormalized.startsWith("#")) continue;
 
           const incoterm = incotermIdx >= 0 && row[incotermIdx] ? String(row[incotermIdx]).trim() : "DAP";
+          const rowCurrency = currencyIdx >= 0 && row[currencyIdx] ? String(row[currencyIdx]).trim().toUpperCase() : "EUR";
+          const rowFx = fxIdx >= 0 && row[fxIdx] !== undefined && row[fxIdx] !== null && String(row[fxIdx]).trim() !== "" ? Number(row[fxIdx]) || 1.0 : 1.0;
 
           const t1Cost = tier1Idx >= 0 && row[tier1Idx] !== undefined && row[tier1Idx] !== null && String(row[tier1Idx]).trim() !== "" ? Number(row[tier1Idx]) || 0 : 0;
           const t2Cost = tier2Idx >= 0 && row[tier2Idx] !== undefined && row[tier2Idx] !== null && String(row[tier2Idx]).trim() !== "" ? Number(row[tier2Idx]) : (t1Cost ? t1Cost * 0.85 : 0);
@@ -1300,12 +1312,13 @@ function InternalsPriceListPage() {
             originCountry,
             destinationCountry: destNormalized,
             transitTimeWeeks: null,
-            currency: "EUR",
+            currency: rowCurrency,
+            exchangeRate: rowFx,
             status: "active",
             tiers: [
-              { minQuantity: 1, maxQuantity: 5, costPerSet: Number(t1Cost.toFixed(2)), currency: "EUR" },
-              { minQuantity: 6, maxQuantity: 15, costPerSet: Number(t2Cost.toFixed(2)), currency: "EUR" },
-              { minQuantity: 16, maxQuantity: null, costPerSet: Number(t3Cost.toFixed(2)), currency: "EUR" },
+              { minQuantity: 1, maxQuantity: 5, costPerSet: Number(t1Cost.toFixed(2)), currency: rowCurrency },
+              { minQuantity: 6, maxQuantity: 15, costPerSet: Number(t2Cost.toFixed(2)), currency: rowCurrency },
+              { minQuantity: 16, maxQuantity: null, costPerSet: Number(t3Cost.toFixed(2)), currency: rowCurrency },
             ],
           });
         }
@@ -2596,6 +2609,15 @@ function InternalsPriceListPage() {
                                   <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
                                     {sup.incoterm || "DAP"}
                                   </span>
+
+                                  {sup.currency && sup.currency !== "EUR" && (
+                                    <span
+                                      className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold uppercase bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20"
+                                      title={`Contract currency: ${sup.currency} (Exchange Rate: ${sup.exchangeRate} to EUR)`}
+                                    >
+                                      {sup.currency}
+                                    </span>
+                                  )}
                                 </div>
                               </div>
                             </th>
@@ -2628,24 +2650,35 @@ function InternalsPriceListPage() {
                             // Calculate costs for all suppliers
                             const supplierOffers = logisticsSuppliers.map((sup) => {
                               const contract = contractsForDest.find((c) => c.supplierName === sup.name);
-                              if (!contract) return { sup, contract: null, tier: null, cost: null };
+                              if (!contract) return { sup, contract: null, tier: null, cost: null, costEur: null, isForeign: false, rawCurrency: "EUR", rawFx: 1.0 };
                               const matchingTier =
                                 contract.tiers.find(
                                   (t) =>
                                     logisticsSelectedQty >= t.minQuantity &&
                                     (t.maxQuantity === null || logisticsSelectedQty <= t.maxQuantity)
                                 ) || contract.tiers[contract.tiers.length - 1];
+
+                              const costOriginal = matchingTier?.costPerSet ?? null;
+                              const rawCurrency = (contract.currency || "EUR").toUpperCase();
+                              const rawFx = Number(contract.exchangeRate) || 1.0;
+                              const isForeign = rawCurrency !== "EUR" && rawFx > 0 && rawFx !== 1.0;
+                              const costEur = costOriginal !== null ? (isForeign ? costOriginal / rawFx : costOriginal) : null;
+
                               return {
                                 sup,
                                 contract,
                                 tier: matchingTier,
-                                cost: matchingTier?.costPerSet ?? null,
+                                cost: costOriginal,
+                                costEur,
+                                isForeign,
+                                rawCurrency,
+                                rawFx,
                               };
                             });
 
                             const validCosts = supplierOffers
-                              .filter((o) => o.cost !== null && o.cost !== undefined)
-                              .map((o) => o.cost as number);
+                              .filter((o) => o.costEur !== null && o.costEur !== undefined)
+                              .map((o) => o.costEur as number);
 
                             const minCost = validCosts.length > 0 ? Math.min(...validCosts) : null;
                             const hasMultipleOffers = validCosts.length > 1;
@@ -2666,8 +2699,8 @@ function InternalsPriceListPage() {
                                 </td>
 
                                 {/* Supplier Columns */}
-                                {supplierOffers.map(({ sup, tier, cost }) => {
-                                  if (cost === null || cost === undefined) {
+                                {supplierOffers.map(({ sup, tier, cost, costEur, isForeign, rawCurrency, rawFx }) => {
+                                  if (costEur === null || costEur === undefined) {
                                     return (
                                       <td key={sup.name} className="p-3 text-center border-l bg-muted/10">
                                         <span className="text-muted-foreground/50 text-[11px] italic font-medium">
@@ -2677,7 +2710,7 @@ function InternalsPriceListPage() {
                                     );
                                   }
 
-                                  const isBest = minCost !== null && cost === minCost;
+                                  const isBest = minCost !== null && Math.abs(costEur - minCost) < 0.01;
                                   const tierLabel = tier?.maxQuantity
                                     ? `${tier.minQuantity}–${tier.maxQuantity} sets`
                                     : `${tier?.minQuantity}+ sets`;
@@ -2691,7 +2724,8 @@ function InternalsPriceListPage() {
                                           : ""
                                       }`}
                                     >
-                                      <div className="flex flex-col items-center justify-center gap-1">
+                                      <div className="flex flex-col items-center justify-center gap-0.5">
+                                        {/* Normalized Cost in EUR */}
                                         <div
                                           className={`font-mono font-bold text-sm ${
                                             isBest && hasMultipleOffers
@@ -2699,14 +2733,25 @@ function InternalsPriceListPage() {
                                               : "text-foreground"
                                           }`}
                                         >
-                                          {cost.toLocaleString("en-US", {
+                                          {costEur.toLocaleString("en-US", {
                                             minimumFractionDigits: 2,
                                             maximumFractionDigits: 2,
                                           })}{" "}
                                           €
                                         </div>
 
-                                        <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                                        {/* If foreign currency, show original quote & FX rate */}
+                                        {isForeign && cost !== null && (
+                                          <div className="text-[10px] text-muted-foreground font-mono">
+                                            {cost.toLocaleString("en-US", {
+                                              minimumFractionDigits: 2,
+                                              maximumFractionDigits: 2,
+                                            })}{" "}
+                                            {rawCurrency} (@{rawFx})
+                                          </div>
+                                        )}
+
+                                        <div className="flex items-center justify-center gap-1.5 flex-wrap mt-0.5">
                                           {isBest && hasMultipleOffers && (
                                             <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-600 text-white shadow-2xs">
                                               Best Offer
@@ -2917,13 +2962,18 @@ function InternalsPriceListPage() {
                                       const label = t.maxQuantity
                                         ? `${t.minQuantity}–${t.maxQuantity} sets`
                                         : `${t.minQuantity}+ sets`;
+                                      const cCur = (c.currency || "EUR").toUpperCase();
+                                      const cFx = Number(c.exchangeRate) || 1.0;
+                                      const isFx = cCur !== "EUR" && cFx > 0 && cFx !== 1.0;
+                                      const sym = cCur === "USD" ? "$" : cCur === "RMB" || cCur === "CNY" ? "¥" : "€";
                                       return (
                                         <span
                                           key={t.id || `${t.minQuantity}-${t.maxQuantity}`}
                                           className="px-2 py-0.5 rounded text-[10px] font-mono bg-muted/60 text-foreground border border-border/60"
                                         >
                                           <span className="text-muted-foreground mr-1">{label}:</span>
-                                          <span className="font-bold">{t.costPerSet.toLocaleString("en-US")} €</span>
+                                          <span className="font-bold">{t.costPerSet.toLocaleString("en-US")} {sym}</span>
+                                          {isFx && <span className="ml-1 text-[9px] text-muted-foreground opacity-75">(@{cFx})</span>}
                                         </span>
                                       );
                                     })}

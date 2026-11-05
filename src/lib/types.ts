@@ -641,6 +641,7 @@ export interface InternalsLogisticsContract {
   destinationCountry?: string | null;
   transitTimeWeeks?: number | null;
   currency: string;
+  exchangeRate?: number | null;
   status: "active" | "draft" | "expired";
   notes?: string | null;
   tiers: InternalsLogisticsTier[];

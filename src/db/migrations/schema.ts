@@ -514,6 +514,7 @@ export const dbInternalsPricelists = schema03Entrega.table("db_internals_priceli
 	year: bigint("year", { mode: "number" }).notNull().default(2027),
 	round: text("round").notNull().default("Round 1"), // "Round 1", "Round 2", "Final / Awarded"
 	currency: text("currency").notNull().default("EUR"),
+	exchangeRate: real("exchange_rate").default(1.0),
 	status: text("status").notNull().default("active"), // "draft", "negotiation", "approved", "active"
 	isAwarded: boolean("is_awarded").default(false),
 	awardedSow: real("awarded_sow").default(0), // Share of wallet e.g. 0.46, 0.54
@@ -591,6 +592,7 @@ export const dbInternalsLogisticsContracts = schema03Entrega.table("db_internals
 	destinationCountry: text("destination_country"),
 	transitTimeWeeks: bigint("transit_time_weeks", { mode: "number" }).default(2),
 	currency: text("currency").notNull().default("EUR"),
+	exchangeRate: real("exchange_rate").default(1.0),
 	status: text("status").notNull().default("active"), // "active", "draft", "expired"
 	notes: text("notes"),
 	createdAt: timestamp("created_at").defaultNow(),
@@ -604,6 +606,7 @@ export const dbInternalsLogisticsTiers = schema03Entrega.table("db_internals_log
 	maxQuantity: bigint("max_quantity", { mode: "number" }), // e.g. 5, 15, null for 16+
 	costPerSet: real("cost_per_set").notNull(), // e.g. 12000, 9500, 7800
 	currency: text("currency").notNull().default("EUR"),
+	exchangeRate: real("exchange_rate").default(1.0),
 	notes: text("notes"),
 	createdAt: timestamp("created_at").defaultNow(),
 });
