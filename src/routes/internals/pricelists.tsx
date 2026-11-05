@@ -112,7 +112,6 @@ import {
   type LogisticsDiffItem,
   type LogisticsDiffSummary,
 } from "@/functions/internals-logistics";
-import { NewLogisticsContractDialog } from "./contracts/components/NewLogisticsContractDialog";
 import type { InternalsLogisticsContract, InternalsLogisticsTier } from "@/lib/types";
 import {
   INTERNALS_COMPONENTS,
