@@ -1588,6 +1588,23 @@ function ConversionPage() {
   const [newRfqBOM, setNewRfqBOM] = useState<RfqItem[]>([]);
   const [newRfqConversionItems, setNewRfqConversionItems] = useState<RfqConversionItem[]>([]);
   const [rfqModalTab, setRfqModalTab] = useState<"scope" | "contracts" | "manufacturers" | "tco">("scope");
+  const [expandedContracts, setExpandedContracts] = useState<{
+    steel: boolean;
+    flanges: boolean;
+    doorframes: boolean;
+    internals: boolean;
+  }>({
+    steel: false,
+    flanges: false,
+    doorframes: false,
+    internals: false,
+  });
+  const toggleContractExpanded = (section: "steel" | "flanges" | "doorframes" | "internals") => {
+    setExpandedContracts((prev) => ({
+      ...prev,
+      [section]: !prev[section],
+    }));
+  };
   const [newRfqSections, setNewRfqSections] = useState<string[]>([
     "Complete Tower Unit",
   ]);
@@ -7860,11 +7877,45 @@ function ConversionPage() {
                 )}
 
                 {/* 5 CONTRACT & CONVERSION SECTIONS (FULL-WIDTH VERTICAL STACK) */}
-                <div className="space-y-5">
+                <div className="space-y-4">
+                  {/* Quick Expand / Collapse Controls */}
+                  <div className="flex items-center justify-between text-xs text-muted-foreground px-1 pb-1">
+                    <span>Direct buy supply contracts ({Object.values(expandedContracts).filter(Boolean).length}/4 expanded)</span>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setExpandedContracts({ steel: true, flanges: true, doorframes: true, internals: true })}
+                        className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+                      >
+                        Expand all
+                      </Button>
+                      <span className="text-muted-foreground/30">•</span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setExpandedContracts({ steel: false, flanges: false, doorframes: false, internals: false })}
+                        className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+                      >
+                        Collapse all
+                      </Button>
+                    </div>
+                  </div>
+
                   {/* 1. STEEL ALLOCATION */}
-                  <div className="p-4 rounded-xl border border-border bg-card/60 space-y-3 w-full">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 flex-wrap">
+                  <div className="rounded-xl border border-border bg-card/60 w-full transition-colors overflow-hidden">
+                    <div
+                      onClick={() => toggleContractExpanded("steel")}
+                      className="p-4 flex items-center justify-between cursor-pointer hover:bg-muted/20 select-none transition-colors"
+                    >
+                      <div className="flex items-center gap-2.5 flex-wrap">
+                        {expandedContracts.steel ? (
+                          <ChevronDown className="h-4 w-4 text-primary shrink-0" />
+                        ) : (
+                          <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+                        )}
                         <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
                           <Layers className="h-4 w-4 text-primary" /> 1. Steel Plates Contract
                         </span>
@@ -7873,8 +7924,19 @@ function ConversionPage() {
                             Demand: {newRfqSteel.toLocaleString()} t Net (~{Math.round(newRfqSteel * 1.03).toLocaleString()} t Gross)
                           </Badge>
                         )}
+                        {newRfqProvider && (
+                          <Badge variant="outline" className="text-[10px] font-mono bg-muted/40 text-muted-foreground border-border/60">
+                            {newRfqProvider} • {newRfqContract || "SPOT"}
+                          </Badge>
+                        )}
+                        {newRfqSteel > 0 && (
+                          <Badge variant="secondary" className="text-[10px] font-mono font-semibold text-foreground bg-muted/50 border border-border/60">
+                            €{Math.round(newRfqSteel * (steelContractBasePrice + steelContractTotalSurcharges + Number(newRfqSteelLogisticCost || 0))).toLocaleString()}
+                          </Badge>
+                        )}
                       </div>
-                      {newRfqProjectName && (
+                      <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                        {newRfqProjectName && (
                         <button
                           type="button"
                           onClick={() => {
@@ -7918,8 +7980,11 @@ function ConversionPage() {
                         </button>
                       )}
                     </div>
+                  </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {expandedContracts.steel && (
+                    <div className="p-4 pt-3 space-y-3 border-t border-border/40">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       <div className="space-y-1">
                         <span className="text-[11px] text-muted-foreground">Supplier</span>
                         <select
@@ -8278,21 +8343,42 @@ function ConversionPage() {
                       </div>
                     </div>
                   </div>
+                )}
+              </div>
 
-                  {/* 2. FLANGES ALLOCATION */}
-                  <div className="p-4 rounded-xl border border-border bg-card/60 space-y-3 w-full">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
-                          <CircleDot className="h-4 w-4 text-primary" /> 2. Flanges Contract
-                        </span>
-                        {newRfqFlanges > 0 && (
-                          <Badge variant="secondary" className="text-[10px] font-mono bg-blue-500/10 text-blue-400 border border-blue-500/25">
-                            Demand: {newRfqFlanges} complete sets
-                          </Badge>
-                        )}
-                      </div>
-                      {newRfqProjectName && (
+              {/* 2. FLANGES ALLOCATION */}
+              <div className="rounded-xl border border-border bg-card/60 w-full transition-colors overflow-hidden">
+                <div
+                  onClick={() => toggleContractExpanded("flanges")}
+                  className="p-4 flex items-center justify-between cursor-pointer hover:bg-muted/20 select-none transition-colors"
+                >
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    {expandedContracts.flanges ? (
+                      <ChevronDown className="h-4 w-4 text-primary shrink-0" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+                    )}
+                    <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
+                      <CircleDot className="h-4 w-4 text-primary" /> 2. Flanges Contract
+                    </span>
+                    {newRfqFlanges > 0 && (
+                      <Badge variant="secondary" className="text-[10px] font-mono bg-blue-500/10 text-blue-400 border border-blue-500/25">
+                        Demand: {newRfqFlanges} complete sets
+                      </Badge>
+                    )}
+                    {newRfqFlangesProvider && (
+                      <Badge variant="outline" className="text-[10px] font-mono bg-muted/40 text-muted-foreground border-border/60">
+                        {newRfqFlangesProvider} • {newRfqFlangesContract || "SPOT"}
+                      </Badge>
+                    )}
+                    {newRfqFlanges > 0 && (
+                      <Badge variant="secondary" className="text-[10px] font-mono font-semibold text-foreground bg-muted/50 border border-border/60">
+                        €{Math.round(newRfqFlanges * (flangePricePerSet + flangeContractTotalSurcharges + Number(newRfqFlangesLogisticCost || 0))).toLocaleString()}
+                      </Badge>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                    {newRfqProjectName && (
                         <button
                           type="button"
                           onClick={() => {
@@ -8336,8 +8422,11 @@ function ConversionPage() {
                         </button>
                       )}
                     </div>
+                  </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {expandedContracts.flanges && (
+                    <div className="p-4 pt-3 space-y-3 border-t border-border/40">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       <div className="space-y-1">
                         <span className="text-[11px] text-muted-foreground">Supplier</span>
                         <select
@@ -8725,21 +8814,42 @@ function ConversionPage() {
                       </div>
                     </div>
                   </div>
+                )}
+              </div>
 
-                  {/* 3. DOOR FRAMES ALLOCATION */}
-                  <div className="p-4 rounded-xl border border-border bg-card/60 space-y-3 w-full">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
-                          <DoorClosed className="h-4 w-4 text-primary" /> 3. Door Frames Contract
-                        </span>
-                        {newRfqDoorFrames > 0 && (
-                          <Badge variant="secondary" className="text-[10px] font-mono bg-primary/10 text-primary border border-primary/25">
-                            Demand: {newRfqDoorFrames} sets
-                          </Badge>
-                        )}
-                      </div>
-                      {newRfqProjectName && (
+              {/* 3. DOOR FRAMES ALLOCATION */}
+              <div className="rounded-xl border border-border bg-card/60 w-full transition-colors overflow-hidden">
+                <div
+                  onClick={() => toggleContractExpanded("doorframes")}
+                  className="p-4 flex items-center justify-between cursor-pointer hover:bg-muted/20 select-none transition-colors"
+                >
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    {expandedContracts.doorframes ? (
+                      <ChevronDown className="h-4 w-4 text-primary shrink-0" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+                    )}
+                    <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
+                      <DoorClosed className="h-4 w-4 text-primary" /> 3. Door Frames Contract
+                    </span>
+                    {newRfqDoorFrames > 0 && (
+                      <Badge variant="secondary" className="text-[10px] font-mono bg-primary/10 text-primary border border-primary/25">
+                        Demand: {newRfqDoorFrames} sets
+                      </Badge>
+                    )}
+                    {newRfqDoorFramesProvider && (
+                      <Badge variant="outline" className="text-[10px] font-mono bg-muted/40 text-muted-foreground border-border/60">
+                        {newRfqDoorFramesProvider} • {newRfqDoorFramesContract || "SPOT"}
+                      </Badge>
+                    )}
+                    {newRfqDoorFrames > 0 && (
+                      <Badge variant="secondary" className="text-[10px] font-mono font-semibold text-foreground bg-muted/50 border border-border/60">
+                        €{Math.round(newRfqDoorFrames * (doorFramePricePerSet + doorFrameContractTotalSurcharges + Number(newRfqDoorFramesLogisticCost || 0))).toLocaleString()}
+                      </Badge>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                    {newRfqProjectName && (
                         <button
                           type="button"
                           onClick={() => {
@@ -8789,8 +8899,11 @@ function ConversionPage() {
                         </button>
                       )}
                     </div>
+                  </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {expandedContracts.doorframes && (
+                    <div className="p-4 pt-3 space-y-3 border-t border-border/40">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       <div className="space-y-1">
                         <span className="text-[11px] text-muted-foreground">Supplier</span>
                         <select
@@ -9178,25 +9291,35 @@ function ConversionPage() {
                       </div>
                     </div>
                   </div>
+                )}
+              </div>
 
-                  {/* 4. INTERNALS ALLOCATION & BOM */}
-                  <div className="p-4 rounded-xl border border-border bg-card/60 space-y-4 w-full">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
-                          <Boxes className="h-4 w-4 text-primary" /> 4. Tower Internals Packages & BOM Scope
-                        </span>
-                        {newRfqQty > 0 && (
-                          <Badge variant="secondary" className="text-[10px] font-mono bg-primary/10 text-primary border border-primary/25">
-                            Demand: {newRfqQty} WTG lots
-                          </Badge>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Badge variant="outline" className="text-[10px] font-mono">
-                          {newRfqInternalsAllocations.length} Packages
-                        </Badge>
-                        {newRfqProjectName && (
+              {/* 4. INTERNALS ALLOCATION & BOM */}
+              <div className="rounded-xl border border-border bg-card/60 w-full transition-colors overflow-hidden">
+                <div
+                  onClick={() => toggleContractExpanded("internals")}
+                  className="p-4 flex items-center justify-between cursor-pointer hover:bg-muted/20 select-none transition-colors"
+                >
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    {expandedContracts.internals ? (
+                      <ChevronDown className="h-4 w-4 text-primary shrink-0" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+                    )}
+                    <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
+                      <Boxes className="h-4 w-4 text-primary" /> 4. Tower Internals Packages & BOM Scope
+                    </span>
+                    {newRfqQty > 0 && (
+                      <Badge variant="secondary" className="text-[10px] font-mono bg-primary/10 text-primary border border-primary/25">
+                        Demand: {newRfqQty} WTG lots
+                      </Badge>
+                    )}
+                    <Badge variant="outline" className="text-[10px] font-mono bg-muted/40 text-muted-foreground border-border/60">
+                      {newRfqInternalsAllocations.length} Packages
+                    </Badge>
+                  </div>
+                  <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                    {newRfqProjectName && (
                           <button
                             type="button"
                             onClick={() => {
@@ -9251,7 +9374,9 @@ function ConversionPage() {
                       </div>
                     </div>
 
-                    {/* Pre-allocated Packages list / grid */}
+                  {expandedContracts.internals && (
+                    <div className="p-4 pt-3 space-y-4 border-t border-border/40">
+                      {/* Pre-allocated Packages list / grid */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                       {newRfqInternalsAllocations.map((alloc, idx) => (
                         <div
@@ -9387,8 +9512,10 @@ function ConversionPage() {
                       </div>
                     </div>
                   </div>
+                )}
+              </div>
 
-                  {/* 5. CONVERSION QUOTATION ITEMS (FABRICATION & SERVICES TO QUOTE) */}
+              {/* 5. CONVERSION QUOTATION ITEMS (FABRICATION & SERVICES TO QUOTE) */}
                   <div className="p-4 rounded-xl border border-border bg-card/60 space-y-4 w-full">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div className="space-y-0.5">
