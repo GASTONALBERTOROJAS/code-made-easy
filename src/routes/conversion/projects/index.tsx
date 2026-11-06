@@ -10,8 +10,23 @@ import {
   TableRow 
 } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
-import { Search, MapPin, Building2, Wrench, CircleOff, GitMerge, Clock, FileText, Compass, ShieldCheck, PaintBucket, Lock, Layers, CheckCircle2, AlertTriangle, Snowflake, Info, Zap } from "lucide-react";
-import { getConversionProjects } from "@/functions/conversion-projects";
+import { Search, MapPin, Building2, Wrench, CircleOff, GitMerge, Clock, FileText, Compass, ShieldCheck, PaintBucket, Lock, Layers, CheckCircle2, AlertTriangle, Snowflake, Info, Zap, User, ChevronDown, Check, RotateCcw, Filter } from "lucide-react";
+import { getConversionProjects, overrideProjectGsm, resetProjectGsmOverride } from "@/functions/conversion-projects";
+import { REAL_USERS, type UserProfile } from "@/lib/role";
+import { toast } from "sonner";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -71,9 +86,55 @@ function ConversionProjectsPage() {
   const loaderData = Route.useLoaderData() as any;
   const { projects, manufacturers, capacities, rules, rfqs } = loaderData;
   
+  const conversionMembers = REAL_USERS.filter((u) => u.roleId === "conversion");
+  const [projectsList, setProjectsList] = useState<any[]>(projects);
   const [searchFilter, setSearchFilter] = useState("");
+  const [gsmFilter, setGsmFilter] = useState<string>("all");
   const [selectedProject, setSelectedProject] = useState<any | null>(null);
   const [cbamEditing, setCbamEditing] = useState<Record<string, string>>({});
+
+  const handleOverrideGsm = async (projectId: string, gsmName: string) => {
+    try {
+      await overrideProjectGsm({ data: { projectId, assignedGsm: gsmName } });
+      setProjectsList((prev) =>
+        prev.map((p) =>
+          p.id === projectId
+            ? { ...p, assignedGsm: gsmName, gsmManualOverride: true }
+            : p
+        )
+      );
+      setSelectedProject((prev: any) =>
+        prev && prev.id === projectId
+          ? { ...prev, assignedGsm: gsmName, gsmManualOverride: true }
+          : prev
+      );
+      toast.success(`Assigned ${gsmName} (Manual Override)`);
+    } catch (err) {
+      toast.error("Failed to update assigned GSM");
+    }
+  };
+
+  const handleResetGsm = async (projectId: string) => {
+    try {
+      const res = await resetProjectGsmOverride({ data: { projectId } });
+      const newGsm = res.assignedGsm ?? null;
+      setProjectsList((prev) =>
+        prev.map((p) =>
+          p.id === projectId
+            ? { ...p, assignedGsm: newGsm, gsmManualOverride: false }
+            : p
+        )
+      );
+      setSelectedProject((prev: any) =>
+        prev && prev.id === projectId
+          ? { ...prev, assignedGsm: newGsm, gsmManualOverride: false }
+          : prev
+      );
+      toast.success("Reset to country allocation rule");
+    } catch (err) {
+      toast.error("Failed to reset GSM override");
+    }
+  };
 
   const handleCbamSave = async (projectKey: string, val: string) => {
     const cost = parseFloat(val);
@@ -95,23 +156,57 @@ function ConversionProjectsPage() {
     });
   };
 
-  const filteredProjects = projects.filter((p: any) => 
-    p.projectName?.toLowerCase().includes(searchFilter.toLowerCase()) || 
-    p.towerModel?.toLowerCase().includes(searchFilter.toLowerCase())
-  );
+  const filteredProjects = projectsList.filter((p: any) => {
+    const matchesSearch =
+      p.projectName?.toLowerCase().includes(searchFilter.toLowerCase()) ||
+      p.towerModel?.toLowerCase().includes(searchFilter.toLowerCase()) ||
+      (p.location && p.location.toLowerCase().includes(searchFilter.toLowerCase()));
+
+    if (!matchesSearch) return false;
+
+    if (gsmFilter === "all") return true;
+    if (gsmFilter === "unassigned") return !p.assignedGsm;
+    return p.assignedGsm === gsmFilter;
+  });
 
   return (
     <PageShell title={t("conversion.projects.title")} subtitle={t("conversion.projects.subtitle")}>
       <div className="space-y-4">
-        <div className="flex items-center space-x-2">
-          <div className="relative flex-1 max-w-sm">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Search by name or model..."
-              className="pl-8 bg-background"
-              value={searchFilter}
-              onChange={(e) => setSearchFilter(e.target.value)}
-            />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center space-x-2 flex-1 max-w-lg">
+            <div className="relative flex-1 max-w-sm">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Search by project, country or model..."
+                className="pl-8 bg-background text-xs h-9"
+                value={searchFilter}
+                onChange={(e) => setSearchFilter(e.target.value)}
+              />
+            </div>
+
+            <Select value={gsmFilter} onValueChange={setGsmFilter}>
+              <SelectTrigger className="w-[200px] h-9 text-xs bg-background">
+                <div className="flex items-center gap-1.5 truncate">
+                  <User className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                  <span className="truncate">
+                    {gsmFilter === "all" ? "All Responsible GSMs" : gsmFilter === "unassigned" ? "Unassigned" : gsmFilter}
+                  </span>
+                </div>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Responsible GSMs</SelectItem>
+                <SelectItem value="unassigned">Unassigned</SelectItem>
+                {conversionMembers.map((m) => (
+                  <SelectItem key={m.id} value={m.name}>
+                    {m.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="text-xs text-muted-foreground">
+            Showing <span className="font-semibold text-foreground">{filteredProjects.length}</span> of {projectsList.length} projects
           </div>
         </div>
 
@@ -121,6 +216,7 @@ function ConversionProjectsPage() {
               <TableRow>
                 <TableHead>{t("conversion.projects.table.project")}</TableHead>
                 <TableHead className="text-center">{t("conversion.projects.table.towers")}</TableHead>
+                <TableHead className="text-center w-[170px] border-l bg-amber-500/5">Responsible GSM</TableHead>
                 <TableHead className="text-center border-l bg-primary/5">{t("conversion.projects.table.conversion")}</TableHead>
                 <TableHead className="text-center border-l bg-blue-500/5">{t("conversion.projects.table.steel")}</TableHead>
                 <TableHead className="text-center border-l bg-emerald-500/5">{t("conversion.projects.table.flanges")}</TableHead>
@@ -130,7 +226,7 @@ function ConversionProjectsPage() {
             <TableBody>
               {filteredProjects.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                  <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
                     No projects found.
                   </TableCell>
                 </TableRow>
@@ -154,6 +250,60 @@ function ConversionProjectsPage() {
                     </TableCell>
                     <TableCell className="text-center">
                       <span className="font-medium">{project.qtyTowers}</span>
+                    </TableCell>
+
+                    {/* Responsible GSM (with inline overrule dropdown) */}
+                    <TableCell className="text-center border-l bg-amber-500/5" onClick={(e) => e.stopPropagation()}>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium border border-border/60 bg-background/90 hover:bg-muted transition-colors max-w-[155px] cursor-pointer"
+                            title="Click to overrule assigned GSM"
+                          >
+                            <User className="h-3 w-3 text-muted-foreground shrink-0" />
+                            <span className="truncate text-foreground">
+                              {project.assignedGsm || "Unassigned"}
+                            </span>
+                            {project.gsmManualOverride && (
+                              <span
+                                className="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0"
+                                title="Manual Overrule active"
+                              />
+                            )}
+                            <ChevronDown className="h-2.5 w-2.5 text-muted-foreground shrink-0 opacity-60" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="center" className="w-[210px]">
+                          <div className="px-2 py-1.5 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
+                            Responsible GSM (Overrule)
+                          </div>
+                          {conversionMembers.map((m) => (
+                            <DropdownMenuItem
+                              key={m.id}
+                              onClick={() => handleOverrideGsm(project.id, m.name)}
+                              className="flex items-center justify-between text-xs cursor-pointer"
+                            >
+                              <span>{m.name}</span>
+                              {project.assignedGsm === m.name && (
+                                <Check className="h-3.5 w-3.5 text-primary" />
+                              )}
+                            </DropdownMenuItem>
+                          ))}
+                          {project.gsmManualOverride && (
+                            <>
+                              <div className="h-px bg-border my-1" />
+                              <DropdownMenuItem
+                                onClick={() => handleResetGsm(project.id)}
+                                className="text-xs text-muted-foreground hover:text-foreground cursor-pointer flex items-center gap-1.5"
+                              >
+                                <RotateCcw className="h-3 w-3" />
+                                Reset to Country Rule
+                              </DropdownMenuItem>
+                            </>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </TableCell>
 
                     {/* Towers Status */}
@@ -245,6 +395,63 @@ function ConversionProjectsPage() {
                           <div className="grid grid-cols-[110px_1fr] gap-2 items-center border-b border-muted/20 py-2.5">
                             <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">{t("conversion.projects.detail.status")}</span>
                             <span className="font-semibold text-foreground text-sm">{selectedProject.masterScheduleData.projectStatus || '-'}</span>
+                          </div>
+                          <div className="grid grid-cols-[110px_1fr] gap-2 items-center border-b border-muted/20 py-2.5">
+                            <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Responsible GSM</span>
+                            <div className="flex items-center gap-2">
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <button
+                                    type="button"
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border border-border bg-background hover:bg-muted transition-colors cursor-pointer"
+                                  >
+                                    <User className="h-3.5 w-3.5 text-primary shrink-0" />
+                                    <span className="font-semibold text-foreground">
+                                      {selectedProject.assignedGsm || "Unassigned"}
+                                    </span>
+                                    {selectedProject.gsmManualOverride ? (
+                                      <Badge variant="outline" className="text-[9px] px-1 py-0 h-3.5 bg-amber-500/10 text-amber-600 border-amber-500/30">
+                                        Overruled
+                                      </Badge>
+                                    ) : (
+                                      <Badge variant="outline" className="text-[9px] px-1 py-0 h-3.5 bg-muted text-muted-foreground">
+                                        Country Rule
+                                      </Badge>
+                                    )}
+                                    <ChevronDown className="h-3 w-3 text-muted-foreground/60 shrink-0" />
+                                  </button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="start" className="w-[210px]">
+                                  <div className="px-2 py-1.5 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
+                                    Change Responsible GSM
+                                  </div>
+                                  {conversionMembers.map((m) => (
+                                    <DropdownMenuItem
+                                      key={m.id}
+                                      onClick={() => handleOverrideGsm(selectedProject.id, m.name)}
+                                      className="flex items-center justify-between text-xs cursor-pointer"
+                                    >
+                                      <span>{m.name}</span>
+                                      {selectedProject.assignedGsm === m.name && (
+                                        <Check className="h-3.5 w-3.5 text-primary" />
+                                      )}
+                                    </DropdownMenuItem>
+                                  ))}
+                                  {selectedProject.gsmManualOverride && (
+                                    <>
+                                      <div className="h-px bg-border my-1" />
+                                      <DropdownMenuItem
+                                        onClick={() => handleResetGsm(selectedProject.id)}
+                                        className="text-xs text-muted-foreground hover:text-foreground cursor-pointer flex items-center gap-1.5"
+                                      >
+                                        <RotateCcw className="h-3 w-3" />
+                                        Reset to Country Rule
+                                      </DropdownMenuItem>
+                                    </>
+                                  )}
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            </div>
                           </div>
                           <div className="grid grid-cols-[110px_1fr] gap-2 items-center border-b border-muted/20 py-2.5">
                             <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Full Tower</span>

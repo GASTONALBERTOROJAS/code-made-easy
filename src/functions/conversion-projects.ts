@@ -1,12 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
 import { db } from "@/db";
-import { dbConversionProjects, dbConversionProjectAssignments, dbMasterSchedule03Entrega, dbInternalsTowers, dbInternalsTowerComponents } from "@/db/migrations/schema";
+import { dbConversionProjects, dbConversionProjectAssignments, dbMasterSchedule03Entrega, dbInternalsTowers, dbInternalsTowerComponents, dbConversionGsmRules } from "@/db/migrations/schema";
 import { eq, sql } from "drizzle-orm";
 import { getMasterScheduleProjects } from "./projects";
 import { getSteelDemandProjects, getSteelContracts } from "./steel-contracts";
 import { getFlangesDemandProjects, getFlangesContracts } from "./flanges-contracts";
 import { getInternalsDemandProjects, getInternalsContracts } from "./internals-contracts";
 import { lookupTcoRecord } from "./tco";
+import { normalizeCountryName } from "./conversion-rules";
+import { getInternalsComponentDestination } from "@/lib/types";
 
 // In-flight mutex and cooldown to prevent parallel race conditions and DB thrashing
 let activeSyncPromise: Promise<{ success: boolean; error?: any }> | null = null;
@@ -77,6 +79,17 @@ async function syncConversionData() {
       }
       const uniqueProjects = Array.from(uniqueProjectsMap.values());
 
+      // Fetch GSM rules to assign GSM if new project
+      let countryToGsmMap = new Map<string, string>();
+      try {
+        const gsmRules = await db.select().from(dbConversionGsmRules);
+        for (const r of gsmRules) {
+          countryToGsmMap.set(r.country.trim().toLowerCase(), r.gsmName);
+        }
+      } catch (e) {
+        console.error("Error fetching GSM rules during sync:", e);
+      }
+
       // Upsert to Database
       for (const project of uniqueProjects) {
         const projectId = `conv-${project.name.replace(/\s+/g, '-').toLowerCase()}`;
@@ -90,7 +103,7 @@ async function syncConversionData() {
           id: projectId,
           projectName: project.name,
           towerModel: project.model,
-          location: project.location,
+          location: normalizeCountryName(project.location),
           qtyTowers: project.qty,
           steelRequiredT: project.steelRequiredT,
           flangesRequiredSets: project.flangesRequiredSets,
@@ -98,12 +111,14 @@ async function syncConversionData() {
           steelStatus: isSteelCovered ? "Cubierto" : (project.steelAssignments.length > 0 ? "En progreso" : "Sin asignar"),
           flangesStatus: isFlangesCovered ? "Cubierto" : (project.flangesAssignments.length > 0 ? "En progreso" : "Sin asignar"),
           internalsStatus: isInternalsCovered ? "Cubierto" : (project.internalsAssignments.length > 0 ? "En progreso" : "Sin asignar"),
+          assignedGsm: countryToGsmMap.get(normalizeCountryName(project.location).toLowerCase()) || null,
+          gsmManualOverride: false,
         }).onConflictDoUpdate({
           target: dbConversionProjects.id,
           set: {
             projectName: project.name,
             towerModel: project.model,
-            location: project.location,
+            location: normalizeCountryName(project.location),
             qtyTowers: project.qty,
             steelRequiredT: project.steelRequiredT,
             flangesRequiredSets: project.flangesRequiredSets,
@@ -203,7 +218,8 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
     const dbComponents = await db.select().from(dbInternalsTowerComponents);
     const towersCatalog = dbTowers.map(t => ({
       model: t.model,
-      components: dbComponents.filter(c => c.towerId === t.id).map(c => ({
+      // Only keep components intended for Tower Manufacturer (factory scope), excluding Direct to Site
+      components: dbComponents.filter(c => c.towerId === t.id && getInternalsComponentDestination(c.name) === "Tower Manufacturer").map(c => ({
         name: c.name,
         category: c.category || "",
         qty: c.qty || 0
@@ -241,7 +257,11 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
         }
       }
       let resolvedTowers = Array.from(towersMap.entries()).map(([model, count]) => {
-        const catMatch = towersCatalog.find(cat => cat.model === model || model?.includes(cat.model) || cat.model?.includes(model));
+        const normModel = model.trim().toLowerCase();
+        const catMatch = towersCatalog.find(cat => {
+          const normCat = (cat.model || "").trim().toLowerCase();
+          return normCat === normModel || normModel.includes(normCat) || normCat.includes(normModel);
+        });
         return {
           model,
           count,
@@ -256,7 +276,11 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
         }];
       }
 
-      const towerBOM = msData?.fullTower ? towersCatalog.find(t => t.model === msData.fullTower || msData.fullTower?.includes(t.model))?.components || [] : [];
+      const towerBOM = msData?.fullTower ? towersCatalog.find(t => {
+        const normCat = (t.model || "").trim().toLowerCase();
+        const normMs = (msData.fullTower || "").trim().toLowerCase();
+        return normCat === normMs || normMs.includes(normCat) || normCat.includes(normMs);
+      })?.components || [] : [];
       
       return {
         ...p,
@@ -375,4 +399,50 @@ export const assignTowersToProject = createServerFn({ method: "POST" })
       await db.insert(dbConversionProjectAssignments).values(inserts);
     }
     return { success: true };
+  });
+
+
+export const overrideProjectGsm = createServerFn({ method: "POST" })
+  .inputValidator((data: {
+    projectId: string;
+    assignedGsm: string | null;
+  }) => data)
+  .handler(async ({ data }) => {
+    await db
+      .update(dbConversionProjects)
+      .set({
+        assignedGsm: data.assignedGsm,
+        gsmManualOverride: true,
+      })
+      .where(eq(dbConversionProjects.id, data.projectId));
+    return { success: true };
+  });
+
+export const resetProjectGsmOverride = createServerFn({ method: "POST" })
+  .inputValidator((data: { projectId: string }) => data)
+  .handler(async ({ data }) => {
+    const [project] = await db
+      .select({ location: dbConversionProjects.location })
+      .from(dbConversionProjects)
+      .where(eq(dbConversionProjects.id, data.projectId));
+
+    let autoGsm: string | null = null;
+    if (project?.location) {
+      const gsmRules = await db.select().from(dbConversionGsmRules);
+      const normLoc = normalizeCountryName(project.location).toLowerCase();
+      const match = gsmRules.find(
+        (r) => normalizeCountryName(r.country).toLowerCase() === normLoc
+      );
+      if (match) autoGsm = match.gsmName;
+    }
+
+    await db
+      .update(dbConversionProjects)
+      .set({
+        assignedGsm: autoGsm,
+        gsmManualOverride: false,
+      })
+      .where(eq(dbConversionProjects.id, data.projectId));
+
+    return { success: true, assignedGsm: autoGsm };
   });

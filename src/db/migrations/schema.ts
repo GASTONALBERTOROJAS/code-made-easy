@@ -651,10 +651,13 @@ export const dbConversionRfqs = schema03Entrega.table("db_conversion_rfqs", {
 	flangeExchangeRate: real("flange_exchange_rate").default(1.0),
 	steelProvider: text("steel_provider"),
 	steelContract: text("steel_contract"),
+	steelContracts: jsonb("steel_contracts"),
 	flangesProvider: text("flanges_provider"),
 	flangesContract: text("flanges_contract"),
+	flangesContracts: jsonb("flanges_contracts"),
 	doorFramesProvider: text("door_frames_provider"),
 	doorFramesContract: text("door_frames_contract"),
+	doorFramesContracts: jsonb("door_frames_contracts"),
 	internalsProvider: text("internals_provider"),
 	internalsContract: text("internals_contract"),
 	internalsContracts: jsonb("internals_contracts"),
@@ -712,6 +715,8 @@ export const dbConversionProjects = schema03Entrega.table("db_conversion_project
 	doorFramesStatus: text("door_frames_status"),
 	internalsStatus: text("internals_status"),
 	lastSyncAt: timestamp("last_sync_at", { withTimezone: true, mode: 'string' }).defaultNow(),
+	assignedGsm: text("assigned_gsm"),
+	gsmManualOverride: boolean("gsm_manual_override").default(false),
 });
 
 export const dbConversionProjectAssignments = schema03Entrega.table("db_conversion_project_assignments", {
@@ -721,6 +726,16 @@ export const dbConversionProjectAssignments = schema03Entrega.table("db_conversi
 	supplierName: text("supplier_name"),
 	contractId: text("contract_id"),
 	assignedQty: bigint("assigned_qty", { mode: "number" }), // tons or sets
+});
+
+export const dbConversionGsmRules = schema03Entrega.table("db_conversion_gsm_rules", {
+	id: text("id").primaryKey(),
+	gsmId: text("gsm_id").notNull(),
+	gsmName: text("gsm_name").notNull(),
+	country: text("country").notNull(),
+	region: text("region"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow(),
 });
 
 export const dbConversionAllocationRules = schema03Entrega.table("db_conversion_allocation_rules", {

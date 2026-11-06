@@ -8,7 +8,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Earth, Factory, X, ChevronLeft, ChevronRight, MapPin, Save, Loader2, Plus } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { getTowerManufacturers } from "@/functions/projects";
-import { getConversionAllocationRules, updateConversionAllocationRules, getDestinationCountries } from "@/functions/conversion-rules";
+import { getConversionAllocationRules, updateConversionAllocationRules, getDestinationCountries, getConversionGsmRules, getCountryProjectStats } from "@/functions/conversion-rules";
+import { GsmAllocationTab } from "@/components/conversion/gsm-allocation-tab";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { getConversionCapacities, getConversionLogisticsRoutes } from "@/functions/conversion-capacity";
@@ -17,19 +18,23 @@ import { COUNTRY_NAMES } from "@/lib/constants";
 
 export const Route = createFileRoute("/conversion/rules")({
   loader: async () => {
-    const [manufacturers, destinationCountries, dbRules, dbCapacities, dbRoutes] = await Promise.all([
+    const [manufacturers, destinationCountries, dbRules, dbCapacities, dbRoutes, dbGsmRules, countryStats] = await Promise.all([
       getTowerManufacturers().catch(() => []),
       getDestinationCountries().catch(() => []),
       getConversionAllocationRules().catch(() => []),
       getConversionCapacities().catch(() => []),
-      getConversionLogisticsRoutes().catch(() => [])
+      getConversionLogisticsRoutes().catch(() => []),
+      getConversionGsmRules().catch(() => []),
+      getCountryProjectStats().catch(() => []),
     ]);
     return {
       manufacturers: manufacturers ?? [],
       destinationCountries: destinationCountries ?? [],
       dbRules: dbRules ?? [],
       dbCapacities: dbCapacities ?? [],
-      dbRoutes: dbRoutes ?? []
+      dbRoutes: dbRoutes ?? [],
+      dbGsmRules: dbGsmRules ?? [],
+      countryStats: countryStats ?? [],
     };
   },
   component: RulesPage,
@@ -138,14 +143,15 @@ function RulesPage() {
   return (
     <PageShell
       title="Allocation Rules - Conversion"
-      subtitle="Configure technical capacity of tower manufacturers and geographical supply rules."
+      subtitle="Allocate responsible GSM per project country and configure technical capacity and supply rules."
     >
       <div className="space-y-6 max-w-[1400px] mx-auto pb-10">
-        <Tabs defaultValue="capacity" className="w-full">
+        <Tabs defaultValue="gsm" className="w-full">
           <div className="flex items-center justify-between mb-6">
-            <TabsList className="grid w-[400px] grid-cols-2">
+            <TabsList className="grid w-[600px] grid-cols-3">
+              <TabsTrigger value="gsm">GSM Allocation</TabsTrigger>
               <TabsTrigger value="capacity">Capacity Profiles</TabsTrigger>
-              <TabsTrigger value="countries">Geographical Rules</TabsTrigger>
+              <TabsTrigger value="countries">Manufacturer Rules</TabsTrigger>
             </TabsList>
             
             <div className="hidden has-[#countries-tab-content[data-state=active]]:block">
@@ -157,6 +163,14 @@ function RulesPage() {
               )}
             </div>
           </div>
+
+          <TabsContent value="gsm" className="m-0 mt-4 focus-visible:outline-none">
+            <GsmAllocationTab
+              initialGsmRules={loaderData?.dbGsmRules ?? []}
+              destinationCountries={destinationCountries}
+              countryStats={loaderData?.countryStats ?? []}
+            />
+          </TabsContent>
 
           <TabsContent value="capacity" className="m-0 mt-4 focus-visible:outline-none">
             <CapacityProfileTab manufacturers={manufacturers} initialCapacities={loaderData?.dbCapacities ?? []} initialRoutes={loaderData?.dbRoutes ?? []} />
