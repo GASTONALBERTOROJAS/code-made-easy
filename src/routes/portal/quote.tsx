@@ -26,6 +26,49 @@ const DEFAULT_CONVERSION_FX: Record<string, number> = {
   RMB: 7.62,
   GBP: 0.86,
 };
+
+function parseExcelNumber(raw: string): number | null {
+  if (!raw) return null;
+  let cleaned = raw.replace(/[€$¥£"'\u00A0]/g, "").trim();
+  if (!cleaned) return null;
+
+  if (cleaned === "-" || cleaned === "—" || cleaned.toLowerCase() === "n/a" || cleaned.toLowerCase() === "na") {
+    return 0;
+  }
+
+  cleaned = cleaned.replace(/\s+/g, "");
+
+  if (cleaned.startsWith("(") && cleaned.endsWith(")")) {
+    return 0;
+  }
+
+  if (cleaned.includes(",") && cleaned.includes(".")) {
+    if (cleaned.lastIndexOf(",") > cleaned.lastIndexOf(".")) {
+      cleaned = cleaned.replace(/\./g, "").replace(",", ".");
+    } else {
+      cleaned = cleaned.replace(/,/g, "");
+    }
+  } else if (cleaned.includes(",")) {
+    const parts = cleaned.split(",");
+    if (parts.length === 2 && parts[1].length <= 2) {
+      cleaned = cleaned.replace(",", ".");
+    } else {
+      cleaned = cleaned.replace(/,/g, "");
+    }
+  }
+
+  const num = parseFloat(cleaned);
+  return isNaN(num) ? null : Math.max(0, num);
+}
+
+function extractNumberFromRow(rowStr: string): number | null {
+  const cells = rowStr.split("\t");
+  for (let i = cells.length - 1; i >= 0; i--) {
+    const val = parseExcelNumber(cells[i]);
+    if (val !== null) return val;
+  }
+  return null;
+}
 import {
   Lock,
   Send,
@@ -579,6 +622,47 @@ function PortalQuotePage() {
       }
       return next;
     });
+  };
+
+  const handlePasteOnConversionItem = (e: React.ClipboardEvent<HTMLInputElement>, startIdx: number) => {
+    const pasteData = e.clipboardData.getData("text");
+    if (!pasteData) return;
+
+    const lines = pasteData.split(/\r\n|\r|\n/).map((l) => l.trim()).filter((l) => l.length > 0);
+    if (lines.length === 0) return;
+
+    if (lines.length > 1 || pasteData.includes("\t")) {
+      e.preventDefault();
+      const parsedValues: number[] = [];
+      for (const line of lines) {
+        const val = extractNumberFromRow(line);
+        if (val !== null) {
+          parsedValues.push(val);
+        }
+      }
+      if (parsedValues.length === 0) return;
+
+      setCosts((prev) => {
+        const next = { ...prev };
+        for (let i = 0; i < parsedValues.length; i++) {
+          const targetIdx = startIdx + i;
+          if (targetIdx < standardConversionItems.length) {
+            const targetItem = standardConversionItems[targetIdx];
+            next[targetItem.id] = parsedValues[i];
+          }
+        }
+        return next;
+      });
+    } else {
+      const singleVal = parseExcelNumber(lines[0]);
+      if (singleVal !== null) {
+        e.preventDefault();
+        const targetItem = standardConversionItems[startIdx];
+        if (targetItem) {
+          setCosts((prev) => ({ ...prev, [targetItem.id]: singleVal }));
+        }
+      }
+    }
   };
   const [grossSteel, setGrossSteel] = useState<number>(() => {
     if (data?.rfq) {
@@ -2154,8 +2238,9 @@ function PortalQuotePage() {
                       </div>
                       <div>
                         <div className="text-xs font-bold text-foreground">Quotation Currency & Exchange Rate</div>
-                        <div className="text-[11px] text-muted-foreground">
-                          Select your quotation currency. Conversion operations are translated to EUR at standard Forex rate (1 € = X {conversionCurrency}).
+                        <div className="text-[11px] text-muted-foreground flex items-center gap-1.5 flex-wrap">
+                          <span>Select your quotation currency. Conversion operations are translated to EUR at standard Forex rate (1 € = X {conversionCurrency}).</span>
+                          <span className="text-[#0D3A6B] dark:text-blue-400 font-semibold">• Copy & paste directly from Excel into any field to auto-fill downwards.</span>
                         </div>
                       </div>
                     </div>
@@ -2286,6 +2371,7 @@ function PortalQuotePage() {
                                               e.preventDefault();
                                             }
                                           }}
+                                          onPaste={(e) => handlePasteOnConversionItem(e, globalIdx - 1)}
                                           onChange={(e) => {
                                             const val = parseFloat(e.target.value);
                                             setCosts(prev => ({ ...prev, [item.id]: isNaN(val) ? 0 : Math.max(0, val) }));
