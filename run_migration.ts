@@ -449,6 +449,10 @@ async function run() {
       ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "steel_handling_fee_rate" real DEFAULT 0.02;
       ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "steel_anti_dumping" real DEFAULT 0.0;
       ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "steel_tariff" text DEFAULT '0.0%';
+      ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "steel_contracts" jsonb;
+      ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "flanges_contracts" jsonb;
+      ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "door_frames_contracts" jsonb;
+      ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "internals_contracts" jsonb;
     `);
 
     console.log("Migration successful!");

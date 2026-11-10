@@ -11,6 +11,7 @@ import {
 import { eq, desc, and, asc } from "drizzle-orm";
 import { lookupTcoRecord } from "./tco";
 import { BASE_CONVERSION_ITEMS } from "@/lib/constants";
+import { getSteelContracts } from "./steel-contracts";
 
 export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async () => {
   const [rfqs, projs] = await Promise.all([
@@ -664,7 +665,10 @@ export const getRfqByToken = createServerFn({ method: "GET" })
       convItems = await db.select().from(dbConversionRfqConversionItems).where(eq(dbConversionRfqConversionItems.rfqId, rfq.id)).orderBy(asc(dbConversionRfqConversionItems.sortOrder));
     }
 
-    const tcoData = lookupTcoRecord(rfq.project);
+    const [tcoData, steelContractsDB] = await Promise.all([
+      lookupTcoRecord(rfq.project),
+      getSteelContracts().catch(() => []),
+    ]);
     
     return {
       rfq: {
@@ -676,7 +680,8 @@ export const getRfqByToken = createServerFn({ method: "GET" })
       },
       tcoData,
       bomItems,
-      conversionItems: convItems
+      conversionItems: convItems,
+      steelContractsDB: steelContractsDB || []
     };
   });
 
