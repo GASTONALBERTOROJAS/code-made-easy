@@ -662,6 +662,8 @@ export const dbConversionRfqs = schema03Entrega.table("db_conversion_rfqs", {
 	internalsContract: text("internals_contract"),
 	internalsContracts: jsonb("internals_contracts"),
 	conversionContract: text("conversion_contract").default("SPOT"),
+	conversionCurrency: text("conversion_currency").default("EUR"),
+	conversionExchangeRate: real("conversion_exchange_rate").default(1.0),
 	steelPortOfEntry: text("steel_port_of_entry").default("Rotterdam / Bilbao Port"),
 	steelExchangeRate: real("steel_exchange_rate").default(1.0),
 	steelLogisticCost: real("steel_logistic_cost").default(200.0),

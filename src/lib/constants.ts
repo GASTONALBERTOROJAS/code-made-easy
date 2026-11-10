@@ -130,7 +130,7 @@ export type BaseConversionItemName = typeof BASE_CONVERSION_ITEMS[number];
 export const CONVERSION_CATEGORIES = [
   {
     category: "Workshop Materials",
-    description: "Materiales y consumibles de taller",
+    description: "Workshop materials & consumables",
     items: [
       "Material - Oil Platform",
       "Material - Heavy Boiling Area",
@@ -139,7 +139,7 @@ export const CONVERSION_CATEGORIES = [
   },
   {
     category: "Cutting, Bevelling & Welding",
-    description: "Corte, biselado, conformado y soldadura",
+    description: "Cutting, bevelling, forming & welding",
     items: [
       "Labour - Cutting, Bevelling & Rolling",
       "Labour - Longitudinal welding",
@@ -149,7 +149,7 @@ export const CONVERSION_CATEGORIES = [
   },
   {
     category: "Surface Treatment, Assembly & QC",
-    description: "Tratamiento superficial, montaje de internos y calidad",
+    description: "Surface treatment, assembly & quality control",
     items: [
       "Labour - Blasting and TSM",
       "Labour - Painting",
@@ -159,7 +159,7 @@ export const CONVERSION_CATEGORIES = [
   },
   {
     category: "Overheads & Margin",
-    description: "Gastos generales, margen y beneficio comercial",
+    description: "General overheads, mark-up & commercial margin",
     items: [
       "Mark-up, Profit, Overheads",
     ],

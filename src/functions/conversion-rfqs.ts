@@ -468,6 +468,8 @@ export const submitRfqPortalQuote = createServerFn({ method: "POST" })
     discountTerms?: string;
     hasDiscount?: boolean;
     steelTariff?: string;
+    conversionCurrency?: string;
+    conversionExchangeRate?: number;
     conversionItems: { id: string; cost: number }[] 
   }) => d)
   .handler(async ({ data }) => {
@@ -695,6 +697,8 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     discountTerms?: string;
     hasDiscount?: boolean;
     steelTariff?: string;
+    conversionCurrency?: string;
+    conversionExchangeRate?: number;
     conversionItems: { id: string; cost: number }[] 
   }) => d)
   .handler(async ({ data }) => {
@@ -754,6 +758,12 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     }
     if (data.steelTariff !== undefined) {
       updateFields.steelTariff = data.steelTariff;
+    }
+    if (data.conversionCurrency) {
+      updateFields.conversionCurrency = data.conversionCurrency;
+    }
+    if (data.conversionExchangeRate !== undefined && data.conversionExchangeRate !== null) {
+      updateFields.conversionExchangeRate = Number(data.conversionExchangeRate);
     }
 
     await db.update(dbConversionRfqs)
