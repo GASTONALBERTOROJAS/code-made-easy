@@ -352,7 +352,7 @@ export const saveLogisticsEvaluation = createServerFn({ method: "POST" })
     return { success: true };
   });
 
-// 4. Send email notification to logistics team (provisional: OArana@nordex-online.com)
+// 4. Send email notification to logistics team (provisional: GRojas2@nordex-online.com)
 export const notifyLogisticsTeam = createServerFn({ method: "POST" })
   .inputValidator((d: { 
     projectCode: string; 
@@ -362,7 +362,7 @@ export const notifyLogisticsTeam = createServerFn({ method: "POST" })
     origin?: string;
   }) => d)
   .handler(async ({ data }) => {
-    const targetEmail = "OArana@nordex-online.com";
+    const targetEmail = "GRojas2@nordex-online.com";
     const origin = data.origin || "http://localhost:8080";
     const logisticsUrl = `${origin}/logistics?project=${encodeURIComponent(data.projectCode || data.projectName)}`;
 
@@ -429,7 +429,8 @@ export const notifyLogisticsTeam = createServerFn({ method: "POST" })
         html,
       });
 
-      console.log(`[Logistics Notification] Email sent successfully. MessageId: ${info.messageId}`);
+      console.log(`[Logistics Notification] Email sent to ${targetEmail}. MessageId: ${info.messageId}`);
+      console.log(`[Logistics Notification] Preview URL: %s`, nodemailer.getTestMessageUrl(info));
       return { success: true, previewUrl: nodemailer.getTestMessageUrl(info) };
     } catch (err: any) {
       console.error("[Logistics Notification] Error sending notification:", err);
