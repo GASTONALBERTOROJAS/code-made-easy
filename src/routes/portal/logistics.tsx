@@ -102,7 +102,6 @@ function PortalLogisticsPage() {
 
   const [selectedProjectCode, setSelectedProjectCode] = useState<string>(search.project || currentProject);
   const [evaluation, setEvaluation] = useState<LogisticsEvaluationData>(initialEvaluation);
-  const [searchTerm, setSearchTerm] = useState<string>("");
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [isLoadingProject, setIsLoadingProject] = useState<boolean>(false);
 
@@ -130,12 +129,6 @@ function PortalLogisticsPage() {
     } finally {
       setIsLoadingProject(false);
     }
-  };
-
-  const handleSelectProject = (code: string) => {
-    setSelectedProjectCode(code);
-    navigate({ search: { project: code } });
-    loadProjectEvaluation(code);
   };
 
   // Recalculate totals for items
@@ -435,16 +428,6 @@ function PortalLogisticsPage() {
     }
   };
 
-  // Filtered projects list
-  const filteredProjects = useMemo(() => {
-    return projectList.filter((p) => {
-      const match =
-        p.projectName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        p.projectCode.toLowerCase().includes(searchTerm.toLowerCase());
-      return match;
-    });
-  }, [projectList, searchTerm]);
-
   // Summary Metrics
   const summaryMetrics = useMemo(() => {
     const validPrices = itemsWithTotals
@@ -522,23 +505,11 @@ function PortalLogisticsPage() {
               </div>
             </div>
 
-            {/* Project Switcher Dropdown */}
-            {projectList.length > 1 && (
-              <div className="flex items-center gap-2">
-                <label className="text-xs text-muted-foreground whitespace-nowrap">Switch Project:</label>
-                <select
-                  value={selectedProjectCode}
-                  onChange={(e) => handleSelectProject(e.target.value)}
-                  className="text-xs border rounded-lg px-3 py-1.5 bg-background text-foreground border-border focus:ring-2 focus:ring-primary/20"
-                >
-                  {projectList.map((p) => (
-                    <option key={p.projectCode} value={p.projectCode}>
-                      {p.projectName} ({p.projectSize} WTG)
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
+            {/* Locked Project Indicator */}
+            <div className="flex items-center gap-2 text-xs text-muted-foreground bg-slate-50 dark:bg-slate-800/60 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700">
+              <ShieldCheck className="w-3.5 h-3.5 text-primary" />
+              <span>Dedicated Project Evaluation</span>
+            </div>
           </div>
 
           {/* Project Parameters Grid */}
@@ -546,7 +517,7 @@ function PortalLogisticsPage() {
             <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
               <span className="text-muted-foreground block text-[11px]">Project Volume:</span>
               <span className="font-bold text-slate-900 dark:text-slate-100 text-sm">
-                {evaluation.projectSize} WTG
+                {evaluation.projectSize} Units
               </span>
             </div>
             <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
@@ -674,7 +645,7 @@ function PortalLogisticsPage() {
                   € {((summaryMetrics.minPrice * evaluation.projectSize) / 1000).toFixed(0)}k
                 </div>
                 <p className="text-[11px] text-muted-foreground mt-1">
-                  For {evaluation.projectSize} complete wind turbines
+                  For {evaluation.projectSize} Units
                 </p>
               </CardContent>
             </Card>
