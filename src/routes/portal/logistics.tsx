@@ -92,6 +92,21 @@ const COST_FIELDS: (keyof LogisticsItemData)[] = [
   "finalRun",
 ];
 
+function getCurrencySymbol(curr?: string): string {
+  switch ((curr || "").toUpperCase()) {
+    case "USD":
+      return "$";
+    case "CNY":
+    case "RMB":
+      return "¥";
+    case "GBP":
+      return "£";
+    case "EUR":
+    default:
+      return "€";
+  }
+}
+
 function PortalLogisticsPage() {
   const { projectList, currentProject, initialEvaluation } = Route.useLoaderData();
   const search = Route.useSearch();
@@ -101,6 +116,8 @@ function PortalLogisticsPage() {
   const [evaluation, setEvaluation] = useState<LogisticsEvaluationData>(initialEvaluation);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [isLoadingProject, setIsLoadingProject] = useState<boolean>(false);
+
+  const currSymbol = getCurrencySymbol(evaluation.currency);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -196,6 +213,8 @@ function PortalLogisticsPage() {
         const rawQtySections = ws["G3"]?.v || ws["G3"]?.w || evaluation.qtySections;
         const rawTowerSize = ws["G4"]?.v || ws["G4"]?.w || evaluation.towerSize;
         const rawQuarter = ws["N2"]?.v || ws["N2"]?.w || evaluation.quarter;
+        const rawCurrency = ws["K2"]?.v || ws["K2"]?.w;
+        const rawExchangeRate = ws["K3"]?.v || ws["K3"]?.w;
 
         // Parse data rows
         const aoa: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1 });
@@ -236,6 +255,8 @@ function PortalLogisticsPage() {
           qtySections: Number(rawQtySections) || prev.qtySections,
           towerSize: String(rawTowerSize),
           quarter: String(rawQuarter),
+          currency: rawCurrency ? String(rawCurrency).toUpperCase() : prev.currency,
+          exchangeRateToEur: rawExchangeRate !== undefined && rawExchangeRate !== null ? parseExcelNumber(rawExchangeRate) : prev.exchangeRateToEur,
           items: updatedItems,
         }));
 
@@ -260,8 +281,7 @@ function PortalLogisticsPage() {
         ["Project Name", "", evaluation.projectName, "", "", "Tower_type", evaluation.towerType, "", "", "Select Currency", evaluation.currency, "Start of log operations (Quarter)", "", evaluation.quarter],
         ["Project Code", "", evaluation.projectCode, "", "", "Qty sections", evaluation.qtySections, "", "", "Exchange rate to 1 EUR", evaluation.exchangeRateToEur],
         ["Project Size", "", evaluation.projectSize, "", "", "Tower size", evaluation.towerSize, "", "", "Tower category", evaluation.towerCategory],
-        ["Supplier", "POL", "Single / Stacked", "Comment", "Pre-Run", "Port Operations Origin", "Main Run", "CO2 Tax", "Bunker hedging", "Demurrage", "Extras CoGH", "Vessel Discharge", "Final Run", "POD", "Price per Tower", "Project Total"],
-        ["", "", "", "", "[EUR]", "[EUR]", "[EUR]", "[EUR]", "[EUR]", "[EUR]", "[EUR]", "[EUR]", "[EUR]", "", "[EUR]", "[EUR]"],
+        ["Tower Manufacturer", "Port of Loading", "Single / Stacked", "Comment", "Pre-Run", "Port Operations Origin", "Main Run", "CO2 Tax", "Bunker hedging", "Demurrage", "Extras CoGH", "Vessel Discharge", "Final Run", "Port of Downloading", "Price per tower", "Project Total"],
       ];
 
       itemsWithTotals.forEach((it) => {
@@ -445,7 +465,7 @@ function PortalLogisticsPage() {
           </div>
 
           {/* Project Parameters Grid */}
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-4 pt-4 text-xs">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 pt-4 text-xs">
             <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
               <span className="text-muted-foreground block text-[11px]">Project Volume:</span>
               <span className="font-bold text-slate-900 dark:text-slate-100 text-sm">
@@ -480,10 +500,36 @@ function PortalLogisticsPage() {
               </select>
             </div>
             <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
-              <span className="text-muted-foreground block text-[11px]">Base Currency:</span>
-              <span className="font-bold text-slate-900 dark:text-slate-100 text-sm">
-                EUR (€)
-              </span>
+              <span className="text-muted-foreground block text-[11px]">Currency:</span>
+              <select
+                value={evaluation.currency || "EUR"}
+                onChange={(e) => setEvaluation((prev) => ({ ...prev, currency: e.target.value }))}
+                className="mt-0.5 text-xs font-bold bg-transparent border-0 border-b border-primary/40 text-primary p-0 focus:ring-0 cursor-pointer w-full"
+              >
+                <option value="EUR">EUR (€)</option>
+                <option value="USD">USD ($)</option>
+                <option value="CNY">CNY (Chinese Yuan - ¥)</option>
+                <option value="RMB">RMB (¥)</option>
+                <option value="GBP">GBP (Pounds - £)</option>
+              </select>
+            </div>
+            <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
+              <span className="text-muted-foreground block text-[11px]">Exchange Rate to 1 EUR:</span>
+              <Input
+                type="number"
+                step="any"
+                min="0"
+                value={evaluation.exchangeRateToEur ?? 1.0}
+                onChange={(e) => {
+                  const val = parseFloat(e.target.value);
+                  setEvaluation((prev) => ({
+                    ...prev,
+                    exchangeRateToEur: isNaN(val) ? 0 : val,
+                  }));
+                }}
+                className="h-6 text-xs font-bold bg-transparent border-0 border-b border-primary/40 text-primary p-0 focus-visible:ring-0 mt-0.5 w-full"
+                placeholder="1.0000"
+              />
             </div>
           </div>
         </div>
@@ -528,7 +574,7 @@ function PortalLogisticsPage() {
                   Lowest Landed Freight
                 </span>
                 <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
-                  € {summaryMetrics.minPrice.toLocaleString()} <span className="text-xs font-normal text-muted-foreground">/ tower</span>
+                  {currSymbol} {summaryMetrics.minPrice.toLocaleString()} <span className="text-xs font-normal text-muted-foreground">/ tower</span>
                 </div>
                 <p className="text-[11px] text-muted-foreground mt-1 truncate">
                   Supplier: <strong className="text-foreground">{summaryMetrics.bestSupplier?.supplierName}</strong>
@@ -542,7 +588,7 @@ function PortalLogisticsPage() {
                   Evaluated Market Average
                 </span>
                 <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">
-                  € {Math.round(summaryMetrics.avgPrice).toLocaleString()} <span className="text-xs font-normal text-muted-foreground">/ tower</span>
+                  {currSymbol} {Math.round(summaryMetrics.avgPrice).toLocaleString()} <span className="text-xs font-normal text-muted-foreground">/ tower</span>
                 </div>
                 <p className="text-[11px] text-muted-foreground mt-1">
                   Based on {itemsWithTotals.filter((it) => it.pricePerTower && it.pricePerTower > 0).length} quoted options
@@ -556,7 +602,7 @@ function PortalLogisticsPage() {
                   Total Project Freight (Best Option)
                 </span>
                 <div className="text-2xl font-bold text-primary mt-1">
-                  € {((summaryMetrics.minPrice * evaluation.projectSize) / 1000).toFixed(0)}k
+                  {currSymbol} {((summaryMetrics.minPrice * evaluation.projectSize) / 1000).toFixed(0)}k
                 </div>
                 <p className="text-[11px] text-muted-foreground mt-1">
                   For {evaluation.projectSize} Units
@@ -604,21 +650,6 @@ function PortalLogisticsPage() {
                   <th className="py-2.5 px-2 text-right w-28 bg-[#09274A] font-bold">
                     Project Total
                   </th>
-                </tr>
-                <tr className="bg-[#0A2E55] text-white/80 text-[9.5px] border-b border-[#061D36]">
-                  <th colSpan={4} className="py-1 px-3 text-left">Cost Concepts & Routes</th>
-                  <th className="py-1 px-2 text-right">[EUR]</th>
-                  <th className="py-1 px-2 text-right">[EUR]</th>
-                  <th className="py-1 px-2 text-right">[EUR]</th>
-                  <th className="py-1 px-2 text-right">[EUR]</th>
-                  <th className="py-1 px-2 text-right">[EUR]</th>
-                  <th className="py-1 px-2 text-right">[EUR]</th>
-                  <th className="py-1 px-2 text-right">[EUR]</th>
-                  <th className="py-1 px-2 text-right">[EUR]</th>
-                  <th className="py-1 px-2 text-right">[EUR]</th>
-                  <th></th>
-                  <th className="py-1 px-2 text-right bg-[#071F3B]">[EUR]</th>
-                  <th className="py-1 px-2 text-right bg-[#071F3B]">[EUR]</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
@@ -709,19 +740,19 @@ function PortalLogisticsPage() {
                       <td className="p-2 text-right font-mono font-bold text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-800/40">
                         {item.pricePerTower && item.pricePerTower > 0 ? (
                           <span className={isLowest ? "text-emerald-600 dark:text-emerald-400" : ""}>
-                            € {item.pricePerTower.toLocaleString()}
+                            {currSymbol} {item.pricePerTower.toLocaleString()}
                           </span>
                         ) : (
-                          <span className="text-muted-foreground font-normal">€ 0</span>
+                          <span className="text-muted-foreground font-normal">{currSymbol} 0</span>
                         )}
                       </td>
 
                       {/* Project Total (Calculated) */}
                       <td className="p-2 text-right font-mono font-bold text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-800/40">
                         {item.projectTotal && item.projectTotal > 0 ? (
-                          <span>€ {Math.round(item.projectTotal).toLocaleString()}</span>
+                          <span>{currSymbol} {Math.round(item.projectTotal).toLocaleString()}</span>
                         ) : (
-                          <span className="text-muted-foreground font-normal">€ 0</span>
+                          <span className="text-muted-foreground font-normal">{currSymbol} 0</span>
                         )}
                       </td>
                     </tr>
