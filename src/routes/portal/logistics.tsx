@@ -473,13 +473,7 @@ function PortalLogisticsPage() {
               <Truck className="w-5 h-5 text-white" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-xl font-bold tracking-tight !text-white text-white">Nordex Logistics Portal</h1>
-                <Badge className="bg-white/15 text-white border-white/30 text-[10px] py-0 px-2 font-normal">
-                  External Evaluator
-                </Badge>
-              </div>
-              <p className="text-xs text-white/75">Project Transportation & Freight Cost Evaluation</p>
+              <h1 className="text-xl font-bold tracking-tight !text-white text-white">Nordex Logistics Portal</h1>
             </div>
           </div>
 
