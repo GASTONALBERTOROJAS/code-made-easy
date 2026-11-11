@@ -6575,11 +6575,16 @@ function ConversionPage() {
                     },
                   });
                   if (res?.previewUrl) {
-                    console.log("Magic Link preview:", res.previewUrl);
-                    alert(
-                      "Simulated email sent successfully!\nCheck console (or F12) for Ethereal Preview URL.\nURL: " +
-                      res.previewUrl,
-                    );
+                    console.log("Magic Link preview (Supplier):", res.previewUrl);
+                    const logisticsUrl = (res as any)?.logisticsPreviewUrl;
+                    if (logisticsUrl) {
+                      console.log("Logistics Notification preview:", logisticsUrl);
+                    }
+                    let alertMsg = "Enlace mágico y notificación logística enviados (simulación).\n\n1. Previsualizar Correo Proveedor:\n" + res.previewUrl;
+                    if (logisticsUrl) {
+                      alertMsg += "\n\n2. Previsualizar Correo Logística (GRojas2@nordex-online.com):\n" + logisticsUrl;
+                    }
+                    alert(alertMsg);
                   } else {
                     alert("Sent successfully!");
                   }

@@ -353,6 +353,90 @@ export const saveLogisticsEvaluation = createServerFn({ method: "POST" })
   });
 
 // 4. Send email notification to logistics team (provisional: GRojas2@nordex-online.com)
+export async function sendLogisticsNotificationEmail(data: {
+  projectCode: string;
+  projectName: string;
+  wtgCount?: number;
+  towerModel?: string;
+  origin?: string;
+}): Promise<{ success: boolean; previewUrl?: string | false; messageId?: string; error?: string }> {
+  const targetEmail = "GRojas2@nordex-online.com";
+  const origin = data.origin || "http://localhost:8080";
+  const logisticsUrl = `${origin}/logistics?project=${encodeURIComponent(data.projectCode || data.projectName)}`;
+
+  console.log(`[Logistics Notification] Preparing email to ${targetEmail} for project ${data.projectName}...`);
+
+  try {
+    const testAccount = await nodemailer.createTestAccount();
+    const transporter = nodemailer.createTransport({
+      host: "smtp.ethereal.email",
+      port: 587,
+      secure: false,
+      auth: {
+        user: testAccount.user,
+        pass: testAccount.pass,
+      },
+    });
+
+    const subject = `[LOGISTICS REQUEST] Costes de Transporte requeridos - Proyecto ${data.projectName} (${data.projectCode})`;
+    const html = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; color: #2C2C2C; line-height: 1.5;">
+        <div style="background-color: #0D3A6B; color: #ffffff; padding: 16px 20px; border-radius: 6px 6px 0 0;">
+          <h2 style="margin: 0; font-size: 18px; font-weight: bold;">Nordex Energy — Sourcing & Logistics Notification</h2>
+        </div>
+        <div style="padding: 20px; border: 1px solid #E2E8F0; border-top: none; border-radius: 0 0 6px 6px; background-color: #F8FAFC;">
+          <p style="font-size: 14px; margin-top: 0;">Estimado equipo de Logística,</p>
+          <p style="font-size: 14px;">El departamento de <b>Conversión</b> acaba de enviar una solicitud de cotización (RFQ) a los fabricantes de torres para el siguiente proyecto:</p>
+          
+          <table style="width: 100%; border-collapse: collapse; margin: 16px 0; background-color: #ffffff; border: 1px solid #CBD5E1; font-size: 13px;">
+            <tr>
+              <td style="padding: 8px 12px; font-weight: bold; background-color: #F1F5F9; border-bottom: 1px solid #CBD5E1; width: 40%;">Proyecto:</td>
+              <td style="padding: 8px 12px; border-bottom: 1px solid #CBD5E1;">${data.projectName}</td>
+            </tr>
+            <tr>
+              <td style="padding: 8px 12px; font-weight: bold; background-color: #F1F5F9; border-bottom: 1px solid #CBD5E1;">Código:</td>
+              <td style="padding: 8px 12px; border-bottom: 1px solid #CBD5E1;">${data.projectCode}</td>
+            </tr>
+            <tr>
+              <td style="padding: 8px 12px; font-weight: bold; background-color: #F1F5F9; border-bottom: 1px solid #CBD5E1;">Volumen WTG:</td>
+              <td style="padding: 8px 12px; border-bottom: 1px solid #CBD5E1;">${data.wtgCount || 2} aerogeneradores</td>
+            </tr>
+            <tr>
+              <td style="padding: 8px 12px; font-weight: bold; background-color: #F1F5F9;">Modelo de Torre:</td>
+              <td style="padding: 8px 12px;">${data.towerModel || "TS125-04"}</td>
+            </tr>
+          </table>
+
+          <p style="font-size: 13px;">Por favor, ingresad en el módulo de Logística del ERP para completar los costes de transporte correspondientes (plantilla de evaluación logística). Esta información se consolidará directamente en el módulo de <b>AWARDING</b>.</p>
+
+          <div style="text-align: center; margin: 24px 0;">
+            <a href="${logisticsUrl}" style="background-color: #135091; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold; display: inline-block; font-size: 13px;">
+              Abrir Plantilla de Logística en ERP
+            </a>
+          </div>
+
+          <p style="font-size: 11px; color: #64748B; margin-bottom: 0;">Enlace directo: <a href="${logisticsUrl}" style="color: #135091;">${logisticsUrl}</a></p>
+        </div>
+      </div>
+    `;
+
+    const info = await transporter.sendMail({
+      from: '"Nordex Global Procurement" <no-reply@nordex-online.com>',
+      to: targetEmail,
+      subject,
+      html,
+    });
+
+    const previewUrl = nodemailer.getTestMessageUrl(info);
+    console.log(`[Logistics Notification] Email sent to ${targetEmail}. MessageId: ${info.messageId}`);
+    console.log(`[Logistics Notification] Preview URL: %s`, previewUrl);
+    return { success: true, previewUrl, messageId: info.messageId };
+  } catch (err: any) {
+    console.error("[Logistics Notification] Error sending notification:", err);
+    return { success: false, error: err.message };
+  }
+}
+
 export const notifyLogisticsTeam = createServerFn({ method: "POST" })
   .inputValidator((d: { 
     projectCode: string; 
@@ -362,78 +446,5 @@ export const notifyLogisticsTeam = createServerFn({ method: "POST" })
     origin?: string;
   }) => d)
   .handler(async ({ data }) => {
-    const targetEmail = "GRojas2@nordex-online.com";
-    const origin = data.origin || "http://localhost:8080";
-    const logisticsUrl = `${origin}/logistics?project=${encodeURIComponent(data.projectCode || data.projectName)}`;
-
-    console.log(`[Logistics Notification] Preparing email to ${targetEmail} for project ${data.projectName}...`);
-
-    try {
-      const testAccount = await nodemailer.createTestAccount();
-      const transporter = nodemailer.createTransport({
-        host: "smtp.ethereal.email",
-        port: 587,
-        secure: false,
-        auth: {
-          user: testAccount.user,
-          pass: testAccount.pass,
-        },
-      });
-
-      const subject = `[LOGISTICS REQUEST] Costes de Transporte requeridos - Proyecto ${data.projectName} (${data.projectCode})`;
-      const html = `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; color: #2C2C2C; line-height: 1.5;">
-          <div style="background-color: #0D3A6B; color: #ffffff; padding: 16px 20px; border-radius: 6px 6px 0 0;">
-            <h2 style="margin: 0; font-size: 18px; font-weight: bold;">Nordex Energy — Sourcing & Logistics Notification</h2>
-          </div>
-          <div style="padding: 20px; border: 1px solid #E2E8F0; border-top: none; border-radius: 0 0 6px 6px; background-color: #F8FAFC;">
-            <p style="font-size: 14px; margin-top: 0;">Estimado equipo de Logística,</p>
-            <p style="font-size: 14px;">El departamento de <b>Conversión</b> acaba de enviar una solicitud de cotización (RFQ) a los fabricantes de torres para el siguiente proyecto:</p>
-            
-            <table style="width: 100%; border-collapse: collapse; margin: 16px 0; background-color: #ffffff; border: 1px solid #CBD5E1; font-size: 13px;">
-              <tr>
-                <td style="padding: 8px 12px; font-weight: bold; background-color: #F1F5F9; border-bottom: 1px solid #CBD5E1; width: 40%;">Proyecto:</td>
-                <td style="padding: 8px 12px; border-bottom: 1px solid #CBD5E1;">${data.projectName}</td>
-              </tr>
-              <tr>
-                <td style="padding: 8px 12px; font-weight: bold; background-color: #F1F5F9; border-bottom: 1px solid #CBD5E1;">Código:</td>
-                <td style="padding: 8px 12px; border-bottom: 1px solid #CBD5E1;">${data.projectCode}</td>
-              </tr>
-              <tr>
-                <td style="padding: 8px 12px; font-weight: bold; background-color: #F1F5F9; border-bottom: 1px solid #CBD5E1;">Volumen WTG:</td>
-                <td style="padding: 8px 12px; border-bottom: 1px solid #CBD5E1;">${data.wtgCount || 2} aerogeneradores</td>
-              </tr>
-              <tr>
-                <td style="padding: 8px 12px; font-weight: bold; background-color: #F1F5F9;">Modelo de Torre:</td>
-                <td style="padding: 8px 12px;">${data.towerModel || "TS125-04"}</td>
-              </tr>
-            </table>
-
-            <p style="font-size: 13px;">Por favor, ingresad en el módulo de Logística del ERP para completar los costes de transporte correspondientes (plantilla de evaluación logística). Esta información se consolidará directamente en el módulo de <b>AWARDING</b>.</p>
-
-            <div style="text-align: center; margin: 24px 0;">
-              <a href="${logisticsUrl}" style="background-color: #135091; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold; display: inline-block; font-size: 13px;">
-                Abrir Plantilla de Logística en ERP
-              </a>
-            </div>
-
-            <p style="font-size: 11px; color: #64748B; margin-bottom: 0;">Enlace directo: <a href="${logisticsUrl}" style="color: #135091;">${logisticsUrl}</a></p>
-          </div>
-        </div>
-      `;
-
-      const info = await transporter.sendMail({
-        from: '"Nordex Global Procurement" <no-reply@nordex-online.com>',
-        to: targetEmail,
-        subject,
-        html,
-      });
-
-      console.log(`[Logistics Notification] Email sent to ${targetEmail}. MessageId: ${info.messageId}`);
-      console.log(`[Logistics Notification] Preview URL: %s`, nodemailer.getTestMessageUrl(info));
-      return { success: true, previewUrl: nodemailer.getTestMessageUrl(info) };
-    } catch (err: any) {
-      console.error("[Logistics Notification] Error sending notification:", err);
-      return { success: false, error: err.message };
-    }
+    return sendLogisticsNotificationEmail(data);
   });
