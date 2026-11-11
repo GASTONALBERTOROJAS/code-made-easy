@@ -631,7 +631,7 @@ export const generateRfqToken = createServerFn({ method: "POST" })
     let logisticsUrl: string | undefined = undefined;
     let logisticsPreviewUrl: string | undefined = undefined;
     if (rfq?.project) {
-      logisticsUrl = `${data.origin}/logistics?project=${encodeURIComponent(rfq.project)}`;
+      logisticsUrl = `${data.origin}/portal/logistics?project=${encodeURIComponent(rfq.project)}`;
       try {
         const logRes = await notifyLogisticsTeam({
           data: {

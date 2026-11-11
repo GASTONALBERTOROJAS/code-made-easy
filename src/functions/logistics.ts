@@ -364,7 +364,7 @@ export const notifyLogisticsTeam = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const targetEmail = "GRojas2@nordex-online.com";
     const origin = data.origin || "http://localhost:8080";
-    const logisticsUrl = `${origin}/logistics?project=${encodeURIComponent(data.projectCode || data.projectName)}`;
+    const logisticsUrl = `${origin}/portal/logistics?project=${encodeURIComponent(data.projectCode || data.projectName)}`;
 
     console.log(`[Logistics Notification] Preparing email to ${targetEmail} for project ${data.projectName}...`);
 

@@ -101,8 +101,7 @@ export function AppSidebar() {
             { url: "/conversion/rules", label: t("nav.conversion.rules" as never) }
           ]
         },
-        { url: "/awarding", icon: Trophy, label: t("nav.awarding") },
-        { url: "/logistics", icon: Truck, label: t("nav.logistics") }
+        { url: "/awarding", icon: Trophy, label: t("nav.awarding") }
       ],
     },
     {

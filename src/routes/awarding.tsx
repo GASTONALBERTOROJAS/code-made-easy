@@ -1709,13 +1709,13 @@ function AwardingPage() {
               </div>
               {selectedProject && (
                 <a
-                  href={`/logistics?project=${encodeURIComponent(selectedProject.projectName)}`}
+                  href={`/portal/logistics?project=${encodeURIComponent(selectedProject.projectName)}`}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5" />
-                  Abrir en /logistics
+                  Abrir Portal de Logística
                   <ExternalLink className="w-3 h-3 ml-0.5" />
                 </a>
               )}
@@ -1821,11 +1821,13 @@ function AwardingPage() {
                 </p>
                 {selectedProject && (
                   <a
-                    href={`/logistics?project=${encodeURIComponent(selectedProject.projectName)}`}
+                    href={`/portal/logistics?project=${encodeURIComponent(selectedProject.projectName)}`}
+                    target="_blank"
+                    rel="noreferrer"
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
                   >
                     <FileSpreadsheet className="w-3.5 h-3.5" />
-                    Completar Evaluación en Logística
+                    Abrir Portal de Logística
                   </a>
                 )}
               </div>

@@ -6679,7 +6679,7 @@ function ConversionPage() {
                         className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-2xs"
                       >
                         <ExternalLink className="w-3 h-3" />
-                        Abrir Plantilla en /logistics
+                        Abrir Portal de Logística
                       </a>
                     )}
                     {dispatchResult.logisticsPreviewUrl && (
