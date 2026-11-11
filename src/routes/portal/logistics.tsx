@@ -486,18 +486,13 @@ function PortalLogisticsPage() {
             </div>
             <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
               <span className="text-muted-foreground block text-[11px]">Operations Quarter:</span>
-              <select
-                value={evaluation.quarter}
+              <Input
+                type="text"
+                value={evaluation.quarter || ""}
                 onChange={(e) => setEvaluation((prev) => ({ ...prev, quarter: e.target.value }))}
-                className="mt-0.5 text-xs font-bold bg-transparent border-0 border-b border-primary/40 text-primary p-0 focus:ring-0"
-              >
-                <option value="Q1-2026">Q1-2026</option>
-                <option value="Q2-2026">Q2-2026</option>
-                <option value="Q3-2026">Q3-2026</option>
-                <option value="Q4-2026">Q4-2026</option>
-                <option value="Q1-2027">Q1-2027</option>
-                <option value="Q2-2027">Q2-2027</option>
-              </select>
+                className="h-6 text-xs font-bold bg-transparent border-0 border-b border-primary/40 text-primary p-0 focus-visible:ring-0 mt-0.5 w-full shadow-none"
+                placeholder="e.g. Q1-2026"
+              />
             </div>
             <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
               <span className="text-muted-foreground block text-[11px]">Currency:</span>
@@ -506,11 +501,11 @@ function PortalLogisticsPage() {
                 onChange={(e) => setEvaluation((prev) => ({ ...prev, currency: e.target.value }))}
                 className="mt-0.5 text-xs font-bold bg-transparent border-0 border-b border-primary/40 text-primary p-0 focus:ring-0 cursor-pointer w-full"
               >
-                <option value="EUR">EUR (€)</option>
-                <option value="USD">USD ($)</option>
-                <option value="CNY">CNY (Chinese Yuan - ¥)</option>
-                <option value="RMB">RMB (¥)</option>
-                <option value="GBP">GBP (Pounds - £)</option>
+                <option value="EUR">EUR</option>
+                <option value="USD">USD</option>
+                <option value="CNY">CNY</option>
+                <option value="RMB">RMB</option>
+                <option value="GBP">GBP</option>
               </select>
             </div>
             <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
