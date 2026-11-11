@@ -85,8 +85,18 @@ export const getLogisticsProjects = createServerFn({ method: "GET" }).handler(as
   const [evaluations, convProjects, masterSchedules] = await Promise.all([
     db.select().from(dbProjectLogisticsEvaluations).orderBy(desc(dbProjectLogisticsEvaluations.updatedAt)),
     db.select().from(dbConversionProjects),
-    db.select().from(dbMasterSchedule03Entrega).limit(50),
+    db.select({
+      projectId: dbMasterSchedule03Entrega.projectId,
+      projectName: dbMasterSchedule03Entrega.projectName,
+    }).from(dbMasterSchedule03Entrega),
   ]);
+
+  const msMap = new Map<string, string>();
+  masterSchedules.forEach((ms) => {
+    if (ms.projectName && ms.projectId) {
+      msMap.set(ms.projectName.toLowerCase(), ms.projectId);
+    }
+  });
 
   // Combine unique projects from evaluations and conversions
   const projectList: Array<{
@@ -100,8 +110,9 @@ export const getLogisticsProjects = createServerFn({ method: "GET" }).handler(as
   }> = [];
 
   evaluations.forEach((ev) => {
+    const sapCode = msMap.get((ev.projectName || "").toLowerCase()) || ev.projectCode || ev.projectName || "PRJ";
     projectList.push({
-      projectCode: ev.projectCode || ev.projectName || "PRJ",
+      projectCode: sapCode,
       projectName: ev.projectName || "Unnamed Project",
       projectSize: Number(ev.projectSize) || 1,
       towerType: ev.towerType || "TS-Standard",
@@ -112,11 +123,12 @@ export const getLogisticsProjects = createServerFn({ method: "GET" }).handler(as
   });
 
   convProjects.forEach((cp) => {
-    const code = cp.projectName || cp.id;
-    if (!projectList.some((p) => p.projectName === cp.projectName || p.projectCode === code)) {
+    const pName = cp.projectName || "Unnamed Project";
+    const sapCode = msMap.get(pName.toLowerCase()) || cp.id;
+    if (!projectList.some((p) => p.projectName === pName)) {
       projectList.push({
-        projectCode: code,
-        projectName: cp.projectName || "Unnamed Project",
+        projectCode: sapCode,
+        projectName: pName,
         projectSize: Number(cp.qtyTowers) || 1,
         towerType: cp.towerModel || "TS-Standard",
         status: "Pendiente",
@@ -134,26 +146,54 @@ export const getLogisticsEvaluationByProject = createServerFn({ method: "POST" }
   .handler(async ({ data }) => {
     const { projectCode, projectName } = data;
 
+    // Look up exact SAP Project ID (Project_ID) from Master Schedule
+    const targetProject = projectName || projectCode;
+    const msQuery = await db
+      .select({
+        projectId: dbMasterSchedule03Entrega.projectId,
+        projectName: dbMasterSchedule03Entrega.projectName,
+      })
+      .from(dbMasterSchedule03Entrega)
+      .where(
+        or(
+          eq(dbMasterSchedule03Entrega.projectName, targetProject),
+          eq(dbMasterSchedule03Entrega.projectKey, targetProject),
+          eq(dbMasterSchedule03Entrega.projectId, targetProject),
+          ...(projectName ? [eq(dbMasterSchedule03Entrega.projectName, projectName)] : []),
+          ...(projectCode ? [eq(dbMasterSchedule03Entrega.projectId, projectCode), eq(dbMasterSchedule03Entrega.projectName, projectCode)] : [])
+        )
+      )
+      .limit(1);
+
+    const msRecord = msQuery[0];
+    const sapProjectCode = msRecord?.projectId || projectCode;
+    const resolvedProjectName = msRecord?.projectName || projectName || targetProject;
+
     // Search existing evaluation
     const existing = await db
       .select()
       .from(dbProjectLogisticsEvaluations)
-      .where(eq(dbProjectLogisticsEvaluations.projectCode, projectCode))
+      .where(
+        or(
+          eq(dbProjectLogisticsEvaluations.projectCode, projectCode),
+          eq(dbProjectLogisticsEvaluations.projectCode, sapProjectCode),
+          eq(dbProjectLogisticsEvaluations.projectName, resolvedProjectName)
+        )
+      )
       .limit(1);
 
     let evaluation = existing[0];
 
-    if (!evaluation && projectName) {
-      const byName = await db
-        .select()
-        .from(dbProjectLogisticsEvaluations)
-        .where(eq(dbProjectLogisticsEvaluations.projectName, projectName))
-        .limit(1);
-      evaluation = byName[0];
+    if (evaluation && sapProjectCode && evaluation.projectCode !== sapProjectCode) {
+      await db
+        .update(dbProjectLogisticsEvaluations)
+        .set({ projectCode: sapProjectCode, projectName: resolvedProjectName })
+        .where(eq(dbProjectLogisticsEvaluations.id, evaluation.id));
+      evaluation.projectCode = sapProjectCode;
+      evaluation.projectName = resolvedProjectName;
     }
 
     // Fetch tower manufacturers associated with this project from RFQs
-    const targetProject = projectName || projectCode;
     const rfqs = await db
       .select({
         manufacturerName: dbConversionRfqs.manufacturerName,
@@ -162,8 +202,9 @@ export const getLogisticsEvaluationByProject = createServerFn({ method: "POST" }
       .where(
         or(
           eq(dbConversionRfqs.project, targetProject),
-          eq(dbConversionRfqs.project, projectCode),
-          ...(projectName ? [eq(dbConversionRfqs.project, projectName)] : [])
+          eq(dbConversionRfqs.project, resolvedProjectName),
+          eq(dbConversionRfqs.project, sapProjectCode),
+          eq(dbConversionRfqs.project, projectCode)
         )
       );
 
@@ -181,7 +222,12 @@ export const getLogisticsEvaluationByProject = createServerFn({ method: "POST" }
         await db
           .select()
           .from(dbConversionProjects)
-          .where(eq(dbConversionProjects.projectName, projectName || projectCode))
+          .where(
+            or(
+              eq(dbConversionProjects.projectName, resolvedProjectName),
+              eq(dbConversionProjects.projectName, targetProject)
+            )
+          )
           .limit(1)
       )[0];
 
@@ -192,8 +238,8 @@ export const getLogisticsEvaluationByProject = createServerFn({ method: "POST" }
       const newEval = {
         id: newId,
         projectId: convProj?.id || null,
-        projectCode: projectCode || "NDE-ALPA-01",
-        projectName: projectName || convProj?.projectName || "Aldenhoven Pattern 2",
+        projectCode: sapProjectCode,
+        projectName: resolvedProjectName,
         projectSize,
         towerType,
         qtySections: 6,
@@ -435,11 +481,40 @@ export const notifyLogisticsTeam = createServerFn({ method: "POST" })
     origin?: string;
   }) => d)
   .handler(async ({ data }) => {
+    // Resolve SAP Project Code (Project_ID) from Master Schedule
+    let resolvedProjectCode = data.projectCode;
+    let resolvedProjectName = data.projectName;
+
+    const msRecord = (
+      await db
+        .select({
+          projectId: dbMasterSchedule03Entrega.projectId,
+          projectName: dbMasterSchedule03Entrega.projectName,
+        })
+        .from(dbMasterSchedule03Entrega)
+        .where(
+          or(
+            eq(dbMasterSchedule03Entrega.projectName, data.projectName),
+            eq(dbMasterSchedule03Entrega.projectKey, data.projectName),
+            eq(dbMasterSchedule03Entrega.projectId, data.projectName),
+            ...(data.projectCode ? [eq(dbMasterSchedule03Entrega.projectId, data.projectCode), eq(dbMasterSchedule03Entrega.projectName, data.projectCode)] : [])
+          )
+        )
+        .limit(1)
+    )[0];
+
+    if (msRecord?.projectId) {
+      resolvedProjectCode = msRecord.projectId;
+    }
+    if (msRecord?.projectName) {
+      resolvedProjectName = msRecord.projectName;
+    }
+
     const targetEmail = "GRojas2@nordex-online.com";
     const origin = data.origin || "http://localhost:8080";
-    const logisticsUrl = `${origin}/portal/logistics?project=${encodeURIComponent(data.projectCode || data.projectName)}`;
+    const logisticsUrl = `${origin}/portal/logistics?project=${encodeURIComponent(resolvedProjectName || data.projectName)}`;
 
-    console.log(`[Logistics Notification] Preparing email to ${targetEmail} for project ${data.projectName}...`);
+    console.log(`[Logistics Notification] Preparing email to ${targetEmail} for project ${resolvedProjectName} (SAP Code: ${resolvedProjectCode})...`);
 
     try {
       const testAccount = await nodemailer.createTestAccount();
@@ -453,7 +528,7 @@ export const notifyLogisticsTeam = createServerFn({ method: "POST" })
         },
       });
 
-      const subject = `Logistic cost required - ${data.projectName}`;
+      const subject = `Logistic cost required - ${resolvedProjectName}`;
       const html = `
         <div style="font-family: Arial, sans-serif; max-width: 600px; color: #2C2C2C; line-height: 1.5;">
           <div style="background-color: #0D3A6B; color: #ffffff; padding: 16px 20px; border-radius: 6px 6px 0 0;">
@@ -466,11 +541,11 @@ export const notifyLogisticsTeam = createServerFn({ method: "POST" })
             <table style="width: 100%; border-collapse: collapse; margin: 16px 0; background-color: #ffffff; border: 1px solid #CBD5E1; font-size: 13px;">
               <tr>
                 <td style="padding: 8px 12px; font-weight: bold; background-color: #F1F5F9; border-bottom: 1px solid #CBD5E1; width: 40%;">Project Name:</td>
-                <td style="padding: 8px 12px; border-bottom: 1px solid #CBD5E1;">${data.projectName}</td>
+                <td style="padding: 8px 12px; border-bottom: 1px solid #CBD5E1;">${resolvedProjectName}</td>
               </tr>
               <tr>
                 <td style="padding: 8px 12px; font-weight: bold; background-color: #F1F5F9; border-bottom: 1px solid #CBD5E1;">Project Code:</td>
-                <td style="padding: 8px 12px; border-bottom: 1px solid #CBD5E1;">${data.projectCode}</td>
+                <td style="padding: 8px 12px; border-bottom: 1px solid #CBD5E1;">${resolvedProjectCode}</td>
               </tr>
               <tr>
                 <td style="padding: 8px 12px; font-weight: bold; background-color: #F1F5F9; border-bottom: 1px solid #CBD5E1;">Project Size:</td>

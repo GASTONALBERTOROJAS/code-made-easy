@@ -8,8 +8,9 @@ import {
   dbConversionRfqConversionItems,
   dbConversionRfqAuditLog,
   dbConversionProjects,
+  dbMasterSchedule03Entrega,
 } from "@/db/migrations/schema";
-import { eq, desc, and, asc } from "drizzle-orm";
+import { eq, desc, and, asc, or } from "drizzle-orm";
 import { lookupTcoRecord } from "./tco";
 import { BASE_CONVERSION_ITEMS } from "@/lib/constants";
 import { getSteelContracts } from "./steel-contracts";
@@ -633,9 +634,26 @@ export const generateRfqToken = createServerFn({ method: "POST" })
     if (rfq?.project) {
       logisticsUrl = `${data.origin}/portal/logistics?project=${encodeURIComponent(rfq.project)}`;
       try {
+        // Query SAP Project ID from Master Schedule
+        const msRecord = (
+          await db
+            .select({ projectId: dbMasterSchedule03Entrega.projectId })
+            .from(dbMasterSchedule03Entrega)
+            .where(
+              or(
+                eq(dbMasterSchedule03Entrega.projectName, rfq.project),
+                eq(dbMasterSchedule03Entrega.projectKey, rfq.project),
+                eq(dbMasterSchedule03Entrega.projectId, rfq.project)
+              )
+            )
+            .limit(1)
+        )[0];
+
+        const sapProjectCode = msRecord?.projectId || rfq.project;
+
         const logRes = await notifyLogisticsTeam({
           data: {
-            projectCode: rfq.project,
+            projectCode: sapProjectCode,
             projectName: rfq.project,
             wtgCount: Number(rfq.qty) || 2,
             towerModel: rfq.model || "TS125-04",
