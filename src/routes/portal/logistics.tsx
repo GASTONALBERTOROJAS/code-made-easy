@@ -80,7 +80,7 @@ function parseExcelNumber(raw: any): number {
     }
   }
   const num = parseFloat(cleaned);
-  return isNaN(num) ? 0 : Math.max(0, num);
+  return isNaN(num) || num <= 0 ? 0 : num;
 }
 
 const COST_FIELDS: (keyof LogisticsItemData)[] = [
@@ -93,6 +93,12 @@ const COST_FIELDS: (keyof LogisticsItemData)[] = [
   "extrasCogh",
   "vesselDischarge",
   "finalRun",
+];
+
+const NUMERIC_FIELDS: (keyof LogisticsItemData)[] = [
+  ...COST_FIELDS,
+  "pricePerTower",
+  "projectTotal",
 ];
 
 function getCurrencySymbol(curr?: string): string {
@@ -148,14 +154,12 @@ function PortalLogisticsPage() {
     }
   };
 
-  // Recalculate totals for items
-  const itemsWithTotals = useMemo(() => {
-    const size = Number(evaluation.projectSize) || 1;
-    return evaluation.items.map((it) => {
-      const { pricePerTower, projectTotal } = calculateLogisticsItemTotals(it, size);
-      return { ...it, pricePerTower, projectTotal };
-    });
-  }, [evaluation.items, evaluation.projectSize]);
+  // Prevent negative sign keypress
+  const preventNegativeKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "-" || e.key === "Minus") {
+      e.preventDefault();
+    }
+  };
 
   // Update specific field in a row
   const updateItemField = (idx: number, field: keyof LogisticsItemData, value: any) => {
@@ -166,8 +170,66 @@ function PortalLogisticsPage() {
     });
   };
 
+  // Handle number input changes: strip any negative sign and update state
+  const handleNumberChange = (idx: number, field: keyof LogisticsItemData, rawValue: string) => {
+    if (rawValue === "") {
+      updateItemField(idx, field, 0);
+      return;
+    }
+    const sanitized = rawValue.replace(/-/g, "");
+    const num = parseFloat(sanitized);
+    updateItemField(idx, field, isNaN(num) ? 0 : num);
+  };
+
+  // Handle number blur: ensure values are strictly greater than zero (> 0)
+  const handleNumberBlur = (idx: number, field: keyof LogisticsItemData, rawValue: string) => {
+    if (rawValue === "") return;
+    const num = parseFloat(rawValue);
+    if (isNaN(num) || num <= 0) {
+      updateItemField(idx, field, 0);
+      toast.error("Values must be greater than zero (> 0). Negative numbers and zero (0) are not allowed.");
+    }
+  };
+
+  // Items with totals: respect user manual values for pricePerTower and projectTotal
+  const itemsWithTotals = useMemo(() => {
+    return evaluation.items.map((it) => ({
+      ...it,
+      pricePerTower: it.pricePerTower && it.pricePerTower > 0 ? it.pricePerTower : 0,
+      projectTotal: it.projectTotal && it.projectTotal > 0 ? it.projectTotal : 0,
+    }));
+  }, [evaluation.items]);
+
   // Save evaluation
   const handleSave = async (status: string = "Completado") => {
+    // Validate exchange rate
+    if (!evaluation.exchangeRateToEur || evaluation.exchangeRateToEur <= 0) {
+      toast.error("Exchange rate must be greater than zero (> 0).");
+      return;
+    }
+
+    // Validate that no item has negative values
+    for (const item of evaluation.items) {
+      for (const field of NUMERIC_FIELDS) {
+        const val = item[field];
+        if (val !== undefined && val !== null && typeof val === "number" && val < 0) {
+          toast.error(`Field ${String(field)} for ${item.supplierName} cannot be negative.`);
+          return;
+        }
+      }
+
+      if (status === "Completado") {
+        if (!item.pricePerTower || item.pricePerTower <= 0) {
+          toast.error(`Please enter a valid Price per tower (> 0) for ${item.supplierName}.`);
+          return;
+        }
+        if (!item.projectTotal || item.projectTotal <= 0) {
+          toast.error(`Please enter a valid Project Total (> 0) for ${item.supplierName}.`);
+          return;
+        }
+      }
+    }
+
     setIsSaving(true);
     try {
       await saveLogisticsEvaluation({
@@ -246,6 +308,8 @@ function PortalLogisticsPage() {
             vesselDischarge: parseExcelNumber(matchingRow[11]) || existingItem.vesselDischarge,
             finalRun: parseExcelNumber(matchingRow[12]) || existingItem.finalRun,
             pod: String(matchingRow[13] || existingItem.pod || "").trim(),
+            pricePerTower: parseExcelNumber(matchingRow[14]) || existingItem.pricePerTower,
+            projectTotal: parseExcelNumber(matchingRow[15]) || existingItem.projectTotal,
           };
         });
 
@@ -342,6 +406,8 @@ function PortalLogisticsPage() {
         "vesselDischarge",
         "finalRun",
         "pod",
+        "pricePerTower",
+        "projectTotal",
       ];
 
       const startColIdx = orderedFields.indexOf(startField);
@@ -361,10 +427,11 @@ function PortalLogisticsPage() {
               const fieldName = orderedFields[fieldIndex];
               const cellVal = cells[c].trim();
 
-              if (COST_FIELDS.includes(fieldName)) {
+              if (NUMERIC_FIELDS.includes(fieldName)) {
+                const parsed = parseExcelNumber(cellVal);
                 updated[targetRow] = {
                   ...updated[targetRow],
-                  [fieldName]: parseExcelNumber(cellVal),
+                  [fieldName]: parsed > 0 ? parsed : 0,
                 };
               } else {
                 updated[targetRow] = {
@@ -545,14 +612,23 @@ function PortalLogisticsPage() {
               <Input
                 type="number"
                 step="any"
-                min="0"
+                min="0.0001"
                 value={evaluation.exchangeRateToEur ?? 1.0}
+                onKeyDown={preventNegativeKey}
                 onChange={(e) => {
-                  const val = parseFloat(e.target.value);
+                  const sanitized = e.target.value.replace(/-/g, "");
+                  const val = parseFloat(sanitized);
                   setEvaluation((prev) => ({
                     ...prev,
                     exchangeRateToEur: isNaN(val) ? 0 : val,
                   }));
+                }}
+                onBlur={(e) => {
+                  const val = parseFloat(e.target.value);
+                  if (isNaN(val) || val <= 0) {
+                    setEvaluation((prev) => ({ ...prev, exchangeRateToEur: 1.0 }));
+                    toast.error("Exchange rate must be greater than zero (> 0). Reset to 1.0.");
+                  }
                 }}
                 className="h-7 text-xs font-bold font-mono bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-900/80 text-blue-950 dark:text-blue-100 px-2 rounded-md focus-visible:ring-1 focus-visible:ring-blue-500 shadow-2xs w-full"
                 placeholder="1.0000"
@@ -749,13 +825,15 @@ function PortalLogisticsPage() {
                         <td key={field} className="p-1 px-1">
                           <Input
                             type="number"
-                            min="0"
+                            min="0.01"
                             step="any"
-                            value={item[field] === 0 ? "" : item[field]}
-                            onChange={(e) => updateItemField(idx, field, parseFloat(e.target.value) || 0)}
+                            value={item[field] === 0 || item[field] === undefined ? "" : item[field]}
+                            onKeyDown={preventNegativeKey}
+                            onChange={(e) => handleNumberChange(idx, field, e.target.value)}
+                            onBlur={(e) => handleNumberBlur(idx, field, e.target.value)}
                             onPaste={(e) => handleTablePaste(e, idx, field)}
                             className="h-7 text-xs text-right font-mono bg-transparent border border-transparent hover:border-slate-300 dark:hover:border-slate-600 focus:border-primary focus:bg-white dark:focus:bg-slate-900 rounded px-1.5 transition-colors"
-                            placeholder="0"
+                            placeholder="0.00"
                           />
                         </td>
                       ))}
@@ -771,26 +849,38 @@ function PortalLogisticsPage() {
                         />
                       </td>
 
-                      {/* Price per Tower (Calculated) */}
-                      <td className="p-2 text-right font-mono font-bold text-slate-900 dark:text-slate-100 bg-slate-50/80 dark:bg-slate-800/60">
-                        {item.pricePerTower && item.pricePerTower > 0 ? (
-                          <span className={isLowest ? "text-emerald-600 dark:text-emerald-400 font-extrabold" : ""}>
-                            {currSymbol} {item.pricePerTower.toLocaleString()}
-                          </span>
-                        ) : (
-                          <span className="text-muted-foreground font-normal">{currSymbol} 0</span>
-                        )}
+                      {/* Price per Tower (Manual Input) */}
+                      <td className="p-1 px-1 bg-slate-50/80 dark:bg-slate-800/60">
+                        <Input
+                          type="number"
+                          min="0.01"
+                          step="any"
+                          value={item.pricePerTower === 0 || item.pricePerTower === undefined ? "" : item.pricePerTower}
+                          onKeyDown={preventNegativeKey}
+                          onChange={(e) => handleNumberChange(idx, "pricePerTower", e.target.value)}
+                          onBlur={(e) => handleNumberBlur(idx, "pricePerTower", e.target.value)}
+                          onPaste={(e) => handleTablePaste(e, idx, "pricePerTower")}
+                          className={`h-7 text-xs text-right font-mono font-bold bg-transparent border border-transparent hover:border-slate-300 dark:hover:border-slate-600 focus:border-primary focus:bg-white dark:focus:bg-slate-900 rounded px-1.5 transition-colors ${
+                            isLowest ? "text-emerald-600 dark:text-emerald-400 font-extrabold" : "text-slate-900 dark:text-slate-100"
+                          }`}
+                          placeholder="0.00"
+                        />
                       </td>
 
-                      {/* Project Total (Calculated) */}
-                      <td className="p-2 text-right font-mono font-bold text-slate-900 dark:text-slate-100 bg-slate-50/80 dark:bg-slate-800/60">
-                        {item.projectTotal && item.projectTotal > 0 ? (
-                          <span className="text-primary font-extrabold">
-                            {currSymbol} {Math.round(item.projectTotal).toLocaleString()}
-                          </span>
-                        ) : (
-                          <span className="text-muted-foreground font-normal">{currSymbol} 0</span>
-                        )}
+                      {/* Project Total (Manual Input) */}
+                      <td className="p-1 px-1 bg-slate-50/80 dark:bg-slate-800/60">
+                        <Input
+                          type="number"
+                          min="0.01"
+                          step="any"
+                          value={item.projectTotal === 0 || item.projectTotal === undefined ? "" : item.projectTotal}
+                          onKeyDown={preventNegativeKey}
+                          onChange={(e) => handleNumberChange(idx, "projectTotal", e.target.value)}
+                          onBlur={(e) => handleNumberBlur(idx, "projectTotal", e.target.value)}
+                          onPaste={(e) => handleTablePaste(e, idx, "projectTotal")}
+                          className="h-7 text-xs text-right font-mono font-bold text-primary bg-transparent border border-transparent hover:border-slate-300 dark:hover:border-slate-600 focus:border-primary focus:bg-white dark:focus:bg-slate-900 rounded px-1.5 transition-colors"
+                          placeholder="0.00"
+                        />
                       </td>
                     </tr>
                   );

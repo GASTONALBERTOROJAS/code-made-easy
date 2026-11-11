@@ -440,7 +440,9 @@ export const saveLogisticsEvaluation = createServerFn({ method: "POST" })
       .where(eq(dbProjectLogisticsItems.evaluationId, data.id));
 
     const rowsToInsert = data.items.map((it, idx) => {
-      const { pricePerTower, projectTotal } = calculateLogisticsItemTotals(it, projectSize);
+      const manualPrice = Number(it.pricePerTower);
+      const manualTotal = Number(it.projectTotal);
+
       return {
         id: it.id && it.id.length > 10 ? it.id : crypto.randomUUID(),
         evaluationId: data.id,
@@ -448,18 +450,18 @@ export const saveLogisticsEvaluation = createServerFn({ method: "POST" })
         pol: it.pol || "",
         transportMode: it.transportMode || "Single",
         comment: it.comment || "",
-        preRun: Number(it.preRun) || 0,
-        portOpsOrigin: Number(it.portOpsOrigin) || 0,
-        mainRun: Number(it.mainRun) || 0,
-        co2Tax: Number(it.co2Tax) || 0,
-        bunkerHedging: Number(it.bunkerHedging) || 0,
-        demurrage: Number(it.demurrage) || 0,
-        extrasCogh: Number(it.extrasCogh) || 0,
-        vesselDischarge: Number(it.vesselDischarge) || 0,
-        finalRun: Number(it.finalRun) || 0,
+        preRun: Math.max(0, Number(it.preRun) || 0),
+        portOpsOrigin: Math.max(0, Number(it.portOpsOrigin) || 0),
+        mainRun: Math.max(0, Number(it.mainRun) || 0),
+        co2Tax: Math.max(0, Number(it.co2Tax) || 0),
+        bunkerHedging: Math.max(0, Number(it.bunkerHedging) || 0),
+        demurrage: Math.max(0, Number(it.demurrage) || 0),
+        extrasCogh: Math.max(0, Number(it.extrasCogh) || 0),
+        vesselDischarge: Math.max(0, Number(it.vesselDischarge) || 0),
+        finalRun: Math.max(0, Number(it.finalRun) || 0),
         pod: it.pod || "",
-        pricePerTower,
-        projectTotal,
+        pricePerTower: !isNaN(manualPrice) && manualPrice > 0 ? manualPrice : 0,
+        projectTotal: !isNaN(manualTotal) && manualTotal > 0 ? manualTotal : 0,
         sortOrder: idx,
       };
     });
