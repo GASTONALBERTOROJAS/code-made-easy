@@ -511,8 +511,8 @@ function PortalLogisticsPage() {
       {/* Main Content Container */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
         {/* Project Selector & Information Card */}
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-slate-100 dark:border-slate-800">
             <div>
               <span className="text-[11px] font-bold uppercase tracking-wider text-[#0D3A6B] dark:text-blue-400 block mb-1">
                 Active Project
@@ -526,113 +526,143 @@ function PortalLogisticsPage() {
                 </Badge>
               </div>
             </div>
+          </div>
 
-            {/* Locked Project Indicator */}
-            <div className="flex items-center gap-2 text-xs text-muted-foreground bg-slate-50 dark:bg-slate-800/60 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700">
-              <ShieldCheck className="w-3.5 h-3.5 text-primary" />
-              <span>Dedicated Project Evaluation</span>
+          {/* 7 Project Specification Fields (Read-Only) */}
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-2">
+              Project Specifications
+            </span>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-3 text-xs">
+              {/* Tower Manufacturer */}
+              <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 flex flex-col justify-between">
+                <span className="text-[11px] font-medium text-muted-foreground mb-1 block">Tower Manufacturer:</span>
+                <span className="font-bold text-slate-900 dark:text-slate-100 text-xs truncate block" title={evaluation.towerManufacturer || evaluation.items[0]?.supplierName}>
+                  {evaluation.towerManufacturer || evaluation.items[0]?.supplierName || "—"}
+                </span>
+              </div>
+
+              {/* Project Name */}
+              <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 flex flex-col justify-between">
+                <span className="text-[11px] font-medium text-muted-foreground mb-1 block">Project Name:</span>
+                <span className="font-bold text-slate-900 dark:text-slate-100 text-xs truncate block" title={evaluation.projectName}>
+                  {evaluation.projectName || "—"}
+                </span>
+              </div>
+
+              {/* Project PSP */}
+              <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 flex flex-col justify-between">
+                <span className="text-[11px] font-medium text-muted-foreground mb-1 block">Project PSP:</span>
+                <span className="font-mono font-bold text-slate-900 dark:text-slate-100 text-xs">
+                  {evaluation.projectCode || "—"}
+                </span>
+              </div>
+
+              {/* Project Qty */}
+              <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 flex flex-col justify-between">
+                <span className="text-[11px] font-medium text-muted-foreground mb-1 block">Project Qty:</span>
+                <span className="font-bold text-slate-900 dark:text-slate-100 text-xs">
+                  {evaluation.projectSize} Units
+                </span>
+              </div>
+
+              {/* Windfarm Country */}
+              <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 flex flex-col justify-between">
+                <span className="text-[11px] font-medium text-muted-foreground mb-1 block">Windfarm Country:</span>
+                <span className="font-bold text-slate-900 dark:text-slate-100 text-xs truncate block" title={evaluation.country}>
+                  {evaluation.country || "—"}
+                </span>
+              </div>
+
+              {/* Tower Model */}
+              <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 flex flex-col justify-between">
+                <span className="text-[11px] font-medium text-muted-foreground mb-1 block">Tower Model:</span>
+                <span className="font-bold text-slate-900 dark:text-slate-100 text-xs truncate block" title={evaluation.towerType}>
+                  {evaluation.towerType || "—"}
+                </span>
+              </div>
+
+              {/* First EXW date */}
+              <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 flex flex-col justify-between">
+                <span className="text-[11px] font-medium text-muted-foreground mb-1 block">First EXW date:</span>
+                <span className="font-bold text-slate-500 dark:text-slate-400 text-xs">
+                  —
+                </span>
+              </div>
             </div>
           </div>
 
-          {/* Project Parameters Grid: Read-Only Specs vs Editable Operational Inputs */}
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5 pt-4 text-xs">
-            {/* Project Volume (Read-Only) */}
-            <div className="p-3.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 flex flex-col justify-between">
-              <div className="flex items-center justify-between text-muted-foreground mb-1.5">
-                <span className="text-[11px] font-medium tracking-wide">Project Volume:</span>
-                <Box className="w-3.5 h-3.5 opacity-60" />
+          {/* 3 Operational Parameters (Editable by Logistics User) */}
+          <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-blue-900 dark:text-blue-300 block mb-2">
+              Quotation Configuration
+            </span>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-xs">
+              {/* Operations Quarter (Editable) */}
+              <div className="p-3.5 rounded-xl bg-blue-50/30 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-900/60 shadow-2xs hover:border-blue-400 dark:hover:border-blue-700 transition-all focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500 flex flex-col justify-between">
+                <div className="flex items-center justify-between text-blue-950 dark:text-blue-300 mb-1.5">
+                  <span className="text-[11px] font-semibold tracking-wide">Operations Quarter:</span>
+                  <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 opacity-80" />
+                </div>
+                <Input
+                  type="text"
+                  value={evaluation.quarter || ""}
+                  onChange={(e) => setEvaluation((prev) => ({ ...prev, quarter: e.target.value }))}
+                  className="h-7 text-xs font-bold bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-900/80 text-blue-950 dark:text-blue-100 px-2 rounded-md focus-visible:ring-1 focus-visible:ring-blue-500 shadow-2xs w-full"
+                  placeholder="e.g. Q1-2026"
+                />
               </div>
-              <span className="font-bold text-slate-900 dark:text-slate-100 text-sm">
-                {evaluation.projectSize} Units
-              </span>
-            </div>
 
-            {/* Tower Type (Read-Only) */}
-            <div className="p-3.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 flex flex-col justify-between">
-              <div className="flex items-center justify-between text-muted-foreground mb-1.5">
-                <span className="text-[11px] font-medium tracking-wide">Tower Type:</span>
-                <Building2 className="w-3.5 h-3.5 opacity-60" />
+              {/* Currency (Editable) */}
+              <div className="p-3.5 rounded-xl bg-blue-50/30 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-900/60 shadow-2xs hover:border-blue-400 dark:hover:border-blue-700 transition-all focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500 flex flex-col justify-between">
+                <div className="flex items-center justify-between text-blue-950 dark:text-blue-300 mb-1.5">
+                  <span className="text-[11px] font-semibold tracking-wide">Currency:</span>
+                  <Coins className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 opacity-80" />
+                </div>
+                <select
+                  value={evaluation.currency || "EUR"}
+                  onChange={(e) => setEvaluation((prev) => ({ ...prev, currency: e.target.value }))}
+                  className="h-7 text-xs font-bold bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-900/80 text-blue-950 dark:text-blue-100 px-2 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-2xs cursor-pointer w-full"
+                >
+                  <option value="EUR">EUR</option>
+                  <option value="USD">USD</option>
+                  <option value="CNY">CNY</option>
+                  <option value="RMB">RMB</option>
+                  <option value="GBP">GBP</option>
+                </select>
               </div>
-              <span className="font-bold text-slate-900 dark:text-slate-100 text-sm truncate block" title={evaluation.towerType}>
-                {evaluation.towerType || "TS125-04"}
-              </span>
-            </div>
 
-            {/* Sections / Segments (Read-Only) */}
-            <div className="p-3.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 flex flex-col justify-between">
-              <div className="flex items-center justify-between text-muted-foreground mb-1.5">
-                <span className="text-[11px] font-medium tracking-wide">Sections / Segments:</span>
-                <Layers className="w-3.5 h-3.5 opacity-60" />
+              {/* Exchange Rate to 1 EUR (Editable) */}
+              <div className="p-3.5 rounded-xl bg-blue-50/30 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-900/60 shadow-2xs hover:border-blue-400 dark:hover:border-blue-700 transition-all focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500 flex flex-col justify-between">
+                <div className="flex items-center justify-between text-blue-950 dark:text-blue-300 mb-1.5">
+                  <span className="text-[11px] font-semibold tracking-wide truncate">Exchange Rate to 1 EUR:</span>
+                  <span className="text-[10px] font-mono font-bold text-blue-600 dark:text-blue-400">1€ =</span>
+                </div>
+                <Input
+                  type="number"
+                  step="any"
+                  min="0.0001"
+                  value={evaluation.exchangeRateToEur ?? 1.0}
+                  onKeyDown={preventNegativeKey}
+                  onChange={(e) => {
+                    const sanitized = e.target.value.replace(/-/g, "");
+                    const val = parseFloat(sanitized);
+                    setEvaluation((prev) => ({
+                      ...prev,
+                      exchangeRateToEur: isNaN(val) ? 0 : val,
+                    }));
+                  }}
+                  onBlur={(e) => {
+                    const val = parseFloat(e.target.value);
+                    if (isNaN(val) || val <= 0) {
+                      setEvaluation((prev) => ({ ...prev, exchangeRateToEur: 1.0 }));
+                      toast.error("Exchange rate must be greater than zero (> 0). Reset to 1.0.");
+                    }
+                  }}
+                  className="h-7 text-xs font-bold font-mono bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-900/80 text-blue-950 dark:text-blue-100 px-2 rounded-md focus-visible:ring-1 focus-visible:ring-blue-500 shadow-2xs w-full"
+                  placeholder="1.0000"
+                />
               </div>
-              <span className="font-bold text-slate-900 dark:text-slate-100 text-sm">
-                {evaluation.qtySections} sections
-              </span>
-            </div>
-
-            {/* Operations Quarter (Editable) */}
-            <div className="p-3.5 rounded-xl bg-blue-50/30 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-900/60 shadow-2xs hover:border-blue-400 dark:hover:border-blue-700 transition-all focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500 flex flex-col justify-between">
-              <div className="flex items-center justify-between text-blue-950 dark:text-blue-300 mb-1.5">
-                <span className="text-[11px] font-semibold tracking-wide">Operations Quarter:</span>
-                <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 opacity-80" />
-              </div>
-              <Input
-                type="text"
-                value={evaluation.quarter || ""}
-                onChange={(e) => setEvaluation((prev) => ({ ...prev, quarter: e.target.value }))}
-                className="h-7 text-xs font-bold bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-900/80 text-blue-950 dark:text-blue-100 px-2 rounded-md focus-visible:ring-1 focus-visible:ring-blue-500 shadow-2xs w-full"
-                placeholder="e.g. Q1-2026"
-              />
-            </div>
-
-            {/* Currency (Editable) */}
-            <div className="p-3.5 rounded-xl bg-blue-50/30 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-900/60 shadow-2xs hover:border-blue-400 dark:hover:border-blue-700 transition-all focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500 flex flex-col justify-between">
-              <div className="flex items-center justify-between text-blue-950 dark:text-blue-300 mb-1.5">
-                <span className="text-[11px] font-semibold tracking-wide">Currency:</span>
-                <Coins className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 opacity-80" />
-              </div>
-              <select
-                value={evaluation.currency || "EUR"}
-                onChange={(e) => setEvaluation((prev) => ({ ...prev, currency: e.target.value }))}
-                className="h-7 text-xs font-bold bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-900/80 text-blue-950 dark:text-blue-100 px-2 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-2xs cursor-pointer w-full"
-              >
-                <option value="EUR">EUR</option>
-                <option value="USD">USD</option>
-                <option value="CNY">CNY</option>
-                <option value="RMB">RMB</option>
-                <option value="GBP">GBP</option>
-              </select>
-            </div>
-
-            {/* Exchange Rate to 1 EUR (Editable) */}
-            <div className="p-3.5 rounded-xl bg-blue-50/30 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-900/60 shadow-2xs hover:border-blue-400 dark:hover:border-blue-700 transition-all focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500 flex flex-col justify-between">
-              <div className="flex items-center justify-between text-blue-950 dark:text-blue-300 mb-1.5">
-                <span className="text-[11px] font-semibold tracking-wide truncate">Exchange Rate to 1 EUR:</span>
-                <span className="text-[10px] font-mono font-bold text-blue-600 dark:text-blue-400">1€ =</span>
-              </div>
-              <Input
-                type="number"
-                step="any"
-                min="0.0001"
-                value={evaluation.exchangeRateToEur ?? 1.0}
-                onKeyDown={preventNegativeKey}
-                onChange={(e) => {
-                  const sanitized = e.target.value.replace(/-/g, "");
-                  const val = parseFloat(sanitized);
-                  setEvaluation((prev) => ({
-                    ...prev,
-                    exchangeRateToEur: isNaN(val) ? 0 : val,
-                  }));
-                }}
-                onBlur={(e) => {
-                  const val = parseFloat(e.target.value);
-                  if (isNaN(val) || val <= 0) {
-                    setEvaluation((prev) => ({ ...prev, exchangeRateToEur: 1.0 }));
-                    toast.error("Exchange rate must be greater than zero (> 0). Reset to 1.0.");
-                  }
-                }}
-                className="h-7 text-xs font-bold font-mono bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-900/80 text-blue-950 dark:text-blue-100 px-2 rounded-md focus-visible:ring-1 focus-visible:ring-blue-500 shadow-2xs w-full"
-                placeholder="1.0000"
-              />
             </div>
           </div>
         </div>
@@ -724,9 +754,6 @@ function PortalLogisticsPage() {
                 Transportation & Port Operations Cost Matrix
               </h3>
             </div>
-            <span className="text-[11px] text-muted-foreground font-medium">
-              {evaluation.items.length} assigned tower manufacturer(s)
-            </span>
           </div>
 
           <div className="overflow-x-auto">

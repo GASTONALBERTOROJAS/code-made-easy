@@ -48,6 +48,9 @@ export interface LogisticsEvaluationData {
   status: string;
   notifiedAt?: string | null;
   completedAt?: string | null;
+  country?: string;
+  towerManufacturer?: string;
+  firstExwDate?: string;
   items: LogisticsItemData[];
 }
 
@@ -152,6 +155,10 @@ export const getLogisticsEvaluationByProject = createServerFn({ method: "POST" }
       .select({
         projectId: dbMasterSchedule03Entrega.projectId,
         projectName: dbMasterSchedule03Entrega.projectName,
+        country: dbMasterSchedule03Entrega.country,
+        towerManufacturer: dbMasterSchedule03Entrega.towerManufacturer,
+        wtgTotal: dbMasterSchedule03Entrega.wtgTotal,
+        fullTower: dbMasterSchedule03Entrega.fullTower,
       })
       .from(dbMasterSchedule03Entrega)
       .where(
@@ -216,24 +223,30 @@ export const getLogisticsEvaluationByProject = createServerFn({ method: "POST" }
       )
     );
 
-    if (!evaluation) {
-      // Find metadata from conversion projects or master schedule
-      const convProj = (
-        await db
-          .select()
-          .from(dbConversionProjects)
-          .where(
-            or(
-              eq(dbConversionProjects.projectName, resolvedProjectName),
-              eq(dbConversionProjects.projectName, targetProject)
-            )
+    // Find metadata from conversion projects
+    const convProj = (
+      await db
+        .select()
+        .from(dbConversionProjects)
+        .where(
+          or(
+            eq(dbConversionProjects.projectName, resolvedProjectName),
+            eq(dbConversionProjects.projectName, targetProject)
           )
-          .limit(1)
-      )[0];
+        )
+        .limit(1)
+    )[0];
 
+    const resolvedCountry = msRecord?.country || convProj?.installationCountry || convProj?.location || "—";
+    const resolvedTowerManufacturer = projectSuppliers.length > 0
+      ? projectSuppliers.join(", ")
+      : (msRecord?.towerManufacturer || "—");
+    const resolvedTowerModel = convProj?.towerModel || msRecord?.fullTower || "TS125-04";
+
+    if (!evaluation) {
       const newId = crypto.randomUUID();
-      const projectSize = Number(convProj?.qtyTowers) || 2;
-      const towerType = convProj?.towerModel || "TS125-04";
+      const projectSize = Number(convProj?.qtyTowers) || Number(msRecord?.wtgTotal) || 1;
+      const towerType = resolvedTowerModel;
 
       const newEval = {
         id: newId,
@@ -289,6 +302,9 @@ export const getLogisticsEvaluationByProject = createServerFn({ method: "POST" }
       return {
         evaluation: {
           ...newEval,
+          country: resolvedCountry,
+          towerManufacturer: resolvedTowerManufacturer,
+          firstExwDate: "—",
           items: items.map((it) => ({
             id: it.id,
             supplierName: it.supplierName,
@@ -371,10 +387,10 @@ export const getLogisticsEvaluationByProject = createServerFn({ method: "POST" }
       evaluation: {
         id: evaluation.id,
         projectId: evaluation.projectId || undefined,
-        projectCode: evaluation.projectCode || "",
-        projectName: evaluation.projectName || "",
-        projectSize: Number(evaluation.projectSize) || 1,
-        towerType: evaluation.towerType || "TS-Standard",
+        projectCode: evaluation.projectCode || sapProjectCode,
+        projectName: evaluation.projectName || resolvedProjectName,
+        projectSize: Number(evaluation.projectSize) || Number(msRecord?.wtgTotal) || Number(convProj?.qtyTowers) || 1,
+        towerType: evaluation.towerType || resolvedTowerModel,
         qtySections: Number(evaluation.qtySections) || 1,
         towerSize: evaluation.towerSize || "Standard",
         currency: evaluation.currency || "EUR",
@@ -384,6 +400,9 @@ export const getLogisticsEvaluationByProject = createServerFn({ method: "POST" }
         status: evaluation.status || "Pendiente",
         notifiedAt: evaluation.notifiedAt,
         completedAt: evaluation.completedAt,
+        country: resolvedCountry,
+        towerManufacturer: resolvedTowerManufacturer,
+        firstExwDate: "—",
         items: items.map((it) => ({
           id: it.id,
           supplierName: it.supplierName,
