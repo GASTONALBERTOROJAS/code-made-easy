@@ -126,7 +126,7 @@ function PortalLogisticsPage() {
         setEvaluation(res.evaluation);
       }
     } catch (err: any) {
-      toast.error("Error al cargar la evaluación logística del proyecto: " + err.message);
+      toast.error("Error loading project logistics evaluation: " + err.message);
     } finally {
       setIsLoadingProject(false);
     }
@@ -164,7 +164,7 @@ function PortalLogisticsPage() {
         ...prev.items,
         {
           id: `item-${Date.now()}`,
-          supplierName: `Nuevo Proveedor ${prev.items.length + 1}`,
+          supplierName: `New Supplier ${prev.items.length + 1}`,
           pol: "",
           transportMode: "Single",
           comment: "",
@@ -206,11 +206,11 @@ function PortalLogisticsPage() {
       setEvaluation((prev) => ({ ...prev, status }));
       toast.success(
         status === "Completado"
-          ? "Cotización logística guardada y confirmada con éxito. Ya disponible en el ERP (Awarding)."
-          : "Borrador guardado correctamente."
+          ? "Logistics evaluation successfully confirmed and saved. It is now consolidated in Awarding."
+          : "Draft saved successfully."
       );
     } catch (err: any) {
-      toast.error("Error al guardar la cotización: " + err.message);
+      toast.error("Error saving quotation: " + err.message);
     } finally {
       setIsSaving(false);
     }
@@ -230,7 +230,7 @@ function PortalLogisticsPage() {
         const ws = wb.Sheets[firstSheetName];
 
         if (!ws) {
-          toast.error("No se encontró ninguna hoja válida en el archivo Excel.");
+          toast.error("No valid worksheet found in the Excel file.");
           return;
         }
 
@@ -277,7 +277,7 @@ function PortalLogisticsPage() {
         }
 
         if (parsedItems.length === 0) {
-          toast.error("No se detectaron filas de proveedores en el Excel cargado.");
+          toast.error("No supplier rows detected in the uploaded Excel file.");
           return;
         }
 
@@ -293,10 +293,10 @@ function PortalLogisticsPage() {
           items: parsedItems,
         }));
 
-        toast.success(`¡Plantilla Excel leída con éxito! (${parsedItems.length} proveedores importados)`);
+        toast.success(`Excel template imported successfully! (${parsedItems.length} suppliers loaded)`);
       } catch (err: any) {
         console.error("Error reading Excel:", err);
-        toast.error("Error al procesar el archivo Excel: " + err.message);
+        toast.error("Error processing Excel file: " + err.message);
       } finally {
         if (fileInputRef.current) fileInputRef.current.value = "";
       }
@@ -342,9 +342,9 @@ function PortalLogisticsPage() {
       const ws = XLSX.utils.aoa_to_sheet(aoa);
       XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
       XLSX.writeFile(wb, `logistics_template_${evaluation.projectCode || "export"}.xlsx`);
-      toast.success("Plantilla Excel generada y descargada.");
+      toast.success("Excel template generated and downloaded.");
     } catch (err: any) {
-      toast.error("Error al generar Excel: " + err.message);
+      toast.error("Error generating Excel: " + err.message);
     }
   };
 
@@ -431,7 +431,7 @@ function PortalLogisticsPage() {
         return { ...prev, items: updated };
       });
 
-      toast.success(`Datos pegados desde Excel: ${lines.length} fila(s) procesadas.`);
+      toast.success(`Data pasted from Excel: ${lines.length} row(s) processed.`);
     }
   };
 
@@ -482,12 +482,12 @@ function PortalLogisticsPage() {
             {evaluation.status === "Completado" ? (
               <Badge className="bg-emerald-500/20 text-emerald-200 border-emerald-400/40 text-xs py-1 px-3 flex items-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                Evaluación Confirmada
+                Evaluation Confirmed
               </Badge>
             ) : (
               <Badge className="bg-amber-500/20 text-amber-200 border-amber-400/40 text-xs py-1 px-3 flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5" />
-                Pendiente de Cotización
+                Quotation Pending
               </Badge>
             )}
 
@@ -497,7 +497,7 @@ function PortalLogisticsPage() {
               className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs h-9 px-4 gap-1.5 shadow-sm"
             >
               <Save className="w-3.5 h-3.5" />
-              {isSaving ? "Guardando..." : "Guardar & Confirmar"}
+              {isSaving ? "Saving..." : "Save & Confirm"}
             </Button>
           </div>
         </div>
@@ -510,7 +510,7 @@ function PortalLogisticsPage() {
           <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
             <div>
               <span className="text-[11px] font-bold uppercase tracking-wider text-[#0D3A6B] dark:text-blue-400 block mb-1">
-                Proyecto Activo
+                Active Project
               </span>
               <div className="flex items-center gap-2">
                 <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
@@ -525,7 +525,7 @@ function PortalLogisticsPage() {
             {/* Project Switcher Dropdown */}
             {projectList.length > 1 && (
               <div className="flex items-center gap-2">
-                <label className="text-xs text-muted-foreground whitespace-nowrap">Cambiar Proyecto:</label>
+                <label className="text-xs text-muted-foreground whitespace-nowrap">Switch Project:</label>
                 <select
                   value={selectedProjectCode}
                   onChange={(e) => handleSelectProject(e.target.value)}
@@ -544,25 +544,25 @@ function PortalLogisticsPage() {
           {/* Project Parameters Grid */}
           <div className="grid grid-cols-2 md:grid-cols-5 gap-4 pt-4 text-xs">
             <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
-              <span className="text-muted-foreground block text-[11px]">Volumen Proyecto:</span>
+              <span className="text-muted-foreground block text-[11px]">Project Volume:</span>
               <span className="font-bold text-slate-900 dark:text-slate-100 text-sm">
                 {evaluation.projectSize} WTG
               </span>
             </div>
             <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
-              <span className="text-muted-foreground block text-[11px]">Tipo de Torre:</span>
+              <span className="text-muted-foreground block text-[11px]">Tower Type:</span>
               <span className="font-bold text-slate-900 dark:text-slate-100 text-sm truncate block" title={evaluation.towerType}>
                 {evaluation.towerType || "TS125-04"}
               </span>
             </div>
             <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
-              <span className="text-muted-foreground block text-[11px]">Secciones / Tramo:</span>
+              <span className="text-muted-foreground block text-[11px]">Sections / Segments:</span>
               <span className="font-bold text-slate-900 dark:text-slate-100 text-sm">
-                {evaluation.qtySections} secciones
+                {evaluation.qtySections} sections
               </span>
             </div>
             <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
-              <span className="text-muted-foreground block text-[11px]">Quarter de Operaciones:</span>
+              <span className="text-muted-foreground block text-[11px]">Operations Quarter:</span>
               <select
                 value={evaluation.quarter}
                 onChange={(e) => setEvaluation((prev) => ({ ...prev, quarter: e.target.value }))}
@@ -577,7 +577,7 @@ function PortalLogisticsPage() {
               </select>
             </div>
             <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
-              <span className="text-muted-foreground block text-[11px]">Moneda Base:</span>
+              <span className="text-muted-foreground block text-[11px]">Base Currency:</span>
               <span className="font-bold text-slate-900 dark:text-slate-100 text-sm">
                 EUR (€)
               </span>
@@ -601,7 +601,7 @@ function PortalLogisticsPage() {
               className="bg-[#0D3A6B] hover:bg-[#0A2E55] text-white text-xs h-8 px-3 gap-1.5 shadow-2xs"
             >
               <Upload className="w-3.5 h-3.5" />
-              Subir Excel (.xlsx)
+              Upload Excel (.xlsx)
             </Button>
 
             <Button
@@ -611,7 +611,7 @@ function PortalLogisticsPage() {
               className="text-xs h-8 px-3 gap-1.5 border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               <Download className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400" />
-              Descargar Template Oficial
+              Download Official Template
             </Button>
 
             <Button
@@ -621,7 +621,7 @@ function PortalLogisticsPage() {
               className="text-xs h-8 px-3 gap-1.5 border-slate-300 dark:border-slate-700"
             >
               <Plus className="w-3.5 h-3.5" />
-              Añadir Fila Proveedor
+              Add Supplier Row
             </Button>
           </div>
 
@@ -629,7 +629,7 @@ function PortalLogisticsPage() {
           <div className="flex items-center gap-2 text-[11px] text-muted-foreground bg-slate-50 dark:bg-slate-800/60 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700">
             <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
             <span>
-              <strong>Tip:</strong> Puedes copiar rangos de celdas desde tu Excel y pulsar <strong>Ctrl+V</strong> sobre cualquier celda para pegar datos masivamente.
+              <strong>Tip:</strong> Select and copy any cell range from Excel, then click any table cell and press <strong>Ctrl+V</strong> to paste data directly.
             </span>
           </div>
         </div>
@@ -640,13 +640,13 @@ function PortalLogisticsPage() {
             <Card className="border-border/60 shadow-2xs bg-card">
               <CardContent className="p-4">
                 <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
-                  Mejor Flete (Lowest Landed)
+                  Lowest Landed Freight
                 </span>
                 <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
-                  € {summaryMetrics.minPrice.toLocaleString()} <span className="text-xs font-normal text-muted-foreground">/ torre</span>
+                  € {summaryMetrics.minPrice.toLocaleString()} <span className="text-xs font-normal text-muted-foreground">/ tower</span>
                 </div>
                 <p className="text-[11px] text-muted-foreground mt-1 truncate">
-                  Proveedor: <strong className="text-foreground">{summaryMetrics.bestSupplier?.supplierName}</strong>
+                  Supplier: <strong className="text-foreground">{summaryMetrics.bestSupplier?.supplierName}</strong>
                 </p>
               </CardContent>
             </Card>
@@ -654,13 +654,13 @@ function PortalLogisticsPage() {
             <Card className="border-border/60 shadow-2xs bg-card">
               <CardContent className="p-4">
                 <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
-                  Media de Mercado Evaluada
+                  Evaluated Market Average
                 </span>
                 <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">
-                  € {Math.round(summaryMetrics.avgPrice).toLocaleString()} <span className="text-xs font-normal text-muted-foreground">/ torre</span>
+                  € {Math.round(summaryMetrics.avgPrice).toLocaleString()} <span className="text-xs font-normal text-muted-foreground">/ tower</span>
                 </div>
                 <p className="text-[11px] text-muted-foreground mt-1">
-                  Basado en {itemsWithTotals.filter((it) => it.pricePerTower && it.pricePerTower > 0).length} opciones cotizadas
+                  Based on {itemsWithTotals.filter((it) => it.pricePerTower && it.pricePerTower > 0).length} quoted options
                 </p>
               </CardContent>
             </Card>
@@ -668,13 +668,13 @@ function PortalLogisticsPage() {
             <Card className="border-border/60 shadow-2xs bg-card">
               <CardContent className="p-4">
                 <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
-                  Coste Total Proyecto (Mejor Opción)
+                  Total Project Freight (Best Option)
                 </span>
                 <div className="text-2xl font-bold text-primary mt-1">
                   € {((summaryMetrics.minPrice * evaluation.projectSize) / 1000).toFixed(0)}k
                 </div>
                 <p className="text-[11px] text-muted-foreground mt-1">
-                  Para {evaluation.projectSize} aerogeneradores completos
+                  For {evaluation.projectSize} complete wind turbines
                 </p>
               </CardContent>
             </Card>
@@ -687,11 +687,11 @@ function PortalLogisticsPage() {
             <div className="flex items-center gap-2">
               <FileSpreadsheet className="w-4 h-4 text-[#0D3A6B] dark:text-blue-400" />
               <h3 className="font-bold text-xs uppercase tracking-wider text-[#0D3A6B] dark:text-blue-400">
-                Matriz de Costes de Transporte y Operaciones Portuarias
+                Transportation & Port Operations Cost Matrix
               </h3>
             </div>
             <span className="text-[11px] text-muted-foreground">
-              {evaluation.items.length} fabricantes / rutas configuradas
+              {evaluation.items.length} manufacturers / logistics corridors configured
             </span>
           </div>
 
@@ -722,7 +722,7 @@ function PortalLogisticsPage() {
                   <th className="py-2.5 px-2 text-center w-10"></th>
                 </tr>
                 <tr className="bg-[#0A2E55] text-white/80 text-[9.5px] border-b border-[#061D36]">
-                  <th colSpan={4} className="py-1 px-3 text-left">Conceptos y Rutas</th>
+                  <th colSpan={4} className="py-1 px-3 text-left">Cost Concepts & Routes</th>
                   <th className="py-1 px-2 text-right">[EUR]</th>
                   <th className="py-1 px-2 text-right">[EUR]</th>
                   <th className="py-1 px-2 text-right">[EUR]</th>
@@ -756,7 +756,7 @@ function PortalLogisticsPage() {
                           onChange={(e) => updateItemField(idx, "supplierName", e.target.value)}
                           onPaste={(e) => handleTablePaste(e, idx, "supplierName")}
                           className="h-7 text-xs font-semibold bg-transparent"
-                          placeholder="Nombre Proveedor"
+                          placeholder="Supplier Name"
                         />
                       </td>
 
@@ -792,7 +792,7 @@ function PortalLogisticsPage() {
                           onChange={(e) => updateItemField(idx, "comment", e.target.value)}
                           onPaste={(e) => handleTablePaste(e, idx, "comment")}
                           className="h-7 text-[11px] bg-transparent text-muted-foreground"
-                          placeholder="Comentarios"
+                          placeholder="Comments"
                         />
                       </td>
 
@@ -866,7 +866,7 @@ function PortalLogisticsPage() {
         <div className="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs">
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <ShieldCheck className="w-4 h-4 text-emerald-500" />
-            <span>Los datos guardados quedarán consolidados al instante en el ERP para el comité de Awarding.</span>
+            <span>Saved data is instantly consolidated in the ERP for executive Awarding review.</span>
           </div>
 
           <div className="flex items-center gap-2">
@@ -877,7 +877,7 @@ function PortalLogisticsPage() {
               disabled={isSaving}
               className="text-xs h-9"
             >
-              Guardar Borrador
+              Save Draft
             </Button>
             <Button
               size="sm"
@@ -886,7 +886,7 @@ function PortalLogisticsPage() {
               className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs h-9 px-5 gap-1.5"
             >
               <Save className="w-4 h-4" />
-              {isSaving ? "Guardando..." : "Confirmar & Finalizar Cotización"}
+              {isSaving ? "Saving..." : "Confirm & Finalize Quotation"}
             </Button>
           </div>
         </div>

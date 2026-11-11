@@ -6555,29 +6555,29 @@ function ConversionPage() {
                   </div>
                   <div>
                     <DialogTitle className="text-base font-bold text-foreground">
-                      RFQ y Notificación Logística Despachadas
+                      RFQ & Logistics Notifications Dispatched
                     </DialogTitle>
                     <DialogDescription className="text-xs text-muted-foreground">
-                      Se han generado los enlaces seguros y despachado los correos correspondientes.
+                      Secure links have been generated and corresponding notification emails dispatched.
                     </DialogDescription>
                   </div>
                 </div>
               </DialogHeader>
 
               <div className="space-y-4 py-3 text-xs">
-                {/* 1. Proveedor / Fabricante */}
+                {/* 1. Supplier / Manufacturer */}
                 <div className="p-3 bg-muted/40 rounded-lg border border-border space-y-2">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5 font-bold text-foreground">
                       <Mail className="w-4 h-4 text-primary" />
-                      <span>1. Enlace para Fabricante: {selectedRfq?.manufacturer}</span>
+                      <span>1. Link for Manufacturer: {selectedRfq?.manufacturer}</span>
                     </div>
                     <Badge variant="outline" className="text-[10px] bg-primary/10 text-primary border-primary/20">
-                      Válido {emailDeadline} días
+                      Valid for {emailDeadline} days
                     </Badge>
                   </div>
                   <p className="text-[11px] text-muted-foreground">
-                    Enviado a: <strong className="text-foreground">{emailSupplier}</strong>
+                    Sent to: <strong className="text-foreground">{emailSupplier}</strong>
                   </p>
                   <div className="flex items-center gap-2">
                     <Input
@@ -6600,12 +6600,12 @@ function ConversionPage() {
                       {copiedLink === "magic" ? (
                         <>
                           <Check className="w-3.5 h-3.5 text-emerald-500" />
-                          <span className="text-emerald-500 text-[11px]">Copiado</span>
+                          <span className="text-emerald-500 text-[11px]">Copied</span>
                         </>
                       ) : (
                         <>
                           <Copy className="w-3.5 h-3.5" />
-                          <span className="text-[11px]">Copiar</span>
+                          <span className="text-[11px]">Copy</span>
                         </>
                       )}
                     </Button>
@@ -6619,25 +6619,25 @@ function ConversionPage() {
                         className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline font-medium"
                       >
                         <ExternalLink className="w-3 h-3" />
-                        Ver previsualización del correo enviado al proveedor
+                        Preview email sent to supplier
                       </a>
                     </div>
                   )}
                 </div>
 
-                {/* 2. Logística */}
+                {/* 2. Logistics */}
                 <div className="p-3 bg-primary/5 rounded-lg border border-primary/20 space-y-2">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5 font-bold text-foreground">
                       <Truck className="w-4 h-4 text-primary" />
-                      <span>2. Enlace enviado a Logística</span>
+                      <span>2. Link sent to Logistics Department</span>
                     </div>
                     <Badge variant="outline" className="text-[10px] bg-emerald-500/10 text-emerald-600 border-emerald-500/30 font-medium">
-                      Notificado
+                      Notified
                     </Badge>
                   </div>
                   <p className="text-[11px] text-muted-foreground">
-                    Enviado a: <strong className="text-foreground">{dispatchResult.logisticsTargetEmail || "GRojas2@nordex-online.com"}</strong> para el proyecto <strong className="text-foreground">{dispatchResult.projectName || selectedRfq?.project}</strong>
+                    Sent to: <strong className="text-foreground">{dispatchResult.logisticsTargetEmail || "GRojas2@nordex-online.com"}</strong> for project <strong className="text-foreground">{dispatchResult.projectName || selectedRfq?.project}</strong>
                   </p>
                   <div className="flex items-center gap-2">
                     <Input
@@ -6660,12 +6660,12 @@ function ConversionPage() {
                       {copiedLink === "logistics" ? (
                         <>
                           <Check className="w-3.5 h-3.5 text-emerald-500" />
-                          <span className="text-emerald-500 text-[11px]">Copiado</span>
+                          <span className="text-emerald-500 text-[11px]">Copied</span>
                         </>
                       ) : (
                         <>
                           <Copy className="w-3.5 h-3.5" />
-                          <span className="text-[11px]">Copiar</span>
+                          <span className="text-[11px]">Copy</span>
                         </>
                       )}
                     </Button>
@@ -6679,7 +6679,7 @@ function ConversionPage() {
                         className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-2xs"
                       >
                         <ExternalLink className="w-3 h-3" />
-                        Abrir Portal de Logística
+                        Open Logistics Portal
                       </a>
                     )}
                     {dispatchResult.logisticsPreviewUrl && (
@@ -6690,7 +6690,7 @@ function ConversionPage() {
                         className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline font-medium"
                       >
                         <ExternalLink className="w-3 h-3" />
-                        Ver correo enviado a Logística
+                        Preview email sent to Logistics
                       </a>
                     )}
                   </div>
@@ -6706,7 +6706,7 @@ function ConversionPage() {
                   }}
                   className="w-full text-xs"
                 >
-                  Entendido y Cerrar
+                  Understood & Close
                 </Button>
               </DialogFooter>
             </>
@@ -6715,8 +6715,7 @@ function ConversionPage() {
               <DialogHeader>
                 <DialogTitle>Send Magic Link to {selectedRfq?.manufacturer}</DialogTitle>
                 <DialogDescription>
-                  An email will be sent to the supplier with a secure and unique link so that
-                  cotice el RFQ <strong>{selectedRfq?.id}</strong>. Además, se notificará automáticamente al departamento de Logística.
+                  An email will be sent to the supplier with a secure link to submit a quotation for RFQ <strong>{selectedRfq?.id}</strong>. Simultaneously, the Logistics department will be notified.
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-4 py-4">
@@ -6762,14 +6761,14 @@ function ConversionPage() {
                       });
                       setDispatchResult(res);
                     } catch (e: any) {
-                      alert("Error al enviar: " + e.message);
+                      alert("Error sending email: " + e.message);
                     } finally {
                       setIsEmailing(false);
                     }
                   }}
                   disabled={!emailSupplier || isEmailing}
                 >
-                  {isEmailing ? "Enviando..." : "Enviar Correo Seguro"}
+                  {isEmailing ? "Sending..." : "Send Secure Magic Link"}
                 </Button>
               </DialogFooter>
             </>

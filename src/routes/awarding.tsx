@@ -960,7 +960,7 @@ function AwardingPage() {
                                           className="h-6 px-2 text-[11px] text-primary hover:text-primary hover:bg-primary/10 gap-1 ml-auto shrink-0"
                                         >
                                           <Truck className="w-3 h-3" />
-                                          Ver Desglose
+                                          Logistics Breakdown
                                         </Button>
                                       )}
                                     </div>
@@ -1700,10 +1700,10 @@ function AwardingPage() {
                 </div>
                 <div>
                   <DialogTitle className="text-base font-bold text-foreground">
-                    Desglose de Costes Logísticos — {selectedProject?.projectName}
+                    Logistics Cost Breakdown — {selectedProject?.projectName}
                   </DialogTitle>
                   <DialogDescription className="text-xs text-muted-foreground">
-                    Costes evaluados por el departamento de Logística según el Logistics Template oficial.
+                    Detailed freight and port operation costs evaluated by the Logistics department.
                   </DialogDescription>
                 </div>
               </div>
@@ -1715,7 +1715,7 @@ function AwardingPage() {
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5" />
-                  Abrir Portal de Logística
+                  Open Logistics Portal
                   <ExternalLink className="w-3 h-3 ml-0.5" />
                 </a>
               )}
@@ -1726,19 +1726,19 @@ function AwardingPage() {
             {/* Metadata summary */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-muted/40 p-3 rounded-lg border text-xs">
               <div>
-                <span className="text-muted-foreground block text-[10.5px]">Proyecto:</span>
+                <span className="text-muted-foreground block text-[10.5px]">Project:</span>
                 <span className="font-bold text-foreground">{selectedProject?.projectName}</span>
               </div>
               <div>
-                <span className="text-muted-foreground block text-[10.5px]">WTGs / Turbinas:</span>
+                <span className="text-muted-foreground block text-[10.5px]">WTG Turbines:</span>
                 <span className="font-bold text-foreground">{selectedProject?.wtgCount} WTG</span>
               </div>
               <div>
-                <span className="text-muted-foreground block text-[10.5px]">Modelo de Torre:</span>
+                <span className="text-muted-foreground block text-[10.5px]">Tower Model:</span>
                 <span className="font-bold text-foreground">{selectedProject?.towerModel}</span>
               </div>
               <div>
-                <span className="text-muted-foreground block text-[10.5px]">Quarter Operaciones:</span>
+                <span className="text-muted-foreground block text-[10.5px]">Operations Quarter:</span>
                 <span className="font-bold text-foreground">{selectedProject?.logisticsEvaluation?.quarter || "Q4-2026"}</span>
               </div>
             </div>
@@ -1748,10 +1748,10 @@ function AwardingPage() {
                 <Table>
                   <TableHeader className="bg-muted/60 text-[11px]">
                     <TableRow>
-                      <TableHead className="font-bold">Proveedor / Fabricante</TableHead>
+                      <TableHead className="font-bold">Supplier / Carrier</TableHead>
                       <TableHead>POL</TableHead>
                       <TableHead>POD</TableHead>
-                      <TableHead>Modo</TableHead>
+                      <TableHead>Mode</TableHead>
                       <TableHead className="text-right">Pre-Run</TableHead>
                       <TableHead className="text-right">Port Ops</TableHead>
                       <TableHead className="text-right">Main Run</TableHead>
@@ -1817,7 +1817,7 @@ function AwardingPage() {
               <div className="p-8 text-center bg-muted/20 border border-dashed rounded-lg space-y-3">
                 <Truck className="w-8 h-8 text-muted-foreground mx-auto" />
                 <p className="text-xs text-muted-foreground">
-                  Aún no se ha completado la evaluación logística detallada para este proyecto.
+                  A detailed logistics evaluation has not yet been submitted for this project.
                 </p>
                 {selectedProject && (
                   <a
@@ -1827,7 +1827,7 @@ function AwardingPage() {
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
                   >
                     <FileSpreadsheet className="w-3.5 h-3.5" />
-                    Abrir Portal de Logística
+                    Open Logistics Portal
                   </a>
                 )}
               </div>
@@ -1836,7 +1836,7 @@ function AwardingPage() {
 
           <DialogFooter className="pt-2">
             <Button variant="outline" size="sm" onClick={() => setIsLogisticsModalOpen(false)}>
-              Cerrar
+              Close
             </Button>
           </DialogFooter>
         </DialogContent>
