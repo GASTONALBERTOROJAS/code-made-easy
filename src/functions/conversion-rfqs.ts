@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { db } from "@/db";
 import nodemailer from "nodemailer";
+import { notifyLogisticsTeam } from "./logistics";
 import {
   dbConversionRfqs,
   dbConversionRfqBomItems,
@@ -623,6 +624,21 @@ export const generateRfqToken = createServerFn({ method: "POST" })
 
     console.log("Message sent: %s", info.messageId);
     console.log("Preview URL: %s", nodemailer.getTestMessageUrl(info));
+
+    // Simultaneously notify Logistics team to complete project logistics template
+    const rfqQuery = await db.select().from(dbConversionRfqs).where(eq(dbConversionRfqs.id, data.rfqId));
+    const rfq = rfqQuery[0];
+    if (rfq?.project) {
+      notifyLogisticsTeam({
+        data: {
+          projectCode: rfq.project,
+          projectName: rfq.project,
+          wtgCount: Number(rfq.qty) || 2,
+          towerModel: rfq.model || "TS125-04",
+          origin: data.origin,
+        },
+      }).catch((err) => console.error("Error triggering logistics email:", err));
+    }
 
     return { success: true, previewUrl: nodemailer.getTestMessageUrl(info) };
   });

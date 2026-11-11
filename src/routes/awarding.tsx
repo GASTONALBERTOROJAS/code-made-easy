@@ -48,7 +48,10 @@ import {
   Star,
   CheckCheck,
   Info,
-  AtSign
+  AtSign,
+  Truck,
+  ExternalLink,
+  FileSpreadsheet
 } from "lucide-react";
 import type { AwardingComment, AwardingHistoryEvent, AwardingDecisionBidder } from "@/functions/awarding";
 import { getAwardingProjects, saveAwardingDecision, type AwardingProject } from "@/functions/awarding";
@@ -209,6 +212,7 @@ function AwardingPage() {
   // Dialog state
   const [isSignOffModalOpen, setIsSignOffModalOpen] = useState(false);
   const [isRevisionModalOpen, setIsRevisionModalOpen] = useState(false);
+  const [isLogisticsModalOpen, setIsLogisticsModalOpen] = useState(false);
   const [approverTitle, setApproverTitle] = useState("Roberto De Castro (Steel Towers Director)");
   const [executiveNotes, setExecutiveNotes] = useState("Award authorized under FY2026 Procurement CapEx ceiling. Production slot signed.");
   const [revisionNotes, setRevisionNotes] = useState("");
@@ -933,11 +937,33 @@ function AwardingPage() {
                               {selectedProject.pillars.map((pillar) => (
                                 <TableRow key={pillar.pillar} className="hover:bg-muted/20">
                                   <TableCell className="font-semibold text-foreground py-2.5">
-                                    {pillar.name}
+                                    <div className="flex items-center gap-2">
+                                      <span>{pillar.name}</span>
+                                      {pillar.pillar === "logistics" && selectedProject.logisticsEvaluation && (
+                                        <Badge variant="outline" className="text-[10px] bg-primary/10 text-primary border-primary/20 py-0 px-1.5 h-4 font-normal">
+                                          Logistics Evaluated
+                                        </Badge>
+                                      )}
+                                    </div>
                                   </TableCell>
                                   <TableCell className="py-2.5">
-                                    <div className="font-medium text-foreground">{pillar.provider}</div>
-                                    <div className="text-[10.5px] text-muted-foreground truncate max-w-xs">{pillar.spec}</div>
+                                    <div className="flex items-center justify-between gap-2">
+                                      <div>
+                                        <div className="font-medium text-foreground">{pillar.provider}</div>
+                                        <div className="text-[10.5px] text-muted-foreground truncate max-w-xs">{pillar.spec}</div>
+                                      </div>
+                                      {pillar.pillar === "logistics" && (
+                                        <Button
+                                          variant="ghost"
+                                          size="sm"
+                                          onClick={() => setIsLogisticsModalOpen(true)}
+                                          className="h-6 px-2 text-[11px] text-primary hover:text-primary hover:bg-primary/10 gap-1 ml-auto shrink-0"
+                                        >
+                                          <Truck className="w-3 h-3" />
+                                          Ver Desglose
+                                        </Button>
+                                      )}
+                                    </div>
                                   </TableCell>
                                   <TableCell className="text-right font-medium text-foreground py-2.5">
                                     € {pillar.costPerTower.toLocaleString()}
@@ -1658,6 +1684,157 @@ function AwardingPage() {
               className="text-xs h-8 bg-destructive hover:bg-destructive/90 text-destructive-foreground font-semibold px-4"
             >
               {isSubmitting ? "Submitting..." : "Send Revision Request"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal: Logistics Cost Breakdown */}
+      <Dialog open={isLogisticsModalOpen} onOpenChange={setIsLogisticsModalOpen}>
+        <DialogContent className="max-w-5xl max-h-[85vh] overflow-y-auto bg-card border-border">
+          <DialogHeader>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="p-2 bg-primary/10 text-primary rounded-lg">
+                  <Truck className="w-5 h-5" />
+                </div>
+                <div>
+                  <DialogTitle className="text-base font-bold text-foreground">
+                    Desglose de Costes Logísticos — {selectedProject?.projectName}
+                  </DialogTitle>
+                  <DialogDescription className="text-xs text-muted-foreground">
+                    Costes evaluados por el departamento de Logística según el Logistics Template oficial.
+                  </DialogDescription>
+                </div>
+              </div>
+              {selectedProject && (
+                <a
+                  href={`/logistics?project=${encodeURIComponent(selectedProject.projectName)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  Abrir en /logistics
+                  <ExternalLink className="w-3 h-3 ml-0.5" />
+                </a>
+              )}
+            </div>
+          </DialogHeader>
+
+          <div className="space-y-4 pt-2">
+            {/* Metadata summary */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-muted/40 p-3 rounded-lg border text-xs">
+              <div>
+                <span className="text-muted-foreground block text-[10.5px]">Proyecto:</span>
+                <span className="font-bold text-foreground">{selectedProject?.projectName}</span>
+              </div>
+              <div>
+                <span className="text-muted-foreground block text-[10.5px]">WTGs / Turbinas:</span>
+                <span className="font-bold text-foreground">{selectedProject?.wtgCount} WTG</span>
+              </div>
+              <div>
+                <span className="text-muted-foreground block text-[10.5px]">Modelo de Torre:</span>
+                <span className="font-bold text-foreground">{selectedProject?.towerModel}</span>
+              </div>
+              <div>
+                <span className="text-muted-foreground block text-[10.5px]">Quarter Operaciones:</span>
+                <span className="font-bold text-foreground">{selectedProject?.logisticsEvaluation?.quarter || "Q4-2026"}</span>
+              </div>
+            </div>
+
+            {selectedProject?.logisticsEvaluation && selectedProject.logisticsEvaluation.items.length > 0 ? (
+              <div className="border border-border rounded-lg overflow-x-auto shadow-xs">
+                <Table>
+                  <TableHeader className="bg-muted/60 text-[11px]">
+                    <TableRow>
+                      <TableHead className="font-bold">Proveedor / Fabricante</TableHead>
+                      <TableHead>POL</TableHead>
+                      <TableHead>POD</TableHead>
+                      <TableHead>Modo</TableHead>
+                      <TableHead className="text-right">Pre-Run</TableHead>
+                      <TableHead className="text-right">Port Ops</TableHead>
+                      <TableHead className="text-right">Main Run</TableHead>
+                      <TableHead className="text-right">CO2 Tax</TableHead>
+                      <TableHead className="text-right">Bunker</TableHead>
+                      <TableHead className="text-right">Demurrage</TableHead>
+                      <TableHead className="text-right">Extras</TableHead>
+                      <TableHead className="text-right">Discharge</TableHead>
+                      <TableHead className="text-right">Final Run</TableHead>
+                      <TableHead className="text-right font-bold text-primary">Price / Tower</TableHead>
+                      <TableHead className="text-right font-bold text-foreground">Project Total</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody className="text-xs">
+                    {selectedProject.logisticsEvaluation.items.map((item, idx) => {
+                      const isAwarded = 
+                        selectedProject.recommendedManufacturer.toLowerCase().includes(item.supplierName.toLowerCase()) ||
+                        item.supplierName.toLowerCase().includes(selectedProject.recommendedManufacturer.toLowerCase());
+
+                      return (
+                        <TableRow 
+                          key={idx} 
+                          className={isAwarded ? "bg-primary/5 font-medium border-l-4 border-l-primary" : "hover:bg-muted/30"}
+                        >
+                          <TableCell className="font-semibold text-foreground py-2">
+                            <div className="flex items-center gap-1.5">
+                              {item.supplierName}
+                              {isAwarded && (
+                                <Badge className="text-[9px] py-0 px-1 bg-primary text-primary-foreground">
+                                  Awarded
+                                </Badge>
+                              )}
+                            </div>
+                            {item.comment && (
+                              <div className="text-[10px] text-muted-foreground line-clamp-1">{item.comment}</div>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground py-2">{item.pol || "—"}</TableCell>
+                          <TableCell className="text-muted-foreground py-2">{item.pod || "—"}</TableCell>
+                          <TableCell className="text-muted-foreground py-2">{item.transportMode || "Single"}</TableCell>
+                          <TableCell className="text-right py-2">{item.preRun > 0 ? `€${item.preRun.toLocaleString()}` : "—"}</TableCell>
+                          <TableCell className="text-right py-2">{item.portOpsOrigin > 0 ? `€${item.portOpsOrigin.toLocaleString()}` : "—"}</TableCell>
+                          <TableCell className="text-right py-2">{item.mainRun > 0 ? `€${item.mainRun.toLocaleString()}` : "—"}</TableCell>
+                          <TableCell className="text-right py-2">{item.co2Tax > 0 ? `€${item.co2Tax.toLocaleString()}` : "—"}</TableCell>
+                          <TableCell className="text-right py-2">{item.bunkerHedging > 0 ? `€${item.bunkerHedging.toLocaleString()}` : "—"}</TableCell>
+                          <TableCell className="text-right py-2">{item.demurrage > 0 ? `€${item.demurrage.toLocaleString()}` : "—"}</TableCell>
+                          <TableCell className="text-right py-2">{item.extrasCogh > 0 ? `€${item.extrasCogh.toLocaleString()}` : "—"}</TableCell>
+                          <TableCell className="text-right py-2">{item.vesselDischarge > 0 ? `€${item.vesselDischarge.toLocaleString()}` : "—"}</TableCell>
+                          <TableCell className="text-right py-2">{item.finalRun > 0 ? `€${item.finalRun.toLocaleString()}` : "—"}</TableCell>
+                          <TableCell className="text-right font-bold text-primary py-2">
+                            € {item.pricePerTower.toLocaleString()}
+                          </TableCell>
+                          <TableCell className="text-right font-bold text-foreground py-2">
+                            € {(item.projectTotal / 1000).toFixed(0)}k
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            ) : (
+              <div className="p-8 text-center bg-muted/20 border border-dashed rounded-lg space-y-3">
+                <Truck className="w-8 h-8 text-muted-foreground mx-auto" />
+                <p className="text-xs text-muted-foreground">
+                  Aún no se ha completado la evaluación logística detallada para este proyecto.
+                </p>
+                {selectedProject && (
+                  <a
+                    href={`/logistics?project=${encodeURIComponent(selectedProject.projectName)}`}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    Completar Evaluación en Logística
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className="pt-2">
+            <Button variant="outline" size="sm" onClick={() => setIsLogisticsModalOpen(false)}>
+              Cerrar
             </Button>
           </DialogFooter>
         </DialogContent>

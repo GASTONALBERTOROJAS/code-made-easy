@@ -5,7 +5,9 @@ import {
   dbConversionRfqs, 
   dbConversionRfqBomItems, 
   dbConversionRfqConversionItems,
-  dbAwardingDecisions 
+  dbAwardingDecisions,
+  dbProjectLogisticsEvaluations,
+  dbProjectLogisticsItems
 } from "../db/migrations/schema";
 import { eq, desc, and, isNotNull } from "drizzle-orm";
 
@@ -102,6 +104,29 @@ export interface AwardingProject {
   decisionMatrix: AwardingDecisionBidder[];
   comments: AwardingComment[];
   history: AwardingHistoryEvent[];
+
+  // Logistics Evaluation Template Integration (from /logistics)
+  logisticsEvaluation?: {
+    quarter?: string;
+    items: Array<{
+      supplierName: string;
+      pol?: string | null;
+      transportMode?: string | null;
+      comment?: string | null;
+      preRun: number;
+      portOpsOrigin: number;
+      mainRun: number;
+      co2Tax: number;
+      bunkerHedging: number;
+      demurrage: number;
+      extrasCogh: number;
+      vesselDischarge: number;
+      finalRun: number;
+      pod?: string | null;
+      pricePerTower: number;
+      projectTotal: number;
+    }>;
+  };
 }
 
 export function generateDecisionMatrix(
@@ -333,6 +358,12 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
   const decisions = await db.select().from(dbAwardingDecisions);
   const decisionMap = new Map(decisions.map(d => [d.projectKey, d]));
 
+  // 4. Fetch Logistics Evaluations & Items
+  const [logisticsEvals, logisticsItems] = await Promise.all([
+    db.select().from(dbProjectLogisticsEvaluations),
+    db.select().from(dbProjectLogisticsItems),
+  ]);
+
   const projects: AwardingProject[] = [];
 
   // Define top strategic projects for committee review
@@ -437,6 +468,56 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
   // Process flagship items
   flagshipProjects.forEach((f, idx) => {
     const key = `PRJ-AWD-${String(idx + 1).padStart(3, "0")}`;
+
+    // Check for real evaluated logistics
+    const matchingEval = logisticsEvals.find(
+      e => e.projectName?.trim().toLowerCase() === f.name.trim().toLowerCase() ||
+           e.projectCode?.trim().toLowerCase() === key.toLowerCase() ||
+           e.projectCode?.trim().toLowerCase() === f.name.trim().toLowerCase()
+    );
+
+    let logisticsEvalData: AwardingProject["logisticsEvaluation"] = undefined;
+    if (matchingEval) {
+      const matchedItems = logisticsItems
+        .filter(i => i.evaluationId === matchingEval.id)
+        .map(i => ({
+          supplierName: i.supplierName,
+          pol: i.pol,
+          transportMode: i.transportMode,
+          comment: i.comment,
+          preRun: Number(i.preRun) || 0,
+          portOpsOrigin: Number(i.portOpsOrigin) || 0,
+          mainRun: Number(i.mainRun) || 0,
+          co2Tax: Number(i.co2Tax) || 0,
+          bunkerHedging: Number(i.bunkerHedging) || 0,
+          demurrage: Number(i.demurrage) || 0,
+          extrasCogh: Number(i.extrasCogh) || 0,
+          vesselDischarge: Number(i.vesselDischarge) || 0,
+          finalRun: Number(i.finalRun) || 0,
+          pod: i.pod,
+          pricePerTower: Number(i.pricePerTower) || 0,
+          projectTotal: Number(i.projectTotal) || 0,
+        }));
+
+      logisticsEvalData = {
+        quarter: matchingEval.quarter || undefined,
+        items: matchedItems,
+      };
+
+      const matchedMfr = matchedItems.find(
+        i => i.pricePerTower > 0 && (
+          i.supplierName.toLowerCase().includes(f.mfr.toLowerCase()) ||
+          f.mfr.toLowerCase().includes(i.supplierName.toLowerCase())
+        )
+      ) || matchedItems.find(i => i.pricePerTower > 0);
+
+      if (matchedMfr) {
+        f.logistics.cost = matchedMfr.pricePerTower;
+        f.logistics.provider = `${matchedMfr.supplierName} (${matchedMfr.transportMode || "Logistics"})`;
+        f.logistics.spec = `POL: ${matchedMfr.pol || "-"} -> POD: ${matchedMfr.pod || "-"}`;
+      }
+    }
+
     const costPerTower = f.steel.cost + f.flanges.cost + f.internals.cost + f.conversion.cost + f.logistics.cost;
     const totalProjectCost = costPerTower * f.wtg;
     const targetBudgetTotal = f.targetBudget * f.wtg;
@@ -522,6 +603,7 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       flangeExchangeRate: 1.0,
       cbamApplicable: f.country !== "Spain",
       carbonScore: f.carbonScore,
+      logisticsEvaluation: logisticsEvalData,
       decisionMatrix: generateDecisionMatrix(f.mfr, f.plant, costPerTower, f.wtg, f.deliveryDate, f.region),
       comments: generateInitialComments(f.name, f.mfr, existingDecision?.status || "pending", existingDecision),
       history: generateInitialHistory(f.name, existingDecision?.status || "pending", f.deliveryDate, existingDecision)
@@ -546,7 +628,58 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
     const steelCostPerTower = steelBom.reduce((acc, b) => acc + (Number(b.unitPrice) || 0), 0) || 110000;
     const flangesCostPerTower = flangesBom.reduce((acc, b) => acc + (Number(b.unitPrice) || 0), 0) || 45000;
     const internalsCostPerTower = internalsBom.reduce((acc, b) => acc + (Number(b.unitPrice) || 0), 0) || 36000;
-    const logCostPerTower = (Number(rfq.logisticsCostLadder) + Number(rfq.logisticsCostPlatform) + Number(rfq.logisticsCostLift)) || 12000;
+    let logCostPerTower = (Number(rfq.logisticsCostLadder) + Number(rfq.logisticsCostPlatform) + Number(rfq.logisticsCostLift)) || 12000;
+    let logProvider = "Nordex Logistics";
+    let logSpec = "Inbound and delivery freight";
+
+    // Match logistics evaluation if completed by Logistics department
+    const matchingEval = logisticsEvals.find(
+      e => (rfq.project && e.projectName?.trim().toLowerCase() === rfq.project.trim().toLowerCase()) ||
+           e.projectCode?.trim().toLowerCase() === key.toLowerCase() ||
+           (rfq.project && e.projectCode?.trim().toLowerCase() === rfq.project.trim().toLowerCase())
+    );
+
+    let logisticsEvalData: AwardingProject["logisticsEvaluation"] = undefined;
+    if (matchingEval) {
+      const matchedItems = logisticsItems
+        .filter(i => i.evaluationId === matchingEval.id)
+        .map(i => ({
+          supplierName: i.supplierName,
+          pol: i.pol,
+          transportMode: i.transportMode,
+          comment: i.comment,
+          preRun: Number(i.preRun) || 0,
+          portOpsOrigin: Number(i.portOpsOrigin) || 0,
+          mainRun: Number(i.mainRun) || 0,
+          co2Tax: Number(i.co2Tax) || 0,
+          bunkerHedging: Number(i.bunkerHedging) || 0,
+          demurrage: Number(i.demurrage) || 0,
+          extrasCogh: Number(i.extrasCogh) || 0,
+          vesselDischarge: Number(i.vesselDischarge) || 0,
+          finalRun: Number(i.finalRun) || 0,
+          pod: i.pod,
+          pricePerTower: Number(i.pricePerTower) || 0,
+          projectTotal: Number(i.projectTotal) || 0,
+        }));
+
+      logisticsEvalData = {
+        quarter: matchingEval.quarter || undefined,
+        items: matchedItems,
+      };
+
+      const matchedMfr = matchedItems.find(
+        i => i.pricePerTower > 0 && rfq.manufacturerName && (
+          i.supplierName.toLowerCase().includes(rfq.manufacturerName.toLowerCase()) ||
+          rfq.manufacturerName.toLowerCase().includes(i.supplierName.toLowerCase())
+        )
+      ) || matchedItems.find(i => i.pricePerTower > 0);
+
+      if (matchedMfr) {
+        logCostPerTower = matchedMfr.pricePerTower;
+        logProvider = `${matchedMfr.supplierName} (${matchedMfr.transportMode || "Logistics"})`;
+        logSpec = `POL: ${matchedMfr.pol || "-"} -> POD: ${matchedMfr.pod || "-"}`;
+      }
+    }
 
     const costPerTower = steelCostPerTower + flangesCostPerTower + internalsCostPerTower + convPerTower + logCostPerTower;
     const totalProjectCost = costPerTower * wtg;
@@ -597,8 +730,8 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       {
         pillar: "logistics",
         name: "Logistics & Transport",
-        provider: "Nordex Logistics",
-        spec: "Inbound and delivery freight",
+        provider: logProvider,
+        spec: logSpec,
         costPerTower: logCostPerTower,
         totalCost: logCostPerTower * wtg,
         percentage: Number(((logCostPerTower / costPerTower) * 100).toFixed(1))
@@ -634,6 +767,7 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       flangeExchangeRate: Number(rfq.flangeExchangeRate) || 1.0,
       cbamApplicable: false,
       carbonScore: "Low",
+      logisticsEvaluation: logisticsEvalData,
       decisionMatrix: generateDecisionMatrix(rfq.manufacturerName || "Qualified Tower Manufacturer", "Certified EU Facility", costPerTower, wtg, "2026-12-15", "EU"),
       comments: generateInitialComments(rfq.project || `Project ${rfq.id}`, rfq.manufacturerName || "Qualified Tower Manufacturer", (existingDecision?.status as any) || (rfq.status === "Adjudicado" ? "approved" : "pending"), existingDecision),
       history: generateInitialHistory(rfq.project || `Project ${rfq.id}`, (existingDecision?.status as any) || (rfq.status === "Adjudicado" ? "approved" : "pending"), "2026-12-15", existingDecision)

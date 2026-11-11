@@ -882,3 +882,47 @@ export const dbContractOverrideNotifications = schema03Entrega.table("db_contrac
   reviewedBy: text("reviewed_by"),
 });
 
+// Logistics: Project Evaluation Template & Costs per Supplier (from example logistics template.xlsx)
+export const dbProjectLogisticsEvaluations = schema03Entrega.table("db_project_logistics_evaluations", {
+  id: text("id").primaryKey(), // UUID
+  projectId: text("project_id"),
+  projectCode: text("project_code"),
+  projectName: text("project_name"),
+  projectSize: bigint("project_size", { mode: "number" }).default(1),
+  towerType: text("tower_type"),
+  qtySections: bigint("qty_sections", { mode: "number" }).default(1),
+  towerSize: text("tower_size").default("Standard"),
+  currency: text("currency").default("EUR"),
+  exchangeRateToEur: real("exchange_rate_to_eur").default(1.0),
+  quarter: text("quarter"),
+  towerCategory: text("tower_category"),
+  status: text("status").default("Pendiente"), // 'Pendiente' | 'Completado'
+  notifiedAt: timestamp("notified_at", { mode: "string" }),
+  completedAt: timestamp("completed_at", { mode: "string" }),
+  createdAt: timestamp("created_at", { mode: "string" }).defaultNow(),
+  updatedAt: timestamp("updated_at", { mode: "string" }).defaultNow(),
+});
+
+export const dbProjectLogisticsItems = schema03Entrega.table("db_project_logistics_items", {
+  id: text("id").primaryKey(), // UUID
+  evaluationId: text("evaluation_id").notNull().references(() => dbProjectLogisticsEvaluations.id, { onDelete: "cascade" }),
+  supplierName: text("supplier_name").notNull(),
+  pol: text("pol"),
+  transportMode: text("transport_mode").default("Single"),
+  comment: text("comment"),
+  preRun: real("pre_run").default(0),
+  portOpsOrigin: real("port_ops_origin").default(0),
+  mainRun: real("main_run").default(0),
+  co2Tax: real("co2_tax").default(0),
+  bunkerHedging: real("bunker_hedging").default(0),
+  demurrage: real("demurrage").default(0),
+  extrasCogh: real("extras_cogh").default(0),
+  vesselDischarge: real("vessel_discharge").default(0),
+  finalRun: real("final_run").default(0),
+  pod: text("pod"),
+  pricePerTower: real("price_per_tower").default(0),
+  projectTotal: real("project_total").default(0),
+  sortOrder: bigint("sort_order", { mode: "number" }).default(0),
+});
+
+
