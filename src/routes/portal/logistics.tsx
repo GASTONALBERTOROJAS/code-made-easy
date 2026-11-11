@@ -506,36 +506,12 @@ function PortalLogisticsPage() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
         {/* Project Selector & Information Card */}
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-slate-100 dark:border-slate-800">
-            <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#0D3A6B] dark:text-blue-400 block mb-1">
-                Active Project
-              </span>
-              <div className="flex items-center gap-2">
-                <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
-                  {evaluation.projectName || selectedProjectCode}
-                </h2>
-                <Badge variant="outline" className="font-mono text-xs">
-                  {evaluation.projectCode}
-                </Badge>
-              </div>
-            </div>
-          </div>
-
-          {/* 7 Project Specification Fields (Read-Only) */}
+          {/* Project Specification Fields (Read-Only) */}
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-2">
               Project Specifications
             </span>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-3 text-xs">
-              {/* Tower Manufacturer */}
-              <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 flex flex-col justify-between">
-                <span className="text-[11px] font-medium text-muted-foreground mb-1 block">Tower Manufacturer:</span>
-                <span className="font-bold text-slate-900 dark:text-slate-100 text-xs truncate block" title={evaluation.towerManufacturer || evaluation.items[0]?.supplierName}>
-                  {evaluation.towerManufacturer || evaluation.items[0]?.supplierName || "—"}
-                </span>
-              </div>
-
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 text-xs">
               {/* Project Name */}
               <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 flex flex-col justify-between">
                 <span className="text-[11px] font-medium text-muted-foreground mb-1 block">Project Name:</span>
