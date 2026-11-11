@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { db } from "@/db";
 import nodemailer from "nodemailer";
-import { notifyLogisticsTeam, sendLogisticsNotificationEmail } from "./logistics";
+import { notifyLogisticsTeam } from "./logistics";
 import {
   dbConversionRfqs,
   dbConversionRfqBomItems,
@@ -628,18 +628,22 @@ export const generateRfqToken = createServerFn({ method: "POST" })
     // Simultaneously notify Logistics team to complete project logistics template
     const rfqQuery = await db.select().from(dbConversionRfqs).where(eq(dbConversionRfqs.id, data.rfqId));
     const rfq = rfqQuery[0];
+    let logisticsUrl: string | undefined = undefined;
     let logisticsPreviewUrl: string | undefined = undefined;
     if (rfq?.project) {
+      logisticsUrl = `${data.origin}/logistics?project=${encodeURIComponent(rfq.project)}`;
       try {
-        const logRes = await sendLogisticsNotificationEmail({
-          projectCode: rfq.project,
-          projectName: rfq.project,
-          wtgCount: Number(rfq.qty) || 2,
-          towerModel: rfq.model || "TS125-04",
-          origin: data.origin,
+        const logRes = await notifyLogisticsTeam({
+          data: {
+            projectCode: rfq.project,
+            projectName: rfq.project,
+            wtgCount: Number(rfq.qty) || 2,
+            towerModel: rfq.model || "TS125-04",
+            origin: data.origin,
+          },
         });
-        if (logRes.previewUrl) {
-          logisticsPreviewUrl = logRes.previewUrl as string;
+        if (logRes?.previewUrl) {
+          logisticsPreviewUrl = logRes.previewUrl;
         }
       } catch (err) {
         console.error("Error triggering logistics email:", err);
@@ -649,7 +653,11 @@ export const generateRfqToken = createServerFn({ method: "POST" })
     return { 
       success: true, 
       previewUrl: nodemailer.getTestMessageUrl(info),
-      logisticsPreviewUrl 
+      magicLink,
+      logisticsUrl,
+      logisticsPreviewUrl,
+      projectName: rfq?.project,
+      logisticsTargetEmail: "GRojas2@nordex-online.com"
     };
   });
 

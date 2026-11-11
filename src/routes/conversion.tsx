@@ -130,6 +130,8 @@ import {
   RotateCcw,
   Bookmark,
   Play,
+  Copy,
+  ExternalLink,
 } from "lucide-react";
 import {
   Area,
@@ -1532,6 +1534,15 @@ function ConversionPage() {
   const [emailSupplier, setEmailSupplier] = useState("");
   const [emailDeadline, setEmailDeadline] = useState("14");
   const [isEmailing, setIsEmailing] = useState(false);
+  const [dispatchResult, setDispatchResult] = useState<{
+    magicLink?: string;
+    previewUrl?: string | false;
+    logisticsUrl?: string;
+    logisticsPreviewUrl?: string | false;
+    projectName?: string | null;
+    logisticsTargetEmail?: string;
+  } | null>(null);
+  const [copiedLink, setCopiedLink] = useState<string | null>(null);
 
   // Comparison State
   const [isComparingRfqs, setIsComparingRfqs] = useState(false);
@@ -6524,83 +6535,245 @@ function ConversionPage() {
       </Sheet>
 
       {/* DIALOG: SEND EMAIL MAGIC LINK */}
-      <Dialog open={isSendingEmail} onOpenChange={setIsSendingEmail}>
-        <DialogContent className="sm:max-w-md bg-background border-border text-foreground z-[200]">
-          <DialogHeader>
-            <DialogTitle>Send Magic Link to {selectedRfq?.manufacturer}</DialogTitle>
-            <DialogDescription>
-              An email will be sent to the supplier with a secure and unique link so that
-              cotice el RFQ <strong>{selectedRfq?.id}</strong>.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-foreground">
-                Supplier Email Address
-              </label>
-              <Input
-                type="email"
-                placeholder="sales@supplier.com"
-                value={emailSupplier}
-                onChange={(e) => setEmailSupplier(e.target.value)}
-              />
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-foreground">
-                Link Validity (Days)
-              </label>
-              <Input
-                type="number"
-                min="1"
-                value={emailDeadline}
-                onChange={(e) => setEmailDeadline(e.target.value)}
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsSendingEmail(false)}>
-              Cancel
-            </Button>
-            <Button
-              onClick={async () => {
-                if (!selectedRfq || !emailSupplier) return;
-                setIsEmailing(true);
-                try {
-                  const res = await generateRfqToken({
-                    data: {
-                      rfqId: selectedRfq.id,
-                      email: emailSupplier,
-                      deadlineDays: Number(emailDeadline) || 14,
-                      origin: window.location.origin,
-                    },
-                  });
-                  if (res?.previewUrl) {
-                    console.log("Magic Link preview (Supplier):", res.previewUrl);
-                    const logisticsUrl = (res as any)?.logisticsPreviewUrl;
-                    if (logisticsUrl) {
-                      console.log("Logistics Notification preview:", logisticsUrl);
+      <Dialog 
+        open={isSendingEmail} 
+        onOpenChange={(open) => {
+          setIsSendingEmail(open);
+          if (!open) {
+            setDispatchResult(null);
+            setEmailSupplier("");
+          }
+        }}
+      >
+        <DialogContent className={dispatchResult ? "sm:max-w-xl bg-background border-border text-foreground z-[200]" : "sm:max-w-md bg-background border-border text-foreground z-[200]"}>
+          {dispatchResult ? (
+            <>
+              <DialogHeader>
+                <div className="flex items-center gap-2">
+                  <div className="p-2 bg-emerald-500/10 text-emerald-500 rounded-lg">
+                    <CheckCircle2 className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <DialogTitle className="text-base font-bold text-foreground">
+                      RFQ y Notificación Logística Despachadas
+                    </DialogTitle>
+                    <DialogDescription className="text-xs text-muted-foreground">
+                      Se han generado los enlaces seguros y despachado los correos correspondientes.
+                    </DialogDescription>
+                  </div>
+                </div>
+              </DialogHeader>
+
+              <div className="space-y-4 py-3 text-xs">
+                {/* 1. Proveedor / Fabricante */}
+                <div className="p-3 bg-muted/40 rounded-lg border border-border space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5 font-bold text-foreground">
+                      <Mail className="w-4 h-4 text-primary" />
+                      <span>1. Enlace para Fabricante: {selectedRfq?.manufacturer}</span>
+                    </div>
+                    <Badge variant="outline" className="text-[10px] bg-primary/10 text-primary border-primary/20">
+                      Válido {emailDeadline} días
+                    </Badge>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Enviado a: <strong className="text-foreground">{emailSupplier}</strong>
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      readOnly
+                      value={dispatchResult.magicLink || ""}
+                      className="text-[11px] font-mono h-8 bg-background select-all"
+                    />
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 px-2.5 shrink-0 gap-1"
+                      onClick={() => {
+                        if (dispatchResult.magicLink) {
+                          navigator.clipboard.writeText(dispatchResult.magicLink);
+                          setCopiedLink("magic");
+                          setTimeout(() => setCopiedLink(null), 2000);
+                        }
+                      }}
+                    >
+                      {copiedLink === "magic" ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-500" />
+                          <span className="text-emerald-500 text-[11px]">Copiado</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span className="text-[11px]">Copiar</span>
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                  {dispatchResult.previewUrl && (
+                    <div className="pt-1">
+                      <a
+                        href={dispatchResult.previewUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline font-medium"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        Ver previsualización del correo enviado al proveedor
+                      </a>
+                    </div>
+                  )}
+                </div>
+
+                {/* 2. Logística */}
+                <div className="p-3 bg-primary/5 rounded-lg border border-primary/20 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5 font-bold text-foreground">
+                      <Truck className="w-4 h-4 text-primary" />
+                      <span>2. Enlace enviado a Logística</span>
+                    </div>
+                    <Badge variant="outline" className="text-[10px] bg-emerald-500/10 text-emerald-600 border-emerald-500/30 font-medium">
+                      Notificado
+                    </Badge>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Enviado a: <strong className="text-foreground">{dispatchResult.logisticsTargetEmail || "GRojas2@nordex-online.com"}</strong> para el proyecto <strong className="text-foreground">{dispatchResult.projectName || selectedRfq?.project}</strong>
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      readOnly
+                      value={dispatchResult.logisticsUrl || ""}
+                      className="text-[11px] font-mono h-8 bg-background select-all"
+                    />
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 px-2.5 shrink-0 gap-1"
+                      onClick={() => {
+                        if (dispatchResult.logisticsUrl) {
+                          navigator.clipboard.writeText(dispatchResult.logisticsUrl);
+                          setCopiedLink("logistics");
+                          setTimeout(() => setCopiedLink(null), 2000);
+                        }
+                      }}
+                    >
+                      {copiedLink === "logistics" ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-500" />
+                          <span className="text-emerald-500 text-[11px]">Copiado</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span className="text-[11px]">Copiar</span>
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                  <div className="flex items-center gap-3 pt-1">
+                    {dispatchResult.logisticsUrl && (
+                      <a
+                        href={dispatchResult.logisticsUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-2xs"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        Abrir Plantilla en /logistics
+                      </a>
+                    )}
+                    {dispatchResult.logisticsPreviewUrl && (
+                      <a
+                        href={dispatchResult.logisticsPreviewUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline font-medium"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        Ver correo enviado a Logística
+                      </a>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <DialogFooter>
+                <Button
+                  onClick={() => {
+                    setIsSendingEmail(false);
+                    setDispatchResult(null);
+                    setEmailSupplier("");
+                  }}
+                  className="w-full text-xs"
+                >
+                  Entendido y Cerrar
+                </Button>
+              </DialogFooter>
+            </>
+          ) : (
+            <>
+              <DialogHeader>
+                <DialogTitle>Send Magic Link to {selectedRfq?.manufacturer}</DialogTitle>
+                <DialogDescription>
+                  An email will be sent to the supplier with a secure and unique link so that
+                  cotice el RFQ <strong>{selectedRfq?.id}</strong>. Además, se notificará automáticamente al departamento de Logística.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4 py-4">
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-foreground">
+                    Supplier Email Address
+                  </label>
+                  <Input
+                    type="email"
+                    placeholder="sales@supplier.com"
+                    value={emailSupplier}
+                    onChange={(e) => setEmailSupplier(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-foreground">
+                    Link Validity (Days)
+                  </label>
+                  <Input
+                    type="number"
+                    min="1"
+                    value={emailDeadline}
+                    onChange={(e) => setEmailDeadline(e.target.value)}
+                  />
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setIsSendingEmail(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  onClick={async () => {
+                    if (!selectedRfq || !emailSupplier) return;
+                    setIsEmailing(true);
+                    try {
+                      const res = await generateRfqToken({
+                        data: {
+                          rfqId: selectedRfq.id,
+                          email: emailSupplier,
+                          deadlineDays: Number(emailDeadline) || 14,
+                          origin: window.location.origin,
+                        },
+                      });
+                      setDispatchResult(res);
+                    } catch (e: any) {
+                      alert("Error al enviar: " + e.message);
+                    } finally {
+                      setIsEmailing(false);
                     }
-                    let alertMsg = "Enlace mágico y notificación logística enviados (simulación).\n\n1. Previsualizar Correo Proveedor:\n" + res.previewUrl;
-                    if (logisticsUrl) {
-                      alertMsg += "\n\n2. Previsualizar Correo Logística (GRojas2@nordex-online.com):\n" + logisticsUrl;
-                    }
-                    alert(alertMsg);
-                  } else {
-                    alert("Sent successfully!");
-                  }
-                  setIsSendingEmail(false);
-                  setEmailSupplier("");
-                } catch (e: any) {
-                  alert("Error al enviar: " + e.message);
-                } finally {
-                  setIsEmailing(false);
-                }
-              }}
-              disabled={!emailSupplier || isEmailing}
-            >
-              {isEmailing ? "Enviando..." : "Enviar Correo Seguro"}
-            </Button>
-          </DialogFooter>
+                  }}
+                  disabled={!emailSupplier || isEmailing}
+                >
+                  {isEmailing ? "Enviando..." : "Enviar Correo Seguro"}
+                </Button>
+              </DialogFooter>
+            </>
+          )}
         </DialogContent>
       </Dialog>
 
