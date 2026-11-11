@@ -21,7 +21,10 @@ import {
   ArrowRight,
   ExternalLink,
   ShieldCheck,
-  Check
+  Check,
+  Calendar,
+  Layers,
+  Box
 } from "lucide-react";
 import { 
   getLogisticsProjects, 
@@ -464,42 +467,66 @@ function PortalLogisticsPage() {
             </div>
           </div>
 
-          {/* Project Parameters Grid */}
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 pt-4 text-xs">
-            <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
-              <span className="text-muted-foreground block text-[11px]">Project Volume:</span>
+          {/* Project Parameters Grid: Read-Only Specs vs Editable Operational Inputs */}
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5 pt-4 text-xs">
+            {/* Project Volume (Read-Only) */}
+            <div className="p-3.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 flex flex-col justify-between">
+              <div className="flex items-center justify-between text-muted-foreground mb-1.5">
+                <span className="text-[11px] font-medium tracking-wide">Project Volume:</span>
+                <Box className="w-3.5 h-3.5 opacity-60" />
+              </div>
               <span className="font-bold text-slate-900 dark:text-slate-100 text-sm">
                 {evaluation.projectSize} Units
               </span>
             </div>
-            <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
-              <span className="text-muted-foreground block text-[11px]">Tower Type:</span>
+
+            {/* Tower Type (Read-Only) */}
+            <div className="p-3.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 flex flex-col justify-between">
+              <div className="flex items-center justify-between text-muted-foreground mb-1.5">
+                <span className="text-[11px] font-medium tracking-wide">Tower Type:</span>
+                <Building2 className="w-3.5 h-3.5 opacity-60" />
+              </div>
               <span className="font-bold text-slate-900 dark:text-slate-100 text-sm truncate block" title={evaluation.towerType}>
                 {evaluation.towerType || "TS125-04"}
               </span>
             </div>
-            <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
-              <span className="text-muted-foreground block text-[11px]">Sections / Segments:</span>
+
+            {/* Sections / Segments (Read-Only) */}
+            <div className="p-3.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 flex flex-col justify-between">
+              <div className="flex items-center justify-between text-muted-foreground mb-1.5">
+                <span className="text-[11px] font-medium tracking-wide">Sections / Segments:</span>
+                <Layers className="w-3.5 h-3.5 opacity-60" />
+              </div>
               <span className="font-bold text-slate-900 dark:text-slate-100 text-sm">
                 {evaluation.qtySections} sections
               </span>
             </div>
-            <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
-              <span className="text-muted-foreground block text-[11px]">Operations Quarter:</span>
+
+            {/* Operations Quarter (Editable) */}
+            <div className="p-3.5 rounded-xl bg-blue-50/30 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-900/60 shadow-2xs hover:border-blue-400 dark:hover:border-blue-700 transition-all focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500 flex flex-col justify-between">
+              <div className="flex items-center justify-between text-blue-950 dark:text-blue-300 mb-1.5">
+                <span className="text-[11px] font-semibold tracking-wide">Operations Quarter:</span>
+                <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 opacity-80" />
+              </div>
               <Input
                 type="text"
                 value={evaluation.quarter || ""}
                 onChange={(e) => setEvaluation((prev) => ({ ...prev, quarter: e.target.value }))}
-                className="h-6 text-xs font-bold bg-transparent border-0 border-b border-primary/40 text-primary p-0 focus-visible:ring-0 mt-0.5 w-full shadow-none"
+                className="h-7 text-xs font-bold bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-900/80 text-blue-950 dark:text-blue-100 px-2 rounded-md focus-visible:ring-1 focus-visible:ring-blue-500 shadow-2xs w-full"
                 placeholder="e.g. Q1-2026"
               />
             </div>
-            <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
-              <span className="text-muted-foreground block text-[11px]">Currency:</span>
+
+            {/* Currency (Editable) */}
+            <div className="p-3.5 rounded-xl bg-blue-50/30 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-900/60 shadow-2xs hover:border-blue-400 dark:hover:border-blue-700 transition-all focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500 flex flex-col justify-between">
+              <div className="flex items-center justify-between text-blue-950 dark:text-blue-300 mb-1.5">
+                <span className="text-[11px] font-semibold tracking-wide">Currency:</span>
+                <Coins className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 opacity-80" />
+              </div>
               <select
                 value={evaluation.currency || "EUR"}
                 onChange={(e) => setEvaluation((prev) => ({ ...prev, currency: e.target.value }))}
-                className="mt-0.5 text-xs font-bold bg-transparent border-0 border-b border-primary/40 text-primary p-0 focus:ring-0 cursor-pointer w-full"
+                className="h-7 text-xs font-bold bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-900/80 text-blue-950 dark:text-blue-100 px-2 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-2xs cursor-pointer w-full"
               >
                 <option value="EUR">EUR</option>
                 <option value="USD">USD</option>
@@ -508,8 +535,13 @@ function PortalLogisticsPage() {
                 <option value="GBP">GBP</option>
               </select>
             </div>
-            <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
-              <span className="text-muted-foreground block text-[11px]">Exchange Rate to 1 EUR:</span>
+
+            {/* Exchange Rate to 1 EUR (Editable) */}
+            <div className="p-3.5 rounded-xl bg-blue-50/30 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-900/60 shadow-2xs hover:border-blue-400 dark:hover:border-blue-700 transition-all focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500 flex flex-col justify-between">
+              <div className="flex items-center justify-between text-blue-950 dark:text-blue-300 mb-1.5">
+                <span className="text-[11px] font-semibold tracking-wide truncate">Exchange Rate to 1 EUR:</span>
+                <span className="text-[10px] font-mono font-bold text-blue-600 dark:text-blue-400">1€ =</span>
+              </div>
               <Input
                 type="number"
                 step="any"
@@ -522,7 +554,7 @@ function PortalLogisticsPage() {
                     exchangeRateToEur: isNaN(val) ? 0 : val,
                   }));
                 }}
-                className="h-6 text-xs font-bold bg-transparent border-0 border-b border-primary/40 text-primary p-0 focus-visible:ring-0 mt-0.5 w-full"
+                className="h-7 text-xs font-bold font-mono bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-900/80 text-blue-950 dark:text-blue-100 px-2 rounded-md focus-visible:ring-1 focus-visible:ring-blue-500 shadow-2xs w-full"
                 placeholder="1.0000"
               />
             </div>
@@ -625,7 +657,9 @@ function PortalLogisticsPage() {
             <table className="w-full text-xs border-collapse min-w-[1550px]">
               <thead className="bg-[#0D3A6B] text-white">
                 <tr className="border-b border-[#0A2E55] text-[10.5px] font-bold uppercase tracking-wider text-white">
-                  <th className="py-2.5 px-3 text-left w-44 border-r border-white/20">Tower Manufacturer</th>
+                  <th className="sticky left-0 z-20 bg-[#0A2E55] py-2.5 px-3 text-left w-48 border-r-2 border-[#061D36] shadow-[2px_0_6px_rgba(0,0,0,0.2)]">
+                    Tower Manufacturer
+                  </th>
                   <th className="py-2.5 px-2 text-left w-32 border-r border-white/20">Port of Loading</th>
                   <th className="py-2.5 px-2 text-center w-24 border-r border-white/20">Mode</th>
                   <th className="py-2.5 px-2 text-left w-32 border-r border-white/20">Comment</th>
@@ -654,15 +688,21 @@ function PortalLogisticsPage() {
                   return (
                     <tr
                       key={item.id || idx}
-                      className={`hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors ${
+                      className={`group hover:bg-blue-50/40 dark:hover:bg-slate-800/40 transition-colors ${
                         isLowest ? "bg-emerald-500/5 font-medium" : ""
                       }`}
                     >
-                      {/* Supplier (Read-Only from Project) */}
-                      <td className="p-2 px-3 border-r border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/20">
+                      {/* Supplier (Sticky Left Column) */}
+                      <td
+                        className={`sticky left-0 z-10 p-2 px-3 border-r-2 border-slate-200 dark:border-slate-700 shadow-[2px_0_6px_rgba(0,0,0,0.06)] transition-colors ${
+                          isLowest
+                            ? "bg-emerald-50/95 dark:bg-emerald-950/80"
+                            : "bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800"
+                        }`}
+                      >
                         <div className="flex items-center gap-2">
                           <Building2 className="w-3.5 h-3.5 text-primary shrink-0" />
-                          <span className="font-bold text-slate-900 dark:text-slate-100 text-xs">
+                          <span className="font-bold text-slate-900 dark:text-slate-100 text-xs whitespace-nowrap">
                             {item.supplierName}
                           </span>
                         </div>
@@ -674,7 +714,7 @@ function PortalLogisticsPage() {
                           value={item.pol}
                           onChange={(e) => updateItemField(idx, "pol", e.target.value)}
                           onPaste={(e) => handleTablePaste(e, idx, "pol")}
-                          className="h-7 text-xs bg-transparent"
+                          className="h-7 text-xs bg-transparent border border-transparent hover:border-slate-300 dark:hover:border-slate-600 focus:border-primary focus:bg-white dark:focus:bg-slate-900 rounded px-1.5 transition-colors"
                           placeholder="POL"
                         />
                       </td>
@@ -684,7 +724,7 @@ function PortalLogisticsPage() {
                         <select
                           value={item.transportMode || "Single"}
                           onChange={(e) => updateItemField(idx, "transportMode", e.target.value)}
-                          className="h-7 text-[11px] border rounded bg-transparent px-1"
+                          className="h-7 text-[11px] border border-slate-200 dark:border-slate-700 rounded bg-white dark:bg-slate-800 px-1 hover:border-slate-300 focus:border-primary transition-colors cursor-pointer"
                         >
                           <option value="Single">Single</option>
                           <option value="Stacked">Stacked</option>
@@ -699,7 +739,7 @@ function PortalLogisticsPage() {
                           value={item.comment}
                           onChange={(e) => updateItemField(idx, "comment", e.target.value)}
                           onPaste={(e) => handleTablePaste(e, idx, "comment")}
-                          className="h-7 text-[11px] bg-transparent text-muted-foreground"
+                          className="h-7 text-[11px] bg-transparent border border-transparent hover:border-slate-300 dark:hover:border-slate-600 focus:border-primary focus:bg-white dark:focus:bg-slate-900 rounded px-1.5 transition-colors text-muted-foreground"
                           placeholder="Comments"
                         />
                       </td>
@@ -714,7 +754,7 @@ function PortalLogisticsPage() {
                             value={item[field] === 0 ? "" : item[field]}
                             onChange={(e) => updateItemField(idx, field, parseFloat(e.target.value) || 0)}
                             onPaste={(e) => handleTablePaste(e, idx, field)}
-                            className="h-7 text-xs text-right font-mono bg-transparent"
+                            className="h-7 text-xs text-right font-mono bg-transparent border border-transparent hover:border-slate-300 dark:hover:border-slate-600 focus:border-primary focus:bg-white dark:focus:bg-slate-900 rounded px-1.5 transition-colors"
                             placeholder="0"
                           />
                         </td>
@@ -726,15 +766,15 @@ function PortalLogisticsPage() {
                           value={item.pod}
                           onChange={(e) => updateItemField(idx, "pod", e.target.value)}
                           onPaste={(e) => handleTablePaste(e, idx, "pod")}
-                          className="h-7 text-xs bg-transparent"
+                          className="h-7 text-xs bg-transparent border border-transparent hover:border-slate-300 dark:hover:border-slate-600 focus:border-primary focus:bg-white dark:focus:bg-slate-900 rounded px-1.5 transition-colors"
                           placeholder="POD"
                         />
                       </td>
 
                       {/* Price per Tower (Calculated) */}
-                      <td className="p-2 text-right font-mono font-bold text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-800/40">
+                      <td className="p-2 text-right font-mono font-bold text-slate-900 dark:text-slate-100 bg-slate-50/80 dark:bg-slate-800/60">
                         {item.pricePerTower && item.pricePerTower > 0 ? (
-                          <span className={isLowest ? "text-emerald-600 dark:text-emerald-400" : ""}>
+                          <span className={isLowest ? "text-emerald-600 dark:text-emerald-400 font-extrabold" : ""}>
                             {currSymbol} {item.pricePerTower.toLocaleString()}
                           </span>
                         ) : (
@@ -743,9 +783,11 @@ function PortalLogisticsPage() {
                       </td>
 
                       {/* Project Total (Calculated) */}
-                      <td className="p-2 text-right font-mono font-bold text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-800/40">
+                      <td className="p-2 text-right font-mono font-bold text-slate-900 dark:text-slate-100 bg-slate-50/80 dark:bg-slate-800/60">
                         {item.projectTotal && item.projectTotal > 0 ? (
-                          <span>{currSymbol} {Math.round(item.projectTotal).toLocaleString()}</span>
+                          <span className="text-primary font-extrabold">
+                            {currSymbol} {Math.round(item.projectTotal).toLocaleString()}
+                          </span>
                         ) : (
                           <span className="text-muted-foreground font-normal">{currSymbol} 0</span>
                         )}
