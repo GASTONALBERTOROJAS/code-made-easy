@@ -21,7 +21,6 @@ import {
   AlertCircle,
   HelpCircle,
   ArrowRight,
-  Sparkles,
   ExternalLink,
   ShieldCheck,
   Check
@@ -595,14 +594,6 @@ function PortalLogisticsPage() {
               Add Supplier Row
             </Button>
           </div>
-
-          {/* Quick instructions pill */}
-          <div className="flex items-center gap-2 text-[11px] text-muted-foreground bg-slate-50 dark:bg-slate-800/60 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700">
-            <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
-            <span>
-              <strong>Tip:</strong> Select and copy any cell range from Excel, then click any table cell and press <strong>Ctrl+V</strong> to paste data directly.
-            </span>
-          </div>
         </div>
 
         {/* Comparative Summary Metrics Cards */}
@@ -667,25 +658,25 @@ function PortalLogisticsPage() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-xs border-collapse min-w-[1350px]">
+            <table className="w-full text-xs border-collapse min-w-[1550px]">
               <thead className="bg-[#0D3A6B] text-white">
                 <tr className="border-b border-[#0A2E55] text-[10.5px] font-bold uppercase tracking-wider text-white">
                   <th className="py-2.5 px-3 text-left w-36 border-r border-white/20">Supplier</th>
-                  <th className="py-2.5 px-2 text-left w-24 border-r border-white/20">POL</th>
+                  <th className="py-2.5 px-2 text-left w-32 border-r border-white/20">Port of Loading</th>
                   <th className="py-2.5 px-2 text-center w-24 border-r border-white/20">Mode</th>
                   <th className="py-2.5 px-2 text-left w-32 border-r border-white/20">Comment</th>
                   <th className="py-2.5 px-2 text-right w-20 border-r border-white/20">Pre-Run</th>
-                  <th className="py-2.5 px-2 text-right w-20 border-r border-white/20">Port Ops</th>
+                  <th className="py-2.5 px-2 text-right w-36 border-r border-white/20">Port Operations Origin</th>
                   <th className="py-2.5 px-2 text-right w-20 border-r border-white/20">Main Run</th>
                   <th className="py-2.5 px-2 text-right w-18 border-r border-white/20">CO2 Tax</th>
-                  <th className="py-2.5 px-2 text-right w-18 border-r border-white/20">Bunker</th>
-                  <th className="py-2.5 px-2 text-right w-18 border-r border-white/20">Demurrage</th>
+                  <th className="py-2.5 px-2 text-right w-28 border-r border-white/20">Bunker hedging</th>
+                  <th className="py-2.5 px-2 text-right w-20 border-r border-white/20">Demurrage</th>
                   <th className="py-2.5 px-2 text-right w-18 border-r border-white/20">Extras</th>
-                  <th className="py-2.5 px-2 text-right w-20 border-r border-white/20">Discharge</th>
+                  <th className="py-2.5 px-2 text-right w-28 border-r border-white/20">Vessel Discharge</th>
                   <th className="py-2.5 px-2 text-right w-20 border-r border-white/20">Final Run</th>
-                  <th className="py-2.5 px-2 text-left w-24 border-r border-white/20">POD</th>
+                  <th className="py-2.5 px-2 text-left w-36 border-r border-white/20">Port of Downloading</th>
                   <th className="py-2.5 px-2 text-right w-28 bg-[#09274A] border-r border-white/30 font-bold">
-                    Price / Tower
+                    Price per tower
                   </th>
                   <th className="py-2.5 px-2 text-right w-28 bg-[#09274A] border-r border-white/30 font-bold">
                     Project Total
@@ -808,7 +799,7 @@ function PortalLogisticsPage() {
                       {/* Project Total (Calculated) */}
                       <td className="p-2 text-right font-mono font-bold text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-800/40">
                         {item.projectTotal && item.projectTotal > 0 ? (
-                          <span>€ {(item.projectTotal / 1000).toFixed(0)}k</span>
+                          <span>€ {Math.round(item.projectTotal).toLocaleString()}</span>
                         ) : (
                           <span className="text-muted-foreground font-normal">€ 0</span>
                         )}
