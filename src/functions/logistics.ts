@@ -388,7 +388,7 @@ export const notifyLogisticsTeam = createServerFn({ method: "POST" })
           </div>
           <div style="padding: 20px; border: 1px solid #E2E8F0; border-top: none; border-radius: 0 0 6px 6px; background-color: #F8FAFC;">
             <p style="font-size: 14px; margin-top: 0;">Dear Logistics Team,</p>
-            <p style="font-size: 14px;">The <b>Conversion Procurement</b> department has dispatched a Request for Quotation (RFQ) to tower manufacturers for the following project:</p>
+            <p style="font-size: 14px;">The <b>Conversion</b> department has dispatched a Request for Quotation (RFQ) to tower manufacturers for the following project:</p>
             
             <table style="width: 100%; border-collapse: collapse; margin: 16px 0; background-color: #ffffff; border: 1px solid #CBD5E1; font-size: 13px;">
               <tr>
@@ -400,24 +400,22 @@ export const notifyLogisticsTeam = createServerFn({ method: "POST" })
                 <td style="padding: 8px 12px; border-bottom: 1px solid #CBD5E1;">${data.projectCode}</td>
               </tr>
               <tr>
-                <td style="padding: 8px 12px; font-weight: bold; background-color: #F1F5F9; border-bottom: 1px solid #CBD5E1;">WTG Volume:</td>
-                <td style="padding: 8px 12px; border-bottom: 1px solid #CBD5E1;">${data.wtgCount || 2} wind turbines</td>
+                <td style="padding: 8px 12px; font-weight: bold; background-color: #F1F5F9; border-bottom: 1px solid #CBD5E1;">Project Size:</td>
+                <td style="padding: 8px 12px; border-bottom: 1px solid #CBD5E1;">${data.wtgCount || 1} Units</td>
               </tr>
               <tr>
-                <td style="padding: 8px 12px; font-weight: bold; background-color: #F1F5F9;">Tower Model:</td>
+                <td style="padding: 8px 12px; font-weight: bold; background-color: #F1F5F9;">Tower Type:</td>
                 <td style="padding: 8px 12px;">${data.towerModel || "TS125-04"}</td>
               </tr>
             </table>
 
-            <p style="font-size: 13px;">Please access the Logistics Evaluation Portal to enter the corresponding freight and port operation costs. This information will be consolidated directly into the <b>AWARDING</b> module for committee evaluation.</p>
+            <p style="font-size: 13px;">Please access to the portal and add the logistics costs associated with the project required.</p>
 
             <div style="text-align: center; margin: 24px 0;">
               <a href="${logisticsUrl}" style="background-color: #135091; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold; display: inline-block; font-size: 13px;">
-                Open Logistics Evaluation Portal
+                Fill the logistics costs
               </a>
             </div>
-
-            <p style="font-size: 11px; color: #64748B; margin-bottom: 0;">Direct access link: <a href="${logisticsUrl}" style="color: #135091;">${logisticsUrl}</a></p>
           </div>
         </div>
       `;
