@@ -380,7 +380,7 @@ export const notifyLogisticsTeam = createServerFn({ method: "POST" })
         },
       });
 
-      const subject = `[LOGISTICS REQUEST] Freight & Transportation Costs Required - Project ${data.projectName} (${data.projectCode})`;
+      const subject = `Logistic cost required - ${data.projectName}`;
       const html = `
         <div style="font-family: Arial, sans-serif; max-width: 600px; color: #2C2C2C; line-height: 1.5;">
           <div style="background-color: #0D3A6B; color: #ffffff; padding: 16px 20px; border-radius: 6px 6px 0 0;">
