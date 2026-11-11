@@ -9,8 +9,6 @@ import {
   Truck, 
   Upload, 
   Download, 
-  Plus, 
-  Trash2, 
   Save, 
   CheckCircle2, 
   Clock, 
@@ -148,42 +146,6 @@ function PortalLogisticsPage() {
     });
   };
 
-  // Add new supplier row
-  const handleAddSupplier = () => {
-    setEvaluation((prev) => ({
-      ...prev,
-      items: [
-        ...prev.items,
-        {
-          id: `item-${Date.now()}`,
-          supplierName: `New Supplier ${prev.items.length + 1}`,
-          pol: "",
-          transportMode: "Single",
-          comment: "",
-          preRun: 0,
-          portOpsOrigin: 0,
-          mainRun: 0,
-          co2Tax: 0,
-          bunkerHedging: 0,
-          demurrage: 0,
-          extrasCogh: 0,
-          vesselDischarge: 0,
-          finalRun: 0,
-          pod: "",
-          sortOrder: prev.items.length,
-        },
-      ],
-    }));
-  };
-
-  // Delete row
-  const handleDeleteSupplier = (idx: number) => {
-    setEvaluation((prev) => ({
-      ...prev,
-      items: prev.items.filter((_, i) => i !== idx),
-    }));
-  };
-
   // Save evaluation
   const handleSave = async (status: string = "Completado") => {
     setIsSaving(true);
@@ -237,41 +199,33 @@ function PortalLogisticsPage() {
 
         // Parse data rows
         const aoa: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1 });
-        const parsedItems: LogisticsItemData[] = [];
+        
+        // Map data rows to the project's assigned tower manufacturers (cannot modify manufacturer names)
+        const updatedItems = evaluation.items.map((existingItem, idx) => {
+          const matchingRow = aoa.slice(5).find((r) => {
+            const sName = String(r[0] || "").trim().toLowerCase();
+            return sName && (sName === existingItem.supplierName.toLowerCase() || existingItem.supplierName.toLowerCase().includes(sName));
+          }) || (aoa[5 + idx] ? aoa[5 + idx] : null);
 
-        // Rows starting from row index 6 (7 in Excel) onwards
-        for (let r = 6; r < aoa.length; r++) {
-          const row = aoa[r];
-          if (!row || row.length === 0) continue;
+          if (!matchingRow) return existingItem;
 
-          const supplier = String(row[0] || "").trim();
-          if (!supplier && !row[4] && !row[6] && !row[12]) continue;
-          if (supplier.toLowerCase().includes("supplier") || supplier.toLowerCase().includes("pre-run")) continue;
-
-          parsedItems.push({
-            id: `excel-row-${r}`,
-            supplierName: supplier || `Supplier Row ${r - 5}`,
-            pol: String(row[1] || "").trim(),
-            transportMode: String(row[2] || "Single").trim(),
-            comment: String(row[3] || "").trim(),
-            preRun: parseExcelNumber(row[4]),
-            portOpsOrigin: parseExcelNumber(row[5]),
-            mainRun: parseExcelNumber(row[6]),
-            co2Tax: parseExcelNumber(row[7]),
-            bunkerHedging: parseExcelNumber(row[8]),
-            demurrage: parseExcelNumber(row[9]),
-            extrasCogh: parseExcelNumber(row[10]),
-            vesselDischarge: parseExcelNumber(row[11]),
-            finalRun: parseExcelNumber(row[12]),
-            pod: String(row[13] || "").trim(),
-            sortOrder: parsedItems.length,
-          });
-        }
-
-        if (parsedItems.length === 0) {
-          toast.error("No supplier rows detected in the uploaded Excel file.");
-          return;
-        }
+          return {
+            ...existingItem,
+            pol: String(matchingRow[1] || existingItem.pol || "").trim(),
+            transportMode: String(matchingRow[2] || existingItem.transportMode || "Single").trim(),
+            comment: String(matchingRow[3] || existingItem.comment || "").trim(),
+            preRun: parseExcelNumber(matchingRow[4]) || existingItem.preRun,
+            portOpsOrigin: parseExcelNumber(matchingRow[5]) || existingItem.portOpsOrigin,
+            mainRun: parseExcelNumber(matchingRow[6]) || existingItem.mainRun,
+            co2Tax: parseExcelNumber(matchingRow[7]) || existingItem.co2Tax,
+            bunkerHedging: parseExcelNumber(matchingRow[8]) || existingItem.bunkerHedging,
+            demurrage: parseExcelNumber(matchingRow[9]) || existingItem.demurrage,
+            extrasCogh: parseExcelNumber(matchingRow[10]) || existingItem.extrasCogh,
+            vesselDischarge: parseExcelNumber(matchingRow[11]) || existingItem.vesselDischarge,
+            finalRun: parseExcelNumber(matchingRow[12]) || existingItem.finalRun,
+            pod: String(matchingRow[13] || existingItem.pod || "").trim(),
+          };
+        });
 
         setEvaluation((prev) => ({
           ...prev,
@@ -282,10 +236,10 @@ function PortalLogisticsPage() {
           qtySections: Number(rawQtySections) || prev.qtySections,
           towerSize: String(rawTowerSize),
           quarter: String(rawQuarter),
-          items: parsedItems,
+          items: updatedItems,
         }));
 
-        toast.success(`Excel template imported successfully! (${parsedItems.length} suppliers loaded)`);
+        toast.success(`Excel template imported successfully! (${updatedItems.length} tower manufacturers updated)`);
       } catch (err: any) {
         console.error("Error reading Excel:", err);
         toast.error("Error processing Excel file: " + err.message);
@@ -352,7 +306,6 @@ function PortalLogisticsPage() {
       e.preventDefault();
 
       const orderedFields: (keyof LogisticsItemData)[] = [
-        "supplierName",
         "pol",
         "transportMode",
         "comment",
@@ -376,28 +329,8 @@ function PortalLogisticsPage() {
 
         for (let r = 0; r < lines.length; r++) {
           const targetRow = startRowIdx + r;
+          if (!updated[targetRow]) break;
           const cells = lines[r].split("\t");
-
-          if (!updated[targetRow]) {
-            updated[targetRow] = {
-              id: `item-${Date.now()}-${r}`,
-              supplierName: `Supplier ${targetRow + 1}`,
-              pol: "",
-              transportMode: "Single",
-              comment: "",
-              preRun: 0,
-              portOpsOrigin: 0,
-              mainRun: 0,
-              co2Tax: 0,
-              bunkerHedging: 0,
-              demurrage: 0,
-              extrasCogh: 0,
-              vesselDischarge: 0,
-              finalRun: 0,
-              pod: "",
-              sortOrder: targetRow,
-            };
-          }
 
           for (let c = 0; c < cells.length; c++) {
             const fieldIndex = effectiveColIdx + c;
@@ -583,16 +516,6 @@ function PortalLogisticsPage() {
               <Download className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400" />
               Download Official Template
             </Button>
-
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleAddSupplier}
-              className="text-xs h-8 px-3 gap-1.5 border-slate-300 dark:border-slate-700"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Add Supplier Row
-            </Button>
           </div>
         </div>
 
@@ -652,8 +575,8 @@ function PortalLogisticsPage() {
                 Transportation & Port Operations Cost Matrix
               </h3>
             </div>
-            <span className="text-[11px] text-muted-foreground">
-              {evaluation.items.length} manufacturers / logistics corridors configured
+            <span className="text-[11px] text-muted-foreground font-medium">
+              {evaluation.items.length} assigned tower manufacturer(s)
             </span>
           </div>
 
@@ -661,7 +584,7 @@ function PortalLogisticsPage() {
             <table className="w-full text-xs border-collapse min-w-[1550px]">
               <thead className="bg-[#0D3A6B] text-white">
                 <tr className="border-b border-[#0A2E55] text-[10.5px] font-bold uppercase tracking-wider text-white">
-                  <th className="py-2.5 px-3 text-left w-36 border-r border-white/20">Supplier</th>
+                  <th className="py-2.5 px-3 text-left w-44 border-r border-white/20">Tower Manufacturer</th>
                   <th className="py-2.5 px-2 text-left w-32 border-r border-white/20">Port of Loading</th>
                   <th className="py-2.5 px-2 text-center w-24 border-r border-white/20">Mode</th>
                   <th className="py-2.5 px-2 text-left w-32 border-r border-white/20">Comment</th>
@@ -678,10 +601,9 @@ function PortalLogisticsPage() {
                   <th className="py-2.5 px-2 text-right w-28 bg-[#09274A] border-r border-white/30 font-bold">
                     Price per tower
                   </th>
-                  <th className="py-2.5 px-2 text-right w-28 bg-[#09274A] border-r border-white/30 font-bold">
+                  <th className="py-2.5 px-2 text-right w-28 bg-[#09274A] font-bold">
                     Project Total
                   </th>
-                  <th className="py-2.5 px-2 text-center w-10"></th>
                 </tr>
                 <tr className="bg-[#0A2E55] text-white/80 text-[9.5px] border-b border-[#061D36]">
                   <th colSpan={4} className="py-1 px-3 text-left">Cost Concepts & Routes</th>
@@ -697,7 +619,6 @@ function PortalLogisticsPage() {
                   <th></th>
                   <th className="py-1 px-2 text-right bg-[#071F3B]">[EUR]</th>
                   <th className="py-1 px-2 text-right bg-[#071F3B]">[EUR]</th>
-                  <th></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
@@ -711,15 +632,14 @@ function PortalLogisticsPage() {
                         isLowest ? "bg-emerald-500/5 font-medium" : ""
                       }`}
                     >
-                      {/* Supplier */}
-                      <td className="p-1 px-2">
-                        <Input
-                          value={item.supplierName}
-                          onChange={(e) => updateItemField(idx, "supplierName", e.target.value)}
-                          onPaste={(e) => handleTablePaste(e, idx, "supplierName")}
-                          className="h-7 text-xs font-semibold bg-transparent"
-                          placeholder="Supplier Name"
-                        />
+                      {/* Supplier (Read-Only from Project) */}
+                      <td className="p-2 px-3 border-r border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/20">
+                        <div className="flex items-center gap-2">
+                          <Building2 className="w-3.5 h-3.5 text-primary shrink-0" />
+                          <span className="font-bold text-slate-900 dark:text-slate-100 text-xs">
+                            {item.supplierName}
+                          </span>
+                        </div>
                       </td>
 
                       {/* POL */}
@@ -803,18 +723,6 @@ function PortalLogisticsPage() {
                         ) : (
                           <span className="text-muted-foreground font-normal">€ 0</span>
                         )}
-                      </td>
-
-                      {/* Delete Action */}
-                      <td className="p-1 text-center">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => handleDeleteSupplier(idx)}
-                          className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </Button>
                       </td>
                     </tr>
                   );

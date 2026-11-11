@@ -7,7 +7,7 @@ import {
   dbConversionRfqs,
   dbMasterSchedule03Entrega
 } from "@/db/migrations/schema";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, or } from "drizzle-orm";
 import nodemailer from "nodemailer";
 import * as XLSX from "xlsx";
 
@@ -152,6 +152,29 @@ export const getLogisticsEvaluationByProject = createServerFn({ method: "POST" }
       evaluation = byName[0];
     }
 
+    // Fetch tower manufacturers associated with this project from RFQs
+    const targetProject = projectName || projectCode;
+    const rfqs = await db
+      .select({
+        manufacturerName: dbConversionRfqs.manufacturerName,
+      })
+      .from(dbConversionRfqs)
+      .where(
+        or(
+          eq(dbConversionRfqs.project, targetProject),
+          eq(dbConversionRfqs.project, projectCode),
+          ...(projectName ? [eq(dbConversionRfqs.project, projectName)] : [])
+        )
+      );
+
+    const projectSuppliers = Array.from(
+      new Set(
+        rfqs
+          .map((r) => r.manufacturerName?.trim())
+          .filter((name): name is string => Boolean(name && name.length > 0))
+      )
+    );
+
     if (!evaluation) {
       // Find metadata from conversion projects or master schedule
       const convProj = (
@@ -186,8 +209,9 @@ export const getLogisticsEvaluationByProject = createServerFn({ method: "POST" }
 
       await db.insert(dbProjectLogisticsEvaluations).values(newEval);
 
-      // Create default supplier rows based on the template
-      const defaultItems = DEFAULT_SUPPLIERS.map((s, idx) => ({
+      // Create supplier rows based on project's assigned tower manufacturers (or fallback if empty)
+      const suppliersToInit = projectSuppliers.length > 0 ? projectSuppliers : DEFAULT_SUPPLIERS;
+      const defaultItems = suppliersToInit.map((s, idx) => ({
         id: crypto.randomUUID(),
         evaluationId: newId,
         supplierName: s,
@@ -202,10 +226,10 @@ export const getLogisticsEvaluationByProject = createServerFn({ method: "POST" }
         demurrage: 0,
         extrasCogh: 0,
         vesselDischarge: 0,
-        finalRun: idx < 3 ? 208200 : idx === 3 ? 269300 : idx === 4 ? 247000 : idx === 5 ? 278700 : 0,
+        finalRun: 0,
         pod: "",
-        pricePerTower: idx < 3 ? 208200 : idx === 3 ? 269300 : idx === 4 ? 247000 : idx === 5 ? 278700 : 0,
-        projectTotal: (idx < 3 ? 208200 : idx === 3 ? 269300 : idx === 4 ? 247000 : idx === 5 ? 278700 : 0) * projectSize,
+        pricePerTower: 0,
+        projectTotal: 0,
         sortOrder: idx,
       }));
 
@@ -243,10 +267,59 @@ export const getLogisticsEvaluationByProject = createServerFn({ method: "POST" }
       };
     }
 
-    const items = await db
+    let items = await db
       .select()
       .from(dbProjectLogisticsItems)
       .where(eq(dbProjectLogisticsItems.evaluationId, evaluation.id));
+
+    // Reconcile suppliers if project has specific tower manufacturers assigned via RFQ
+    if (projectSuppliers.length > 0) {
+      const existingSuppliers = items.map((it) => it.supplierName.trim().toLowerCase());
+      const needsSync =
+        items.length !== projectSuppliers.length ||
+        !projectSuppliers.every((s) => existingSuppliers.includes(s.toLowerCase()));
+
+      if (needsSync) {
+        const reconciledRows = projectSuppliers.map((supplierName, idx) => {
+          const match = items.find(
+            (it) => it.supplierName.trim().toLowerCase() === supplierName.toLowerCase()
+          );
+          if (match) {
+            return {
+              ...match,
+              sortOrder: idx,
+            };
+          }
+          return {
+            id: crypto.randomUUID(),
+            evaluationId: evaluation.id,
+            supplierName,
+            pol: "",
+            transportMode: "Single",
+            comment: "",
+            preRun: 0,
+            portOpsOrigin: 0,
+            mainRun: 0,
+            co2Tax: 0,
+            bunkerHedging: 0,
+            demurrage: 0,
+            extrasCogh: 0,
+            vesselDischarge: 0,
+            finalRun: 0,
+            pod: "",
+            pricePerTower: 0,
+            projectTotal: 0,
+            sortOrder: idx,
+          };
+        });
+
+        await db
+          .delete(dbProjectLogisticsItems)
+          .where(eq(dbProjectLogisticsItems.evaluationId, evaluation.id));
+        await db.insert(dbProjectLogisticsItems).values(reconciledRows);
+        items = reconciledRows;
+      }
+    }
 
     return {
       evaluation: {
