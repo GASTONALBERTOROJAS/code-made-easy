@@ -2219,8 +2219,8 @@ function ConversionPage() {
     // Summary task: Full scope
     tasks.push({
       id: "summary-all",
-      name: `Fabricación Proyecto: ${capaSchedule.supplierName}`,
-      subtext: `${capaSchedule.towerModel || "Torre"} • ${totalPlannedSections} Secciones Totales`,
+      name: `Total Project Fabrication: ${capaSchedule.supplierName}`,
+      subtext: `${capaSchedule.towerModel || "Tower"} • ${totalPlannedSections} Total Sections`,
       type: "summary",
       colIndex: 0,
       spanCols: weeks.length,
@@ -2236,16 +2236,18 @@ function ConversionPage() {
     });
 
     let batchCount = 1;
+    const hasDifferentBatchSizes = sorted.some((s) => s.sections < maxBatchSections);
+
     weeks.forEach((w, wIdx) => {
       if (w.isActive) {
-        const isPeak = w.sections === maxBatchSections && maxBatchSections > 0;
+        const isPeak = hasDifferentBatchSizes && w.sections === maxBatchSections && maxBatchSections > 0;
         const isExw = w.isExw;
         const isFinal = wIdx === weeks.length - 1 || sorted[sorted.length - 1].date === w.dateStr;
 
         tasks.push({
           id: `batch-${batchCount}`,
-          name: `Lote ${batchCount} (CW ${w.cw})`,
-          subtext: `${w.sections} secciones • ${(w.sections / secPerTower).toFixed(1)} WTG`,
+          name: `Batch ${batchCount} (CW ${w.cw})`,
+          subtext: `${w.sections} sections • ${(w.sections / secPerTower).toFixed(1)} WTG`,
           type: "batch",
           colIndex: wIdx,
           spanCols: 1,
@@ -2263,8 +2265,8 @@ function ConversionPage() {
       } else {
         tasks.push({
           id: `buffer-${wIdx}`,
-          name: `Holgura / Buffer (CW ${w.cw})`,
-          subtext: `Sin entregas programadas`,
+          name: `Plant Buffer / Gap (CW ${w.cw})`,
+          subtext: `No deliveries scheduled`,
           type: "buffer",
           colIndex: wIdx,
           spanCols: 1,
@@ -11342,10 +11344,10 @@ function ConversionPage() {
                               {/* Sticky Left Header: Tasks & Work Packages */}
                               <div className="w-80 shrink-0 p-3 bg-muted/70 sticky left-0 z-20 border-r border-border flex flex-col justify-between">
                                 <span className="text-[11px] font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                                  <Layers className="h-3.5 w-3.5 text-primary" /> Lotes & Fases de Fabricación
+                                  <Layers className="h-3.5 w-3.5 text-primary" /> Fabrication Batches & Phases
                                 </span>
                                 <span className="text-[10px] text-muted-foreground">
-                                  Concepto • Salida • Volumen
+                                  Scope • Output • Volume
                                 </span>
                               </div>
 
@@ -11434,12 +11436,12 @@ function ConversionPage() {
                                         )}
                                         {task.isPeak && (
                                           <Badge className="bg-amber-500/20 text-amber-300 border-amber-500/40 text-[9px] h-5 px-1.5 font-bold">
-                                            Pico
+                                            Peak
                                           </Badge>
                                         )}
                                         {task.isFinalMilestone && (
                                           <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 text-[9px] h-5 px-1.5 font-bold">
-                                            <CheckCircle2 className="h-2.5 w-2.5 mr-0.5" /> Fin
+                                            <CheckCircle2 className="h-2.5 w-2.5 mr-0.5" /> Final
                                           </Badge>
                                         )}
                                       </div>
@@ -11471,10 +11473,10 @@ function ConversionPage() {
                                           >
                                             <span className="flex items-center gap-1.5 truncate">
                                               <Factory className="h-3.5 w-3.5 text-white/90 shrink-0" />
-                                              <span className="truncate">{capaSchedule.supplierName} • {task.sections} Secciones ({task.wtg} WTG)</span>
+                                              <span className="truncate">{capaSchedule.supplierName} • {task.sections} Sections ({task.wtg} WTG)</span>
                                             </span>
                                             <span className="font-mono text-[11px] bg-black/25 px-2 py-0.5 rounded shrink-0">
-                                              {ganttData.durationWeeks} Semanas
+                                              {ganttData.durationWeeks} Weeks
                                             </span>
                                           </div>
                                         )}
@@ -11493,7 +11495,7 @@ function ConversionPage() {
                                                   ? "bg-linear-to-r from-indigo-600 to-blue-600 text-white border border-indigo-400/80 shadow-indigo-500/20"
                                                   : "bg-primary text-primary-foreground border border-primary/70"
                                               }`}
-                                              title={`${task.name}: ${task.sections} secciones (${task.wtg} WTG) • Acumulado: ${task.cumulativeSections}/${ganttData.totalPlannedSections} sec`}
+                                              title={`${task.name}: ${task.sections} sections (${task.wtg} WTG) • Cumulative: ${task.cumulativeSections}/${ganttData.totalPlannedSections} sec`}
                                             >
                                               <span className="font-mono font-bold whitespace-nowrap">
                                                 {task.sections} sec
@@ -11513,9 +11515,9 @@ function ConversionPage() {
                                           >
                                             <div
                                               className="h-8 rounded-lg border border-dashed border-border/60 bg-muted/15 flex items-center justify-center text-[10px] font-mono text-muted-foreground/60 italic"
-                                              title={`CW ${task.cw}: Sin producción programada`}
+                                              title={`CW ${task.cw}: No production scheduled`}
                                             >
-                                              Pausa
+                                              Buffer
                                             </div>
                                           </div>
                                         )}
@@ -11529,10 +11531,10 @@ function ConversionPage() {
                               <div className="flex items-stretch bg-muted/40 font-semibold border-t-2 border-border">
                                 <div className="w-80 shrink-0 p-3 sticky left-0 z-10 bg-muted/80 border-r border-border flex items-center justify-between">
                                   <span className="text-xs font-bold text-foreground">
-                                    Avance Acumulado (%)
+                                    Cumulative Progress (%)
                                   </span>
                                   <span className="text-[10px] font-mono text-muted-foreground">
-                                    {ganttData.totalPlannedSections} sec totales
+                                    {ganttData.totalPlannedSections} total sec
                                   </span>
                                 </div>
                                 <div className="flex-1">
