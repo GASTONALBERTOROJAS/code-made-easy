@@ -531,13 +531,13 @@ function ConversionProjectsPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All EXW Dates</SelectItem>
-                <SelectItem value="overdue">⚠️ Overdue (&lt; 0 weeks)</SelectItem>
-                <SelectItem value="0_4">🔥 Urgent (0 - 4 weeks)</SelectItem>
-                <SelectItem value="5_8">⏳ Short term (5 - 8 weeks)</SelectItem>
-                <SelectItem value="9_16">📅 Near term (9 - 16 weeks)</SelectItem>
-                <SelectItem value="17_26">📆 Mid term (17 - 26 weeks)</SelectItem>
-                <SelectItem value="gt_26">🗓️ Long term (&gt; 26 weeks)</SelectItem>
-                <SelectItem value="no_date">∅ No EXW scheduled</SelectItem>
+                <SelectItem value="overdue">Overdue (&lt; 0 weeks)</SelectItem>
+                <SelectItem value="0_4">Urgent (0 - 4 weeks)</SelectItem>
+                <SelectItem value="5_8">Short term (5 - 8 weeks)</SelectItem>
+                <SelectItem value="9_16">Near term (9 - 16 weeks)</SelectItem>
+                <SelectItem value="17_26">Mid term (17 - 26 weeks)</SelectItem>
+                <SelectItem value="gt_26">Long term (&gt; 26 weeks)</SelectItem>
+                <SelectItem value="no_date">No EXW scheduled</SelectItem>
               </SelectContent>
             </Select>
 
