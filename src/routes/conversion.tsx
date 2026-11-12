@@ -11361,48 +11361,6 @@ function ConversionPage() {
 
                             {/* Gantt Swimlanes by Tower Model */}
                             <div className="divide-y divide-border/60">
-                              {/* Row 1: Consolidated Project Scope Bar */}
-                              <div className="flex items-stretch bg-muted/30 font-semibold hover:bg-muted/40 transition-colors">
-                                <div className="w-80 shrink-0 p-3 sticky left-0 z-10 bg-card border-r border-border flex items-center justify-between gap-2 shadow-xs">
-                                  <div className="min-w-0 flex-1">
-                                    <div className="flex items-center gap-1.5 truncate">
-                                      <Factory className="h-4 w-4 text-primary shrink-0" />
-                                      <span className="text-xs font-bold text-foreground truncate" title="Project Scope">
-                                        Project Scope
-                                      </span>
-                                    </div>
-                                    <span className="text-[10px] text-muted-foreground block truncate mt-0.5">
-                                      {capaSchedule.towerModel || "Tower"} • {ganttData.totalPlannedSections} Total Sections
-                                    </span>
-                                  </div>
-                                  <Badge className="bg-primary/10 text-primary border-primary/30 text-[9px] h-5 px-1.5 font-bold">
-                                    Consolidated
-                                  </Badge>
-                                </div>
-
-                                <div className="flex-1">
-                                  <div
-                                    className="grid h-full items-center py-2 px-1 relative"
-                                    style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(120px, 1fr))` }}
-                                  >
-                                    <div
-                                      style={{ gridColumn: "1 / -1" }}
-                                      className="relative z-1 h-9 rounded-lg bg-linear-to-r from-blue-600 via-indigo-600 to-emerald-600 text-white shadow-sm px-3 flex items-center justify-between text-xs font-bold"
-                                    >
-                                      <span className="flex items-center gap-1.5 truncate">
-                                        <Factory className="h-3.5 w-3.5 text-white/90 shrink-0" />
-                                        <span className="truncate">
-                                          {capaSchedule.supplierName} • {ganttData.totalPlannedSections} Sections ({capaSchedule.totalWtg || (ganttData.totalPlannedSections / (Number(capaSchedule.sectionsPerTower) || 1)).toFixed(1)} WTG)
-                                        </span>
-                                      </span>
-                                      <span className="font-mono text-[11px] bg-black/25 px-2 py-0.5 rounded shrink-0">
-                                        {ganttData.durationWeeks} Weeks
-                                      </span>
-                                    </div>
-                                  </div>
-                                </div>
-                              </div>
-
                               {/* Row 2+: Tower Model Swimlanes */}
                               {ganttData.towerRows.map((row) => (
                                 <div
