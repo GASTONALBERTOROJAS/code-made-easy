@@ -87,6 +87,7 @@ import {
   XCircle,
   FileText,
   Calendar,
+  Flag,
   Factory,
   Wrench,
   ClipboardList,
@@ -1684,6 +1685,7 @@ function ConversionPage() {
   const [rfqModalTab, setRfqModalTab] = useState<"scope" | "contracts" | "manufacturers" | "schedule" | "tco">("scope");
   const [capaSchedule, setCapaSchedule] = useState<Awaited<ReturnType<typeof getProjectCapaSchedule>>>(null);
   const [isLoadingCapaSchedule, setIsLoadingCapaSchedule] = useState(false);
+  const [capaViewMode, setCapaViewMode] = useState<"gantt" | "table">("gantt");
   const [expandedContracts, setExpandedContracts] = useState<{
     steel: boolean;
     flanges: boolean;
@@ -2104,6 +2106,101 @@ function ConversionPage() {
       isMounted = false;
     };
   }, [newRfqProjectName, selectedProject]);
+
+  const ganttData = useMemo(() => {
+    if (!capaSchedule?.weeklySchedule || capaSchedule.weeklySchedule.length === 0) {
+      return null;
+    }
+    const sorted = [...capaSchedule.weeklySchedule].sort(
+      (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
+    );
+    if (sorted.length === 0) return null;
+
+    const minTime = new Date(sorted[0].date).getTime();
+    const maxTime = new Date(sorted[sorted.length - 1].date).getTime();
+
+    const entryMap = new Map<string, (typeof sorted)[0]>();
+    sorted.forEach((e) => {
+      entryMap.set(e.date, e);
+    });
+
+    const weeks: Array<{
+      dateStr: string;
+      date: Date;
+      cw: number;
+      sections: number;
+      isActive: boolean;
+      isExw: boolean;
+      cumulativeSections: number;
+    }> = [];
+
+    let cur = new Date(minTime);
+    const end = new Date(maxTime);
+    let cumulative = 0;
+
+    while (cur.getTime() <= end.getTime() + 86400000) {
+      const isoDate = cur.toISOString().split("T")[0];
+      const match = entryMap.get(isoDate);
+      const sections = match?.sections || 0;
+      cumulative += sections;
+
+      const target = new Date(cur.valueOf());
+      const dayNr = (cur.getDay() + 6) % 7;
+      target.setDate(target.getDate() - dayNr + 3);
+      const firstThursday = target.valueOf();
+      target.setMonth(0, 1);
+      if (target.getDay() !== 4) {
+        target.setMonth(0, 1 + ((4 - target.getDay()) + 7) % 7);
+      }
+      const cw = match?.cw || 1 + Math.ceil((firstThursday - target.valueOf()) / 604800000);
+
+      const isExw = Boolean(
+        capaSchedule.firstExwDate &&
+          (isoDate === capaSchedule.firstExwDate ||
+            (cur.getTime() <= new Date(capaSchedule.firstExwDate).getTime() &&
+              new Date(capaSchedule.firstExwDate).getTime() < cur.getTime() + 7 * 86400000))
+      );
+
+      weeks.push({
+        dateStr: isoDate,
+        date: new Date(cur),
+        cw,
+        sections,
+        isActive: sections > 0,
+        isExw,
+        cumulativeSections: cumulative,
+      });
+
+      cur = new Date(cur.getTime() + 7 * 24 * 60 * 60 * 1000);
+    }
+
+    const months: Array<{ label: string; span: number }> = [];
+    weeks.forEach((w) => {
+      const mLabel = w.date.toLocaleDateString("en-GB", { month: "short", year: "numeric" });
+      const last = months[months.length - 1];
+      if (last && last.label === mLabel) {
+        last.span++;
+      } else {
+        months.push({ label: mLabel, span: 1 });
+      }
+    });
+
+    const totalPlannedSections =
+      Number(capaSchedule.totalSections) ||
+      sorted.reduce((sum, w) => sum + (w.sections || 0), 0) ||
+      1;
+
+    return {
+      weeks,
+      months,
+      sorted,
+      totalPlannedSections,
+      startDate: sorted[0].date,
+      endDate: sorted[sorted.length - 1].date,
+      durationWeeks: weeks.length,
+      activeWeeksCount: sorted.length,
+    };
+  }, [capaSchedule]);
 
   const filteredProjectsForSelect = useMemo(() => {
     if (!projectSearchQuery.trim()) {
@@ -11090,77 +11187,363 @@ function ConversionPage() {
                   </div>
                 </div>
 
-                {/* Production Calendar Timeline */}
-                {capaSchedule?.weeklySchedule && capaSchedule.weeklySchedule.length > 0 ? (
+                {/* Production Calendar Timeline & Gantt Chart */}
+                {capaSchedule?.weeklySchedule && capaSchedule.weeklySchedule.length > 0 && ganttData ? (
                   <div className="rounded-2xl border border-border bg-card/80 p-5 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
                       <div>
                         <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
                           <Clock className="h-4 w-4 text-primary" />
-                          <span>Weekly Production Breakdown & Calendar Schedule</span>
+                          <span>Manufacturing Schedule & Gantt Diagram</span>
                         </h4>
                         <p className="text-xs text-muted-foreground">
                           Planned output of tower sections scheduled per calendar week at {capaSchedule.supplierName}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2 text-xs">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
                         <Badge variant="outline" className="bg-background/80 font-mono">
-                          {capaSchedule.weeklySchedule.length} Active Weeks
+                          {ganttData.durationWeeks} Weeks Span ({ganttData.activeWeeksCount} Active Batches)
                         </Badge>
                         <Badge variant="secondary" className="bg-primary/10 text-primary font-mono font-bold">
-                          {capaSchedule.weeklySchedule.reduce((sum, w) => sum + (w.sections || 0), 0)} Planned Sections
+                          {ganttData.totalPlannedSections} Planned Sections
                         </Badge>
+
+                        {/* View Switcher: Gantt vs Table */}
+                        <div className="flex items-center gap-1 bg-muted/70 p-0.5 rounded-lg border border-border ml-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={capaViewMode === "gantt" ? "default" : "ghost"}
+                            onClick={() => setCapaViewMode("gantt")}
+                            className={`h-7 px-2.5 text-xs font-semibold transition-all ${
+                              capaViewMode === "gantt" ? "shadow-xs" : "text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            <BarChart3 className="h-3.5 w-3.5 mr-1.5 rotate-90" />
+                            Gantt Diagram
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={capaViewMode === "table" ? "default" : "ghost"}
+                            onClick={() => setCapaViewMode("table")}
+                            className={`h-7 px-2.5 text-xs font-semibold transition-all ${
+                              capaViewMode === "table" ? "shadow-xs" : "text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            <List className="h-3.5 w-3.5 mr-1.5" />
+                            Table View
+                          </Button>
+                        </div>
                       </div>
                     </div>
 
-                    <div className="border border-border rounded-xl overflow-hidden">
-                      <Table>
-                        <TableHeader className="bg-muted/50">
-                          <TableRow className="h-8">
-                            <TableHead className="text-xs font-semibold pl-4 w-28">Calendar Week</TableHead>
-                            <TableHead className="text-xs font-semibold w-40">Week Commencing</TableHead>
-                            <TableHead className="text-xs font-semibold text-right w-36">Sections Output</TableHead>
-                            <TableHead className="text-xs font-semibold text-right w-36">Eq. Towers (WTG)</TableHead>
-                            <TableHead className="text-xs font-semibold">Weekly Production Share</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {capaSchedule.weeklySchedule.map((entry, idx) => {
-                            const totalSec = Number(capaSchedule.totalSections) || (capaSchedule.weeklySchedule || []).reduce((acc, w) => acc + (w.sections || 0), 0) || 1;
-                            const pct = Math.min(100, Math.round(((entry.sections || 0) / totalSec) * 100));
-                            const secPerTower = Number(capaSchedule.sectionsPerTower) || 0;
-                            const eqTowers = secPerTower > 0 
-                              ? ((entry.sections || 0) / secPerTower).toFixed(1)
-                              : "—";
+                    {/* GANTT DIAGRAM VIEW */}
+                    {capaViewMode === "gantt" && (
+                      <div className="space-y-4">
+                        {/* Scrollable Gantt Board */}
+                        <div className="overflow-x-auto border border-border rounded-xl bg-card/60 p-4 shadow-inner">
+                          <div className="min-w-[840px] space-y-3.5">
+                            {/* Grid Header: Months and Weeks */}
+                            <div className="flex items-end">
+                              {/* Frozen track label header */}
+                              <div className="w-40 shrink-0 pr-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                                Production Track
+                              </div>
+                              {/* Timeline columns */}
+                              <div className="flex-1">
+                                {/* Months Header Row */}
+                                <div
+                                  className="grid gap-1 mb-1"
+                                  style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(0, 1fr))` }}
+                                >
+                                  {ganttData.months.map((m, mIdx) => (
+                                    <div
+                                      key={mIdx}
+                                      style={{ gridColumn: `span ${m.span} / span ${m.span}` }}
+                                      className="py-1 px-2 text-center text-xs font-bold bg-muted/80 text-foreground border border-border/80 rounded-md truncate"
+                                    >
+                                      {m.label}
+                                    </div>
+                                  ))}
+                                </div>
 
-                            return (
-                              <TableRow key={idx} className="h-9 border-b border-border/50 hover:bg-muted/20">
-                                <TableCell className="pl-4 font-mono font-bold text-xs text-foreground">
-                                  CW {entry.cw}
-                                </TableCell>
-                                <TableCell className="text-xs text-muted-foreground font-mono">
-                                  {entry.date ? new Date(entry.date).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—"}
-                                </TableCell>
-                                <TableCell className="text-right font-mono font-bold text-xs text-foreground">
-                                  {entry.sections} <span className="text-[10px] text-muted-foreground font-normal">sec</span>
-                                </TableCell>
-                                <TableCell className="text-right font-mono text-xs text-muted-foreground">
-                                  {eqTowers} <span className="text-[10px] text-muted-foreground font-normal">WTG</span>
-                                </TableCell>
-                                <TableCell>
-                                  <div className="flex items-center gap-3 max-w-xs">
-                                    <Progress value={pct} className="h-2 bg-muted flex-1" />
-                                    <span className="text-[10px] font-mono text-muted-foreground w-10 text-right">
-                                      {pct}%
+                                {/* Calendar Weeks Sub-Header Row */}
+                                <div
+                                  className="grid gap-1 text-center"
+                                  style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(0, 1fr))` }}
+                                >
+                                  {ganttData.weeks.map((w, wIdx) => (
+                                    <div
+                                      key={wIdx}
+                                      className={`p-1 rounded-md border text-[11px] flex flex-col justify-between items-center min-h-[50px] transition-all ${
+                                        w.isExw
+                                          ? "bg-indigo-500/15 border-indigo-500/60 text-indigo-300 font-bold shadow-xs ring-1 ring-indigo-500/30"
+                                          : w.isActive
+                                          ? "bg-primary/10 border-primary/30 text-foreground font-semibold"
+                                          : "bg-muted/15 border-border/30 text-muted-foreground/60"
+                                      }`}
+                                    >
+                                      <span className="font-mono text-[10px] uppercase block font-bold">
+                                        CW {w.cw}
+                                      </span>
+                                      <span className="text-[9px] text-muted-foreground font-mono block">
+                                        {w.date.toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}
+                                      </span>
+                                      {w.isExw ? (
+                                        <span className="text-[8px] bg-indigo-500 text-white font-extrabold px-1 rounded-sm mt-0.5 tracking-wider">
+                                          EXW
+                                        </span>
+                                      ) : (
+                                        <span className="h-3" />
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Gantt Row 1: Master Fabrication Scope Bar */}
+                            <div className="flex items-center pt-2 border-t border-border/50">
+                              <div className="w-40 shrink-0 pr-3">
+                                <span className="text-xs font-bold text-foreground block">Fabrication Phase</span>
+                                <span className="text-[10px] text-muted-foreground">Full duration window</span>
+                              </div>
+                              <div className="flex-1">
+                                <div className="h-11 w-full bg-linear-to-r from-blue-600 via-indigo-600 to-emerald-600 rounded-xl p-2.5 flex items-center justify-between shadow-md text-white">
+                                  <div className="flex items-center gap-2 text-xs font-bold truncate">
+                                    <Factory className="h-4 w-4 shrink-0 text-white/90" />
+                                    <span className="truncate">
+                                      {capaSchedule.supplierName} • {ganttData.totalPlannedSections} Sections ({((ganttData.totalPlannedSections) / (Number(capaSchedule.sectionsPerTower) || 1)).toFixed(1)} WTG)
                                     </span>
                                   </div>
-                                </TableCell>
-                              </TableRow>
-                            );
-                          })}
-                        </TableBody>
-                      </Table>
-                    </div>
+                                  <div className="flex items-center gap-2 text-[11px] font-mono shrink-0">
+                                    <span className="bg-black/30 px-2 py-0.5 rounded-md font-semibold">
+                                      {ganttData.durationWeeks} Weeks
+                                    </span>
+                                    <span className="bg-white/20 text-white px-2 py-0.5 rounded-md font-bold">
+                                      CW {ganttData.weeks[0].cw} → CW {ganttData.weeks[ganttData.weeks.length - 1].cw}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Gantt Row 2: Milestone Track */}
+                            <div className="flex items-center pt-1">
+                              <div className="w-40 shrink-0 pr-3">
+                                <span className="text-xs font-bold text-foreground block">Milestones</span>
+                                <span className="text-[10px] text-muted-foreground">EXW checkpoints</span>
+                              </div>
+                              <div className="flex-1">
+                                <div
+                                  className="grid gap-1 items-center"
+                                  style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(0, 1fr))` }}
+                                >
+                                  {ganttData.weeks.map((w, wIdx) => {
+                                    if (w.isExw) {
+                                      return (
+                                        <div
+                                          key={wIdx}
+                                          className="py-1 px-1 rounded-md bg-indigo-500/20 border border-indigo-500/50 text-indigo-300 text-[10px] font-bold text-center truncate flex items-center justify-center gap-1 shadow-xs"
+                                          title={`Milestone: First EXW Date on ${w.dateStr} (CW ${w.cw})`}
+                                        >
+                                          <Flag className="h-3 w-3 shrink-0 text-indigo-400" />
+                                          <span className="truncate">1st EXW</span>
+                                        </div>
+                                      );
+                                    }
+                                    if (wIdx === ganttData.weeks.length - 1) {
+                                      return (
+                                        <div
+                                          key={wIdx}
+                                          className="py-1 px-1 rounded-md bg-emerald-500/20 border border-emerald-500/50 text-emerald-300 text-[10px] font-bold text-center truncate flex items-center justify-center gap-1 shadow-xs"
+                                          title={`Final Delivery on ${w.dateStr} (CW ${w.cw})`}
+                                        >
+                                          <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-400" />
+                                          <span className="truncate">End</span>
+                                        </div>
+                                      );
+                                    }
+                                    return <div key={wIdx} className="h-6" />;
+                                  })}
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Gantt Row 3: Weekly Output Batches */}
+                            <div className="flex items-center pt-1">
+                              <div className="w-40 shrink-0 pr-3">
+                                <span className="text-xs font-bold text-foreground block">Weekly Batches</span>
+                                <span className="text-[10px] text-muted-foreground">Volume manufactured</span>
+                              </div>
+                              <div className="flex-1">
+                                <div
+                                  className="grid gap-1"
+                                  style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(0, 1fr))` }}
+                                >
+                                  {ganttData.weeks.map((w, wIdx) => {
+                                    if (!w.isActive) {
+                                      return (
+                                        <div
+                                          key={wIdx}
+                                          className="h-16 rounded-xl border border-dashed border-border/40 bg-muted/10 flex items-center justify-center text-muted-foreground/40 text-xs"
+                                          title={`CW ${w.cw}: No production scheduled (gap)`}
+                                        >
+                                          <span className="text-[10px] font-mono">·</span>
+                                        </div>
+                                      );
+                                    }
+
+                                    const secPerTower = Number(capaSchedule.sectionsPerTower) || 1;
+                                    const eqWtg = (w.sections / secPerTower).toFixed(1);
+
+                                    return (
+                                      <div
+                                        key={wIdx}
+                                        className="h-16 rounded-xl border-2 border-primary/70 bg-linear-to-b from-primary/25 to-primary/10 hover:from-primary/35 hover:to-primary/20 transition-all p-1 flex flex-col justify-between items-center text-center shadow-xs cursor-pointer group"
+                                        title={`CW ${w.cw} (${w.dateStr}): ${w.sections} sections (${eqWtg} WTG) • Cumulative: ${w.cumulativeSections}/${ganttData.totalPlannedSections} sec`}
+                                      >
+                                        <Badge className="bg-primary text-primary-foreground text-[10px] h-4 px-1.5 font-mono font-bold leading-none">
+                                          {w.sections} sec
+                                        </Badge>
+                                        <span className="text-[10px] font-bold text-foreground font-mono">
+                                          {eqWtg} WTG
+                                        </span>
+                                        <span className="text-[9px] text-muted-foreground font-mono">
+                                          {Math.round((w.cumulativeSections / ganttData.totalPlannedSections) * 100)}%
+                                        </span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Gantt Row 4: Cumulative Ramp-up Curve */}
+                            <div className="flex items-center pt-2 border-t border-border/40">
+                              <div className="w-40 shrink-0 pr-3">
+                                <span className="text-xs font-bold text-foreground block">Ramp-up Curve</span>
+                                <span className="text-[10px] text-muted-foreground">Cumulative output</span>
+                              </div>
+                              <div className="flex-1">
+                                <div
+                                  className="grid gap-1"
+                                  style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(0, 1fr))` }}
+                                >
+                                  {ganttData.weeks.map((w, wIdx) => {
+                                    const pct = Math.min(100, Math.round((w.cumulativeSections / ganttData.totalPlannedSections) * 100));
+                                    return (
+                                      <div key={wIdx} className="space-y-1 text-center" title={`Progress: ${pct}% (${w.cumulativeSections}/${ganttData.totalPlannedSections} sec)`}>
+                                        <Progress value={pct} className="h-1.5 bg-muted" />
+                                        <span className="text-[9px] font-mono text-muted-foreground block">
+                                          {w.cumulativeSections} sec
+                                        </span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Gantt Timeline Milestone Summary Cards */}
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+                          <div className="p-3 rounded-xl border border-indigo-500/30 bg-indigo-500/5 space-y-0.5">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-400 flex items-center gap-1">
+                              <Flag className="h-3 w-3" /> First EXW Date
+                            </span>
+                            <div className="font-mono font-bold text-foreground text-xs">
+                              {capaSchedule.firstExwDate || ganttData.startDate}
+                            </div>
+                            <span className="text-[10px] text-muted-foreground">CW {ganttData.weeks.find(w => w.isExw)?.cw || ganttData.weeks[0].cw}</span>
+                          </div>
+
+                          <div className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 space-y-0.5">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1">
+                              <CheckCircle2 className="h-3 w-3" /> Final Completion
+                            </span>
+                            <div className="font-mono font-bold text-foreground text-xs">
+                              {ganttData.endDate}
+                            </div>
+                            <span className="text-[10px] text-muted-foreground">CW {ganttData.weeks[ganttData.weeks.length - 1].cw}</span>
+                          </div>
+
+                          <div className="p-3 rounded-xl border border-border bg-card/60 space-y-0.5">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                              <Clock className="h-3 w-3" /> Duration
+                            </span>
+                            <div className="font-mono font-bold text-foreground text-xs">
+                              {ganttData.durationWeeks} Calendar Weeks
+                            </div>
+                            <span className="text-[10px] text-muted-foreground">{ganttData.activeWeeksCount} active fabrication batches</span>
+                          </div>
+
+                          <div className="p-3 rounded-xl border border-border bg-card/60 space-y-0.5">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                              <Factory className="h-3 w-3" /> Production Pace
+                            </span>
+                            <div className="font-mono font-bold text-foreground text-xs">
+                              {(ganttData.totalPlannedSections / Math.max(1, ganttData.activeWeeksCount)).toFixed(1)} sec / active week
+                            </div>
+                            <span className="text-[10px] text-muted-foreground">{ganttData.totalPlannedSections} total sections</span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* TABLE BREAKDOWN VIEW */}
+                    {capaViewMode === "table" && (
+                      <div className="border border-border rounded-xl overflow-hidden">
+                        <Table>
+                          <TableHeader className="bg-muted/50">
+                            <TableRow className="h-8">
+                              <TableHead className="text-xs font-semibold pl-4 w-28">Calendar Week</TableHead>
+                              <TableHead className="text-xs font-semibold w-40">Week Commencing</TableHead>
+                              <TableHead className="text-xs font-semibold text-right w-36">Sections Output</TableHead>
+                              <TableHead className="text-xs font-semibold text-right w-36">Eq. Towers (WTG)</TableHead>
+                              <TableHead className="text-xs font-semibold">Weekly Production Share</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {capaSchedule.weeklySchedule.map((entry, idx) => {
+                              const totalSec = Number(capaSchedule.totalSections) || (capaSchedule.weeklySchedule || []).reduce((acc, w) => acc + (w.sections || 0), 0) || 1;
+                              const pct = Math.min(100, Math.round(((entry.sections || 0) / totalSec) * 100));
+                              const secPerTower = Number(capaSchedule.sectionsPerTower) || 0;
+                              const eqTowers = secPerTower > 0 
+                                ? ((entry.sections || 0) / secPerTower).toFixed(1)
+                                : "—";
+
+                              return (
+                                <TableRow key={idx} className="h-9 border-b border-border/50 hover:bg-muted/20">
+                                  <TableCell className="pl-4 font-mono font-bold text-xs text-foreground">
+                                    CW {entry.cw}
+                                  </TableCell>
+                                  <TableCell className="text-xs text-muted-foreground font-mono">
+                                    {entry.date ? new Date(entry.date).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—"}
+                                  </TableCell>
+                                  <TableCell className="text-right font-mono font-bold text-xs text-foreground">
+                                    {entry.sections} <span className="text-[10px] text-muted-foreground font-normal">sec</span>
+                                  </TableCell>
+                                  <TableCell className="text-right font-mono text-xs text-muted-foreground">
+                                    {eqTowers} <span className="text-[10px] text-muted-foreground font-normal">WTG</span>
+                                  </TableCell>
+                                  <TableCell>
+                                    <div className="flex items-center gap-3 max-w-xs">
+                                      <Progress value={pct} className="h-2 bg-muted flex-1" />
+                                      <span className="text-[10px] font-mono text-muted-foreground w-10 text-right">
+                                        {pct}%
+                                      </span>
+                                    </div>
+                                  </TableCell>
+                                </TableRow>
+                              );
+                            })}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className="rounded-2xl border border-dashed border-border bg-muted/20 p-8 text-center space-y-3">
