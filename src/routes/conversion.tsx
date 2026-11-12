@@ -11341,10 +11341,10 @@ function ConversionPage() {
                               {/* Sticky Left Header: Tasks & Work Packages */}
                               <div className="w-80 shrink-0 p-3 bg-muted/70 sticky left-0 z-20 border-r border-border flex flex-col justify-between">
                                 <span className="text-[11px] font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                                  <Layers className="h-3.5 w-3.5 text-primary" /> Fabrication Batches & Phases
+                                  <Layers className="h-3.5 w-3.5 text-primary" /> Fabrication Lines & Models
                                 </span>
                                 <span className="text-[10px] text-muted-foreground">
-                                  Scope • Output • Volume
+                                  Tower Spec • Scope • Sections
                                 </span>
                               </div>
 
@@ -11498,14 +11498,11 @@ function ConversionPage() {
                                           <div key={colIdx} className="px-1 relative z-1 h-full flex items-center justify-center">
                                             {output ? (
                                               <div
-                                                className="w-full h-10 rounded-lg bg-linear-to-r from-blue-600/90 to-indigo-600/90 text-white border border-blue-400/80 shadow-xs hover:scale-[1.02] transition-transform cursor-pointer flex flex-col items-center justify-center px-1"
+                                                className="w-full h-9 rounded-lg bg-linear-to-r from-blue-600/90 to-indigo-600/90 text-white border border-blue-400/80 shadow-xs hover:scale-[1.02] transition-transform cursor-pointer flex items-center justify-center px-2"
                                                 title={`${row.towerModel} • Calendar Week ${w.cw}: ${output.sections} sections (${output.wtg} WTG)`}
                                               >
-                                                <span className="font-mono text-xs font-bold leading-tight whitespace-nowrap">
+                                                <span className="font-mono text-xs font-bold whitespace-nowrap">
                                                   {output.sections} sections
-                                                </span>
-                                                <span className="font-mono text-[9px] text-white/80 leading-none mt-0.5 whitespace-nowrap">
-                                                  {output.wtg} WTG
                                                 </span>
                                               </div>
                                             ) : (
