@@ -40,6 +40,37 @@ export interface AwardingDecisionBidder {
   weaknesses?: string[];
 }
 
+export interface AwardingProposalSummary {
+  supplier: string;
+  steelPlateCra: string;
+  steelPlateVolumeMt: number;
+  flangeCra: string;
+}
+
+export interface AwardingCostBreakdownBidder {
+  supplierName: string;
+  quoteValidity: string;
+  steelPriceBasis: number;
+  steelMill: string;
+  whiteTower: number;
+  steelPlate: number;
+  steelGrossWeight: number;
+  flange: number;
+  flangeRate: number;
+  productionCost: number;
+  internals: number;
+  totalTowerPrice: number;
+  capacity: string;
+  volume: string;
+  logCost: number;
+  landedCost: number;
+  cbamSteel: number;
+  cbamFlange: number;
+  cbamTower: number;
+  total: number;
+  isRecommended: boolean;
+}
+
 export interface AwardingComment {
   id: string;
   author: string;
@@ -99,6 +130,10 @@ export interface AwardingProject {
   flangeExchangeRate: number;
   cbamApplicable: boolean;
   carbonScore: "Low" | "Medium" | "High";
+
+  // Excel-Style Award Proposal & Cost Breakdown Matrix
+  awardProposal?: AwardingProposalSummary;
+  costBreakdownMatrix?: AwardingCostBreakdownBidder[];
 
   // Approval View: Decision Matrix, Comments & Audit History
   decisionMatrix: AwardingDecisionBidder[];
@@ -328,6 +363,356 @@ export function generateInitialHistory(
   return events;
 }
 
+export function generateCostBreakdownMatrix(
+  projectName: string,
+  country: string,
+  towerModel: string,
+  wtgCount: number,
+  baseCostPerTower: number,
+  recommendedMfr: string
+): { proposal: AwardingProposalSummary; matrix: AwardingCostBreakdownBidder[] } {
+  const isBeauSoleil = projectName.toLowerCase().includes("beau soleil") || projectName.toLowerCase().includes("beso");
+
+  if (isBeauSoleil) {
+    const proposal: AwardingProposalSummary = {
+      supplier: "CSWind TR",
+      steelPlateCra: "XC2026 660 + Samsung790+10",
+      steelPlateVolumeMt: 1400,
+      flangeCra: "WuxiPaike-NX2027",
+    };
+
+    const matrix: AwardingCostBreakdownBidder[] = [
+      {
+        supplierName: "CSWTR Samsung",
+        quoteValidity: "17/09/2026",
+        steelPriceBasis: 675,
+        steelMill: "XC2026 660 + Samsung790+10",
+        whiteTower: 424815,
+        steelPlate: 238203,
+        steelGrossWeight: 353,
+        flange: 42208,
+        flangeRate: 1.39,
+        productionCost: 144404,
+        internals: 51898,
+        totalTowerPrice: 476713,
+        capacity: "Gemlik",
+        volume: "",
+        logCost: 220911,
+        landedCost: 697624,
+        cbamSteel: 0,
+        cbamFlange: 0,
+        cbamTower: 86391,
+        total: 784015,
+        isRecommended: true,
+      },
+      {
+        supplierName: "Gesbey",
+        quoteValidity: "00/01/1900",
+        steelPriceBasis: 701,
+        steelMill: "XC2026 660 + Samsung790+10",
+        whiteTower: 428559,
+        steelPlate: 242308,
+        steelGrossWeight: 345.5,
+        flange: 43769,
+        flangeRate: 1.44,
+        productionCost: 142481,
+        internals: 53479,
+        totalTowerPrice: 482038,
+        capacity: "Gemlik",
+        volume: "",
+        logCost: 222010,
+        landedCost: 704048,
+        cbamSteel: 0,
+        cbamFlange: 0,
+        cbamTower: 86391,
+        total: 790439,
+        isRecommended: false,
+      },
+      {
+        supplierName: "CSWTR XCnew+Samsung simulation",
+        quoteValidity: "simulation",
+        steelPriceBasis: 735,
+        steelMill: "XC2027 750 + Samsung 790+10",
+        whiteTower: 445943,
+        steelPlate: 259331,
+        steelGrossWeight: 353,
+        flange: 42208,
+        flangeRate: 1.39,
+        productionCost: 144404,
+        internals: 51898,
+        totalTowerPrice: 497841,
+        capacity: "New",
+        volume: "",
+        logCost: 220911,
+        landedCost: 718752,
+        cbamSteel: 0,
+        cbamFlange: 0,
+        cbamTower: 86391,
+        total: 805143,
+        isRecommended: false,
+      },
+      {
+        supplierName: "CSWTR Xcnew simulation",
+        quoteValidity: "simulation",
+        steelPriceBasis: 741,
+        steelMill: "XC2027 750 + Posco2027 825",
+        whiteTower: 447983,
+        steelPlate: 261371,
+        steelGrossWeight: 353,
+        flange: 42208,
+        flangeRate: 1.39,
+        productionCost: 144404,
+        internals: 51898,
+        totalTowerPrice: 499881,
+        capacity: "New",
+        volume: "",
+        logCost: 220911,
+        landedCost: 720792,
+        cbamSteel: 0,
+        cbamFlange: 0,
+        cbamTower: 86391,
+        total: 807183,
+        isRecommended: false,
+      },
+      {
+        supplierName: "CSWPT P2026 simulation",
+        quoteValidity: "simulation",
+        steelPriceBasis: 749,
+        steelMill: "POSCO-NX2026_2",
+        whiteTower: 480935,
+        steelPlate: 265451,
+        steelGrossWeight: 355,
+        flange: 44651,
+        flangeRate: 1.47,
+        productionCost: 170833,
+        internals: 55931,
+        totalTowerPrice: 536866,
+        capacity: "Old",
+        volume: "",
+        logCost: 210225,
+        landedCost: 747091,
+        cbamSteel: 37381,
+        cbamFlange: 15004,
+        cbamTower: 0,
+        total: 799476,
+        isRecommended: false,
+      },
+      {
+        supplierName: "CSWPT P2027",
+        quoteValidity: "14/09/2026",
+        steelPriceBasis: 831,
+        steelMill: "POSCO-NX2027_1",
+        whiteTower: 510070,
+        steelPlate: 294586,
+        steelGrossWeight: 355,
+        flange: 44651,
+        flangeRate: 1.47,
+        productionCost: 170833,
+        internals: 55931,
+        totalTowerPrice: 566001,
+        capacity: "",
+        volume: "",
+        logCost: 210225,
+        landedCost: 776226,
+        cbamSteel: 37381,
+        cbamFlange: 15004,
+        cbamTower: 0,
+        total: 828611,
+        isRecommended: false,
+      },
+      {
+        supplierName: "Eiffage P",
+        quoteValidity: "05/09/2026",
+        steelPriceBasis: 821,
+        steelMill: "POSCO-NX2027_1",
+        whiteTower: 525908,
+        steelPlate: 287365,
+        steelGrossWeight: 350,
+        flange: 43611,
+        flangeRate: 1.44,
+        productionCost: 194933,
+        internals: 50634,
+        totalTowerPrice: 576542,
+        capacity: "",
+        volume: "",
+        logCost: 210798,
+        landedCost: 787340,
+        cbamSteel: 36893,
+        cbamFlange: 0,
+        cbamTower: 0,
+        total: 839237,
+        isRecommended: false,
+      },
+      {
+        supplierName: "CSWPT Arcelor",
+        quoteValidity: "14/09/2026",
+        steelPriceBasis: 932,
+        steelMill: "ArcelorMittal-NX2027_1",
+        whiteTower: 545951,
+        steelPlate: 330468,
+        steelGrossWeight: 355,
+        flange: 44651,
+        flangeRate: 1.47,
+        productionCost: 170833,
+        internals: 55931,
+        totalTowerPrice: 601882,
+        capacity: "",
+        volume: "",
+        logCost: 210225,
+        landedCost: 812107,
+        cbamSteel: 0,
+        cbamFlange: 15004,
+        cbamTower: 0,
+        total: 827111,
+        isRecommended: false,
+      },
+      {
+        supplierName: "Eiffage",
+        quoteValidity: "05/09/2026",
+        steelPriceBasis: 905,
+        steelMill: "ArcelorMittal-NX2027_1",
+        whiteTower: 555203,
+        steelPlate: 316660,
+        steelGrossWeight: 350,
+        flange: 43611,
+        flangeRate: 1.44,
+        productionCost: 194933,
+        internals: 50634,
+        totalTowerPrice: 605837,
+        capacity: "",
+        volume: "",
+        logCost: 210798,
+        landedCost: 816635,
+        cbamSteel: 0,
+        cbamFlange: 15004,
+        cbamTower: 0,
+        total: 831639,
+        isRecommended: false,
+      },
+    ];
+
+    return { proposal, matrix };
+  }
+
+  // Generic dynamic breakdown calculated relative to project's baseline
+  const baseTonnage = towerModel.includes("164") ? 380 : towerModel.includes("149") ? 350 : 310;
+  const proposal: AwardingProposalSummary = {
+    supplier: recommendedMfr || "CSWind TR",
+    steelPlateCra: "XC2026 660 + Samsung790+10",
+    steelPlateVolumeMt: Math.round(baseTonnage * wtgCount),
+    flangeCra: "WuxiPaike-NX2027",
+  };
+
+  const steelBasis = 675;
+  const plateCost = Math.round(baseTonnage * steelBasis);
+  const flangeCost = Math.round(baseTonnage * 0.085 * 1400);
+  const prodCost = Math.round(baseCostPerTower * 0.28);
+  const whiteTower = plateCost + flangeCost + prodCost;
+  const internals = Math.round(baseCostPerTower * 0.12);
+  const towerExw = whiteTower + internals;
+  const log = Math.round(baseCostPerTower * 0.32);
+  const landed = towerExw + log;
+  const cbam = country.toLowerCase().includes("spain") ? 0 : Math.round(baseTonnage * 85 * 2.8);
+
+  const m1: AwardingCostBreakdownBidder = {
+    supplierName: `${recommendedMfr} (Awarded)`,
+    quoteValidity: "17/09/2026",
+    steelPriceBasis: steelBasis,
+    steelMill: "XC2026 660 + Samsung790+10",
+    whiteTower,
+    steelPlate: plateCost,
+    steelGrossWeight: baseTonnage,
+    flange: flangeCost,
+    flangeRate: 1.40,
+    productionCost: prodCost,
+    internals,
+    totalTowerPrice: towerExw,
+    capacity: "Confirmed",
+    volume: "",
+    logCost: log,
+    landedCost: landed,
+    cbamSteel: 0,
+    cbamFlange: 0,
+    cbamTower: cbam,
+    total: landed + cbam,
+    isRecommended: true,
+  };
+
+  const m2: AwardingCostBreakdownBidder = {
+    supplierName: "Gesbey",
+    quoteValidity: "00/01/1900",
+    steelPriceBasis: steelBasis + 26,
+    steelMill: "XC2026 660 + Samsung790+10",
+    whiteTower: Math.round(whiteTower * 1.01),
+    steelPlate: Math.round(plateCost * 1.02),
+    steelGrossWeight: baseTonnage - 5,
+    flange: Math.round(flangeCost * 1.03),
+    flangeRate: 1.44,
+    productionCost: Math.round(prodCost * 0.99),
+    internals: Math.round(internals * 1.03),
+    totalTowerPrice: Math.round(towerExw * 1.01),
+    capacity: "Gemlik",
+    volume: "",
+    logCost: Math.round(log * 1.01),
+    landedCost: Math.round(landed * 1.01),
+    cbamSteel: 0,
+    cbamFlange: 0,
+    cbamTower: cbam,
+    total: Math.round((landed + cbam) * 1.008),
+    isRecommended: false,
+  };
+
+  const m3: AwardingCostBreakdownBidder = {
+    supplierName: "CSWind PT (POSCO)",
+    quoteValidity: "14/09/2026",
+    steelPriceBasis: steelBasis + 74,
+    steelMill: "POSCO-NX2026_2",
+    whiteTower: Math.round(whiteTower * 1.13),
+    steelPlate: Math.round(plateCost * 1.11),
+    steelGrossWeight: baseTonnage + 2,
+    flange: Math.round(flangeCost * 1.05),
+    flangeRate: 1.47,
+    productionCost: Math.round(prodCost * 1.18),
+    internals: Math.round(internals * 1.08),
+    totalTowerPrice: Math.round(towerExw * 1.12),
+    capacity: "Old",
+    volume: "",
+    logCost: Math.round(log * 0.95),
+    landedCost: Math.round(landed * 1.07),
+    cbamSteel: Math.round(baseTonnage * 85 * 1.2),
+    cbamFlange: 15000,
+    cbamTower: 0,
+    total: Math.round((landed + cbam) * 1.05),
+    isRecommended: false,
+  };
+
+  const m4: AwardingCostBreakdownBidder = {
+    supplierName: "Eiffage (Arcelor)",
+    quoteValidity: "05/09/2026",
+    steelPriceBasis: steelBasis + 230,
+    steelMill: "ArcelorMittal-NX2027_1",
+    whiteTower: Math.round(whiteTower * 1.30),
+    steelPlate: Math.round(plateCost * 1.33),
+    steelGrossWeight: baseTonnage,
+    flange: Math.round(flangeCost * 1.04),
+    flangeRate: 1.44,
+    productionCost: Math.round(prodCost * 1.35),
+    internals: Math.round(internals * 0.98),
+    totalTowerPrice: Math.round(towerExw * 1.27),
+    capacity: "Standard",
+    volume: "",
+    logCost: Math.round(log * 0.95),
+    landedCost: Math.round(landed * 1.17),
+    cbamSteel: 0,
+    cbamFlange: 15000,
+    cbamTower: 0,
+    total: Math.round((landed + cbam) * 1.11),
+    isRecommended: false,
+  };
+
+  return { proposal, matrix: [m1, m2, m3, m4] };
+}
+
 export const getAwardingProjects = createServerFn({ method: "GET" }).handler(async (): Promise<AwardingProject[]> => {
   // 1. Fetch raw master schedule EXWORKS projects
   const msRows = await db
@@ -368,6 +753,25 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
 
   // Define top strategic projects for committee review
   const flagshipProjects = [
+    {
+      name: "Beau Soleil",
+      country: "France",
+      region: "South Europe",
+      towerModel: "Tower N149/4.0-4.5 IECs TS125-01 TiN 50Hz NCV",
+      wtg: 4,
+      deliveryDate: "2026-09-17",
+      mfr: "CSWind TR",
+      plant: "Gemlik, Turkey",
+      transit: 3,
+      targetBudget: 490000,
+      steel: { cost: 238203, provider: "XC2026 660 + Samsung790+10", spec: "Heavy Plate (353t)" },
+      flanges: { cost: 42208, provider: "WuxiPaike-NX2027", spec: "Forged Flange Rings (1.39 €/kg)" },
+      internals: { cost: 51898, provider: "Hailo Wind Systems", spec: "Internal Components Kit" },
+      conversion: { cost: 144404, provider: "CSWind TR", spec: "Fabrication, welding & painting" },
+      logistics: { cost: 220911, provider: "Special Maritime Freight", spec: "FOB Gemlik to site in France" },
+      rationale: "Lowest total landed cost with secured capacity slot in Gemlik and optimized steel CRA allocation.",
+      carbonScore: "Low" as const
+    },
     {
       name: "Wilfersdorf Teil 01",
       country: "Austria",
@@ -574,6 +978,15 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       }
     ];
 
+    const { proposal, matrix } = generateCostBreakdownMatrix(
+      f.name,
+      f.country,
+      f.towerModel,
+      f.wtg,
+      costPerTower,
+      f.mfr
+    );
+
     projects.push({
       id: key,
       projectKey: key,
@@ -604,6 +1017,8 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       cbamApplicable: f.country !== "Spain",
       carbonScore: f.carbonScore,
       logisticsEvaluation: logisticsEvalData,
+      awardProposal: proposal,
+      costBreakdownMatrix: matrix,
       decisionMatrix: generateDecisionMatrix(f.mfr, f.plant, costPerTower, f.wtg, f.deliveryDate, f.region),
       comments: generateInitialComments(f.name, f.mfr, existingDecision?.status || "pending", existingDecision),
       history: generateInitialHistory(f.name, existingDecision?.status || "pending", f.deliveryDate, existingDecision)
@@ -738,6 +1153,15 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       }
     ];
 
+    const { proposal, matrix } = generateCostBreakdownMatrix(
+      rfq.project || `Project ${rfq.id}`,
+      "Europe",
+      rfq.model || "N149/5.X",
+      wtg,
+      costPerTower,
+      rfq.manufacturerName || "Qualified Tower Manufacturer"
+    );
+
     projects.push({
       id: key,
       projectKey: key,
@@ -768,6 +1192,8 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       cbamApplicable: false,
       carbonScore: "Low",
       logisticsEvaluation: logisticsEvalData,
+      awardProposal: proposal,
+      costBreakdownMatrix: matrix,
       decisionMatrix: generateDecisionMatrix(rfq.manufacturerName || "Qualified Tower Manufacturer", "Certified EU Facility", costPerTower, wtg, "2026-12-15", "EU"),
       comments: generateInitialComments(rfq.project || `Project ${rfq.id}`, rfq.manufacturerName || "Qualified Tower Manufacturer", (existingDecision?.status as any) || (rfq.status === "Adjudicado" ? "approved" : "pending"), existingDecision),
       history: generateInitialHistory(rfq.project || `Project ${rfq.id}`, (existingDecision?.status as any) || (rfq.status === "Adjudicado" ? "approved" : "pending"), "2026-12-15", existingDecision)
