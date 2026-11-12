@@ -925,4 +925,27 @@ export const dbProjectLogisticsItems = schema03Entrega.table("db_project_logisti
   sortOrder: bigint("sort_order", { mode: "number" }).default(0),
 });
 
+export const dbProjectTowerProductionSchedules = schema03Entrega.table("db_project_tower_production_schedules", {
+  id: text("id").primaryKey(), // UUID
+  projectKey: text("project_key"),
+  projectId: text("project_id"), // SAP Project ID
+  projectName: text("project_name").notNull(),
+  pspElement: text("psp_element"), // Col M
+  towerModel: text("tower_model"), // Col L
+  supplierName: text("supplier_name").notNull(), // Normalized to master schedule / ERP
+  firstExwDate: text("first_exw_date"), // YYYY-MM-DD
+  totalWtg: real("total_wtg").default(0), // Col X
+  sectionsPerTower: real("sections_per_tower").default(0), // Col Y
+  totalSections: real("total_sections").default(0), // Col Z
+  weeklySchedule: jsonb("weekly_schedule").$type<Array<{ col: string; cw: number; date: string; sections: number }>>(), // Cols AH to II
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
+});
+
+export const dbTowerModels = schema03Entrega.table("db_tower_models", {
+  towerModel: text("tower_model").primaryKey(), // e.g. TS113-00, TS114
+  sectionsCount: real("sections_count").notNull().default(1),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
+});
+
+
 

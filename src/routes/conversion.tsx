@@ -65,6 +65,7 @@ import {
   type ProjectTcoRecord,
   type TcoCatalogStats,
 } from "@/functions/tco";
+import { getProjectCapaSchedule } from "@/functions/capa-planning";
 import { TcoFullDocumentView } from "@/components/tco-full-document";
 import { ConversionManufacturersTab } from "@/components/conversion/manufacturers-tab";
 import { useI18n } from "@/lib/i18n";
@@ -85,6 +86,7 @@ import {
   CheckCircle2,
   XCircle,
   FileText,
+  Calendar,
   Factory,
   Wrench,
   ClipboardList,
@@ -1679,7 +1681,9 @@ function ConversionPage() {
   // New RFQ dynamic tables & governance state
   const [newRfqBOM, setNewRfqBOM] = useState<RfqItem[]>([]);
   const [newRfqConversionItems, setNewRfqConversionItems] = useState<RfqConversionItem[]>([]);
-  const [rfqModalTab, setRfqModalTab] = useState<"scope" | "contracts" | "manufacturers" | "tco">("scope");
+  const [rfqModalTab, setRfqModalTab] = useState<"scope" | "contracts" | "manufacturers" | "schedule" | "tco">("scope");
+  const [capaSchedule, setCapaSchedule] = useState<Awaited<ReturnType<typeof getProjectCapaSchedule>>>(null);
+  const [isLoadingCapaSchedule, setIsLoadingCapaSchedule] = useState(false);
   const [expandedContracts, setExpandedContracts] = useState<{
     steel: boolean;
     flanges: boolean;
@@ -2071,6 +2075,35 @@ function ConversionPage() {
   const selectedProject = useMemo(() => {
     return projectsDB.find((p) => p.name === newRfqProjectName) || null;
   }, [projectsDB, newRfqProjectName]);
+
+  useEffect(() => {
+    if (!newRfqProjectName) {
+      setCapaSchedule(null);
+      return;
+    }
+    let isMounted = true;
+    setIsLoadingCapaSchedule(true);
+    getProjectCapaSchedule({
+      data: {
+        projectName: newRfqProjectName,
+        projectCode: (selectedProject as any)?.projectCode || (selectedProject as any)?.psp || "",
+      },
+    })
+      .then((res) => {
+        if (isMounted) setCapaSchedule(res);
+      })
+      .catch((err) => {
+        console.error("Failed to load Capa Planning schedule:", err);
+        if (isMounted) setCapaSchedule(null);
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingCapaSchedule(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [newRfqProjectName, selectedProject]);
 
   const filteredProjectsForSelect = useMemo(() => {
     if (!projectSearchQuery.trim()) {
@@ -7711,9 +7744,22 @@ function ConversionPage() {
                       €{Math.round(totalBomSum).toLocaleString()}
                     </Badge>
                   </TabsTrigger>
+                  <TabsTrigger value="schedule" className="text-xs h-7 px-3.5 flex items-center gap-2">
+                    <Calendar className="h-3.5 w-3.5 text-indigo-400" />
+                    <span>4. Capa Planning</span>
+                    {capaSchedule?.firstExwDate ? (
+                      <Badge variant="secondary" className="text-[10px] h-4 px-1.5 bg-indigo-500/20 text-indigo-400 font-mono font-bold">
+                        EXW {capaSchedule.firstExwDate}
+                      </Badge>
+                    ) : (
+                      <Badge variant="secondary" className="text-[10px] h-4 px-1.5 bg-background text-muted-foreground font-mono">
+                        Schedule
+                      </Badge>
+                    )}
+                  </TabsTrigger>
                   <TabsTrigger value="tco" className="text-xs h-7 px-3.5 flex items-center gap-2">
                     <FileText className="h-3.5 w-3.5 text-amber-400" />
-                    <span>4. TCO</span>
+                    <span>5. TCO</span>
                     {projectTco?.tcoFile ? (
                       <Badge variant="secondary" className="text-[10px] h-4 px-1.5 bg-emerald-500/20 text-emerald-400 font-mono font-bold">
                         {projectTco.specs?.tcoRevision || "Linked"}
@@ -10952,7 +10998,190 @@ function ConversionPage() {
             </div>
           </TabsContent>
 
-              {/* TAB 4: TCO & LANDED COST SIMULATION */}
+              {/* TAB 4: CAPA PLANNING & PRODUCTION SCHEDULE */}
+              <TabsContent value="schedule" className="flex-1 min-h-0 overflow-y-auto p-6 m-0 space-y-6">
+                {/* Header Banner */}
+                <div className="rounded-2xl border border-indigo-500/20 bg-linear-to-r from-indigo-500/10 via-purple-500/5 to-transparent p-5 space-y-2 shadow-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="p-2 rounded-xl bg-indigo-500/15 text-indigo-400">
+                        <Calendar className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <h3 className="text-base font-bold text-foreground">
+                          Capa Planning Production Schedule
+                        </h3>
+                        <p className="text-xs text-muted-foreground">
+                          Planned manufacturing timeline, first ex-works date, and weekly section capacity extracted from central Capa Planning.
+                        </p>
+                      </div>
+                    </div>
+                    {capaSchedule ? (
+                      <Badge className="bg-emerald-500/15 text-emerald-400 border-emerald-500/30 text-xs py-1 px-3">
+                        ✓ Synchronized with Capa Planning
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" className="text-xs py-1 px-3 text-muted-foreground border-border">
+                        {isLoadingCapaSchedule ? "Checking Capacity Model..." : "No Central Schedule Linked"}
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+
+                {/* Key Schedule Metrics */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+                  {/* Tower Manufacturer */}
+                  <div className="p-3.5 rounded-xl border border-border bg-card/60 space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                      <Factory className="h-3 w-3 text-emerald-400" /> Tower Manufacturer
+                    </span>
+                    <div className="font-bold text-foreground text-sm truncate" title={capaSchedule?.supplierName || "—"}>
+                      {capaSchedule?.supplierName || "—"}
+                    </div>
+                    <span className="text-[10px] text-muted-foreground">Assigned Fabricator</span>
+                  </div>
+
+                  {/* First EXW Date */}
+                  <div className="p-3.5 rounded-xl border border-indigo-500/30 bg-indigo-500/5 space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-400 flex items-center gap-1.5">
+                      <Calendar className="h-3 w-3" /> First EXW Date
+                    </span>
+                    <div className="font-bold text-indigo-300 text-sm font-mono">
+                      {capaSchedule?.firstExwDate || "—"}
+                    </div>
+                    <span className="text-[10px] text-muted-foreground">Start of ex-works completion</span>
+                  </div>
+
+                  {/* Tower Model & Sections */}
+                  <div className="p-3.5 rounded-xl border border-border bg-card/60 space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                      <Layers className="h-3 w-3 text-blue-400" /> Tower Spec
+                    </span>
+                    <div className="font-bold text-foreground text-sm truncate" title={capaSchedule?.towerModel || selectedProject?.model || "—"}>
+                      {capaSchedule?.towerModel || selectedProject?.model || "—"}
+                    </div>
+                    <span className="text-[10px] text-muted-foreground font-mono">
+                      {capaSchedule?.sectionsPerTower ? `${capaSchedule.sectionsPerTower} sections / tower` : "—"}
+                    </span>
+                  </div>
+
+                  {/* Total Scope */}
+                  <div className="p-3.5 rounded-xl border border-border bg-card/60 space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                      <Target className="h-3 w-3 text-primary" /> Volume Scope
+                    </span>
+                    <div className="font-bold text-foreground text-sm">
+                      {capaSchedule?.totalWtg || newRfqQty || 0} WTG
+                    </div>
+                    <span className="text-[10px] text-muted-foreground font-mono">
+                      {capaSchedule?.totalSections ? `${capaSchedule.totalSections} total sections` : "—"}
+                    </span>
+                  </div>
+
+                  {/* PSP Element */}
+                  <div className="p-3.5 rounded-xl border border-border bg-card/60 space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                      <Info className="h-3 w-3 text-amber-400" /> Project PSP
+                    </span>
+                    <div className="font-mono font-bold text-foreground text-sm truncate" title={capaSchedule?.pspElement || "—"}>
+                      {capaSchedule?.pspElement || "—"}
+                    </div>
+                    <span className="text-[10px] text-muted-foreground">Project code</span>
+                  </div>
+                </div>
+
+                {/* Production Calendar Timeline */}
+                {capaSchedule?.weeklySchedule && capaSchedule.weeklySchedule.length > 0 ? (
+                  <div className="rounded-2xl border border-border bg-card/80 p-5 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
+                      <div>
+                        <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
+                          <Clock className="h-4 w-4 text-primary" />
+                          <span>Weekly Production Breakdown & Calendar Schedule</span>
+                        </h4>
+                        <p className="text-xs text-muted-foreground">
+                          Planned output of tower sections scheduled per calendar week at {capaSchedule.supplierName}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 text-xs">
+                        <Badge variant="outline" className="bg-background/80 font-mono">
+                          {capaSchedule.weeklySchedule.length} Active Weeks
+                        </Badge>
+                        <Badge variant="secondary" className="bg-primary/10 text-primary font-mono font-bold">
+                          {capaSchedule.weeklySchedule.reduce((sum, w) => sum + (w.sections || 0), 0)} Planned Sections
+                        </Badge>
+                      </div>
+                    </div>
+
+                    <div className="border border-border rounded-xl overflow-hidden">
+                      <Table>
+                        <TableHeader className="bg-muted/50">
+                          <TableRow className="h-8">
+                            <TableHead className="text-xs font-semibold pl-4 w-28">Calendar Week</TableHead>
+                            <TableHead className="text-xs font-semibold w-40">Week Commencing</TableHead>
+                            <TableHead className="text-xs font-semibold text-right w-36">Sections Output</TableHead>
+                            <TableHead className="text-xs font-semibold text-right w-36">Eq. Towers (WTG)</TableHead>
+                            <TableHead className="text-xs font-semibold">Weekly Production Share</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {capaSchedule.weeklySchedule.map((entry, idx) => {
+                            const totalSec = Number(capaSchedule.totalSections) || (capaSchedule.weeklySchedule || []).reduce((acc, w) => acc + (w.sections || 0), 0) || 1;
+                            const pct = Math.min(100, Math.round(((entry.sections || 0) / totalSec) * 100));
+                            const secPerTower = Number(capaSchedule.sectionsPerTower) || 0;
+                            const eqTowers = secPerTower > 0 
+                              ? ((entry.sections || 0) / secPerTower).toFixed(1)
+                              : "—";
+
+                            return (
+                              <TableRow key={idx} className="h-9 border-b border-border/50 hover:bg-muted/20">
+                                <TableCell className="pl-4 font-mono font-bold text-xs text-foreground">
+                                  CW {entry.cw}
+                                </TableCell>
+                                <TableCell className="text-xs text-muted-foreground font-mono">
+                                  {entry.date ? new Date(entry.date).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—"}
+                                </TableCell>
+                                <TableCell className="text-right font-mono font-bold text-xs text-foreground">
+                                  {entry.sections} <span className="text-[10px] text-muted-foreground font-normal">sec</span>
+                                </TableCell>
+                                <TableCell className="text-right font-mono text-xs text-muted-foreground">
+                                  {eqTowers} <span className="text-[10px] text-muted-foreground font-normal">WTG</span>
+                                </TableCell>
+                                <TableCell>
+                                  <div className="flex items-center gap-3 max-w-xs">
+                                    <Progress value={pct} className="h-2 bg-muted flex-1" />
+                                    <span className="text-[10px] font-mono text-muted-foreground w-10 text-right">
+                                      {pct}%
+                                    </span>
+                                  </div>
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-dashed border-border bg-muted/20 p-8 text-center space-y-3">
+                    <div className="mx-auto w-10 h-10 rounded-full bg-muted/60 flex items-center justify-center text-muted-foreground">
+                      <Clock className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-semibold text-foreground">
+                        {isLoadingCapaSchedule ? "Loading Production Schedule..." : "No Production Breakdown Found"}
+                      </h4>
+                      <p className="text-xs text-muted-foreground max-w-md mx-auto mt-1">
+                        {isLoadingCapaSchedule
+                          ? "Querying central Capa Planning database for manufacturing calendar..."
+                          : "No weekly production calendar has been registered in the Capa Planning sheet for this project yet. You can still proceed to step 5 (TCO) and dispatch the RFQ."}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </TabsContent>
+
+              {/* TAB 5: TCO & LANDED COST SIMULATION */}
               <TabsContent value="tco" className="flex-1 min-h-0 overflow-y-auto p-6 m-0 space-y-6">
                 {/* ============================================================ */}
                 {/* SECTION 0: PRE-DISPATCH CONTRACTS & SOW SUMMARY BY FABRICATOR */}
@@ -11652,7 +11881,8 @@ function ConversionPage() {
                     variant="outline"
                     size="sm"
                     onClick={() => {
-                      if (rfqModalTab === "tco") setRfqModalTab("contracts");
+                      if (rfqModalTab === "tco") setRfqModalTab("schedule");
+                      else if (rfqModalTab === "schedule") setRfqModalTab("contracts");
                       else if (rfqModalTab === "contracts") setRfqModalTab("manufacturers");
                       else if (rfqModalTab === "manufacturers") setRfqModalTab("scope");
                     }}
@@ -11669,7 +11899,8 @@ function ConversionPage() {
                     onClick={() => {
                       if (rfqModalTab === "scope") setRfqModalTab("manufacturers");
                       else if (rfqModalTab === "manufacturers") setRfqModalTab("contracts");
-                      else if (rfqModalTab === "contracts") setRfqModalTab("tco");
+                      else if (rfqModalTab === "contracts") setRfqModalTab("schedule");
+                      else if (rfqModalTab === "schedule") setRfqModalTab("tco");
                     }}
                     className="h-8 text-xs bg-muted hover:bg-muted/80 text-foreground border border-border"
                   >

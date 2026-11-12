@@ -554,8 +554,10 @@ function PortalLogisticsPage() {
               {/* First EXW date */}
               <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 flex flex-col justify-between">
                 <span className="text-[11px] font-medium text-muted-foreground mb-1 block">First EXW date:</span>
-                <span className="font-bold text-slate-500 dark:text-slate-400 text-xs">
-                  —
+                <span className="font-bold text-slate-900 dark:text-slate-100 text-xs">
+                  {evaluation.firstExwDate && evaluation.firstExwDate !== "—"
+                    ? new Date(evaluation.firstExwDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })
+                    : "—"}
                 </span>
               </div>
             </div>

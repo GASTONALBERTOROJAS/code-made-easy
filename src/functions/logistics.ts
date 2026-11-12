@@ -5,9 +5,10 @@ import {
   dbProjectLogisticsItems, 
   dbConversionProjects,
   dbConversionRfqs,
-  dbMasterSchedule03Entrega
+  dbMasterSchedule03Entrega,
+  dbProjectTowerProductionSchedules
 } from "@/db/migrations/schema";
-import { eq, desc, or } from "drizzle-orm";
+import { eq, desc, or, sql } from "drizzle-orm";
 import nodemailer from "nodemailer";
 import * as XLSX from "xlsx";
 
@@ -237,15 +238,35 @@ export const getLogisticsEvaluationByProject = createServerFn({ method: "POST" }
         .limit(1)
     )[0];
 
+    // Query Capa Planning schedule to get firstExwDate, towerModel, sections
+    const capaSchedule = (
+      await db
+        .select()
+        .from(dbProjectTowerProductionSchedules)
+        .where(
+          or(
+            sql`LOWER(${dbProjectTowerProductionSchedules.projectName}) = LOWER(${resolvedProjectName})`,
+            sql`LOWER(${dbProjectTowerProductionSchedules.projectName}) = LOWER(${targetProject})`,
+            eq(dbProjectTowerProductionSchedules.projectId, sapProjectCode),
+            eq(dbProjectTowerProductionSchedules.projectKey, targetProject),
+            eq(dbProjectTowerProductionSchedules.pspElement, targetProject),
+            ...(projectCode ? [eq(dbProjectTowerProductionSchedules.projectId, projectCode)] : [])
+          )
+        )
+        .limit(1)
+    )[0];
+
     const resolvedCountry = msRecord?.country || convProj?.installationCountry || convProj?.location || "—";
     const resolvedTowerManufacturer = projectSuppliers.length > 0
       ? projectSuppliers.join(", ")
-      : (msRecord?.towerManufacturer || "—");
-    const resolvedTowerModel = convProj?.towerModel || msRecord?.fullTower || "TS125-04";
+      : (capaSchedule?.supplierName || msRecord?.towerManufacturer || "—");
+    const resolvedTowerModel = convProj?.towerModel || capaSchedule?.towerModel || msRecord?.fullTower || "TS125-04";
+    const resolvedFirstExw = capaSchedule?.firstExwDate || "—";
+    const resolvedQtySections = Number(capaSchedule?.sectionsPerTower) || 6;
 
     if (!evaluation) {
       const newId = crypto.randomUUID();
-      const projectSize = Number(convProj?.qtyTowers) || Number(msRecord?.wtgTotal) || 1;
+      const projectSize = Number(convProj?.qtyTowers) || Number(msRecord?.wtgTotal) || Number(capaSchedule?.totalWtg) || 1;
       const towerType = resolvedTowerModel;
 
       const newEval = {
@@ -255,7 +276,7 @@ export const getLogisticsEvaluationByProject = createServerFn({ method: "POST" }
         projectName: resolvedProjectName,
         projectSize,
         towerType,
-        qtySections: 6,
+        qtySections: resolvedQtySections,
         towerSize: "Standard",
         currency: "EUR",
         exchangeRateToEur: 1.0,
@@ -304,7 +325,7 @@ export const getLogisticsEvaluationByProject = createServerFn({ method: "POST" }
           ...newEval,
           country: resolvedCountry,
           towerManufacturer: resolvedTowerManufacturer,
-          firstExwDate: "—",
+          firstExwDate: resolvedFirstExw,
           items: items.map((it) => ({
             id: it.id,
             supplierName: it.supplierName,
@@ -391,7 +412,7 @@ export const getLogisticsEvaluationByProject = createServerFn({ method: "POST" }
         projectName: evaluation.projectName || resolvedProjectName,
         projectSize: Number(evaluation.projectSize) || Number(msRecord?.wtgTotal) || Number(convProj?.qtyTowers) || 1,
         towerType: evaluation.towerType || resolvedTowerModel,
-        qtySections: Number(evaluation.qtySections) || 1,
+        qtySections: Number(evaluation.qtySections) && Number(evaluation.qtySections) > 1 ? Number(evaluation.qtySections) : resolvedQtySections,
         towerSize: evaluation.towerSize || "Standard",
         currency: evaluation.currency || "EUR",
         exchangeRateToEur: Number(evaluation.exchangeRateToEur) || 1.0,
@@ -402,7 +423,7 @@ export const getLogisticsEvaluationByProject = createServerFn({ method: "POST" }
         completedAt: evaluation.completedAt,
         country: resolvedCountry,
         towerManufacturer: resolvedTowerManufacturer,
-        firstExwDate: "—",
+        firstExwDate: resolvedFirstExw,
         items: items.map((it) => ({
           id: it.id,
           supplierName: it.supplierName,
