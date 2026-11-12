@@ -1685,7 +1685,6 @@ function ConversionPage() {
   const [rfqModalTab, setRfqModalTab] = useState<"scope" | "contracts" | "manufacturers" | "schedule" | "tco">("scope");
   const [capaSchedule, setCapaSchedule] = useState<Awaited<ReturnType<typeof getProjectCapaSchedule>>>(null);
   const [isLoadingCapaSchedule, setIsLoadingCapaSchedule] = useState(false);
-  const [capaViewMode, setCapaViewMode] = useState<"gantt" | "table">("gantt");
   const [expandedContracts, setExpandedContracts] = useState<{
     steel: boolean;
     flanges: boolean;
@@ -11270,45 +11269,12 @@ function ConversionPage() {
                 {/* Production Calendar Timeline & Gantt Chart */}
                 {capaSchedule?.weeklySchedule && capaSchedule.weeklySchedule.length > 0 && ganttData ? (
                   <div className="rounded-2xl border border-border bg-card/80 p-5 space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
+                    <div className="flex items-center justify-between gap-3 border-b border-border/60 pb-3">
                       <div>
                         <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
                           <Clock className="h-4 w-4 text-primary" />
                           <span>Manufacturing Schedule & Gantt Diagram</span>
                         </h4>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <Badge variant="secondary" className="bg-primary/10 text-primary font-mono font-bold">
-                          {ganttData.totalPlannedSections} Planned Sections
-                        </Badge>
-
-                        {/* View Switcher: Gantt vs Table */}
-                        <div className="flex items-center gap-1 bg-muted/70 p-0.5 rounded-lg border border-border ml-2">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant={capaViewMode === "gantt" ? "default" : "ghost"}
-                            onClick={() => setCapaViewMode("gantt")}
-                            className={`h-7 px-2.5 text-xs font-semibold transition-all ${
-                              capaViewMode === "gantt" ? "shadow-xs" : "text-muted-foreground hover:text-foreground"
-                            }`}
-                          >
-                            <BarChart3 className="h-3.5 w-3.5 mr-1.5 rotate-90" />
-                            Gantt Diagram
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant={capaViewMode === "table" ? "default" : "ghost"}
-                            onClick={() => setCapaViewMode("table")}
-                            className={`h-7 px-2.5 text-xs font-semibold transition-all ${
-                              capaViewMode === "table" ? "shadow-xs" : "text-muted-foreground hover:text-foreground"
-                            }`}
-                          >
-                            <List className="h-3.5 w-3.5 mr-1.5" />
-                            Table View
-                          </Button>
-                        </div>
                       </div>
                     </div>
 
@@ -11331,7 +11297,6 @@ function ConversionPage() {
                     )}
 
                     {/* GANTT DIAGRAM VIEW (CASCADA / WATERFALL) */}
-                    {capaViewMode === "gantt" && (
                       <div className="space-y-4">
                         {/* Scrollable Waterfall Gantt Board */}
                         <div className="overflow-x-auto border border-border rounded-xl bg-card shadow-sm">
@@ -11465,11 +11430,6 @@ function ConversionPage() {
                                           <Flag className="h-2.5 w-2.5 mr-0.5" /> 1st EXW
                                         </Badge>
                                       )}
-                                      {row.isFinalLine && (
-                                        <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 text-[9px] h-5 px-1.5 font-bold">
-                                          <CheckCircle2 className="h-2.5 w-2.5 mr-0.5" /> Final
-                                        </Badge>
-                                      )}
                                     </div>
                                   </div>
 
@@ -11551,107 +11511,6 @@ function ConversionPage() {
                           </div>
                         </div>
                       </div>
-                    )}
-
-                    {/* TABLE BREAKDOWN VIEW */}
-                    {capaViewMode === "table" && (
-                      <div className="space-y-4">
-                        {capaSchedule.lines && capaSchedule.lines.length > 1 && (
-                          <div className="border border-border rounded-xl overflow-hidden">
-                            <div className="bg-muted/60 px-4 py-2 text-xs font-bold text-foreground border-b border-border flex items-center justify-between">
-                              <span className="flex items-center gap-1.5">
-                                <Layers className="h-3.5 w-3.5 text-primary" />
-                                Consolidated Tower Models Scope ({capaSchedule.lines.length} Lines)
-                              </span>
-                              <span className="font-mono text-[11px] text-muted-foreground">
-                                Total: {capaSchedule.totalWtg} WTG • {capaSchedule.totalSections} Sections
-                              </span>
-                            </div>
-                            <Table>
-                              <TableHeader className="bg-muted/30">
-                                <TableRow className="h-8">
-                                  <TableHead className="text-xs font-semibold pl-4">Tower Model</TableHead>
-                                  <TableHead className="text-xs font-semibold text-right">Scope (WTG)</TableHead>
-                                  <TableHead className="text-xs font-semibold text-right">Sections / Tower</TableHead>
-                                  <TableHead className="text-xs font-semibold text-right">Total Sections</TableHead>
-                                  <TableHead className="text-xs font-semibold text-right pr-4">1st EXW Date</TableHead>
-                                </TableRow>
-                              </TableHeader>
-                              <TableBody>
-                                {capaSchedule.lines.map((line, lIdx) => (
-                                  <TableRow key={line.id || lIdx} className="h-8 border-b border-border/50 hover:bg-muted/20">
-                                    <TableCell className="pl-4 font-mono font-bold text-xs text-foreground">
-                                      {line.towerModel || `Line ${lIdx + 1}`}
-                                    </TableCell>
-                                    <TableCell className="text-right font-mono text-xs text-foreground">
-                                      {line.totalWtg} WTG
-                                    </TableCell>
-                                    <TableCell className="text-right font-mono text-xs text-muted-foreground">
-                                      {line.sectionsPerTower} sections / tower
-                                    </TableCell>
-                                    <TableCell className="text-right font-mono font-bold text-xs text-foreground">
-                                      {line.totalSections} sections
-                                    </TableCell>
-                                    <TableCell className="text-right font-mono text-xs text-indigo-400 pr-4">
-                                      {line.firstExwDate || "—"}
-                                    </TableCell>
-                                  </TableRow>
-                                ))}
-                              </TableBody>
-                            </Table>
-                          </div>
-                        )}
-
-                        <div className="border border-border rounded-xl overflow-hidden">
-                        <Table>
-                          <TableHeader className="bg-muted/50">
-                            <TableRow className="h-8">
-                              <TableHead className="text-xs font-semibold pl-4 w-28">Calendar Week</TableHead>
-                              <TableHead className="text-xs font-semibold w-40">Week Commencing</TableHead>
-                              <TableHead className="text-xs font-semibold text-right w-36">Sections Output</TableHead>
-                              <TableHead className="text-xs font-semibold text-right w-36">Eq. Towers (WTG)</TableHead>
-                              <TableHead className="text-xs font-semibold">Weekly Production Share</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {capaSchedule.weeklySchedule.map((entry, idx) => {
-                              const totalSec = Number(capaSchedule.totalSections) || (capaSchedule.weeklySchedule || []).reduce((acc, w) => acc + (w.sections || 0), 0) || 1;
-                              const pct = Math.min(100, Math.round(((entry.sections || 0) / totalSec) * 100));
-                              const secPerTower = Number(capaSchedule.sectionsPerTower) || 0;
-                              const eqTowers = secPerTower > 0 
-                                ? ((entry.sections || 0) / secPerTower).toFixed(1)
-                                : "—";
-
-                              return (
-                                <TableRow key={idx} className="h-9 border-b border-border/50 hover:bg-muted/20">
-                                  <TableCell className="pl-4 font-mono font-bold text-xs text-foreground whitespace-nowrap">
-                                    Calendar Week {entry.cw}
-                                  </TableCell>
-                                  <TableCell className="text-xs text-muted-foreground font-mono whitespace-nowrap">
-                                    {entry.date ? new Date(entry.date).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }) : "—"}
-                                  </TableCell>
-                                  <TableCell className="text-right font-mono font-bold text-xs text-foreground">
-                                    {entry.sections} <span className="text-[10px] text-muted-foreground font-normal">sections</span>
-                                  </TableCell>
-                                  <TableCell className="text-right font-mono text-xs text-muted-foreground">
-                                    {eqTowers} <span className="text-[10px] text-muted-foreground font-normal">WTG</span>
-                                  </TableCell>
-                                  <TableCell>
-                                    <div className="flex items-center gap-3 max-w-xs">
-                                      <Progress value={pct} className="h-2 bg-muted flex-1" />
-                                      <span className="text-[10px] font-mono text-muted-foreground w-10 text-right">
-                                        {pct}%
-                                      </span>
-                                    </div>
-                                  </TableCell>
-                                </TableRow>
-                              );
-                            })}
-                          </TableBody>
-                        </Table>
-                      </div>
-                    </div>
-                  )}
                   </div>
                 ) : (
                   <div className="rounded-2xl border border-dashed border-border bg-muted/20 p-8 text-center space-y-3">
