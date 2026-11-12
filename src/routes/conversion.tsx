@@ -2196,158 +2196,81 @@ function ConversionPage() {
       if (s.sections > maxBatchSections) maxBatchSections = s.sections;
     });
 
-    interface GanttTaskRow {
+    interface TowerModelGanttRow {
       id: string;
-      name: string;
-      subtext: string;
-      type: "summary" | "batch" | "buffer";
-      colIndex: number;
-      spanCols: number;
-      sections: number;
-      wtg: string;
-      percentOfTotal: number;
-      cumulativeSections: number;
-      isExwMilestone: boolean;
-      isFinalMilestone: boolean;
-      isPeak: boolean;
-      dateStr: string;
-      cw: number;
-      towerModel?: string | null;
+      towerModel: string;
+      totalWtg: number;
+      sectionsPerTower: number;
+      totalSections: number;
+      firstExwDate: string | null;
+      isFirstExw: boolean;
+      isFinalLine: boolean;
+      weeklyOutputs: Map<number, { sections: number; wtg: string; dateStr: string; cw: number }>;
     }
 
-    const tasks: GanttTaskRow[] = [];
+    const linesToRender = capaSchedule.lines && capaSchedule.lines.length > 0
+      ? capaSchedule.lines
+      : [{
+          id: capaSchedule.id,
+          projectKey: capaSchedule.projectKey,
+          projectId: capaSchedule.projectId,
+          projectName: capaSchedule.projectName,
+          pspElement: capaSchedule.pspElement,
+          towerModel: capaSchedule.towerModel || "Standard Tower",
+          supplierName: capaSchedule.supplierName,
+          firstExwDate: capaSchedule.firstExwDate,
+          totalWtg: capaSchedule.totalWtg || 1,
+          sectionsPerTower: capaSchedule.sectionsPerTower || 1,
+          totalSections: totalPlannedSections,
+          weeklySchedule: capaSchedule.weeklySchedule || [],
+        }];
 
-    // Summary task: Full scope
-    tasks.push({
-      id: "summary-all",
-      name: "Project Scope",
-      subtext: `${capaSchedule.towerModel || "Tower"} • ${totalPlannedSections} Total Sections`,
-      type: "summary",
-      colIndex: 0,
-      spanCols: weeks.length,
-      sections: totalPlannedSections,
-      wtg: capaSchedule.totalWtg ? String(capaSchedule.totalWtg) : (totalPlannedSections / secPerTower).toFixed(1),
-      percentOfTotal: 100,
-      cumulativeSections: totalPlannedSections,
-      isExwMilestone: false,
-      isFinalMilestone: false,
-      isPeak: false,
-      dateStr: sorted[0].date,
-      cw: sorted[0].cw,
+    // Sort lines by their earliest scheduled date
+    const sortedLines = [...linesToRender].sort((a, b) => {
+      const aFirst = (a.weeklySchedule || []).map((w) => new Date(w.date).getTime()).sort()[0] || 0;
+      const bFirst = (b.weeklySchedule || []).map((w) => new Date(w.date).getTime()).sort()[0] || 0;
+      return aFirst - bFirst;
     });
 
-    let batchCount = 1;
-    const hasDifferentBatchSizes = sorted.some((s) => s.sections < maxBatchSections);
+    const towerRows: TowerModelGanttRow[] = sortedLines.map((l, lIdx) => {
+      const secPerTw = Number(l.sectionsPerTower) || Number(capaSchedule.sectionsPerTower) || 1;
+      const weeklyOutputs = new Map<number, { sections: number; wtg: string; dateStr: string; cw: number }>();
 
-    if (capaSchedule.lines && capaSchedule.lines.length > 1) {
-      interface RawBatchItem {
-        dateStr: string;
-        cw: number;
-        sections: number;
-        towerModel: string | null;
-        secPerTower: number;
-      }
-      const rawBatches: RawBatchItem[] = [];
-      capaSchedule.lines.forEach((l) => {
-        (l.weeklySchedule || []).forEach((w) => {
-          if (w.date && w.sections > 0) {
-            rawBatches.push({
-              dateStr: w.date,
-              cw: w.cw,
-              sections: w.sections,
-              towerModel: l.towerModel || null,
-              secPerTower: Number(l.sectionsPerTower) || secPerTower || 1,
+      (l.weeklySchedule || []).forEach((entry) => {
+        if (entry.date && entry.sections > 0) {
+          const colIdx = weeks.findIndex((w) => w.dateStr === entry.date);
+          if (colIdx !== -1) {
+            weeklyOutputs.set(colIdx, {
+              sections: entry.sections,
+              wtg: (entry.sections / secPerTw).toFixed(1),
+              dateStr: entry.date,
+              cw: entry.cw,
             });
           }
-        });
-      });
-
-      rawBatches.sort((a, b) => new Date(a.dateStr).getTime() - new Date(b.dateStr).getTime());
-
-      let runningCumulative = 0;
-      rawBatches.forEach((b, bIdx) => {
-        const colIndex = weeks.findIndex((w) => w.dateStr === b.dateStr);
-        if (colIndex === -1) return;
-
-        runningCumulative += b.sections;
-        const isPeak = hasDifferentBatchSizes && b.sections === maxBatchSections && maxBatchSections > 0;
-        const isExw = Boolean(
-          capaSchedule.firstExwDate && b.dateStr === capaSchedule.firstExwDate
-        ) || bIdx === 0;
-        const isFinal = bIdx === rawBatches.length - 1;
-
-        tasks.push({
-          id: `batch-${batchCount}`,
-          name: `Batch ${batchCount} (Calendar Week ${b.cw})`,
-          subtext: `${b.towerModel ? `${b.towerModel} • ` : ""}${b.sections} sections • ${(b.sections / b.secPerTower).toFixed(1)} WTG`,
-          type: "batch",
-          colIndex,
-          spanCols: 1,
-          sections: b.sections,
-          wtg: (b.sections / b.secPerTower).toFixed(1),
-          percentOfTotal: Math.round((b.sections / totalPlannedSections) * 100),
-          cumulativeSections: runningCumulative,
-          isExwMilestone: isExw,
-          isFinalMilestone: isFinal,
-          isPeak,
-          dateStr: b.dateStr,
-          cw: b.cw,
-          towerModel: b.towerModel,
-        });
-        batchCount++;
-      });
-    } else {
-      weeks.forEach((w, wIdx) => {
-        if (w.isActive) {
-          const isPeak = hasDifferentBatchSizes && w.sections === maxBatchSections && maxBatchSections > 0;
-          const isExw = w.isExw;
-          const isFinal = wIdx === weeks.length - 1 || sorted[sorted.length - 1].date === w.dateStr;
-
-          tasks.push({
-            id: `batch-${batchCount}`,
-            name: `Batch ${batchCount} (Calendar Week ${w.cw})`,
-            subtext: `${w.sections} sections • ${(w.sections / secPerTower).toFixed(1)} WTG`,
-            type: "batch",
-            colIndex: wIdx,
-            spanCols: 1,
-            sections: w.sections,
-            wtg: (w.sections / secPerTower).toFixed(1),
-            percentOfTotal: Math.round((w.sections / totalPlannedSections) * 100),
-            cumulativeSections: w.cumulativeSections,
-            isExwMilestone: isExw,
-            isFinalMilestone: isFinal,
-            isPeak,
-            dateStr: w.dateStr,
-            cw: w.cw,
-          });
-          batchCount++;
-        } else {
-          tasks.push({
-            id: `buffer-${wIdx}`,
-            name: `Plant Buffer / Gap (Calendar Week ${w.cw})`,
-            subtext: `No deliveries scheduled`,
-            type: "buffer",
-            colIndex: wIdx,
-            spanCols: 1,
-            sections: 0,
-            wtg: "0.0",
-            percentOfTotal: 0,
-            cumulativeSections: w.cumulativeSections,
-            isExwMilestone: false,
-            isFinalMilestone: false,
-            isPeak: false,
-            dateStr: w.dateStr,
-            cw: w.cw,
-          });
         }
       });
-    }
+
+      const isFirstExw = lIdx === 0;
+      const isFinalLine = lIdx === sortedLines.length - 1;
+
+      return {
+        id: l.id || `line-${lIdx}`,
+        towerModel: l.towerModel || `Model ${lIdx + 1}`,
+        totalWtg: Number(l.totalWtg) || Math.round((Number(l.totalSections) || 1) / secPerTw),
+        sectionsPerTower: secPerTw,
+        totalSections: Number(l.totalSections) || Array.from(weeklyOutputs.values()).reduce((sum, o) => sum + o.sections, 0),
+        firstExwDate: l.firstExwDate || null,
+        isFirstExw,
+        isFinalLine,
+        weeklyOutputs,
+      };
+    });
 
     return {
       weeks,
       months,
       sorted,
-      tasks,
+      towerRows,
       totalPlannedSections,
       startDate: sorted[0].date,
       endDate: sorted[sorted.length - 1].date,
@@ -11471,137 +11394,134 @@ function ConversionPage() {
                               </div>
                             </div>
 
-                            {/* Gantt Waterfall Rows */}
+                            {/* Gantt Swimlanes by Tower Model */}
                             <div className="divide-y divide-border/60">
-                              {ganttData.tasks.map((task) => {
-                                const isSummary = task.type === "summary";
-                                const isBuffer = task.type === "buffer";
-                                const isBatch = task.type === "batch";
-
-                                return (
-                                  <div
-                                    key={task.id}
-                                    className={`flex items-stretch hover:bg-muted/20 transition-colors ${
-                                      isSummary ? "bg-muted/30 font-semibold" : ""
-                                    }`}
-                                  >
-                                    {/* Left Sticky Task Description */}
-                                    <div className="w-80 shrink-0 p-3 sticky left-0 z-10 bg-card border-r border-border flex items-center justify-between gap-2 shadow-xs">
-                                      <div className="min-w-0 flex-1">
-                                        <div className="flex items-center gap-1.5 truncate">
-                                          {isSummary && <Factory className="h-4 w-4 text-primary shrink-0" />}
-                                          {isBatch && <Boxes className="h-3.5 w-3.5 text-blue-400 shrink-0" />}
-                                          {isBuffer && <Clock className="h-3.5 w-3.5 text-muted-foreground shrink-0" />}
-                                          <span className={`text-xs truncate ${isSummary ? "font-bold text-foreground" : isBuffer ? "text-muted-foreground italic" : "font-medium text-foreground"}`} title={task.name}>
-                                            {task.name}
-                                          </span>
-                                        </div>
-                                        <span className="text-[10px] text-muted-foreground block truncate mt-0.5">
-                                          {task.subtext}
-                                        </span>
-                                      </div>
-
-                                      {/* Badges on left */}
-                                      <div className="shrink-0 flex items-center gap-1">
-                                        {task.isExwMilestone && (
-                                          <Badge className="bg-indigo-500/20 text-indigo-300 border-indigo-500/40 text-[9px] h-5 px-1.5 font-bold">
-                                            <Flag className="h-2.5 w-2.5 mr-0.5" /> 1st EXW
-                                          </Badge>
-                                        )}
-                                        {task.isPeak && (
-                                          <Badge className="bg-amber-500/20 text-amber-300 border-amber-500/40 text-[9px] h-5 px-1.5 font-bold">
-                                            Peak
-                                          </Badge>
-                                        )}
-                                        {task.isFinalMilestone && (
-                                          <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 text-[9px] h-5 px-1.5 font-bold">
-                                            <CheckCircle2 className="h-2.5 w-2.5 mr-0.5" /> Final
-                                          </Badge>
-                                        )}
-                                      </div>
+                              {/* Row 1: Consolidated Project Scope Bar */}
+                              <div className="flex items-stretch bg-muted/30 font-semibold hover:bg-muted/40 transition-colors">
+                                <div className="w-80 shrink-0 p-3 sticky left-0 z-10 bg-card border-r border-border flex items-center justify-between gap-2 shadow-xs">
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-1.5 truncate">
+                                      <Factory className="h-4 w-4 text-primary shrink-0" />
+                                      <span className="text-xs font-bold text-foreground truncate" title="Project Scope">
+                                        Project Scope
+                                      </span>
                                     </div>
+                                    <span className="text-[10px] text-muted-foreground block truncate mt-0.5">
+                                      {capaSchedule.towerModel || "Tower"} • {ganttData.totalPlannedSections} Total Sections
+                                    </span>
+                                  </div>
+                                  <Badge className="bg-primary/10 text-primary border-primary/30 text-[9px] h-5 px-1.5 font-bold">
+                                    Consolidated
+                                  </Badge>
+                                </div>
 
-                                    {/* Right Gantt Timeline Grid Track */}
-                                    <div className="flex-1">
-                                      <div
-                                        className="grid h-full items-center py-2 px-1 relative"
-                                        style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(120px, 1fr))` }}
-                                      >
-                                        {/* Vertical background grid guide lines */}
-                                        {ganttData.weeks.map((_, colIdx) => (
-                                          <div
-                                            key={colIdx}
-                                            className="absolute top-0 bottom-0 pointer-events-none border-r border-border/25"
-                                            style={{
-                                              left: `${(colIdx / ganttData.weeks.length) * 100}%`,
-                                              width: `${(1 / ganttData.weeks.length) * 100}%`,
-                                            }}
-                                          />
-                                        ))}
-
-                                        {/* Case 1: Summary Bar (Spans all weeks) */}
-                                        {isSummary && (
-                                          <div
-                                            style={{ gridColumn: `1 / -1` }}
-                                            className="relative z-1 h-9 rounded-lg bg-linear-to-r from-blue-600 via-indigo-600 to-emerald-600 text-white shadow-sm px-3 flex items-center justify-between text-xs font-bold"
-                                          >
-                                            <span className="flex items-center gap-1.5 truncate">
-                                              <Factory className="h-3.5 w-3.5 text-white/90 shrink-0" />
-                                              <span className="truncate">{capaSchedule.supplierName} • {task.sections} Sections ({task.wtg} WTG)</span>
-                                            </span>
-                                            <span className="font-mono text-[11px] bg-black/25 px-2 py-0.5 rounded shrink-0">
-                                              {ganttData.durationWeeks} Weeks
-                                            </span>
-                                          </div>
-                                        )}
-
-                                        {/* Case 2: Batch Bar (Positioned in its specific column: Waterfall cascade) */}
-                                        {isBatch && (
-                                          <div
-                                            style={{ gridColumnStart: task.colIndex + 1, gridColumnEnd: task.colIndex + 2 }}
-                                            className="relative z-1 px-1"
-                                          >
-                                            <div
-                                              className={`h-9 rounded-lg flex items-center justify-between px-2.5 text-xs font-bold shadow-xs transition-transform hover:scale-[1.02] cursor-pointer ${
-                                                task.isPeak
-                                                  ? "bg-linear-to-r from-amber-500 to-orange-500 text-white border border-amber-400/80 shadow-amber-500/20"
-                                                  : task.isExwMilestone
-                                                  ? "bg-linear-to-r from-indigo-600 to-blue-600 text-white border border-indigo-400/80 shadow-indigo-500/20"
-                                                  : "bg-primary text-primary-foreground border border-primary/70"
-                                              }`}
-                                              title={`${task.name}: ${task.sections} sections (${task.wtg} WTG) • Cumulative: ${task.cumulativeSections}/${ganttData.totalPlannedSections} sec`}
-                                            >
-                                              <span className="font-mono font-bold whitespace-nowrap">
-                                                {task.sections} sec
-                                              </span>
-                                              <span className="text-[10px] font-mono opacity-90 whitespace-nowrap">
-                                                {task.wtg} WTG
-                                              </span>
-                                            </div>
-                                          </div>
-                                        )}
-
-                                        {/* Case 3: Buffer / Holgura (Dashed empty week) */}
-                                        {isBuffer && (
-                                          <div
-                                            style={{ gridColumnStart: task.colIndex + 1, gridColumnEnd: task.colIndex + 2 }}
-                                            className="relative z-1 px-1"
-                                          >
-                                            <div
-                                              className="h-8 rounded-lg border border-dashed border-border/60 bg-muted/15 flex items-center justify-center text-[10px] font-mono text-muted-foreground/60 italic"
-                                              title={`CW ${task.cw}: No production scheduled`}
-                                            >
-                                              Buffer
-                                            </div>
-                                          </div>
-                                        )}
-                                      </div>
+                                <div className="flex-1">
+                                  <div
+                                    className="grid h-full items-center py-2 px-1 relative"
+                                    style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(120px, 1fr))` }}
+                                  >
+                                    <div
+                                      style={{ gridColumn: "1 / -1" }}
+                                      className="relative z-1 h-9 rounded-lg bg-linear-to-r from-blue-600 via-indigo-600 to-emerald-600 text-white shadow-sm px-3 flex items-center justify-between text-xs font-bold"
+                                    >
+                                      <span className="flex items-center gap-1.5 truncate">
+                                        <Factory className="h-3.5 w-3.5 text-white/90 shrink-0" />
+                                        <span className="truncate">
+                                          {capaSchedule.supplierName} • {ganttData.totalPlannedSections} Sections ({capaSchedule.totalWtg || (ganttData.totalPlannedSections / (Number(capaSchedule.sectionsPerTower) || 1)).toFixed(1)} WTG)
+                                        </span>
+                                      </span>
+                                      <span className="font-mono text-[11px] bg-black/25 px-2 py-0.5 rounded shrink-0">
+                                        {ganttData.durationWeeks} Weeks
+                                      </span>
                                     </div>
                                   </div>
-                                );
-                              })}
+                                </div>
+                              </div>
 
-                              {/* Footer Progress Ramp-up Row */}
+                              {/* Row 2+: Tower Model Swimlanes */}
+                              {ganttData.towerRows.map((row) => (
+                                <div
+                                  key={row.id}
+                                  className="flex items-stretch hover:bg-muted/15 transition-colors"
+                                >
+                                  {/* Left Sticky Tower Model Info */}
+                                  <div className="w-80 shrink-0 p-3 sticky left-0 z-10 bg-card border-r border-border flex items-center justify-between gap-2 shadow-xs">
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center gap-1.5 truncate">
+                                        <Layers className="h-3.5 w-3.5 text-blue-400 shrink-0" />
+                                        <span className="text-xs font-bold text-foreground truncate" title={row.towerModel}>
+                                          {row.towerModel}
+                                        </span>
+                                      </div>
+                                      <span className="text-[10px] text-muted-foreground block truncate mt-0.5">
+                                        {row.totalWtg} WTG • {row.sectionsPerTower} sec/tw • {row.totalSections} Total Sec
+                                      </span>
+                                    </div>
+
+                                    {/* Milestones badges on left */}
+                                    <div className="shrink-0 flex items-center gap-1">
+                                      {row.isFirstExw && (
+                                        <Badge className="bg-indigo-500/20 text-indigo-300 border-indigo-500/40 text-[9px] h-5 px-1.5 font-bold">
+                                          <Flag className="h-2.5 w-2.5 mr-0.5" /> 1st EXW
+                                        </Badge>
+                                      )}
+                                      {row.isFinalLine && (
+                                        <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 text-[9px] h-5 px-1.5 font-bold">
+                                          <CheckCircle2 className="h-2.5 w-2.5 mr-0.5" /> Final
+                                        </Badge>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  {/* Right Timeline Grid Track */}
+                                  <div className="flex-1">
+                                    <div
+                                      className="grid h-full items-center py-2 px-1 relative"
+                                      style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(120px, 1fr))` }}
+                                    >
+                                      {/* Vertical background grid guide lines */}
+                                      {ganttData.weeks.map((_, colIdx) => (
+                                        <div
+                                          key={colIdx}
+                                          className="absolute top-0 bottom-0 pointer-events-none border-r border-border/25"
+                                          style={{
+                                            left: `${(colIdx / ganttData.weeks.length) * 100}%`,
+                                            width: `${(1 / ganttData.weeks.length) * 100}%`,
+                                          }}
+                                        />
+                                      ))}
+
+                                      {/* Calendar Week Cells */}
+                                      {ganttData.weeks.map((w, colIdx) => {
+                                        const output = row.weeklyOutputs.get(colIdx);
+                                        return (
+                                          <div key={colIdx} className="px-1 relative z-1 h-full flex items-center justify-center">
+                                            {output ? (
+                                              <div
+                                                className="w-full h-10 rounded-lg bg-linear-to-r from-blue-600/90 to-indigo-600/90 text-white border border-blue-400/80 shadow-xs hover:scale-[1.02] transition-transform cursor-pointer flex flex-col items-center justify-center px-1"
+                                                title={`${row.towerModel} • Calendar Week ${w.cw}: ${output.sections} sections (${output.wtg} WTG)`}
+                                              >
+                                                <span className="font-mono text-xs font-bold leading-tight whitespace-nowrap">
+                                                  {output.sections} sec
+                                                </span>
+                                                <span className="font-mono text-[9px] text-white/80 leading-none mt-0.5 whitespace-nowrap">
+                                                  {output.wtg} WTG
+                                                </span>
+                                              </div>
+                                            ) : (
+                                              <span className="text-xs text-muted-foreground/30 font-mono select-none">
+                                                —
+                                              </span>
+                                            )}
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                </div>
+                              ))}
+
+                            {/* Footer Progress Ramp-up Row */}
                               <div className="flex items-stretch bg-muted/40 font-semibold border-t-2 border-border">
                                 <div className="w-80 shrink-0 p-3 sticky left-0 z-10 bg-muted/80 border-r border-border flex items-center justify-between">
                                   <span className="text-xs font-bold text-foreground">
@@ -11681,7 +11601,54 @@ function ConversionPage() {
 
                     {/* TABLE BREAKDOWN VIEW */}
                     {capaViewMode === "table" && (
-                      <div className="border border-border rounded-xl overflow-hidden">
+                      <div className="space-y-4">
+                        {capaSchedule.lines && capaSchedule.lines.length > 1 && (
+                          <div className="border border-border rounded-xl overflow-hidden">
+                            <div className="bg-muted/60 px-4 py-2 text-xs font-bold text-foreground border-b border-border flex items-center justify-between">
+                              <span className="flex items-center gap-1.5">
+                                <Layers className="h-3.5 w-3.5 text-primary" />
+                                Consolidated Tower Models Scope ({capaSchedule.lines.length} Lines)
+                              </span>
+                              <span className="font-mono text-[11px] text-muted-foreground">
+                                Total: {capaSchedule.totalWtg} WTG • {capaSchedule.totalSections} Sections
+                              </span>
+                            </div>
+                            <Table>
+                              <TableHeader className="bg-muted/30">
+                                <TableRow className="h-8">
+                                  <TableHead className="text-xs font-semibold pl-4">Tower Model</TableHead>
+                                  <TableHead className="text-xs font-semibold text-right">Scope (WTG)</TableHead>
+                                  <TableHead className="text-xs font-semibold text-right">Sections / Tower</TableHead>
+                                  <TableHead className="text-xs font-semibold text-right">Total Sections</TableHead>
+                                  <TableHead className="text-xs font-semibold text-right pr-4">1st EXW Date</TableHead>
+                                </TableRow>
+                              </TableHeader>
+                              <TableBody>
+                                {capaSchedule.lines.map((line, lIdx) => (
+                                  <TableRow key={line.id || lIdx} className="h-8 border-b border-border/50 hover:bg-muted/20">
+                                    <TableCell className="pl-4 font-mono font-bold text-xs text-foreground">
+                                      {line.towerModel || `Line ${lIdx + 1}`}
+                                    </TableCell>
+                                    <TableCell className="text-right font-mono text-xs text-foreground">
+                                      {line.totalWtg} WTG
+                                    </TableCell>
+                                    <TableCell className="text-right font-mono text-xs text-muted-foreground">
+                                      {line.sectionsPerTower} sec / tower
+                                    </TableCell>
+                                    <TableCell className="text-right font-mono font-bold text-xs text-foreground">
+                                      {line.totalSections} sec
+                                    </TableCell>
+                                    <TableCell className="text-right font-mono text-xs text-indigo-400 pr-4">
+                                      {line.firstExwDate || "—"}
+                                    </TableCell>
+                                  </TableRow>
+                                ))}
+                              </TableBody>
+                            </Table>
+                          </div>
+                        )}
+
+                        <div className="border border-border rounded-xl overflow-hidden">
                         <Table>
                           <TableHeader className="bg-muted/50">
                             <TableRow className="h-8">
@@ -11729,7 +11696,8 @@ function ConversionPage() {
                           </TableBody>
                         </Table>
                       </div>
-                    )}
+                    </div>
+                  )}
                   </div>
                 ) : (
                   <div className="rounded-2xl border border-dashed border-border bg-muted/20 p-8 text-center space-y-3">
