@@ -2176,7 +2176,7 @@ function ConversionPage() {
 
     const months: Array<{ label: string; span: number }> = [];
     weeks.forEach((w) => {
-      const mLabel = w.date.toLocaleDateString("en-GB", { month: "short", year: "numeric" });
+      const mLabel = w.date.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
       const last = months[months.length - 1];
       if (last && last.label === mLabel) {
         last.span++;
@@ -2219,7 +2219,7 @@ function ConversionPage() {
     // Summary task: Full scope
     tasks.push({
       id: "summary-all",
-      name: `Total Project Fabrication: ${capaSchedule.supplierName}`,
+      name: "Project Scope",
       subtext: `${capaSchedule.towerModel || "Tower"} • ${totalPlannedSections} Total Sections`,
       type: "summary",
       colIndex: 0,
@@ -11291,14 +11291,8 @@ function ConversionPage() {
                           <Clock className="h-4 w-4 text-primary" />
                           <span>Manufacturing Schedule & Gantt Diagram</span>
                         </h4>
-                        <p className="text-xs text-muted-foreground">
-                          Planned output of tower sections scheduled per calendar week at {capaSchedule.supplierName}
-                        </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <Badge variant="outline" className="bg-background/80 font-mono">
-                          {ganttData.durationWeeks} Weeks Span ({ganttData.activeWeeksCount} Active Batches)
-                        </Badge>
                         <Badge variant="secondary" className="bg-primary/10 text-primary font-mono font-bold">
                           {ganttData.totalPlannedSections} Planned Sections
                         </Badge>
@@ -11356,7 +11350,7 @@ function ConversionPage() {
                                 {/* Months Row */}
                                 <div
                                   className="grid border-b border-border/60"
-                                  style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(88px, 1fr))` }}
+                                  style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(120px, 1fr))` }}
                                 >
                                   {ganttData.months.map((m, mIdx) => (
                                     <div
@@ -11372,7 +11366,7 @@ function ConversionPage() {
                                 {/* Calendar Weeks Sub-Header Row */}
                                 <div
                                   className="grid"
-                                  style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(88px, 1fr))` }}
+                                  style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(120px, 1fr))` }}
                                 >
                                   {ganttData.weeks.map((w, wIdx) => (
                                     <div
@@ -11385,11 +11379,11 @@ function ConversionPage() {
                                           : "bg-muted/10 text-muted-foreground/60"
                                       }`}
                                     >
-                                      <span className="font-mono text-[11px] block font-bold leading-none">
-                                        CW {w.cw}
+                                      <span className="font-mono text-[10px] block font-bold leading-none whitespace-nowrap">
+                                        Calendar Week {w.cw}
                                       </span>
-                                      <span className="text-[9px] text-muted-foreground font-mono mt-0.5 block leading-none">
-                                        {w.date.toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}
+                                      <span className="text-[9.5px] text-muted-foreground font-mono mt-0.5 block leading-none whitespace-nowrap">
+                                        {w.date.toLocaleDateString("en-GB", { day: "2-digit", month: "long" })}
                                       </span>
                                     </div>
                                   ))}
@@ -11451,7 +11445,7 @@ function ConversionPage() {
                                     <div className="flex-1">
                                       <div
                                         className="grid h-full items-center py-2 px-1 relative"
-                                        style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(88px, 1fr))` }}
+                                        style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(120px, 1fr))` }}
                                       >
                                         {/* Vertical background grid guide lines */}
                                         {ganttData.weeks.map((_, colIdx) => (
@@ -11540,7 +11534,7 @@ function ConversionPage() {
                                 <div className="flex-1">
                                   <div
                                     className="grid h-full items-center py-2 px-1"
-                                    style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(88px, 1fr))` }}
+                                    style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(120px, 1fr))` }}
                                   >
                                     {ganttData.weeks.map((w, wIdx) => {
                                       const pct = Math.min(100, Math.round((w.cumulativeSections / ganttData.totalPlannedSections) * 100));
