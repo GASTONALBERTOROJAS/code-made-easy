@@ -65,7 +65,7 @@ import {
   type ProjectTcoRecord,
   type TcoCatalogStats,
 } from "@/functions/tco";
-import { getProjectCapaSchedule } from "@/functions/capa-planning";
+import { getProjectCapaSchedule, type CapaProjectScheduleData, type WeeklyProductionEntry } from "@/functions/capa-planning";
 import { TcoFullDocumentView } from "@/components/tco-full-document";
 import { ConversionManufacturersTab } from "@/components/conversion/manufacturers-tab";
 import { useI18n } from "@/lib/i18n";
@@ -1685,6 +1685,8 @@ function ConversionPage() {
   const [rfqModalTab, setRfqModalTab] = useState<"scope" | "contracts" | "manufacturers" | "schedule" | "tco">("scope");
   const [capaSchedule, setCapaSchedule] = useState<Awaited<ReturnType<typeof getProjectCapaSchedule>>>(null);
   const [isLoadingCapaSchedule, setIsLoadingCapaSchedule] = useState(false);
+  const [activeDeliveryTm, setActiveDeliveryTm] = useState<string>("");
+  const [deliverySchedulesByManufacturer, setDeliverySchedulesByManufacturer] = useState<Record<string, CapaProjectScheduleData>>({});
   const [expandedContracts, setExpandedContracts] = useState<{
     steel: boolean;
     flanges: boolean;
@@ -2080,6 +2082,7 @@ function ConversionPage() {
   useEffect(() => {
     if (!newRfqProjectName) {
       setCapaSchedule(null);
+      setDeliverySchedulesByManufacturer({});
       return;
     }
     let isMounted = true;
@@ -2091,7 +2094,10 @@ function ConversionPage() {
       },
     })
       .then((res) => {
-        if (isMounted) setCapaSchedule(res);
+        if (isMounted) {
+          setCapaSchedule(res);
+          setDeliverySchedulesByManufacturer({});
+        }
       })
       .catch((err) => {
         console.error("Failed to load Capa Planning schedule:", err);
@@ -2106,11 +2112,177 @@ function ConversionPage() {
     };
   }, [newRfqProjectName, selectedProject]);
 
+  const currentDeliveryTm = activeDeliveryTm || newRfqManufacturers[0] || capaSchedule?.supplierName || "Default";
+
+  const currentDeliverySchedule: CapaProjectScheduleData | null = useMemo(() => {
+    if (deliverySchedulesByManufacturer[currentDeliveryTm]) {
+      return deliverySchedulesByManufacturer[currentDeliveryTm];
+    }
+    if (capaSchedule) {
+      return {
+        ...capaSchedule,
+        supplierName: currentDeliveryTm,
+        lines: capaSchedule.lines?.map((l) => ({
+          ...l,
+          weeklySchedule: (l.weeklySchedule || []).map((w) => ({ ...w })),
+        })) || [],
+        weeklySchedule: (capaSchedule.weeklySchedule || []).map((w) => ({ ...w })),
+      };
+    }
+    return null;
+  }, [deliverySchedulesByManufacturer, currentDeliveryTm, capaSchedule]);
+
+  const handleShiftFirstExw = (newDateStr: string) => {
+    if (!newDateStr) return;
+    const cur = currentDeliverySchedule;
+    if (!cur || !cur.weeklySchedule || cur.weeklySchedule.length === 0) return;
+
+    const currentFirstDate = cur.firstExwDate || cur.weeklySchedule[0]?.date;
+    if (!currentFirstDate) return;
+
+    const oldD = new Date(currentFirstDate);
+    const newD = new Date(newDateStr);
+    const diffWeeks = Math.round((newD.getTime() - oldD.getTime()) / (7 * 24 * 60 * 60 * 1000));
+
+    if (diffWeeks === 0) {
+      const updated: CapaProjectScheduleData = {
+        ...cur,
+        firstExwDate: newDateStr,
+      };
+      setDeliverySchedulesByManufacturer((prev) => ({
+        ...prev,
+        [currentDeliveryTm]: updated,
+      }));
+      return;
+    }
+
+    const shiftDate = (dStr: string) => {
+      const d = new Date(dStr);
+      d.setDate(d.getDate() + diffWeeks * 7);
+      return d.toISOString().split("T")[0];
+    };
+
+    const shiftCw = (cw: number) => {
+      let next = (cw + diffWeeks) % 52;
+      if (next <= 0) next += 52;
+      return next;
+    };
+
+    const updated = JSON.parse(JSON.stringify(cur)) as CapaProjectScheduleData;
+    updated.firstExwDate = newDateStr;
+
+    if (updated.weeklySchedule) {
+      updated.weeklySchedule = updated.weeklySchedule.map((w) => ({
+        ...w,
+        date: shiftDate(w.date),
+        cw: shiftCw(w.cw),
+      }));
+    }
+
+    if (updated.lines) {
+      updated.lines = updated.lines.map((l) => ({
+        ...l,
+        firstExwDate: l.firstExwDate ? shiftDate(l.firstExwDate) : null,
+        weeklySchedule: (l.weeklySchedule || []).map((w) => ({
+          ...w,
+          date: shiftDate(w.date),
+          cw: shiftCw(w.cw),
+        })),
+      }));
+    }
+
+    setDeliverySchedulesByManufacturer((prev) => ({
+      ...prev,
+      [currentDeliveryTm]: updated,
+    }));
+  };
+
+  const handleUpdateWeekSections = (towerModel: string, dateStr: string, newSections: number) => {
+    const cur = currentDeliverySchedule;
+    if (!cur) return;
+
+    const updated = JSON.parse(JSON.stringify(cur)) as CapaProjectScheduleData;
+
+    if (updated.lines && updated.lines.length > 0) {
+      const line = updated.lines.find((l) => l.towerModel === towerModel);
+      if (line) {
+        line.weeklySchedule = line.weeklySchedule || [];
+        const existingIdx = line.weeklySchedule.findIndex((w) => w.date === dateStr);
+        if (existingIdx >= 0) {
+          if (newSections > 0) {
+            line.weeklySchedule[existingIdx].sections = newSections;
+          } else {
+            line.weeklySchedule.splice(existingIdx, 1);
+          }
+        } else if (newSections > 0) {
+          const targetW = ganttData?.weeks.find((w) => w.dateStr === dateStr);
+          line.weeklySchedule.push({
+            col: "",
+            cw: targetW?.cw || 1,
+            date: dateStr,
+            sections: newSections,
+            towerModel: line.towerModel,
+          });
+          line.weeklySchedule.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+        }
+
+        line.totalSections = line.weeklySchedule.reduce((sum, w) => sum + (w.sections || 0), 0);
+        if (line.sectionsPerTower && line.sectionsPerTower > 0) {
+          line.totalWtg = Math.round((line.totalSections / line.sectionsPerTower) * 10) / 10;
+        }
+        line.firstExwDate = line.weeklySchedule[0]?.date || null;
+      }
+    }
+
+    const weeklyByDate = new Map<string, WeeklyProductionEntry>();
+    for (const l of updated.lines || []) {
+      for (const w of l.weeklySchedule || []) {
+        if (!w.date || !w.sections) continue;
+        const exist = weeklyByDate.get(w.date);
+        if (exist) {
+          exist.sections += w.sections;
+        } else {
+          weeklyByDate.set(w.date, {
+            col: w.col,
+            cw: w.cw,
+            date: w.date,
+            sections: w.sections,
+          });
+        }
+      }
+    }
+
+    updated.weeklySchedule = Array.from(weeklyByDate.values()).sort(
+      (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
+    );
+    updated.totalSections = updated.weeklySchedule.reduce((sum, w) => sum + (w.sections || 0), 0);
+    updated.firstExwDate = updated.weeklySchedule[0]?.date || null;
+    if (updated.lines && updated.lines.length > 0) {
+      updated.totalWtg = updated.lines.reduce((sum, l) => sum + (l.totalWtg || 0), 0);
+    }
+
+    setDeliverySchedulesByManufacturer((prev) => ({
+      ...prev,
+      [currentDeliveryTm]: updated,
+    }));
+  };
+
+  const handleResetToCapaBaseline = (mName: string) => {
+    if (!capaSchedule) return;
+    const freshCopy: CapaProjectScheduleData = JSON.parse(JSON.stringify(capaSchedule));
+    freshCopy.supplierName = mName;
+    setDeliverySchedulesByManufacturer((prev) => ({
+      ...prev,
+      [mName]: freshCopy,
+    }));
+  };
+
   const ganttData = useMemo(() => {
-    if (!capaSchedule?.weeklySchedule || capaSchedule.weeklySchedule.length === 0) {
+    const scheduleToUse = currentDeliverySchedule || capaSchedule;
+    if (!scheduleToUse?.weeklySchedule || scheduleToUse.weeklySchedule.length === 0) {
       return null;
     }
-    const sorted = [...capaSchedule.weeklySchedule].sort(
+    const sorted = [...scheduleToUse.weeklySchedule].sort(
       (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
     );
     if (sorted.length === 0) return null;
@@ -2154,10 +2326,10 @@ function ConversionPage() {
       const cw = match?.cw || 1 + Math.ceil((firstThursday - target.valueOf()) / 604800000);
 
       const isExw = Boolean(
-        capaSchedule.firstExwDate &&
-          (isoDate === capaSchedule.firstExwDate ||
-            (cur.getTime() <= new Date(capaSchedule.firstExwDate).getTime() &&
-              new Date(capaSchedule.firstExwDate).getTime() < cur.getTime() + 7 * 86400000))
+        scheduleToUse.firstExwDate &&
+          (isoDate === scheduleToUse.firstExwDate ||
+            (cur.getTime() <= new Date(scheduleToUse.firstExwDate).getTime() &&
+              new Date(scheduleToUse.firstExwDate).getTime() < cur.getTime() + 7 * 86400000))
       );
 
       weeks.push({
@@ -2185,11 +2357,11 @@ function ConversionPage() {
     });
 
     const totalPlannedSections =
-      Number(capaSchedule.totalSections) ||
+      Number(scheduleToUse.totalSections) ||
       sorted.reduce((sum, w) => sum + (w.sections || 0), 0) ||
       1;
 
-    const secPerTower = Number(capaSchedule.sectionsPerTower) || 1;
+    const secPerTower = Number(scheduleToUse.sectionsPerTower) || 1;
     let maxBatchSections = 0;
     sorted.forEach((s) => {
       if (s.sections > maxBatchSections) maxBatchSections = s.sections;
@@ -2207,21 +2379,21 @@ function ConversionPage() {
       weeklyOutputs: Map<number, { sections: number; wtg: string; dateStr: string; cw: number }>;
     }
 
-    const linesToRender = capaSchedule.lines && capaSchedule.lines.length > 0
-      ? capaSchedule.lines
+    const linesToRender = scheduleToUse.lines && scheduleToUse.lines.length > 0
+      ? scheduleToUse.lines
       : [{
-          id: capaSchedule.id,
-          projectKey: capaSchedule.projectKey,
-          projectId: capaSchedule.projectId,
-          projectName: capaSchedule.projectName,
-          pspElement: capaSchedule.pspElement,
-          towerModel: capaSchedule.towerModel || "Standard Tower",
-          supplierName: capaSchedule.supplierName,
-          firstExwDate: capaSchedule.firstExwDate,
-          totalWtg: capaSchedule.totalWtg || 1,
-          sectionsPerTower: capaSchedule.sectionsPerTower || 1,
+          id: scheduleToUse.id,
+          projectKey: scheduleToUse.projectKey,
+          projectId: scheduleToUse.projectId,
+          projectName: scheduleToUse.projectName,
+          pspElement: scheduleToUse.pspElement,
+          towerModel: scheduleToUse.towerModel || "Standard Tower",
+          supplierName: scheduleToUse.supplierName,
+          firstExwDate: scheduleToUse.firstExwDate,
+          totalWtg: scheduleToUse.totalWtg || 1,
+          sectionsPerTower: scheduleToUse.sectionsPerTower || 1,
           totalSections: totalPlannedSections,
-          weeklySchedule: capaSchedule.weeklySchedule || [],
+          weeklySchedule: scheduleToUse.weeklySchedule || [],
         }];
 
     // Sort lines by their earliest scheduled date
@@ -2232,7 +2404,7 @@ function ConversionPage() {
     });
 
     const towerRows: TowerModelGanttRow[] = sortedLines.map((l, lIdx) => {
-      const secPerTw = Number(l.sectionsPerTower) || Number(capaSchedule.sectionsPerTower) || 1;
+      const secPerTw = Number(l.sectionsPerTower) || Number(scheduleToUse.sectionsPerTower) || 1;
       const weeklyOutputs = new Map<number, { sections: number; wtg: string; dateStr: string; cw: number }>();
 
       (l.weeklySchedule || []).forEach((entry) => {
@@ -2277,7 +2449,7 @@ function ConversionPage() {
       activeWeeksCount: sorted.length,
       maxBatchSections,
     };
-  }, [capaSchedule]);
+  }, [currentDeliverySchedule, capaSchedule]);
 
   const filteredProjectsForSelect = useMemo(() => {
     if (!projectSearchQuery.trim()) {
@@ -11193,6 +11365,57 @@ function ConversionPage() {
                   </div>
                 </div>
 
+                {/* Manufacturer Selector Bar (Step 2 Fabricators) */}
+                {newRfqManufacturers.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 bg-muted/40 p-3 rounded-xl border border-border">
+                    <div className="flex items-center gap-2">
+                      <Factory className="h-4 w-4 text-primary" />
+                      <span className="text-xs font-semibold text-foreground">
+                        Fabricator Delivery Schedule ({newRfqManufacturers.length} selected):
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {newRfqManufacturers.map((mName) => {
+                        const isActive = currentDeliveryTm === mName;
+                        const isCustomized = Boolean(deliverySchedulesByManufacturer[mName]);
+                        return (
+                          <Button
+                            key={mName}
+                            type="button"
+                            size="sm"
+                            variant={isActive ? "default" : "outline"}
+                            onClick={() => setActiveDeliveryTm(mName)}
+                            className={`h-7 px-3 text-xs font-semibold gap-1.5 ${
+                              isActive ? "shadow-xs" : "bg-card hover:bg-muted"
+                            }`}
+                          >
+                            <Factory className="h-3 w-3" />
+                            <span>{mName}</span>
+                            {isCustomized && (
+                              <Badge className="ml-1 h-3.5 px-1 text-[8px] bg-primary/20 text-primary border-0 font-mono">
+                                Custom
+                              </Badge>
+                            )}
+                          </Button>
+                        );
+                      })}
+                      {deliverySchedulesByManufacturer[currentDeliveryTm] && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => handleResetToCapaBaseline(currentDeliveryTm)}
+                          className="h-7 text-xs text-muted-foreground hover:text-foreground gap-1 ml-2"
+                          title="Reset this manufacturer's schedule to central Capa Planning baseline"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          <span>Reset to Capa</span>
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 {/* Key Schedule Metrics */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
                   {/* Tower Manufacturer */}
@@ -11200,21 +11423,31 @@ function ConversionPage() {
                     <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                       <Factory className="h-3 w-3 text-emerald-400" /> Tower Manufacturer
                     </span>
-                    <div className="font-bold text-foreground text-sm truncate" title={capaSchedule?.supplierName || "—"}>
-                      {capaSchedule?.supplierName || "—"}
+                    <div className="font-bold text-foreground text-sm truncate" title={currentDeliverySchedule?.supplierName || currentDeliveryTm}>
+                      {currentDeliverySchedule?.supplierName || currentDeliveryTm}
                     </div>
-                    <span className="text-[10px] text-muted-foreground">Assigned Fabricator</span>
+                    <span className="text-[10px] text-muted-foreground">Active Fabricator</span>
                   </div>
 
-                  {/* First EXW Date */}
-                  <div className="p-3.5 rounded-xl border border-indigo-500/30 bg-indigo-500/5 space-y-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-400 flex items-center gap-1.5">
-                      <Calendar className="h-3 w-3" /> First EXW Date
-                    </span>
-                    <div className="font-bold text-indigo-300 text-sm font-mono">
-                      {capaSchedule?.firstExwDate || "—"}
+                  {/* First EXW Date (Editable with Auto Shift) */}
+                  <div className="p-3.5 rounded-xl border border-indigo-500/40 bg-indigo-500/10 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-400 flex items-center gap-1.5">
+                        <Calendar className="h-3 w-3" /> 1st EXW Date
+                      </span>
+                      <Badge className="bg-indigo-500/20 text-indigo-300 border-indigo-500/30 text-[9px] h-4 px-1 font-mono">
+                        Auto-Shift
+                      </Badge>
                     </div>
-                    <span className="text-[10px] text-muted-foreground">Start of ex-works completion</span>
+                    <input
+                      type="date"
+                      value={currentDeliverySchedule?.firstExwDate || ""}
+                      onChange={(e) => handleShiftFirstExw(e.target.value)}
+                      className="w-full bg-background/90 border border-indigo-500/40 focus:border-indigo-400 rounded-md px-2 py-0.5 text-xs font-mono font-bold text-foreground focus:outline-hidden"
+                    />
+                    <span className="text-[9.5px] text-muted-foreground block truncate">
+                      Shifts all manufacturing weeks
+                    </span>
                   </div>
 
                   {/* Tower Model & Sections */}
@@ -11222,13 +11455,13 @@ function ConversionPage() {
                     <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                       <Layers className="h-3 w-3 text-blue-400" /> Tower Spec
                     </span>
-                    <div className="font-bold text-foreground text-sm truncate" title={capaSchedule?.towerModel || selectedProject?.model || "—"}>
-                      {capaSchedule?.towerModel || selectedProject?.model || "—"}
+                    <div className="font-bold text-foreground text-sm truncate" title={currentDeliverySchedule?.towerModel || selectedProject?.model || "—"}>
+                      {currentDeliverySchedule?.towerModel || selectedProject?.model || "—"}
                     </div>
                     <span className="text-[10px] text-muted-foreground font-mono">
-                      {capaSchedule?.lines && capaSchedule.lines.length > 1
-                        ? `${capaSchedule.lines.length} Tower Models Consolidated`
-                        : capaSchedule?.sectionsPerTower ? `${capaSchedule.sectionsPerTower} sections / tower` : "—"}
+                      {currentDeliverySchedule?.lines && currentDeliverySchedule.lines.length > 1
+                        ? `${currentDeliverySchedule.lines.length} Tower Models Consolidated`
+                        : currentDeliverySchedule?.sectionsPerTower ? `${currentDeliverySchedule.sectionsPerTower} sections / tower` : "—"}
                     </span>
                   </div>
 
@@ -11238,45 +11471,45 @@ function ConversionPage() {
                       <Target className="h-3 w-3 text-primary" /> Volume Scope
                     </span>
                     <div className="font-bold text-foreground text-sm">
-                      {capaSchedule?.totalWtg || newRfqQty || 0} WTG
+                      {currentDeliverySchedule?.totalWtg || newRfqQty || 0} WTG
                     </div>
                     <span className="text-[10px] text-muted-foreground font-mono">
-                      {capaSchedule?.totalSections ? `${capaSchedule.totalSections} total sections` : "—"}
+                      {currentDeliverySchedule?.totalSections ? `${currentDeliverySchedule.totalSections} total sections` : "—"}
                     </span>
                   </div>
 
                   {/* PSP Element */}
                   <div className="p-3.5 rounded-xl border border-border bg-card/60 space-y-1">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                      <Info className="h-3 w-3 text-amber-400" /> Project PSP
+                      <Info className="h-3 w-3 text-amber-400" /> Project PSP (Col M)
                     </span>
-                    <div className="font-mono font-bold text-foreground text-sm truncate" title={capaSchedule?.pspElement || "—"}>
-                      {capaSchedule?.pspElement || "—"}
+                    <div className="font-mono font-bold text-foreground text-sm truncate" title={currentDeliverySchedule?.pspElement || "—"}>
+                      {currentDeliverySchedule?.pspElement || "—"}
                     </div>
-                    <span className="text-[10px] text-muted-foreground">Project code</span>
+                    <span className="text-[10px] text-muted-foreground">WBS / Element Code</span>
                   </div>
                 </div>
 
                 {/* Production Calendar Timeline & Gantt Chart */}
-                {capaSchedule?.weeklySchedule && capaSchedule.weeklySchedule.length > 0 && ganttData ? (
+                {currentDeliverySchedule?.weeklySchedule && currentDeliverySchedule.weeklySchedule.length > 0 && ganttData ? (
                   <div className="rounded-2xl border border-border bg-card/80 p-5 space-y-4">
                     <div className="flex items-center justify-between gap-3 border-b border-border/60 pb-3">
                       <div>
                         <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
                           <Clock className="h-4 w-4 text-primary" />
-                          <span>Manufacturing Schedule & Gantt Diagram</span>
+                          <span>Manufacturing Schedule & Gantt Diagram • {currentDeliveryTm}</span>
                         </h4>
                       </div>
                     </div>
 
                     {/* Consolidated Multi-Line Banner */}
-                    {capaSchedule.lines && capaSchedule.lines.length > 1 && (
+                    {currentDeliverySchedule.lines && currentDeliverySchedule.lines.length > 1 && (
                       <div className="flex flex-wrap items-center gap-2 p-3 bg-muted/40 border border-border/80 rounded-xl text-xs">
                         <span className="text-[11px] font-bold text-foreground flex items-center gap-1.5 mr-1">
                           <Layers className="h-3.5 w-3.5 text-primary" />
-                          {capaSchedule.lines.length} Consolidated Production Lines:
+                          {currentDeliverySchedule.lines.length} Consolidated Production Lines:
                         </span>
-                        {capaSchedule.lines.map((line, lIdx) => (
+                        {currentDeliverySchedule.lines.map((line, lIdx) => (
                           <Badge key={line.id || lIdx} variant="outline" className="bg-background font-mono text-[11px] py-1 px-2.5 border-border shadow-2xs">
                             <span className="font-bold text-foreground mr-1.5">{line.towerModel || `Line ${lIdx + 1}`}</span>
                             <span className="text-muted-foreground font-normal">
@@ -11407,17 +11640,30 @@ function ConversionPage() {
                                           <div key={colIdx} className="px-1 relative z-1 h-full flex items-center justify-center">
                                             {output ? (
                                               <div
-                                                className="w-full h-9 rounded-lg bg-linear-to-r from-blue-600/90 to-indigo-600/90 text-white border border-blue-400/80 shadow-xs hover:scale-[1.02] transition-transform cursor-pointer flex items-center justify-center px-2"
-                                                title={`${row.towerModel} • Calendar Week ${w.cw}: ${output.sections} sections (${output.wtg} WTG)`}
+                                                className="w-full h-9 rounded-lg bg-linear-to-r from-blue-600/90 to-indigo-600/90 text-white border border-blue-400/80 shadow-xs flex items-center justify-center px-1 gap-1"
+                                                title={`${row.towerModel} • Calendar Week ${w.cw}: ${output.sections} sections`}
                                               >
-                                                <span className="font-mono text-xs font-bold whitespace-nowrap">
-                                                  {output.sections} sections
+                                                <input
+                                                  type="number"
+                                                  min={0}
+                                                  max={999}
+                                                  value={output.sections}
+                                                  onChange={(e) => handleUpdateWeekSections(row.towerModel, w.dateStr, Math.max(0, parseInt(e.target.value, 10) || 0))}
+                                                  className="w-9 h-6 text-center bg-white/20 hover:bg-white/30 focus:bg-white/40 text-white font-mono text-xs font-bold rounded border border-white/30 focus:outline-hidden"
+                                                />
+                                                <span className="font-mono text-[10.5px] font-semibold whitespace-nowrap">
+                                                  sections
                                                 </span>
                                               </div>
                                             ) : (
-                                              <span className="text-xs text-muted-foreground/30 font-mono select-none">
-                                                —
-                                              </span>
+                                              <button
+                                                type="button"
+                                                onClick={() => handleUpdateWeekSections(row.towerModel, w.dateStr, row.sectionsPerTower || 4)}
+                                                className="w-full h-8 rounded border border-dashed border-border/40 hover:border-primary/60 hover:bg-primary/10 text-muted-foreground/30 hover:text-primary font-mono text-xs flex items-center justify-center transition-colors"
+                                                title={`Add ${row.sectionsPerTower || 4} sections to CW ${w.cw}`}
+                                              >
+                                                +
+                                              </button>
                                             )}
                                           </div>
                                         );
