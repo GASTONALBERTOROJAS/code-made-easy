@@ -10,7 +10,6 @@ import {
 } from "@/db/migrations/schema";
 import { eq, desc, or, sql } from "drizzle-orm";
 import nodemailer from "nodemailer";
-import * as XLSX from "xlsx";
 
 export interface LogisticsItemData {
   id?: string;
