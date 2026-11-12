@@ -10,7 +10,10 @@ import {
   TableRow 
 } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
-import { Search, MapPin, Building2, Wrench, CircleOff, GitMerge, Clock, FileText, Compass, ShieldCheck, PaintBucket, Lock, Layers, CheckCircle2, AlertTriangle, Snowflake, Info, Zap, User, ChevronDown, Check, RotateCcw, Filter, Globe, Hash, Calendar } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Search, MapPin, Building2, Wrench, CircleOff, GitMerge, Clock, FileText, Compass, ShieldCheck, PaintBucket, Lock, Layers, CheckCircle2, AlertTriangle, Snowflake, Info, Zap, User, ChevronDown, Check, RotateCcw, Filter, Globe, Hash, Calendar, ChevronsUpDown, X } from "lucide-react";
 import { getConversionProjects, overrideProjectGsm, resetProjectGsmOverride } from "@/functions/conversion-projects";
 import { REAL_USERS, type UserProfile } from "@/lib/role";
 import { toast } from "sonner";
@@ -81,6 +84,153 @@ const formatDate = (dateValue?: any) => {
   return String(dateValue);
 };
 
+function SearchableFilterSelect({
+  icon,
+  placeholder,
+  searchPlaceholder,
+  value,
+  onChange,
+  options,
+  allLabel = "All",
+  allowCustomText = false,
+}: {
+  icon: React.ReactNode;
+  placeholder: string;
+  searchPlaceholder: string;
+  value: string;
+  onChange: (val: string) => void;
+  options: { value: string; label: string }[];
+  allLabel?: string;
+  allowCustomText?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+
+  const selectedOption = options.find((o) => o.value.toLowerCase() === value.toLowerCase());
+  const displayLabel = value === "all" || !value ? placeholder : (selectedOption?.label || value);
+  const isSelected = value !== "all" && Boolean(value);
+
+  // Filter options based on local search
+  const filteredOptions = useMemo(() => {
+    if (!search.trim()) return options;
+    const q = search.trim().toLowerCase();
+    return options.filter((o) => o.label.toLowerCase().includes(q) || o.value.toLowerCase().includes(q));
+  }, [options, search]);
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="outline"
+          role="combobox"
+          aria-expanded={open}
+          className="h-8 justify-between text-xs w-full bg-background font-normal px-2.5 hover:bg-muted/60"
+        >
+          <div className="flex items-center gap-1.5 truncate">
+            {icon}
+            <span className={`truncate ${isSelected ? "font-medium text-foreground" : "text-muted-foreground"}`}>
+              {displayLabel}
+            </span>
+          </div>
+          <div className="flex items-center gap-1 shrink-0 ml-1">
+            {isSelected && (
+              <span
+                role="button"
+                tabIndex={0}
+                className="p-0.5 rounded-sm hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onChange("all");
+                  setSearch("");
+                }}
+              >
+                <X className="h-3 w-3" />
+              </span>
+            )}
+            <ChevronsUpDown className="h-3 w-3 opacity-50" />
+          </div>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[280px] p-0" align="start">
+        <Command shouldFilter={false}>
+          <CommandInput
+            placeholder={searchPlaceholder}
+            className="h-8 text-xs"
+            value={search}
+            onValueChange={setSearch}
+          />
+          <CommandList className="max-h-[240px] overflow-y-auto">
+            <CommandEmpty className="py-2.5 text-center text-xs text-muted-foreground">
+              {allowCustomText && search.trim() ? (
+                <button
+                  type="button"
+                  className="w-full text-left px-3 py-1.5 hover:bg-muted text-primary cursor-pointer text-xs"
+                  onClick={() => {
+                    onChange(search.trim());
+                    setOpen(false);
+                    setSearch("");
+                  }}
+                >
+                  Filter containing &quot;{search.trim()}&quot;
+                </button>
+              ) : (
+                "No options found"
+              )}
+            </CommandEmpty>
+            <CommandGroup>
+              <CommandItem
+                value="all"
+                onSelect={() => {
+                  onChange("all");
+                  setOpen(false);
+                  setSearch("");
+                }}
+                className="text-xs flex items-center justify-between cursor-pointer"
+              >
+                <span>{allLabel} ({options.length})</span>
+                {(!isSelected || value === "all") && <Check className="h-3.5 w-3.5 text-primary" />}
+              </CommandItem>
+
+              {allowCustomText && search.trim() && !options.some(o => o.value.toLowerCase() === search.trim().toLowerCase()) && (
+                <CommandItem
+                  value={search.trim()}
+                  onSelect={() => {
+                    onChange(search.trim());
+                    setOpen(false);
+                    setSearch("");
+                  }}
+                  className="text-xs flex items-center justify-between font-medium text-primary cursor-pointer bg-primary/5"
+                >
+                  <span className="truncate">Search: &quot;{search.trim()}&quot;</span>
+                  <Check className="h-3.5 w-3.5 opacity-0" />
+                </CommandItem>
+              )}
+
+              {filteredOptions.map((opt) => (
+                <CommandItem
+                  key={opt.value}
+                  value={opt.value}
+                  onSelect={() => {
+                    onChange(opt.value === value ? "all" : opt.value);
+                    setOpen(false);
+                    setSearch("");
+                  }}
+                  className="text-xs flex items-center justify-between cursor-pointer"
+                >
+                  <span className="truncate">{opt.label}</span>
+                  {value.toLowerCase() === opt.value.toLowerCase() && (
+                    <Check className="h-3.5 w-3.5 text-primary shrink-0" />
+                  )}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 function ConversionProjectsPage() {
   const { t } = useI18n();
   const loaderData = Route.useLoaderData() as any;
@@ -130,6 +280,21 @@ function ConversionProjectsPage() {
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [projectsList]);
+
+  const countryOptions = useMemo(() => {
+    return uniqueCountries.map((c) => ({ value: c, label: c }));
+  }, [uniqueCountries]);
+
+  const towerModelOptions = useMemo(() => {
+    return uniqueTowerModels.map((m) => ({ value: m, label: m }));
+  }, [uniqueTowerModels]);
+
+  const gsmOptions = useMemo(() => {
+    return [
+      { value: "unassigned", label: "Unassigned" },
+      ...conversionMembers.map((m) => ({ value: m.name, label: m.name }))
+    ];
+  }, [conversionMembers]);
 
   const hasActiveFilters = 
     projectNameFilter !== "" || 
@@ -287,61 +452,64 @@ function ConversionProjectsPage() {
               <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
               <Input
                 placeholder="Project Name..."
-                className="pl-8 bg-background text-xs h-8"
+                className="pl-8 pr-7 bg-background text-xs h-8"
                 value={projectNameFilter}
                 onChange={(e) => setProjectNameFilter(e.target.value)}
               />
+              {projectNameFilter && (
+                <button
+                  type="button"
+                  className="absolute right-2 top-2 text-muted-foreground hover:text-foreground cursor-pointer"
+                  onClick={() => setProjectNameFilter("")}
+                  title="Clear Project Name"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
 
-            {/* 2. Demand Country */}
-            <Select value={countryFilter} onValueChange={setCountryFilter}>
-              <SelectTrigger className="h-8 text-xs bg-background">
-                <div className="flex items-center gap-1.5 truncate">
-                  <Globe className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                  <span className="truncate">
-                    {countryFilter === "all" ? "All Countries" : countryFilter}
-                  </span>
-                </div>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Countries ({uniqueCountries.length})</SelectItem>
-                {uniqueCountries.map((country) => (
-                  <SelectItem key={country} value={country}>
-                    {country}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {/* 2. Demand Country (Searchable Combobox) */}
+            <SearchableFilterSelect
+              icon={<Globe className="h-3.5 w-3.5 text-muted-foreground shrink-0" />}
+              placeholder="All Countries"
+              searchPlaceholder="Type to search country..."
+              value={countryFilter}
+              onChange={setCountryFilter}
+              options={countryOptions}
+              allLabel="All Countries"
+            />
 
-            {/* 3. Tower Model */}
-            <Select value={towerModelFilter} onValueChange={setTowerModelFilter}>
-              <SelectTrigger className="h-8 text-xs bg-background">
-                <div className="flex items-center gap-1.5 truncate">
-                  <Layers className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                  <span className="truncate">
-                    {towerModelFilter === "all" ? "All Tower Models" : towerModelFilter}
-                  </span>
-                </div>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Tower Models ({uniqueTowerModels.length})</SelectItem>
-                {uniqueTowerModels.map((model) => (
-                  <SelectItem key={model} value={model}>
-                    {model}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {/* 3. Tower Model (Searchable Combobox with quick-type & custom search) */}
+            <SearchableFilterSelect
+              icon={<Layers className="h-3.5 w-3.5 text-muted-foreground shrink-0" />}
+              placeholder="All Tower Models"
+              searchPlaceholder="Type model (e.g. TS125)..."
+              value={towerModelFilter}
+              onChange={setTowerModelFilter}
+              options={towerModelOptions}
+              allLabel="All Tower Models"
+              allowCustomText={true}
+            />
 
             {/* 4. Project PSP */}
             <div className="relative">
               <Hash className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
               <Input
                 placeholder="Project PSP..."
-                className="pl-8 bg-background text-xs h-8 font-mono"
+                className="pl-8 pr-7 bg-background text-xs h-8 font-mono"
                 value={pspFilter}
                 onChange={(e) => setPspFilter(e.target.value)}
               />
+              {pspFilter && (
+                <button
+                  type="button"
+                  className="absolute right-2 top-2 text-muted-foreground hover:text-foreground cursor-pointer"
+                  onClick={() => setPspFilter("")}
+                  title="Clear Project PSP"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
 
             {/* 5. Weeks Left to 1st EXW (Col U vs Today) */}
@@ -373,26 +541,16 @@ function ConversionProjectsPage() {
               </SelectContent>
             </Select>
 
-            {/* 6. GSM Responsible */}
-            <Select value={gsmFilter} onValueChange={setGsmFilter}>
-              <SelectTrigger className="h-8 text-xs bg-background">
-                <div className="flex items-center gap-1.5 truncate">
-                  <User className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                  <span className="truncate">
-                    {gsmFilter === "all" ? "All Responsible GSMs" : gsmFilter === "unassigned" ? "Unassigned" : gsmFilter}
-                  </span>
-                </div>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Responsible GSMs</SelectItem>
-                <SelectItem value="unassigned">Unassigned</SelectItem>
-                {conversionMembers.map((m) => (
-                  <SelectItem key={m.id} value={m.name}>
-                    {m.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {/* 6. GSM Responsible (Searchable Combobox) */}
+            <SearchableFilterSelect
+              icon={<User className="h-3.5 w-3.5 text-muted-foreground shrink-0" />}
+              placeholder="All Responsible GSMs"
+              searchPlaceholder="Type to search GSM..."
+              value={gsmFilter}
+              onChange={setGsmFilter}
+              options={gsmOptions}
+              allLabel="All Responsible GSMs"
+            />
           </div>
 
           <div className="flex items-center justify-between pt-1 border-t border-border/50 text-xs text-muted-foreground">
