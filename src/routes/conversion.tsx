@@ -11454,7 +11454,7 @@ function ConversionPage() {
                                         </span>
                                       </div>
                                       <span className="text-[10px] text-muted-foreground block truncate mt-0.5">
-                                        {row.totalWtg} WTG • {row.sectionsPerTower} sec/tw • {row.totalSections} Total Sec
+                                        {row.totalWtg} WTG • {row.sectionsPerTower} sections/tower • {row.totalSections} Total Sections
                                       </span>
                                     </div>
 
@@ -11502,7 +11502,7 @@ function ConversionPage() {
                                                 title={`${row.towerModel} • Calendar Week ${w.cw}: ${output.sections} sections (${output.wtg} WTG)`}
                                               >
                                                 <span className="font-mono text-xs font-bold leading-tight whitespace-nowrap">
-                                                  {output.sections} sec
+                                                  {output.sections} sections
                                                 </span>
                                                 <span className="font-mono text-[9px] text-white/80 leading-none mt-0.5 whitespace-nowrap">
                                                   {output.wtg} WTG
@@ -11528,7 +11528,7 @@ function ConversionPage() {
                                     Cumulative Progress (%)
                                   </span>
                                   <span className="text-[10px] font-mono text-muted-foreground">
-                                    {ganttData.totalPlannedSections} total sec
+                                    {ganttData.totalPlannedSections} total sections
                                   </span>
                                 </div>
                                 <div className="flex-1">
@@ -11591,7 +11591,7 @@ function ConversionPage() {
                               <Factory className="h-3 w-3" /> Production Pace
                             </span>
                             <div className="font-mono font-bold text-foreground text-xs">
-                              {(ganttData.totalPlannedSections / Math.max(1, ganttData.activeWeeksCount)).toFixed(1)} sec / active week
+                              {(ganttData.totalPlannedSections / Math.max(1, ganttData.activeWeeksCount)).toFixed(1)} sections / active week
                             </div>
                             <span className="text-[10px] text-muted-foreground">{ganttData.totalPlannedSections} total sections</span>
                           </div>
@@ -11633,10 +11633,10 @@ function ConversionPage() {
                                       {line.totalWtg} WTG
                                     </TableCell>
                                     <TableCell className="text-right font-mono text-xs text-muted-foreground">
-                                      {line.sectionsPerTower} sec / tower
+                                      {line.sectionsPerTower} sections / tower
                                     </TableCell>
                                     <TableCell className="text-right font-mono font-bold text-xs text-foreground">
-                                      {line.totalSections} sec
+                                      {line.totalSections} sections
                                     </TableCell>
                                     <TableCell className="text-right font-mono text-xs text-indigo-400 pr-4">
                                       {line.firstExwDate || "—"}
@@ -11677,7 +11677,7 @@ function ConversionPage() {
                                     {entry.date ? new Date(entry.date).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }) : "—"}
                                   </TableCell>
                                   <TableCell className="text-right font-mono font-bold text-xs text-foreground">
-                                    {entry.sections} <span className="text-[10px] text-muted-foreground font-normal">sec</span>
+                                    {entry.sections} <span className="text-[10px] text-muted-foreground font-normal">sections</span>
                                   </TableCell>
                                   <TableCell className="text-right font-mono text-xs text-muted-foreground">
                                     {eqTowers} <span className="text-[10px] text-muted-foreground font-normal">WTG</span>
