@@ -12396,35 +12396,7 @@ function ConversionPage() {
             </Tabs>
 
             {/* PINNED BOTTOM FOOTER BAR */}
-            <div className="px-6 py-3 border-t border-border bg-muted/40 flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                <span>
-                  Project: <strong className="text-foreground">{newRfqProjectName || "None"}</strong>
-                </span>
-                <span>•</span>
-                <span>
-                  Model: <strong className="text-foreground font-mono">{newRfqModel || "—"}</strong>
-                </span>
-                <span>•</span>
-                <span>
-                  Lot: <strong className="text-foreground font-mono">{newRfqQty} WTG</strong>
-                </span>
-                <span>•</span>
-                <span>
-                  Dispatched TMs:{" "}
-                  <strong className={`font-mono ${newRfqManufacturers.length > 0 ? "text-emerald-400 font-bold" : "text-amber-400"}`}>
-                    {newRfqManufacturers.length} selected
-                  </strong>
-                </span>
-                <span>•</span>
-                <span>
-                  Direct Buy Total:{" "}
-                  <strong className="text-foreground font-mono">
-                    €{Math.round(totalBomSum).toLocaleString()}
-                  </strong>
-                </span>
-              </div>
-
+            <div className="px-6 py-3 border-t border-border bg-muted/40 flex items-center justify-end shrink-0">
               <div className="flex items-center gap-2">
                 {rfqModalTab !== "scope" && (
                   <Button
