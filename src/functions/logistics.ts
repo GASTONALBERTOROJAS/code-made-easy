@@ -512,6 +512,15 @@ export const saveLogisticsEvaluation = createServerFn({ method: "POST" })
     return { success: true };
   });
 
+// Official Logistics team distribution list
+export const LOGISTICS_TEAM_RECIPIENTS = [
+  "MTameeris@nordex-online.com",
+  "MMohamed2@nordex-online.com",
+  "FMarasakin@nordex-online.com",
+  "HAretaRodriguez@nordex-online.com",
+  "MNavarcorena@nordex-online.com",
+];
+
 // 4. Send email notification to logistics team (provisional: GRojas2@nordex-online.com)
 export const notifyLogisticsTeam = createServerFn({ method: "POST" })
   .inputValidator((d: { 
@@ -551,11 +560,13 @@ export const notifyLogisticsTeam = createServerFn({ method: "POST" })
       resolvedProjectName = msRecord.projectName;
     }
 
-    const targetEmail = "GRojas2@nordex-online.com";
+
+    const targetEmails = LOGISTICS_TEAM_RECIPIENTS;
+    const targetEmailString = targetEmails.join(", ");
     const origin = data.origin || "http://localhost:8080";
     const logisticsUrl = `${origin}/portal/logistics?project=${encodeURIComponent(resolvedProjectName || data.projectName)}`;
 
-    console.log(`[Logistics Notification] Preparing email to ${targetEmail} for project ${resolvedProjectName} (SAP Code: ${resolvedProjectCode})...`);
+    console.log(`[Logistics Notification] Preparing email to ${targetEmailString} for project ${resolvedProjectName} (SAP Code: ${resolvedProjectCode})...`);
 
     try {
       const testAccount = await nodemailer.createTestAccount();
@@ -611,14 +622,14 @@ export const notifyLogisticsTeam = createServerFn({ method: "POST" })
 
       const info = await transporter.sendMail({
         from: '"Nordex Global Procurement" <no-reply@nordex-online.com>',
-        to: targetEmail,
+        to: targetEmails,
         subject,
         html,
       });
 
-      console.log(`[Logistics Notification] Email sent to ${targetEmail}. MessageId: ${info.messageId}`);
+      console.log(`[Logistics Notification] Email sent to ${targetEmailString}. MessageId: ${info.messageId}`);
       console.log(`[Logistics Notification] Preview URL: %s`, nodemailer.getTestMessageUrl(info));
-      return { success: true, previewUrl: nodemailer.getTestMessageUrl(info) };
+      return { success: true, previewUrl: nodemailer.getTestMessageUrl(info), targetEmails, targetEmail: targetEmailString };
     } catch (err: any) {
       console.error("[Logistics Notification] Error sending notification:", err);
       return { success: false, error: err.message };

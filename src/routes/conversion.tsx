@@ -7053,7 +7053,7 @@ function ConversionPage() {
                     </Badge>
                   </div>
                   <p className="text-[11px] text-muted-foreground">
-                    Sent to: <strong className="text-foreground">{dispatchResult.logisticsTargetEmail || "GRojas2@nordex-online.com"}</strong> for project <strong className="text-foreground">{dispatchResult.projectName || selectedRfq?.project}</strong>
+                    Sent to: <strong className="text-foreground">{dispatchResult.logisticsTargetEmail || "Logistics Team (5 recipients)"}</strong> for project <strong className="text-foreground">{dispatchResult.projectName || selectedRfq?.project}</strong>
                   </p>
                   <div className="flex items-center gap-2">
                     <Input

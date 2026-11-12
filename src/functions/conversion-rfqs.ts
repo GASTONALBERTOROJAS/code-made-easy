@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { db } from "@/db";
 import nodemailer from "nodemailer";
-import { notifyLogisticsTeam } from "./logistics";
+import { notifyLogisticsTeam, LOGISTICS_TEAM_RECIPIENTS } from "./logistics";
 import {
   dbConversionRfqs,
   dbConversionRfqBomItems,
@@ -675,7 +675,7 @@ export const generateRfqToken = createServerFn({ method: "POST" })
       logisticsUrl,
       logisticsPreviewUrl,
       projectName: rfq?.project,
-      logisticsTargetEmail: "GRojas2@nordex-online.com"
+      logisticsTargetEmail: LOGISTICS_TEAM_RECIPIENTS.join(", ")
     };
   });
 
