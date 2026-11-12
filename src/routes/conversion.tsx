@@ -11550,49 +11550,6 @@ function ConversionPage() {
                             </div>
                           </div>
                         </div>
-
-                        {/* Gantt Timeline Milestone Summary Cards */}
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
-                          <div className="p-3 rounded-xl border border-indigo-500/30 bg-indigo-500/5 space-y-0.5">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-400 flex items-center gap-1">
-                              <Flag className="h-3 w-3" /> First EXW Date
-                            </span>
-                            <div className="font-mono font-bold text-foreground text-xs">
-                              {capaSchedule.firstExwDate || ganttData.startDate}
-                            </div>
-                            <span className="text-[10px] text-muted-foreground">CW {ganttData.weeks.find(w => w.isExw)?.cw || ganttData.weeks[0].cw}</span>
-                          </div>
-
-                          <div className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 space-y-0.5">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1">
-                              <CheckCircle2 className="h-3 w-3" /> Final Completion
-                            </span>
-                            <div className="font-mono font-bold text-foreground text-xs">
-                              {ganttData.endDate}
-                            </div>
-                            <span className="text-[10px] text-muted-foreground">CW {ganttData.weeks[ganttData.weeks.length - 1].cw}</span>
-                          </div>
-
-                          <div className="p-3 rounded-xl border border-border bg-card/60 space-y-0.5">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-                              <Clock className="h-3 w-3" /> Duration
-                            </span>
-                            <div className="font-mono font-bold text-foreground text-xs">
-                              {ganttData.durationWeeks} Calendar Weeks
-                            </div>
-                            <span className="text-[10px] text-muted-foreground">{ganttData.activeWeeksCount} active fabrication batches</span>
-                          </div>
-
-                          <div className="p-3 rounded-xl border border-border bg-card/60 space-y-0.5">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-                              <Factory className="h-3 w-3" /> Production Pace
-                            </span>
-                            <div className="font-mono font-bold text-foreground text-xs">
-                              {(ganttData.totalPlannedSections / Math.max(1, ganttData.activeWeeksCount)).toFixed(1)} sections / active week
-                            </div>
-                            <span className="text-[10px] text-muted-foreground">{ganttData.totalPlannedSections} total sections</span>
-                          </div>
-                        </div>
                       </div>
                     )}
 
