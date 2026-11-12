@@ -1231,7 +1231,7 @@ function ConversionPage() {
     return idx === 0 ? "Tower Internals Package" : `Internals Package #${idx + 1}`;
   };
 
-  const projectsDB: Project[] = (allProjects || []).map((p: any) => {
+  const projectsDB: Project[] = useMemo(() => (allProjects || []).map((p: any) => {
     const primarySteel = p.steelAssignments?.[0]?.contractDetails;
     const primaryFlanges = p.flangesAssignments?.[0]?.contractDetails;
     const primaryDoorFrames = p.doorFramesAssignments?.[0]?.contractDetails;
@@ -1482,7 +1482,7 @@ function ConversionPage() {
       assignedGsm: p.assignedGsm || null,
       gsmManualOverride: !!p.gsmManualOverride,
     };
-  });
+  }), [allProjects]);
 
   // Unique lists of component providers for dropdowns
   const steelProvidersDB = Array.from(
@@ -2079,6 +2079,8 @@ function ConversionPage() {
     return projectsDB.find((p) => p.name === newRfqProjectName) || null;
   }, [projectsDB, newRfqProjectName]);
 
+  const selectedProjCode = (selectedProject as any)?.projectCode || (selectedProject as any)?.psp || "";
+
   useEffect(() => {
     if (!newRfqProjectName) {
       setCapaSchedule(null);
@@ -2090,7 +2092,7 @@ function ConversionPage() {
     getProjectCapaSchedule({
       data: {
         projectName: newRfqProjectName,
-        projectCode: (selectedProject as any)?.projectCode || (selectedProject as any)?.psp || "",
+        projectCode: selectedProjCode,
       },
     })
       .then((res) => {
@@ -2110,7 +2112,7 @@ function ConversionPage() {
     return () => {
       isMounted = false;
     };
-  }, [newRfqProjectName, selectedProject]);
+  }, [newRfqProjectName, selectedProjCode]);
 
   const currentDeliveryTm = activeDeliveryTm || newRfqManufacturers[0] || capaSchedule?.supplierName || "Default";
 
@@ -2133,16 +2135,23 @@ function ConversionPage() {
   }, [deliverySchedulesByManufacturer, currentDeliveryTm, capaSchedule]);
 
   const handleShiftFirstExw = (newDateStr: string) => {
-    if (!newDateStr) return;
+    if (!newDateStr || !newDateStr.match(/^\d{4}-\d{2}-\d{2}$/)) return;
     const cur = currentDeliverySchedule;
     if (!cur || !cur.weeklySchedule || cur.weeklySchedule.length === 0) return;
 
     const currentFirstDate = cur.firstExwDate || cur.weeklySchedule[0]?.date;
     if (!currentFirstDate) return;
 
-    const oldD = new Date(currentFirstDate);
-    const newD = new Date(newDateStr);
-    const diffWeeks = Math.round((newD.getTime() - oldD.getTime()) / (7 * 24 * 60 * 60 * 1000));
+    const parseYMD = (s: string) => {
+      const parts = s.split("-").map(Number);
+      return Date.UTC(parts[0], parts[1] - 1, parts[2]);
+    };
+
+    const oldTime = parseYMD(currentFirstDate);
+    const newTime = parseYMD(newDateStr);
+    if (isNaN(oldTime) || isNaN(newTime)) return;
+
+    const diffWeeks = Math.round((newTime - oldTime) / (7 * 24 * 60 * 60 * 1000));
 
     if (diffWeeks === 0) {
       const updated: CapaProjectScheduleData = {
@@ -2157,9 +2166,9 @@ function ConversionPage() {
     }
 
     const shiftDate = (dStr: string) => {
-      const d = new Date(dStr);
-      d.setDate(d.getDate() + diffWeeks * 7);
-      return d.toISOString().split("T")[0];
+      const parts = dStr.split("-").map(Number);
+      const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + diffWeeks * 7));
+      return dt.toISOString().split("T")[0];
     };
 
     const shiftCw = (cw: number) => {
@@ -11429,15 +11438,12 @@ function ConversionPage() {
                     <span className="text-[10px] text-muted-foreground">Active Fabricator</span>
                   </div>
 
-                  {/* First EXW Date (Editable with Auto Shift) */}
+                  {/* First EXW Date (Editable) */}
                   <div className="p-3.5 rounded-xl border border-indigo-500/40 bg-indigo-500/10 space-y-1.5">
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-400 flex items-center gap-1.5">
                         <Calendar className="h-3 w-3" /> 1st EXW Date
                       </span>
-                      <Badge className="bg-indigo-500/20 text-indigo-300 border-indigo-500/30 text-[9px] h-4 px-1 font-mono">
-                        Auto-Shift
-                      </Badge>
                     </div>
                     <input
                       type="date"
