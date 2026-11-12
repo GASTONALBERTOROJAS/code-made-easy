@@ -2206,9 +2206,15 @@ function ConversionPage() {
     }));
   };
 
-  const handleUpdateWeekSections = (towerModel: string, dateStr: string, newSections: number) => {
+  const handleUpdateWeekSections = (towerModel: string, dateStr: string, requestedSections: number) => {
     const cur = currentDeliverySchedule;
     if (!cur) return;
+
+    // Find baseline target for this tower model from capaSchedule
+    const targetLine = capaSchedule?.lines?.find((l) => l.towerModel === towerModel);
+    const targetSections = targetLine
+      ? (Number(targetLine.totalSections) || (Number(targetLine.totalWtg) * Number(targetLine.sectionsPerTower)) || 0)
+      : (Number(capaSchedule?.totalSections) || 0);
 
     const updated = JSON.parse(JSON.stringify(cur)) as CapaProjectScheduleData;
 
@@ -2217,6 +2223,16 @@ function ConversionPage() {
       if (line) {
         line.weeklySchedule = line.weeklySchedule || [];
         const existingIdx = line.weeklySchedule.findIndex((w) => w.date === dateStr);
+
+        // Sum sections allocated in OTHER weeks for this tower model
+        const otherWeeksSum = line.weeklySchedule.reduce((sum, w, idx) => {
+          return idx !== existingIdx ? sum + (w.sections || 0) : sum;
+        }, 0);
+
+        // Maximum allowed for this week without exceeding targetSections
+        const maxAllowed = Math.max(0, targetSections - otherWeeksSum);
+        const newSections = Math.min(Math.max(0, requestedSections), maxAllowed);
+
         if (existingIdx >= 0) {
           if (newSections > 0) {
             line.weeklySchedule[existingIdx].sections = newSections;
@@ -2382,6 +2398,8 @@ function ConversionPage() {
       totalWtg: number;
       sectionsPerTower: number;
       totalSections: number;
+      targetSections: number;
+      unallocatedSections: number;
       firstExwDate: string | null;
       isFirstExw: boolean;
       isFinalLine: boolean;
@@ -2433,12 +2451,22 @@ function ConversionPage() {
       const isFirstExw = lIdx === 0;
       const isFinalLine = lIdx === sortedLines.length - 1;
 
+      const baseLine = capaSchedule?.lines?.find((bl) => bl.towerModel === l.towerModel);
+      const targetSections = baseLine
+        ? (Number(baseLine.totalSections) || (Number(baseLine.totalWtg) * Number(baseLine.sectionsPerTower)) || 0)
+        : (Number(capaSchedule?.totalSections) || 0);
+
+      const currentTotal = Array.from(weeklyOutputs.values()).reduce((sum, o) => sum + o.sections, 0);
+      const unallocatedSections = Math.max(0, targetSections - currentTotal);
+
       return {
         id: l.id || `line-${lIdx}`,
         towerModel: l.towerModel || `Model ${lIdx + 1}`,
-        totalWtg: Number(l.totalWtg) || Math.round((Number(l.totalSections) || 1) / secPerTw),
+        totalWtg: Number(l.totalWtg) || Math.round((currentTotal || 1) / secPerTw),
         sectionsPerTower: secPerTw,
-        totalSections: Number(l.totalSections) || Array.from(weeklyOutputs.values()).reduce((sum, o) => sum + o.sections, 0),
+        totalSections: currentTotal,
+        targetSections,
+        unallocatedSections,
         firstExwDate: l.firstExwDate || null,
         isFirstExw,
         isFinalLine,
@@ -11607,7 +11635,7 @@ function ConversionPage() {
                                         </span>
                                       </div>
                                       <span className="text-[10px] text-muted-foreground block truncate mt-0.5">
-                                        {row.totalWtg} WTG • {row.sectionsPerTower} sections/tower • {row.totalSections} Total Sections
+                                        {row.totalWtg} WTG • {row.sectionsPerTower} sec/tw • {row.totalSections}/{row.targetSections} sections
                                       </span>
                                     </div>
 
@@ -11616,6 +11644,15 @@ function ConversionPage() {
                                       {row.isFirstExw && (
                                         <Badge className="bg-indigo-500/20 text-indigo-300 border-indigo-500/40 text-[9px] h-5 px-1.5 font-bold">
                                           <Flag className="h-2.5 w-2.5 mr-0.5" /> 1st EXW
+                                        </Badge>
+                                      )}
+                                      {row.unallocatedSections === 0 ? (
+                                        <Badge className="bg-emerald-500/15 text-emerald-400 border-emerald-500/30 text-[9px] h-5 px-1.5 font-mono">
+                                          ✓ 100%
+                                        </Badge>
+                                      ) : (
+                                        <Badge className="bg-amber-500/15 text-amber-400 border-amber-500/30 text-[9px] h-5 px-1.5 font-mono">
+                                          -{row.unallocatedSections} sec
                                         </Badge>
                                       )}
                                     </div>
@@ -11647,12 +11684,12 @@ function ConversionPage() {
                                             {output ? (
                                               <div
                                                 className="w-full h-9 rounded-lg bg-linear-to-r from-blue-600/90 to-indigo-600/90 text-white border border-blue-400/80 shadow-xs flex items-center justify-center px-1 gap-1"
-                                                title={`${row.towerModel} • Calendar Week ${w.cw}: ${output.sections} sections`}
+                                                title={`${row.towerModel} • Calendar Week ${w.cw}: ${output.sections} sections (Max: ${output.sections + row.unallocatedSections})`}
                                               >
                                                 <input
                                                   type="number"
                                                   min={0}
-                                                  max={999}
+                                                  max={output.sections + row.unallocatedSections}
                                                   value={output.sections}
                                                   onChange={(e) => handleUpdateWeekSections(row.towerModel, w.dateStr, Math.max(0, parseInt(e.target.value, 10) || 0))}
                                                   className="w-9 h-6 text-center bg-white/20 hover:bg-white/30 focus:bg-white/40 text-white font-mono text-xs font-bold rounded border border-white/30 focus:outline-hidden"
@@ -11661,15 +11698,19 @@ function ConversionPage() {
                                                   sections
                                                 </span>
                                               </div>
-                                            ) : (
+                                            ) : row.unallocatedSections > 0 ? (
                                               <button
                                                 type="button"
-                                                onClick={() => handleUpdateWeekSections(row.towerModel, w.dateStr, row.sectionsPerTower || 4)}
+                                                onClick={() => handleUpdateWeekSections(row.towerModel, w.dateStr, Math.min(row.sectionsPerTower || 4, row.unallocatedSections))}
                                                 className="w-full h-8 rounded border border-dashed border-border/40 hover:border-primary/60 hover:bg-primary/10 text-muted-foreground/30 hover:text-primary font-mono text-xs flex items-center justify-center transition-colors"
-                                                title={`Add ${row.sectionsPerTower || 4} sections to CW ${w.cw}`}
+                                                title={`Add ${Math.min(row.sectionsPerTower || 4, row.unallocatedSections)} sections to CW ${w.cw} (${row.unallocatedSections} pending)`}
                                               >
                                                 +
                                               </button>
+                                            ) : (
+                                              <span className="text-xs text-muted-foreground/30 font-mono select-none">
+                                                —
+                                              </span>
                                             )}
                                           </div>
                                         );
