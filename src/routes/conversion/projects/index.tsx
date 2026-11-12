@@ -442,7 +442,7 @@ function ConversionProjectsPage() {
   }, [projectsList, projectNameFilter, pspFilter, countryFilter, towerModelFilter, gsmFilter, weeksLeftFilter]);
 
   return (
-    <PageShell title={t("conversion.projects.title")} subtitle={t("conversion.projects.subtitle")}>
+    <PageShell title={t("conversion.projects.title")}>
       <div className="space-y-4">
         {/* Filters Toolbar */}
         <div className="p-3.5 bg-card border rounded-lg shadow-xs space-y-3">
