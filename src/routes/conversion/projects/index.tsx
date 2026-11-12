@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { PageShell } from "@/components/page-shell";
 import { 
   Table, 
@@ -10,7 +10,7 @@ import {
   TableRow 
 } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
-import { Search, MapPin, Building2, Wrench, CircleOff, GitMerge, Clock, FileText, Compass, ShieldCheck, PaintBucket, Lock, Layers, CheckCircle2, AlertTriangle, Snowflake, Info, Zap, User, ChevronDown, Check, RotateCcw, Filter } from "lucide-react";
+import { Search, MapPin, Building2, Wrench, CircleOff, GitMerge, Clock, FileText, Compass, ShieldCheck, PaintBucket, Lock, Layers, CheckCircle2, AlertTriangle, Snowflake, Info, Zap, User, ChevronDown, Check, RotateCcw, Filter, Globe, Hash, Calendar } from "lucide-react";
 import { getConversionProjects, overrideProjectGsm, resetProjectGsmOverride } from "@/functions/conversion-projects";
 import { REAL_USERS, type UserProfile } from "@/lib/role";
 import { toast } from "sonner";
@@ -88,10 +88,65 @@ function ConversionProjectsPage() {
   
   const conversionMembers = REAL_USERS.filter((u) => u.roleId === "conversion");
   const [projectsList, setProjectsList] = useState<any[]>(projects);
-  const [searchFilter, setSearchFilter] = useState("");
+  const [projectNameFilter, setProjectNameFilter] = useState("");
+  const [pspFilter, setPspFilter] = useState("");
+  const [countryFilter, setCountryFilter] = useState<string>("all");
+  const [towerModelFilter, setTowerModelFilter] = useState<string>("all");
+  const [weeksLeftFilter, setWeeksLeftFilter] = useState<string>("all");
   const [gsmFilter, setGsmFilter] = useState<string>("all");
   const [selectedProject, setSelectedProject] = useState<any | null>(null);
   const [cbamEditing, setCbamEditing] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    setProjectsList(projects);
+  }, [projects]);
+
+  // Unique sorted countries for filter
+  const uniqueCountries = useMemo(() => {
+    const set = new Set<string>();
+    projectsList.forEach((p: any) => {
+      const c = p.location || p.installationCountry || p.masterScheduleData?.country;
+      if (c && typeof c === 'string' && c.trim()) {
+        set.add(c.trim());
+      }
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [projectsList]);
+
+  // Unique sorted tower models for filter
+  const uniqueTowerModels = useMemo(() => {
+    const set = new Set<string>();
+    projectsList.forEach((p: any) => {
+      if (p.towerModel && typeof p.towerModel === 'string' && p.towerModel.trim()) {
+        set.add(p.towerModel.trim());
+      }
+      if (Array.isArray(p.towers)) {
+        p.towers.forEach((t: any) => {
+          if (t.model && typeof t.model === 'string' && t.model.trim()) {
+            set.add(t.model.trim());
+          }
+        });
+      }
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [projectsList]);
+
+  const hasActiveFilters = 
+    projectNameFilter !== "" || 
+    pspFilter !== "" || 
+    countryFilter !== "all" || 
+    towerModelFilter !== "all" || 
+    gsmFilter !== "all" || 
+    weeksLeftFilter !== "all";
+
+  const handleResetAllFilters = () => {
+    setProjectNameFilter("");
+    setPspFilter("");
+    setCountryFilter("all");
+    setTowerModelFilter("all");
+    setGsmFilter("all");
+    setWeeksLeftFilter("all");
+  };
 
   const handleOverrideGsm = async (projectId: string, gsmName: string) => {
     try {
@@ -156,36 +211,171 @@ function ConversionProjectsPage() {
     });
   };
 
-  const filteredProjects = projectsList.filter((p: any) => {
-    const matchesSearch =
-      p.projectName?.toLowerCase().includes(searchFilter.toLowerCase()) ||
-      p.towerModel?.toLowerCase().includes(searchFilter.toLowerCase()) ||
-      (p.location && p.location.toLowerCase().includes(searchFilter.toLowerCase()));
+  const filteredProjects = useMemo(() => {
+    return projectsList.filter((p: any) => {
+      // 1. Project Name filter
+      if (projectNameFilter.trim()) {
+        const query = projectNameFilter.trim().toLowerCase();
+        if (!(p.projectName || "").toLowerCase().includes(query)) return false;
+      }
 
-    if (!matchesSearch) return false;
+      // 2. Project PSP filter
+      if (pspFilter.trim()) {
+        const query = pspFilter.trim().toLowerCase();
+        const psp = (p.pspElement || p.masterScheduleData?.projectId || p.masterScheduleData?.projectKey || "").toLowerCase();
+        if (!psp.includes(query)) return false;
+      }
 
-    if (gsmFilter === "all") return true;
-    if (gsmFilter === "unassigned") return !p.assignedGsm;
-    return p.assignedGsm === gsmFilter;
-  });
+      // 3. Demand Country filter
+      if (countryFilter !== "all") {
+        const c = (p.location || p.installationCountry || p.masterScheduleData?.country || "").trim().toLowerCase();
+        if (c !== countryFilter.trim().toLowerCase()) return false;
+      }
+
+      // 4. Tower Model filter
+      if (towerModelFilter !== "all") {
+        const targetModel = towerModelFilter.trim().toLowerCase();
+        const mainModel = (p.towerModel || "").trim().toLowerCase();
+        const hasInMain = mainModel.includes(targetModel);
+        const hasInTowers = Array.isArray(p.towers) && p.towers.some((t: any) => (t.model || "").trim().toLowerCase().includes(targetModel));
+        if (!hasInMain && !hasInTowers) return false;
+      }
+
+      // 5. GSM Responsible filter
+      if (gsmFilter !== "all") {
+        if (gsmFilter === "unassigned") {
+          if (p.assignedGsm) return false;
+        } else {
+          if (p.assignedGsm !== gsmFilter) return false;
+        }
+      }
+
+      // 6. Weeks left to 1st EXW filter (Capa Planning Col U vs Today)
+      if (weeksLeftFilter !== "all") {
+        const weeks = p.weeksToFirstExw;
+        if (weeksLeftFilter === "no_date") {
+          if (weeks !== null && weeks !== undefined) return false;
+        } else if (weeks === null || weeks === undefined) {
+          return false;
+        } else if (weeksLeftFilter === "overdue") {
+          if (weeks >= 0) return false;
+        } else if (weeksLeftFilter === "0_4") {
+          if (weeks < 0 || weeks > 4) return false;
+        } else if (weeksLeftFilter === "5_8") {
+          if (weeks < 5 || weeks > 8) return false;
+        } else if (weeksLeftFilter === "9_16") {
+          if (weeks < 9 || weeks > 16) return false;
+        } else if (weeksLeftFilter === "17_26") {
+          if (weeks < 17 || weeks > 26) return false;
+        } else if (weeksLeftFilter === "gt_26") {
+          if (weeks <= 26) return false;
+        }
+      }
+
+      return true;
+    });
+  }, [projectsList, projectNameFilter, pspFilter, countryFilter, towerModelFilter, gsmFilter, weeksLeftFilter]);
 
   return (
     <PageShell title={t("conversion.projects.title")} subtitle={t("conversion.projects.subtitle")}>
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center space-x-2 flex-1 max-w-lg">
-            <div className="relative flex-1 max-w-sm">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+        {/* Filters Toolbar */}
+        <div className="p-3.5 bg-card border rounded-lg shadow-xs space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
+            {/* 1. Project Name */}
+            <div className="relative">
+              <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
               <Input
-                placeholder="Search by project, country or model..."
-                className="pl-8 bg-background text-xs h-9"
-                value={searchFilter}
-                onChange={(e) => setSearchFilter(e.target.value)}
+                placeholder="Project Name..."
+                className="pl-8 bg-background text-xs h-8"
+                value={projectNameFilter}
+                onChange={(e) => setProjectNameFilter(e.target.value)}
               />
             </div>
 
+            {/* 2. Demand Country */}
+            <Select value={countryFilter} onValueChange={setCountryFilter}>
+              <SelectTrigger className="h-8 text-xs bg-background">
+                <div className="flex items-center gap-1.5 truncate">
+                  <Globe className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                  <span className="truncate">
+                    {countryFilter === "all" ? "All Countries" : countryFilter}
+                  </span>
+                </div>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Countries ({uniqueCountries.length})</SelectItem>
+                {uniqueCountries.map((country) => (
+                  <SelectItem key={country} value={country}>
+                    {country}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            {/* 3. Tower Model */}
+            <Select value={towerModelFilter} onValueChange={setTowerModelFilter}>
+              <SelectTrigger className="h-8 text-xs bg-background">
+                <div className="flex items-center gap-1.5 truncate">
+                  <Layers className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                  <span className="truncate">
+                    {towerModelFilter === "all" ? "All Tower Models" : towerModelFilter}
+                  </span>
+                </div>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Tower Models ({uniqueTowerModels.length})</SelectItem>
+                {uniqueTowerModels.map((model) => (
+                  <SelectItem key={model} value={model}>
+                    {model}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            {/* 4. Project PSP */}
+            <div className="relative">
+              <Hash className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+              <Input
+                placeholder="Project PSP..."
+                className="pl-8 bg-background text-xs h-8 font-mono"
+                value={pspFilter}
+                onChange={(e) => setPspFilter(e.target.value)}
+              />
+            </div>
+
+            {/* 5. Weeks Left to 1st EXW (Col U vs Today) */}
+            <Select value={weeksLeftFilter} onValueChange={setWeeksLeftFilter}>
+              <SelectTrigger className="h-8 text-xs bg-background">
+                <div className="flex items-center gap-1.5 truncate">
+                  <Clock className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                  <span className="truncate">
+                    {weeksLeftFilter === "all" && "All EXW Dates"}
+                    {weeksLeftFilter === "overdue" && "Overdue (< 0 wks)"}
+                    {weeksLeftFilter === "0_4" && "Urgent (0-4 wks)"}
+                    {weeksLeftFilter === "5_8" && "Next 5-8 wks"}
+                    {weeksLeftFilter === "9_16" && "Near (9-16 wks)"}
+                    {weeksLeftFilter === "17_26" && "Mid (17-26 wks)"}
+                    {weeksLeftFilter === "gt_26" && "Long (> 26 wks)"}
+                    {weeksLeftFilter === "no_date" && "No EXW Date"}
+                  </span>
+                </div>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All EXW Dates</SelectItem>
+                <SelectItem value="overdue">⚠️ Overdue (&lt; 0 weeks)</SelectItem>
+                <SelectItem value="0_4">🔥 Urgent (0 - 4 weeks)</SelectItem>
+                <SelectItem value="5_8">⏳ Short term (5 - 8 weeks)</SelectItem>
+                <SelectItem value="9_16">📅 Near term (9 - 16 weeks)</SelectItem>
+                <SelectItem value="17_26">📆 Mid term (17 - 26 weeks)</SelectItem>
+                <SelectItem value="gt_26">🗓️ Long term (&gt; 26 weeks)</SelectItem>
+                <SelectItem value="no_date">∅ No EXW scheduled</SelectItem>
+              </SelectContent>
+            </Select>
+
+            {/* 6. GSM Responsible */}
             <Select value={gsmFilter} onValueChange={setGsmFilter}>
-              <SelectTrigger className="w-[200px] h-9 text-xs bg-background">
+              <SelectTrigger className="h-8 text-xs bg-background">
                 <div className="flex items-center gap-1.5 truncate">
                   <User className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                   <span className="truncate">
@@ -205,8 +395,28 @@ function ConversionProjectsPage() {
             </Select>
           </div>
 
-          <div className="text-xs text-muted-foreground">
-            Showing <span className="font-semibold text-foreground">{filteredProjects.length}</span> of {projectsList.length} projects
+          <div className="flex items-center justify-between pt-1 border-t border-border/50 text-xs text-muted-foreground">
+            <div className="flex items-center gap-2">
+              <span>
+                Showing <span className="font-semibold text-foreground">{filteredProjects.length}</span> of {projectsList.length} projects
+              </span>
+              {hasActiveFilters && (
+                <Badge variant="secondary" className="text-[10px] px-1.5 py-0 font-normal">
+                  Filtered
+                </Badge>
+              )}
+            </div>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleResetAllFilters}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline cursor-pointer"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Reset all filters
+              </button>
+            )}
           </div>
         </div>
 
@@ -238,13 +448,55 @@ function ConversionProjectsPage() {
                     onClick={() => setSelectedProject(project)}
                   >
                     <TableCell>
-                      <div className="flex flex-col">
+                      <div className="flex flex-col gap-1">
                         <div className="flex items-center gap-2">
                           <span className="font-medium text-[14px]">{project.projectName}</span>
+                          {project.pspElement && (
+                            <span 
+                              className="px-1.5 py-0.5 bg-slate-100 text-slate-700 text-[10px] font-mono font-medium rounded border border-slate-200"
+                              title="PSP / WBS Element"
+                            >
+                              {project.pspElement}
+                            </span>
+                          )}
                         </div>
-                        <div className="flex items-center text-[11px] text-muted-foreground mt-0.5 gap-2">
-                          <span className="flex items-center gap-1"><MapPin className="w-3 h-3" /> {project.location || 'N/A'}</span>
-                          <span className="px-1.5 py-0.5 bg-muted rounded-sm font-medium">{project.towerModel}</span>
+                        <div className="flex flex-wrap items-center text-[11px] text-muted-foreground gap-2">
+                          <span className="flex items-center gap-1 font-medium text-slate-600">
+                            <MapPin className="w-3 h-3 text-slate-400" /> {project.location || project.installationCountry || 'N/A'}
+                          </span>
+                          <span className="px-1.5 py-0.5 bg-muted rounded-sm font-medium text-slate-700">
+                            {project.towerModel}
+                          </span>
+                          {project.firstExwDate ? (
+                            <span 
+                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border ${
+                                (project.weeksToFirstExw ?? 0) < 0 
+                                  ? 'bg-rose-50 text-rose-700 border-rose-200' 
+                                  : (project.weeksToFirstExw ?? 0) <= 8 
+                                  ? 'bg-amber-50 text-amber-700 border-amber-200' 
+                                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              }`} 
+                              title={`Capa Planning (Col U): 1st EXW Date ${project.firstExwDate}`}
+                            >
+                              <Clock className="w-2.5 h-2.5" />
+                              <span>1st EXW: {formatDate(project.firstExwDate)}</span>
+                              {project.weeksToFirstExw !== null && project.weeksToFirstExw !== undefined && (
+                                <span className="font-semibold ml-0.5">
+                                  ({project.weeksToFirstExw < 0 
+                                    ? `${Math.abs(project.weeksToFirstExw)}w overdue` 
+                                    : `${project.weeksToFirstExw}w left`})
+                                </span>
+                              )}
+                            </span>
+                          ) : (
+                            <span 
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] text-muted-foreground bg-muted/40 border border-dashed border-border" 
+                              title="No 1st EXW Date recorded in Capa Planning (Col U)"
+                            >
+                              <Clock className="w-2.5 h-2.5 opacity-40" />
+                              <span>No EXW date</span>
+                            </span>
+                          )}
                         </div>
                       </div>
                     </TableCell>

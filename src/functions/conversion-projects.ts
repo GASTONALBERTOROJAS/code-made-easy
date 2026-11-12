@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { db } from "@/db";
-import { dbConversionProjects, dbConversionProjectAssignments, dbMasterSchedule03Entrega, dbInternalsTowers, dbInternalsTowerComponents, dbConversionGsmRules } from "@/db/migrations/schema";
+import { dbConversionProjects, dbConversionProjectAssignments, dbMasterSchedule03Entrega, dbInternalsTowers, dbInternalsTowerComponents, dbConversionGsmRules, dbProjectTowerProductionSchedules } from "@/db/migrations/schema";
 import { eq, sql } from "drizzle-orm";
 import { getMasterScheduleProjects } from "./projects";
 import { getSteelDemandProjects, getSteelContracts } from "./steel-contracts";
@@ -212,6 +212,7 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
     const projects = await db.select().from(dbConversionProjects);
     const assignments = await db.select().from(dbConversionProjectAssignments);
     const msProjects = await db.select().from(dbMasterSchedule03Entrega);
+    const capaSchedules = await db.select().from(dbProjectTowerProductionSchedules);
     
     // Fetch towers catalog directly from DB to avoid static mocks
     const dbTowers = await db.select().from(dbInternalsTowers);
@@ -282,6 +283,36 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
         return normCat === normMs || normMs.includes(normCat) || normCat.includes(normMs);
       })?.components || [] : [];
       
+      // Capa Planning schedules, PSP and First EXW calculation
+      const cleanProjName = (p.projectName || "").trim().toLowerCase();
+      const matchedCapa = capaSchedules.filter(cs => {
+        const csName = (cs.projectName || "").trim().toLowerCase();
+        if (csName && (csName === cleanProjName || cleanProjName.includes(csName) || csName.includes(cleanProjName))) return true;
+        if (msData) {
+          if (cs.projectId && (cs.projectId === msData.projectId || cs.projectId === msData.projectKey)) return true;
+          if (cs.projectKey && (cs.projectKey === msData.projectKey || cs.projectKey === msData.projectId)) return true;
+          if (cs.pspElement && (cs.pspElement === msData.projectId || cs.pspElement === msData.projectKey)) return true;
+        }
+        return false;
+      });
+
+      const pspElement = matchedCapa.find(c => c.pspElement)?.pspElement || msData?.projectId || msData?.projectKey || null;
+
+      const dates = matchedCapa
+        .map(c => c.firstExwDate)
+        .filter((d): d is string => Boolean(d && typeof d === 'string' && d.trim() !== ''));
+      dates.sort((a, b) => new Date(a).getTime() - new Date(b).getTime());
+      const firstExwDate = dates[0] || null;
+
+      let weeksToFirstExw: number | null = null;
+      if (firstExwDate) {
+        const exwTime = new Date(firstExwDate).getTime();
+        if (!isNaN(exwTime)) {
+          const now = Date.now();
+          weeksToFirstExw = Math.round((exwTime - now) / (7 * 24 * 60 * 60 * 1000));
+        }
+      }
+
       return {
         ...p,
         masterScheduleData: msData || null,
@@ -365,6 +396,10 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
           };
         }),
         tcoData: lookupTcoRecord(p.projectName, msData?.projectKey),
+        pspElement,
+        firstExwDate,
+        weeksToFirstExw,
+        capaSchedules: matchedCapa,
       };
     });
 
