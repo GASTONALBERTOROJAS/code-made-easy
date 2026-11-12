@@ -20,7 +20,6 @@ import {
   HelpCircle,
   ArrowRight,
   ExternalLink,
-  ShieldCheck,
   Check,
   Calendar,
   Layers,
@@ -888,12 +887,7 @@ function PortalLogisticsPage() {
         </div>
 
         {/* Bottom Save Bar */}
-        <div className="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs">
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <ShieldCheck className="w-4 h-4 text-emerald-500" />
-            <span>Saved data is instantly consolidated in the ERP for executive Awarding review.</span>
-          </div>
-
+        <div className="flex items-center justify-end bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs">
           <div className="flex items-center gap-2">
             <Button
               variant="outline"
