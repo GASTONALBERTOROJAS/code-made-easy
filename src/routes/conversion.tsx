@@ -7920,16 +7920,7 @@ function ConversionPage() {
                   </TabsTrigger>
                   <TabsTrigger value="schedule" className="text-xs h-7 px-3.5 flex items-center gap-2">
                     <Calendar className="h-3.5 w-3.5 text-indigo-400" />
-                    <span>4. Capa Planning</span>
-                    {capaSchedule?.firstExwDate ? (
-                      <Badge variant="secondary" className="text-[10px] h-4 px-1.5 bg-indigo-500/20 text-indigo-400 font-mono font-bold">
-                        EXW {capaSchedule.firstExwDate}
-                      </Badge>
-                    ) : (
-                      <Badge variant="secondary" className="text-[10px] h-4 px-1.5 bg-background text-muted-foreground font-mono">
-                        Schedule
-                      </Badge>
-                    )}
+                    <span>4. Capacity Planning</span>
                   </TabsTrigger>
                   <TabsTrigger value="tco" className="text-xs h-7 px-3.5 flex items-center gap-2">
                     <FileText className="h-3.5 w-3.5 text-amber-400" />
@@ -11183,16 +11174,16 @@ function ConversionPage() {
                       </div>
                       <div>
                         <h3 className="text-base font-bold text-foreground">
-                          Capa Planning Production Schedule
+                          Capacity Planning Production Schedule
                         </h3>
                         <p className="text-xs text-muted-foreground">
-                          Planned manufacturing timeline, first ex-works date, and weekly section capacity extracted from central Capa Planning.
+                          Planned manufacturing timeline, first ex-works date, and weekly section capacity extracted from central Capacity Planning.
                         </p>
                       </div>
                     </div>
                     {capaSchedule ? (
                       <Badge className="bg-emerald-500/15 text-emerald-400 border-emerald-500/30 text-xs py-1 px-3">
-                        ✓ Synchronized with Capa Planning
+                        ✓ Synchronized with Capacity Planning
                       </Badge>
                     ) : (
                       <Badge variant="outline" className="text-xs py-1 px-3 text-muted-foreground border-border">
