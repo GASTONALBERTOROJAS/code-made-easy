@@ -11,6 +11,22 @@ export interface WeeklyProductionEntry {
   cw: number;
   date: string;
   sections: number;
+  towerModel?: string | null;
+}
+
+export interface CapaProjectScheduleLine {
+  id: string;
+  projectKey: string | null;
+  projectId: string | null;
+  projectName: string;
+  pspElement: string | null;
+  towerModel: string | null;
+  supplierName: string;
+  firstExwDate: string | null;
+  totalWtg: number | null;
+  sectionsPerTower: number | null;
+  totalSections: number | null;
+  weeklySchedule: WeeklyProductionEntry[];
 }
 
 export interface CapaProjectScheduleData {
@@ -26,6 +42,7 @@ export interface CapaProjectScheduleData {
   sectionsPerTower: number | null;
   totalSections: number | null;
   weeklySchedule: WeeklyProductionEntry[] | null;
+  lines?: CapaProjectScheduleLine[];
   updatedAt?: string | null;
 }
 
@@ -38,10 +55,10 @@ export const syncCapaPlanningFromFile = createServerFn({ method: "POST" })
     return executeCapaPlanningSync(data);
   });
 
-// 2. Query Capa Planning Schedule for a specific project
+// 2. Query Capa Planning Schedule for a specific project (consolidates all matching lines/tower models)
 export const getProjectCapaSchedule = createServerFn({ method: "POST" })
   .inputValidator((d: { projectName?: string; projectCode?: string }) => d)
-  .handler(async ({ data }) => {
+  .handler(async ({ data }): Promise<CapaProjectScheduleData | null> => {
     const { projectName, projectCode } = data;
     if (!projectName && !projectCode) return null;
 
@@ -63,11 +80,107 @@ export const getProjectCapaSchedule = createServerFn({ method: "POST" })
     const records = await db
       .select()
       .from(dbProjectTowerProductionSchedules)
-      .where(or(...conditions))
-      .limit(1);
+      .where(or(...conditions));
 
     if (records.length === 0) return null;
-    return records[0];
+
+    // Filter to the best matching set of records
+    let matchedRecords = records;
+    if (projectName) {
+      const clean = projectName.trim().toLowerCase();
+      const exact = records.filter((r) => (r.projectName || "").toLowerCase().trim() === clean);
+      if (exact.length > 0) {
+        matchedRecords = exact;
+      }
+    }
+
+    // Build line items
+    const lines: CapaProjectScheduleLine[] = matchedRecords.map((r) => ({
+      id: r.id,
+      projectKey: r.projectKey,
+      projectId: r.projectId,
+      projectName: r.projectName,
+      pspElement: r.pspElement,
+      towerModel: r.towerModel,
+      supplierName: r.supplierName,
+      firstExwDate: r.firstExwDate,
+      totalWtg: r.totalWtg,
+      sectionsPerTower: r.sectionsPerTower,
+      totalSections: r.totalSections,
+      weeklySchedule: ((r.weeklySchedule as WeeklyProductionEntry[]) || []).map((w) => ({
+        ...w,
+        towerModel: r.towerModel,
+      })),
+    }));
+
+    if (matchedRecords.length === 1) {
+      const single = matchedRecords[0];
+      return {
+        ...single,
+        lines,
+      };
+    }
+
+    // Multi-line consolidation (e.g. Dörphof-Thumby with 3 tower models)
+    const suppliers = Array.from(new Set(matchedRecords.map((r) => r.supplierName).filter(Boolean)));
+    const supplierName = suppliers.join(" / ") || matchedRecords[0].supplierName;
+
+    const towerModels = Array.from(new Set(matchedRecords.map((r) => r.towerModel).filter(Boolean)));
+    const towerModel = towerModels.join(" + ");
+
+    const psps = Array.from(new Set(matchedRecords.map((r) => r.pspElement).filter(Boolean)));
+    const pspElement = psps.join(", ") || matchedRecords[0].pspElement;
+
+    const totalWtg = matchedRecords.reduce((sum, r) => sum + (Number(r.totalWtg) || 0), 0);
+    const totalSections = matchedRecords.reduce((sum, r) => sum + (Number(r.totalSections) || 0), 0);
+    const sectionsPerTower = totalWtg > 0 ? Math.round((totalSections / totalWtg) * 10) / 10 : null;
+
+    const validDates = matchedRecords
+      .map((r) => r.firstExwDate)
+      .filter((d): d is string => Boolean(d && d.match(/^\d{4}-\d{2}-\d{2}$/)))
+      .sort();
+    const firstExwDate = validDates[0] || null;
+
+    // Consolidate weekly schedule by date
+    const weeklyByDate = new Map<string, WeeklyProductionEntry>();
+    for (const rec of matchedRecords) {
+      const schedule = (rec.weeklySchedule as WeeklyProductionEntry[]) || [];
+      for (const w of schedule) {
+        if (!w.date || !w.sections) continue;
+        const existing = weeklyByDate.get(w.date);
+        if (existing) {
+          existing.sections += w.sections;
+        } else {
+          weeklyByDate.set(w.date, {
+            col: w.col,
+            cw: w.cw,
+            date: w.date,
+            sections: w.sections,
+          });
+        }
+      }
+    }
+
+    const consolidatedWeekly = Array.from(weeklyByDate.values()).sort(
+      (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
+    );
+
+    return {
+      id: matchedRecords[0].id,
+      projectKey: matchedRecords[0].projectKey,
+      projectId: matchedRecords[0].projectId,
+      projectName: matchedRecords[0].projectName,
+      pspElement,
+      towerModel,
+      supplierName,
+      firstExwDate,
+      totalWtg,
+      sectionsPerTower,
+      totalSections,
+      weeklySchedule: consolidatedWeekly,
+      lines,
+      updatedAt: matchedRecords[0].updatedAt,
+    };
   });
 
 // 2b. Query all Capa Planning Schedules matching a project

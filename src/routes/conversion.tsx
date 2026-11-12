@@ -2212,6 +2212,7 @@ function ConversionPage() {
       isPeak: boolean;
       dateStr: string;
       cw: number;
+      towerModel?: string | null;
     }
 
     const tasks: GanttTaskRow[] = [];
@@ -2225,7 +2226,7 @@ function ConversionPage() {
       colIndex: 0,
       spanCols: weeks.length,
       sections: totalPlannedSections,
-      wtg: (totalPlannedSections / secPerTower).toFixed(1),
+      wtg: capaSchedule.totalWtg ? String(capaSchedule.totalWtg) : (totalPlannedSections / secPerTower).toFixed(1),
       percentOfTotal: 100,
       cumulativeSections: totalPlannedSections,
       isExwMilestone: false,
@@ -2238,50 +2239,109 @@ function ConversionPage() {
     let batchCount = 1;
     const hasDifferentBatchSizes = sorted.some((s) => s.sections < maxBatchSections);
 
-    weeks.forEach((w, wIdx) => {
-      if (w.isActive) {
-        const isPeak = hasDifferentBatchSizes && w.sections === maxBatchSections && maxBatchSections > 0;
-        const isExw = w.isExw;
-        const isFinal = wIdx === weeks.length - 1 || sorted[sorted.length - 1].date === w.dateStr;
+    if (capaSchedule.lines && capaSchedule.lines.length > 1) {
+      interface RawBatchItem {
+        dateStr: string;
+        cw: number;
+        sections: number;
+        towerModel: string | null;
+        secPerTower: number;
+      }
+      const rawBatches: RawBatchItem[] = [];
+      capaSchedule.lines.forEach((l) => {
+        (l.weeklySchedule || []).forEach((w) => {
+          if (w.date && w.sections > 0) {
+            rawBatches.push({
+              dateStr: w.date,
+              cw: w.cw,
+              sections: w.sections,
+              towerModel: l.towerModel || null,
+              secPerTower: Number(l.sectionsPerTower) || secPerTower || 1,
+            });
+          }
+        });
+      });
+
+      rawBatches.sort((a, b) => new Date(a.dateStr).getTime() - new Date(b.dateStr).getTime());
+
+      let runningCumulative = 0;
+      rawBatches.forEach((b, bIdx) => {
+        const colIndex = weeks.findIndex((w) => w.dateStr === b.dateStr);
+        if (colIndex === -1) return;
+
+        runningCumulative += b.sections;
+        const isPeak = hasDifferentBatchSizes && b.sections === maxBatchSections && maxBatchSections > 0;
+        const isExw = Boolean(
+          capaSchedule.firstExwDate && b.dateStr === capaSchedule.firstExwDate
+        ) || bIdx === 0;
+        const isFinal = bIdx === rawBatches.length - 1;
 
         tasks.push({
           id: `batch-${batchCount}`,
-          name: `Batch ${batchCount} (CW ${w.cw})`,
-          subtext: `${w.sections} sections • ${(w.sections / secPerTower).toFixed(1)} WTG`,
+          name: `Batch ${batchCount} (Calendar Week ${b.cw})`,
+          subtext: `${b.towerModel ? `${b.towerModel} • ` : ""}${b.sections} sections • ${(b.sections / b.secPerTower).toFixed(1)} WTG`,
           type: "batch",
-          colIndex: wIdx,
+          colIndex,
           spanCols: 1,
-          sections: w.sections,
-          wtg: (w.sections / secPerTower).toFixed(1),
-          percentOfTotal: Math.round((w.sections / totalPlannedSections) * 100),
-          cumulativeSections: w.cumulativeSections,
+          sections: b.sections,
+          wtg: (b.sections / b.secPerTower).toFixed(1),
+          percentOfTotal: Math.round((b.sections / totalPlannedSections) * 100),
+          cumulativeSections: runningCumulative,
           isExwMilestone: isExw,
           isFinalMilestone: isFinal,
           isPeak,
-          dateStr: w.dateStr,
-          cw: w.cw,
+          dateStr: b.dateStr,
+          cw: b.cw,
+          towerModel: b.towerModel,
         });
         batchCount++;
-      } else {
-        tasks.push({
-          id: `buffer-${wIdx}`,
-          name: `Plant Buffer / Gap (CW ${w.cw})`,
-          subtext: `No deliveries scheduled`,
-          type: "buffer",
-          colIndex: wIdx,
-          spanCols: 1,
-          sections: 0,
-          wtg: "0.0",
-          percentOfTotal: 0,
-          cumulativeSections: w.cumulativeSections,
-          isExwMilestone: false,
-          isFinalMilestone: false,
-          isPeak: false,
-          dateStr: w.dateStr,
-          cw: w.cw,
-        });
-      }
-    });
+      });
+    } else {
+      weeks.forEach((w, wIdx) => {
+        if (w.isActive) {
+          const isPeak = hasDifferentBatchSizes && w.sections === maxBatchSections && maxBatchSections > 0;
+          const isExw = w.isExw;
+          const isFinal = wIdx === weeks.length - 1 || sorted[sorted.length - 1].date === w.dateStr;
+
+          tasks.push({
+            id: `batch-${batchCount}`,
+            name: `Batch ${batchCount} (Calendar Week ${w.cw})`,
+            subtext: `${w.sections} sections • ${(w.sections / secPerTower).toFixed(1)} WTG`,
+            type: "batch",
+            colIndex: wIdx,
+            spanCols: 1,
+            sections: w.sections,
+            wtg: (w.sections / secPerTower).toFixed(1),
+            percentOfTotal: Math.round((w.sections / totalPlannedSections) * 100),
+            cumulativeSections: w.cumulativeSections,
+            isExwMilestone: isExw,
+            isFinalMilestone: isFinal,
+            isPeak,
+            dateStr: w.dateStr,
+            cw: w.cw,
+          });
+          batchCount++;
+        } else {
+          tasks.push({
+            id: `buffer-${wIdx}`,
+            name: `Plant Buffer / Gap (Calendar Week ${w.cw})`,
+            subtext: `No deliveries scheduled`,
+            type: "buffer",
+            colIndex: wIdx,
+            spanCols: 1,
+            sections: 0,
+            wtg: "0.0",
+            percentOfTotal: 0,
+            cumulativeSections: w.cumulativeSections,
+            isExwMilestone: false,
+            isFinalMilestone: false,
+            isPeak: false,
+            dateStr: w.dateStr,
+            cw: w.cw,
+          });
+        }
+      });
+    }
 
     return {
       weeks,
@@ -11253,7 +11313,9 @@ function ConversionPage() {
                       {capaSchedule?.towerModel || selectedProject?.model || "—"}
                     </div>
                     <span className="text-[10px] text-muted-foreground font-mono">
-                      {capaSchedule?.sectionsPerTower ? `${capaSchedule.sectionsPerTower} sections / tower` : "—"}
+                      {capaSchedule?.lines && capaSchedule.lines.length > 1
+                        ? `${capaSchedule.lines.length} Tower Models Consolidated`
+                        : capaSchedule?.sectionsPerTower ? `${capaSchedule.sectionsPerTower} sections / tower` : "—"}
                     </span>
                   </div>
 
@@ -11326,6 +11388,24 @@ function ConversionPage() {
                         </div>
                       </div>
                     </div>
+
+                    {/* Consolidated Multi-Line Banner */}
+                    {capaSchedule.lines && capaSchedule.lines.length > 1 && (
+                      <div className="flex flex-wrap items-center gap-2 p-3 bg-muted/40 border border-border/80 rounded-xl text-xs">
+                        <span className="text-[11px] font-bold text-foreground flex items-center gap-1.5 mr-1">
+                          <Layers className="h-3.5 w-3.5 text-primary" />
+                          {capaSchedule.lines.length} Consolidated Production Lines:
+                        </span>
+                        {capaSchedule.lines.map((line, lIdx) => (
+                          <Badge key={line.id || lIdx} variant="outline" className="bg-background font-mono text-[11px] py-1 px-2.5 border-border shadow-2xs">
+                            <span className="font-bold text-foreground mr-1.5">{line.towerModel || `Line ${lIdx + 1}`}</span>
+                            <span className="text-muted-foreground font-normal">
+                              {line.totalWtg} WTG • {line.totalSections} sections {line.firstExwDate ? `(1st EXW: ${line.firstExwDate})` : ""}
+                            </span>
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
 
                     {/* GANTT DIAGRAM VIEW (CASCADA / WATERFALL) */}
                     {capaViewMode === "gantt" && (
@@ -11623,11 +11703,11 @@ function ConversionPage() {
 
                               return (
                                 <TableRow key={idx} className="h-9 border-b border-border/50 hover:bg-muted/20">
-                                  <TableCell className="pl-4 font-mono font-bold text-xs text-foreground">
-                                    CW {entry.cw}
+                                  <TableCell className="pl-4 font-mono font-bold text-xs text-foreground whitespace-nowrap">
+                                    Calendar Week {entry.cw}
                                   </TableCell>
-                                  <TableCell className="text-xs text-muted-foreground font-mono">
-                                    {entry.date ? new Date(entry.date).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—"}
+                                  <TableCell className="text-xs text-muted-foreground font-mono whitespace-nowrap">
+                                    {entry.date ? new Date(entry.date).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }) : "—"}
                                   </TableCell>
                                   <TableCell className="text-right font-mono font-bold text-xs text-foreground">
                                     {entry.sections} <span className="text-[10px] text-muted-foreground font-normal">sec</span>
