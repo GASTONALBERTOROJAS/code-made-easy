@@ -600,12 +600,15 @@ function AwardingPage() {
 
   return (
     <PageShell
-      title="Awarding Committee — Executive Decision Room"
-      subtitle="Executive sign-off, consolidated decision matrix & final project approval for Steel Towers Sourcing & Procurement Committee."
+      title={selectedProject ? `Awarding — ${selectedProject.projectName}` : "Awarding Committee — Executive Decision Room"}
+      subtitle={selectedProject ? `Expediente y Matriz de Decisión para Sourcing Board (${selectedProject.wtgCount} WTG · ${selectedProject.towerModel})` : "Executive sign-off, consolidated decision matrix & final project approval for Steel Towers Sourcing & Procurement Committee."}
     >
       <div className="space-y-6">
-        {/* Top Executive KPI Control Tower */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        {/* CANDIDATE PROJECTS CATALOG & SOURCING BOARD MENU (ONLY VISIBLE IN MAIN AWARDING VIEW) */}
+        {!selectedProject && (
+          <div className="space-y-6">
+            {/* Top Executive KPI Control Tower */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           <Card className="bg-card border-border/80 shadow-xs">
             <CardContent className="p-4 flex items-center justify-between">
               <div>
@@ -771,9 +774,8 @@ function AwardingPage() {
           )}
         </div>
 
-        {/* CANDIDATE PROJECTS CATALOG (FULL WIDTH) */}
-        {!selectedProject && (
-          <div className="space-y-4">
+        {/* CANDIDATE PROJECTS CATALOG */}
+        <div className="space-y-4">
             <div className="flex items-center justify-between text-xs text-muted-foreground px-1">
               <span className="font-semibold uppercase tracking-wider text-foreground">
                 Proyectos Candidatos ({filteredProjects.length})
@@ -863,11 +865,12 @@ function AwardingPage() {
               <div className="p-12 text-center text-muted-foreground border border-dashed rounded-2xl bg-card">
                 <FileText className="w-10 h-10 mx-auto mb-3 opacity-50" />
                 <p className="text-sm font-semibold text-foreground">No se encontraron proyectos con ese filtro</p>
-                <p className="text-xs text-muted-foreground mt-1">Prueba a seleccionar "All Projects" o limpiar el buscador.</p>
+                <p className="text-xs text-muted-foreground mt-1">Prueba a seleccionar "All Awardings" o limpiar el buscador.</p>
               </div>
             )}
           </div>
-        )}
+        </div>
+      )}
 
         {/* FULL SCREEN PROJECT DECISION WORKSTATION */}
         {selectedProject && (
