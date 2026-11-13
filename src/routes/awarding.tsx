@@ -293,6 +293,10 @@ function AwardingPage() {
   const [sbConditions, setSbConditions] = useState("");
   const [sbRejectionReason, setSbRejectionReason] = useState("");
   const [sbNotes, setSbNotes] = useState("");
+  const [isFulfillModalOpen, setIsFulfillModalOpen] = useState(false);
+  const [fulfillNotes, setFulfillNotes] = useState("");
+  const [isReopenModalOpen, setIsReopenModalOpen] = useState(false);
+  const [reopenReason, setReopenReason] = useState("");
   const [isLogisticsModalOpen, setIsLogisticsModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -593,6 +597,188 @@ function AwardingPage() {
       setIsSbModalOpen(false);
     } catch (e: any) {
       toast.error("Error saving Sourcing Board resolution: " + (e?.message || "Unknown error"));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleFulfillConditions = async () => {
+    if (!selectedProject) return;
+    setIsSubmitting(true);
+    try {
+      const nowStr = new Date().toISOString().replace("T", " ").substring(0, 16);
+      const todayDate = new Date().toISOString().split("T")[0];
+      const authority = currentUser?.name ? `${currentUser.name} (${currentUser.roleTitle})` : "Sourcing Board";
+      const fullNote = fulfillNotes.trim() || "All preliminary conditions fulfilled and verified. PO release authorized.";
+
+      await saveAwardingDecision({
+        data: {
+          projectKey: selectedProject.projectKey,
+          projectName: selectedProject.projectName,
+          status: "awarded",
+          approvedBy: authority,
+          targetBudgetEur: selectedProject.targetBudgetTotal,
+          finalAwardedEur: selectedProject.totalProjectCost,
+          awardedManufacturer: selectedProject.recommendedManufacturer,
+          rationale: selectedProject.rationale || undefined,
+          executiveNotes: fullNote,
+        }
+      });
+
+      const auditEvent: AwardingHistoryEvent = {
+        id: `hist-${Date.now()}`,
+        timestamp: nowStr,
+        user: authority,
+        action: "Conditions Fulfilled: Award Finalized",
+        details: fullNote,
+        type: "approval"
+      };
+
+      const auditComment: AwardingComment = {
+        id: `cmt-${Date.now()}`,
+        author: authority,
+        role: "Approving Authority",
+        timestamp: nowStr,
+        content: `[Conditions Cleared] ${fullNote}`,
+        type: "approval"
+      };
+
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === selectedProject.id
+            ? {
+                ...p,
+                status: "awarded",
+                approvedBy: authority,
+                approvedAt: todayDate,
+                executiveNotes: fullNote,
+                conditionalConditions: null,
+                comments: [...(p.comments || []), auditComment],
+                history: [...(p.history || []), auditEvent]
+              }
+            : p
+        )
+      );
+
+      toast.success(`Conditions fulfilled! ${selectedProject.projectName} is now officially Awarded.`);
+      setIsFulfillModalOpen(false);
+    } catch (e: any) {
+      toast.error("Error fulfilling conditions: " + (e?.message || "Unknown error"));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleReopenForRenegotiation = async () => {
+    if (!selectedProject) return;
+    setIsSubmitting(true);
+    try {
+      const nowStr = new Date().toISOString().replace("T", " ").substring(0, 16);
+      const authority = currentUser?.name ? `${currentUser.name} (${currentUser.roleTitle})` : "Lead Buyer";
+      const fullNote = reopenReason.trim() || "Project reopened to initiate supplier re-negotiation.";
+
+      await saveAwardingDecision({
+        data: {
+          projectKey: selectedProject.projectKey,
+          projectName: selectedProject.projectName,
+          status: "pending",
+          approvedBy: authority,
+          targetBudgetEur: selectedProject.targetBudgetTotal,
+          finalAwardedEur: selectedProject.totalProjectCost,
+          awardedManufacturer: selectedProject.recommendedManufacturer,
+          rationale: selectedProject.rationale || undefined,
+          executiveNotes: fullNote,
+        }
+      });
+
+      const auditEvent: AwardingHistoryEvent = {
+        id: `hist-${Date.now()}`,
+        timestamp: nowStr,
+        user: authority,
+        action: "Project Reopened for Re-negotiation",
+        details: fullNote,
+        type: "revision"
+      };
+
+      const auditComment: AwardingComment = {
+        id: `cmt-${Date.now()}`,
+        author: authority,
+        role: "Procurement / Lead Buyer",
+        timestamp: nowStr,
+        content: `[Reopened for Re-negotiation] ${fullNote}`,
+        type: "revision"
+      };
+
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === selectedProject.id
+            ? {
+                ...p,
+                status: "pending",
+                executiveNotes: fullNote,
+                rejectionReason: null,
+                comments: [...(p.comments || []), auditComment],
+                history: [...(p.history || []), auditEvent]
+              }
+            : p
+        )
+      );
+
+      toast.success(`Project ${selectedProject.projectName} reopened to Pending for re-negotiation.`);
+      setIsReopenModalOpen(false);
+    } catch (e: any) {
+      toast.error("Error reopening project: " + (e?.message || "Unknown error"));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleReturnToPlanning = async () => {
+    if (!selectedProject) return;
+    setIsSubmitting(true);
+    try {
+      const nowStr = new Date().toISOString().replace("T", " ").substring(0, 16);
+      const authority = currentUser?.name ? `${currentUser.name} (${currentUser.roleTitle})` : "Lead Buyer";
+      const note = "Withdrawn from Sourcing Board agenda for procurement adjustments.";
+
+      await saveAwardingDecision({
+        data: {
+          projectKey: selectedProject.projectKey,
+          projectName: selectedProject.projectName,
+          status: "pending",
+          approvedBy: authority,
+          targetBudgetEur: selectedProject.targetBudgetTotal,
+          finalAwardedEur: selectedProject.totalProjectCost,
+          awardedManufacturer: selectedProject.recommendedManufacturer,
+          rationale: selectedProject.rationale || undefined,
+          executiveNotes: note,
+        }
+      });
+
+      const auditEvent: AwardingHistoryEvent = {
+        id: `hist-${Date.now()}`,
+        timestamp: nowStr,
+        user: authority,
+        action: "Returned to Planning",
+        details: note,
+        type: "status"
+      };
+
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === selectedProject.id
+            ? {
+                ...p,
+                status: "pending",
+                history: [...(p.history || []), auditEvent]
+              }
+            : p
+        )
+      );
+
+      toast.success(`Project ${selectedProject.projectName} returned to Planning`);
+    } catch (e: any) {
+      toast.error("Error: " + (e?.message || "Could not return to planning"));
     } finally {
       setIsSubmitting(false);
     }
@@ -983,6 +1169,143 @@ function AwardingPage() {
                       </p>
                     )}
                   </div>
+                </div>
+              </div>
+
+              {/* Sourcing Board Governance Action Strip */}
+              <div className="px-5 py-3 border-b border-border bg-card/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <span className="font-semibold text-muted-foreground uppercase tracking-wider text-[11px]">
+                    Workflow Stage:
+                  </span>
+                  {renderAwardingStatusBadge(selectedProject.status, {
+                    conditionalConditions: selectedProject.conditionalConditions || selectedProject.executiveNotes,
+                    rejectionReason: selectedProject.rejectionReason || selectedProject.executiveNotes
+                  })}
+                  
+                  {selectedProject.status === "pending" && (
+                    <span className="text-muted-foreground hidden lg:inline-block">
+                      Preparación de oferta en curso · Aún no presentado ante el Sourcing Board
+                    </span>
+                  )}
+                  {selectedProject.status === "ready_for_sb" && (
+                    <span className="text-blue-700 dark:text-blue-300 font-medium hidden lg:inline-block">
+                      Expediente finalizado · En agenda para dictamen del Sourcing Board
+                    </span>
+                  )}
+                  {selectedProject.status === "awarded_conditional" && (
+                    <span className="text-amber-800 dark:text-amber-200 font-medium hidden lg:inline-block truncate max-w-md" title={selectedProject.conditionalConditions || selectedProject.executiveNotes || ""}>
+                      Condición pendiente: {selectedProject.conditionalConditions || selectedProject.executiveNotes || "Validación de ruta y flete"}
+                    </span>
+                  )}
+                  {selectedProject.status === "rejected" && (
+                    <span className="text-rose-800 dark:text-rose-200 font-medium hidden lg:inline-block truncate max-w-md" title={selectedProject.rejectionReason || selectedProject.executiveNotes || ""}>
+                      Motivo: {selectedProject.rejectionReason || selectedProject.executiveNotes || "Desvío presupuestario"}
+                    </span>
+                  )}
+                  {(selectedProject.status === "awarded" || selectedProject.status === "approved") && (
+                    <span className="text-emerald-700 dark:text-emerald-300 font-medium hidden lg:inline-block">
+                      Adjudicado formalmente · PO Release autorizado
+                    </span>
+                  )}
+                </div>
+
+                {/* Contextual quick action buttons */}
+                <div className="flex items-center gap-2 flex-wrap">
+                  {selectedProject.status === "pending" && (
+                    <Button
+                      size="sm"
+                      disabled={isSubmitting}
+                      onClick={handleMarkReadyForSb}
+                      className="text-xs h-7 bg-blue-600 hover:bg-blue-700 text-white font-semibold px-3"
+                    >
+                      Mark Ready for SB
+                    </Button>
+                  )}
+
+                  {selectedProject.status === "ready_for_sb" && (
+                    <>
+                      <Button
+                        size="sm"
+                        disabled={isSubmitting}
+                        onClick={() => handleOpenSbModal("awarded")}
+                        className="text-xs h-7 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-3"
+                      >
+                        Record SB Decision
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={isSubmitting}
+                        onClick={handleReturnToPlanning}
+                        className="text-xs h-7 text-muted-foreground hover:text-foreground"
+                      >
+                        Return to Planning
+                      </Button>
+                    </>
+                  )}
+
+                  {selectedProject.status === "awarded_conditional" && (
+                    <>
+                      <Button
+                        size="sm"
+                        disabled={isSubmitting}
+                        onClick={() => {
+                          setFulfillNotes(`Conditions verified: ${selectedProject.conditionalConditions || selectedProject.executiveNotes || "All prerequisites verified."}`);
+                          setIsFulfillModalOpen(true);
+                        }}
+                        className="text-xs h-7 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-3"
+                      >
+                        Fulfill Conditions & Finalize Award
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={isSubmitting}
+                        onClick={() => handleOpenSbModal("awarded_conditional")}
+                        className="text-xs h-7 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                      >
+                        Edit Conditions
+                      </Button>
+                    </>
+                  )}
+
+                  {selectedProject.status === "rejected" && (
+                    <>
+                      <Button
+                        size="sm"
+                        disabled={isSubmitting}
+                        onClick={() => {
+                          setReopenReason(`Reopening to address SB feedback: ${selectedProject.rejectionReason || selectedProject.executiveNotes || "Initiating supplier renegotiation."}`);
+                          setIsReopenModalOpen(true);
+                        }}
+                        className="text-xs h-7 bg-primary text-primary-foreground font-semibold px-3"
+                      >
+                        Reopen for Re-negotiation
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={isSubmitting}
+                        onClick={() => handleOpenSbModal("rejected")}
+                        className="text-xs h-7 text-rose-700 dark:text-rose-300 border-rose-500/30"
+                      >
+                        Update Resolution
+                      </Button>
+                    </>
+                  )}
+
+                  {(selectedProject.status === "awarded" || selectedProject.status === "approved") && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={isSubmitting}
+                      onClick={() => handleOpenSbModal("awarded")}
+                      className="text-xs h-7 font-medium"
+                    >
+                      Review Award Resolution
+                    </Button>
+                  )}
                 </div>
               </div>
 
@@ -2073,52 +2396,97 @@ function AwardingPage() {
                     </Button>
 
                     {selectedProject.status === "pending" && (
+                      <Button
+                        size="sm"
+                        disabled={isSubmitting}
+                        onClick={handleMarkReadyForSb}
+                        className="text-xs h-9 bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 shadow-sm"
+                      >
+                        Mark Ready for SB
+                      </Button>
+                    )}
+
+                    {selectedProject.status === "ready_for_sb" && (
+                      <>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={isSubmitting}
+                          onClick={handleReturnToPlanning}
+                          className="text-xs h-9 text-muted-foreground hover:text-foreground"
+                        >
+                          Return to Planning
+                        </Button>
+                        <Button
+                          size="sm"
+                          disabled={isSubmitting}
+                          onClick={() => handleOpenSbModal("awarded")}
+                          className="text-xs h-9 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-4 shadow-sm"
+                        >
+                          Record Sourcing Board Decision
+                        </Button>
+                      </>
+                    )}
+
+                    {selectedProject.status === "awarded_conditional" && (
                       <>
                         <Button
                           variant="outline"
                           size="sm"
                           disabled={isSubmitting}
-                          onClick={handleMarkReadyForSb}
-                          className="text-xs h-9 text-blue-600 dark:text-blue-400 border-blue-500/30 hover:bg-blue-500/10 font-semibold"
+                          onClick={() => handleOpenSbModal("awarded_conditional")}
+                          className="text-xs h-9 text-amber-700 dark:text-amber-300 border-amber-500/30"
                         >
-                          Mark Ready for SB
+                          Edit Conditions
                         </Button>
-
                         <Button
                           size="sm"
                           disabled={isSubmitting}
-                          onClick={() => handleOpenSbModal("ready_for_sb")}
-                          className="text-xs h-9 bg-primary text-primary-foreground font-semibold px-4 shadow-sm"
+                          onClick={() => {
+                            setFulfillNotes(`Conditions verified: ${selectedProject.conditionalConditions || selectedProject.executiveNotes || "All prerequisites verified."}`);
+                            setIsFulfillModalOpen(true);
+                          }}
+                          className="text-xs h-9 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-4 shadow-sm"
                         >
-                          Record SB Decision
+                          Fulfill Conditions & Finalize Award
                         </Button>
                       </>
                     )}
 
-                    {selectedProject.status === "ready_for_sb" && (
-                      <Button
-                        size="sm"
-                        disabled={isSubmitting}
-                        onClick={() => handleOpenSbModal("awarded")}
-                        className="text-xs h-9 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-4 shadow-sm"
-                      >
-                        Record Sourcing Board Decision
-                      </Button>
+                    {selectedProject.status === "rejected" && (
+                      <>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={isSubmitting}
+                          onClick={() => handleOpenSbModal("rejected")}
+                          className="text-xs h-9 text-rose-700 dark:text-rose-300 border-rose-500/30"
+                        >
+                          Update Resolution
+                        </Button>
+                        <Button
+                          size="sm"
+                          disabled={isSubmitting}
+                          onClick={() => {
+                            setReopenReason(`Reopening to address SB feedback: ${selectedProject.rejectionReason || selectedProject.executiveNotes || "Initiating supplier renegotiation."}`);
+                            setIsReopenModalOpen(true);
+                          }}
+                          className="text-xs h-9 bg-primary text-primary-foreground font-semibold px-4 shadow-sm"
+                        >
+                          Reopen for Re-negotiation
+                        </Button>
+                      </>
                     )}
 
-                    {(selectedProject.status === "awarded" || 
-                      selectedProject.status === "approved" || 
-                      selectedProject.status === "awarded_conditional" || 
-                      selectedProject.status === "rejected" || 
-                      selectedProject.status === "revision_requested") && (
+                    {(selectedProject.status === "awarded" || selectedProject.status === "approved") && (
                       <Button
                         variant="outline"
                         size="sm"
                         disabled={isSubmitting}
-                        onClick={() => handleOpenSbModal(selectedProject.status)}
+                        onClick={() => handleOpenSbModal("awarded")}
                         className="text-xs h-9 font-medium"
                       >
-                        Update SB Resolution / Notes
+                        Review Award Resolution
                       </Button>
                     )}
                   </div>
@@ -2289,6 +2657,134 @@ function AwardingPage() {
               className="text-xs h-8 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold px-4"
             >
               {isSubmitting ? "Recording..." : "Save Resolution"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal: Fulfill Conditions and Finalize Award */}
+      <Dialog open={isFulfillModalOpen} onOpenChange={setIsFulfillModalOpen}>
+        <DialogContent className="max-w-lg bg-card border-border">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2 text-foreground">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+              Fulfill Sourcing Board Conditions & Finalize Award
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Confirm that all prerequisite conditions have been met to authorize the release of Purchase Orders for {selectedProject?.projectName}.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2 text-xs">
+            {/* Condition preview */}
+            {selectedProject?.conditionalConditions && (
+              <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg space-y-1">
+                <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-200 uppercase tracking-wider block">
+                  Outstanding Conditions Imposed by Sourcing Board:
+                </span>
+                <p className="text-xs text-foreground font-medium">
+                  {selectedProject.conditionalConditions}
+                </p>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                Fulfillment Notes & Supporting Verification Evidence
+              </label>
+              <Textarea
+                rows={4}
+                value={fulfillNotes}
+                onChange={(e) => setFulfillNotes(e.target.value)}
+                placeholder="e.g. Transport permit secured on 2026-11-12. Concession of €15k agreed in addendum signed by supplier..."
+                className="text-xs bg-background resize-none"
+              />
+              <span className="text-[11px] text-muted-foreground block">
+                Once confirmed, the project status will transition to Awarded and the conditions will be cleared in the audit log.
+              </span>
+            </div>
+          </div>
+
+          <DialogFooter className="flex items-center justify-end gap-2 pt-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsFulfillModalOpen(false)}
+              className="text-xs h-8"
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              disabled={isSubmitting}
+              onClick={handleFulfillConditions}
+              className="text-xs h-8 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-4"
+            >
+              {isSubmitting ? "Finalizing..." : "Confirm & Finalize Award"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal: Reopen for Renegotiation */}
+      <Dialog open={isReopenModalOpen} onOpenChange={setIsReopenModalOpen}>
+        <DialogContent className="max-w-lg bg-card border-border">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2 text-foreground">
+              <RefreshCw className="w-5 h-5 text-primary" />
+              Reopen Project for Re-negotiation
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Move this project back to the Planning & Sourcing phase to conduct renegotiations with suppliers based on Sourcing Board directives.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2 text-xs">
+            {/* Rejection reason preview */}
+            {selectedProject?.rejectionReason && (
+              <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-lg space-y-1">
+                <span className="text-[11px] font-semibold text-rose-800 dark:text-rose-200 uppercase tracking-wider block">
+                  Original Rejection Directive:
+                </span>
+                <p className="text-xs text-foreground font-medium">
+                  {selectedProject.rejectionReason}
+                </p>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                Renegotiation Strategy & Procurement Directives
+              </label>
+              <Textarea
+                rows={4}
+                value={reopenReason}
+                onChange={(e) => setReopenReason(e.target.value)}
+                placeholder="e.g. Instructing Lead Buyer to re-tender secondary steel lot or negotiate volume discount with runner-up fabricator..."
+                className="text-xs bg-background resize-none"
+              />
+              <span className="text-[11px] text-muted-foreground block">
+                The project status will be reset to Pending (planned but not ready for SB) so the team can revise bids and metrics.
+              </span>
+            </div>
+          </div>
+
+          <DialogFooter className="flex items-center justify-end gap-2 pt-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsReopenModalOpen(false)}
+              className="text-xs h-8"
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              disabled={isSubmitting}
+              onClick={handleReopenForRenegotiation}
+              className="text-xs h-8 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold px-4"
+            >
+              {isSubmitting ? "Reopening..." : "Reopen for Sourcing"}
             </Button>
           </DialogFooter>
         </DialogContent>
