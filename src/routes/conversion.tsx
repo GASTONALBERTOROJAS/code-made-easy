@@ -337,6 +337,11 @@ interface Project {
   id?: string;
   assignedGsm?: string | null;
   gsmManualOverride?: boolean;
+  isAwarded?: boolean;
+  isActive?: boolean;
+  capaStatus?: string;
+  capaOrdered?: string | null;
+  capaAwards?: string | null;
 }
 
 const getCurrencySymbol = (cur: string) => {
@@ -1481,6 +1486,11 @@ function ConversionPage() {
       id: p.id,
       assignedGsm: p.assignedGsm || null,
       gsmManualOverride: !!p.gsmManualOverride,
+      isAwarded: !!p.isAwarded,
+      isActive: p.isActive !== false && !p.isAwarded,
+      capaStatus: p.capaStatus || (p.isAwarded ? "awarded" : "active"),
+      capaOrdered: p.capaOrdered || null,
+      capaAwards: p.capaAwards || null,
     };
   }), [allProjects]);
 
@@ -1629,6 +1639,7 @@ function ConversionPage() {
   // Create RFQ form state
   const [newRfqProjectName, setNewRfqProjectName] = useState("");
   const [isProjectSelectOpen, setIsProjectSelectOpen] = useState(false);
+  const [projectSelectLifecycleFilter, setProjectSelectLifecycleFilter] = useState<"all" | "active" | "awarded">("active");
   const [projectSearchQuery, setProjectSearchQuery] = useState("");
   const [newRfqManufacturers, setNewRfqManufacturers] = useState<string[]>([]);
   const [newRfqProvider, setNewRfqProvider] = useState("");
@@ -2488,9 +2499,29 @@ function ConversionPage() {
     };
   }, [currentDeliverySchedule, capaSchedule]);
 
+  const projectSelectLifecycleCounts = useMemo(() => {
+    let active = 0;
+    let awarded = 0;
+    projectsDB.forEach((p: any) => {
+      if (p.isAwarded || p.capaStatus === "awarded") {
+        awarded++;
+      } else {
+        active++;
+      }
+    });
+    return { all: projectsDB.length, active, awarded };
+  }, [projectsDB]);
+
   const filteredProjectsForSelect = useMemo(() => {
+    let list = projectsDB;
+    if (projectSelectLifecycleFilter === "active") {
+      list = list.filter((p: any) => !p.isAwarded && p.capaStatus !== "awarded");
+    } else if (projectSelectLifecycleFilter === "awarded") {
+      list = list.filter((p: any) => p.isAwarded || p.capaStatus === "awarded");
+    }
+
     if (!projectSearchQuery.trim()) {
-      return projectsDB.slice(0, 100);
+      return list.slice(0, 100);
     }
     const normalize = (str: string) =>
       (str || "")
@@ -2499,7 +2530,7 @@ function ConversionPage() {
         .replace(/[\u0300-\u036f]/g, "")
         .trim();
     const q = normalize(projectSearchQuery);
-    return projectsDB
+    return list
       .filter((p) => {
         const name = normalize(p.name);
         const country = normalize(p.installationCountry || p.country || "");
@@ -2507,7 +2538,7 @@ function ConversionPage() {
         return name.includes(q) || country.includes(q) || mfr.includes(q);
       })
       .slice(0, 100);
-  }, [projectsDB, projectSearchQuery]);
+  }, [projectsDB, projectSearchQuery, projectSelectLifecycleFilter]);
 
   const tmCompatMap = useMemo(() => {
     const map: Record<string, TMCompatibilityResult> = {};
@@ -8249,6 +8280,42 @@ function ConversionPage() {
                                   </button>
                                 )}
                               </div>
+                              <div className="flex items-center gap-1 p-1 bg-muted/60 rounded-lg border border-border/50 text-[11px]">
+                                <button
+                                  type="button"
+                                  onClick={() => setProjectSelectLifecycleFilter("active")}
+                                  className={`flex-1 py-1 px-2 rounded-md font-medium text-center transition-colors ${
+                                    projectSelectLifecycleFilter === "active"
+                                      ? "bg-blue-600 text-white font-semibold shadow-2xs"
+                                      : "text-muted-foreground hover:text-foreground"
+                                  }`}
+                                >
+                                  Activos ({projectSelectLifecycleCounts.active})
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setProjectSelectLifecycleFilter("awarded")}
+                                  className={`flex-1 py-1 px-2 rounded-md font-medium text-center transition-colors ${
+                                    projectSelectLifecycleFilter === "awarded"
+                                      ? "bg-emerald-600 text-white font-semibold shadow-2xs"
+                                      : "text-muted-foreground hover:text-foreground"
+                                  }`}
+                                >
+                                  Histórico ({projectSelectLifecycleCounts.awarded})
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setProjectSelectLifecycleFilter("all")}
+                                  className={`flex-1 py-1 px-2 rounded-md font-medium text-center transition-colors ${
+                                    projectSelectLifecycleFilter === "all"
+                                      ? "bg-background text-foreground font-semibold shadow-2xs border border-border/50"
+                                      : "text-muted-foreground hover:text-foreground"
+                                  }`}
+                                >
+                                  Todos ({projectSelectLifecycleCounts.all})
+                                </button>
+                              </div>
+
                               <div className="flex items-center justify-between px-1 text-[10.5px] text-muted-foreground">
                                 <span>{filteredProjectsForSelect.length} proyectos encontrados</span>
                                 <span>Total en Master Schedule: {projectsDB.length}</span>
@@ -8280,8 +8347,17 @@ function ConversionPage() {
                                       }`}
                                     >
                                       <div className="flex-1 min-w-0">
-                                        <div className="flex items-center gap-2">
+                                        <div className="flex items-center gap-1.5 flex-wrap">
                                           <span className="font-semibold text-[12.5px] truncate">{p.name}</span>
+                                          {p.isAwarded || p.capaStatus === "awarded" ? (
+                                            <Badge variant="outline" className="text-[9px] px-1 py-0 h-4 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 shrink-0 font-bold uppercase">
+                                              Awarded
+                                            </Badge>
+                                          ) : (
+                                            <Badge variant="outline" className="text-[9px] px-1 py-0 h-4 bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30 shrink-0 font-bold uppercase">
+                                              Activo
+                                            </Badge>
+                                          )}
                                           {p.installationCountry || p.country ? (
                                             <Badge variant="outline" className="text-[9.5px] px-1 py-0 h-4 bg-background shrink-0">
                                               {p.installationCountry || p.country}

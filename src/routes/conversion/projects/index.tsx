@@ -238,6 +238,7 @@ function ConversionProjectsPage() {
   
   const conversionMembers = REAL_USERS.filter((u) => u.roleId === "conversion");
   const [projectsList, setProjectsList] = useState<any[]>(projects);
+  const [lifecycleFilter, setLifecycleFilter] = useState<"all" | "active" | "awarded">("all");
   const [projectNameFilter, setProjectNameFilter] = useState("");
   const [pspFilter, setPspFilter] = useState("");
   const [countryFilter, setCountryFilter] = useState<string>("all");
@@ -250,6 +251,19 @@ function ConversionProjectsPage() {
   useEffect(() => {
     setProjectsList(projects);
   }, [projects]);
+
+  const lifecycleCounts = useMemo(() => {
+    let active = 0;
+    let awarded = 0;
+    projectsList.forEach((p: any) => {
+      if (p.isAwarded || p.capaStatus === "awarded") {
+        awarded++;
+      } else {
+        active++;
+      }
+    });
+    return { all: projectsList.length, active, awarded };
+  }, [projectsList]);
 
   // Unique sorted countries for filter
   const uniqueCountries = useMemo(() => {
@@ -297,6 +311,7 @@ function ConversionProjectsPage() {
   }, [conversionMembers]);
 
   const hasActiveFilters = 
+    lifecycleFilter !== "all" ||
     projectNameFilter !== "" || 
     pspFilter !== "" || 
     countryFilter !== "all" || 
@@ -305,6 +320,7 @@ function ConversionProjectsPage() {
     weeksLeftFilter !== "all";
 
   const handleResetAllFilters = () => {
+    setLifecycleFilter("all");
     setProjectNameFilter("");
     setPspFilter("");
     setCountryFilter("all");
@@ -378,6 +394,13 @@ function ConversionProjectsPage() {
 
   const filteredProjects = useMemo(() => {
     return projectsList.filter((p: any) => {
+      // 0. Lifecycle (Active vs Awarded / Histórico) filter
+      if (lifecycleFilter === "active") {
+        if (p.isAwarded || p.capaStatus === "awarded") return false;
+      } else if (lifecycleFilter === "awarded") {
+        if (!p.isAwarded && p.capaStatus !== "awarded") return false;
+      }
+
       // 1. Project Name filter
       if (projectNameFilter.trim()) {
         const query = projectNameFilter.trim().toLowerCase();
@@ -446,6 +469,60 @@ function ConversionProjectsPage() {
       <div className="space-y-4">
         {/* Filters Toolbar */}
         <div className="p-3.5 bg-card border rounded-lg shadow-xs space-y-3">
+          {/* Segmented Lifecycle Filter */}
+          <div className="flex items-center justify-between gap-3 flex-wrap pb-2 border-b border-border/50">
+            <div className="inline-flex p-1 bg-muted/60 rounded-xl border border-border/60 gap-1 select-none">
+              <button
+                type="button"
+                onClick={() => setLifecycleFilter("all")}
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition-all ${
+                  lifecycleFilter === "all"
+                    ? "bg-background text-foreground shadow-xs font-semibold border border-border/50"
+                    : "text-muted-foreground hover:text-foreground hover:bg-background/40 font-medium"
+                }`}
+              >
+                <span>Todos los Proyectos</span>
+                <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full ${lifecycleFilter === "all" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}>
+                  {lifecycleCounts.all}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setLifecycleFilter("active")}
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition-all ${
+                  lifecycleFilter === "active"
+                    ? "bg-background text-blue-700 dark:text-blue-300 shadow-xs font-semibold border border-blue-500/30"
+                    : "text-muted-foreground hover:text-foreground hover:bg-background/40 font-medium"
+                }`}
+              >
+                <span>Proyectos Activos (Pendientes)</span>
+                <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full ${lifecycleFilter === "active" ? "bg-blue-600 text-white" : "bg-muted text-muted-foreground"}`}>
+                  {lifecycleCounts.active}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setLifecycleFilter("awarded")}
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition-all ${
+                  lifecycleFilter === "awarded"
+                    ? "bg-background text-emerald-700 dark:text-emerald-300 shadow-xs font-semibold border border-emerald-500/30"
+                    : "text-muted-foreground hover:text-foreground hover:bg-background/40 font-medium"
+                }`}
+              >
+                <span>Histórico (Awarded)</span>
+                <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full ${lifecycleFilter === "awarded" ? "bg-emerald-600 text-white" : "bg-muted text-muted-foreground"}`}>
+                  {lifecycleCounts.awarded}
+                </span>
+              </button>
+            </div>
+
+            <span className="text-xs text-muted-foreground">
+              Mostrando <strong className="text-foreground">{filteredProjects.length}</strong> de {projectsList.length} proyectos
+            </span>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
             {/* 1. Project Name */}
             <div className="relative">
@@ -607,14 +684,28 @@ function ConversionProjectsPage() {
                   >
                     <TableCell>
                       <div className="flex flex-col gap-1">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-medium text-[14px]">{project.projectName}</span>
                           {project.pspElement && (
                             <span 
-                              className="px-1.5 py-0.5 bg-slate-100 text-slate-700 text-[10px] font-mono font-medium rounded border border-slate-200"
+                              className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-mono font-medium rounded border border-slate-200 dark:border-slate-700"
                               title="PSP / WBS Element"
                             >
                               {project.pspElement}
+                            </span>
+                          )}
+                          {project.isAwarded || project.capaStatus === "awarded" ? (
+                            <span 
+                              className="px-2 py-0.5 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] uppercase font-bold rounded-md border border-emerald-500/30"
+                              title={project.capaOrdered ? `Awarded en Capa Planning (Ordered: ${project.capaOrdered})` : "Awarded"}
+                            >
+                              Awarded · Histórico
+                            </span>
+                          ) : (
+                            <span 
+                              className="px-2 py-0.5 bg-blue-500/15 text-blue-700 dark:text-blue-300 text-[10px] uppercase font-bold rounded-md border border-blue-500/30"
+                            >
+                              Activo
                             </span>
                           )}
                         </div>

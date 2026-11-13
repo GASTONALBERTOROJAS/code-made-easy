@@ -937,6 +937,10 @@ export const dbProjectTowerProductionSchedules = schema03Entrega.table("db_proje
   totalWtg: real("total_wtg").default(0), // Col X
   sectionsPerTower: real("sections_per_tower").default(0), // Col Y
   totalSections: real("total_sections").default(0), // Col Z
+  ordered: text("ordered"), // Col S ("no", or supplier name)
+  awards: text("awards"), // Col AC ("awarded", "reallocated", etc.)
+  isAwarded: boolean("is_awarded").default(false),
+  isActive: boolean("is_active").default(true),
   weeklySchedule: jsonb("weekly_schedule").$type<Array<{ col: string; cw: number; date: string; sections: number }>>(), // Cols AH to II
   updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
 });

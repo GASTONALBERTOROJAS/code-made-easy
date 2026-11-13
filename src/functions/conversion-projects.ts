@@ -313,8 +313,19 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
         }
       }
 
+      const isCapaAwarded = matchedCapa.some(c => c.isAwarded);
+      const isCapaActive = matchedCapa.length > 0 ? matchedCapa.some(c => c.isActive) : true;
+      const capaOrdered = matchedCapa.map(c => c.ordered).filter(Boolean).join(", ") || null;
+      const capaAwards = matchedCapa.map(c => c.awards).filter(Boolean).join(", ") || null;
+      const capaStatus = isCapaAwarded ? "awarded" : "active";
+
       return {
         ...p,
+        isAwarded: isCapaAwarded,
+        isActive: !isCapaAwarded,
+        capaStatus,
+        capaOrdered,
+        capaAwards,
         masterScheduleData: msData || null,
         towers: resolvedTowers,
         towerBOM,

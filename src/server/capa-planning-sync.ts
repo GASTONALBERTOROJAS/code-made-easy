@@ -151,6 +151,10 @@ export async function executeCapaPlanningSync(data: { filePath?: string; fileBas
     pspElement: string | null;
     towerModel: string | null;
     supplierName: string;
+    ordered: string | null;
+    awards: string | null;
+    isAwarded: boolean;
+    isActive: boolean;
     firstExwDate: string | null;
     totalWtg: number;
     sectionsPerTower: number;
@@ -177,12 +181,38 @@ export async function executeCapaPlanningSync(data: { filePath?: string; fileBas
     const rawWtg = ws["X" + r]?.v;
     const rawSecPerTower = ws["Y" + r]?.v;
     const rawSections = ws["Z" + r]?.v;
+    const rawOrdered = ws["S" + r]?.v;
+    const rawAwards = ws["AC" + r]?.v;
 
     const towerModel = rawTower ? String(rawTower).trim() : null;
     const pspElement = rawPsp ? String(rawPsp).trim() : null;
     const projectCode = rawProjectCode ? String(rawProjectCode).trim() : null;
     const supplierName = normalizeCapaSupplier(rawSupplier ? String(rawSupplier) : null);
     const firstExwDate = excelSerialToDateString(rawExw);
+
+    const ordered = rawOrdered != null ? String(rawOrdered).trim() : null;
+    const awards = rawAwards != null ? String(rawAwards).trim() : null;
+
+    const orderedNorm = ordered ? ordered.toLowerCase() : "";
+    const awardsNorm = awards ? awards.toLowerCase() : "";
+
+    // Classification rules:
+    // 1) si en la columna S tiene el nombre del proveedor (distinto de "no") -> isAwarded = true, isActive = false
+    // 2) si en la columna S es "no" y la columna AC "Awards" es "awarded" o "reallocated" -> isAwarded = true, isActive = false
+    // 3) si en la columna S es "no" y AC no es awarded ni reallocated -> isAwarded = false, isActive = true
+    let isAwarded = false;
+    let isActive = true;
+
+    if (orderedNorm !== "no" && orderedNorm !== "") {
+      isAwarded = true;
+      isActive = false;
+    } else if (orderedNorm === "no" && (awardsNorm === "awarded" || awardsNorm === "reallocated")) {
+      isAwarded = true;
+      isActive = false;
+    } else {
+      isAwarded = false;
+      isActive = true;
+    }
 
     const totalWtg = Number(rawWtg) || 0;
     const sectionsPerTower = Number(rawSecPerTower) || 0;
@@ -222,6 +252,10 @@ export async function executeCapaPlanningSync(data: { filePath?: string; fileBas
       pspElement,
       towerModel,
       supplierName,
+      ordered,
+      awards,
+      isAwarded,
+      isActive,
       firstExwDate,
       totalWtg,
       sectionsPerTower,

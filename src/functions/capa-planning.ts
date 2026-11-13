@@ -22,6 +22,10 @@ export interface CapaProjectScheduleLine {
   pspElement: string | null;
   towerModel: string | null;
   supplierName: string;
+  ordered?: string | null;
+  awards?: string | null;
+  isAwarded?: boolean | null;
+  isActive?: boolean | null;
   firstExwDate: string | null;
   totalWtg: number | null;
   sectionsPerTower: number | null;
@@ -37,6 +41,10 @@ export interface CapaProjectScheduleData {
   pspElement: string | null;
   towerModel: string | null;
   supplierName: string;
+  ordered?: string | null;
+  awards?: string | null;
+  isAwarded?: boolean | null;
+  isActive?: boolean | null;
   firstExwDate: string | null;
   totalWtg: number | null;
   sectionsPerTower: number | null;
@@ -103,6 +111,10 @@ export const getProjectCapaSchedule = createServerFn({ method: "POST" })
       pspElement: r.pspElement,
       towerModel: r.towerModel,
       supplierName: r.supplierName,
+      ordered: r.ordered,
+      awards: r.awards,
+      isAwarded: r.isAwarded ?? false,
+      isActive: r.isActive ?? true,
       firstExwDate: r.firstExwDate,
       totalWtg: r.totalWtg,
       sectionsPerTower: r.sectionsPerTower,
