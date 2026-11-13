@@ -29,6 +29,7 @@ import {
   FileText, 
   Download, 
   Search, 
+  X,
   RefreshCw, 
   ArrowRight,
   ArrowLeft,
@@ -71,7 +72,7 @@ export type AwardingFilterType =
 export function getAwardingStatusLabel(status: AwardingStatus | string): string {
   switch (status) {
     case "ready_for_sb":
-      return "Ready for SB";
+      return "Ready for Sourcing Board";
     case "awarded":
     case "approved":
       return "Awarded";
@@ -82,7 +83,7 @@ export function getAwardingStatusLabel(status: AwardingStatus | string): string 
       return "Rejected";
     case "pending":
     default:
-      return "Planned - Not ready for SB";
+      return "Planned · Not ready for Sourcing Board";
   }
 }
 
@@ -115,7 +116,7 @@ export function renderAwardingStatusBadge(
   if (status === "ready_for_sb") {
     return (
       <Badge className={`bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30 text-[11px] uppercase tracking-wider font-bold px-2.5 py-1 ${options?.className || ""}`}>
-        Ready for SB
+        Ready for Sourcing Board
       </Badge>
     );
   }
@@ -131,7 +132,7 @@ export function renderAwardingStatusBadge(
   }
   return (
     <Badge className={`bg-slate-500/15 text-slate-700 dark:text-slate-300 border border-slate-500/30 text-[11px] uppercase tracking-wider font-bold px-2.5 py-1 ${options?.className || ""}`}>
-      Planned - Not ready for SB
+      Planned · Not ready for Sourcing Board
     </Badge>
   );
 }
@@ -492,7 +493,7 @@ function AwardingPage() {
         id: `hist-${Date.now()}`,
         timestamp: nowStr,
         user: authority,
-        action: "Docket Finalized: Ready for SB",
+        action: "Docket Finalized: Ready for Sourcing Board",
         details: "All cost breakdowns and technical validations completed. Marked ready for Sourcing Board defense.",
         type: "status"
       };
@@ -509,9 +510,9 @@ function AwardingPage() {
         )
       );
 
-      toast.success(`Project ${selectedProject.projectName} marked as Ready for SB`);
+      toast.success(`Project ${selectedProject.projectName} marked as Ready for Sourcing Board`);
     } catch (e: any) {
-      toast.error("Error: " + (e?.message || "Could not mark as Ready for SB"));
+      toast.error("Error: " + (e?.message || "Could not mark as Ready for Sourcing Board"));
     } finally {
       setIsSubmitting(false);
     }
@@ -554,8 +555,8 @@ function AwardingPage() {
           : sbDecisionType === "rejected"
           ? "Sourcing Board Decision: Rejected"
           : sbDecisionType === "ready_for_sb"
-          ? "Status Updated: Ready for SB"
-          : "Status Updated: Planned (Not ready for SB)";
+          ? "Status Updated: Ready for Sourcing Board"
+          : "Status Updated: Planned · Not ready for Sourcing Board";
 
       const decisionHistory: AwardingHistoryEvent = {
         id: `hist-${Date.now()}`,
@@ -793,93 +794,182 @@ function AwardingPage() {
         {/* CANDIDATE PROJECTS CATALOG & SOURCING BOARD MENU (ONLY VISIBLE IN MAIN AWARDING VIEW) */}
         {!selectedProject && (
           <div className="space-y-6">
-            {/* Filter Bar with Sourcing Board Workflow (strictly NO emojis, NO icons) */}
-        <div className="space-y-2.5 bg-card p-3 rounded-xl border border-border">
+            {/* Filter Bar with Sourcing Board Workflow (Executive Segmented Pipeline) */}
+        <div className="bg-card p-2.5 sm:p-3 rounded-2xl border border-border shadow-xs space-y-3">
           <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 flex-wrap">
-              <Button
-                size="sm"
-                variant={statusFilter === "all" ? "default" : "outline"}
+            {/* Segmented Pipeline Control */}
+            <div className="inline-flex p-1 bg-muted/60 rounded-xl border border-border/60 gap-1 overflow-x-auto select-none">
+              <button
+                type="button"
                 onClick={() => setStatusFilter("all")}
-                className="text-xs h-8 font-medium"
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition-all duration-150 whitespace-nowrap ${
+                  statusFilter === "all"
+                    ? "bg-background text-foreground shadow-xs font-semibold border border-border/50"
+                    : "text-muted-foreground hover:text-foreground hover:bg-background/40 font-medium"
+                }`}
               >
-                All Awardings ({counts.all})
-              </Button>
-              <Button
-                size="sm"
-                variant={statusFilter === "pending" ? "default" : "outline"}
+                <span>Todos los Proyectos</span>
+                <span
+                  className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full transition-colors ${
+                    statusFilter === "all"
+                      ? "bg-primary/10 text-primary"
+                      : "bg-muted text-muted-foreground"
+                  }`}
+                >
+                  {counts.all}
+                </span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setStatusFilter("pending")}
-                className={`text-xs h-8 font-medium ${statusFilter !== "pending" && counts.pending > 0 ? "text-slate-700 dark:text-slate-300 hover:bg-muted" : ""}`}
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition-all duration-150 whitespace-nowrap ${
+                  statusFilter === "pending"
+                    ? "bg-background text-foreground shadow-xs font-semibold border border-border/50"
+                    : "text-muted-foreground hover:text-foreground hover:bg-background/40 font-medium"
+                }`}
               >
-                Pending (Not ready for SB) ({counts.pending})
-              </Button>
-              <Button
-                size="sm"
-                variant={statusFilter === "ready_for_sb" ? "default" : "outline"}
+                <span>En Planificación (No listo para Sourcing Board)</span>
+                <span
+                  className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full transition-colors ${
+                    statusFilter === "pending"
+                      ? "bg-slate-500/20 text-slate-800 dark:text-slate-200"
+                      : "bg-muted text-muted-foreground"
+                  }`}
+                >
+                  {counts.pending}
+                </span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setStatusFilter("ready_for_sb")}
-                className={`text-xs h-8 font-medium ${statusFilter === "ready_for_sb" ? "bg-blue-600 text-white hover:bg-blue-700" : counts.ready_for_sb > 0 ? "text-blue-600 dark:text-blue-400 border-blue-500/30 hover:bg-blue-500/10" : ""}`}
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition-all duration-150 whitespace-nowrap ${
+                  statusFilter === "ready_for_sb"
+                    ? "bg-background text-blue-700 dark:text-blue-300 shadow-xs font-semibold border border-blue-500/30"
+                    : "text-muted-foreground hover:text-foreground hover:bg-background/40 font-medium"
+                }`}
               >
-                Ready for SB ({counts.ready_for_sb})
-              </Button>
-              <Button
-                size="sm"
-                variant={statusFilter === "sb_done" || statusFilter === "awarded" || statusFilter === "awarded_conditional" || statusFilter === "rejected" ? "default" : "outline"}
+                <span>Listo para Sourcing Board</span>
+                <span
+                  className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full transition-colors ${
+                    statusFilter === "ready_for_sb"
+                      ? "bg-blue-600 text-white"
+                      : "bg-muted text-muted-foreground"
+                  }`}
+                >
+                  {counts.ready_for_sb}
+                </span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setStatusFilter(statusFilter === "sb_done" ? "all" : "sb_done")}
-                className={`text-xs h-8 font-medium ${statusFilter === "sb_done" || statusFilter === "awarded" || statusFilter === "awarded_conditional" || statusFilter === "rejected" ? "" : counts.sb_done > 0 ? "text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/10" : ""}`}
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition-all duration-150 whitespace-nowrap ${
+                  statusFilter === "sb_done" || statusFilter === "awarded" || statusFilter === "awarded_conditional" || statusFilter === "rejected"
+                    ? "bg-background text-emerald-700 dark:text-emerald-300 shadow-xs font-semibold border border-emerald-500/30"
+                    : "text-muted-foreground hover:text-foreground hover:bg-background/40 font-medium"
+                }`}
               >
-                SB Done ({counts.sb_done})
-              </Button>
+                <span>Resolución de Sourcing Board</span>
+                <span
+                  className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full transition-colors ${
+                    statusFilter === "sb_done" || statusFilter === "awarded" || statusFilter === "awarded_conditional" || statusFilter === "rejected"
+                      ? "bg-emerald-600 text-white"
+                      : "bg-muted text-muted-foreground"
+                  }`}
+                >
+                  {counts.sb_done}
+                </span>
+              </button>
             </div>
 
-            <div className="relative w-full lg:w-72">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+            {/* Buscador Corporativo */}
+            <div className="relative w-full lg:w-80">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search project, model, country..."
-                className="h-8 pl-8 text-xs bg-background"
+                placeholder="Buscar por proyecto, modelo WTG o país..."
+                className="h-9 pl-9 pr-8 text-xs bg-background rounded-xl border-border/80 shadow-2xs"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 rounded-full hover:bg-muted"
+                  title="Limpiar búsqueda"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </div>
 
-          {/* Sub-filters for SB Done (Awarded, Awarded conditional, Rejected) */}
+          {/* Sub-filtro de Resoluciones del Sourcing Board */}
           {(statusFilter === "sb_done" || statusFilter === "awarded" || statusFilter === "awarded_conditional" || statusFilter === "rejected") && (
-            <div className="flex items-center gap-1.5 pt-2 border-t border-border/50 overflow-x-auto text-xs flex-wrap">
-              <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mr-1">
-                SB Done Resolution:
+            <div className="flex items-center gap-2 pt-2.5 px-1 border-t border-border/60 text-xs flex-wrap">
+              <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                Decisión:
               </span>
-              <Button
-                size="sm"
-                variant={statusFilter === "sb_done" ? "secondary" : "ghost"}
-                onClick={() => setStatusFilter("sb_done")}
-                className="text-xs h-7 px-2.5"
-              >
-                All SB Done ({counts.sb_done})
-              </Button>
-              <Button
-                size="sm"
-                variant={statusFilter === "awarded" ? "secondary" : "ghost"}
-                onClick={() => setStatusFilter("awarded")}
-                className={`text-xs h-7 px-2.5 ${statusFilter === "awarded" ? "font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-500/20" : "text-emerald-600 dark:text-emerald-400"}`}
-              >
-                Awarded ({counts.awarded})
-              </Button>
-              <Button
-                size="sm"
-                variant={statusFilter === "awarded_conditional" ? "secondary" : "ghost"}
-                onClick={() => setStatusFilter("awarded_conditional")}
-                className={`text-xs h-7 px-2.5 ${statusFilter === "awarded_conditional" ? "font-bold text-amber-700 dark:text-amber-300 bg-amber-500/20" : "text-amber-600 dark:text-amber-400"}`}
-              >
-                Awarded Conditional ({counts.awarded_conditional})
-              </Button>
-              <Button
-                size="sm"
-                variant={statusFilter === "rejected" ? "secondary" : "ghost"}
-                onClick={() => setStatusFilter("rejected")}
-                className={`text-xs h-7 px-2.5 ${statusFilter === "rejected" ? "font-bold text-rose-700 dark:text-rose-300 bg-rose-500/20" : "text-rose-600 dark:text-rose-400"}`}
-              >
-                Rejected ({counts.rejected})
-              </Button>
+              <div className="inline-flex items-center gap-1 p-1 bg-muted/40 rounded-lg border border-border/60">
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter("sb_done")}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs transition-colors ${
+                    statusFilter === "sb_done"
+                      ? "bg-background text-foreground shadow-2xs font-semibold"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <span>Todas las Resoluciones</span>
+                  <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-muted font-bold">
+                    {counts.sb_done}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter("awarded")}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs transition-colors ${
+                    statusFilter === "awarded"
+                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold border border-emerald-500/30 shadow-2xs"
+                      : "text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 font-medium"
+                  }`}
+                >
+                  <span>Adjudicado</span>
+                  <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-emerald-500/20 font-bold">
+                    {counts.awarded}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter("awarded_conditional")}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs transition-colors ${
+                    statusFilter === "awarded_conditional"
+                      ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold border border-amber-500/30 shadow-2xs"
+                      : "text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 font-medium"
+                  }`}
+                >
+                  <span>Adjudicado Condicional</span>
+                  <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-amber-500/20 font-bold">
+                    {counts.awarded_conditional}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter("rejected")}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs transition-colors ${
+                    statusFilter === "rejected"
+                      ? "bg-rose-500/15 text-rose-700 dark:text-rose-300 font-bold border border-rose-500/30 shadow-2xs"
+                      : "text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 font-medium"
+                  }`}
+                >
+                  <span>Rechazado</span>
+                  <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-rose-500/20 font-bold">
+                    {counts.rejected}
+                  </span>
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -1143,7 +1233,7 @@ function AwardingPage() {
                       onClick={handleMarkReadyForSb}
                       className="text-xs h-7 bg-blue-600 hover:bg-blue-700 text-white font-semibold px-3"
                     >
-                      Mark Ready for SB
+                      Mark Ready for Sourcing Board
                     </Button>
                   )}
 
@@ -1155,7 +1245,7 @@ function AwardingPage() {
                         onClick={() => handleOpenSbModal("awarded")}
                         className="text-xs h-7 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-3"
                       >
-                        Record SB Decision
+                        Record Sourcing Board Decision
                       </Button>
                       <Button
                         variant="ghost"
@@ -2326,7 +2416,7 @@ function AwardingPage() {
                         onClick={handleMarkReadyForSb}
                         className="text-xs h-9 bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 shadow-sm"
                       >
-                        Mark Ready for SB
+                        Mark Ready for Sourcing Board
                       </Button>
                     )}
 
@@ -2493,7 +2583,7 @@ function AwardingPage() {
                   onClick={() => setSbDecisionType("ready_for_sb")}
                   className={`text-xs h-7 ${sbDecisionType === "ready_for_sb" ? "bg-blue-600 hover:bg-blue-700 text-white" : "text-blue-700 dark:text-blue-300 border-blue-500/30"}`}
                 >
-                  Ready for SB
+                  Ready for Sourcing Board
                 </Button>
                 <Button
                   type="button"
@@ -2688,7 +2778,7 @@ function AwardingPage() {
                 className="text-xs bg-background resize-none"
               />
               <span className="text-[11px] text-muted-foreground block">
-                The project status will be reset to Pending (planned but not ready for SB) so the team can revise bids and metrics.
+                The project status will be reset to Pending (planned but not ready for Sourcing Board) so the team can revise bids and metrics.
               </span>
             </div>
           </div>
