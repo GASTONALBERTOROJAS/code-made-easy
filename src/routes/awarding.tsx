@@ -53,11 +53,88 @@ import {
   ExternalLink,
   FileSpreadsheet
 } from "lucide-react";
-import type { AwardingComment, AwardingHistoryEvent, AwardingDecisionBidder } from "@/functions/awarding";
+import type { AwardingComment, AwardingHistoryEvent, AwardingDecisionBidder, AwardingStatus } from "@/functions/awarding";
 import { getAwardingProjects, saveAwardingDecision, type AwardingProject } from "@/functions/awarding";
 import { useRole, REAL_USERS, type UserProfile } from "@/lib/role";
 import { useNotifications } from "@/lib/hooks/use-notifications";
 import { toast } from "sonner";
+
+export type AwardingFilterType = 
+  | "all" 
+  | "pending" 
+  | "ready_for_sb" 
+  | "sb_done" 
+  | "awarded" 
+  | "awarded_conditional" 
+  | "rejected";
+
+export function getAwardingStatusLabel(status: AwardingStatus | string): string {
+  switch (status) {
+    case "ready_for_sb":
+      return "Ready for SB";
+    case "awarded":
+    case "approved":
+      return "Awarded";
+    case "awarded_conditional":
+      return "Awarded (Conditional)";
+    case "rejected":
+    case "revision_requested":
+      return "Rejected";
+    case "pending":
+    default:
+      return "Planned - Not ready for SB";
+  }
+}
+
+// Professional status badges: strictly NO emojis, NO icons
+export function renderAwardingStatusBadge(
+  status: AwardingStatus | string, 
+  options?: { 
+    conditionalConditions?: string | null; 
+    rejectionReason?: string | null; 
+    className?: string;
+  }
+) {
+  if (status === "awarded" || status === "approved") {
+    return (
+      <Badge className={`bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[11px] uppercase tracking-wider font-bold px-2.5 py-1 ${options?.className || ""}`}>
+        Awarded
+      </Badge>
+    );
+  }
+  if (status === "awarded_conditional") {
+    return (
+      <Badge 
+        title={options?.conditionalConditions || "Awarded subject to Sourcing Board conditions"}
+        className={`bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[11px] uppercase tracking-wider font-bold px-2.5 py-1 cursor-help ${options?.className || ""}`}
+      >
+        Awarded (Conditional)
+      </Badge>
+    );
+  }
+  if (status === "ready_for_sb") {
+    return (
+      <Badge className={`bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30 text-[11px] uppercase tracking-wider font-bold px-2.5 py-1 ${options?.className || ""}`}>
+        Ready for SB
+      </Badge>
+    );
+  }
+  if (status === "rejected" || status === "revision_requested") {
+    return (
+      <Badge 
+        title={options?.rejectionReason || "Rejected by Sourcing Board"}
+        className={`bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-[11px] uppercase tracking-wider font-bold px-2.5 py-1 cursor-help ${options?.className || ""}`}
+      >
+        Rejected
+      </Badge>
+    );
+  }
+  return (
+    <Badge className={`bg-slate-500/15 text-slate-700 dark:text-slate-300 border border-slate-500/30 text-[11px] uppercase tracking-wider font-bold px-2.5 py-1 ${options?.className || ""}`}>
+      Planned - Not ready for SB
+    </Badge>
+  );
+}
 
 function renderCommentWithMentions(content: string): ReactNode {
   const mentionRegex = /@([A-Za-zÀ-ÿ]+(?:\s+[A-Za-zÀ-ÿ]+)*)/g;
@@ -115,7 +192,7 @@ function AwardingPage() {
   const { currentUser, setCurrentUser, teamMembers } = useRole();
   const [projects, setProjects] = useState<AwardingProject[]>(initialProjects);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "approved" | "revision_requested">("all");
+  const [statusFilter, setStatusFilter] = useState<AwardingFilterType>("all");
   const [searchQuery, setSearchQuery] = useState("");
 
   // Active approval view tab: default to decision_matrix
@@ -209,23 +286,84 @@ function AwardingPage() {
     }
   };
 
-  // Dialog state
-  const [isSignOffModalOpen, setIsSignOffModalOpen] = useState(false);
-  const [isRevisionModalOpen, setIsRevisionModalOpen] = useState(false);
+  // Sourcing Board Decision Dialog & Logistics states
+  const [isSbModalOpen, setIsSbModalOpen] = useState(false);
+  const [sbDecisionType, setSbDecisionType] = useState<AwardingStatus>("awarded");
+  const [sbApproverTitle, setSbApproverTitle] = useState("Sourcing Board Committee");
+  const [sbConditions, setSbConditions] = useState("");
+  const [sbRejectionReason, setSbRejectionReason] = useState("");
+  const [sbNotes, setSbNotes] = useState("");
   const [isLogisticsModalOpen, setIsLogisticsModalOpen] = useState(false);
-  const [approverTitle, setApproverTitle] = useState("Roberto De Castro (Steel Towers Director)");
-  const [executiveNotes, setExecutiveNotes] = useState("Award authorized under FY2026 Procurement CapEx ceiling. Production slot signed.");
-  const [revisionNotes, setRevisionNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Status Counts for top pills and KPI overview
+  const counts = useMemo(() => {
+    let pending = 0;
+    let ready_for_sb = 0;
+    let awarded = 0;
+    let awarded_conditional = 0;
+    let rejected = 0;
+
+    projects.forEach((p) => {
+      const s = p.status;
+      if (s === "ready_for_sb") {
+        ready_for_sb++;
+      } else if (s === "awarded" || s === "approved") {
+        awarded++;
+      } else if (s === "awarded_conditional") {
+        awarded_conditional++;
+      } else if (s === "rejected" || s === "revision_requested") {
+        rejected++;
+      } else {
+        pending++;
+      }
+    });
+
+    const sb_done = awarded + awarded_conditional + rejected;
+
+    return {
+      all: projects.length,
+      pending,
+      ready_for_sb,
+      sb_done,
+      awarded,
+      awarded_conditional,
+      rejected,
+    };
+  }, [projects]);
 
   const filteredProjects = useMemo(() => {
     return projects.filter((p) => {
-      const matchesStatus = statusFilter === "all" || p.status === statusFilter;
-      const matchesSearch = 
-        p.projectName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        p.country.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        p.recommendedManufacturer.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        p.towerModel.toLowerCase().includes(searchQuery.toLowerCase());
+      let matchesStatus = true;
+      if (statusFilter === "all") {
+        matchesStatus = true;
+      } else if (statusFilter === "pending") {
+        matchesStatus = p.status === "pending";
+      } else if (statusFilter === "ready_for_sb") {
+        matchesStatus = p.status === "ready_for_sb";
+      } else if (statusFilter === "sb_done") {
+        matchesStatus = 
+          p.status === "awarded" || 
+          p.status === "approved" || 
+          p.status === "awarded_conditional" || 
+          p.status === "rejected" || 
+          p.status === "revision_requested";
+      } else if (statusFilter === "awarded") {
+        matchesStatus = p.status === "awarded" || p.status === "approved";
+      } else if (statusFilter === "awarded_conditional") {
+        matchesStatus = p.status === "awarded_conditional";
+      } else if (statusFilter === "rejected") {
+        matchesStatus = p.status === "rejected" || p.status === "revision_requested";
+      }
+
+      const q = searchQuery.toLowerCase().trim();
+      const matchesSearch = !q ||
+        p.projectName.toLowerCase().includes(q) ||
+        p.country.toLowerCase().includes(q) ||
+        p.recommendedManufacturer.toLowerCase().includes(q) ||
+        p.projectKey.toLowerCase().includes(q) ||
+        p.towerModel.toLowerCase().includes(q);
+
       return matchesStatus && matchesSearch;
     });
   }, [projects, statusFilter, searchQuery]);
@@ -251,7 +389,6 @@ function AwardingPage() {
     const totalBudget = projects.reduce((sum, p) => sum + p.targetBudgetTotal, 0);
     return totalBudget > 0 ? Number(((totalSavings / totalBudget) * 100).toFixed(1)) : 0;
   }, [projects, totalSavings]);
-  const pendingCount = useMemo(() => projects.filter((p) => p.status === "pending").length, [projects]);
 
   const handleAddComment = () => {
     if (!selectedProject || !newCommentText.trim()) return;
@@ -314,100 +451,124 @@ function AwardingPage() {
     setMentionSearch(null);
   };
 
-  const handleApproveSignOff = async () => {
+  const handleOpenSbModal = (initialType?: AwardingStatus) => {
+    if (!selectedProject) return;
+    const current = selectedProject.status;
+    const defaultType = initialType || (current === "pending" ? "ready_for_sb" : current);
+    setSbDecisionType(defaultType);
+    setSbApproverTitle(currentUser?.name ? `${currentUser.name} (${currentUser.roleTitle})` : "Sourcing Board Committee");
+    setSbConditions(selectedProject.conditionalConditions || "");
+    setSbRejectionReason(selectedProject.rejectionReason || "");
+    setSbNotes(selectedProject.executiveNotes || "");
+    setIsSbModalOpen(true);
+  };
+
+  const handleMarkReadyForSb = async () => {
     if (!selectedProject) return;
     setIsSubmitting(true);
     try {
+      const nowStr = new Date().toISOString().replace("T", " ").substring(0, 16);
+      const authority = currentUser?.name ? `${currentUser.name} (${currentUser.roleTitle})` : "Lead Buyer";
+
       await saveAwardingDecision({
         data: {
           projectKey: selectedProject.projectKey,
           projectName: selectedProject.projectName,
-          status: "approved",
-          approvedBy: approverTitle,
+          status: "ready_for_sb",
+          approvedBy: authority,
           targetBudgetEur: selectedProject.targetBudgetTotal,
           finalAwardedEur: selectedProject.totalProjectCost,
           awardedManufacturer: selectedProject.recommendedManufacturer,
           rationale: selectedProject.rationale || undefined,
-          executiveNotes: executiveNotes || "Executive OK granted.",
+          executiveNotes: "Docket finalized and verified. Submitted for Sourcing Board review.",
         }
       });
 
-      const nowStr = new Date().toISOString().replace("T", " ").substring(0, 16);
-      const approvalComment: AwardingComment = {
-        id: `cmt-${Date.now()}`,
-        author: approverTitle,
-        role: "Approving Authority",
-        timestamp: nowStr,
-        content: executiveNotes || "Award authorized under FY2026 Procurement CapEx ceiling. Production slot signed.",
-        type: "approval"
-      };
-      const approvalHistory: AwardingHistoryEvent = {
+      const auditEvent: AwardingHistoryEvent = {
         id: `hist-${Date.now()}`,
         timestamp: nowStr,
-        user: approverTitle,
-        action: "Official Award Sign-Off Approved",
-        details: `Executive sign-off granted by ${approverTitle}. PO release authorized.`,
-        type: "approval"
+        user: authority,
+        action: "Docket Finalized: Ready for SB",
+        details: "All cost breakdowns and technical validations completed. Marked ready for Sourcing Board defense.",
+        type: "status"
       };
 
-      // Update local state
       setProjects((prev) =>
         prev.map((p) =>
           p.id === selectedProject.id
             ? {
                 ...p,
-                status: "approved",
-                approvedBy: approverTitle,
-                approvedAt: new Date().toISOString().split("T")[0],
-                executiveNotes: executiveNotes,
-                comments: [...(p.comments || []), approvalComment],
-                history: [...(p.history || []), approvalHistory]
+                status: "ready_for_sb",
+                history: [...(p.history || []), auditEvent]
               }
             : p
         )
       );
-      setIsSignOffModalOpen(false);
+
+      toast.success(`Project ${selectedProject.projectName} marked as Ready for SB`);
     } catch (e: any) {
-      alert("Error: " + e.message);
+      toast.error("Error: " + (e?.message || "Could not mark as Ready for SB"));
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleRequestRevision = async () => {
+  const handleSaveSbDecision = async () => {
     if (!selectedProject) return;
     setIsSubmitting(true);
     try {
+      const nowStr = new Date().toISOString().replace("T", " ").substring(0, 16);
+      const todayDate = new Date().toISOString().split("T")[0];
+      const authority = sbApproverTitle.trim() || "Sourcing Board";
+
+      const effectiveNotes = 
+        sbDecisionType === "awarded_conditional"
+          ? sbConditions.trim() || sbNotes.trim() || "Conditional award approved by Sourcing Board."
+          : sbDecisionType === "rejected"
+          ? sbRejectionReason.trim() || sbNotes.trim() || "Rejected by Sourcing Board."
+          : sbNotes.trim() || "Official award authorized by Sourcing Board.";
+
       await saveAwardingDecision({
         data: {
           projectKey: selectedProject.projectKey,
           projectName: selectedProject.projectName,
-          status: "revision_requested",
-          approvedBy: approverTitle,
+          status: sbDecisionType,
+          approvedBy: authority,
           targetBudgetEur: selectedProject.targetBudgetTotal,
           finalAwardedEur: selectedProject.totalProjectCost,
           awardedManufacturer: selectedProject.recommendedManufacturer,
           rationale: selectedProject.rationale || undefined,
-          executiveNotes: revisionNotes || "Re-negotiation requested by presidency.",
+          executiveNotes: effectiveNotes,
         }
       });
 
-      const nowStr = new Date().toISOString().replace("T", " ").substring(0, 16);
-      const revisionComment: AwardingComment = {
-        id: `cmt-${Date.now()}`,
-        author: approverTitle,
-        role: "Committee Review",
-        timestamp: nowStr,
-        content: revisionNotes || "Re-negotiation requested by presidency.",
-        type: "revision"
-      };
-      const revisionHistory: AwardingHistoryEvent = {
+      const actionTitle = 
+        sbDecisionType === "awarded"
+          ? "Sourcing Board Decision: Awarded"
+          : sbDecisionType === "awarded_conditional"
+          ? "Sourcing Board Decision: Awarded (Conditional)"
+          : sbDecisionType === "rejected"
+          ? "Sourcing Board Decision: Rejected"
+          : sbDecisionType === "ready_for_sb"
+          ? "Status Updated: Ready for SB"
+          : "Status Updated: Planned (Not ready for SB)";
+
+      const decisionHistory: AwardingHistoryEvent = {
         id: `hist-${Date.now()}`,
         timestamp: nowStr,
-        user: approverTitle,
-        action: "Revision & Re-negotiation Requested",
-        details: revisionNotes || "Re-negotiation requested by committee.",
-        type: "revision"
+        user: authority,
+        action: actionTitle,
+        details: effectiveNotes,
+        type: sbDecisionType === "awarded" || sbDecisionType === "awarded_conditional" ? "approval" : sbDecisionType === "rejected" ? "revision" : "status"
+      };
+
+      const decisionComment: AwardingComment = {
+        id: `cmt-${Date.now()}`,
+        author: authority,
+        role: "Sourcing Board Authority",
+        timestamp: nowStr,
+        content: `[Resolution: ${getAwardingStatusLabel(sbDecisionType)}] ${effectiveNotes}`,
+        type: sbDecisionType === "awarded" || sbDecisionType === "awarded_conditional" ? "approval" : "revision"
       };
 
       setProjects((prev) =>
@@ -415,17 +576,23 @@ function AwardingPage() {
           p.id === selectedProject.id
             ? {
                 ...p,
-                status: "revision_requested",
-                executiveNotes: revisionNotes,
-                comments: [...(p.comments || []), revisionComment],
-                history: [...(p.history || []), revisionHistory]
+                status: sbDecisionType,
+                approvedBy: authority,
+                approvedAt: (sbDecisionType === "awarded" || sbDecisionType === "awarded_conditional") ? todayDate : p.approvedAt,
+                executiveNotes: effectiveNotes,
+                conditionalConditions: sbDecisionType === "awarded_conditional" ? sbConditions.trim() : null,
+                rejectionReason: sbDecisionType === "rejected" ? sbRejectionReason.trim() : null,
+                comments: [...(p.comments || []), decisionComment],
+                history: [...(p.history || []), decisionHistory]
               }
             : p
         )
       );
-      setIsRevisionModalOpen(false);
+
+      toast.success(`Project ${selectedProject.projectName} resolution: ${getAwardingStatusLabel(sbDecisionType)}`);
+      setIsSbModalOpen(false);
     } catch (e: any) {
-      alert("Error: " + e.message);
+      toast.error("Error saving Sourcing Board resolution: " + (e?.message || "Unknown error"));
     } finally {
       setIsSubmitting(false);
     }
@@ -497,71 +664,111 @@ function AwardingPage() {
             </CardContent>
           </Card>
 
-          <Card className={`bg-card border-border/80 shadow-xs ${pendingCount > 0 ? "border-amber-500/40 bg-amber-500/5" : ""}`}>
+          <Card className={`bg-card border-border/80 shadow-xs ${counts.ready_for_sb > 0 ? "border-blue-500/40 bg-blue-500/5" : ""}`}>
             <CardContent className="p-4 flex items-center justify-between">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Action Required</p>
-                <p className={`text-2xl font-bold mt-1 ${pendingCount > 0 ? "text-amber-500" : "text-foreground"}`}>
-                  {pendingCount}
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Ready for SB</p>
+                <p className={`text-2xl font-bold mt-1 ${counts.ready_for_sb > 0 ? "text-blue-600 dark:text-blue-400" : "text-foreground"}`}>
+                  {counts.ready_for_sb}
                 </p>
-                <p className="text-[11px] text-muted-foreground mt-0.5">Pending approval</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">{counts.pending} pending planning</p>
               </div>
-              <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${pendingCount > 0 ? "bg-amber-500/20 text-amber-500" : "bg-muted text-muted-foreground"}`}>
-                <Clock className="w-5 h-5" />
+              <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${counts.ready_for_sb > 0 ? "bg-blue-500/20 text-blue-600 dark:text-blue-400" : "bg-muted text-muted-foreground"}`}>
+                <ShieldCheck className="w-5 h-5" />
               </div>
             </CardContent>
           </Card>
         </div>
 
-        {/* Filter Bar */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-card p-3 rounded-xl border border-border">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-            <Button
-              size="sm"
-              variant={statusFilter === "all" ? "default" : "outline"}
-              onClick={() => setStatusFilter("all")}
-              className="text-xs h-8"
-            >
-              All Projects ({projects.length})
-            </Button>
-            <Button
-              size="sm"
-              variant={statusFilter === "pending" ? "default" : "outline"}
-              onClick={() => setStatusFilter("pending")}
-              className={`text-xs h-8 ${statusFilter !== "pending" && pendingCount > 0 ? "text-amber-500 border-amber-500/40 hover:bg-amber-500/10" : ""}`}
-            >
-              <Clock className="w-3.5 h-3.5 mr-1" />
-              Pending ({pendingCount})
-            </Button>
-            <Button
-              size="sm"
-              variant={statusFilter === "approved" ? "default" : "outline"}
-              onClick={() => setStatusFilter("approved")}
-              className="text-xs h-8"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5 mr-1 text-success" />
-              Approved ({projects.filter((p) => p.status === "approved").length})
-            </Button>
-            <Button
-              size="sm"
-              variant={statusFilter === "revision_requested" ? "default" : "outline"}
-              onClick={() => setStatusFilter("revision_requested")}
-              className="text-xs h-8"
-            >
-              <RotateCcw className="w-3.5 h-3.5 mr-1 text-destructive" />
-              Revision ({projects.filter((p) => p.status === "revision_requested").length})
-            </Button>
+        {/* Filter Bar with Sourcing Board Workflow (strictly NO emojis, NO icons) */}
+        <div className="space-y-2.5 bg-card p-3 rounded-xl border border-border">
+          <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 flex-wrap">
+              <Button
+                size="sm"
+                variant={statusFilter === "all" ? "default" : "outline"}
+                onClick={() => setStatusFilter("all")}
+                className="text-xs h-8 font-medium"
+              >
+                All Awardings ({counts.all})
+              </Button>
+              <Button
+                size="sm"
+                variant={statusFilter === "pending" ? "default" : "outline"}
+                onClick={() => setStatusFilter("pending")}
+                className={`text-xs h-8 font-medium ${statusFilter !== "pending" && counts.pending > 0 ? "text-slate-700 dark:text-slate-300 hover:bg-muted" : ""}`}
+              >
+                Pending (Not ready for SB) ({counts.pending})
+              </Button>
+              <Button
+                size="sm"
+                variant={statusFilter === "ready_for_sb" ? "default" : "outline"}
+                onClick={() => setStatusFilter("ready_for_sb")}
+                className={`text-xs h-8 font-medium ${statusFilter === "ready_for_sb" ? "bg-blue-600 text-white hover:bg-blue-700" : counts.ready_for_sb > 0 ? "text-blue-600 dark:text-blue-400 border-blue-500/30 hover:bg-blue-500/10" : ""}`}
+              >
+                Ready for SB ({counts.ready_for_sb})
+              </Button>
+              <Button
+                size="sm"
+                variant={statusFilter === "sb_done" || statusFilter === "awarded" || statusFilter === "awarded_conditional" || statusFilter === "rejected" ? "default" : "outline"}
+                onClick={() => setStatusFilter(statusFilter === "sb_done" ? "all" : "sb_done")}
+                className={`text-xs h-8 font-medium ${statusFilter === "sb_done" || statusFilter === "awarded" || statusFilter === "awarded_conditional" || statusFilter === "rejected" ? "" : counts.sb_done > 0 ? "text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/10" : ""}`}
+              >
+                SB Done ({counts.sb_done})
+              </Button>
+            </div>
+
+            <div className="relative w-full lg:w-72">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search project, model, country..."
+                className="h-8 pl-8 text-xs bg-background"
+              />
+            </div>
           </div>
 
-          <div className="relative w-full sm:w-72">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
-            <Input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search project, model, country..."
-              className="h-8 pl-8 text-xs bg-background"
-            />
-          </div>
+          {/* Sub-filters for SB Done (Awarded, Awarded conditional, Rejected) */}
+          {(statusFilter === "sb_done" || statusFilter === "awarded" || statusFilter === "awarded_conditional" || statusFilter === "rejected") && (
+            <div className="flex items-center gap-1.5 pt-2 border-t border-border/50 overflow-x-auto text-xs flex-wrap">
+              <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mr-1">
+                SB Done Resolution:
+              </span>
+              <Button
+                size="sm"
+                variant={statusFilter === "sb_done" ? "secondary" : "ghost"}
+                onClick={() => setStatusFilter("sb_done")}
+                className="text-xs h-7 px-2.5"
+              >
+                All SB Done ({counts.sb_done})
+              </Button>
+              <Button
+                size="sm"
+                variant={statusFilter === "awarded" ? "secondary" : "ghost"}
+                onClick={() => setStatusFilter("awarded")}
+                className={`text-xs h-7 px-2.5 ${statusFilter === "awarded" ? "font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-500/20" : "text-emerald-600 dark:text-emerald-400"}`}
+              >
+                Awarded ({counts.awarded})
+              </Button>
+              <Button
+                size="sm"
+                variant={statusFilter === "awarded_conditional" ? "secondary" : "ghost"}
+                onClick={() => setStatusFilter("awarded_conditional")}
+                className={`text-xs h-7 px-2.5 ${statusFilter === "awarded_conditional" ? "font-bold text-amber-700 dark:text-amber-300 bg-amber-500/20" : "text-amber-600 dark:text-amber-400"}`}
+              >
+                Awarded Conditional ({counts.awarded_conditional})
+              </Button>
+              <Button
+                size="sm"
+                variant={statusFilter === "rejected" ? "secondary" : "ghost"}
+                onClick={() => setStatusFilter("rejected")}
+                className={`text-xs h-7 px-2.5 ${statusFilter === "rejected" ? "font-bold text-rose-700 dark:text-rose-300 bg-rose-500/20" : "text-rose-600 dark:text-rose-400"}`}
+              >
+                Rejected ({counts.rejected})
+              </Button>
+            </div>
+          )}
         </div>
 
         {/* CANDIDATE PROJECTS CATALOG (FULL WIDTH) */}
@@ -599,19 +806,10 @@ function AwardingPage() {
                         </div>
                       </div>
 
-                      {p.status === "approved" ? (
-                        <Badge className="bg-success/15 text-success border-success/30 text-[11px] uppercase font-bold px-2.5 py-1">
-                          <CheckCircle2 className="w-3.5 h-3.5 mr-1" /> Awarded
-                        </Badge>
-                      ) : p.status === "revision_requested" ? (
-                        <Badge className="bg-destructive/15 text-destructive border-destructive/30 text-[11px] uppercase font-bold px-2.5 py-1">
-                          <RotateCcw className="w-3.5 h-3.5 mr-1" /> Revision
-                        </Badge>
-                      ) : (
-                        <Badge className="bg-amber-500/15 text-amber-500 border-amber-500/30 text-[11px] uppercase font-bold px-2.5 py-1">
-                          <Clock className="w-3.5 h-3.5 mr-1" /> Pending
-                        </Badge>
-                      )}
+                      {renderAwardingStatusBadge(p.status, {
+                        conditionalConditions: p.conditionalConditions || p.executiveNotes,
+                        rejectionReason: p.rejectionReason || p.executiveNotes
+                      })}
                     </div>
 
                     <div className="p-3 rounded-xl bg-muted/40 border border-border/60 text-xs space-y-2">
@@ -705,7 +903,7 @@ function AwardingPage() {
                 >
                   {filteredProjects.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.projectName} ({p.status === "approved" ? "Awarded" : p.status === "revision_requested" ? "Revision" : "Pending"})
+                      {p.projectName} ({getAwardingStatusLabel(p.status)})
                     </option>
                   ))}
                 </select>
@@ -748,34 +946,38 @@ function AwardingPage() {
                     </p>
                   </div>
 
-                  <div className="text-left sm:text-right">
-                    {selectedProject.status === "approved" ? (
-                      <div className="inline-flex flex-col items-start sm:items-end">
-                        <Badge className="bg-success text-success-foreground px-3 py-1 text-xs font-bold shadow-xs flex items-center gap-1.5">
-                          <ShieldCheck className="w-4 h-4" /> OFFICIALLY AWARDED
-                        </Badge>
-                        <span className="text-[10px] text-muted-foreground mt-1">
-                          Approved by {selectedProject.approvedBy || "Committee"} on {selectedProject.approvedAt}
-                        </span>
-                      </div>
-                    ) : selectedProject.status === "revision_requested" ? (
-                      <div className="inline-flex flex-col items-start sm:items-end">
-                        <Badge className="bg-destructive text-destructive-foreground px-3 py-1 text-xs font-bold shadow-xs flex items-center gap-1.5">
-                          <RotateCcw className="w-4 h-4" /> REVISION REQUESTED
-                        </Badge>
-                        <span className="text-[10px] text-muted-foreground mt-1">
-                          Awaiting supplier re-negotiation
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="inline-flex flex-col items-start sm:items-end">
-                        <Badge className="bg-amber-500 text-amber-950 px-3 py-1 text-xs font-bold shadow-xs flex items-center gap-1.5">
-                          <Clock className="w-4 h-4" /> PENDING
-                        </Badge>
-                        <span className="text-[10px] text-muted-foreground mt-1">
-                          Defense ready for decision
-                        </span>
-                      </div>
+                  <div className="text-left sm:text-right space-y-1">
+                    <div>
+                      {renderAwardingStatusBadge(selectedProject.status, {
+                        conditionalConditions: selectedProject.conditionalConditions || selectedProject.executiveNotes,
+                        rejectionReason: selectedProject.rejectionReason || selectedProject.executiveNotes,
+                        className: "text-xs px-3 py-1 font-bold"
+                      })}
+                    </div>
+                    {(selectedProject.status === "awarded" || selectedProject.status === "approved") && (
+                      <p className="text-[10px] text-muted-foreground">
+                        Approved by {selectedProject.approvedBy || "Sourcing Board"} on {selectedProject.approvedAt || "2026-11-10"}
+                      </p>
+                    )}
+                    {selectedProject.status === "awarded_conditional" && (
+                      <p className="text-[10px] text-amber-600 dark:text-amber-400 font-medium max-w-xs truncate" title={selectedProject.conditionalConditions || selectedProject.executiveNotes || ""}>
+                        Condition: {selectedProject.conditionalConditions || selectedProject.executiveNotes || "Pending permit / route check"}
+                      </p>
+                    )}
+                    {selectedProject.status === "ready_for_sb" && (
+                      <p className="text-[10px] text-blue-600 dark:text-blue-400 font-medium">
+                        Docket complete · Ready for Sourcing Board defense
+                      </p>
+                    )}
+                    {(selectedProject.status === "rejected" || selectedProject.status === "revision_requested") && (
+                      <p className="text-[10px] text-rose-600 dark:text-rose-400 font-medium max-w-xs truncate" title={selectedProject.rejectionReason || selectedProject.executiveNotes || ""}>
+                        Reason: {selectedProject.rejectionReason || selectedProject.executiveNotes || "Budget cap / commercial gap"}
+                      </p>
+                    )}
+                    {selectedProject.status === "pending" && (
+                      <p className="text-[10px] text-muted-foreground">
+                        Planned · Sourcing & RFQ pricing in progress
+                      </p>
                     )}
                   </div>
                 </div>
@@ -1006,37 +1208,72 @@ function AwardingPage() {
                         </p>
                       </div>
 
-                      {/* Official Signed Stamp (if already approved) */}
-                      {selectedProject.status === "approved" && (
-                        <div className="p-4 rounded-xl border border-success/40 bg-success/5 space-y-2">
+                      {/* Sourcing Board Decision Banners in Overview Tab */}
+                      {(selectedProject.status === "awarded" || selectedProject.status === "approved") && (
+                        <div className="p-4 rounded-xl border border-emerald-500/40 bg-emerald-500/5 space-y-2">
                           <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold uppercase tracking-wider text-success flex items-center gap-1.5">
-                              <CheckCircle2 className="w-4 h-4 text-success" />
-                              Executive Sign-off Certificate
+                            <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                              Official Sourcing Board Decision: Awarded
                             </span>
-                            <span className="text-[11px] text-success/80 font-mono">PO RELEASE AUTHORIZED</span>
+                            <span className="text-[11px] text-emerald-600/80 font-mono">PO RELEASE AUTHORIZED</span>
                           </div>
                           <p className="text-xs text-muted-foreground">
-                            <strong className="text-foreground">Signed by:</strong> {selectedProject.approvedBy} ({selectedProject.approvedAt})
+                            <strong className="text-foreground">Signed by:</strong> {selectedProject.approvedBy || "Sourcing Board"} ({selectedProject.approvedAt || "2026-11-10"})
                           </p>
                           {selectedProject.executiveNotes && (
-                            <p className="text-xs italic text-muted-foreground border-l-2 border-success pl-2 mt-1">
+                            <p className="text-xs italic text-muted-foreground border-l-2 border-emerald-500 pl-2 mt-1">
                               "{selectedProject.executiveNotes}"
                             </p>
                           )}
                         </div>
                       )}
 
-                      {/* Revision notes (if rejected/in revision) */}
-                      {selectedProject.status === "revision_requested" && selectedProject.executiveNotes && (
-                        <div className="p-4 rounded-xl border border-destructive/40 bg-destructive/5 space-y-1">
-                          <span className="text-xs font-bold uppercase tracking-wider text-destructive flex items-center gap-1.5">
-                            <RotateCcw className="w-3.5 h-3.5 text-destructive" />
-                            Presidency Instructions for Re-negotiation
-                          </span>
-                          <p className="text-xs text-destructive/90 mt-1">
-                            "{selectedProject.executiveNotes}"
+                      {selectedProject.status === "awarded_conditional" && (
+                        <div className="p-4 rounded-xl border border-amber-500/40 bg-amber-500/5 space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                              Sourcing Board Decision: Awarded (Conditional)
+                            </span>
+                            <span className="text-[11px] text-amber-600/80 font-mono">CONDITIONAL APPROVAL</span>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            <strong className="text-foreground">Decision Authority:</strong> {selectedProject.approvedBy || "Sourcing Board"}
                           </p>
+                          {(selectedProject.conditionalConditions || selectedProject.executiveNotes) && (
+                            <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-800 dark:text-amber-200">
+                              <strong>Conditions to fulfill:</strong> {selectedProject.conditionalConditions || selectedProject.executiveNotes}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {selectedProject.status === "ready_for_sb" && (
+                        <div className="p-4 rounded-xl border border-blue-500/40 bg-blue-500/5 space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
+                              Docket Status: Ready for Sourcing Board
+                            </span>
+                            <span className="text-[11px] text-blue-600/80 font-mono">READY FOR DEFENSE</span>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            Cost breakdown matrix, recommended manufacturer ({selectedProject.recommendedManufacturer}) and logistics rates verified and ready for Sourcing Board presentation.
+                          </p>
+                        </div>
+                      )}
+
+                      {(selectedProject.status === "rejected" || selectedProject.status === "revision_requested") && (
+                        <div className="p-4 rounded-xl border border-rose-500/40 bg-rose-500/5 space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300">
+                              Sourcing Board Decision: Rejected
+                            </span>
+                            <span className="text-[11px] text-rose-600/80 font-mono">RE-NEGOTIATION REQUIRED</span>
+                          </div>
+                          {(selectedProject.rejectionReason || selectedProject.executiveNotes) && (
+                            <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-xs text-rose-800 dark:text-rose-200">
+                              <strong>Rejection reason:</strong> {selectedProject.rejectionReason || selectedProject.executiveNotes}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -1837,43 +2074,48 @@ function AwardingPage() {
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() => setIsRevisionModalOpen(true)}
-                          className="text-xs h-9 text-destructive hover:bg-destructive/10 border-destructive/30"
+                          disabled={isSubmitting}
+                          onClick={handleMarkReadyForSb}
+                          className="text-xs h-9 text-blue-600 dark:text-blue-400 border-blue-500/30 hover:bg-blue-500/10 font-semibold"
                         >
-                          <RotateCcw className="w-3.5 h-3.5 mr-1.5" />
-                          Request Revision
+                          Mark Ready for SB
                         </Button>
 
                         <Button
                           size="sm"
-                          onClick={() => setIsSignOffModalOpen(true)}
-                          className="text-xs h-9 bg-success hover:bg-success/90 text-success-foreground font-semibold px-4 shadow-sm"
+                          disabled={isSubmitting}
+                          onClick={() => handleOpenSbModal("ready_for_sb")}
+                          className="text-xs h-9 bg-primary text-primary-foreground font-semibold px-4 shadow-sm"
                         >
-                          <CheckCircle2 className="w-4 h-4 mr-1.5" />
-                          Approve & Sign-Off Award
+                          Record SB Decision
                         </Button>
                       </>
                     )}
 
-                    {selectedProject.status === "approved" && (
+                    {selectedProject.status === "ready_for_sb" && (
                       <Button
-                        variant="outline"
                         size="sm"
-                        onClick={() => setIsSignOffModalOpen(true)}
-                        className="text-xs h-9 text-muted-foreground"
+                        disabled={isSubmitting}
+                        onClick={() => handleOpenSbModal("awarded")}
+                        className="text-xs h-9 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-4 shadow-sm"
                       >
-                        Modify Sign-off Notes
+                        Record Sourcing Board Decision
                       </Button>
                     )}
 
-                    {selectedProject.status === "revision_requested" && (
+                    {(selectedProject.status === "awarded" || 
+                      selectedProject.status === "approved" || 
+                      selectedProject.status === "awarded_conditional" || 
+                      selectedProject.status === "rejected" || 
+                      selectedProject.status === "revision_requested") && (
                       <Button
+                        variant="outline"
                         size="sm"
-                        onClick={() => setIsSignOffModalOpen(true)}
-                        className="text-xs h-9 bg-primary text-primary-foreground font-semibold px-4 shadow-sm"
+                        disabled={isSubmitting}
+                        onClick={() => handleOpenSbModal(selectedProject.status)}
+                        className="text-xs h-9 font-medium"
                       >
-                        <CheckCircle2 className="w-4 h-4 mr-1.5" />
-                        Re-evaluate & Approve
+                        Update SB Resolution / Notes
                       </Button>
                     )}
                   </div>
@@ -1883,48 +2125,146 @@ function AwardingPage() {
           )}
       </div>
 
-      {/* Modal: Executive Approval & Sign-Off */}
-      <Dialog open={isSignOffModalOpen} onOpenChange={setIsSignOffModalOpen}>
-        <DialogContent className="max-w-md bg-card border-border">
+      {/* Modal: Sourcing Board Decision & Resolution */}
+      <Dialog open={isSbModalOpen} onOpenChange={setIsSbModalOpen}>
+        <DialogContent className="max-w-lg bg-card border-border">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold flex items-center gap-2 text-foreground">
-              <ShieldCheck className="w-5 h-5 text-success" />
-              Executive Awarding Sign-Off
+              <ShieldCheck className="w-5 h-5 text-primary" />
+              Sourcing Board Decision & Resolution
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              Official approval for {selectedProject?.projectName} ({selectedProject?.wtgCount} WTG).
+              Official Sourcing Board sign-off and milestone resolution for {selectedProject?.projectName} ({selectedProject?.wtgCount} WTG).
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-2 text-xs">
-            <div className="p-3 bg-success/10 border border-success/30 rounded-lg">
-              <div className="flex justify-between items-center text-xs font-semibold text-success">
+            {/* Award context summary */}
+            <div className="p-3 bg-muted/40 border border-border rounded-lg space-y-1">
+              <div className="flex justify-between items-center text-xs font-semibold text-foreground">
                 <span>Award Value:</span>
-                <span>€ {selectedProject?.totalProjectCost.toLocaleString()}</span>
+                <span className="font-mono text-primary font-bold">€ {selectedProject?.totalProjectCost.toLocaleString()}</span>
               </div>
-              <div className="flex justify-between items-center text-[11px] text-muted-foreground mt-1">
+              <div className="flex justify-between items-center text-[11px] text-muted-foreground">
                 <span>Recommended Manufacturer:</span>
                 <span className="font-medium text-foreground">{selectedProject?.recommendedManufacturer}</span>
               </div>
+              <div className="flex justify-between items-center text-[11px] text-muted-foreground">
+                <span>Delivery / Target Slot:</span>
+                <span className="font-medium text-foreground">ExWorks {selectedProject?.deliveryDate}</span>
+              </div>
             </div>
 
+            {/* Sourcing Board Decision Selector */}
             <div className="space-y-1.5">
-              <label className="text-[11px] font-semibold text-muted-foreground uppercase">Signing Authority Title</label>
+              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                Sourcing Board Resolution Status
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={sbDecisionType === "awarded" ? "default" : "outline"}
+                  onClick={() => setSbDecisionType("awarded")}
+                  className={`text-xs h-8 font-semibold ${sbDecisionType === "awarded" ? "bg-emerald-600 hover:bg-emerald-700 text-white" : "text-emerald-700 dark:text-emerald-300 border-emerald-500/30"}`}
+                >
+                  Awarded
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={sbDecisionType === "awarded_conditional" ? "default" : "outline"}
+                  onClick={() => setSbDecisionType("awarded_conditional")}
+                  className={`text-xs h-8 font-semibold ${sbDecisionType === "awarded_conditional" ? "bg-amber-600 hover:bg-amber-700 text-white" : "text-amber-700 dark:text-amber-300 border-amber-500/30"}`}
+                >
+                  Conditional
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={sbDecisionType === "rejected" ? "default" : "outline"}
+                  onClick={() => setSbDecisionType("rejected")}
+                  className={`text-xs h-8 font-semibold ${sbDecisionType === "rejected" ? "bg-rose-600 hover:bg-rose-700 text-white" : "text-rose-700 dark:text-rose-300 border-rose-500/30"}`}
+                >
+                  Rejected
+                </Button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={sbDecisionType === "ready_for_sb" ? "default" : "outline"}
+                  onClick={() => setSbDecisionType("ready_for_sb")}
+                  className={`text-xs h-7 ${sbDecisionType === "ready_for_sb" ? "bg-blue-600 hover:bg-blue-700 text-white" : "text-blue-700 dark:text-blue-300 border-blue-500/30"}`}
+                >
+                  Ready for SB
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={sbDecisionType === "pending" ? "default" : "outline"}
+                  onClick={() => setSbDecisionType("pending")}
+                  className="text-xs h-7 text-muted-foreground"
+                >
+                  Pending (Not ready)
+                </Button>
+              </div>
+            </div>
+
+            {/* Conditional Notes Input */}
+            {sbDecisionType === "awarded_conditional" && (
+              <div className="space-y-1.5 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30">
+                <label className="text-[11px] font-semibold text-amber-800 dark:text-amber-200 uppercase tracking-wider block">
+                  Mandatory Conditions Prior to PO Release
+                </label>
+                <Textarea
+                  rows={3}
+                  value={sbConditions}
+                  onChange={(e) => setSbConditions(e.target.value)}
+                  placeholder="e.g. Conditional on supplier securing transport permit for 75m corridor, or price concession on flange scrap..."
+                  className="text-xs bg-background resize-none border-amber-500/40"
+                />
+              </div>
+            )}
+
+            {/* Rejection Notes Input */}
+            {sbDecisionType === "rejected" && (
+              <div className="space-y-1.5 p-3 rounded-lg bg-rose-500/10 border border-rose-500/30">
+                <label className="text-[11px] font-semibold text-rose-800 dark:text-rose-200 uppercase tracking-wider block">
+                  Reason for Sourcing Board Rejection & Renegotiation Directives
+                </label>
+                <Textarea
+                  rows={3}
+                  value={sbRejectionReason}
+                  onChange={(e) => setSbRejectionReason(e.target.value)}
+                  placeholder="e.g. Proposed landed cost exceeds regional benchmark cap by €20k/tower. Instruct buyer to counter-negotiate..."
+                  className="text-xs bg-background resize-none border-rose-500/40"
+                />
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                Signing Authority / Board Representative
+              </label>
               <Input
-                value={approverTitle}
-                onChange={(e) => setApproverTitle(e.target.value)}
-                placeholder="e.g. Steel Towers Sourcing Director"
+                value={sbApproverTitle}
+                onChange={(e) => setSbApproverTitle(e.target.value)}
+                placeholder="e.g. Sourcing Board Chairman / VP Steel Towers"
                 className="h-8 text-xs bg-background"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[11px] font-semibold text-muted-foreground uppercase">Executive Approval Notes</label>
+              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                Official Resolution Minutes & Notes
+              </label>
               <Textarea
                 rows={3}
-                value={executiveNotes}
-                onChange={(e) => setExecutiveNotes(e.target.value)}
-                placeholder="Add formal PO release authorization or committee comments..."
+                value={sbNotes}
+                onChange={(e) => setSbNotes(e.target.value)}
+                placeholder="Add formal board sign-off minutes or guidance..."
                 className="text-xs bg-background resize-none"
               />
             </div>
@@ -1934,7 +2274,7 @@ function AwardingPage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setIsSignOffModalOpen(false)}
+              onClick={() => setIsSbModalOpen(false)}
               className="text-xs h-8"
             >
               Cancel
@@ -1942,57 +2282,10 @@ function AwardingPage() {
             <Button
               size="sm"
               disabled={isSubmitting}
-              onClick={handleApproveSignOff}
-              className="text-xs h-8 bg-success hover:bg-success/90 text-success-foreground font-semibold px-4"
+              onClick={handleSaveSbDecision}
+              className="text-xs h-8 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold px-4"
             >
-              {isSubmitting ? "Signing..." : "Confirm & Sign-Off Award"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Modal: Request Revision */}
-      <Dialog open={isRevisionModalOpen} onOpenChange={setIsRevisionModalOpen}>
-        <DialogContent className="max-w-md bg-card border-border">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-bold flex items-center gap-2 text-destructive">
-              <RotateCcw className="w-5 h-5 text-destructive" />
-              Request Negotiation & Revision
-            </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground">
-              Return {selectedProject?.projectName} to the procurement team with executive instructions.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4 py-2 text-xs">
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-semibold text-muted-foreground uppercase">Revision Instructions & Targets</label>
-              <Textarea
-                rows={4}
-                value={revisionNotes}
-                onChange={(e) => setRevisionNotes(e.target.value)}
-                placeholder="Specify required adjustments (e.g., target conversion cost below €60k/tower, explore alternative mill CIF pricing, or re-check transport permits)..."
-                className="text-xs bg-background resize-none"
-              />
-            </div>
-          </div>
-
-          <DialogFooter className="flex items-center justify-end gap-2 pt-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setIsRevisionModalOpen(false)}
-              className="text-xs h-8"
-            >
-              Cancel
-            </Button>
-            <Button
-              size="sm"
-              disabled={isSubmitting || !revisionNotes.trim()}
-              onClick={handleRequestRevision}
-              className="text-xs h-8 bg-destructive hover:bg-destructive/90 text-destructive-foreground font-semibold px-4"
-            >
-              {isSubmitting ? "Submitting..." : "Send Revision Request"}
+              {isSubmitting ? "Recording..." : "Save Resolution"}
             </Button>
           </DialogFooter>
         </DialogContent>

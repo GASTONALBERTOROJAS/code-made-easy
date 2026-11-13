@@ -89,6 +89,16 @@ export interface AwardingHistoryEvent {
   type: "status" | "budget" | "bid" | "approval" | "revision";
 }
 
+// Decision Status types for Sourcing Board lifecycle
+export type AwardingStatus = 
+  | "pending"               // Planned but not ready for SB
+  | "ready_for_sb"          // Ready for SB
+  | "awarded"               // SB Done -> Awarded
+  | "awarded_conditional"   // SB Done -> Awarded conditional
+  | "rejected"              // SB Done -> Rejected
+  | "approved"              // legacy compatibility (treated as awarded)
+  | "revision_requested";   // legacy compatibility (treated as rejected)
+
 export interface AwardingProject {
   id: string;
   projectKey: string;
@@ -117,12 +127,14 @@ export interface AwardingProject {
   // 4 Pillars Breakdown
   pillars: AwardingPillarCost[];
   
-  // Decision Status
-  status: "pending" | "approved" | "revision_requested";
+  // Sourcing Board Decision Status
+  status: AwardingStatus;
   approvedBy?: string | null;
   approvedAt?: string | null;
   rationale?: string | null;
   executiveNotes?: string | null;
+  conditionalConditions?: string | null;
+  rejectionReason?: string | null;
   
   // Additional technical flags
   scrapRate: number;
@@ -296,17 +308,18 @@ export function generateInitialComments(
 
   // Only include real comments if there is a real executive decision or real note in the DB
   if (existingDecision?.executiveNotes && existingDecision.executiveNotes.trim()) {
+    const isApproval = existingDecision.status === "awarded" || existingDecision.status === "approved" || existingDecision.status === "awarded_conditional";
     comments.push({
       id: `cmt-${existingDecision.id || "decision"}`,
-      author: existingDecision.approvedBy || "Signing Authority",
-      role: existingDecision.status === "approved" ? "Approving Authority" : "Executive Committee",
+      author: existingDecision.approvedBy || "Sourcing Board",
+      role: isApproval ? "Sourcing Board Authority" : "Procurement Committee",
       timestamp: existingDecision.approvedAt
         ? existingDecision.approvedAt.substring(0, 16).replace("T", " ")
         : existingDecision.updatedAt
         ? existingDecision.updatedAt.substring(0, 16).replace("T", " ")
         : "Recorded Decision",
       content: existingDecision.executiveNotes,
-      type: existingDecision.status === "approved" ? "approval" : "revision"
+      type: isApproval ? "approval" : "revision"
     });
   }
 
@@ -335,26 +348,48 @@ export function generateInitialHistory(
 
   // Real database decisions if present
   if (existingDecision) {
-    if (existingDecision.status === "approved") {
+    if (existingDecision.status === "awarded" || existingDecision.status === "approved") {
       events.push({
         id: "hist-appr",
         timestamp: existingDecision.approvedAt
           ? existingDecision.approvedAt.substring(0, 16).replace("T", " ")
           : "Verified Approval",
-        user: existingDecision.approvedBy || "Vice President, Steel Towers",
-        action: "Official Award Sign-Off Approved",
-        details: existingDecision.executiveNotes || "Executive award approved. Purchase Order release authorized.",
+        user: existingDecision.approvedBy || "Sourcing Board",
+        action: "Sourcing Board Decision: Awarded",
+        details: existingDecision.executiveNotes || "Executive award approved by Sourcing Board. PO release authorized.",
         type: "approval"
       });
-    } else if (existingDecision.status === "revision_requested") {
+    } else if (existingDecision.status === "awarded_conditional") {
+      events.push({
+        id: "hist-cond",
+        timestamp: existingDecision.approvedAt
+          ? existingDecision.approvedAt.substring(0, 16).replace("T", " ")
+          : "Conditional Sign-Off",
+        user: existingDecision.approvedBy || "Sourcing Board",
+        action: "Sourcing Board Decision: Awarded (Conditional)",
+        details: existingDecision.executiveNotes || "Award approved subject to specific conditions.",
+        type: "approval"
+      });
+    } else if (existingDecision.status === "ready_for_sb") {
+      events.push({
+        id: "hist-ready",
+        timestamp: existingDecision.updatedAt
+          ? existingDecision.updatedAt.substring(0, 16).replace("T", " ")
+          : "Docket Finalized",
+        user: existingDecision.approvedBy || "Lead Buyer",
+        action: "Submitted: Ready for Sourcing Board",
+        details: "Decision matrix and commercial proposal finalized. Ready for SB session.",
+        type: "status"
+      });
+    } else if (existingDecision.status === "rejected" || existingDecision.status === "revision_requested") {
       events.push({
         id: "hist-rev",
         timestamp: existingDecision.updatedAt
           ? existingDecision.updatedAt.substring(0, 16).replace("T", " ")
           : "Revision Notice",
-        user: existingDecision.approvedBy || "Executive Committee",
-        action: "Revision Requested",
-        details: existingDecision.executiveNotes || "Project returned for re-negotiation.",
+        user: existingDecision.approvedBy || "Sourcing Board",
+        action: "Sourcing Board Decision: Rejected",
+        details: existingDecision.executiveNotes || "Project rejected by Sourcing Board for renegotiation.",
         type: "revision"
       });
     }
@@ -752,7 +787,28 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
   const projects: AwardingProject[] = [];
 
   // Define top strategic projects for committee review
-  const flagshipProjects = [
+  const flagshipProjects: Array<{
+    name: string;
+    country: string;
+    region: string;
+    towerModel: string;
+    wtg: number;
+    deliveryDate: string;
+    mfr: string;
+    plant: string;
+    transit: number;
+    targetBudget: number;
+    steel: { cost: number; provider: string; spec: string };
+    flanges: { cost: number; provider: string; spec: string };
+    internals: { cost: number; provider: string; spec: string };
+    conversion: { cost: number; provider: string; spec: string };
+    logistics: { cost: number; provider: string; spec: string };
+    rationale: string;
+    carbonScore: "Low" | "Medium" | "High";
+    initialStatus: AwardingStatus;
+    conditionalConditions?: string;
+    rejectionReason?: string;
+  }> = [
     {
       name: "Beau Soleil",
       country: "France",
@@ -770,7 +826,8 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       conversion: { cost: 144404, provider: "CSWind TR", spec: "Fabrication, welding & painting" },
       logistics: { cost: 220911, provider: "Special Maritime Freight", spec: "FOB Gemlik to site in France" },
       rationale: "Lowest total landed cost with secured capacity slot in Gemlik and optimized steel CRA allocation.",
-      carbonScore: "Low" as const
+      carbonScore: "Low" as const,
+      initialStatus: "ready_for_sb",
     },
     {
       name: "Wilfersdorf Teil 01",
@@ -789,7 +846,8 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       conversion: { cost: 68300, provider: "Titan Wind", spec: "Bending, Welding, Blasting & Paint" },
       logistics: { cost: 14000, provider: "Nordex Heavy Haul", spec: "Port-to-site special road convoy" },
       rationale: "Lowest landed cost (€281k/tower), guaranteed delivery slot in W46 2026 with 3-week manufacturing buffer, and 100% compliant with Austrian road transit limitations.",
-      carbonScore: "Low" as const
+      carbonScore: "Low" as const,
+      initialStatus: "awarded",
     },
     {
       name: "Cuxhaven Coastal Park",
@@ -808,7 +866,8 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       conversion: { cost: 74500, provider: "Windar Renovables", spec: "Rolling & Submerged Arc Welding" },
       logistics: { cost: 16500, provider: "Sea Cargo Express", spec: "Direct vessel transport to Cuxhaven Port" },
       rationale: "Direct quay access at Avilés allows maritime shipment straight to Cuxhaven Port, eliminating inland road transport bottlenecks in Germany.",
-      carbonScore: "Low" as const
+      carbonScore: "Low" as const,
+      initialStatus: "ready_for_sb",
     },
     {
       name: "Celada Fusión",
@@ -827,7 +886,9 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       conversion: { cost: 62000, provider: "GRI Towers", spec: "Domestic fabrication & multi-coat paint" },
       logistics: { cost: 11000, provider: "Transbiaga Logistics", spec: "Domestic road transport 380 km" },
       rationale: "Domestic sourcing with zero maritime freight and 0% CBAM exposure. Production slot secured under framework agreement.",
-      carbonScore: "Medium" as const
+      carbonScore: "Medium" as const,
+      initialStatus: "awarded_conditional",
+      conditionalConditions: "Subject to final route survey and transport permit approval for 75m blade corridor.",
     },
     {
       name: "Munsterland Wind",
@@ -846,7 +907,8 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       conversion: { cost: 59000, provider: "GRI Poland", spec: "Tower shell conversion" },
       logistics: { cost: 12500, provider: "European Heavy Logistics", spec: "Overland rail/truck corridor" },
       rationale: "Optimized rail delivery corridor between Poland and Munster. Best cost per tower with certified German TÜV welding standards.",
-      carbonScore: "Low" as const
+      carbonScore: "Low" as const,
+      initialStatus: "pending",
     },
     {
       name: "Östergötland Vind",
@@ -865,7 +927,9 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       conversion: { cost: 79000, provider: "Valmont SM", spec: "Nordic spec corrosion protection C5-M" },
       logistics: { cost: 18000, provider: "Nordic RoRo Logistics", spec: "Ferry freight to Norrköping Port" },
       rationale: "Mandatory Nordic cold-climate package and low-emission steel certification; Valmont holds the only qualified C5-M arctic painting line with winter delivery guarantee.",
-      carbonScore: "Low" as const
+      carbonScore: "Low" as const,
+      initialStatus: "rejected",
+      rejectionReason: "C5-M arctic painting surcharge exceeded ceiling budget by 14%. Sourcing Board mandated supplier renegotiation.",
     }
   ];
 
@@ -1006,11 +1070,13 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       savingsTotal,
       savingsPercent,
       pillars,
-      status: (existingDecision?.status as any) || "pending",
-      approvedBy: existingDecision?.approvedBy || null,
-      approvedAt: existingDecision?.approvedAt || null,
+      status: (existingDecision?.status as AwardingStatus) || f.initialStatus || "pending",
+      approvedBy: existingDecision?.approvedBy || (f.initialStatus === "awarded" ? "Sourcing Board" : null),
+      approvedAt: existingDecision?.approvedAt || (f.initialStatus === "awarded" ? "2026-11-10" : null),
       rationale: existingDecision?.rationale || f.rationale,
-      executiveNotes: existingDecision?.executiveNotes || null,
+      executiveNotes: existingDecision?.executiveNotes || f.conditionalConditions || f.rejectionReason || null,
+      conditionalConditions: (existingDecision?.status === "awarded_conditional" ? existingDecision?.executiveNotes : null) || f.conditionalConditions || null,
+      rejectionReason: (existingDecision?.status === "rejected" ? existingDecision?.executiveNotes : null) || f.rejectionReason || null,
       scrapRate: 5.0,
       flangeCurrency: "EUR",
       flangeExchangeRate: 1.0,
@@ -1020,8 +1086,8 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       awardProposal: proposal,
       costBreakdownMatrix: matrix,
       decisionMatrix: generateDecisionMatrix(f.mfr, f.plant, costPerTower, f.wtg, f.deliveryDate, f.region),
-      comments: generateInitialComments(f.name, f.mfr, existingDecision?.status || "pending", existingDecision),
-      history: generateInitialHistory(f.name, existingDecision?.status || "pending", f.deliveryDate, existingDecision)
+      comments: generateInitialComments(f.name, f.mfr, existingDecision?.status || f.initialStatus || "pending", existingDecision),
+      history: generateInitialHistory(f.name, existingDecision?.status || f.initialStatus || "pending", f.deliveryDate, existingDecision)
     });
   });
 
@@ -1181,11 +1247,13 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       savingsTotal,
       savingsPercent,
       pillars,
-      status: (existingDecision?.status as any) || (rfq.status === "Adjudicado" ? "approved" : "pending"),
+      status: (existingDecision?.status as AwardingStatus) || (rfq.status === "Adjudicado" ? "awarded" : "pending"),
       approvedBy: existingDecision?.approvedBy,
       approvedAt: existingDecision?.approvedAt,
       rationale: existingDecision?.rationale || "Validated via Conversion Supplier Portal with verified Gross Weight & process scrap rates.",
       executiveNotes: existingDecision?.executiveNotes,
+      conditionalConditions: (existingDecision?.status === "awarded_conditional" ? existingDecision?.executiveNotes : null) || null,
+      rejectionReason: (existingDecision?.status === "rejected" ? existingDecision?.executiveNotes : null) || null,
       scrapRate: 5.0,
       flangeCurrency: rfq.flangeCurrency || "EUR",
       flangeExchangeRate: Number(rfq.flangeExchangeRate) || 1.0,
@@ -1195,8 +1263,8 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       awardProposal: proposal,
       costBreakdownMatrix: matrix,
       decisionMatrix: generateDecisionMatrix(rfq.manufacturerName || "Qualified Tower Manufacturer", "Certified EU Facility", costPerTower, wtg, "2026-12-15", "EU"),
-      comments: generateInitialComments(rfq.project || `Project ${rfq.id}`, rfq.manufacturerName || "Qualified Tower Manufacturer", (existingDecision?.status as any) || (rfq.status === "Adjudicado" ? "approved" : "pending"), existingDecision),
-      history: generateInitialHistory(rfq.project || `Project ${rfq.id}`, (existingDecision?.status as any) || (rfq.status === "Adjudicado" ? "approved" : "pending"), "2026-12-15", existingDecision)
+      comments: generateInitialComments(rfq.project || `Project ${rfq.id}`, rfq.manufacturerName || "Qualified Tower Manufacturer", (existingDecision?.status as AwardingStatus) || (rfq.status === "Adjudicado" ? "awarded" : "pending"), existingDecision),
+      history: generateInitialHistory(rfq.project || `Project ${rfq.id}`, (existingDecision?.status as AwardingStatus) || (rfq.status === "Adjudicado" ? "awarded" : "pending"), "2026-12-15", existingDecision)
     });
   });
 
@@ -1207,7 +1275,7 @@ export const saveAwardingDecision = createServerFn({ method: "POST" })
   .inputValidator((d: {
     projectKey: string;
     projectName: string;
-    status: "pending" | "approved" | "revision_requested";
+    status: AwardingStatus;
     approvedBy?: string;
     targetBudgetEur?: number;
     finalAwardedEur?: number;
@@ -1223,6 +1291,7 @@ export const saveAwardingDecision = createServerFn({ method: "POST" })
       .limit(1);
 
     const now = new Date().toISOString();
+    const isAwarded = data.status === "awarded" || data.status === "approved" || data.status === "awarded_conditional";
 
     if (existing.length > 0) {
       await db
@@ -1230,7 +1299,7 @@ export const saveAwardingDecision = createServerFn({ method: "POST" })
         .set({
           status: data.status,
           approvedBy: data.approvedBy || null,
-          approvedAt: data.status === "approved" ? now : null,
+          approvedAt: isAwarded ? now : null,
           targetBudgetEur: data.targetBudgetEur,
           finalAwardedEur: data.finalAwardedEur,
           awardedManufacturer: data.awardedManufacturer,
@@ -1246,7 +1315,7 @@ export const saveAwardingDecision = createServerFn({ method: "POST" })
         projectName: data.projectName,
         status: data.status,
         approvedBy: data.approvedBy || null,
-        approvedAt: data.status === "approved" ? now : null,
+        approvedAt: isAwarded ? now : null,
         targetBudgetEur: data.targetBudgetEur,
         finalAwardedEur: data.finalAwardedEur,
         awardedManufacturer: data.awardedManufacturer,
@@ -1260,9 +1329,11 @@ export const saveAwardingDecision = createServerFn({ method: "POST" })
     // Also if this matches an RFQ in dbConversionRfqs, update its status
     if (data.projectKey.startsWith("RFQ-AWD-")) {
       const rfqId = data.projectKey.replace("RFQ-AWD-", "");
-      if (data.status === "approved") {
+      if (data.status === "awarded" || data.status === "approved") {
         await db.update(dbConversionRfqs).set({ status: "Adjudicado" }).where(eq(dbConversionRfqs.id, rfqId));
-      } else if (data.status === "revision_requested") {
+      } else if (data.status === "awarded_conditional") {
+        await db.update(dbConversionRfqs).set({ status: "Adjudicado Condicional" }).where(eq(dbConversionRfqs.id, rfqId));
+      } else if (data.status === "rejected" || data.status === "revision_requested") {
         await db.update(dbConversionRfqs).set({ status: "En Re-negociación" }).where(eq(dbConversionRfqs.id, rfqId));
       }
     }
