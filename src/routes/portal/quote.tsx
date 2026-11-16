@@ -2552,24 +2552,24 @@ function PortalQuotePage() {
           </div>
 
           {/* Grand Total Summary Bar */}
-          <div className="bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-slate-300 dark:border-slate-700 p-5 shadow-xs flex flex-col md:flex-row items-center justify-between gap-6">
-            <div className="flex-1 w-full text-center md:text-left">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">
-                Total Cost Per Tower
+          <div className="bg-slate-50/80 dark:bg-slate-900/50 rounded-xl border border-slate-300 dark:border-slate-700 py-3 px-5 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="flex items-center gap-2.5">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                Total Cost Per Tower:
               </span>
-              <div className="mt-1 font-mono font-bold text-2xl sm:text-3xl text-[#0D3A6B] dark:text-blue-400">
+              <div className="font-mono font-bold text-base text-[#0D3A6B] dark:text-blue-400">
                 € {grandTotalPerTowerEur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                <span className="text-sm font-semibold text-muted-foreground ml-1.5 font-sans">/ tower</span>
+                <span className="text-xs font-normal text-muted-foreground ml-1 font-sans">/ tower</span>
               </div>
             </div>
 
-            <div className="hidden md:block w-px h-12 bg-slate-300 dark:bg-slate-700 self-center" />
+            <div className="hidden sm:block w-px h-5 bg-slate-300 dark:bg-slate-700" />
 
-            <div className="flex-1 w-full text-center md:text-right">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">
-                Total Cost Per Project
+            <div className="flex items-center gap-2.5">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                Total Cost Per Project:
               </span>
-              <div className="mt-1 font-mono font-bold text-2xl sm:text-3xl text-[#0D3A6B] dark:text-blue-400">
+              <div className="font-mono font-bold text-base text-[#0D3A6B] dark:text-blue-400">
                 € {grandTotalProjectEur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
             </div>
