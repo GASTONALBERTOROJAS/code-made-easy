@@ -2431,9 +2431,9 @@ function ConversionPage() {
           line.weeklySchedule.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
         }
 
-        line.totalSections = line.weeklySchedule.reduce((sum, w) => sum + (w.sections || 0), 0);
+        line.totalSections = Math.round(line.weeklySchedule.reduce((sum, w) => sum + (w.sections || 0), 0));
         if (line.sectionsPerTower && line.sectionsPerTower > 0) {
-          line.totalWtg = Math.round((line.totalSections / line.sectionsPerTower) * 10) / 10;
+          line.totalWtg = Number((line.totalSections / line.sectionsPerTower).toFixed(2));
         }
         line.firstExwDate = line.weeklySchedule[0]?.date || null;
       }
@@ -2460,10 +2460,10 @@ function ConversionPage() {
     updated.weeklySchedule = Array.from(weeklyByDate.values()).sort(
       (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
     );
-    updated.totalSections = updated.weeklySchedule.reduce((sum, w) => sum + (w.sections || 0), 0);
+    updated.totalSections = Math.round(updated.weeklySchedule.reduce((sum, w) => sum + (w.sections || 0), 0));
     updated.firstExwDate = updated.weeklySchedule[0]?.date || null;
     if (updated.lines && updated.lines.length > 0) {
-      updated.totalWtg = updated.lines.reduce((sum, l) => sum + (l.totalWtg || 0), 0);
+      updated.totalWtg = Number(updated.lines.reduce((sum, l) => sum + (l.totalWtg || 0), 0).toFixed(2));
     }
 
     setDeliverySchedulesByManufacturer((prev) => ({
@@ -11871,7 +11871,7 @@ function ConversionPage() {
                     <span className="text-[10px] text-muted-foreground font-mono">
                       {currentDeliverySchedule?.lines && currentDeliverySchedule.lines.length > 1
                         ? `${currentDeliverySchedule.lines.length} Tower Models Consolidated`
-                        : currentDeliverySchedule?.sectionsPerTower ? `${currentDeliverySchedule.sectionsPerTower} sections / tower` : "—"}
+                        : currentDeliverySchedule?.sectionsPerTower ? `${Number(Number(currentDeliverySchedule.sectionsPerTower).toFixed(2))} sections / tower` : "—"}
                     </span>
                   </div>
 
@@ -11881,10 +11881,10 @@ function ConversionPage() {
                       <Target className="h-3 w-3 text-primary" /> Volume Scope
                     </span>
                     <div className="font-bold text-foreground text-sm">
-                      {currentDeliverySchedule?.totalWtg || newRfqQty || 0} WTG
+                      {Number(Number(currentDeliverySchedule?.totalWtg ?? newRfqQty ?? 0).toFixed(2))} WTG
                     </div>
                     <span className="text-[10px] text-muted-foreground font-mono">
-                      {currentDeliverySchedule?.totalSections ? `${currentDeliverySchedule.totalSections} total sections` : "—"}
+                      {currentDeliverySchedule?.totalSections ? `${Math.round(Number(currentDeliverySchedule.totalSections))} total sections` : "—"}
                     </span>
                   </div>
 
@@ -11923,7 +11923,7 @@ function ConversionPage() {
                           <Badge key={line.id || lIdx} variant="outline" className="bg-background font-mono text-[11px] py-1 px-2.5 border-border shadow-2xs">
                             <span className="font-bold text-foreground mr-1.5">{line.towerModel || `Line ${lIdx + 1}`}</span>
                             <span className="text-muted-foreground font-normal">
-                              {line.totalWtg} WTG • {line.totalSections} sections {line.firstExwDate ? `(1st EXW: ${line.firstExwDate})` : ""}
+                              {Number(Number(line.totalWtg || 0).toFixed(2))} WTG • {Math.round(Number(line.totalSections || 0))} sections {line.firstExwDate ? `(1st EXW: ${line.firstExwDate})` : ""}
                             </span>
                           </Badge>
                         ))}
@@ -12011,7 +12011,7 @@ function ConversionPage() {
                                         </span>
                                       </div>
                                       <span className="text-[10px] text-muted-foreground block truncate mt-0.5">
-                                        {row.totalWtg} WTG • {row.sectionsPerTower} sec/tw • {row.totalSections}/{row.targetSections} sections
+                                        {Number(Number(row.totalWtg || 0).toFixed(2))} WTG • {Number(Number(row.sectionsPerTower || 0).toFixed(2))} sec/tw • {Math.round(row.totalSections)}/{Math.round(row.targetSections)} sections
                                       </span>
                                     </div>
 
