@@ -445,18 +445,12 @@ function ConversionProjectsPage() {
           if (weeks !== null && weeks !== undefined) return false;
         } else if (weeks === null || weeks === undefined) {
           return false;
-        } else if (weeksLeftFilter === "overdue") {
-          if (weeks >= 0) return false;
-        } else if (weeksLeftFilter === "0_4") {
-          if (weeks < 0 || weeks > 4) return false;
-        } else if (weeksLeftFilter === "5_8") {
-          if (weeks < 5 || weeks > 8) return false;
-        } else if (weeksLeftFilter === "9_16") {
-          if (weeks < 9 || weeks > 16) return false;
-        } else if (weeksLeftFilter === "17_26") {
-          if (weeks < 17 || weeks > 26) return false;
-        } else if (weeksLeftFilter === "gt_26") {
-          if (weeks <= 26) return false;
+        } else if (weeksLeftFilter === "on_risk") {
+          if (weeks >= 28) return false;
+        } else if (weeksLeftFilter === "standard") {
+          if (weeks < 28 || weeks > 32) return false;
+        } else if (weeksLeftFilter === "long_term") {
+          if (weeks <= 32) return false;
         }
       }
 
@@ -596,24 +590,18 @@ function ConversionProjectsPage() {
                   <Clock className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                   <span className="truncate">
                     {weeksLeftFilter === "all" && "All EXW Dates"}
-                    {weeksLeftFilter === "overdue" && "Overdue (< 0 wks)"}
-                    {weeksLeftFilter === "0_4" && "Urgent (0-4 wks)"}
-                    {weeksLeftFilter === "5_8" && "Next 5-8 wks"}
-                    {weeksLeftFilter === "9_16" && "Near (9-16 wks)"}
-                    {weeksLeftFilter === "17_26" && "Mid (17-26 wks)"}
-                    {weeksLeftFilter === "gt_26" && "Long (> 26 wks)"}
-                    {weeksLeftFilter === "no_date" && "No EXW Date"}
+                    {weeksLeftFilter === "on_risk" && "On risk (< 28 wks)"}
+                    {weeksLeftFilter === "standard" && "Standard (28-32 wks)"}
+                    {weeksLeftFilter === "long_term" && "Long term (> 32 wks)"}
+                    {weeksLeftFilter === "no_date" && "No EXW scheduled"}
                   </span>
                 </div>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All EXW Dates</SelectItem>
-                <SelectItem value="overdue">Overdue (&lt; 0 weeks)</SelectItem>
-                <SelectItem value="0_4">Urgent (0 - 4 weeks)</SelectItem>
-                <SelectItem value="5_8">Short term (5 - 8 weeks)</SelectItem>
-                <SelectItem value="9_16">Near term (9 - 16 weeks)</SelectItem>
-                <SelectItem value="17_26">Mid term (17 - 26 weeks)</SelectItem>
-                <SelectItem value="gt_26">Long term (&gt; 26 weeks)</SelectItem>
+                <SelectItem value="on_risk">On risk (&lt; 28 weeks)</SelectItem>
+                <SelectItem value="standard">Standard term (28 - 32 weeks)</SelectItem>
+                <SelectItem value="long_term">Long term (&gt; 32 weeks)</SelectItem>
                 <SelectItem value="no_date">No EXW scheduled</SelectItem>
               </SelectContent>
             </Select>
