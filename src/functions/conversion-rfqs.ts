@@ -472,6 +472,7 @@ export const submitRfqPortalQuote = createServerFn({ method: "POST" })
     hasDiscount?: boolean;
     steelTariff?: string;
     conversionCurrency?: string;
+    conversionTargetCurrency?: string;
     conversionExchangeRate?: number;
     conversionItems: { id: string; cost: number; comments?: string | null }[] 
   }) => d)
@@ -517,6 +518,15 @@ export const submitRfqPortalQuote = createServerFn({ method: "POST" })
     }
     if (data.steelTariff !== undefined) {
       updatePayload.steelTariff = data.steelTariff;
+    }
+    if (data.conversionCurrency) {
+      updatePayload.conversionCurrency = data.conversionCurrency;
+    }
+    if (data.conversionTargetCurrency) {
+      updatePayload.conversionTargetCurrency = data.conversionTargetCurrency;
+    }
+    if (data.conversionExchangeRate !== undefined && data.conversionExchangeRate !== null) {
+      updatePayload.conversionExchangeRate = Number(data.conversionExchangeRate);
     }
 
     await db.update(dbConversionRfqs).set(updatePayload).where(eq(dbConversionRfqs.id, data.rfqId));
@@ -921,6 +931,7 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     hasDiscount?: boolean;
     steelTariff?: string;
     conversionCurrency?: string;
+    conversionTargetCurrency?: string;
     conversionExchangeRate?: number;
     conversionItems: { id: string; cost: number; comments?: string | null }[] 
   }) => d)
@@ -984,6 +995,9 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     }
     if (data.conversionCurrency) {
       updateFields.conversionCurrency = data.conversionCurrency;
+    }
+    if (data.conversionTargetCurrency) {
+      updateFields.conversionTargetCurrency = data.conversionTargetCurrency;
     }
     if (data.conversionExchangeRate !== undefined && data.conversionExchangeRate !== null) {
       updateFields.conversionExchangeRate = Number(data.conversionExchangeRate);

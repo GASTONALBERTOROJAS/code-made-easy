@@ -11,13 +11,16 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useI18n } from "@/lib/i18n";
 import { BASE_CONVERSION_ITEMS, CONVERSION_CATEGORIES } from "@/lib/constants";
 
-const CONVERSION_CURRENCIES = ["EUR", "USD", "CNY", "RMB", "GBP"] as const;
+const CONVERSION_CURRENCIES = ["EUR", "USD", "CNY", "RMB", "GBP", "BRL", "INR", "TRY"] as const;
 const CONVERSION_CURRENCY_SYMBOLS: Record<string, string> = {
   EUR: "€",
   USD: "$",
   CNY: "¥",
   RMB: "¥",
   GBP: "£",
+  BRL: "R$",
+  INR: "₹",
+  TRY: "₺",
 };
 const DEFAULT_CONVERSION_FX: Record<string, number> = {
   EUR: 1.0,
@@ -25,6 +28,9 @@ const DEFAULT_CONVERSION_FX: Record<string, number> = {
   CNY: 7.62,
   RMB: 7.62,
   GBP: 0.86,
+  BRL: 6.25,
+  INR: 91.5,
+  TRY: 37.8,
 };
 
 function parseExcelNumber(raw: string): number | null {
@@ -601,9 +607,12 @@ function PortalQuotePage() {
   }, [data?.conversionItems]);
 
   const [conversionCurrency, setConversionCurrency] = useState<string>(() => data?.rfq?.conversionCurrency || "EUR");
+  const [conversionTargetCurrency, setConversionTargetCurrency] = useState<string>(() => data?.rfq?.conversionTargetCurrency || "EUR");
   const [conversionFxRate, setConversionFxRate] = useState<number>(() => {
     if (data?.rfq) {
       const cur = data.rfq.conversionCurrency || "EUR";
+      const targetCur = data.rfq.conversionTargetCurrency || "EUR";
+      if (cur === targetCur) return 1.0;
       return Number(data.rfq.conversionExchangeRate) || DEFAULT_CONVERSION_FX[cur] || 1.0;
     }
     return 1.0;
@@ -649,24 +658,21 @@ function PortalQuotePage() {
     const oldCur = conversionCurrency;
     if (newCur === oldCur) return;
 
-    const oldFx = oldCur === "EUR" ? 1.0 : (conversionFxRate > 0 ? conversionFxRate : 1.0);
-    const newFx = newCur === "EUR" ? 1.0 : (DEFAULT_CONVERSION_FX[newCur] || 1.0);
-
     setConversionCurrency(newCur);
-    setConversionFxRate(newFx);
+    if (newCur === conversionTargetCurrency) {
+      setConversionFxRate(1.0);
+    } else if (conversionFxRate === 1.0 || oldCur === conversionTargetCurrency) {
+      setConversionFxRate(DEFAULT_CONVERSION_FX[newCur] || 1.0);
+    }
+  };
 
-    setCosts((prev) => {
-      const next: Record<string, number> = {};
-      for (const [key, val] of Object.entries(prev)) {
-        if (!val || val === 0) {
-          next[key] = 0;
-        } else {
-          const inEur = val / oldFx;
-          next[key] = newCur === "EUR" ? Number(inEur.toFixed(2)) : Number((inEur * newFx).toFixed(2));
-        }
-      }
-      return next;
-    });
+  const handleConversionTargetCurrencyChange = (newTargetCur: string) => {
+    if (newTargetCur === conversionTargetCurrency) return;
+
+    setConversionTargetCurrency(newTargetCur);
+    if (newTargetCur === conversionCurrency) {
+      setConversionFxRate(1.0);
+    }
   };
 
   const handlePasteOnConversionItem = (e: React.ClipboardEvent<HTMLInputElement>, startIdx: number) => {
@@ -1190,7 +1196,9 @@ function PortalQuotePage() {
       setFlangeFxRate(fx);
       const convCur = data.rfq.conversionCurrency || "EUR";
       setConversionCurrency(convCur);
-      const convFx = Number(data.rfq.conversionExchangeRate) || DEFAULT_CONVERSION_FX[convCur] || 1.0;
+      const convTargetCur = data.rfq.conversionTargetCurrency || "EUR";
+      setConversionTargetCurrency(convTargetCur);
+      const convFx = Number(data.rfq.conversionExchangeRate) || (convCur === convTargetCur ? 1.0 : (DEFAULT_CONVERSION_FX[convCur] || 1.0));
       setConversionFxRate(convFx);
       setOfferedIncoterm(data.rfq.offeredIncoterm || "EXW");
       setHasDiscount(Boolean(data.rfq.hasDiscount));
@@ -1405,8 +1413,9 @@ function PortalQuotePage() {
     }
   };
 
-  const effectiveConversionFx = conversionCurrency === "EUR" ? 1.0 : (conversionFxRate > 0 ? conversionFxRate : 1.0);
-  const conversionSymbol = CONVERSION_CURRENCY_SYMBOLS[conversionCurrency] || "€";
+  const effectiveConversionFx = conversionCurrency === conversionTargetCurrency ? 1.0 : (conversionFxRate > 0 ? conversionFxRate : 1.0);
+  const conversionSymbol = CONVERSION_CURRENCY_SYMBOLS[conversionCurrency] || conversionCurrency;
+  const targetSymbol = CONVERSION_CURRENCY_SYMBOLS[conversionTargetCurrency] || conversionTargetCurrency;
 
   const totalLocalPerTower = standardConversionItems.reduce(
     (sum, item) => sum + (Number(costs[item.id]) || 0),
@@ -1446,6 +1455,7 @@ function PortalQuotePage() {
           discountTerms,
           steelTariff: steelMatrix[0]?.tariffPct !== undefined ? `${steelMatrix[0].tariffPct}%` : steelTariff,
           conversionCurrency,
+          conversionTargetCurrency,
           conversionExchangeRate: effectiveConversionFx,
           conversionItems: updates
         }
@@ -2324,7 +2334,7 @@ function PortalQuotePage() {
                               <>
                                 <BadgeCheck className="w-4 h-4" />
                                 <span>
-                                  Confirm Baseline (€{costPerTower.toLocaleString(undefined, { maximumFractionDigits: 0 })}/wtg)
+                                  Confirm Baseline ({targetSymbol}{costPerTower.toLocaleString(undefined, { maximumFractionDigits: 0 })}/wtg)
                                 </span>
                               </>
                             )}
@@ -2346,18 +2356,18 @@ function PortalQuotePage() {
                       <div>
                         <div className="text-xs font-bold text-foreground">Quotation Currency & Exchange Rate</div>
                         <div className="text-[11px] text-muted-foreground flex items-center gap-1.5 flex-wrap">
-                          <span>Select your quotation currency. Conversion operations are translated to EUR at standard Forex rate (1 € = X {conversionCurrency}).</span>
+                          <span>Define your quotation currency pair and firm exchange rate (1 {conversionTargetCurrency} = X {conversionCurrency}).</span>
                           <span className="text-[#0D3A6B] dark:text-blue-400 font-semibold">• Copy & paste directly from Excel into any field to auto-fill downwards.</span>
                         </div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-4 flex-wrap">
-                      <div className="flex items-center gap-2">
-                        <label className="text-xs font-semibold text-muted-foreground whitespace-nowrap">Currency:</label>
+                    <div className="flex items-center gap-3 flex-wrap">
+                      <div className="flex items-center gap-1.5">
+                        <label className="text-xs font-semibold text-muted-foreground whitespace-nowrap">From:</label>
                         <select
                           value={conversionCurrency}
                           onChange={(e) => handleConversionCurrencyChange(e.target.value)}
-                          className="h-8 px-2.5 text-xs font-bold bg-white dark:bg-slate-900 text-foreground border border-slate-300 dark:border-slate-700 rounded shadow-2xs focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] cursor-pointer"
+                          className="h-8 px-2 text-xs font-bold bg-white dark:bg-slate-900 text-foreground border border-slate-300 dark:border-slate-700 rounded shadow-2xs focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] cursor-pointer"
                         >
                           {CONVERSION_CURRENCIES.map((cur) => (
                             <option key={cur} value={cur}>
@@ -2366,15 +2376,35 @@ function PortalQuotePage() {
                           ))}
                         </select>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <label className="text-xs font-semibold text-muted-foreground whitespace-nowrap">Exchange Rate (1 € =):</label>
+
+                      <ArrowRight className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+
+                      <div className="flex items-center gap-1.5">
+                        <label className="text-xs font-semibold text-muted-foreground whitespace-nowrap">To:</label>
+                        <select
+                          value={conversionTargetCurrency}
+                          onChange={(e) => handleConversionTargetCurrencyChange(e.target.value)}
+                          className="h-8 px-2 text-xs font-bold bg-white dark:bg-slate-900 text-foreground border border-slate-300 dark:border-slate-700 rounded shadow-2xs focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] cursor-pointer"
+                        >
+                          {CONVERSION_CURRENCIES.map((cur) => (
+                            <option key={cur} value={cur}>
+                              {cur} ({CONVERSION_CURRENCY_SYMBOLS[cur]})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 ml-1">
+                        <label className="text-xs font-semibold text-muted-foreground whitespace-nowrap">
+                          Rate (1 {conversionTargetCurrency} =):
+                        </label>
                         <div className="relative flex items-center">
                           <Input
                             type="number"
                             step="any"
                             min="0.0001"
-                            disabled={conversionCurrency === "EUR"}
-                            value={conversionCurrency === "EUR" ? "1.000" : (conversionFxRate === 0 ? "" : conversionFxRate)}
+                            disabled={conversionCurrency === conversionTargetCurrency}
+                            value={conversionCurrency === conversionTargetCurrency ? "1.000" : (conversionFxRate === 0 ? "" : conversionFxRate)}
                             onChange={(e) => {
                               const val = parseFloat(e.target.value);
                               setConversionFxRate(isNaN(val) ? 1.0 : Math.max(0.0001, val));
@@ -2420,13 +2450,13 @@ function PortalQuotePage() {
                             Offered Cost ({conversionSymbol}/tower)
                           </th>
                           <th className="py-3 px-3 text-center whitespace-nowrap !text-white border-r border-white/20 w-36">
-                            Exchange Rate (1 € =)
+                            Exchange Rate (1 {conversionTargetCurrency} =)
                           </th>
                           <th className="py-3 px-4 text-right whitespace-nowrap !text-white border-r border-white/20 w-44">
-                            Cost per Tower (€/tower)
+                            Cost per Tower ({targetSymbol}/tower)
                           </th>
                           <th className="py-3 px-4 text-right whitespace-nowrap !text-white pr-4 w-44">
-                            Project Total (€)
+                            Project Total ({targetSymbol})
                           </th>
                         </tr>
                       </thead>
@@ -2469,13 +2499,13 @@ function PortalQuotePage() {
                                   {conversionSymbol} {categoryLocalTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </td>
                                 <td className="text-center py-2.5 px-3 font-mono text-[11px] text-muted-foreground border-r border-slate-300 dark:border-slate-700">
-                                  {conversionCurrency === "EUR" ? "1.000" : effectiveConversionFx.toFixed(3)} {conversionCurrency}
+                                  1 {conversionTargetCurrency} = {conversionCurrency === conversionTargetCurrency ? "1.000" : effectiveConversionFx.toFixed(3)} {conversionCurrency}
                                 </td>
                                 <td className="text-right py-2.5 px-4 font-mono text-xs font-bold text-[#0D3A6B] dark:text-blue-400 border-r border-slate-300 dark:border-slate-700">
-                                  € {categoryEurTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  {targetSymbol} {categoryEurTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </td>
                                 <td className="text-right py-2.5 px-4 font-mono text-xs font-bold text-muted-foreground pr-4 border-slate-300 dark:border-slate-700">
-                                  € {categoryProjectEurTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  {targetSymbol} {categoryProjectEurTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </td>
                               </tr>
 
@@ -2538,13 +2568,13 @@ function PortalQuotePage() {
                                       </div>
                                     </td>
                                     <td className="text-center py-2 px-3 font-mono text-xs text-muted-foreground border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/30">
-                                      {conversionCurrency === "EUR" ? "1.000" : effectiveConversionFx.toFixed(3)} {conversionCurrency}
+                                      1 {conversionTargetCurrency} = {conversionCurrency === conversionTargetCurrency ? "1.000" : effectiveConversionFx.toFixed(3)} {conversionCurrency}
                                     </td>
                                     <td className="text-right py-2 px-3 font-mono font-semibold text-xs text-foreground border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50">
-                                      € {itemEurCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                      {targetSymbol} {itemEurCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                     </td>
                                     <td className="text-right py-2 px-4 font-mono font-bold text-xs text-foreground pr-4 border-b border-slate-300 dark:border-slate-700 bg-slate-50/40 dark:bg-slate-900/40">
-                                      € {itemProjectEurTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                      {targetSymbol} {itemProjectEurTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                     </td>
                                   </tr>
                                 );
@@ -2562,14 +2592,14 @@ function PortalQuotePage() {
                             {conversionSymbol} {totalLocalPerTower.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / tower
                           </td>
                           <td className="py-2.5 px-3 text-center font-mono text-xs font-semibold text-muted-foreground border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50">
-                            1 € = {conversionCurrency === "EUR" ? "1.000" : effectiveConversionFx.toFixed(3)} {conversionCurrency}
+                            1 {conversionTargetCurrency} = {conversionCurrency === conversionTargetCurrency ? "1.000" : effectiveConversionFx.toFixed(3)} {conversionCurrency}
                           </td>
                           <td className="py-2.5 px-4 text-right font-mono font-bold text-xs tabular-nums border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-[#0D3A6B] dark:text-blue-400">
-                            € {costPerTower.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / tower
+                            {targetSymbol} {costPerTower.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / tower
                           </td>
                           <td className="py-2.5 px-4 pr-4 text-right font-mono font-bold tabular-nums text-white whitespace-nowrap border-b border-slate-300 dark:border-slate-700 bg-blue-50/20 dark:bg-blue-950/20">
                             <span className="bg-[#0D3A6B] text-white px-2.5 py-1 rounded text-xs font-bold inline-block shadow-2xs tracking-tight">
-                              € {totalProjectCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              {targetSymbol} {totalProjectCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </span>
                           </td>
                         </tr>
