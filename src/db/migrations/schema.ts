@@ -697,6 +697,7 @@ export const dbConversionRfqs = schema03Entrega.table("db_conversion_rfqs", {
 	accessToken: text("access_token"),
 	tokenExpiresAt: timestamp("token_expires_at", { mode: "string" }),
 	submittedAt: timestamp("submitted_at", { mode: "string" }),
+	tcoSnapshot: jsonb("tco_snapshot"),
 	createdAt: date("created_at").defaultNow(),
 });
 

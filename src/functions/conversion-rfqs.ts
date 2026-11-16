@@ -92,7 +92,8 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
     prefillSourceDate: rfq.prefillSourceDate ?? undefined,
     consolidatedBOM: bomItems.filter((b) => b.rfqId === rfq.id).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map((b) => ({ id: b.id, name: b.name, type: b.type, qty: b.qty ?? 0, unitPrice: b.unitPrice ?? 0, totalPrice: b.totalPrice ?? 0, currency: b.currency ?? "EUR", assignedContractId: b.assignedContractId ?? undefined })),
     conversionItems: convItems.filter((c) => c.rfqId === rfq.id).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map((c) => ({ id: c.id, name: c.name, cost: c.cost ?? 0 })),
-    tcoData: lookupTcoRecord(rfq.project),
+    tcoData: (rfq.tcoSnapshot as any) ?? lookupTcoRecord(rfq.project),
+    tcoSnapshot: (rfq.tcoSnapshot as any) ?? undefined,
     };
   });
 });
@@ -310,6 +311,7 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
     prefillSourceDate: data.prefillSourceDate ?? null,
     towerCost: data.towerCost ?? 0,
     totalLandedCost: data.totalLandedCost ?? 0,
+    tcoSnapshot: data.tcoSnapshot ?? (data.project ? lookupTcoRecord(data.project) : null),
     createdAt: new Date().toISOString().split("T")[0]
   };
 
@@ -420,6 +422,7 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
       prefillSourceDate: valuesToSave.prefillSourceDate,
       towerCost: valuesToSave.towerCost,
       totalLandedCost: valuesToSave.totalLandedCost,
+      tcoSnapshot: valuesToSave.tcoSnapshot,
     }
   });
 
@@ -600,11 +603,17 @@ export const generateRfqToken = createServerFn({ method: "POST" })
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + data.deadlineDays);
     
+    // Query RFQ & Project details first so the email Subject & Body use the full official format and we freeze TCO snapshot
+    const rfqQuery = await db.select().from(dbConversionRfqs).where(eq(dbConversionRfqs.id, data.rfqId));
+    const rfq = rfqQuery[0];
+    const snapshotToSave = rfq?.tcoSnapshot ?? (rfq?.project ? lookupTcoRecord(rfq.project) : null);
+
     await db.update(dbConversionRfqs)
       .set({ 
         accessToken: token, 
         tokenExpiresAt: expiresAt.toISOString(),
-        submittedAt: null
+        submittedAt: null,
+        ...(snapshotToSave && !rfq?.tcoSnapshot ? { tcoSnapshot: snapshotToSave } : {})
       })
       .where(eq(dbConversionRfqs.id, data.rfqId));
       
@@ -613,7 +622,7 @@ export const generateRfqToken = createServerFn({ method: "POST" })
       rfqId: data.rfqId,
       action: "Enlace Mágico Enviado",
       newValue: `Caduca en: ${data.deadlineDays} días`,
-      justification: "Solicitud de cotización oficial externa",
+      justification: "Solicitud de cotización oficial externa (TCO Baseline congelado)",
       userName: "Nordex Supply Chain"
     });
       
@@ -630,10 +639,6 @@ export const generateRfqToken = createServerFn({ method: "POST" })
     });
 
     const magicLink = `${data.origin}/portal/quote?token=${token}`;
-
-    // Query RFQ & Project details first so the email Subject & Body use the full official format
-    const rfqQuery = await db.select().from(dbConversionRfqs).where(eq(dbConversionRfqs.id, data.rfqId));
-    const rfq = rfqQuery[0];
     const projectName = rfq?.project || data.rfqId;
     const manufacturerName = rfq?.manufacturerName || "Tower Manufacturer";
 
@@ -900,8 +905,19 @@ export const getRfqByToken = createServerFn({ method: "GET" })
       convItems = await db.select().from(dbConversionRfqConversionItems).where(eq(dbConversionRfqConversionItems.rfqId, rfq.id)).orderBy(asc(dbConversionRfqConversionItems.sortOrder));
     }
 
+    // Use frozen contractual TCO snapshot if available, otherwise fallback to lookup
+    const frozenTco = (rfq.tcoSnapshot as any) ?? lookupTcoRecord(rfq.project);
+
+    // If RFQ didn't have snapshot persisted yet, save it now to freeze it permanently
+    if (!rfq.tcoSnapshot && frozenTco) {
+      db.update(dbConversionRfqs)
+        .set({ tcoSnapshot: frozenTco })
+        .where(eq(dbConversionRfqs.id, rfq.id))
+        .catch((e) => console.warn("Could not backfill tcoSnapshot on RFQ:", e));
+    }
+
     const [tcoData, steelContractsDB] = await Promise.all([
-      lookupTcoRecord(rfq.project),
+      Promise.resolve(frozenTco),
       getSteelContracts().catch(() => []),
     ]);
     
@@ -912,6 +928,7 @@ export const getRfqByToken = createServerFn({ method: "GET" })
         flangesContracts: (rfq.flangesContracts as Array<Record<string, any>> | null) ?? null,
         doorFramesContracts: (rfq.doorFramesContracts as Array<Record<string, any>> | null) ?? null,
         internalsContracts: (rfq.internalsContracts as Array<Record<string, any>> | null) ?? null,
+        tcoSnapshot: (rfq.tcoSnapshot as Record<string, any> | null) ?? null,
       },
       tcoData,
       bomItems,
