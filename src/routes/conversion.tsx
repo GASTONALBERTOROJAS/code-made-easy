@@ -11706,6 +11706,14 @@ function ConversionPage() {
                         (sum, mName, idx) => sum + getAllocatedWtgForManufacturer(mName, idx),
                         0
                       );
+                      const totalProjectSections = Math.round(
+                        Number(capaSchedule?.totalSections) || totalCapaProjectWtg * defaultSectionsPerTower
+                      );
+                      const totalAssignedSections = newRfqManufacturers.reduce((sum, mName, idx) => {
+                        const mSched = getEffectiveScheduleForManufacturer(mName, idx);
+                        const wtg = getAllocatedWtgForManufacturer(mName, idx);
+                        return sum + Math.round(mSched?.totalSections ?? wtg * defaultSectionsPerTower);
+                      }, 0);
                       const isBalanced = totalAssignedWtg === totalCapaProjectWtg;
                       return (
                         <div className="p-3 rounded-xl bg-background/90 border border-indigo-500/30 space-y-2.5">
@@ -11725,14 +11733,15 @@ function ConversionPage() {
                                   : "bg-amber-500/10 text-amber-400 border-amber-500/30"
                               }`}
                             >
-                              Allocated: {totalAssignedWtg} / {totalCapaProjectWtg} WTG ({totalAssignedWtg * defaultSectionsPerTower} / {totalCapaProjectWtg * defaultSectionsPerTower} sections)
+                              Allocated: {totalAssignedWtg} / {totalCapaProjectWtg} WTG ({totalAssignedSections} / {totalProjectSections} sections)
                             </span>
                           </div>
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                             {newRfqManufacturers.map((mName, idx) => {
                               const allocWtg = getAllocatedWtgForManufacturer(mName, idx);
-                              const allocSections = allocWtg * defaultSectionsPerTower;
+                              const mSched = getEffectiveScheduleForManufacturer(mName, idx);
+                              const allocSections = Math.round(mSched?.totalSections ?? allocWtg * defaultSectionsPerTower);
                               const sharePct = totalCapaProjectWtg > 0 ? Math.round((allocWtg / totalCapaProjectWtg) * 100) : 0;
                               const isSelected = currentDeliveryTm === mName;
                               return (
@@ -11776,8 +11785,8 @@ function ConversionPage() {
                           const isActive = currentDeliveryTm === mName;
                           const isCustomized = Boolean(deliverySchedulesByManufacturer[mName]);
                           const mSchedule = getEffectiveScheduleForManufacturer(mName, idx);
-                          const mWtg = mSchedule?.totalWtg ?? getAllocatedWtgForManufacturer(mName, idx);
-                          const mSec = mSchedule?.totalSections ?? mWtg * defaultSectionsPerTower;
+                          const mWtg = Math.round((mSchedule?.totalWtg ?? getAllocatedWtgForManufacturer(mName, idx)) * 10) / 10;
+                          const mSec = Math.round(mSchedule?.totalSections ?? mWtg * defaultSectionsPerTower);
                           return (
                             <Button
                               key={mName}
@@ -13144,8 +13153,8 @@ function ConversionPage() {
                     {newRfqManufacturers.map((mName, idx) => {
                       const mSchedule = getEffectiveScheduleForManufacturer(mName, idx);
                       const isCustomSchedule = Boolean(deliverySchedulesByManufacturer[mName]);
-                      const allocWtg = mSchedule?.totalWtg ?? getAllocatedWtgForManufacturer(mName, idx);
-                      const allocSec = mSchedule?.totalSections ?? allocWtg * defaultSectionsPerTower;
+                      const allocWtg = Math.round((mSchedule?.totalWtg ?? getAllocatedWtgForManufacturer(mName, idx)) * 10) / 10;
+                      const allocSec = Math.round(mSchedule?.totalSections ?? allocWtg * defaultSectionsPerTower);
                       const sharePct =
                         totalCapaProjectWtg > 0 ? Math.round((allocWtg / totalCapaProjectWtg) * 100) : 100;
                       const activeWeeks = (mSchedule?.weeklySchedule || [])
