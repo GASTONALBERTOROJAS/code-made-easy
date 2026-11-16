@@ -2100,18 +2100,19 @@ function PortalQuotePage() {
                               </div>
                             </td>
 
-                            {/* 11. Quantity (Editable) */}
-                            <td className="py-2 px-2 text-center border-r-2 border-b border-slate-400 dark:border-slate-600 bg-white dark:bg-slate-950 align-top">
+                            {/* 11. Quantity (Locked for Tower Manufacturer) */}
+                            <td
+                              className="py-2 px-2 text-center border-r-2 border-b border-slate-400 dark:border-slate-600 bg-slate-50/70 dark:bg-slate-900/50 align-top"
+                              title="Quantity defined by Nordex project scope (read-only)"
+                            >
                               <Input
                                 type="number"
                                 step="1"
                                 min={0}
+                                disabled
+                                readOnly
                                 value={row.quantity !== undefined && row.quantity !== null ? row.quantity : ""}
-                                onKeyDown={(e) => {
-                                  if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
-                                }}
-                                onChange={(e) => updateInternalsRow(row.id, "quantity", Math.max(0, parseFloat(e.target.value) || 0))}
-                                className="h-8 px-2 text-xs font-mono font-bold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-center w-20 mx-auto rounded shadow-2xs"
+                                className="h-8 px-2 text-xs font-mono font-bold bg-slate-100 dark:bg-slate-800/70 text-muted-foreground border-slate-300 dark:border-slate-700 text-center w-20 mx-auto rounded shadow-2xs cursor-not-allowed opacity-80"
                               />
                             </td>
 
