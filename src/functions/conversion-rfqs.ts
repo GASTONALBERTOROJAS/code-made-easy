@@ -473,7 +473,7 @@ export const submitRfqPortalQuote = createServerFn({ method: "POST" })
     steelTariff?: string;
     conversionCurrency?: string;
     conversionExchangeRate?: number;
-    conversionItems: { id: string; cost: number }[] 
+    conversionItems: { id: string; cost: number; comments?: string | null }[] 
   }) => d)
   .handler(async ({ data }) => {
     const existing = await db.select().from(dbConversionRfqs).where(eq(dbConversionRfqs.id, data.rfqId));
@@ -521,7 +521,12 @@ export const submitRfqPortalQuote = createServerFn({ method: "POST" })
 
     await db.update(dbConversionRfqs).set(updatePayload).where(eq(dbConversionRfqs.id, data.rfqId));
     for (const item of data.conversionItems) { 
-      await db.update(dbConversionRfqConversionItems).set({ cost: item.cost }).where(eq(dbConversionRfqConversionItems.id, item.id)); 
+      await db.update(dbConversionRfqConversionItems)
+        .set({
+          cost: item.cost,
+          ...(item.comments !== undefined ? { comments: item.comments } : {})
+        })
+        .where(eq(dbConversionRfqConversionItems.id, item.id)); 
     }
   
     await db.insert(dbConversionRfqAuditLog).values({
@@ -868,15 +873,17 @@ export const getRfqByToken = createServerFn({ method: "GET" })
     const bomItems = await db.select().from(dbConversionRfqBomItems).where(eq(dbConversionRfqBomItems.rfqId, rfq.id)).orderBy(asc(dbConversionRfqBomItems.sortOrder));
     let convItems = await db.select().from(dbConversionRfqConversionItems).where(eq(dbConversionRfqConversionItems.rfqId, rfq.id)).orderBy(asc(dbConversionRfqConversionItems.sortOrder));
 
-    // Ensure RFQ conversion items strictly match the 12 official items
+    // Ensure RFQ conversion items strictly match the official items
     if (!convItems || convItems.length !== BASE_CONVERSION_ITEMS.length || !convItems.every((c, i) => c.name === BASE_CONVERSION_ITEMS[i])) {
       const existingCosts = new Map((convItems || []).map((c) => [c.name.trim().toLowerCase(), Number(c.cost) || 0]));
+      const existingComments = new Map((convItems || []).map((c) => [c.name.trim().toLowerCase(), c.comments || ""]));
       await db.delete(dbConversionRfqConversionItems).where(eq(dbConversionRfqConversionItems.rfqId, rfq.id));
       const newItems = BASE_CONVERSION_ITEMS.map((name, i) => ({
         id: crypto.randomUUID(),
         rfqId: rfq.id,
         name,
         cost: existingCosts.get(name.trim().toLowerCase()) || 0,
+        comments: existingComments.get(name.trim().toLowerCase()) || null,
         sortOrder: i,
       }));
       await db.insert(dbConversionRfqConversionItems).values(newItems);
@@ -915,7 +922,7 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     steelTariff?: string;
     conversionCurrency?: string;
     conversionExchangeRate?: number;
-    conversionItems: { id: string; cost: number }[] 
+    conversionItems: { id: string; cost: number; comments?: string | null }[] 
   }) => d)
   .handler(async ({ data }) => {
     // Re-verify token
@@ -988,7 +995,10 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
       
     for (const item of data.conversionItems) { 
       await db.update(dbConversionRfqConversionItems)
-        .set({ cost: item.cost })
+        .set({
+          cost: item.cost,
+          ...(item.comments !== undefined ? { comments: item.comments } : {})
+        })
         .where(eq(dbConversionRfqConversionItems.id, item.id)); 
     }
     

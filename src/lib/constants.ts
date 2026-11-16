@@ -108,7 +108,7 @@ export const isManufacturerInRegion = (m: any, regionName?: string): boolean => 
 };
 
 // ============================================================
-// OFFICIAL 12 CONVERSION ITEMS & PROCESS CATEGORIES
+// OFFICIAL CONVERSION ITEMS & PROCESS CATEGORIES
 // ============================================================
 export const BASE_CONVERSION_ITEMS = [
   "Material - Oil Platform",
@@ -123,6 +123,7 @@ export const BASE_CONVERSION_ITEMS = [
   "Labour - Mounting the tower interiors",
   "Labour - Final inspection",
   "Mark-up, Profit, Overheads",
+  "OTHERS",
 ] as const;
 
 export type BaseConversionItemName = typeof BASE_CONVERSION_ITEMS[number];
@@ -162,6 +163,7 @@ export const CONVERSION_CATEGORIES = [
     description: "General overheads, mark-up & commercial margin",
     items: [
       "Mark-up, Profit, Overheads",
+      "OTHERS",
     ],
   },
 ] as const;

@@ -819,6 +819,7 @@ export const dbConversionRfqConversionItems = schema03Entrega.table("db_conversi
   rfqId: text("rfq_id").notNull().references(() => dbConversionRfqs.id, { onDelete: "cascade" }),
   name: text("name").notNull(), // e.g. "Labour: Rolling"
   cost: real("cost").default(0), // Filled by supplier via portal
+  comments: text("comments"), // Free-text notes or justifications
   sortOrder: bigint("sort_order", { mode: "number" }).default(0),
 });
 

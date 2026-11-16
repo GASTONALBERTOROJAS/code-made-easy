@@ -582,7 +582,7 @@ function PortalQuotePage() {
   const search = Route.useSearch();
   const { lang, t } = useI18n();
 
-  // Enforce the 12 official conversion processes
+  // Enforce official conversion processes
   const standardConversionItems = useMemo(() => {
     const rawItems = data?.conversionItems || [];
     const itemMap = new Map<string, any>();
@@ -623,6 +623,20 @@ function PortalQuotePage() {
       const id = match?.id || `ci-${idx}`;
       const rawCostEur = match ? Number(match.cost) || 0 : 0;
       initial[id] = initCur === "EUR" ? rawCostEur : Number((rawCostEur * effectiveFx).toFixed(2));
+    });
+    return initial;
+  });
+
+  const [conversionComments, setConversionComments] = useState<Record<string, string>>(() => {
+    const initial: Record<string, string> = {};
+    const rawItems = data?.conversionItems || [];
+    const itemMap = new Map<string, any>();
+    rawItems.forEach((it: any) => itemMap.set((it.name || "").trim().toLowerCase(), it));
+
+    BASE_CONVERSION_ITEMS.forEach((name, idx) => {
+      const match = itemMap.get(name.trim().toLowerCase());
+      const id = match?.id || `ci-${idx}`;
+      initial[id] = match?.comments || "";
     });
     return initial;
   });
@@ -1120,13 +1134,16 @@ function PortalQuotePage() {
       const fx = Number(data.rfq?.conversionExchangeRate) || DEFAULT_CONVERSION_FX[cur] || 1.0;
       const effectiveFx = cur === "EUR" ? 1.0 : (fx > 0 ? fx : 1.0);
 
+      const initialComments: Record<string, string> = {};
       BASE_CONVERSION_ITEMS.forEach((name, idx) => {
         const match = itemMap.get(name.trim().toLowerCase());
         const id = match?.id || `ci-${idx}`;
         const rawCostEur = match ? Number(match.cost) || 0 : 0;
         initial[id] = cur === "EUR" ? rawCostEur : Number((rawCostEur * effectiveFx).toFixed(2));
+        initialComments[id] = match?.comments || "";
       });
       setCosts(initial);
+      setConversionComments(initialComments);
     }
     if (data?.rfq) {
       const net = Number(data.rfq.steelTonnage) || 0;
@@ -1385,7 +1402,8 @@ function PortalQuotePage() {
     try {
       const updates = standardConversionItems.map((item) => ({
         id: item.id,
-        cost: (costs[item.id] || 0) / effectiveConversionFx
+        cost: (costs[item.id] || 0) / effectiveConversionFx,
+        comments: conversionComments[item.id] || "",
       }));
       
       await submitQuoteByToken({
@@ -2412,8 +2430,22 @@ function PortalQuotePage() {
                                     <td className="text-center font-mono text-xs text-muted-foreground py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50">
                                       {globalIdx}
                                     </td>
-                                    <td className="font-medium text-xs pl-3 py-2 text-foreground border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50">
-                                      {item.name}
+                                    <td className="font-medium text-xs pl-3 pr-3 py-2 text-foreground border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50">
+                                      <div className="flex flex-col gap-1.5">
+                                        <span className="font-semibold">{item.name}</span>
+                                        {(item.name === "Mark-up, Profit, Overheads" || item.name === "OTHERS") && (
+                                          <Input
+                                            type="text"
+                                            placeholder={item.name === "OTHERS" ? "Specify description & details..." : "Comments / details (free text)..."}
+                                            value={conversionComments[item.id] || ""}
+                                            onChange={(e) => {
+                                              const val = e.target.value;
+                                              setConversionComments((prev) => ({ ...prev, [item.id]: val }));
+                                            }}
+                                            className="h-7 text-[11px] bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] rounded shadow-2xs"
+                                          />
+                                        )}
+                                      </div>
                                     </td>
                                     <td className="py-1.5 px-3 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
                                       <div className="relative flex items-center justify-end">
