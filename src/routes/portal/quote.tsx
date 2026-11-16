@@ -621,8 +621,12 @@ function PortalQuotePage() {
     BASE_CONVERSION_ITEMS.forEach((name, idx) => {
       const match = itemMap.get(name.trim().toLowerCase());
       const id = match?.id || `ci-${idx}`;
-      const rawCostEur = match ? Number(match.cost) || 0 : 0;
-      initial[id] = initCur === "EUR" ? rawCostEur : Number((rawCostEur * effectiveFx).toFixed(2));
+      if (name.toUpperCase() === "OTHERS") {
+        initial[id] = match && match.cost !== null && match.cost !== undefined ? Number(match.cost) : 0;
+      } else {
+        const rawCostEur = match ? Number(match.cost) || 0 : 0;
+        initial[id] = initCur === "EUR" ? rawCostEur : Number((rawCostEur * effectiveFx).toFixed(2));
+      }
     });
     return initial;
   });
@@ -1138,8 +1142,12 @@ function PortalQuotePage() {
       BASE_CONVERSION_ITEMS.forEach((name, idx) => {
         const match = itemMap.get(name.trim().toLowerCase());
         const id = match?.id || `ci-${idx}`;
-        const rawCostEur = match ? Number(match.cost) || 0 : 0;
-        initial[id] = cur === "EUR" ? rawCostEur : Number((rawCostEur * effectiveFx).toFixed(2));
+        if (name.toUpperCase() === "OTHERS") {
+          initial[id] = match && match.cost !== null && match.cost !== undefined ? Number(match.cost) : 0;
+        } else {
+          const rawCostEur = match ? Number(match.cost) || 0 : 0;
+          initial[id] = cur === "EUR" ? rawCostEur : Number((rawCostEur * effectiveFx).toFixed(2));
+        }
         initialComments[id] = match?.comments || "";
       });
       setCosts(initial);
@@ -2431,10 +2439,10 @@ function PortalQuotePage() {
                                       {globalIdx}
                                     </td>
                                     <td className="font-medium text-xs pl-3 pr-3 py-2 text-foreground border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50">
-                                      <div className="flex flex-col gap-1.5">
+                                      <div className="flex flex-col gap-1">
                                         <span className="font-semibold">{item.name}</span>
                                         {(item.name === "Mark-up, Profit, Overheads" || item.name === "OTHERS") && (
-                                          <Input
+                                          <input
                                             type="text"
                                             placeholder={item.name === "OTHERS" ? "Specify description & details..." : "Comments / details (free text)..."}
                                             value={conversionComments[item.id] || ""}
@@ -2442,7 +2450,7 @@ function PortalQuotePage() {
                                               const val = e.target.value;
                                               setConversionComments((prev) => ({ ...prev, [item.id]: val }));
                                             }}
-                                            className="h-7 text-[11px] bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] rounded shadow-2xs"
+                                            className="h-5.5 w-full text-[10px] px-2 py-0.5 bg-slate-100/70 dark:bg-slate-900/50 text-foreground placeholder:text-muted-foreground/50 border border-slate-200/90 dark:border-slate-800 rounded focus:border-[#0D3A6B] focus:bg-white dark:focus:bg-slate-950 focus:outline-none transition-colors"
                                           />
                                         )}
                                       </div>
@@ -2457,7 +2465,12 @@ function PortalQuotePage() {
                                           min="0"
                                           step="any"
                                           className="h-8 pl-6 pr-2 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-right rounded shadow-2xs"
-                                          value={costs[item.id] === 0 ? "" : costs[item.id]}
+                                          value={costs[item.id] === undefined ? (item.name === "OTHERS" ? "0" : "") : (costs[item.id] === 0 ? (item.name === "OTHERS" ? "0" : "") : costs[item.id])}
+                                          onFocus={(e) => {
+                                            if (item.name === "OTHERS" && costs[item.id] === 0) {
+                                              e.target.select();
+                                            }
+                                          }}
                                           onKeyDown={(e) => {
                                             if (e.key === "-" || e.key === "e" || e.key === "E") {
                                               e.preventDefault();
