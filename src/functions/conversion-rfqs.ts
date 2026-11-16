@@ -9,6 +9,7 @@ import {
   dbConversionRfqAuditLog,
   dbConversionProjects,
   dbMasterSchedule03Entrega,
+  dbProjectTowerProductionSchedules,
 } from "@/db/migrations/schema";
 import { eq, desc, and, asc, or } from "drizzle-orm";
 import { lookupTcoRecord } from "./tco";
@@ -614,42 +615,205 @@ export const generateRfqToken = createServerFn({ method: "POST" })
     });
 
     const magicLink = `${data.origin}/portal/quote?token=${token}`;
-    
+
+    // Query RFQ & Project details first so the email Subject & Body use the full official format
+    const rfqQuery = await db.select().from(dbConversionRfqs).where(eq(dbConversionRfqs.id, data.rfqId));
+    const rfq = rfqQuery[0];
+    const projectName = rfq?.project || data.rfqId;
+    const manufacturerName = rfq?.manufacturerName || "Tower Manufacturer";
+
+    // Resolve Country & Tower Models from Conversion Projects / Master Schedule / Capa Planning
+    let rawCountry = "";
+    let msRows: Array<{ projectId: string | null; country: string | null; fullTower: string | null; wtgTotal: number | null }> = [];
+    if (rfq?.project) {
+      const [convProjs, msMatches] = await Promise.all([
+        db
+          .select({
+            location: dbConversionProjects.location,
+            installationCountry: dbConversionProjects.installationCountry,
+            towerModel: dbConversionProjects.towerModel,
+          })
+          .from(dbConversionProjects)
+          .where(eq(dbConversionProjects.projectName, rfq.project))
+          .limit(1),
+        db
+          .select({
+            projectId: dbMasterSchedule03Entrega.projectId,
+            country: dbMasterSchedule03Entrega.country,
+            fullTower: dbMasterSchedule03Entrega.fullTower,
+            wtgTotal: dbMasterSchedule03Entrega.wtgTotal,
+          })
+          .from(dbMasterSchedule03Entrega)
+          .where(
+            or(
+              eq(dbMasterSchedule03Entrega.projectName, rfq.project),
+              eq(dbMasterSchedule03Entrega.projectKey, rfq.project),
+              eq(dbMasterSchedule03Entrega.projectId, rfq.project)
+            )
+          ),
+      ]);
+      msRows = msMatches;
+      rawCountry =
+        convProjs[0]?.installationCountry ||
+        convProjs[0]?.location ||
+        msMatches.find((m) => m.country)?.country ||
+        "";
+    }
+
+    const toCountryIsoCode = (countryStr: string): string => {
+      const norm = (countryStr || "").trim().toLowerCase();
+      if (!norm) return "EU";
+      const map: Record<string, string> = {
+        spain: "ES",
+        españa: "ES",
+        espana: "ES",
+        esp: "ES",
+        germany: "DE",
+        deutschland: "DE",
+        alemania: "DE",
+        deu: "DE",
+        france: "FR",
+        francia: "FR",
+        fra: "FR",
+        sweden: "SE",
+        suecia: "SE",
+        swe: "SE",
+        finland: "FI",
+        finlandia: "FI",
+        fin: "FI",
+        turkey: "TR",
+        türkiye: "TR",
+        turquia: "TR",
+        turquía: "TR",
+        tur: "TR",
+        poland: "PL",
+        polonia: "PL",
+        pol: "PL",
+        italy: "IT",
+        italia: "IT",
+        ita: "IT",
+        portugal: "PT",
+        prt: "PT",
+        "united kingdom": "GB",
+        uk: "GB",
+        gbr: "GB",
+        netherlands: "NL",
+        nld: "NL",
+        belgium: "BE",
+        bel: "BE",
+        denmark: "DK",
+        dnk: "DK",
+        norway: "NO",
+        nor: "NO",
+        lithuania: "LT",
+        ltu: "LT",
+        estonia: "EE",
+        est: "EE",
+        latvia: "LV",
+        lva: "LV",
+        greece: "GR",
+        grc: "GR",
+        romania: "RO",
+        rou: "RO",
+        ireland: "IE",
+        irl: "IE",
+        usa: "US",
+        "united states": "US",
+        brazil: "BR",
+        brasil: "BR",
+        chile: "CL",
+        "south africa": "ZA",
+        india: "IN",
+        china: "CN",
+        australia: "AU",
+      };
+      if (map[norm]) return map[norm];
+      if (norm.length === 2) return norm.toUpperCase();
+      return norm.slice(0, 2).toUpperCase();
+    };
+
+    const extractShortTowerModel = (rawModel: string): string => {
+      const m = (rawModel || "").trim();
+      if (!m) return "TS";
+      const tsMatch = m.match(/\b(TS\d{2,3}|TCS\d{2,3}|TH\d{2,3})\b/i);
+      if (tsMatch) return tsMatch[1].toUpperCase();
+      return m;
+    };
+
+    const countryIso = toCountryIsoCode(rawCountry);
+    const rfqTotalQty = Math.max(1, Number(rfq?.qty) || 1);
+
+    // Build QTY x TOWER MODEL breakdown (supports single model or multi-model projects)
+    let modelsBreakdown = "";
+    const rawRfqModel = (rfq?.model || "").trim();
+
+    if (rawRfqModel.includes("|")) {
+      // e.g. "Tower ... TS110 (1) | Tower ... TS125 (2)"
+      const parts = rawRfqModel
+        .split("|")
+        .map((seg) => {
+          const countMatch = seg.match(/\((\d+(?:\.\d+)?)\)/);
+          const count = countMatch ? Math.round(Number(countMatch[1])) : 1;
+          const shortM = extractShortTowerModel(seg);
+          return `${count} x ${shortM}`;
+        })
+        .filter(Boolean);
+      modelsBreakdown = parts.join(" - ");
+    } else if (rfq?.project) {
+      // Check if Capa Planning or Master Schedule has multiple distinct tower models for this project
+      const capaRows = await db
+        .select({
+          towerModel: dbProjectTowerProductionSchedules.towerModel,
+          totalWtg: dbProjectTowerProductionSchedules.totalWtg,
+        })
+        .from(dbProjectTowerProductionSchedules)
+        .where(eq(dbProjectTowerProductionSchedules.projectName, rfq.project));
+
+      const modelCounts = new Map<string, number>();
+      if (capaRows.length > 1) {
+        for (const r of capaRows) {
+          const sm = extractShortTowerModel(r.towerModel || "");
+          const w = Math.round(Number(r.totalWtg) || 0);
+          if (w > 0) {
+            modelCounts.set(sm, (modelCounts.get(sm) || 0) + w);
+          }
+        }
+      }
+
+      if (modelCounts.size > 1) {
+        const totalProjectWtg = Array.from(modelCounts.values()).reduce((a, b) => a + b, 0);
+        const ratio = totalProjectWtg > 0 ? rfqTotalQty / totalProjectWtg : 1;
+        modelsBreakdown = Array.from(modelCounts.entries())
+          .map(([sm, count]) => `${Math.max(1, Math.round(count * ratio))} x ${sm}`)
+          .join(" - ");
+      }
+    }
+
+    if (!modelsBreakdown) {
+      const shortModel = extractShortTowerModel(rawRfqModel);
+      modelsBreakdown = `${rfqTotalQty} x ${shortModel}`;
+    }
+
+    const rfqEmailTitle = `RFQ - ${projectName} - ${manufacturerName} - ${countryIso} - ${modelsBreakdown}`;
+
     const info = await transporter.sendMail({
       from: '"Nordex Supply Chain" <no-reply@nordex-online.com>',
       to: data.email,
-      subject: `RFQ Quote Request - ${data.rfqId}`,
-      text: `Please submit your quote for ${data.rfqId} by clicking this link: ${magicLink}`,
-      html: `<b>Hello,</b><br/>Nordex has requested a quote for <b>${data.rfqId}</b>.<br/><br/>Please click the link below to submit your conversion costs securely:<br/><br/><a href="${magicLink}">${magicLink}</a><br/><br/>Note: This link will expire in ${data.deadlineDays} days.`
+      subject: rfqEmailTitle,
+      text: `${rfqEmailTitle}\n\nPlease submit your quote (${data.rfqId}) by clicking this link: ${magicLink}`,
+      html: `<b>Hello,</b><br/>Nordex has requested a quote for <b>${rfqEmailTitle}</b> <span style="color:#64748b;font-size:12px;">(${data.rfqId})</span>.<br/><br/>Please click the link below to submit your conversion costs securely:<br/><br/><a href="${magicLink}">${magicLink}</a><br/><br/>Note: This link will expire in ${data.deadlineDays} days.`,
     });
 
     console.log("Message sent: %s", info.messageId);
     console.log("Preview URL: %s", nodemailer.getTestMessageUrl(info));
 
     // Simultaneously notify Logistics team to complete project logistics template
-    const rfqQuery = await db.select().from(dbConversionRfqs).where(eq(dbConversionRfqs.id, data.rfqId));
-    const rfq = rfqQuery[0];
     let logisticsUrl: string | undefined = undefined;
     let logisticsPreviewUrl: string | undefined = undefined;
     if (rfq?.project) {
       logisticsUrl = `${data.origin}/portal/logistics?project=${encodeURIComponent(rfq.project)}`;
       try {
-        // Query SAP Project ID from Master Schedule
-        const msRecord = (
-          await db
-            .select({ projectId: dbMasterSchedule03Entrega.projectId })
-            .from(dbMasterSchedule03Entrega)
-            .where(
-              or(
-                eq(dbMasterSchedule03Entrega.projectName, rfq.project),
-                eq(dbMasterSchedule03Entrega.projectKey, rfq.project),
-                eq(dbMasterSchedule03Entrega.projectId, rfq.project)
-              )
-            )
-            .limit(1)
-        )[0];
-
-        const sapProjectCode = msRecord?.projectId || rfq.project;
+        const sapProjectCode = msRows.find((m) => m.projectId)?.projectId || rfq.project;
 
         const logRes = await notifyLogisticsTeam({
           data: {
