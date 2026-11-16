@@ -329,7 +329,7 @@ function ConversionProjectsPage() {
 
   const steelSupplierOptions = useMemo(() => {
     return [
-      { value: "unassigned", label: "Sin proveedor asignado" },
+      { value: "unassigned", label: "Unassigned" },
       ...uniqueSteelSuppliers.map((s) => ({ value: s, label: s }))
     ];
   }, [uniqueSteelSuppliers]);
@@ -516,7 +516,7 @@ function ConversionProjectsPage() {
                     : "text-muted-foreground hover:text-foreground hover:bg-background/40 font-medium"
                 }`}
               >
-                <span>Todos los Proyectos</span>
+                <span>All Projects</span>
                 <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full ${lifecycleFilter === "all" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}>
                   {lifecycleCounts.all}
                 </span>
@@ -531,7 +531,7 @@ function ConversionProjectsPage() {
                     : "text-muted-foreground hover:text-foreground hover:bg-background/40 font-medium"
                 }`}
               >
-                <span>Proyectos Activos (Pendientes)</span>
+                <span>Active Projects (Pending)</span>
                 <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full ${lifecycleFilter === "active" ? "bg-blue-600 text-white" : "bg-muted text-muted-foreground"}`}>
                   {lifecycleCounts.active}
                 </span>
@@ -546,7 +546,7 @@ function ConversionProjectsPage() {
                     : "text-muted-foreground hover:text-foreground hover:bg-background/40 font-medium"
                 }`}
               >
-                <span>Histórico (Awarded)</span>
+                <span>Historical (Awarded)</span>
                 <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full ${lifecycleFilter === "awarded" ? "bg-emerald-600 text-white" : "bg-muted text-muted-foreground"}`}>
                   {lifecycleCounts.awarded}
                 </span>
@@ -554,7 +554,7 @@ function ConversionProjectsPage() {
             </div>
 
             <span className="text-xs text-muted-foreground">
-              Mostrando <strong className="text-foreground">{filteredProjects.length}</strong> de {projectsList.length} proyectos
+              Showing <strong className="text-foreground">{filteredProjects.length}</strong> of {projectsList.length} projects
             </span>
           </div>
 
@@ -738,15 +738,15 @@ function ConversionProjectsPage() {
                           {project.isAwarded || project.capaStatus === "awarded" ? (
                             <span 
                               className="px-2 py-0.5 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] uppercase font-bold rounded-md border border-emerald-500/30"
-                              title={project.capaOrdered ? `Awarded en Capa Planning (Ordered: ${project.capaOrdered})` : "Awarded"}
+                              title={project.capaOrdered ? `Awarded in Capa Planning (Ordered: ${project.capaOrdered})` : "Awarded"}
                             >
-                              Awarded · Histórico
+                              Awarded · Historical
                             </span>
                           ) : (
                             <span 
                               className="px-2 py-0.5 bg-blue-500/15 text-blue-700 dark:text-blue-300 text-[10px] uppercase font-bold rounded-md border border-blue-500/30"
                             >
-                              Activo
+                              Active
                             </span>
                           )}
                         </div>
