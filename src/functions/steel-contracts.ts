@@ -96,6 +96,7 @@ export const getSteelContracts = createServerFn({ method: "GET" }).handler(async
         };
       })(),
       primaryCurrency: prices.find(p => p.contractId === c.id)?.currency || "EUR",
+      exchangeRate: Number(c.exchangeRate) || 1.0,
       allowedManufacturers: manufacturers.filter(m => m.contractId === c.id).map(m => ({
         manufacturerId: m.manufacturerName || "",
         manufacturerName: m.manufacturerName || "",
@@ -169,6 +170,7 @@ export const createSteelContract = createServerFn({ method: "POST" }).inputValid
     validFrom: data.validFrom,
     validUntil: data.validUntil,
     globalIncoterm: data.globalIncoterm,
+    exchangeRate: Number(data.exchangeRate) || 1.0,
     additionalConditions: data.additionalConditions,
     plateMinThickness: data.plateConditions?.minThickness || 0,
     plateMaxThickness: data.plateConditions?.maxThickness || 0,

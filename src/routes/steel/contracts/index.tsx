@@ -218,6 +218,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
   const [steelGrades, setSteelGrades] = useState<string[]>([]);
   const [newGradeInput, setNewGradeInput] = useState("");
   const [contractCurrency, setContractCurrency] = useState("EUR");
+  const [contractExchangeRate, setContractExchangeRate] = useState("1.0");
   const [currencies, setCurrencies] = useState([{ currency: "EUR", basePrice: "", type: "Base Price", conditions: "General Baseline", incoterm: "" }]);
   const [surcharges, setSurcharges] = useState<SurchargeItem[]>([]);
   const [towerBatchSurcharges, setTowerBatchSurcharges] = useState<TowerBatchSurcharges>({
@@ -373,6 +374,11 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
 
   const handleContractCurrencyChange = (newCur: string) => {
     setContractCurrency(newCur);
+    if (newCur === "EUR") setContractExchangeRate("1.0");
+    else if (newCur === "USD") setContractExchangeRate("1.08");
+    else if (newCur === "CNY") setContractExchangeRate("7.82");
+    else if (newCur === "INR") setContractExchangeRate("90.50");
+    else if (newCur === "GBP") setContractExchangeRate("0.85");
     setCurrencies(prev => prev.map(c => ({ ...c, currency: newCur })));
   };
 
@@ -652,6 +658,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
               incoterm: isGlobalIncoterm ? undefined : (c.incoterm || undefined)
             })),
       primaryCurrency: contractCurrency,
+      exchangeRate: contractCurrency === "EUR" ? 1.0 : (parseFloat(contractExchangeRate) || 1.0),
       validFrom: formatDateForSave(validFrom) || "2026-07-01",
       validUntil: formatDateForSave(validUntil) || "2027-06-30",
       productionTimeWeeks: parseInt(productionTime) || 4,
@@ -980,7 +987,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-3">
                     <select
                       value={contractCurrency}
                       onChange={e => handleContractCurrencyChange(e.target.value)}
@@ -992,6 +999,22 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                       <option value="INR">INR (₹/t)</option>
                       <option value="GBP">GBP (£/t)</option>
                     </select>
+
+                    <div className="flex items-center gap-1.5 bg-background border border-input rounded-lg px-2.5 h-9 shadow-2xs">
+                      <span className="text-[11px] font-semibold text-muted-foreground whitespace-nowrap">
+                        Exchange Rate (1 € =):
+                      </span>
+                      <input
+                        type="number"
+                        step="0.0001"
+                        min="0.0001"
+                        disabled={contractCurrency === "EUR"}
+                        value={contractCurrency === "EUR" ? "1.0" : contractExchangeRate}
+                        onChange={e => setContractExchangeRate(e.target.value)}
+                        className="w-20 text-right font-mono text-[12.5px] font-bold text-foreground bg-transparent focus:outline-hidden disabled:opacity-60"
+                      />
+                      <span className="text-[11px] font-bold text-primary">{contractCurrency}</span>
+                    </div>
                   </div>
                 </div>
 

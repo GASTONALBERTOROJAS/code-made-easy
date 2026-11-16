@@ -51,6 +51,7 @@ export const dbSteelContracts = schema03Entrega.table("db_steel_contracts", {
 	globalIncoterm: text("global_incoterm"),
 	portOfDestination: text("port_of_destination"),
 	handlingFeeRate: real("handling_fee_rate").default(0.02),
+	exchangeRate: real("exchange_rate").default(1.0),
 	additionalConditions: text("additional_conditions"),
 	plateMinThickness: bigint("plate_min_thickness", { mode: "number" }),
 	plateMaxThickness: bigint("plate_max_thickness", { mode: "number" }),

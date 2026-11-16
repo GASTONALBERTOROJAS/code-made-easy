@@ -101,6 +101,7 @@ export type Contract = {
   globalIncoterm?: string;
   currencies: CurrencyOption[];
   primaryCurrency: string;
+  exchangeRate?: number;
   validFrom: string;
   validUntil: string;
   productionTimeWeeks: number;

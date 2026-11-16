@@ -9817,16 +9817,19 @@ function ConversionPage() {
                                   />
                                 </SteelField>
 
-                                <SteelField label="Exchange Rate" hint="Currency parity for commercial settlement.">
+                                <SteelField label="Exchange Rate (Contract)" hint="Defined by the Steel Buyer in the frame agreement (locked for Tower Manufacturer).">
                                   <div className="relative flex items-center">
                                     <Input
                                       type="number"
                                       step="0.0001"
-                                      value={alloc.exchangeRate ?? newRfqSteelExchangeRate}
-                                      onChange={(e) => updateSteelAllocation(alloc.id, { exchangeRate: Number(e.target.value) || 1.0 })}
-                                      className="h-8 text-[13px] font-semibold tabular-nums pr-12"
+                                      disabled
+                                      value={contractDetails?.exchangeRate ?? alloc.exchangeRate ?? newRfqSteelExchangeRate ?? 1.0}
+                                      readOnly
+                                      className="h-8 text-[13px] font-semibold tabular-nums pr-12 bg-muted/40 opacity-80 cursor-not-allowed"
                                     />
-                                    <span className="absolute right-2.5 text-[11px] text-muted-foreground pointer-events-none">EUR</span>
+                                    <span className="absolute right-2.5 text-[11px] text-muted-foreground pointer-events-none">
+                                      {contractDetails?.primaryCurrency || "EUR"}
+                                    </span>
                                   </div>
                                 </SteelField>
 
