@@ -2706,37 +2706,58 @@ function PortalQuotePage() {
           </div>
 
           {/* Grand Total Summary Card - Consolidated Per Currency */}
-          <div className="bg-slate-50/80 dark:bg-slate-900/50 rounded-xl border border-slate-300 dark:border-slate-700 p-3.5 sm:px-5 shadow-xs">
-            <div className="divide-y divide-slate-200 dark:divide-slate-800 space-y-2.5">
-              {consolidatedCurrencyTotals.map((tot, idx) => (
-                <div
-                  key={tot.currency}
-                  className={`flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4 ${idx > 0 ? "pt-2.5" : ""}`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                      Total Cost Per Tower {consolidatedCurrencyTotals.length > 1 ? `(${tot.currency})` : ""}:
-                    </span>
-                    <div className="font-mono font-bold text-base text-[#0D3A6B] dark:text-blue-400">
-                      {tot.symbol} {tot.totalPerTower.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      <span className="text-xs font-normal text-muted-foreground ml-1 font-sans">/ tower</span>
-                    </div>
-                  </div>
-
-                  <div className="hidden sm:block w-px h-5 bg-slate-300 dark:bg-slate-700" />
-
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                      Total Cost Per Project {consolidatedCurrencyTotals.length > 1 ? `(${tot.currency})` : ""}:
-                    </span>
-                    <div className="font-mono font-bold text-base text-[#0D3A6B] dark:text-blue-400">
-                      {tot.symbol} {tot.totalProject.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </div>
-                  </div>
+          {consolidatedCurrencyTotals.length === 1 ? (
+            <div className="bg-slate-50/80 dark:bg-slate-900/50 rounded-xl border border-slate-300 dark:border-slate-700 py-3 px-5 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div className="flex items-center gap-2.5">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Total Cost Per Tower:
+                </span>
+                <div className="font-mono font-bold text-base text-[#0D3A6B] dark:text-blue-400">
+                  {consolidatedCurrencyTotals[0].symbol} {consolidatedCurrencyTotals[0].totalPerTower.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  <span className="text-xs font-normal text-muted-foreground ml-1 font-sans">/ tower</span>
                 </div>
-              ))}
+              </div>
+
+              <div className="hidden sm:block w-px h-5 bg-slate-300 dark:bg-slate-700" />
+
+              <div className="flex items-center gap-2.5">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Total Cost Per Project:
+                </span>
+                <div className="font-mono font-bold text-base text-[#0D3A6B] dark:text-blue-400">
+                  {consolidatedCurrencyTotals[0].symbol} {consolidatedCurrencyTotals[0].totalProject.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </div>
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="bg-slate-50/80 dark:bg-slate-900/50 rounded-xl border border-slate-300 dark:border-slate-700 p-4 shadow-xs overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-700/80 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    <th className="pb-2.5 px-3 font-semibold">Currency</th>
+                    <th className="pb-2.5 px-3 font-semibold text-right">Total Cost Per Tower</th>
+                    <th className="pb-2.5 px-3 font-semibold text-right">Total Cost Per Project</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800">
+                  {consolidatedCurrencyTotals.map((tot) => (
+                    <tr key={tot.currency} className="text-sm">
+                      <td className="py-2.5 px-3 font-bold text-slate-700 dark:text-slate-300">
+                        {tot.currency} <span className="text-xs text-muted-foreground font-normal">({tot.symbol})</span>
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-base text-[#0D3A6B] dark:text-blue-400">
+                        {tot.symbol} {tot.totalPerTower.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        <span className="text-xs font-normal text-muted-foreground ml-1 font-sans">/ tower</span>
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-base text-[#0D3A6B] dark:text-blue-400">
+                        {tot.symbol} {tot.totalProject.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
 
           {/* Final Submit Quotation Card */}
           <div className="p-4 bg-card rounded-xl border border-border/70 flex flex-col sm:flex-row justify-between items-center gap-4 shadow-xs mt-6">
