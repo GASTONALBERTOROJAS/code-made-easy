@@ -1128,6 +1128,27 @@ function PortalQuotePage() {
     });
 
   const expandedCount = Object.values(expandedContracts).filter(Boolean).length;
+
+  const [expandedConversionCategories, setExpandedConversionCategories] = useState<Record<string, boolean>>({});
+
+  const toggleConversionCategory = (category: string) => {
+    setExpandedConversionCategories((prev) => ({
+      ...prev,
+      [category]: !prev[category],
+    }));
+  };
+
+  const expandAllConversionCategories = () => {
+    const all: Record<string, boolean> = {};
+    CONVERSION_CATEGORIES.forEach((cat) => {
+      all[cat.category] = true;
+    });
+    setExpandedConversionCategories(all);
+  };
+
+  const collapseAllConversionCategories = () => {
+    setExpandedConversionCategories({});
+  };
   
   useEffect(() => {
     if (data?.conversionItems) {
@@ -2366,6 +2387,28 @@ function PortalQuotePage() {
                     </div>
                   </div>
 
+                  {/* Category expand/collapse quick links */}
+                  <div className="flex justify-between items-center text-xs text-muted-foreground px-1 mb-2">
+                    <span className="text-[11px] font-medium text-muted-foreground">Click any category header below to expand / collapse operations.</span>
+                    <div className="flex items-center gap-3 text-xs">
+                      <button
+                        type="button"
+                        onClick={expandAllConversionCategories}
+                        className="hover:text-primary transition-colors cursor-pointer font-medium hover:underline text-[#0D3A6B] dark:text-blue-400"
+                      >
+                        Expand all categories
+                      </button>
+                      <span className="text-border">•</span>
+                      <button
+                        type="button"
+                        onClick={collapseAllConversionCategories}
+                        className="hover:text-primary transition-colors cursor-pointer font-medium hover:underline text-[#0D3A6B] dark:text-blue-400"
+                      >
+                        Collapse all categories
+                      </button>
+                    </div>
+                  </div>
+
                   {/* Corporate Table with Nordex Blue Header & Excel Grid Lines enclosed in dedicated window frame */}
                   <div className="border border-slate-300 dark:border-slate-700 rounded-lg overflow-x-auto bg-card shadow-xs ring-1 ring-slate-200/60 dark:ring-slate-800/60">
                     <table className="w-full text-left text-xs border-collapse">
@@ -2389,6 +2432,7 @@ function PortalQuotePage() {
                       </thead>
                       <tbody>
                         {CONVERSION_CATEGORIES.map((cat, catIdx) => {
+                          const isCatExpanded = Boolean(expandedConversionCategories[cat.category]);
                           const categoryItems = standardConversionItems.filter((it) =>
                             (cat.items as readonly string[]).includes(it.name)
                           );
@@ -2401,10 +2445,18 @@ function PortalQuotePage() {
 
                           return (
                             <Fragment key={cat.category}>
-                              {/* Category Header Row */}
-                              <tr className="bg-slate-100/90 dark:bg-slate-800/80 border-b border-t border-slate-300 dark:border-slate-700">
+                              {/* Category Header Row (Collapsible) */}
+                              <tr
+                                onClick={() => toggleConversionCategory(cat.category)}
+                                className="bg-slate-100/90 dark:bg-slate-800/80 border-b border-t border-slate-300 dark:border-slate-700 cursor-pointer select-none hover:bg-slate-200/70 dark:hover:bg-slate-700/60 transition-colors"
+                              >
                                 <td colSpan={2} className="py-2.5 px-4 border-r border-slate-300 dark:border-slate-700">
                                   <div className="flex items-center gap-2">
+                                    {isCatExpanded ? (
+                                      <ChevronDown className="h-4 w-4 text-[#0D3A6B] dark:text-blue-400 shrink-0" />
+                                    ) : (
+                                      <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+                                    )}
                                     <span className="font-bold text-xs text-[#0D3A6B] dark:text-blue-400 tracking-wide uppercase">
                                       {catIdx + 1}. {cat.category}
                                     </span>
@@ -2428,7 +2480,7 @@ function PortalQuotePage() {
                               </tr>
 
                               {/* Operation Rows */}
-                              {categoryItems.map((item) => {
+                              {isCatExpanded && categoryItems.map((item) => {
                                 const globalIdx = standardConversionItems.findIndex((x) => x.name === item.name) + 1;
                                 const itemLocalCost = Number(costs[item.id]) || 0;
                                 const itemEurCost = itemLocalCost / effectiveConversionFx;
