@@ -1698,6 +1698,8 @@ function ConversionPage() {
   const [isLoadingCapaSchedule, setIsLoadingCapaSchedule] = useState(false);
   const [activeDeliveryTm, setActiveDeliveryTm] = useState<string>("");
   const [deliverySchedulesByManufacturer, setDeliverySchedulesByManufacturer] = useState<Record<string, CapaProjectScheduleData>>({});
+  const [capaAllocationMode, setCapaAllocationMode] = useState<"competitive" | "split">("competitive");
+  const [splitWtgByManufacturer, setSplitWtgByManufacturer] = useState<Record<string, number>>({});
   const [expandedContracts, setExpandedContracts] = useState<{
     steel: boolean;
     flanges: boolean;
@@ -2127,23 +2129,184 @@ function ConversionPage() {
 
   const currentDeliveryTm = activeDeliveryTm || newRfqManufacturers[0] || capaSchedule?.supplierName || "Default";
 
-  const currentDeliverySchedule: CapaProjectScheduleData | null = useMemo(() => {
-    if (deliverySchedulesByManufacturer[currentDeliveryTm]) {
-      return deliverySchedulesByManufacturer[currentDeliveryTm];
-    }
-    if (capaSchedule) {
+  const totalCapaProjectWtg = useMemo(() => {
+    return Number(capaSchedule?.totalWtg) || Number(newRfqQty) || 1;
+  }, [capaSchedule?.totalWtg, newRfqQty]);
+
+  const defaultSectionsPerTower = useMemo(() => {
+    return Number(capaSchedule?.sectionsPerTower) || 6;
+  }, [capaSchedule?.sectionsPerTower]);
+
+  const buildScheduleForTargetWtg = (
+    mName: string,
+    targetWtg: number,
+    baseSchedule: CapaProjectScheduleData | null
+  ): CapaProjectScheduleData | null => {
+    if (!baseSchedule) return null;
+    const totalBaseWtg = Number(baseSchedule.totalWtg) || totalCapaProjectWtg || 1;
+    const secPerTower = Number(baseSchedule.sectionsPerTower) || defaultSectionsPerTower;
+    const ratio = totalBaseWtg > 0 ? Math.max(0, targetWtg / totalBaseWtg) : 1;
+
+    const scaleWeekly = (entries: WeeklyProductionEntry[], lineTargetSections: number): WeeklyProductionEntry[] => {
+      if (!entries || entries.length === 0 || lineTargetSections <= 0) return [];
+      const sorted = [...entries].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+      const out: WeeklyProductionEntry[] = [];
+      let remaining = lineTargetSections;
+      for (const w of sorted) {
+        if (remaining <= 0) break;
+        const take = Math.min(remaining, Math.max(1, Number(w.sections) || 0));
+        out.push({
+          ...w,
+          sections: take,
+        });
+        remaining -= take;
+      }
+      // If target exceeds baseline weeks, append remaining to last active week
+      if (remaining > 0 && out.length > 0) {
+        out[out.length - 1].sections += remaining;
+      }
+      return out;
+    };
+
+    const clonedLines = (baseSchedule.lines || []).map((l) => {
+      const lSecPerTw = Number(l.sectionsPerTower) || secPerTower;
+      const lineWtg = Math.max(0, Math.round((Number(l.totalWtg) || totalBaseWtg) * ratio * 10) / 10);
+      const lineTargetSec = Math.round(lineWtg * lSecPerTw);
+      const scaledWeeks = scaleWeekly(l.weeklySchedule || [], lineTargetSec);
       return {
-        ...capaSchedule,
-        supplierName: currentDeliveryTm,
-        lines: capaSchedule.lines?.map((l) => ({
+        ...l,
+        supplierName: mName,
+        totalWtg: lineWtg,
+        totalSections: scaledWeeks.reduce((s, w) => s + (w.sections || 0), 0),
+        firstExwDate: scaledWeeks[0]?.date || l.firstExwDate || null,
+        weeklySchedule: scaledWeeks,
+      };
+    });
+
+    const totalTargetSec = Math.round(targetWtg * secPerTower);
+    let combinedWeekly: WeeklyProductionEntry[] = [];
+
+    if (clonedLines.length > 0) {
+      const weeklyByDate = new Map<string, WeeklyProductionEntry>();
+      for (const l of clonedLines) {
+        for (const w of l.weeklySchedule || []) {
+          if (!w.date || !w.sections) continue;
+          const exist = weeklyByDate.get(w.date);
+          if (exist) {
+            exist.sections += w.sections;
+          } else {
+            weeklyByDate.set(w.date, { ...w });
+          }
+        }
+      }
+      combinedWeekly = Array.from(weeklyByDate.values()).sort(
+        (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
+      );
+    } else {
+      combinedWeekly = scaleWeekly(baseSchedule.weeklySchedule || [], totalTargetSec);
+    }
+
+    return {
+      ...baseSchedule,
+      supplierName: mName,
+      totalWtg: targetWtg,
+      totalSections: combinedWeekly.reduce((s, w) => s + (w.sections || 0), 0),
+      firstExwDate: combinedWeekly[0]?.date || baseSchedule.firstExwDate || null,
+      lines: clonedLines,
+      weeklySchedule: combinedWeekly,
+    };
+  };
+
+  const getAllocatedWtgForManufacturer = (mName: string, index = 0): number => {
+    if (capaAllocationMode === "split") {
+      if (splitWtgByManufacturer[mName] !== undefined) {
+        return splitWtgByManufacturer[mName];
+      }
+      const count = Math.max(1, newRfqManufacturers.length);
+      const baseShare = Math.floor(totalCapaProjectWtg / count);
+      const remainder = totalCapaProjectWtg % count;
+      return baseShare + (index < remainder ? 1 : 0);
+    }
+    return Number(deliverySchedulesByManufacturer[mName]?.totalWtg) || totalCapaProjectWtg;
+  };
+
+  const getEffectiveScheduleForManufacturer = (mName: string, index = 0): CapaProjectScheduleData | null => {
+    if (deliverySchedulesByManufacturer[mName]) {
+      return deliverySchedulesByManufacturer[mName];
+    }
+    if (!capaSchedule) return null;
+    if (capaAllocationMode === "split") {
+      const allocWtg = getAllocatedWtgForManufacturer(mName, index);
+      return buildScheduleForTargetWtg(mName, allocWtg, capaSchedule);
+    }
+    return {
+      ...capaSchedule,
+      supplierName: mName,
+      lines:
+        capaSchedule.lines?.map((l) => ({
           ...l,
           weeklySchedule: (l.weeklySchedule || []).map((w) => ({ ...w })),
         })) || [],
-        weeklySchedule: (capaSchedule.weeklySchedule || []).map((w) => ({ ...w })),
-      };
+      weeklySchedule: (capaSchedule.weeklySchedule || []).map((w) => ({ ...w })),
+    };
+  };
+
+  const handleSwitchCapaAllocationMode = (mode: "competitive" | "split") => {
+    setCapaAllocationMode(mode);
+    if (!capaSchedule) return;
+    if (mode === "split") {
+      const count = Math.max(1, newRfqManufacturers.length);
+      const baseShare = Math.floor(totalCapaProjectWtg / count);
+      const remainder = totalCapaProjectWtg % count;
+      const nextSplit: Record<string, number> = {};
+      const nextSchedules: Record<string, CapaProjectScheduleData> = {};
+      newRfqManufacturers.forEach((mName, idx) => {
+        const wtgShare = splitWtgByManufacturer[mName] !== undefined
+          ? splitWtgByManufacturer[mName]
+          : baseShare + (idx < remainder ? 1 : 0);
+        nextSplit[mName] = wtgShare;
+        const built = buildScheduleForTargetWtg(mName, wtgShare, capaSchedule);
+        if (built) nextSchedules[mName] = built;
+      });
+      setSplitWtgByManufacturer(nextSplit);
+      setDeliverySchedulesByManufacturer(nextSchedules);
+    } else {
+      // Reset to full baseline per manufacturer
+      setDeliverySchedulesByManufacturer({});
     }
-    return null;
-  }, [deliverySchedulesByManufacturer, currentDeliveryTm, capaSchedule]);
+  };
+
+  const handleUpdateSplitWtg = (mName: string, rawWtg: number) => {
+    const clampedWtg = Math.max(0, Math.min(totalCapaProjectWtg, Math.round(rawWtg)));
+    const nextSplit = {
+      ...splitWtgByManufacturer,
+      [mName]: clampedWtg,
+    };
+    // If exactly 2 manufacturers, auto-balance the second manufacturer to totalCapaProjectWtg
+    if (newRfqManufacturers.length === 2) {
+      const otherTm = newRfqManufacturers.find((m) => m !== mName);
+      if (otherTm) {
+        nextSplit[otherTm] = Math.max(0, totalCapaProjectWtg - clampedWtg);
+      }
+    }
+    setSplitWtgByManufacturer(nextSplit);
+
+    if (capaSchedule) {
+      setDeliverySchedulesByManufacturer((prev) => {
+        const next = { ...prev };
+        Object.entries(nextSplit).forEach(([tm, wtg]) => {
+          const built = buildScheduleForTargetWtg(tm, wtg, capaSchedule);
+          if (built) next[tm] = built;
+        });
+        return next;
+      });
+    }
+  };
+
+  const currentDeliverySchedule: CapaProjectScheduleData | null = useMemo(() => {
+    const idx = Math.max(0, newRfqManufacturers.indexOf(currentDeliveryTm));
+    return getEffectiveScheduleForManufacturer(currentDeliveryTm, idx);
+  }, [deliverySchedulesByManufacturer, currentDeliveryTm, capaSchedule, capaAllocationMode, splitWtgByManufacturer, newRfqManufacturers]);
 
   const handleShiftFirstExw = (newDateStr: string) => {
     if (!newDateStr || !newDateStr.match(/^\d{4}-\d{2}-\d{2}$/)) return;
@@ -2221,11 +2384,17 @@ function ConversionPage() {
     const cur = currentDeliverySchedule;
     if (!cur) return;
 
-    // Find baseline target for this tower model from capaSchedule
+    // Find baseline target for this tower model from capaSchedule (scaled if in split mode)
+    const tmIdx = Math.max(0, newRfqManufacturers.indexOf(currentDeliveryTm));
+    const mfrTargetWtg = getAllocatedWtgForManufacturer(currentDeliveryTm, tmIdx);
+    const splitRatio = capaAllocationMode === "split" && totalCapaProjectWtg > 0
+      ? Math.max(0, mfrTargetWtg / totalCapaProjectWtg)
+      : 1;
     const targetLine = capaSchedule?.lines?.find((l) => l.towerModel === towerModel);
-    const targetSections = targetLine
+    const fullTargetSections = targetLine
       ? (Number(targetLine.totalSections) || (Number(targetLine.totalWtg) * Number(targetLine.sectionsPerTower)) || 0)
       : (Number(capaSchedule?.totalSections) || 0);
+    const targetSections = Math.round(fullTargetSections * splitRatio);
 
     const updated = JSON.parse(JSON.stringify(cur)) as CapaProjectScheduleData;
 
@@ -2462,10 +2631,16 @@ function ConversionPage() {
       const isFirstExw = lIdx === 0;
       const isFinalLine = lIdx === sortedLines.length - 1;
 
+      const tmIdx = Math.max(0, newRfqManufacturers.indexOf(currentDeliveryTm));
+      const mfrTargetWtg = getAllocatedWtgForManufacturer(currentDeliveryTm, tmIdx);
+      const splitRatio = capaAllocationMode === "split" && totalCapaProjectWtg > 0
+        ? Math.max(0, mfrTargetWtg / totalCapaProjectWtg)
+        : 1;
       const baseLine = capaSchedule?.lines?.find((bl) => bl.towerModel === l.towerModel);
-      const targetSections = baseLine
+      const fullTargetSections = baseLine
         ? (Number(baseLine.totalSections) || (Number(baseLine.totalWtg) * Number(baseLine.sectionsPerTower)) || 0)
         : (Number(capaSchedule?.totalSections) || 0);
+      const targetSections = Math.round(fullTargetSections * splitRatio);
 
       const currentTotal = Array.from(weeklyOutputs.values()).reduce((sum, o) => sum + o.sections, 0);
       const unallocatedSections = Math.max(0, targetSections - currentTotal);
@@ -3656,7 +3831,15 @@ function ConversionPage() {
         ? mfrConfig.internalsAllocations
         : newRfqInternalsAllocations;
 
-      const estGrossSteel = Math.round(newRfqSteel * 1.03);
+      const mfrEffectiveSchedule = getEffectiveScheduleForManufacturer(manuKey, index);
+      const mfrQty =
+        capaAllocationMode === "split" && newRfqManufacturers.length > 1
+          ? Math.max(1, Number(mfrEffectiveSchedule?.totalWtg) || getAllocatedWtgForManufacturer(manuKey, index) || newRfqQty)
+          : newRfqQty;
+      const qtyRatio = newRfqQty > 0 ? mfrQty / newRfqQty : 1;
+      const mfrSteelTonnage = Math.round(newRfqSteel * qtyRatio);
+      const estGrossSteel = Math.round(mfrSteelTonnage * 1.03);
+      const mfrFlangesSets = Math.round(newRfqFlanges * qtyRatio);
       const flangeBomItem = newRfqBOM.find((b) => b.type === "flanges");
       const defaultFlangeCur = flangeBomItem?.currency || "EUR";
       const directBuyTotalPerTower = newRfqQty > 0 ? (newRfqBOM.reduce((sum, item) => sum + (Number(item.totalPrice) || 0), 0) / newRfqQty) : 0;
@@ -3672,11 +3855,11 @@ function ConversionPage() {
         capable: null,
         date: new Date().toISOString().split("T")[0],
         model: newRfqModel,
-        qty: newRfqQty,
-        steel: newRfqSteel,
+        qty: mfrQty,
+        steel: mfrSteelTonnage,
         grossSteel: estGrossSteel,
         scrapRate: 3.0,
-        flanges: newRfqFlanges,
+        flanges: mfrFlangesSets,
         flangeCurrency: defaultFlangeCur,
         flangeExchangeRate: 1.0,
         steelProvider: mfrSteel.map((a) => a.supplierName).filter(Boolean).join(", ") || mfrConfig.steelProvider || newRfqProvider,
@@ -3747,10 +3930,10 @@ function ConversionPage() {
             variantLabel: variantLabel ?? null,
             variantGroupId: variantGroupId ?? null,
             model: newRfqModel,
-            qty: newRfqQty,
-            steelTonnage: newRfqSteel,
+            qty: mfrQty,
+            steelTonnage: mfrSteelTonnage,
             grossSteelTonnage: estGrossSteel,
-            flangesTonnage: newRfqFlanges,
+            flangesTonnage: mfrFlangesSets,
             flangeCurrency: defaultFlangeCur,
             flangeExchangeRate: 1.0,
             steelProvider: mfrSteel.map((a) => a.supplierName).filter(Boolean).join(", ") || mfrConfig.steelProvider || newRfqProvider,
@@ -11478,47 +11661,155 @@ function ConversionPage() {
                   </div>
                 </div>
 
-                {/* Manufacturer Selector Bar (Step 2 Fabricators) */}
+                {/* Manufacturer Selector Bar & Split Allocation Controls (Step 2 Fabricators) */}
                 {newRfqManufacturers.length > 0 && (
-                  <div className="flex flex-wrap items-center justify-between gap-3 bg-muted/40 p-3 rounded-xl border border-border">
-                    <div className="flex items-center gap-2">
-                      <Factory className="h-4 w-4 text-primary" />
-                      <span className="text-xs font-semibold text-foreground">
-                        Fabricator Delivery Schedule ({newRfqManufacturers.length} selected):
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {newRfqManufacturers.map((mName) => {
-                        const isActive = currentDeliveryTm === mName;
-                        const isCustomized = Boolean(deliverySchedulesByManufacturer[mName]);
-                        return (
-                          <Button
-                            key={mName}
+                  <div className="space-y-3 bg-muted/40 p-3.5 rounded-xl border border-border">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <Factory className="h-4 w-4 text-primary" />
+                        <span className="text-xs font-semibold text-foreground">
+                          Fabricator Delivery Schedule ({newRfqManufacturers.length} selected):
+                        </span>
+                      </div>
+
+                      {newRfqManufacturers.length > 1 && (
+                        <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-background border border-border text-[11px]">
+                          <button
                             type="button"
-                            size="sm"
-                            variant={isActive ? "default" : "outline"}
-                            onClick={() => setActiveDeliveryTm(mName)}
-                            className={`h-7 px-3 text-xs font-semibold gap-1.5 ${
-                              isActive ? "shadow-xs" : "bg-card hover:bg-muted"
+                            onClick={() => handleSwitchCapaAllocationMode("competitive")}
+                            className={`px-2.5 py-1 rounded-md font-semibold transition-all ${
+                              capaAllocationMode === "competitive"
+                                ? "bg-primary text-primary-foreground shadow-2xs"
+                                : "text-muted-foreground hover:text-foreground"
                             }`}
                           >
-                            <Factory className="h-3 w-3" />
-                            <span>{mName}</span>
-                            {isCustomized && (
-                              <Badge className="ml-1 h-3.5 px-1 text-[8px] bg-primary/20 text-primary border-0 font-mono">
-                                Custom
+                            100% Full Scope (Competitive)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSwitchCapaAllocationMode("split")}
+                            className={`px-2.5 py-1 rounded-md font-semibold transition-all ${
+                              capaAllocationMode === "split"
+                                ? "bg-indigo-600 text-white shadow-2xs"
+                                : "text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            Split Project Volume ({totalCapaProjectWtg} WTG)
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Split Allocation Distribution Controls when in Split Mode */}
+                    {capaAllocationMode === "split" && newRfqManufacturers.length > 1 && (() => {
+                      const totalAssignedWtg = newRfqManufacturers.reduce(
+                        (sum, mName, idx) => sum + getAllocatedWtgForManufacturer(mName, idx),
+                        0
+                      );
+                      const isBalanced = totalAssignedWtg === totalCapaProjectWtg;
+                      return (
+                        <div className="p-3 rounded-xl bg-background/90 border border-indigo-500/30 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <Badge variant="outline" className="bg-indigo-500/10 text-indigo-400 border-indigo-500/30 text-[10px] font-bold">
+                                Multi-Vendor Split
                               </Badge>
-                            )}
-                          </Button>
-                        );
-                      })}
+                              <span className="text-xs text-muted-foreground">
+                                Assign how many WTG (and sections) each fabricator will manufacture:
+                              </span>
+                            </div>
+                            <span
+                              className={`text-xs font-mono font-bold px-2 py-0.5 rounded-md border ${
+                                isBalanced
+                                  ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
+                                  : "bg-amber-500/10 text-amber-400 border-amber-500/30"
+                              }`}
+                            >
+                              Allocated: {totalAssignedWtg} / {totalCapaProjectWtg} WTG ({totalAssignedWtg * defaultSectionsPerTower} / {totalCapaProjectWtg * defaultSectionsPerTower} sections)
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                            {newRfqManufacturers.map((mName, idx) => {
+                              const allocWtg = getAllocatedWtgForManufacturer(mName, idx);
+                              const allocSections = allocWtg * defaultSectionsPerTower;
+                              const sharePct = totalCapaProjectWtg > 0 ? Math.round((allocWtg / totalCapaProjectWtg) * 100) : 0;
+                              const isSelected = currentDeliveryTm === mName;
+                              return (
+                                <div
+                                  key={mName}
+                                  onClick={() => setActiveDeliveryTm(mName)}
+                                  className={`p-2.5 rounded-lg border transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                                    isSelected
+                                      ? "border-indigo-500/60 bg-indigo-500/10"
+                                      : "border-border bg-card/60 hover:bg-muted/40"
+                                  }`}
+                                >
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-bold text-foreground truncate">{mName}</div>
+                                    <div className="text-[10px] text-muted-foreground font-mono">
+                                      {allocSections} sections • {sharePct}% share
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      max={totalCapaProjectWtg}
+                                      value={allocWtg}
+                                      onChange={(e) => handleUpdateSplitWtg(mName, Number(e.target.value) || 0)}
+                                      className="w-14 h-7 rounded-md border border-border bg-background px-2 text-center font-mono text-xs font-bold text-foreground focus:border-indigo-500 focus:outline-hidden"
+                                    />
+                                    <span className="text-[10px] font-semibold text-muted-foreground">WTG</span>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {newRfqManufacturers.map((mName, idx) => {
+                          const isActive = currentDeliveryTm === mName;
+                          const isCustomized = Boolean(deliverySchedulesByManufacturer[mName]);
+                          const mSchedule = getEffectiveScheduleForManufacturer(mName, idx);
+                          const mWtg = mSchedule?.totalWtg ?? getAllocatedWtgForManufacturer(mName, idx);
+                          const mSec = mSchedule?.totalSections ?? mWtg * defaultSectionsPerTower;
+                          return (
+                            <Button
+                              key={mName}
+                              type="button"
+                              size="sm"
+                              variant={isActive ? "default" : "outline"}
+                              onClick={() => setActiveDeliveryTm(mName)}
+                              className={`h-7 px-3 text-xs font-semibold gap-1.5 ${
+                                isActive ? "shadow-xs" : "bg-card hover:bg-muted"
+                              }`}
+                            >
+                              <Factory className="h-3 w-3" />
+                              <span>{mName}</span>
+                              <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded ${isActive ? "bg-black/20 text-white" : "bg-muted text-muted-foreground"}`}>
+                                {mWtg} WTG ({mSec}s)
+                              </span>
+                              {isCustomized && (
+                                <Badge className="ml-0.5 h-3.5 px-1 text-[8px] bg-primary/20 text-primary border-0 font-mono">
+                                  Custom
+                                </Badge>
+                              )}
+                            </Button>
+                          );
+                        })}
+                      </div>
                       {deliverySchedulesByManufacturer[currentDeliveryTm] && (
                         <Button
                           type="button"
                           size="sm"
                           variant="ghost"
                           onClick={() => handleResetToCapaBaseline(currentDeliveryTm)}
-                          className="h-7 text-xs text-muted-foreground hover:text-foreground gap-1 ml-2"
+                          className="h-7 text-xs text-muted-foreground hover:text-foreground gap-1"
                           title="Reset this manufacturer's schedule to central Capa Planning baseline"
                         >
                           <RotateCcw className="h-3 w-3" />
@@ -12803,6 +13094,144 @@ function ConversionPage() {
                             ) : (
                               <Badge variant="outline" className="text-[10px] bg-amber-500/15 text-amber-400 border-amber-500/30 font-medium">
                                 Customized
+                              </Badge>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Capacity Planning & Delivery Schedule Summary per Manufacturer */}
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                  <Calendar className="h-3.5 w-3.5 text-indigo-400" />
+                  Capacity Planning & Delivery Schedule Summary
+                </h4>
+                <div className="flex items-center gap-2">
+                  <Badge
+                    variant="outline"
+                    className={`text-[10px] font-semibold ${
+                      capaAllocationMode === "split" && newRfqManufacturers.length > 1
+                        ? "bg-indigo-500/15 text-indigo-400 border-indigo-500/30"
+                        : "bg-primary/10 text-primary border-primary/30"
+                    }`}
+                  >
+                    {capaAllocationMode === "split" && newRfqManufacturers.length > 1
+                      ? `Split Project Allocation (${totalCapaProjectWtg} WTG total)`
+                      : "Full Scope Competitive Tender (100% per Fabricator)"}
+                  </Badge>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto rounded-xl border border-border bg-background shadow-xs">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-muted/60 text-muted-foreground border-b border-border text-[11px]">
+                      <th className="py-2.5 px-3.5 font-semibold">Fabricator (Manufacturer)</th>
+                      <th className="py-2.5 px-3 font-semibold">Allocated Volume</th>
+                      <th className="py-2.5 px-3 font-semibold">1st EXW Date</th>
+                      <th className="py-2.5 px-3 font-semibold">Production Window</th>
+                      <th className="py-2.5 px-3 font-semibold">Weekly Section Schedule (Capa Planning)</th>
+                      <th className="py-2.5 px-3 font-semibold text-center">Schedule Source</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/60">
+                    {newRfqManufacturers.map((mName, idx) => {
+                      const mSchedule = getEffectiveScheduleForManufacturer(mName, idx);
+                      const isCustomSchedule = Boolean(deliverySchedulesByManufacturer[mName]);
+                      const allocWtg = mSchedule?.totalWtg ?? getAllocatedWtgForManufacturer(mName, idx);
+                      const allocSec = mSchedule?.totalSections ?? allocWtg * defaultSectionsPerTower;
+                      const sharePct =
+                        totalCapaProjectWtg > 0 ? Math.round((allocWtg / totalCapaProjectWtg) * 100) : 100;
+                      const activeWeeks = (mSchedule?.weeklySchedule || [])
+                        .filter((w) => (w.sections || 0) > 0)
+                        .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+                      const firstCw = activeWeeks[0]?.cw;
+                      const lastCw = activeWeeks[activeWeeks.length - 1]?.cw;
+                      const firstExw = mSchedule?.firstExwDate || activeWeeks[0]?.date || "—";
+
+                      return (
+                        <tr key={`capa-${mName}`} className="hover:bg-muted/20 transition-colors">
+                          <td className="py-3 px-3.5 font-bold text-foreground">
+                            <div className="flex items-center gap-2">
+                              <Factory className="h-3.5 w-3.5 text-indigo-400 shrink-0" />
+                              <span>{mName.includes(" [Var.") ? mName.split(" [Var.")[0] : mName}</span>
+                            </div>
+                          </td>
+                          <td className="py-3 px-3">
+                            <div className="font-bold text-foreground text-[11px] font-mono">
+                              {allocWtg} WTG · {allocSec} sec
+                            </div>
+                            <div className="text-[10px] text-muted-foreground">
+                              {capaAllocationMode === "split" && newRfqManufacturers.length > 1
+                                ? `${sharePct}% of project scope`
+                                : "100% project scope"}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3">
+                            <div className="font-mono font-bold text-indigo-400 text-[11px]">
+                              {firstExw}
+                            </div>
+                            <div className="text-[10px] text-muted-foreground font-mono">
+                              {firstCw ? `Starts CW${String(firstCw).padStart(2, "0")}` : "Not scheduled"}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3">
+                            {activeWeeks.length > 0 ? (
+                              <>
+                                <div className="font-semibold text-foreground text-[11px] font-mono">
+                                  CW{String(firstCw).padStart(2, "0")} → CW{String(lastCw).padStart(2, "0")}
+                                </div>
+                                <div className="text-[10px] text-muted-foreground">
+                                  {activeWeeks.length} active {activeWeeks.length === 1 ? "week" : "weeks"}
+                                </div>
+                              </>
+                            ) : (
+                              <span className="text-[11px] text-muted-foreground">No central schedule</span>
+                            )}
+                          </td>
+                          <td className="py-3 px-3">
+                            {activeWeeks.length > 0 ? (
+                              <div className="flex flex-wrap items-center gap-1 max-w-[280px]">
+                                {activeWeeks.slice(0, 6).map((w) => (
+                                  <span
+                                    key={`${mName}-${w.date}`}
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-muted border border-border/80 text-[10px] font-mono"
+                                    title={`Week of ${w.date}: ${w.sections} sections`}
+                                  >
+                                    <span className="text-muted-foreground">CW{String(w.cw).padStart(2, "0")}:</span>
+                                    <span className="font-bold text-foreground">{w.sections}s</span>
+                                  </span>
+                                ))}
+                                {activeWeeks.length > 6 && (
+                                  <span className="text-[10px] font-mono text-muted-foreground px-1">
+                                    +{activeWeeks.length - 6} more wks
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-[10px] text-muted-foreground italic">
+                                Pending weekly breakdown
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-3 text-center">
+                            {isCustomSchedule ? (
+                              <Badge variant="outline" className="text-[10px] bg-indigo-500/15 text-indigo-400 border-indigo-500/30 font-medium">
+                                {capaAllocationMode === "split" ? "Split Allocation" : "Custom Schedule"}
+                              </Badge>
+                            ) : capaSchedule ? (
+                              <Badge variant="outline" className="text-[10px] bg-emerald-500/15 text-emerald-400 border-emerald-500/30 font-medium">
+                                ✓ Capa Baseline
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="text-[10px] text-muted-foreground border-border">
+                                Standard
                               </Badge>
                             )}
                           </td>
