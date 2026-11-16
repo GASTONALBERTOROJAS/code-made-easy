@@ -21,7 +21,6 @@ const ICONS: Record<RoleId, typeof Factory> = {
   internals: Wrench,
   conversion: GitMerge,
   awarding: Trophy,
-  logistics: Truck,
   financial: Coins,
   flanges: Factory,
 };

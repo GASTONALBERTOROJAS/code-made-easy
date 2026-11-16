@@ -6,7 +6,6 @@ export type RoleId =
   | "internals"
   | "conversion"
   | "awarding"
-  | "logistics"
   | "financial"
   | "flanges";
 
@@ -23,7 +22,7 @@ export type RoleDef = {
 export const ROLES: RoleDef[] = [
   {
     id: "director",
-    routes: ["/dashboard", "/projects", "/steel", "/flanges", "/internals", "/conversion", "/awarding", "/logistics", "/financial"],
+    routes: ["/dashboard", "/projects", "/steel", "/flanges", "/internals", "/conversion", "/awarding", "/financial"],
     defaultRoute: "/dashboard",
     accent: "var(--color-primary)",
   },
@@ -32,7 +31,6 @@ export const ROLES: RoleDef[] = [
   { id: "internals",  routes: ["/dashboard", "/internals", "/projects"],  defaultRoute: "/internals",  accent: "var(--color-chart-5)" },
   { id: "conversion", routes: ["/dashboard", "/conversion", "/projects"], defaultRoute: "/conversion", accent: "var(--color-warning)" },
   { id: "awarding",   routes: ["/dashboard", "/awarding", "/projects"],   defaultRoute: "/awarding",   accent: "var(--color-success)" },
-  { id: "logistics",  routes: ["/dashboard", "/logistics", "/projects"],  defaultRoute: "/logistics",  accent: "var(--color-info)" },
   { id: "financial",  routes: ["/dashboard", "/financial", "/projects"],  defaultRoute: "/financial",  accent: "var(--color-chart-3)" },
 ];
 
@@ -183,17 +181,6 @@ export const REAL_USERS: UserProfile[] = [
     roleTitle: "Vice President, Steel Towers",
     initials: "RC",
     department: "Executive Procurement Board",
-    isLead: true,
-  },
-
-  // 7. Logistics Team
-  {
-    id: "nordex-logistics-specialist",
-    name: "Nordex Logistics Specialist",
-    roleId: "logistics",
-    roleTitle: "Senior Logistics & Route Specialist",
-    initials: "NL",
-    department: "Global Freight & Heavy Haul",
     isLead: true,
   },
 ];
