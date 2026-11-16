@@ -6865,7 +6865,18 @@ function ConversionPage() {
                       Simulate Supplier Portal
                     </Button>
                     <Button
-                      onClick={() => setIsSendingEmail(true)}
+                      onClick={() => {
+                        const matchedMfr = manufacturers.find(
+                          (m) => m.name.toLowerCase() === (selectedRfq.manufacturer || "").toLowerCase()
+                        );
+                        const rfqContacts = (matchedMfr?.contacts || []).filter(
+                          (c: any) => c.receivesRfq !== false && c.email
+                        );
+                        if (rfqContacts.length > 0 && !emailSupplier) {
+                          setEmailSupplier(rfqContacts.map((c: any) => c.email).join(", "));
+                        }
+                        setIsSendingEmail(true);
+                      }}
                       className="bg-blue-600 hover:bg-blue-700 text-white text-xs h-9 px-4 rounded-lg flex items-center gap-2"
                     >
                       <Mail className="h-4 w-4" />
@@ -7349,12 +7360,91 @@ function ConversionPage() {
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-4 py-4">
+                {(() => {
+                  const matchedMfr = manufacturers.find(
+                    (m) => m.name.toLowerCase() === (selectedRfq?.manufacturer || "").toLowerCase()
+                  );
+                  const allContacts: any[] = matchedMfr?.contacts || [];
+                  const rfqRecipients = allContacts.filter((c) => c.receivesRfq !== false && c.email);
+                  const excludedContacts = allContacts.filter((c) => c.receivesRfq === false);
+                  if (allContacts.length === 0) return null;
+                  return (
+                    <div className="space-y-2.5 p-3 rounded-lg border border-border bg-muted/20 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-foreground">
+                          Registered Contacts ({selectedRfq?.manufacturer})
+                        </span>
+                        {rfqRecipients.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setEmailSupplier(rfqRecipients.map((c) => c.email).join(", "))}
+                            className="text-[11px] font-semibold text-primary hover:underline"
+                          >
+                            Select all RFQ recipients ({rfqRecipients.length})
+                          </button>
+                        )}
+                      </div>
+
+                      {rfqRecipients.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {rfqRecipients.map((c, idx) => {
+                            const isSelected = emailSupplier.includes(c.email);
+                            return (
+                              <button
+                                key={idx}
+                                type="button"
+                                onClick={() => setEmailSupplier(c.email)}
+                                className={`px-2.5 py-1.5 rounded-md border text-left transition-all flex items-center gap-2 ${
+                                  isSelected
+                                    ? "border-emerald-500/60 bg-emerald-500/15 text-foreground"
+                                    : "border-border bg-background hover:bg-muted"
+                                }`}
+                              >
+                                <div>
+                                  <div className="font-semibold text-[11px] flex items-center gap-1.5">
+                                    <span>{c.name || "Contact"}</span>
+                                    <Badge variant="outline" className="text-[9px] px-1 py-0 h-3.5 bg-emerald-500/15 text-emerald-500 border-emerald-500/30">
+                                      RFQ Recipient
+                                    </Badge>
+                                  </div>
+                                  <div className="text-[10px] text-muted-foreground font-mono">{c.email}</div>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-amber-500">
+                          No contacts enabled for RFQ dispatches on this supplier. Enter an email manually below.
+                        </p>
+                      )}
+
+                      {excludedContacts.length > 0 && (
+                        <div className="pt-2 border-t border-border/60">
+                          <span className="text-[10px] uppercase tracking-wider text-muted-foreground block mb-1">
+                            Excluded from RFQ Dispatches (Contact Only):
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {excludedContacts.map((c, idx) => (
+                              <span
+                                key={idx}
+                                className="px-2 py-0.5 rounded bg-muted/60 border border-border/60 text-[10px] text-muted-foreground"
+                              >
+                                {c.name || c.email} ({c.role || "Manager"}) — No RFQ
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-foreground">
                     Supplier Email Address
                   </label>
                   <Input
-                    type="email"
+                    type="text"
                     placeholder="sales@supplier.com"
                     value={emailSupplier}
                     onChange={(e) => setEmailSupplier(e.target.value)}

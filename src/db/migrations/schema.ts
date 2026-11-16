@@ -631,6 +631,7 @@ export const dbConversionManufacturerContacts = schema03Entrega.table("db_conver
 	phone: text("phone"),
 	email: text("email"),
 	role: text("role"),
+	receivesRfq: boolean("receives_rfq").default(true),
 });
 
 export const dbConversionRfqs = schema03Entrega.table("db_conversion_rfqs", {

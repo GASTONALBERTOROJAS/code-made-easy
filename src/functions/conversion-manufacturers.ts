@@ -10,6 +10,7 @@ export interface ConversionManufacturerContact {
   phone: string;
   email: string;
   role: string;
+  receivesRfq?: boolean;
 }
 
 export interface ConversionManufacturerData {
@@ -48,7 +49,8 @@ export const getConversionManufacturers = createServerFn({ method: "GET" }).hand
         country: c.country || "XX",
         phone: c.phone || "",
         email: c.email || "",
-        role: c.role || ""
+        role: c.role || "",
+        receivesRfq: c.receivesRfq ?? true,
       }))
     };
   });
@@ -80,7 +82,8 @@ export const addConversionManufacturer = createServerFn({ method: "POST" })
         country: c.country,
         phone: c.phone,
         email: c.email,
-        role: c.role
+        role: c.role,
+        receivesRfq: c.receivesRfq ?? true,
       }));
       await db.insert(dbConversionManufacturerContacts).values(contactsToInsert);
     }
@@ -114,7 +117,8 @@ export const updateConversionManufacturer = createServerFn({ method: "POST" })
         country: c.country,
         phone: c.phone,
         email: c.email,
-        role: c.role
+        role: c.role,
+        receivesRfq: c.receivesRfq ?? true,
       }));
       await db.insert(dbConversionManufacturerContacts).values(contactsToInsert);
     }

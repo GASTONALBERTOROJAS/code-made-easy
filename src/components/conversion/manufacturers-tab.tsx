@@ -190,7 +190,7 @@ export function ConversionManufacturersTab({
           uniqueCountries.unshift(manufacturer.country);
       }
       setSelectedCountries(uniqueCountries);
-      setNewContacts(manufacturer.contacts?.map((c) => ({...c})) || []);
+      setNewContacts(manufacturer.contacts?.map((c) => ({ ...c, receivesRfq: c.receivesRfq ?? true })) || []);
       setNewNotes(manufacturer.notes || "");
     } else {
       setEditingId(null);
@@ -348,7 +348,7 @@ export function ConversionManufacturersTab({
                                     setNewContacts(prev => prev.filter(c => c.country !== code));
                                   } else {
                                     setSelectedCountries(prev => [...prev, code]);
-                                    setNewContacts(prev => [...prev, { country: code, phone: "", email: "", role: "", name: "" }]);
+                                    setNewContacts(prev => [...prev, { country: code, phone: "", email: "", role: "", name: "", receivesRfq: true }]);
                                   }
                                 }}
                                 className="cursor-pointer"
@@ -377,7 +377,7 @@ export function ConversionManufacturersTab({
                     size="sm" 
                     onClick={() => {
                       const initialCountry = selectedCountries.length === 1 ? selectedCountries[0] : "";
-                      setNewContacts([...newContacts, { country: initialCountry, phone: "", email: "", role: "", name: "" }]);
+                      setNewContacts([...newContacts, { country: initialCountry, phone: "", email: "", role: "", name: "", receivesRfq: true }]);
                     }}
                     className="h-7 text-[11px] px-2.5 gap-1"
                   >
@@ -476,6 +476,51 @@ export function ConversionManufacturersTab({
                             }} 
                             className="h-8 text-[12px]"
                           />
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60 pr-6">
+                        <div className="flex flex-col">
+                          <span className="text-[11px] font-semibold text-foreground">
+                            Receive RFQ Quotation Requests?
+                          </span>
+                          <span className="text-[10px] text-muted-foreground">
+                            {contact.receivesRfq !== false
+                              ? "This contact will receive official RFQ invitation emails and portal links."
+                              : "Executive / Escalation contact only — excluded from RFQ dispatches."}
+                          </span>
+                        </div>
+                        <div className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-muted border border-border text-[11px]">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const updated = [...newContacts];
+                              updated[idx].receivesRfq = true;
+                              setNewContacts(updated);
+                            }}
+                            className={`px-2.5 py-1 rounded-md font-semibold transition-all ${
+                              contact.receivesRfq !== false
+                                ? "bg-emerald-600 text-white shadow-2xs"
+                                : "text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            Yes · Receives RFQs
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const updated = [...newContacts];
+                              updated[idx].receivesRfq = false;
+                              setNewContacts(updated);
+                            }}
+                            className={`px-2.5 py-1 rounded-md font-semibold transition-all ${
+                              contact.receivesRfq === false
+                                ? "bg-amber-600 text-white shadow-2xs"
+                                : "text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            No · Contact Only
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -628,11 +673,20 @@ export function ConversionManufacturersTab({
                         <div className="flex flex-col gap-2">
                           {manufacturer.contacts.map((c, i) => (
                             <div key={i} className="text-[12px] space-y-0.5">
-                              <div className="flex items-center gap-1.5 font-medium text-foreground">
+                              <div className="flex items-center gap-1.5 font-medium text-foreground flex-wrap">
                                 <span className="font-semibold">{c.name || "Contact"}</span>
                                 {c.role && (
                                   <Badge variant="outline" className="text-[9.5px] px-1.5 py-0 h-4 bg-muted/40 font-normal border-border/70">
                                     {c.role}
+                                  </Badge>
+                                )}
+                                {c.receivesRfq !== false ? (
+                                  <Badge variant="outline" className="text-[9px] px-1.5 py-0 h-4 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 font-semibold">
+                                    RFQ Recipient
+                                  </Badge>
+                                ) : (
+                                  <Badge variant="outline" className="text-[9px] px-1.5 py-0 h-4 bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30 font-semibold">
+                                    No RFQ
                                   </Badge>
                                 )}
                                 {c.country && (
