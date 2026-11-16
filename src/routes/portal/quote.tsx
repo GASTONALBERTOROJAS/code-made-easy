@@ -170,7 +170,7 @@ function calculateInternalsRowTotal(row: InternalsMatrixRowData): {
   };
 }
 
-function calculateMatrixRowTotal(row: MatrixRowData): {
+function calculateMatrixRowTotal(row: MatrixRowData, zeroLogisticOnDap = false): {
   baseEur: number;
   dutiesEur: number;
   logisticEur: number;
@@ -182,7 +182,10 @@ function calculateMatrixRowTotal(row: MatrixRowData): {
   const priceWithSurcharge = (Number(row.baselinePrice) || 0) + (Number(row.surcharges) || 0);
   const baseEur = row.currency === "USD" ? priceWithSurcharge / fx : priceWithSurcharge;
   const dutiesEur = baseEur * (((Number(row.antiDumpingPct) || 0) + (Number(row.tariffPct) || 0)) / 100);
-  const logisticEur = Number(row.logisticCost) || 0;
+  const isDap =
+    zeroLogisticOnDap &&
+    ((row.contractIncoterm || "").toUpperCase() === "DAP" || (row.deliveryIncoterm || "").toUpperCase() === "DAP");
+  const logisticEur = isDap ? 0 : (Number(row.logisticCost) || 0);
   const handlingEur = (baseEur + logisticEur) * ((Number(row.handlingFeePct) || 0) / 100);
   const totalEachEur = baseEur * (1 + ((Number(row.antiDumpingPct) || 0) + (Number(row.tariffPct) || 0)) / 100) + logisticEur + handlingEur;
   const totalRowLandedEur = totalEachEur * (Number(row.quantity) || 0);
@@ -202,6 +205,7 @@ interface CommodityProcurementMatrixProps {
   unitLabel: string;
   logisticUnitLabel: string;
   targetQuantity?: number;
+  zeroLogisticOnDap?: boolean;
   rows: MatrixRowData[];
   onUpdateRow: (id: string, field: keyof MatrixRowData, value: string | number) => void;
   onAddRow?: () => void;
@@ -213,6 +217,7 @@ function CommodityProcurementMatrix({
   unitLabel,
   logisticUnitLabel,
   targetQuantity,
+  zeroLogisticOnDap = false,
   rows,
   onUpdateRow,
   onAddRow,
@@ -222,14 +227,14 @@ function CommodityProcurementMatrix({
     let totalQty = 0;
     let totalLanded = 0;
     const calculatedRows = rows.map((r) => {
-      const calc = calculateMatrixRowTotal(r);
+      const calc = calculateMatrixRowTotal(r, zeroLogisticOnDap);
       totalQty += Number(r.quantity) || 0;
       totalLanded += calc.totalRowLandedEur;
       return { ...r, calc };
     });
     const weightedDap = totalQty > 0 ? totalLanded / totalQty : 0;
     return { calculatedRows, totalQty, totalLanded, weightedDap };
-  }, [rows]);
+  }, [rows, zeroLogisticOnDap]);
 
   return (
     <div className="bg-card rounded-xl border border-border/70 p-5 shadow-xs space-y-4">
@@ -340,23 +345,45 @@ function CommodityProcurementMatrix({
                   {row.exchangeRate.toFixed(3)}
                 </td>
 
-                {/* 8. Logistic €/TN (Editable) */}
-                <td className="py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
-                  <div className="relative flex items-center justify-end">
-                    <span className="absolute left-2 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">€</span>
-                    <Input
-                      type="number"
-                      step="0.01"
-                      min={0}
-                      value={row.logisticCost !== undefined && row.logisticCost !== null ? row.logisticCost : ""}
-                      onKeyDown={(e) => {
-                        if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
-                      }}
-                      onChange={(e) => onUpdateRow(row.id, "logisticCost", Math.max(0, parseFloat(e.target.value) || 0))}
-                      className="h-8 pl-5 pr-2 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-right w-24 rounded shadow-2xs"
-                    />
-                  </div>
-                </td>
+                {/* 8. Logistic €/TN or €/Set (Editable unless DAP on Flanges) */}
+                {(() => {
+                  const isDapLocked =
+                    zeroLogisticOnDap &&
+                    ((row.contractIncoterm || "").toUpperCase() === "DAP" ||
+                      (row.deliveryIncoterm || "").toUpperCase() === "DAP");
+                  return (
+                    <td
+                      className={`py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 ${
+                        isDapLocked ? "bg-slate-50/70 dark:bg-slate-900/50" : "bg-white dark:bg-slate-950"
+                      }`}
+                      title={isDapLocked ? "Incoterm DAP: Logistic cost is 0 €/Set" : undefined}
+                    >
+                      <div className="relative flex items-center justify-end">
+                        <span className="absolute left-2 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">€</span>
+                        <Input
+                          type="number"
+                          step="0.01"
+                          min={0}
+                          disabled={isDapLocked}
+                          readOnly={isDapLocked}
+                          value={isDapLocked ? 0 : (row.logisticCost !== undefined && row.logisticCost !== null ? row.logisticCost : "")}
+                          onKeyDown={(e) => {
+                            if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
+                          }}
+                          onChange={(e) => {
+                            if (isDapLocked) return;
+                            onUpdateRow(row.id, "logisticCost", Math.max(0, parseFloat(e.target.value) || 0));
+                          }}
+                          className={`h-8 pl-5 pr-2 text-xs font-mono font-semibold text-right w-24 rounded shadow-2xs ${
+                            isDapLocked
+                              ? "bg-slate-100 dark:bg-slate-800/70 text-muted-foreground border-slate-300 dark:border-slate-700 cursor-not-allowed opacity-80"
+                              : "bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B]"
+                          }`}
+                        />
+                      </div>
+                    </td>
+                  );
+                })()}
 
                 {/* 9. Incoterms (Editable Select) */}
                 <td className="py-2 px-2 text-center border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
@@ -753,7 +780,7 @@ function PortalQuotePage() {
       contractIncoterm: "DAP",
       portOfEntry: "Leixeos",
       exchangeRate: 1.128,
-      logisticCost: 350,
+      logisticCost: 0,
       deliveryIncoterm: "DAP",
       handlingFeePct: 3,
       antiDumpingPct: 0,
@@ -770,7 +797,7 @@ function PortalQuotePage() {
       contractIncoterm: "DAP",
       portOfEntry: "Arcelor",
       exchangeRate: 1,
-      logisticCost: 50,
+      logisticCost: 0,
       deliveryIncoterm: "DAP",
       handlingFeePct: 3,
       antiDumpingPct: 0,
@@ -1786,8 +1813,19 @@ function PortalQuotePage() {
                   unitLabel="Sets"
                   logisticUnitLabel="€/Set"
                   targetQuantity={totalWTG}
+                  zeroLogisticOnDap
                   rows={flangesMatrix}
-                  onUpdateRow={(id, field, val) => updateMatrixRow(setFlangesMatrix, id, field, val)}
+                  onUpdateRow={(id, field, val) => {
+                    if (field === "deliveryIncoterm" && String(val).toUpperCase() === "DAP") {
+                      setFlangesMatrix((prev) =>
+                        prev.map((row) =>
+                          row.id === id ? { ...row, deliveryIncoterm: String(val), logisticCost: 0 } : row
+                        )
+                      );
+                      return;
+                    }
+                    updateMatrixRow(setFlangesMatrix, id, field, val);
+                  }}
                   onAddRow={() => addMatrixRow(setFlangesMatrix, "EUR")}
                   onDeleteRow={(id) => deleteMatrixRow(setFlangesMatrix, id)}
                 />
