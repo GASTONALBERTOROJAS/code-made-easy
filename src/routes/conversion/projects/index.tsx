@@ -245,6 +245,7 @@ function ConversionProjectsPage() {
   const [towerModelFilter, setTowerModelFilter] = useState<string>("all");
   const [weeksLeftFilter, setWeeksLeftFilter] = useState<string>("all");
   const [gsmFilter, setGsmFilter] = useState<string>("all");
+  const [steelSupplierFilter, setSteelSupplierFilter] = useState<string>("all");
   const [selectedProject, setSelectedProject] = useState<any | null>(null);
   const [cbamEditing, setCbamEditing] = useState<Record<string, string>>({});
 
@@ -310,6 +311,29 @@ function ConversionProjectsPage() {
     ];
   }, [conversionMembers]);
 
+  // Unique sorted steel suppliers for filter
+  const uniqueSteelSuppliers = useMemo(() => {
+    const set = new Set<string>();
+    projectsList.forEach((p: any) => {
+      if (Array.isArray(p.steelAssignments)) {
+        p.steelAssignments.forEach((a: any) => {
+          const name = a.contractDetails?.supplierName || a.supplierName;
+          if (name && typeof name === "string" && name.trim()) {
+            set.add(name.trim());
+          }
+        });
+      }
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [projectsList]);
+
+  const steelSupplierOptions = useMemo(() => {
+    return [
+      { value: "unassigned", label: "Sin proveedor asignado" },
+      ...uniqueSteelSuppliers.map((s) => ({ value: s, label: s }))
+    ];
+  }, [uniqueSteelSuppliers]);
+
   const hasActiveFilters = 
     lifecycleFilter !== "all" ||
     projectNameFilter !== "" || 
@@ -317,6 +341,7 @@ function ConversionProjectsPage() {
     countryFilter !== "all" || 
     towerModelFilter !== "all" || 
     gsmFilter !== "all" || 
+    steelSupplierFilter !== "all" || 
     weeksLeftFilter !== "all";
 
   const handleResetAllFilters = () => {
@@ -326,6 +351,7 @@ function ConversionProjectsPage() {
     setCountryFilter("all");
     setTowerModelFilter("all");
     setGsmFilter("all");
+    setSteelSupplierFilter("all");
     setWeeksLeftFilter("all");
   };
 
@@ -454,9 +480,24 @@ function ConversionProjectsPage() {
         }
       }
 
+      // 7. Steel Supplier filter
+      if (steelSupplierFilter !== "all") {
+        const suppliers = Array.isArray(p.steelAssignments)
+          ? p.steelAssignments
+              .map((a: any) => (a.contractDetails?.supplierName || a.supplierName || "").trim())
+              .filter(Boolean)
+          : [];
+        if (steelSupplierFilter === "unassigned") {
+          if (suppliers.length > 0) return false;
+        } else {
+          const target = steelSupplierFilter.trim().toLowerCase();
+          if (!suppliers.some((s: string) => s.toLowerCase().includes(target))) return false;
+        }
+      }
+
       return true;
     });
-  }, [projectsList, projectNameFilter, pspFilter, countryFilter, towerModelFilter, gsmFilter, weeksLeftFilter]);
+  }, [projectsList, projectNameFilter, pspFilter, countryFilter, towerModelFilter, gsmFilter, weeksLeftFilter, steelSupplierFilter]);
 
   return (
     <PageShell title={t("conversion.projects.title")}>
@@ -517,7 +558,7 @@ function ConversionProjectsPage() {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-2.5">
             {/* 1. Project Name */}
             <div className="relative">
               <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
@@ -615,6 +656,18 @@ function ConversionProjectsPage() {
               onChange={setGsmFilter}
               options={gsmOptions}
               allLabel="All Responsible GSMs"
+            />
+
+            {/* 7. Steel Supplier (Searchable Combobox) */}
+            <SearchableFilterSelect
+              icon={<Building2 className="h-3.5 w-3.5 text-muted-foreground shrink-0" />}
+              placeholder="All Steel Suppliers"
+              searchPlaceholder="Type steel supplier..."
+              value={steelSupplierFilter}
+              onChange={setSteelSupplierFilter}
+              options={steelSupplierOptions}
+              allLabel="All Steel Suppliers"
+              allowCustomText={true}
             />
           </div>
 
