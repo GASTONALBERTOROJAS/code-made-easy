@@ -2009,20 +2009,21 @@ function PortalQuotePage() {
                               />
                             </td>
 
-                            {/* 6. Logistic Cost (Editable) */}
-                            <td className="py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 align-top">
+                            {/* 6. Logistic Cost (Locked for Tower Manufacturer) */}
+                            <td
+                              className="py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 align-top"
+                              title="Logistic cost defined by Nordex Internals contracts (read-only)"
+                            >
                               <div className="relative flex items-center justify-end">
                                 <span className="absolute left-2 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">€</span>
                                 <Input
                                   type="number"
                                   step="0.01"
                                   min={0}
-                                  value={row.logisticCost !== undefined && row.logisticCost !== null ? row.logisticCost : ""}
-                                  onKeyDown={(e) => {
-                                    if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
-                                  }}
-                                  onChange={(e) => updateInternalsRow(row.id, "logisticCost", Math.max(0, parseFloat(e.target.value) || 0))}
-                                  className="h-8 pl-5 pr-2 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-right w-24 rounded shadow-2xs"
+                                  disabled
+                                  readOnly
+                                  value={row.logisticCost !== undefined && row.logisticCost !== null ? row.logisticCost : 0}
+                                  className="h-8 pl-5 pr-2 text-xs font-mono font-semibold bg-slate-100 dark:bg-slate-800/70 text-muted-foreground border-slate-300 dark:border-slate-700 text-right w-24 rounded shadow-2xs cursor-not-allowed opacity-80"
                                 />
                               </div>
                             </td>
