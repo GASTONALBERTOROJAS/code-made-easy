@@ -2479,11 +2479,8 @@ function PortalQuotePage() {
                           <th className="py-3 px-3 text-center whitespace-nowrap !text-white border-r border-white/20 w-36">
                             Exchange Rate (1 {conversionTargetCurrency} =)
                           </th>
-                          <th className="py-3 px-4 text-right whitespace-nowrap !text-white border-r border-white/20 w-44">
-                            Cost per Tower ({targetSymbol}/tower)
-                          </th>
                           <th className="py-3 px-4 text-right whitespace-nowrap !text-white pr-4 w-44">
-                            Project Total ({targetSymbol})
+                            Cost per Tower ({targetSymbol}/tower)
                           </th>
                         </tr>
                       </thead>
@@ -2498,7 +2495,6 @@ function PortalQuotePage() {
                             0
                           );
                           const categoryEurTotal = categoryLocalTotal / effectiveConversionFx;
-                          const categoryProjectEurTotal = categoryEurTotal * totalWTG;
 
                           return (
                             <Fragment key={cat.category}>
@@ -2528,11 +2524,8 @@ function PortalQuotePage() {
                                 <td className="text-center py-2.5 px-3 font-mono text-[11px] text-muted-foreground border-r border-slate-300 dark:border-slate-700">
                                   1 {conversionTargetCurrency} = {conversionCurrency === conversionTargetCurrency ? "1.000" : effectiveConversionFx.toFixed(3)} {conversionCurrency}
                                 </td>
-                                <td className="text-right py-2.5 px-4 font-mono text-xs font-bold text-[#0D3A6B] dark:text-blue-400 border-r border-slate-300 dark:border-slate-700">
+                                <td className="text-right py-2.5 px-4 font-mono text-xs font-bold text-[#0D3A6B] dark:text-blue-400 pr-4 border-slate-300 dark:border-slate-700">
                                   {targetSymbol} {categoryEurTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                </td>
-                                <td className="text-right py-2.5 px-4 font-mono text-xs font-bold text-muted-foreground pr-4 border-slate-300 dark:border-slate-700">
-                                  {targetSymbol} {categoryProjectEurTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </td>
                               </tr>
 
@@ -2541,7 +2534,6 @@ function PortalQuotePage() {
                                 const globalIdx = standardConversionItems.findIndex((x) => x.name === item.name) + 1;
                                 const itemLocalCost = Number(costs[item.id]) || 0;
                                 const itemEurCost = itemLocalCost / effectiveConversionFx;
-                                const itemProjectEurTotal = itemEurCost * totalWTG;
                                 return (
                                   <tr key={item.id} className="hover:bg-blue-50/20 dark:hover:bg-slate-900/60 transition-colors">
                                     <td className="text-center font-mono text-xs text-muted-foreground py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50">
@@ -2597,11 +2589,8 @@ function PortalQuotePage() {
                                     <td className="text-center py-2 px-3 font-mono text-xs text-muted-foreground border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/30">
                                       1 {conversionTargetCurrency} = {conversionCurrency === conversionTargetCurrency ? "1.000" : effectiveConversionFx.toFixed(3)} {conversionCurrency}
                                     </td>
-                                    <td className="text-right py-2 px-3 font-mono font-semibold text-xs text-foreground border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50">
+                                    <td className="text-right py-2 px-4 font-mono font-semibold text-xs text-foreground pr-4 border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50">
                                       {targetSymbol} {itemEurCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                    </td>
-                                    <td className="text-right py-2 px-4 font-mono font-bold text-xs text-foreground pr-4 border-b border-slate-300 dark:border-slate-700 bg-slate-50/40 dark:bg-slate-900/40">
-                                      {targetSymbol} {itemProjectEurTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                     </td>
                                   </tr>
                                 );
@@ -2621,13 +2610,8 @@ function PortalQuotePage() {
                           <td className="py-2.5 px-3 text-center font-mono text-xs font-semibold text-muted-foreground border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50">
                             1 {conversionTargetCurrency} = {conversionCurrency === conversionTargetCurrency ? "1.000" : effectiveConversionFx.toFixed(3)} {conversionCurrency}
                           </td>
-                          <td className="py-2.5 px-4 text-right font-mono font-bold text-xs tabular-nums border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-[#0D3A6B] dark:text-blue-400">
+                          <td className="py-2.5 px-4 pr-4 text-right font-mono font-bold text-xs tabular-nums border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-[#0D3A6B] dark:text-blue-400">
                             {targetSymbol} {costPerTower.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / tower
-                          </td>
-                          <td className="py-2.5 px-4 pr-4 text-right font-mono font-bold tabular-nums text-white whitespace-nowrap border-b border-slate-300 dark:border-slate-700 bg-blue-50/20 dark:bg-blue-950/20">
-                            <span className="bg-[#0D3A6B] text-white px-2.5 py-1 rounded text-xs font-bold inline-block shadow-2xs tracking-tight">
-                              {targetSymbol} {totalProjectCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                            </span>
                           </td>
                         </tr>
                       </tfoot>
