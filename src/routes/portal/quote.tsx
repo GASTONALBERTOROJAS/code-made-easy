@@ -1469,7 +1469,7 @@ function PortalQuotePage() {
     let totalQty = 0;
     let totalLanded = 0;
     flangesMatrix.forEach((r) => {
-      const calc = calculateMatrixRowTotal(r);
+      const calc = calculateMatrixRowTotal(r, true);
       totalQty += Number(r.quantity) || 0;
       totalLanded += calc.totalRowLandedEur;
     });
@@ -1519,6 +1519,26 @@ function PortalQuotePage() {
     });
     return { calculatedRows, totalQty, totalLanded };
   }, [internalsMatrix]);
+
+  const grandTotalProjectEur = useMemo(() => {
+    return (
+      steelMatrixSummary.totalLanded +
+      flangesMatrixSummary.totalLanded +
+      doorFramesMatrixSummary.totalLanded +
+      internalsMatrixSummary.totalLanded +
+      totalProjectCost
+    );
+  }, [
+    steelMatrixSummary.totalLanded,
+    flangesMatrixSummary.totalLanded,
+    doorFramesMatrixSummary.totalLanded,
+    internalsMatrixSummary.totalLanded,
+    totalProjectCost,
+  ]);
+
+  const grandTotalPerTowerEur = useMemo(() => {
+    return totalWTG > 0 ? grandTotalProjectEur / totalWTG : 0;
+  }, [grandTotalProjectEur, totalWTG]);
 
   const internalsAllocations: Array<any> = Array.isArray(rfq?.internalsContracts) && rfq.internalsContracts.length > 0
     ? rfq.internalsContracts
@@ -2529,6 +2549,30 @@ function PortalQuotePage() {
                 </div>
               </div>
             )}
+          </div>
+
+          {/* Grand Total Summary Bar */}
+          <div className="bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-slate-300 dark:border-slate-700 p-5 shadow-xs flex flex-col md:flex-row items-center justify-between gap-6">
+            <div className="flex-1 w-full text-center md:text-left">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">
+                Total Cost Per Tower
+              </span>
+              <div className="mt-1 font-mono font-bold text-2xl sm:text-3xl text-[#0D3A6B] dark:text-blue-400">
+                € {grandTotalPerTowerEur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                <span className="text-sm font-semibold text-muted-foreground ml-1.5 font-sans">/ tower</span>
+              </div>
+            </div>
+
+            <div className="hidden md:block w-px h-12 bg-slate-300 dark:bg-slate-700 self-center" />
+
+            <div className="flex-1 w-full text-center md:text-right">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">
+                Total Cost Per Project
+              </span>
+              <div className="mt-1 font-mono font-bold text-2xl sm:text-3xl text-[#0D3A6B] dark:text-blue-400">
+                € {grandTotalProjectEur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </div>
+            </div>
           </div>
 
           {/* Final Submit Quotation Card */}
