@@ -207,7 +207,7 @@ function AwardingPage() {
   const [kanbanSbSubFilter, setKanbanSbSubFilter] = useState<"all" | "awarded" | "awarded_conditional" | "rejected">("all");
 
   // Active approval view tab: default to decision_matrix
-  const [activeDetailTab, setActiveDetailTab] = useState<"decision_matrix" | "overview" | "comments" | "history">("decision_matrix");
+  const [activeDetailTab, setActiveDetailTab] = useState<"decision_matrix" | "comments" | "history">("decision_matrix");
 
   // Comments feed state
   const [newCommentText, setNewCommentText] = useState("");
@@ -932,8 +932,8 @@ function AwardingPage() {
 
   return (
     <PageShell
-      title={selectedProject ? `Awarding — ${selectedProject.projectName}` : "Awarding Committee — Executive Decision Room"}
-      subtitle={selectedProject ? `Expediente y Matriz de Decisión para Sourcing Board (${selectedProject.wtgCount} WTG · ${selectedProject.towerModel})` : "Executive sign-off, consolidated decision matrix & final project approval for Steel Towers Sourcing & Procurement Committee."}
+      title={selectedProject ? "" : "Awarding Committee — Executive Decision Room"}
+      subtitle={selectedProject ? "" : "Executive sign-off, consolidated decision matrix & final project approval for Steel Towers Sourcing & Procurement Committee."}
     >
       <div className="space-y-6">
         {/* CANDIDATE PROJECTS CATALOG & SOURCING BOARD MENU (ONLY VISIBLE IN MAIN AWARDING VIEW) */}
@@ -1463,9 +1463,6 @@ function AwardingPage() {
                     <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground mt-1">
                       {selectedProject.projectName}
                     </h2>
-                    <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-                      {selectedProject.wtgCount} WTG · {selectedProject.towerModel} · Destination: {selectedProject.country} ({selectedProject.region})
-                    </p>
                   </div>
 
                   <div className="text-left sm:text-right space-y-1">
@@ -1506,11 +1503,6 @@ function AwardingPage() {
                     rejectionReason: selectedProject.rejectionReason || selectedProject.executiveNotes
                   })}
 
-                  {selectedProject.status === "pending" && (
-                    <span className="text-muted-foreground hidden lg:inline-block">
-                      Preparación de oferta en curso · Aún no presentado ante el Sourcing Board
-                    </span>
-                  )}
                   {selectedProject.status === "ready_for_sb" && (
                     <span className="text-blue-700 dark:text-blue-300 font-medium hidden lg:inline-block">
                       Expediente finalizado · En agenda para dictamen del Sourcing Board
@@ -1640,18 +1632,6 @@ function AwardingPage() {
 
                 <button
                   type="button"
-                  onClick={() => setActiveDetailTab("overview")}
-                  className={`pb-2.5 px-3 text-xs font-semibold border-b-2 flex items-center gap-1.5 transition-colors ${activeDetailTab === "overview"
-                    ? "border-primary text-primary"
-                    : "border-transparent text-muted-foreground hover:text-foreground"
-                    }`}
-                >
-                  <Scale className="w-3.5 h-3.5" />
-                  4-Pillar Overview
-                </button>
-
-                <button
-                  type="button"
                   onClick={() => setActiveDetailTab("comments")}
                   className={`pb-2.5 px-3 text-xs font-semibold border-b-2 flex items-center gap-1.5 transition-colors ${activeDetailTab === "comments"
                     ? "border-primary text-primary"
@@ -1682,237 +1662,6 @@ function AwardingPage() {
               </div>
 
               <CardContent className="p-6 space-y-6">
-                {/* VIEW 1: 4-PILLAR COST OVERVIEW & RATIONALE */}
-                {activeDetailTab === "overview" && (
-                  <div className="space-y-6">
-                    {/* Financial KPI Highlight Deck */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      <div className="p-3.5 rounded-xl bg-primary/5 border border-primary/20 text-left">
-                        <span className="text-[10px] uppercase tracking-wider font-semibold text-primary block">Cost / Tower</span>
-                        <span className="text-lg sm:text-xl font-bold text-foreground block mt-1">
-                          € {selectedProject.costPerTower.toLocaleString()}
-                        </span>
-                        <span className="text-[10px] text-muted-foreground">All-in component landed</span>
-                      </div>
-
-                      <div className="p-3.5 rounded-xl bg-muted/40 border border-border text-left">
-                        <span className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground block">Target Budget</span>
-                        <span className="text-lg sm:text-xl font-bold text-foreground block mt-1">
-                          € {selectedProject.targetBudgetPerTower.toLocaleString()}
-                        </span>
-                        <span className="text-[10px] text-muted-foreground">Target / tower ceiling</span>
-                      </div>
-
-                      <div className="p-3.5 rounded-xl bg-muted/40 border border-border text-left">
-                        <span className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground block">Project Total</span>
-                        <span className="text-lg sm:text-xl font-bold text-foreground block mt-1">
-                          € {(selectedProject.totalProjectCost / 1_000_000).toFixed(2)}M
-                        </span>
-                        <span className="text-[10px] text-muted-foreground">{selectedProject.wtgCount} towers package</span>
-                      </div>
-
-                      <div className="p-3.5 rounded-xl bg-success/10 border border-success/30 text-left">
-                        <span className="text-[10px] uppercase tracking-wider font-semibold text-success block">Net Savings</span>
-                        <span className="text-lg sm:text-xl font-bold text-success block mt-1">
-                          +€ {(selectedProject.savingsTotal / 1000).toFixed(0)}k
-                        </span>
-                        <span className="text-[10px] font-semibold text-success/80">+{selectedProject.savingsPercent}% under budget</span>
-                      </div>
-                    </div>
-
-                    {/* Proposed Manufacturer & Execution Profile */}
-                    <div className="p-4 rounded-xl border border-border bg-muted/20">
-                      <div className="flex items-center justify-between mb-3">
-                        <div className="flex items-center gap-2">
-                          <Building2 className="w-4 h-4 text-primary" />
-                          <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">Award Proposal: Tower Manufacturer</h4>
-                        </div>
-                        <Badge variant="outline" className="text-[11px] font-mono">
-                          Lead time: {selectedProject.transitTimeWeeks} wks transit
-                        </Badge>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                        <div>
-                          <span className="text-[10px] text-muted-foreground uppercase block">Selected Manufacturer</span>
-                          <span className="font-semibold text-foreground text-sm">{selectedProject.recommendedManufacturer}</span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-muted-foreground uppercase block">Facility Location</span>
-                          <span className="font-medium text-foreground">{selectedProject.plantLocation}</span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-muted-foreground uppercase block">ExWorks Delivery</span>
-                          <span className="font-medium text-foreground">{selectedProject.deliveryDate}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* 4 Pillars Engineering & Cost Breakdown Table */}
-                    <div>
-                      <div className="flex items-center justify-between mb-2.5">
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                          <Scale className="w-3.5 h-3.5 text-primary" />
-                          4-Pillar Engineering & Cost Breakdown
-                        </h4>
-                        <span className="text-[11px] text-muted-foreground font-mono">100% Sourced</span>
-                      </div>
-
-                      <div className="border border-border rounded-xl overflow-hidden shadow-xs">
-                        <Table>
-                          <TableHeader className="bg-muted/50">
-                            <TableRow className="text-[11px]">
-                              <TableHead className="py-2">Pillar / Commodity</TableHead>
-                              <TableHead className="py-2">Assigned Sourcing Partner & Spec</TableHead>
-                              <TableHead className="py-2 text-right">Cost / Tower</TableHead>
-                              <TableHead className="py-2 text-right">Project Total</TableHead>
-                              <TableHead className="py-2 text-right w-20">Share</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody className="text-xs">
-                            {selectedProject.pillars.map((pillar) => (
-                              <TableRow key={pillar.pillar} className="hover:bg-muted/20">
-                                <TableCell className="font-semibold text-foreground py-2.5">
-                                  <div className="flex items-center gap-2">
-                                    <span>{pillar.name}</span>
-                                    {pillar.pillar === "logistics" && selectedProject.logisticsEvaluation && (
-                                      <Badge variant="outline" className="text-[10px] bg-primary/10 text-primary border-primary/20 py-0 px-1.5 h-4 font-normal">
-                                        Logistics Evaluated
-                                      </Badge>
-                                    )}
-                                  </div>
-                                </TableCell>
-                                <TableCell className="py-2.5">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <div>
-                                      <div className="font-medium text-foreground">{pillar.provider}</div>
-                                      <div className="text-[10.5px] text-muted-foreground truncate max-w-xs">{pillar.spec}</div>
-                                    </div>
-                                    {pillar.pillar === "logistics" && (
-                                      <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={() => setIsLogisticsModalOpen(true)}
-                                        className="h-6 px-2 text-[11px] text-primary hover:text-primary hover:bg-primary/10 gap-1 ml-auto shrink-0"
-                                      >
-                                        <Truck className="w-3 h-3" />
-                                        Logistics Breakdown
-                                      </Button>
-                                    )}
-                                  </div>
-                                </TableCell>
-                                <TableCell className="text-right font-medium text-foreground py-2.5">
-                                  € {pillar.costPerTower.toLocaleString()}
-                                </TableCell>
-                                <TableCell className="text-right font-mono text-muted-foreground py-2.5">
-                                  € {(pillar.totalCost / 1000).toFixed(0)}k
-                                </TableCell>
-                                <TableCell className="text-right py-2.5">
-                                  <div className="flex items-center justify-end gap-1.5">
-                                    <span className="font-mono text-[11px] text-muted-foreground">{pillar.percentage}%</span>
-                                  </div>
-                                </TableCell>
-                              </TableRow>
-                            ))}
-                            <TableRow className="bg-muted/40 font-bold border-t border-border">
-                              <TableCell colSpan={2} className="py-2.5 text-foreground">
-                                TOTAL LANDED TOWER PACKAGE
-                              </TableCell>
-                              <TableCell className="text-right text-primary py-2.5 text-sm">
-                                € {selectedProject.costPerTower.toLocaleString()}
-                              </TableCell>
-                              <TableCell className="text-right text-primary py-2.5 text-sm">
-                                € {(selectedProject.totalProjectCost / 1000).toFixed(0)}k
-                              </TableCell>
-                              <TableCell className="text-right py-2.5">100%</TableCell>
-                            </TableRow>
-                          </TableBody>
-                        </Table>
-                      </div>
-                    </div>
-
-                    {/* Defense & Rationale Section */}
-                    <div className="p-4 rounded-xl border border-border/80 bg-muted/10 space-y-2">
-                      <h4 className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5 text-chart-1" />
-                        Executive Business Case & Rationale
-                      </h4>
-                      <p className="text-xs text-muted-foreground leading-relaxed">
-                        {selectedProject.rationale || "Technical committee evaluation completed. Supplier possesses proven serial track record for this tower model with verified weld NDT pass rates."}
-                      </p>
-                    </div>
-
-                    {/* Sourcing Board Decision Banners in Overview Tab */}
-                    {(selectedProject.status === "awarded" || selectedProject.status === "approved") && (
-                      <div className="p-4 rounded-xl border border-emerald-500/40 bg-emerald-500/5 space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                            Official Sourcing Board Decision: Awarded
-                          </span>
-                          <span className="text-[11px] text-emerald-600/80 font-mono">PO RELEASE AUTHORIZED</span>
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                          <strong className="text-foreground">Signed by:</strong> {selectedProject.approvedBy || "Sourcing Board"} ({selectedProject.approvedAt || "2026-11-10"})
-                        </p>
-                        {selectedProject.executiveNotes && (
-                          <p className="text-xs italic text-muted-foreground border-l-2 border-emerald-500 pl-2 mt-1">
-                            "{selectedProject.executiveNotes}"
-                          </p>
-                        )}
-                      </div>
-                    )}
-
-                    {selectedProject.status === "awarded_conditional" && (
-                      <div className="p-4 rounded-xl border border-amber-500/40 bg-amber-500/5 space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
-                            Sourcing Board Decision: Awarded (Conditional)
-                          </span>
-                          <span className="text-[11px] text-amber-600/80 font-mono">CONDITIONAL APPROVAL</span>
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                          <strong className="text-foreground">Decision Authority:</strong> {selectedProject.approvedBy || "Sourcing Board"}
-                        </p>
-                        {(selectedProject.conditionalConditions || selectedProject.executiveNotes) && (
-                          <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-800 dark:text-amber-200">
-                            <strong>Conditions to fulfill:</strong> {selectedProject.conditionalConditions || selectedProject.executiveNotes}
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {selectedProject.status === "ready_for_sb" && (
-                      <div className="p-4 rounded-xl border border-blue-500/40 bg-blue-500/5 space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
-                            Docket Status: Ready for Sourcing Board
-                          </span>
-                          <span className="text-[11px] text-blue-600/80 font-mono">READY FOR DEFENSE</span>
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                          Cost breakdown matrix, recommended manufacturer ({selectedProject.recommendedManufacturer}) and logistics rates verified and ready for Sourcing Board presentation.
-                        </p>
-                      </div>
-                    )}
-
-                    {(selectedProject.status === "rejected" || selectedProject.status === "revision_requested") && (
-                      <div className="p-4 rounded-xl border border-rose-500/40 bg-rose-500/5 space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300">
-                            Sourcing Board Decision: Rejected
-                          </span>
-                          <span className="text-[11px] text-rose-600/80 font-mono">RE-NEGOTIATION REQUIRED</span>
-                        </div>
-                        {(selectedProject.rejectionReason || selectedProject.executiveNotes) && (
-                          <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-xs text-rose-800 dark:text-rose-200">
-                            <strong>Rejection reason:</strong> {selectedProject.rejectionReason || selectedProject.executiveNotes}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-
                 {/* VIEW 2: MULTI-BIDDER DECISION MATRIX (EXCEL-STYLE COST BREAKDOWN) */}
                 {activeDetailTab === "decision_matrix" && (
                   <div className="space-y-6">
