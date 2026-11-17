@@ -1338,8 +1338,6 @@ function AwardingPage() {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-primary">Executive Committee Pitch</span>
-                      <span className="text-muted-foreground">•</span>
                       <span className="text-xs text-muted-foreground font-mono">{selectedProject.projectKey}</span>
                     </div>
                     <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground mt-1">
@@ -1366,11 +1364,6 @@ function AwardingPage() {
                     {selectedProject.status === "awarded_conditional" && (
                       <p className="text-[10px] text-amber-600 dark:text-amber-400 font-medium max-w-xs truncate" title={selectedProject.conditionalConditions || selectedProject.executiveNotes || ""}>
                         Condition: {selectedProject.conditionalConditions || selectedProject.executiveNotes || "Pending permit / route check"}
-                      </p>
-                    )}
-                    {selectedProject.status === "ready_for_sb" && (
-                      <p className="text-[10px] text-blue-600 dark:text-blue-400 font-medium">
-                        Docket complete · Ready for Sourcing Board defense
                       </p>
                     )}
                     {(selectedProject.status === "rejected" || selectedProject.status === "revision_requested") && (
