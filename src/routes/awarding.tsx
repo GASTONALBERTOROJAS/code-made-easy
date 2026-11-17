@@ -581,7 +581,7 @@ function AwardingPage() {
       id: `hist-${Date.now()}`,
       timestamp: nowStr,
       user: `${currentUser.name} (${currentUser.roleTitle})`,
-      action: "Committee Note Recorded",
+      action: "Comment Added",
       details: trimmedContent.substring(0, 100) + (trimmedContent.length > 100 ? "..." : ""),
       type: "status"
     };
@@ -2354,9 +2354,9 @@ function AwardingPage() {
                       {(!selectedProject.comments || selectedProject.comments.length === 0) && (
                         <div className="p-8 text-center text-muted-foreground border border-dashed rounded-xl bg-muted/10">
                           <MessageSquare className="w-8 h-8 mx-auto mb-2 opacity-30 text-muted-foreground" />
-                          <p className="text-xs font-semibold text-foreground">No committee notes recorded yet</p>
+                          <p className="text-xs font-semibold text-foreground">No comments recorded yet</p>
                           <p className="text-[11px] text-muted-foreground mt-1 max-w-sm mx-auto">
-                            Use the form below to register the first official note, negotiation update, or technical clarification for this project.
+                            Add a comment below to flag changes, request reviews, or notify colleagues using @.
                           </p>
                         </div>
                       )}
