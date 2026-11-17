@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState, useMemo, useRef, type ReactNode } from "react";
+import { useState, useMemo, useRef, useEffect, type ReactNode } from "react";
 import { PageShell } from "@/components/page-shell";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -56,8 +56,8 @@ import {
   ExternalLink,
   FileSpreadsheet
 } from "lucide-react";
-import type { AwardingComment, AwardingHistoryEvent, AwardingDecisionBidder, AwardingStatus } from "@/functions/awarding";
-import { getAwardingProjects, saveAwardingDecision, type AwardingProject } from "@/functions/awarding";
+import type { AwardingComment, AwardingHistoryEvent, AwardingDecisionBidder, AwardingStatus, AwardingAllocation } from "@/functions/awarding";
+import { getAwardingProjects, saveAwardingDecision, saveAwardingAllocations, type AwardingProject } from "@/functions/awarding";
 import { useRole, REAL_USERS, type UserProfile } from "@/lib/role";
 import { useNotifications } from "@/lib/hooks/use-notifications";
 import { toast } from "sonner";
@@ -387,6 +387,123 @@ function AwardingPage() {
     if (!selectedProjectId) return null;
     return projects.find((p) => p.id === selectedProjectId) || null;
   }, [projects, selectedProjectId]);
+
+  // Multi-supplier split & tower allocation state
+  const [splitMode, setSplitMode] = useState<"total" | "model">("total");
+  const [draftAllocations, setDraftAllocations] = useState<Record<string, number>>({});
+  const [isSavingAllocations, setIsSavingAllocations] = useState(false);
+  const [allocationsSavedMsg, setAllocationsSavedMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setAllocationsSavedMsg(null);
+    if (!selectedProject) {
+      setDraftAllocations({});
+      return;
+    }
+    const existing = selectedProject.allocations || [];
+    const hasModelSplit = existing.some((a) => a.towerModel !== "All");
+    setSplitMode(hasModelSplit ? "model" : "total");
+    const next: Record<string, number> = {};
+    for (const alloc of existing) {
+      next[`${alloc.supplierName}::${alloc.towerModel}`] = alloc.wtgCount;
+    }
+    setDraftAllocations(next);
+  }, [selectedProject?.id]);
+
+  const handleSetSingleSupplier100 = (supplierName: string) => {
+    if (!selectedProject) return;
+    setSplitMode("total");
+    setDraftAllocations({
+      [`${supplierName}::All`]: selectedProject.wtgCount,
+    });
+    setAllocationsSavedMsg(null);
+  };
+
+  const handleSaveProjectAllocations = async () => {
+    if (!selectedProject || !selectedProject.costBreakdownMatrix) return;
+    setIsSavingAllocations(true);
+    setAllocationsSavedMsg(null);
+    try {
+      const payloadAllocations: Array<{
+        supplierName: string;
+        towerModel: string;
+        wtgCount: number;
+        unitCostEur: number;
+      }> = [];
+
+      const models = splitMode === "total"
+        ? ["All"]
+        : (selectedProject.towerModels && selectedProject.towerModels.length > 0
+            ? selectedProject.towerModels
+            : [selectedProject.towerModel]);
+
+      for (const bidder of selectedProject.costBreakdownMatrix) {
+        const cleanName = bidder.supplierName.replace(/\s*\(Awarded\)\s*$/i, "").trim();
+        for (const model of models) {
+          const qty = draftAllocations[`${cleanName}::${model}`] || 0;
+          if (qty > 0) {
+            payloadAllocations.push({
+              supplierName: cleanName,
+              towerModel: model,
+              wtgCount: qty,
+              unitCostEur: bidder.total,
+            });
+          }
+        }
+      }
+
+      await saveAwardingAllocations({
+        data: {
+          projectKey: selectedProject.projectKey,
+          projectName: selectedProject.projectName,
+          totalProjectWtgs: selectedProject.wtgCount,
+          allocations: payloadAllocations,
+        },
+      });
+
+      const savedList: AwardingAllocation[] = payloadAllocations.map((a) => ({
+        projectKey: selectedProject.projectKey,
+        supplierName: a.supplierName,
+        towerModel: a.towerModel,
+        wtgCount: a.wtgCount,
+        unitCostEur: a.unitCostEur,
+        totalCostEur: a.wtgCount * a.unitCostEur,
+        sharePercent: Number(((a.wtgCount / selectedProject.wtgCount) * 100).toFixed(1)),
+      }));
+
+      const uniqueSuppliers = Array.from(new Set(savedList.map((a) => a.supplierName)));
+      const newSupplierLabel =
+        uniqueSuppliers.length === 0
+          ? selectedProject.recommendedManufacturer
+          : uniqueSuppliers.length === 1
+            ? uniqueSuppliers[0]
+            : `Split Award (${uniqueSuppliers.join(" + ")})`;
+
+      const totalAllocatedWtgs = savedList.reduce((s, a) => s + a.wtgCount, 0);
+      const totalAllocatedCost = savedList.reduce((s, a) => s + a.totalCostEur, 0);
+      const weightedCostPerTower = totalAllocatedWtgs > 0 ? Math.round(totalAllocatedCost / totalAllocatedWtgs) : selectedProject.costPerTower;
+
+      setProjects((prev) =>
+        prev.map((p) => {
+          if (p.id !== selectedProject.id) return p;
+          return {
+            ...p,
+            allocations: savedList,
+            recommendedManufacturer: newSupplierLabel,
+            costPerTower: weightedCostPerTower,
+            totalProjectCost: totalAllocatedWtgs > 0 ? totalAllocatedCost : p.totalProjectCost,
+            awardProposal: p.awardProposal
+              ? { ...p.awardProposal, supplier: newSupplierLabel }
+              : p.awardProposal,
+          };
+        })
+      );
+
+      setAllocationsSavedMsg("Allocation saved");
+    } finally {
+      setIsSavingAllocations(false);
+    }
+  };
 
   const currentIndex = useMemo(() => {
     if (!selectedProject) return -1;
@@ -1900,25 +2017,55 @@ function AwardingPage() {
                                   <th className="py-2.5 px-3 text-left font-bold text-foreground sticky left-0 bg-muted/90 min-w-[190px] border-r border-border z-10">
                                     Supplier name
                                   </th>
-                                  {selectedProject.costBreakdownMatrix.map((b, idx) => (
-                                    <th
-                                      key={idx}
-                                      className={`py-2.5 px-3 text-center min-w-[140px] border-r border-border ${
-                                        b.isRecommended
-                                          ? "bg-emerald-100/70 text-emerald-950 font-extrabold dark:bg-emerald-950/50 dark:text-emerald-200 border-x-2 border-emerald-400"
-                                          : "font-semibold text-foreground"
-                                      }`}
-                                    >
-                                      <div className="truncate font-bold" title={b.supplierName}>
-                                        {b.supplierName}
-                                      </div>
-                                      {b.isRecommended && (
-                                        <Badge className="bg-emerald-600 text-white text-[9px] px-1.5 py-0 mt-0.5">
-                                          Awarded
-                                        </Badge>
-                                      )}
-                                    </th>
-                                  ))}
+                                  {selectedProject.costBreakdownMatrix.map((b, idx) => {
+                                    const cleanName = b.supplierName.replace(/\s*\(Awarded\)\s*$/i, "").trim();
+                                    const activeModels = splitMode === "total"
+                                      ? ["All"]
+                                      : (selectedProject.towerModels && selectedProject.towerModels.length > 0
+                                          ? selectedProject.towerModels
+                                          : [selectedProject.towerModel]);
+                                    const assignedForSupplier = activeModels.reduce(
+                                      (sum, m) => sum + (draftAllocations[`${cleanName}::${m}`] || 0),
+                                      0
+                                    );
+                                    const sharePct = selectedProject.wtgCount > 0
+                                      ? Math.round((assignedForSupplier / selectedProject.wtgCount) * 100)
+                                      : 0;
+
+                                    return (
+                                      <th
+                                        key={idx}
+                                        className={`py-2.5 px-3 text-center min-w-[140px] border-r border-border ${
+                                          assignedForSupplier > 0 || b.isRecommended
+                                            ? "bg-emerald-100/70 text-emerald-950 font-extrabold dark:bg-emerald-950/50 dark:text-emerald-200 border-x-2 border-emerald-400"
+                                            : "font-semibold text-foreground"
+                                        }`}
+                                      >
+                                        <div className="truncate font-bold" title={b.supplierName}>
+                                          {b.supplierName}
+                                        </div>
+                                        <div className="flex items-center justify-center gap-1 mt-1">
+                                          {assignedForSupplier > 0 ? (
+                                            <Badge className="bg-emerald-600 text-white text-[9px] px-1.5 py-0">
+                                              {assignedForSupplier} WTG ({sharePct}%)
+                                            </Badge>
+                                          ) : b.isRecommended ? (
+                                            <Badge className="bg-emerald-600 text-white text-[9px] px-1.5 py-0">
+                                              Awarded
+                                            </Badge>
+                                          ) : null}
+                                          <button
+                                            type="button"
+                                            onClick={() => handleSetSingleSupplier100(cleanName)}
+                                            className="text-[9px] font-semibold px-1.5 py-0.5 rounded border border-border bg-background/80 hover:bg-primary hover:text-primary-foreground transition-colors"
+                                            title={`Assign all ${selectedProject.wtgCount} WTG to ${cleanName}`}
+                                          >
+                                            100%
+                                          </button>
+                                        </div>
+                                      </th>
+                                    );
+                                  })}
                                 </tr>
 
                                 {/* Quote Validity */}
@@ -2275,6 +2422,280 @@ function AwardingPage() {
                               </tbody>
                             </table>
                           </div>
+
+                          {/* Multi-Supplier Split & Tower Model Allocation Panel */}
+                          {(() => {
+                            const models = splitMode === "total"
+                              ? ["All"]
+                              : (selectedProject.towerModels && selectedProject.towerModels.length > 0
+                                  ? selectedProject.towerModels
+                                  : [selectedProject.towerModel]);
+
+                            const supplierColumns = selectedProject.costBreakdownMatrix.map((b) => ({
+                              cleanName: b.supplierName.replace(/\s*\(Awarded\)\s*$/i, "").trim(),
+                              displayName: b.supplierName,
+                              unitTotal: b.total,
+                            }));
+
+                            let totalAssigned = 0;
+                            let totalAllocatedValue = 0;
+                            for (const col of supplierColumns) {
+                              for (const m of models) {
+                                const qty = draftAllocations[`${col.cleanName}::${m}`] || 0;
+                                totalAssigned += qty;
+                                totalAllocatedValue += qty * col.unitTotal;
+                              }
+                            }
+
+                            const remainingWtgs = selectedProject.wtgCount - totalAssigned;
+                            const weightedUnitCost = totalAssigned > 0 ? Math.round(totalAllocatedValue / totalAssigned) : 0;
+                            const isExactMatch = totalAssigned === selectedProject.wtgCount;
+                            const isOver = totalAssigned > selectedProject.wtgCount;
+
+                            return (
+                              <div className="mt-4 p-4 rounded-xl border border-border bg-card shadow-xs space-y-3">
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                  <div>
+                                    <div className="flex items-center gap-2">
+                                      <Scale className="w-4 h-4 text-primary" />
+                                      <h5 className="text-xs font-bold uppercase tracking-wider text-foreground">
+                                        Project Split & Tower Allocation
+                                      </h5>
+                                      <Badge
+                                        variant="outline"
+                                        className={`text-[10px] font-mono font-bold ${
+                                          isExactMatch
+                                            ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
+                                            : isOver
+                                              ? "bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/30"
+                                              : "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30"
+                                        }`}
+                                      >
+                                        Assigned: {totalAssigned} / {selectedProject.wtgCount} WTG
+                                        {remainingWtgs > 0 ? ` (${remainingWtgs} remaining)` : isOver ? ` (+${Math.abs(remainingWtgs)} over)` : " · Complete"}
+                                      </Badge>
+                                      {allocationsSavedMsg && (
+                                        <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                                          {allocationsSavedMsg}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                                      Assign all towers to a single supplier or split quantities across multiple suppliers and tower models.
+                                    </p>
+                                  </div>
+
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5 text-[11px]">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setSplitMode("total");
+                                          setAllocationsSavedMsg(null);
+                                        }}
+                                        className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
+                                          splitMode === "total"
+                                            ? "bg-background text-foreground shadow-xs"
+                                            : "text-muted-foreground hover:text-foreground"
+                                        }`}
+                                      >
+                                        By Total WTG
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setSplitMode("model");
+                                          setAllocationsSavedMsg(null);
+                                        }}
+                                        className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
+                                          splitMode === "model"
+                                            ? "bg-background text-foreground shadow-xs"
+                                            : "text-muted-foreground hover:text-foreground"
+                                        }`}
+                                      >
+                                        By Tower Model ({selectedProject.towerModels?.length || 1})
+                                      </button>
+                                    </div>
+
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => {
+                                        setDraftAllocations({});
+                                        setAllocationsSavedMsg(null);
+                                      }}
+                                      className="h-7 text-[11px] px-2 text-muted-foreground"
+                                    >
+                                      <RotateCcw className="w-3 h-3 mr-1" />
+                                      Clear
+                                    </Button>
+
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      disabled={isSavingAllocations || isOver}
+                                      onClick={handleSaveProjectAllocations}
+                                      className="h-7 text-[11px] px-3 bg-primary text-primary-foreground font-semibold"
+                                    >
+                                      {isSavingAllocations ? "Saving..." : "Save Allocation"}
+                                    </Button>
+                                  </div>
+                                </div>
+
+                                {splitMode === "total" ? (
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                                    {supplierColumns.map((col) => {
+                                      const key = `${col.cleanName}::All`;
+                                      const qty = draftAllocations[key] || 0;
+                                      const pct = selectedProject.wtgCount > 0
+                                        ? ((qty / selectedProject.wtgCount) * 100).toFixed(1)
+                                        : "0.0";
+                                      const subtotal = qty * col.unitTotal;
+                                      const halfCount = Math.floor(selectedProject.wtgCount / 2);
+
+                                      return (
+                                        <div
+                                          key={col.cleanName}
+                                          className={`p-3 rounded-lg border transition-colors ${
+                                            qty > 0
+                                              ? "border-emerald-500/50 bg-emerald-500/5"
+                                              : "border-border bg-muted/20"
+                                          }`}
+                                        >
+                                          <div className="flex items-center justify-between gap-2">
+                                            <span className="text-xs font-bold text-foreground truncate" title={col.cleanName}>
+                                              {col.cleanName}
+                                            </span>
+                                            <span className="text-[10px] font-mono text-muted-foreground">
+                                              {col.unitTotal.toLocaleString()} €/WTG
+                                            </span>
+                                          </div>
+
+                                          <div className="flex items-center gap-1.5 mt-2">
+                                            <Input
+                                              type="number"
+                                              min={0}
+                                              max={selectedProject.wtgCount}
+                                              value={qty}
+                                              onChange={(e) => {
+                                                const val = Math.max(0, parseInt(e.target.value || "0", 10) || 0);
+                                                setDraftAllocations((prev) => ({ ...prev, [key]: val }));
+                                                setAllocationsSavedMsg(null);
+                                              }}
+                                              className="h-7 text-xs font-mono font-bold w-20 bg-background"
+                                            />
+                                            <span className="text-[11px] text-muted-foreground">WTG</span>
+                                            <div className="ml-auto flex items-center gap-1">
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  setDraftAllocations((prev) => ({ ...prev, [key]: halfCount }));
+                                                  setAllocationsSavedMsg(null);
+                                                }}
+                                                className="text-[10px] px-1.5 py-0.5 rounded border border-border bg-background hover:bg-muted font-medium"
+                                              >
+                                                50%
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => handleSetSingleSupplier100(col.cleanName)}
+                                                className="text-[10px] px-1.5 py-0.5 rounded border border-border bg-background hover:bg-muted font-medium"
+                                              >
+                                                100%
+                                              </button>
+                                            </div>
+                                          </div>
+
+                                          <div className="flex items-center justify-between text-[10px] text-muted-foreground mt-2 pt-1.5 border-t border-border/60 font-mono">
+                                            <span>Share: {pct}%</span>
+                                            <span className="font-bold text-foreground">{subtotal.toLocaleString()} €</span>
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                ) : (
+                                  <div className="border border-border rounded-lg overflow-x-auto">
+                                    <table className="w-full text-xs border-collapse">
+                                      <thead>
+                                        <tr className="bg-muted/50 border-b border-border text-[11px]">
+                                          <th className="py-2 px-3 text-left font-bold text-foreground">Tower Model</th>
+                                          {supplierColumns.map((col) => (
+                                            <th key={col.cleanName} className="py-2 px-3 text-center font-bold text-foreground">
+                                              <div>{col.cleanName}</div>
+                                              <div className="text-[10px] font-mono font-normal text-muted-foreground">
+                                                {col.unitTotal.toLocaleString()} €/WTG
+                                              </div>
+                                            </th>
+                                          ))}
+                                          <th className="py-2 px-3 text-right font-bold text-foreground">Model Total</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody>
+                                        {models.map((model) => {
+                                          const rowTotal = supplierColumns.reduce(
+                                            (s, col) => s + (draftAllocations[`${col.cleanName}::${model}`] || 0),
+                                            0
+                                          );
+                                          return (
+                                            <tr key={model} className="border-b border-border last:border-b-0">
+                                              <td className="py-2 px-3 font-medium text-foreground">{model}</td>
+                                              {supplierColumns.map((col) => {
+                                                const key = `${col.cleanName}::${model}`;
+                                                const qty = draftAllocations[key] || 0;
+                                                return (
+                                                  <td key={col.cleanName} className="py-1.5 px-3 text-center">
+                                                    <Input
+                                                      type="number"
+                                                      min={0}
+                                                      max={selectedProject.wtgCount}
+                                                      value={qty}
+                                                      onChange={(e) => {
+                                                        const val = Math.max(0, parseInt(e.target.value || "0", 10) || 0);
+                                                        setDraftAllocations((prev) => ({ ...prev, [key]: val }));
+                                                        setAllocationsSavedMsg(null);
+                                                      }}
+                                                      className="h-7 text-xs font-mono font-bold w-20 mx-auto text-center bg-background"
+                                                    />
+                                                  </td>
+                                                );
+                                              })}
+                                              <td className="py-2 px-3 text-right font-mono font-bold text-foreground">
+                                                {rowTotal} WTG
+                                              </td>
+                                            </tr>
+                                          );
+                                        })}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                )}
+
+                                {totalAssigned > 0 && (
+                                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-border text-xs">
+                                    <div className="flex items-center gap-4 font-mono">
+                                      <span className="text-muted-foreground">
+                                        Weighted Avg / WTG:{" "}
+                                        <strong className="text-foreground">{weightedUnitCost.toLocaleString()} €</strong>
+                                      </span>
+                                      <span className="text-muted-foreground">
+                                        Total Allocated:{" "}
+                                        <strong className="text-emerald-700 dark:text-emerald-400">
+                                          {totalAllocatedValue.toLocaleString()} €
+                                        </strong>
+                                      </span>
+                                    </div>
+                                    {isOver && (
+                                      <span className="text-[11px] font-semibold text-rose-600">
+                                        Assigned WTGs cannot exceed total project scope ({selectedProject.wtgCount} WTG).
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </div>
                       )}
                     </div>

@@ -6,11 +6,24 @@ import {
   dbConversionRfqBomItems, 
   dbConversionRfqConversionItems,
   dbAwardingDecisions,
+  dbAwardingAllocations,
   dbProjectLogisticsEvaluations,
   dbProjectLogisticsItems,
   dbProjectTowerProductionSchedules
 } from "../db/migrations/schema";
 import { eq, desc, and, isNotNull } from "drizzle-orm";
+import { z } from "zod";
+
+export interface AwardingAllocation {
+  id?: string;
+  projectKey: string;
+  supplierName: string;
+  towerModel: string;
+  wtgCount: number;
+  unitCostEur: number;
+  totalCostEur: number;
+  sharePercent: number;
+}
 
 export interface AwardingPillarCost {
   pillar: "steel" | "flanges" | "internals" | "conversion" | "logistics";
@@ -152,6 +165,10 @@ export interface AwardingProject {
   decisionMatrix: AwardingDecisionBidder[];
   comments: AwardingComment[];
   history: AwardingHistoryEvent[];
+
+  // Multi-Supplier Split & Tower Model Allocations
+  towerModels: string[];
+  allocations: AwardingAllocation[];
 
   // Logistics Evaluation Template Integration (from /logistics)
   logisticsEvaluation?: {
@@ -762,11 +779,22 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
     )
     .orderBy(desc(dbMasterSchedule03Entrega.msIndex));
 
-  // Deduplicate by projectName
+  // Deduplicate by projectName and collect unique tower models per project
   const uniqueMsMap = new Map<string, typeof msRows[0]>();
+  const modelsByProjectName = new Map<string, Set<string>>();
   for (const row of msRows) {
-    if (row.projectName && !uniqueMsMap.has(row.projectName)) {
-      uniqueMsMap.set(row.projectName, row);
+    if (row.projectName) {
+      if (!uniqueMsMap.has(row.projectName)) {
+        uniqueMsMap.set(row.projectName, row);
+      }
+      if (row.fullTower) {
+        if (!modelsByProjectName.has(row.projectName)) {
+          modelsByProjectName.set(row.projectName, new Set());
+        }
+        row.fullTower.split(",").map(m => m.trim()).filter(Boolean).forEach(m => {
+          modelsByProjectName.get(row.projectName!)!.add(m);
+        });
+      }
     }
   }
 
@@ -779,12 +807,29 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
   const decisions = await db.select().from(dbAwardingDecisions);
   const decisionMap = new Map(decisions.map(d => [d.projectKey, d]));
 
-  // 4. Fetch Logistics Evaluations, Items & Capa Planning schedules
-  const [logisticsEvals, logisticsItems, capaSchedules] = await Promise.all([
+  // 4. Fetch Logistics Evaluations, Items, Capa Planning schedules & Saved Allocations
+  const [logisticsEvals, logisticsItems, capaSchedules, savedAllocations] = await Promise.all([
     db.select().from(dbProjectLogisticsEvaluations),
     db.select().from(dbProjectLogisticsItems),
     db.select().from(dbProjectTowerProductionSchedules),
+    db.select().from(dbAwardingAllocations),
   ]);
+
+  const allocationsByKey = new Map<string, AwardingAllocation[]>();
+  for (const alloc of savedAllocations) {
+    const list = allocationsByKey.get(alloc.projectKey) || [];
+    list.push({
+      id: alloc.id,
+      projectKey: alloc.projectKey,
+      supplierName: alloc.supplierName,
+      towerModel: alloc.towerModel,
+      wtgCount: alloc.wtgCount,
+      unitCostEur: alloc.unitCostEur,
+      totalCostEur: alloc.totalCostEur,
+      sharePercent: alloc.sharePercent,
+    });
+    allocationsByKey.set(alloc.projectKey, list);
+  }
 
   const projects: AwardingProject[] = [];
 
@@ -916,25 +961,42 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       }
     ];
 
+    const projName = rfq.project || `Project ${rfq.id}`;
+    const towerModelStr = rfq.model || "N149/5.X";
+    const msModels = modelsByProjectName.get(projName);
+    const towerModels = msModels && msModels.size > 0
+      ? Array.from(msModels)
+      : towerModelStr.split(",").map(m => m.trim()).filter(Boolean);
+    const projectAllocations = allocationsByKey.get(key) || allocationsByKey.get(projName) || [];
+
     const { proposal, matrix } = generateCostBreakdownMatrix(
-      rfq.project || `Project ${rfq.id}`,
+      projName,
       "Europe",
-      rfq.model || "N149/5.X",
+      towerModelStr,
       wtg,
       costPerTower,
       rfq.manufacturerName || "Qualified Tower Manufacturer"
     );
 
+    if (projectAllocations.length > 0) {
+      const uniqueSuppliers = Array.from(new Set(projectAllocations.map(a => a.supplierName)));
+      proposal.supplier = uniqueSuppliers.length === 1
+        ? uniqueSuppliers[0]
+        : `Split Award (${uniqueSuppliers.join(" + ")})`;
+    }
+
     projects.push({
       id: key,
       projectKey: key,
-      projectName: rfq.project || `Project ${rfq.id}`,
+      projectName: projName,
       country: "Europe",
       region: "EU",
-      towerModel: rfq.model || "N149/5.X",
+      towerModel: towerModelStr,
       wtgCount: wtg,
       deliveryDate: "2026-12-15",
-      recommendedManufacturer: rfq.manufacturerName || "Qualified Tower Manufacturer",
+      recommendedManufacturer: projectAllocations.length > 0
+        ? proposal.supplier
+        : (rfq.manufacturerName || "Qualified Tower Manufacturer"),
       plantLocation: "Certified EU Facility",
       transitTimeWeeks: 2,
       targetBudgetPerTower,
@@ -960,8 +1022,10 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       awardProposal: proposal,
       costBreakdownMatrix: matrix,
       decisionMatrix: generateDecisionMatrix(rfq.manufacturerName || "Qualified Tower Manufacturer", "Certified EU Facility", costPerTower, wtg, "2026-12-15", "EU"),
-      comments: generateInitialComments(rfq.project || `Project ${rfq.id}`, rfq.manufacturerName || "Qualified Tower Manufacturer", (existingDecision?.status as AwardingStatus) || (rfq.status === "Adjudicado" ? "awarded" : "ready_for_sb"), existingDecision),
-      history: generateInitialHistory(rfq.project || `Project ${rfq.id}`, (existingDecision?.status as AwardingStatus) || (rfq.status === "Adjudicado" ? "awarded" : "ready_for_sb"), "2026-12-15", existingDecision)
+      comments: generateInitialComments(projName, rfq.manufacturerName || "Qualified Tower Manufacturer", (existingDecision?.status as AwardingStatus) || (rfq.status === "Adjudicado" ? "awarded" : "ready_for_sb"), existingDecision),
+      history: generateInitialHistory(projName, (existingDecision?.status as AwardingStatus) || (rfq.status === "Adjudicado" ? "awarded" : "ready_for_sb"), "2026-12-15", existingDecision),
+      towerModels: towerModels.length > 0 ? towerModels : [towerModelStr],
+      allocations: projectAllocations,
     });
   });
 
@@ -1124,6 +1188,12 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       }
     ];
 
+    const msModels = modelsByProjectName.get(projectName);
+    const towerModels = msModels && msModels.size > 0
+      ? Array.from(msModels)
+      : towerModel.split(",").map(m => m.trim()).filter(Boolean);
+    const projectAllocations = allocationsByKey.get(key) || allocationsByKey.get(projectName) || [];
+
     const { proposal, matrix } = generateCostBreakdownMatrix(
       projectName,
       country,
@@ -1132,6 +1202,13 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       costPerTower,
       mfr
     );
+
+    if (projectAllocations.length > 0) {
+      const uniqueSuppliers = Array.from(new Set(projectAllocations.map(a => a.supplierName)));
+      proposal.supplier = uniqueSuppliers.length === 1
+        ? uniqueSuppliers[0]
+        : `Split Award (${uniqueSuppliers.join(" + ")})`;
+    }
 
     const defaultRationale = isCapaAwarded
       ? `Pre-classified as Awarded from Capa Planning (${capaOrdered || "Ordered"}).`
@@ -1146,7 +1223,7 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       towerModel,
       wtgCount: wtg,
       deliveryDate,
-      recommendedManufacturer: mfr,
+      recommendedManufacturer: projectAllocations.length > 0 ? proposal.supplier : mfr,
       plantLocation: ms.towerManufacturerCountry || "TBD",
       transitTimeWeeks: 2,
       targetBudgetPerTower: 0,
@@ -1173,7 +1250,9 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       costBreakdownMatrix: matrix,
       decisionMatrix: generateDecisionMatrix(mfr, ms.towerManufacturerCountry || "TBD", costPerTower, wtg, deliveryDate, region),
       comments: generateInitialComments(projectName, mfr, resolvedStatus, existingDecision),
-      history: generateInitialHistory(projectName, resolvedStatus, deliveryDate, existingDecision)
+      history: generateInitialHistory(projectName, resolvedStatus, deliveryDate, existingDecision),
+      towerModels: towerModels.length > 0 ? towerModels : [towerModel],
+      allocations: projectAllocations,
     });
   });
 
@@ -1245,6 +1324,80 @@ export const saveAwardingDecision = createServerFn({ method: "POST" })
       } else if (data.status === "rejected" || data.status === "revision_requested") {
         await db.update(dbConversionRfqs).set({ status: "En Re-negociación" }).where(eq(dbConversionRfqs.id, rfqId));
       }
+    }
+
+    return { success: true };
+  });
+
+const saveAllocationsSchema = z.object({
+  projectKey: z.string().min(1),
+  projectName: z.string().min(1),
+  totalProjectWtgs: z.number().int().positive(),
+  allocations: z.array(
+    z.object({
+      supplierName: z.string().min(1),
+      towerModel: z.string().min(1).default("All"),
+      wtgCount: z.number().int().nonnegative(),
+      unitCostEur: z.number().nonnegative(),
+    })
+  ),
+});
+
+export type SaveAllocationsInput = z.infer<typeof saveAllocationsSchema>;
+
+export const saveAwardingAllocations = createServerFn({ method: "POST" })
+  .inputValidator((d: SaveAllocationsInput) => saveAllocationsSchema.parse(d))
+  .handler(async ({ data }) => {
+    const now = new Date().toISOString();
+
+    await db
+      .delete(dbAwardingAllocations)
+      .where(eq(dbAwardingAllocations.projectKey, data.projectKey));
+
+    const active = data.allocations.filter((a) => a.wtgCount > 0);
+    if (active.length > 0) {
+      await db.insert(dbAwardingAllocations).values(
+        active.map((a) => ({
+          id: crypto.randomUUID(),
+          projectKey: data.projectKey,
+          projectName: data.projectName,
+          supplierName: a.supplierName,
+          towerModel: a.towerModel || "All",
+          wtgCount: a.wtgCount,
+          unitCostEur: a.unitCostEur,
+          totalCostEur: a.wtgCount * a.unitCostEur,
+          sharePercent: Number(((a.wtgCount / data.totalProjectWtgs) * 100).toFixed(1)),
+          createdAt: now,
+          updatedAt: now,
+        }))
+      );
+    }
+
+    const uniqueSuppliers = Array.from(new Set(active.map((a) => a.supplierName)));
+    const summaryLabel =
+      uniqueSuppliers.length === 0
+        ? undefined
+        : uniqueSuppliers.length === 1
+          ? uniqueSuppliers[0]
+          : `Split: ${active.map((a) => `${a.supplierName} (${a.wtgCount} WTG)`).join(" + ")}`;
+
+    const totalAssignedCost = active.reduce((sum, a) => sum + a.wtgCount * a.unitCostEur, 0);
+
+    const existingDecision = await db
+      .select()
+      .from(dbAwardingDecisions)
+      .where(eq(dbAwardingDecisions.projectKey, data.projectKey))
+      .limit(1);
+
+    if (existingDecision.length > 0 && summaryLabel) {
+      await db
+        .update(dbAwardingDecisions)
+        .set({
+          awardedManufacturer: summaryLabel,
+          finalAwardedEur: totalAssignedCost,
+          updatedAt: now,
+        })
+        .where(eq(dbAwardingDecisions.projectKey, data.projectKey));
     }
 
     return { success: true };

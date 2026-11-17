@@ -1,4 +1,4 @@
-import { pgTable, pgSchema, text, bigint, date, boolean, real, unique, timestamp, jsonb } from "drizzle-orm/pg-core"
+import { pgTable, pgSchema, text, bigint, integer, date, boolean, real, unique, timestamp, jsonb } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
 
 export const schema03Entrega = pgSchema("03_entrega");
@@ -860,6 +860,20 @@ export const dbAwardingDecisions = schema03Entrega.table("db_awarding_decisions"
   awardedManufacturer: text("awarded_manufacturer"),
   rationale: text("rationale"),
   executiveNotes: text("executive_notes"),
+  createdAt: timestamp("created_at", { mode: "string" }).defaultNow(),
+  updatedAt: timestamp("updated_at", { mode: "string" }).defaultNow(),
+});
+
+export const dbAwardingAllocations = schema03Entrega.table("db_awarding_allocations", {
+  id: text("id").primaryKey(),
+  projectKey: text("project_key").notNull(),
+  projectName: text("project_name").notNull(),
+  supplierName: text("supplier_name").notNull(),
+  towerModel: text("tower_model").notNull().default("All"),
+  wtgCount: integer("wtg_count").notNull().default(0),
+  unitCostEur: real("unit_cost_eur").notNull().default(0),
+  totalCostEur: real("total_cost_eur").notNull().default(0),
+  sharePercent: real("share_percent").notNull().default(0),
   createdAt: timestamp("created_at", { mode: "string" }).defaultNow(),
   updatedAt: timestamp("updated_at", { mode: "string" }).defaultNow(),
 });
