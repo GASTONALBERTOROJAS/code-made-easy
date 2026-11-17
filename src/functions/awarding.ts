@@ -974,7 +974,14 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       : towerModelStr.split(",").map(m => m.trim()).filter(Boolean);
     const projectAllocations = allocationsByKey.get(key) || allocationsByKey.get(projName) || [];
 
-    const resolvedRfqStatus: AwardingStatus = (existingDecision?.status as AwardingStatus) || (rfq.status === "Adjudicado" ? "awarded" : "ready_for_sb");
+    const hasAllFourPillars =
+      steelCostPerTower > 0 &&
+      flangesCostPerTower > 0 &&
+      internalsCostPerTower > 0 &&
+      convPerTower > 0;
+    const resolvedRfqStatus: AwardingStatus =
+      (existingDecision?.status as AwardingStatus) ||
+      (rfq.status === "Adjudicado" ? "awarded" : hasAllFourPillars ? "ready_for_sb" : "pending");
     const isRfqAwarded = resolvedRfqStatus === "awarded" || resolvedRfqStatus === "approved" || resolvedRfqStatus === "awarded_conditional";
 
     const { proposal, matrix } = generateCostBreakdownMatrix(
