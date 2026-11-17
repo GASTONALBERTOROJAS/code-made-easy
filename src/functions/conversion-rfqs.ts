@@ -620,9 +620,9 @@ export const generateRfqToken = createServerFn({ method: "POST" })
     await db.insert(dbConversionRfqAuditLog).values({
       id: crypto.randomUUID(),
       rfqId: data.rfqId,
-      action: "Enlace Mágico Enviado",
-      newValue: `Caduca en: ${data.deadlineDays} días`,
-      justification: "Solicitud de cotización oficial externa (TCO Baseline congelado)",
+      action: "Portal Links Dispatched",
+      newValue: `Expires in: ${data.deadlineDays} days`,
+      justification: "Official external RFQ & Logistics portal links dispatched (TCO Baseline frozen)",
       userName: "Nordex Supply Chain"
     });
       

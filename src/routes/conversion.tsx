@@ -6199,154 +6199,91 @@ function ConversionPage() {
       {/* DIALOG SHEET 1: RFQ DETAIL */}
       <Sheet open={!!selectedRfq} onOpenChange={(open) => !open && setSelectedRfq(null)}>
         {selectedRfq && (
-          <SheetContent className="sm:max-w-xl w-[90vw] overflow-y-auto bg-background border-border text-foreground">
-            <SheetHeader className="mb-6 border-b border-border pb-4">
-              <SheetTitle className="text-foreground text-lg flex items-center gap-2">
-                <FileText className="h-5 w-5 text-primary" />
-                {t("conversion.detail.title")}
-              </SheetTitle>
-              <SheetDescription className="text-muted-foreground">
-                {t("conversion.detail.sub")} - <strong>{selectedRfq.id}</strong>
-              </SheetDescription>
-            </SheetHeader>
-
-            <div className="space-y-6">
-              {selectedRfq.prefillMatchTier && (
-                <div className={`p-3.5 rounded-xl border flex items-center justify-between text-xs ${
-                  selectedRfq.prefillMatchTier === "cra"
-                    ? "bg-purple-500/10 border-purple-500/30 text-purple-900 dark:text-purple-200"
-                    : selectedRfq.prefillMatchTier === "spot" || selectedRfq.prefillMatchTier === "exact"
-                    ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-900 dark:text-emerald-200"
-                    : "bg-blue-500/10 border-blue-500/30 text-blue-900 dark:text-blue-200"
-                }`}>
-                  <div className="flex items-center gap-2.5">
-                    <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                      selectedRfq.prefillMatchTier === "cra"
-                        ? "bg-purple-500"
-                        : selectedRfq.prefillMatchTier === "spot" || selectedRfq.prefillMatchTier === "exact"
-                        ? "bg-emerald-500"
-                        : "bg-blue-500"
-                    }`} />
-                    <div>
-                      <span className="font-bold text-foreground block">
-                        {selectedRfq.prefillMatchTier === "cra"
-                          ? `CRA Framework Agreement Rates (${selectedRfq.conversionContract || 'Contractual Reference'})`
-                          : selectedRfq.prefillMatchTier === "spot"
-                          ? "SPOT Historical Baseline (100% FCA Workshop Gate)"
-                          : selectedRfq.prefillMatchTier === "exact"
-                          ? "Pre-filled from Previous Quotation (Exact Match)"
-                          : "Pre-filled Workshop Baseline (Transport Open)"}
-                      </span>
-                      <p className="text-[11px] text-muted-foreground mt-0.5">
-                        {selectedRfq.prefillMatchTier === "cra"
-                          ? `Rates pre-filled under commercial agreement ${selectedRfq.conversionContract}. Tower fabrication is strictly FCA.`
-                          : `Historical baseline sourced organically from project "${selectedRfq.prefillSourceProject ?? 'previous tender'}" (${selectedRfq.prefillSourceDate ?? 'historical tender'}). Strictly FCA.`}
-                      </p>
-                    </div>
-                  </div>
-                  <Badge variant="outline" className={`text-[10px] font-mono shrink-0 ${
-                    selectedRfq.prefillMatchTier === "cra"
-                      ? "border-purple-500/40 text-purple-600 bg-purple-500/10"
-                      : selectedRfq.prefillMatchTier === "spot" || selectedRfq.prefillMatchTier === "exact"
-                      ? "border-emerald-500/40 text-emerald-600 bg-emerald-500/10"
-                      : "border-blue-500/40 text-blue-600 bg-blue-500/10"
-                  }`}>
-                    {selectedRfq.prefillMatchTier === "cra" ? "CRA Framework" : "100% FCA Baseline"}
-                  </Badge>
-                </div>
-              )}
-
-              {/* Executive Info Box */}
-              <div className="grid grid-cols-2 gap-4 p-4 rounded-xl bg-muted/50 border border-border/50">
-                <div>
-                  <span className="text-[11px] text-muted-foreground uppercase tracking-wider">
-                    {t("conversion.col.project")}
-                  </span>
-                  <div className="text-sm font-semibold mt-0.5">{selectedRfq.project}</div>
-                </div>
-                <div>
-                  <span className="text-[11px] text-muted-foreground uppercase tracking-wider">
-                    {t("conversion.col.manufacturer")}
-                  </span>
-                  <div className="text-sm font-semibold mt-0.5">{selectedRfq.manufacturer}</div>
-                </div>
-                <div>
-                  <span className="text-[11px] text-muted-foreground uppercase tracking-wider">
-                    {t("conversion.detail.sent")}
-                  </span>
-                  <div className="text-sm font-semibold mt-0.5">{selectedRfq.date}</div>
-                </div>
-                <div>
-                  <span className="text-[11px] text-muted-foreground uppercase tracking-wider">
-                    {t("conversion.detail.currentStatus")}
-                  </span>
-                  <div className="flex items-center gap-1.5 mt-0.5">
+          <SheetContent className="sm:max-w-[820px] w-[92vw] flex flex-col p-0 bg-background border-border text-foreground overflow-hidden">
+            {/* Fixed Top Header + Compact Executive Summary */}
+            <div className="p-6 pb-4 border-b border-border bg-muted/10 shrink-0 space-y-4">
+              <SheetHeader className="space-y-1">
+                <div className="flex items-center justify-between pr-6">
+                  <SheetTitle className="text-foreground text-lg flex items-center gap-2">
+                    <FileText className="h-5 w-5 text-primary" />
+                    {t("conversion.detail.title")}
+                    <span className="text-xs font-mono font-semibold text-muted-foreground bg-muted px-2 py-0.5 rounded border border-border/60">
+                      {selectedRfq.id}
+                    </span>
+                  </SheetTitle>
+                  <div>
                     {selectedRfq.status === "Cotizado" && (
-                      <span className="text-emerald-400 font-semibold text-sm">Quoted</span>
+                      <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30">Quoted</Badge>
                     )}
                     {selectedRfq.status === "Pendiente" && (
-                      <span className="text-yellow-500 font-semibold text-sm">Pending</span>
+                      <Badge className="bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30">Pending</Badge>
+                    )}
+                    {selectedRfq.status === "En Revisión" && (
+                      <Badge className="bg-orange-500/15 text-orange-600 dark:text-orange-400 border-orange-500/30">Under Review</Badge>
                     )}
                     {selectedRfq.status === "En Re-negociación" && (
-                      <span className="text-blue-400 font-semibold text-sm">Under Negotiation</span>
+                      <Badge className="bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30">Under Negotiation</Badge>
                     )}
                     {selectedRfq.status === "Rechazado" && (
-                      <span className="text-red-400 font-semibold text-sm">
-                        Rejected -{" "}
-                        {selectedRfq.rejectionReason
-                          ? t(`conversion.reason.${selectedRfq.rejectionReason}` as any)
-                          : ""}
-                      </span>
+                      <Badge className="bg-red-500/15 text-red-600 dark:text-red-400 border-red-500/30">Rejected</Badge>
                     )}
-                    {selectedRfq.status === "No Asignado" && (
-                      <span className="text-gray-400 font-semibold text-sm">
-                        Unassigned - Capacity allocated to other bidders
-                      </span>
+                    {selectedRfq.status === "Adjudicado" && (
+                      <Badge className="bg-emerald-600 text-white">Awarded</Badge>
                     )}
                   </div>
                 </div>
+                <SheetDescription className="text-xs text-muted-foreground">
+                  {t("conversion.detail.sub")}
+                </SheetDescription>
+              </SheetHeader>
+
+              {/* Compact 3-Column Executive Info Box */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-5 gap-y-2.5 p-3.5 rounded-xl bg-muted/40 border border-border/50 text-xs">
                 <div>
-                  <span className="text-[11px] text-muted-foreground uppercase tracking-wider">
-                    Net Weight (NX)
+                  <span className="text-[10px] text-muted-foreground uppercase tracking-wider block">
+                    {t("conversion.col.project")}
                   </span>
-                  <div className="text-sm font-semibold font-mono mt-0.5">
-                    {selectedRfq.steel ? `${selectedRfq.steel.toLocaleString()} t` : "-"}
+                  <div className="font-semibold text-foreground truncate">{selectedRfq.project}</div>
+                </div>
+                <div>
+                  <span className="text-[10px] text-muted-foreground uppercase tracking-wider block">
+                    {t("conversion.col.manufacturer")}
+                  </span>
+                  <div className="font-semibold text-foreground truncate">{selectedRfq.manufacturer}</div>
+                </div>
+                <div>
+                  <span className="text-[10px] text-muted-foreground uppercase tracking-wider block">
+                    {t("conversion.detail.sent")} &amp; Volume
+                  </span>
+                  <div className="font-semibold text-foreground">
+                    {selectedRfq.date} <span className="text-muted-foreground font-normal">· {selectedRfq.qty || 0} WTG</span>
                   </div>
                 </div>
                 <div>
-                  <span className="text-[11px] text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-                    <span>Gross Weight (TM)</span>
-                    <span className="text-[10px] text-primary bg-primary/10 px-1.5 py-0.2 rounded font-mono font-medium">
-                      +{selectedRfq.scrapRate ?? 3.0}% scrap
+                  <span className="text-[10px] text-muted-foreground uppercase tracking-wider block">
+                    Net / Gross Weight
+                  </span>
+                  <div className="font-semibold font-mono text-foreground flex items-center gap-1.5">
+                    <span>{selectedRfq.steel ? `${selectedRfq.steel.toLocaleString()} t` : "-"}</span>
+                    <span className="text-muted-foreground">/</span>
+                    <span className="text-primary">
+                      {selectedRfq.grossSteel
+                        ? `${selectedRfq.grossSteel.toLocaleString()} t`
+                        : selectedRfq.steel
+                        ? `${Math.round(selectedRfq.steel * 1.03).toLocaleString()} t`
+                        : "-"}
                     </span>
-                  </span>
-                  <div className="text-sm font-semibold font-mono mt-0.5 text-primary">
-                    {selectedRfq.grossSteel
-                      ? `${selectedRfq.grossSteel.toLocaleString()} t`
-                      : selectedRfq.steel
-                      ? `${Math.round(selectedRfq.steel * 1.03).toLocaleString()} t`
-                      : "-"}
+                    <span className="text-[9px] text-primary bg-primary/10 px-1 py-0.2 rounded">
+                      +{selectedRfq.scrapRate ?? 3.0}%
+                    </span>
                   </div>
                 </div>
                 <div>
-                  <span className="text-[11px] text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-                    <span>Flanges Currency & FX</span>
+                  <span className="text-[10px] text-muted-foreground uppercase tracking-wider block">
+                    Conversion Contract
                   </span>
-                  <div className="text-sm font-semibold font-mono mt-0.5 flex items-center gap-2">
-                    <span className="text-foreground">{selectedRfq.flangeCurrency || "EUR"}</span>
-                    {selectedRfq.flangeCurrency && selectedRfq.flangeCurrency !== "EUR" && (
-                      <span className="text-[10px] text-primary bg-primary/10 px-1.5 py-0.2 rounded font-mono font-medium">
-                        FX TM: {selectedRfq.flangeExchangeRate || (selectedRfq.flangeCurrency === "USD" ? 1.08 : 7.82)}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <div>
-                  <span className="text-[11px] text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-                    <span>Conversion Contract (CRA)</span>
-                  </span>
-                  <div className="text-sm font-semibold font-mono mt-0.5 flex items-center gap-2">
-                    <Badge variant="outline" className={`text-[10px] font-mono ${
+                  <div className="font-semibold font-mono mt-0.5">
+                    <Badge variant="outline" className={`text-[10px] font-mono h-5 ${
                       selectedRfq.conversionContract && selectedRfq.conversionContract !== "SPOT"
                         ? "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30 font-bold"
                         : "bg-muted text-muted-foreground border-border"
@@ -6356,11 +6293,11 @@ function ConversionPage() {
                   </div>
                 </div>
                 <div>
-                  <span className="text-[11px] text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-                    <span>Delivery Scope (Incoterm)</span>
+                  <span className="text-[10px] text-muted-foreground uppercase tracking-wider block">
+                    Delivery Scope (Incoterm)
                   </span>
-                  <div className="text-sm font-semibold font-mono mt-0.5 flex items-center gap-2">
-                    <Badge variant="outline" className="text-[10px] font-mono bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 font-bold">
+                  <div className="font-semibold font-mono mt-0.5">
+                    <Badge variant="outline" className="text-[10px] font-mono h-5 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 font-bold">
                       {selectedRfq.offeredIncoterm || "FCA"} — Plant Gate
                     </Badge>
                   </div>
@@ -6369,23 +6306,152 @@ function ConversionPage() {
 
               {/* Status Alert for Rejections */}
               {selectedRfq.status === "Rechazado" && (
-                <div className="p-4 rounded-xl bg-red-950/20 border border-red-500/20 flex gap-3">
-                  <AlertTriangle className="h-5 w-5 text-red-400 shrink-0 mt-0.5" />
-                  <div className="space-y-1">
-                    <div className="text-sm font-bold text-red-300">Rejection Reason</div>
-                    <p className="text-xs text-red-200/80">
-                      The manufacturer has declined to participate quoting the following reason:{" "}
-                      <strong>
-                        {selectedRfq.rejectionReason
-                          ? t(`conversion.reason.${selectedRfq.rejectionReason}` as any)
-                          : ""}
-                      </strong>
-                      .
-                    </p>
+                <div className="p-3 rounded-xl bg-red-950/20 border border-red-500/20 flex gap-2.5 text-xs">
+                  <AlertTriangle className="h-4 w-4 text-red-400 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-bold text-red-300">Rejection Reason: </span>
+                    <span className="text-red-200/80">
+                      {selectedRfq.rejectionReason
+                        ? t(`conversion.reason.${selectedRfq.rejectionReason}` as any)
+                        : "Not specified"}
+                    </span>
                   </div>
                 </div>
               )}
+            </div>
 
+            {/* Tabbed Content Area (Eliminates long vertical scroll) */}
+            <Tabs defaultValue="overview" className="flex-1 flex flex-col min-h-0">
+              <div className="px-6 pt-2.5 border-b border-border/60 bg-background shrink-0">
+                <TabsList className="h-9 bg-muted/60 p-1 gap-1">
+                  <TabsTrigger value="overview" className="text-xs h-7 px-3.5">
+                    Overview &amp; Timeline
+                  </TabsTrigger>
+                  <TabsTrigger value="direct-buy" className="text-xs h-7 px-3.5">
+                    Direct Buy &amp; Supply Chain
+                  </TabsTrigger>
+                  <TabsTrigger value="conversion" className="text-xs h-7 px-3.5">
+                    Conversion Breakdown
+                  </TabsTrigger>
+                </TabsList>
+              </div>
+
+              {/* TAB 1: OVERVIEW & TIMELINE */}
+              <TabsContent value="overview" className="flex-1 overflow-y-auto p-6 m-0 space-y-5">
+                {selectedRfq.prefillMatchTier && (
+                  <div className={`p-3 rounded-xl border flex items-center justify-between text-xs ${
+                    selectedRfq.prefillMatchTier === "cra"
+                      ? "bg-purple-500/10 border-purple-500/30 text-purple-900 dark:text-purple-200"
+                      : selectedRfq.prefillMatchTier === "spot" || selectedRfq.prefillMatchTier === "exact"
+                      ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-900 dark:text-emerald-200"
+                      : "bg-blue-500/10 border-blue-500/30 text-blue-900 dark:text-blue-200"
+                  }`}>
+                    <div className="flex items-center gap-2.5">
+                      <div className={`w-2 h-2 rounded-full shrink-0 ${
+                        selectedRfq.prefillMatchTier === "cra"
+                          ? "bg-purple-500"
+                          : selectedRfq.prefillMatchTier === "spot" || selectedRfq.prefillMatchTier === "exact"
+                          ? "bg-emerald-500"
+                          : "bg-blue-500"
+                      }`} />
+                      <div>
+                        <span className="font-bold text-foreground block">
+                          {selectedRfq.prefillMatchTier === "cra"
+                            ? `CRA Framework Agreement Rates (${selectedRfq.conversionContract || 'Contractual Reference'})`
+                            : selectedRfq.prefillMatchTier === "spot"
+                            ? "SPOT Historical Baseline (100% FCA Workshop Gate)"
+                            : selectedRfq.prefillMatchTier === "exact"
+                            ? "Pre-filled from Previous Quotation (Exact Match)"
+                            : "Pre-filled Workshop Baseline (Transport Open)"}
+                        </span>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">
+                          {selectedRfq.prefillMatchTier === "cra"
+                            ? `Rates pre-filled under commercial agreement ${selectedRfq.conversionContract}. Tower fabrication is strictly FCA.`
+                            : `Historical baseline sourced organically from project "${selectedRfq.prefillSourceProject ?? 'previous tender'}" (${selectedRfq.prefillSourceDate ?? 'historical tender'}). Strictly FCA.`}
+                        </p>
+                      </div>
+                    </div>
+                    <Badge variant="outline" className="text-[10px] font-mono shrink-0">
+                      {selectedRfq.prefillMatchTier === "cra" ? "CRA Framework" : "100% FCA Baseline"}
+                    </Badge>
+                  </div>
+                )}
+
+                {/* Quick Financial Summary */}
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="p-3 rounded-xl border border-border bg-muted/20">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block">
+                      Conversion / WTG
+                    </span>
+                    <span className="text-base font-bold font-mono text-foreground mt-0.5 block">
+                      {(() => {
+                        const sum = (selectedRfq.conversionItems || []).reduce((acc, c) => acc + (Number(c.cost) || 0), 0);
+                        return sum > 0 ? `€ ${sum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "Pending";
+                      })()}
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-xl border border-border bg-muted/20">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block">
+                      Flanges Currency
+                    </span>
+                    <span className="text-base font-bold font-mono text-foreground mt-0.5 block">
+                      {selectedRfq.flangeCurrency || "EUR"}
+                      {selectedRfq.flangeCurrency && selectedRfq.flangeCurrency !== "EUR" && (
+                        <span className="text-[10px] text-primary ml-1.5 font-normal">
+                          (FX: {selectedRfq.flangeExchangeRate || 1.0})
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-xl border border-border bg-primary/5">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-primary block">
+                      Tower Total Landed
+                    </span>
+                    <span className="text-base font-bold font-mono text-primary mt-0.5 block">
+                      {selectedRfq.totalLandedCost
+                        ? `€ ${Number(selectedRfq.totalLandedCost).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                        : "Pending"}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Compact Activity Timeline */}
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-3 flex items-center gap-2">
+                    <Activity className="h-3.5 w-3.5 text-primary" />
+                    Activity Timeline
+                  </h3>
+                  <div className="relative pl-6 space-y-3 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-border">
+                    {auditLogs.map((log: any) => (
+                      <div key={log.id} className="relative">
+                        <div className="absolute -left-[19px] top-1.5 w-3 h-3 rounded-full border-2 border-primary bg-background" />
+                        <div className="p-3 rounded-lg border border-border bg-muted/20 text-xs">
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <span className="font-bold text-foreground">{log.action}</span>
+                            <span className="text-[10px] text-muted-foreground font-mono">
+                              {new Date(log.timestamp).toLocaleString()}
+                            </span>
+                          </div>
+                          {log.newValue && (
+                            <div className="text-foreground/85 mb-1">{log.newValue}</div>
+                          )}
+                          <div className="text-[11px] text-muted-foreground italic">
+                            &ldquo;{log.justification}&rdquo; — {log.userName}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                    {auditLogs.length === 0 && (
+                      <div className="text-xs text-muted-foreground py-4 pl-2">
+                        No activity logged for this RFQ yet.
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </TabsContent>
+
+              {/* TAB 2: DIRECT BUY & SUPPLY CHAIN */}
+              <TabsContent value="direct-buy" className="flex-1 overflow-y-auto p-6 m-0 space-y-6">
               {/* Dynamic BOM Table */}
               <div className="space-y-4">
                 <h3 className="text-sm font-semibold border-b border-border/50 pb-2 text-foreground">
@@ -6696,7 +6762,10 @@ function ConversionPage() {
                   </div>
                 </div>
               </div>
+              </TabsContent>
 
+              {/* TAB 3: CONVERSION BREAKDOWN */}
+              <TabsContent value="conversion" className="flex-1 overflow-y-auto p-6 m-0 space-y-4">
               {/* Dynamic Conversion Breakdown */}
               <div className="space-y-4">
                 <h3 className="text-sm font-semibold border-b border-border/50 pb-2 text-foreground">
@@ -6805,84 +6874,30 @@ function ConversionPage() {
                   </Table>
                 </div>
               </div>
+              </TabsContent>
+            </Tabs>
 
-              {/* AUDIT LOGS TIMELINE */}
-              <div className="mt-8">
-                <h3 className="text-sm font-semibold mb-4 text-foreground">
-                  Activity Timeline
-                </h3>
-                <div className="space-y-4 relative before:absolute before:inset-0 before:ml-5 before:-translate-x-px md:before:mx-auto md:before:translate-x-0 before:h-full before:w-0.5 before:bg-gradient-to-b before:from-transparent before:via-border before:to-transparent">
-                  {auditLogs.map((log: any) => (
-                    <div
-                      key={log.id}
-                      className="relative flex items-center justify-between md:justify-normal md:odd:flex-row-reverse group is-active"
-                    >
-                      <div className="flex items-center justify-center w-10 h-10 rounded-full border border-border bg-background shadow shrink-0 md:order-1 md:group-odd:-translate-x-1/2 md:group-even:translate-x-1/2 z-10">
-                        <Activity className="h-4 w-4 text-muted-foreground" />
-                      </div>
-                      <div className="w-[calc(100%-4rem)] md:w-[calc(50%-2.5rem)] p-4 rounded-xl border border-border bg-muted/30 shadow-sm">
-                        <div className="flex items-center justify-between mb-1">
-                          <div className="font-bold text-sm text-foreground">{log.action}</div>
-                          <div className="text-xs text-muted-foreground font-medium">
-                            {new Date(log.timestamp).toLocaleString()}
-                          </div>
-                        </div>
-                        <div className="text-xs text-foreground/80 mb-2">{log.newValue}</div>
-                        <div className="text-xs text-muted-foreground italic">
-                          "{log.justification}" — {log.userName}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                  {auditLogs.length === 0 && (
-                    <div className="text-sm text-muted-foreground text-center py-4">
-                      No activity logged for this RFQ yet.
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <SheetFooter className="mt-8 border-t border-border pt-4 flex gap-2 justify-between">
+            <SheetFooter className="px-6 py-4 border-t border-border bg-muted/10 shrink-0 flex gap-2 justify-between">
               <div>
                 {selectedRfq.status === "Pendiente" && (
-                  <div className="flex items-center gap-2">
-                    <Button
-                      onClick={() => {
-                        setPortalGrossSteel(selectedRfq.grossSteel || Math.round((selectedRfq.steel || 0) * 1.03));
-                        setPortalFlangeCurrency(selectedRfq.flangeCurrency || "EUR");
-                        setPortalFlangeFxRate(selectedRfq.flangeExchangeRate || (selectedRfq.flangeCurrency === "USD" ? 1.08 : selectedRfq.flangeCurrency === "RMB" ? 7.82 : 1.0));
-                        const initialInputs: Record<string, number> = {};
-                        selectedRfq.conversionItems?.forEach((item) => {
-                          initialInputs[item.id] = Number(item.cost) || 0;
-                        });
-                        setPortalInputs(initialInputs);
-                        setIsSimulatingPortal(true);
-                      }}
-                      className="bg-amber-600 hover:bg-amber-700 text-white text-xs h-9 px-4 rounded-lg flex items-center gap-2"
-                    >
-                      <Activity className="h-4 w-4" />
-                      Simulate Supplier Portal
-                    </Button>
-                    <Button
-                      onClick={() => {
-                        const matchedMfr = manufacturers.find(
-                          (m) => m.name.toLowerCase() === (selectedRfq.manufacturer || "").toLowerCase()
-                        );
-                        const rfqContacts = (matchedMfr?.contacts || []).filter(
-                          (c: any) => c.receivesRfq !== false && c.email
-                        );
-                        if (rfqContacts.length > 0 && !emailSupplier) {
-                          setEmailSupplier(rfqContacts.map((c: any) => c.email).join(", "));
-                        }
-                        setIsSendingEmail(true);
-                      }}
-                      className="bg-blue-600 hover:bg-blue-700 text-white text-xs h-9 px-4 rounded-lg flex items-center gap-2"
-                    >
-                      <Mail className="h-4 w-4" />
-                      Send Magic Link Email
-                    </Button>
-                  </div>
+                  <Button
+                    onClick={() => {
+                      const matchedMfr = manufacturers.find(
+                        (m) => m.name.toLowerCase() === (selectedRfq.manufacturer || "").toLowerCase()
+                      );
+                      const rfqContacts = (matchedMfr?.contacts || []).filter(
+                        (c: any) => c.receivesRfq !== false && c.email
+                      );
+                      if (rfqContacts.length > 0 && !emailSupplier) {
+                        setEmailSupplier(rfqContacts.map((c: any) => c.email).join(", "));
+                      }
+                      setIsSendingEmail(true);
+                    }}
+                    className="bg-blue-600 hover:bg-blue-700 text-white text-xs h-9 px-4 rounded-lg flex items-center gap-2"
+                  >
+                    <Mail className="h-4 w-4" />
+                    Dispatch RFQ &amp; Logistics Links
+                  </Button>
                 )}
                 {selectedRfq.status === "En Revisión" && (
                   <Button
@@ -7354,9 +7369,9 @@ function ConversionPage() {
           ) : (
             <>
               <DialogHeader>
-                <DialogTitle>Send Magic Link to {selectedRfq?.manufacturer}</DialogTitle>
+                <DialogTitle>Dispatch RFQ &amp; Logistics Links — {selectedRfq?.manufacturer}</DialogTitle>
                 <DialogDescription>
-                  An email will be sent to the supplier with a secure link to submit a quotation for RFQ <strong>{selectedRfq?.id}</strong>. Simultaneously, the Logistics department will be notified.
+                  Secure portal links will be generated and dispatched for RFQ <strong>{selectedRfq?.id}</strong> (both for the Tower Manufacturer and Logistics). You will get an instant preview of both links.
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-4 py-4">
@@ -7488,7 +7503,7 @@ function ConversionPage() {
                   }}
                   disabled={!emailSupplier || isEmailing}
                 >
-                  {isEmailing ? "Sending..." : "Send Secure Magic Link"}
+                  {isEmailing ? "Dispatching..." : "Dispatch RFQ & Logistics Links"}
                 </Button>
               </DialogFooter>
             </>
