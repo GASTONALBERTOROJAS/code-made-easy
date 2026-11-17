@@ -1282,6 +1282,37 @@ function PortalQuotePage() {
     // 7. Tower Aviation warning lights installation heights reference
     const aviationHeightsStr = "Aviation warning lights tower – available standard installation height(s) Ref .: E0004677289 (Germany), 2021169EN (RoW)";
 
+    // 8. Conditional Fire Detection & Fire Alarm Systems from TCO activeOptions
+    const activeOptions: any[] = Array.isArray(tcoData?.activeOptions) ? tcoData.activeOptions : [];
+    const fireOptions = activeOptions.filter((opt: any) => {
+      if (opt?.status !== "YES") return false;
+      const nameLower = (opt?.name || "").toLowerCase();
+      return nameLower.includes("fire detection") || nameLower.includes("fire alarm");
+    });
+
+    const dynamicFireRows = fireOptions.map((opt: any, idx: number) => {
+      const cleanName = String(opt.name || "").split("Ref .:")[0].split("Base system")[0].trim();
+      const specParts = [
+        cleanName,
+        opt.refDocument ? `(${opt.refDocument})` : "",
+        opt.comments ? `— ${opt.comments}` : "",
+      ].filter(Boolean);
+      const isAlarm = cleanName.toLowerCase().includes("alarm");
+      const isNacelleOnly = cleanName.toLowerCase().includes("nacelle") && !cleanName.toLowerCase().includes("tower");
+
+      return {
+        id: `tco-fire-${opt.id || idx}`,
+        category: "Fire Safety & Protection",
+        parameter: isAlarm
+          ? "Fire Detection / Alarm System"
+          : isNacelleOnly
+            ? "Fire Detection System (Nacelle)"
+            : "Fire Detection System",
+        specification: specParts.join(" "),
+        impact: "Fire Detection / Alarm Cabling & Mounting Provisions",
+      };
+    });
+
     return [
       {
         id: "tco-paint",
@@ -1339,6 +1370,7 @@ function PortalQuotePage() {
         specification: climateStr,
         impact: "Steel Sub-grade & Low-Temp Consumables",
       },
+      ...dynamicFireRows,
     ];
   }, [tcoData, rfq]);
   const netSteel = Number(rfq?.steelTonnage) || 0;
