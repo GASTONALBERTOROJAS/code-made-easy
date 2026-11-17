@@ -878,6 +878,31 @@ export const dbAwardingAllocations = schema03Entrega.table("db_awarding_allocati
   updatedAt: timestamp("updated_at", { mode: "string" }).defaultNow(),
 });
 
+export const dbAwardingComments = schema03Entrega.table("db_awarding_comments", {
+  id: text("id").primaryKey(),
+  projectKey: text("project_key").notNull(),
+  projectName: text("project_name").notNull(),
+  authorId: text("author_id").notNull(),
+  authorName: text("author_name").notNull(),
+  authorRole: text("author_role").notNull(),
+  content: text("content").notNull(),
+  mentionedUserIds: text("mentioned_user_ids"), // JSON array of user IDs
+  createdAt: timestamp("created_at", { mode: "string" }).defaultNow(),
+});
+
+export const dbUserNotifications = schema03Entrega.table("db_user_notifications", {
+  id: text("id").primaryKey(),
+  recipientUserId: text("recipient_user_id").notNull(),
+  recipientRoleId: text("recipient_role_id").notNull(),
+  authorName: text("author_name").notNull(),
+  authorRole: text("author_role").notNull(),
+  projectKey: text("project_key").notNull(),
+  projectName: text("project_name").notNull(),
+  commentContent: text("comment_content").notNull(),
+  isRead: boolean("is_read").notNull().default(false),
+  createdAt: timestamp("created_at", { mode: "string" }).defaultNow(),
+});
+
 // Conversion Settings (Auto-rules, Handling Fee defaults, etc.)
 export const dbConversionSettings = schema03Entrega.table("db_conversion_settings", {
   key: text("key").primaryKey(),

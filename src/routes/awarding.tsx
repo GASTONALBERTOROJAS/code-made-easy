@@ -57,7 +57,7 @@ import {
   FileSpreadsheet
 } from "lucide-react";
 import type { AwardingComment, AwardingHistoryEvent, AwardingDecisionBidder, AwardingStatus, AwardingAllocation } from "@/functions/awarding";
-import { getAwardingProjects, saveAwardingDecision, saveAwardingAllocations, type AwardingProject } from "@/functions/awarding";
+import { getAwardingProjects, saveAwardingDecision, saveAwardingAllocations, saveAwardingComment, type AwardingProject } from "@/functions/awarding";
 import { useRole, REAL_USERS, type UserProfile } from "@/lib/role";
 import { useNotifications } from "@/lib/hooks/use-notifications";
 import { toast } from "sonner";
@@ -211,7 +211,29 @@ function AwardingPage() {
 
   // Comments feed state
   const [newCommentText, setNewCommentText] = useState("");
-  const { addNotification } = useNotifications();
+  const { addNotification, refreshNotifications } = useNotifications();
+
+  // Deep-link from notification alerts: /awarding?project=<projectKey>&tab=comments
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const targetProject = params.get("project");
+    const targetTab = params.get("tab");
+    if (targetProject) {
+      const match = projects.find(
+        (p) =>
+          p.projectKey.toLowerCase() === targetProject.toLowerCase() ||
+          p.id.toLowerCase() === targetProject.toLowerCase() ||
+          p.projectName.toLowerCase() === targetProject.toLowerCase()
+      );
+      if (match) {
+        setSelectedProjectId(match.id);
+        if (targetTab === "comments" || targetTab === "history" || targetTab === "decision_matrix") {
+          setActiveDetailTab(targetTab);
+        }
+      }
+    }
+  }, [projects]);
 
   // Mention system state (@tagging)
   const [mentionSearch, setMentionSearch] = useState<string | null>(null);
@@ -540,15 +562,16 @@ function AwardingPage() {
     return totalBudget > 0 ? Number(((totalSavings / totalBudget) * 100).toFixed(1)) : 0;
   }, [projects, totalSavings]);
 
-  const handleAddComment = () => {
+  const handleAddComment = async () => {
     if (!selectedProject || !newCommentText.trim()) return;
+    const trimmedContent = newCommentText.trim();
     const nowStr = new Date().toISOString().replace("T", " ").substring(0, 16);
     const newCmt: AwardingComment = {
       id: `cmt-${Date.now()}`,
       author: currentUser.name,
       role: currentUser.roleTitle,
       timestamp: nowStr,
-      content: newCommentText.trim(),
+      content: trimmedContent,
       type: "general"
     };
 
@@ -557,33 +580,27 @@ function AwardingPage() {
       timestamp: nowStr,
       user: `${currentUser.name} (${currentUser.roleTitle})`,
       action: "Committee Note Recorded",
-      details: newCommentText.trim().substring(0, 100) + (newCommentText.length > 100 ? "..." : ""),
+      details: trimmedContent.substring(0, 100) + (trimmedContent.length > 100 ? "..." : ""),
       type: "status"
     };
 
-    // Scan for mentions and notify tagged users
+    // Scan for @mentions and resolve matching REAL_USERS (with their module/roleId)
     const mentionRegex = /@([A-Za-zÀ-ÿ]+(?:\s+[A-Za-zÀ-ÿ]+)*)/g;
-    const mentionedMatches = newCommentText.match(mentionRegex) || [];
-    const mentionedNames = [...new Set(mentionedMatches.map((m) => m.slice(1)))];
+    const mentionedMatches = trimmedContent.match(mentionRegex) || [];
+    const mentionedNames = [...new Set(mentionedMatches.map((m) => m.slice(1).trim()))];
 
-    if (mentionedNames.length > 0) {
-      mentionedNames.forEach((name) => {
-        addNotification({
-          type: "mention",
-          severity: "INFO",
-          message: `${currentUser.name} tagged you in ${selectedProject.projectName}`,
-          context: [
-            `Project: ${selectedProject.projectName}`,
-            `Note: "${newCommentText.trim().substring(0, 100)}${newCommentText.length > 100 ? "..." : ""}"`,
-            `Author: ${currentUser.name} (${currentUser.roleTitle})`,
-          ],
-          relatedProjectId: selectedProject.projectKey,
-        });
-      });
-
-      toast.success(`Tagged ${mentionedNames.map((n) => `@${n}`).join(", ")}`, {
-        description: `Notification dispatched to ${mentionedNames.length} colleague(s) in Nordex ERP.`,
-      });
+    const matchedUsers: UserProfile[] = [];
+    for (const rawName of mentionedNames) {
+      const lower = rawName.toLowerCase();
+      const found = REAL_USERS.find(
+        (u) =>
+          u.name.toLowerCase() === lower ||
+          u.name.toLowerCase().startsWith(lower) ||
+          lower.startsWith(u.name.toLowerCase())
+      );
+      if (found && !matchedUsers.some((m) => m.id === found.id)) {
+        matchedUsers.push(found);
+      }
     }
 
     setProjects((prev) =>
@@ -599,6 +616,42 @@ function AwardingPage() {
     );
     setNewCommentText("");
     setMentionSearch(null);
+
+    try {
+      await saveAwardingComment({
+        data: {
+          projectKey: selectedProject.projectKey,
+          projectName: selectedProject.projectName,
+          authorId: currentUser.id,
+          authorName: currentUser.name,
+          authorRole: currentUser.roleTitle,
+          content: trimmedContent,
+          mentions: matchedUsers.map((u) => ({ userId: u.id, roleId: u.roleId })),
+        },
+      });
+      await refreshNotifications();
+    } catch {
+      // Fallback local notification if DB call fails
+      matchedUsers.forEach((u) => {
+        addNotification({
+          type: "mention",
+          severity: "INFO",
+          message: `${currentUser.name} mentioned you in ${selectedProject.projectName}`,
+          context: [
+            `Project: ${selectedProject.projectName}`,
+            `Note: "${trimmedContent.substring(0, 100)}${trimmedContent.length > 100 ? "..." : ""}"`,
+            `Author: ${currentUser.name} (${currentUser.roleTitle})`,
+          ],
+          relatedProjectId: selectedProject.projectKey,
+        });
+      });
+    }
+
+    if (matchedUsers.length > 0) {
+      toast.success(`Tagged ${matchedUsers.map((u) => `@${u.name}`).join(", ")}`, {
+        description: `Alert sent to ${matchedUsers.map((u) => u.department).join(", ")}.`,
+      });
+    }
   };
 
   const handleOpenSbModal = (initialType?: AwardingStatus) => {

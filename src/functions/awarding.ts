@@ -7,6 +7,8 @@ import {
   dbConversionRfqConversionItems,
   dbAwardingDecisions,
   dbAwardingAllocations,
+  dbAwardingComments,
+  dbUserNotifications,
   dbProjectLogisticsEvaluations,
   dbProjectLogisticsItems,
   dbProjectTowerProductionSchedules
@@ -812,13 +814,28 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
   const decisions = await db.select().from(dbAwardingDecisions);
   const decisionMap = new Map(decisions.map(d => [d.projectKey, d]));
 
-  // 4. Fetch Logistics Evaluations, Items, Capa Planning schedules & Saved Allocations
-  const [logisticsEvals, logisticsItems, capaSchedules, savedAllocations] = await Promise.all([
+  // 4. Fetch Logistics Evaluations, Items, Capa Planning schedules, Saved Allocations & Comments
+  const [logisticsEvals, logisticsItems, capaSchedules, savedAllocations, savedComments] = await Promise.all([
     db.select().from(dbProjectLogisticsEvaluations),
     db.select().from(dbProjectLogisticsItems),
     db.select().from(dbProjectTowerProductionSchedules),
     db.select().from(dbAwardingAllocations),
+    db.select().from(dbAwardingComments),
   ]);
+
+  const commentsByKey = new Map<string, AwardingComment[]>();
+  for (const cmt of savedComments) {
+    const list = commentsByKey.get(cmt.projectKey) || [];
+    list.push({
+      id: cmt.id,
+      author: cmt.authorName,
+      role: cmt.authorRole,
+      timestamp: cmt.createdAt ? cmt.createdAt.substring(0, 16).replace("T", " ") : "",
+      content: cmt.content,
+      type: "general",
+    });
+    commentsByKey.set(cmt.projectKey, list);
+  }
 
   const allocationsByKey = new Map<string, AwardingAllocation[]>();
   for (const alloc of savedAllocations) {
@@ -1038,7 +1055,10 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       awardProposal: proposal,
       costBreakdownMatrix: matrix,
       decisionMatrix: generateDecisionMatrix(rfq.manufacturerName || "Qualified Tower Manufacturer", "Certified EU Facility", costPerTower, wtg, "2026-12-15", "EU"),
-      comments: generateInitialComments(projName, rfq.manufacturerName || "Qualified Tower Manufacturer", (existingDecision?.status as AwardingStatus) || (rfq.status === "Adjudicado" ? "awarded" : "ready_for_sb"), existingDecision),
+      comments: [
+        ...generateInitialComments(projName, rfq.manufacturerName || "Qualified Tower Manufacturer", (existingDecision?.status as AwardingStatus) || (rfq.status === "Adjudicado" ? "awarded" : "ready_for_sb"), existingDecision),
+        ...(commentsByKey.get(key) || []),
+      ],
       history: generateInitialHistory(projName, (existingDecision?.status as AwardingStatus) || (rfq.status === "Adjudicado" ? "awarded" : "ready_for_sb"), "2026-12-15", existingDecision),
       towerModels: towerModels.length > 0 ? towerModels : [towerModelStr],
       allocations: projectAllocations,
@@ -1267,7 +1287,10 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       awardProposal: proposal,
       costBreakdownMatrix: matrix,
       decisionMatrix: generateDecisionMatrix(mfr, ms.towerManufacturerCountry || "TBD", costPerTower, wtg, deliveryDate, region),
-      comments: generateInitialComments(projectName, mfr, resolvedStatus, existingDecision),
+      comments: [
+        ...generateInitialComments(projectName, mfr, resolvedStatus, existingDecision),
+        ...(commentsByKey.get(key) || []),
+      ],
       history: generateInitialHistory(projectName, resolvedStatus, deliveryDate, existingDecision),
       towerModels: towerModels.length > 0 ? towerModels : [towerModel],
       allocations: projectAllocations,
@@ -1419,4 +1442,59 @@ export const saveAwardingAllocations = createServerFn({ method: "POST" })
     }
 
     return { success: true };
+  });
+
+const saveCommentSchema = z.object({
+  projectKey: z.string().min(1),
+  projectName: z.string().min(1),
+  authorId: z.string().min(1),
+  authorName: z.string().min(1),
+  authorRole: z.string().min(1),
+  content: z.string().min(1),
+  mentions: z.array(
+    z.object({
+      userId: z.string().min(1),
+      roleId: z.string().min(1),
+    })
+  ),
+});
+
+export type SaveCommentInput = z.infer<typeof saveCommentSchema>;
+
+export const saveAwardingComment = createServerFn({ method: "POST" })
+  .inputValidator((d: SaveCommentInput) => saveCommentSchema.parse(d))
+  .handler(async ({ data }) => {
+    const now = new Date().toISOString();
+    const commentId = crypto.randomUUID();
+
+    await db.insert(dbAwardingComments).values({
+      id: commentId,
+      projectKey: data.projectKey,
+      projectName: data.projectName,
+      authorId: data.authorId,
+      authorName: data.authorName,
+      authorRole: data.authorRole,
+      content: data.content,
+      mentionedUserIds: JSON.stringify(data.mentions.map((m) => m.userId)),
+      createdAt: now,
+    });
+
+    if (data.mentions.length > 0) {
+      await db.insert(dbUserNotifications).values(
+        data.mentions.map((m) => ({
+          id: crypto.randomUUID(),
+          recipientUserId: m.userId,
+          recipientRoleId: m.roleId,
+          authorName: data.authorName,
+          authorRole: data.authorRole,
+          projectKey: data.projectKey,
+          projectName: data.projectName,
+          commentContent: data.content,
+          isRead: false,
+          createdAt: now,
+        }))
+      );
+    }
+
+    return { success: true, commentId };
   });

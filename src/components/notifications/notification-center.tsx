@@ -1,24 +1,44 @@
-import { X, Check, CheckCircle2, AlertCircle, Info, BellRing } from "lucide-react";
+import { X, Check, CheckCircle2, AlertCircle, Info, BellRing, ExternalLink } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
 import { useNotifications } from "@/lib/hooks/use-notifications";
+import { useRole } from "@/lib/role";
 import { Button } from "@/components/ui/button";
 
 export function NotificationCenter({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
-  const { notifications, unreadCount, markAsRead, markAllAsRead, triggerMockAlert } = useNotifications();
+  const { notifications, unreadCount, markAsRead, markAllAsRead } = useNotifications();
+  const { currentUser } = useRole();
+  const navigate = useNavigate();
 
   if (!isOpen) return null;
 
+  const handleOpenProject = (notifId: string, projectKey?: string) => {
+    markAsRead(notifId);
+    onClose();
+    if (projectKey) {
+      void navigate({
+        to: "/awarding",
+        search: { project: projectKey, tab: "comments" } as Record<string, string>,
+      });
+    }
+  };
+
   return (
-    <div className="absolute right-0 top-12 z-50 w-[380px] rounded-xl border border-border bg-card shadow-lg flex flex-col max-h-[85vh] overflow-hidden">
+    <div className="absolute right-0 top-12 z-50 w-[390px] rounded-xl border border-border bg-card shadow-lg flex flex-col max-h-[85vh] overflow-hidden">
       {/* Header */}
       <div className="flex items-center justify-between border-b border-border p-4 bg-muted/20">
-        <div className="flex items-center gap-2">
-          <BellRing className="h-5 w-5 text-primary" />
-          <h3 className="font-semibold text-foreground">Notifications</h3>
-          {unreadCount > 0 && (
-            <span className="ml-2 rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-primary-foreground">
-              {unreadCount} new
-            </span>
-          )}
+        <div>
+          <div className="flex items-center gap-2">
+            <BellRing className="h-5 w-5 text-primary" />
+            <h3 className="font-semibold text-foreground">Notifications</h3>
+            {unreadCount > 0 && (
+              <span className="ml-1 rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-primary-foreground">
+                {unreadCount} new
+              </span>
+            )}
+          </div>
+          <p className="text-[11px] text-muted-foreground mt-0.5">
+            {currentUser.name} · {currentUser.roleTitle}
+          </p>
         </div>
         <div className="flex items-center gap-2">
           {unreadCount > 0 && (
@@ -35,23 +55,13 @@ export function NotificationCenter({ isOpen, onClose }: { isOpen: boolean; onClo
         </div>
       </div>
 
-      {/* Simulator Tools (For mockup purposes) */}
-      <div className="border-b border-border bg-muted/40 p-3 flex gap-2 justify-center">
-        <Button variant="outline" size="sm" className="h-7 text-[11px]" onClick={() => triggerMockAlert("gap")}>
-          Simulate Gap Alert
-        </Button>
-        <Button variant="outline" size="sm" className="h-7 text-[11px]" onClick={() => triggerMockAlert("price_rise")}>
-          Simulate Price Alert
-        </Button>
-      </div>
-
       {/* List */}
       <div className="flex-1 overflow-y-auto p-2 space-y-2 custom-scrollbar">
         {notifications.length === 0 ? (
           <div className="flex flex-col items-center justify-center p-8 text-center text-muted-foreground">
             <CheckCircle2 className="h-10 w-10 mb-3 opacity-20" />
             <p className="text-sm font-medium">You're all caught up!</p>
-            <p className="text-xs mt-1">No new notifications at this time.</p>
+            <p className="text-xs mt-1">No new mentions or alerts for {currentUser.name}.</p>
           </div>
         ) : (
           notifications.map((notif) => {
@@ -61,10 +71,11 @@ export function NotificationCenter({ isOpen, onClose }: { isOpen: boolean; onClo
             return (
               <div
                 key={notif.id}
-                className={`group relative rounded-lg border p-3 transition-colors ${
+                onClick={() => handleOpenProject(notif.id, notif.relatedProjectId)}
+                className={`group relative rounded-lg border p-3 transition-colors cursor-pointer hover:border-primary/40 ${
                   !notif.isRead 
                     ? "bg-muted/30 border-primary/20" 
-                    : "bg-background border-border opacity-70"
+                    : "bg-background border-border opacity-75"
                 }`}
               >
                 {!notif.isRead && (
@@ -99,16 +110,35 @@ export function NotificationCenter({ isOpen, onClose }: { isOpen: boolean; onClo
                       ))}
                     </div>
                     
-                    {!notif.isRead && (
-                      <div className="mt-3 flex gap-2">
-                        <Button variant="default" size="sm" className="h-7 text-[11px] px-3" onClick={() => markAsRead(notif.id)}>
-                          View Details
+                    <div className="mt-3 flex gap-2">
+                      {notif.relatedProjectId && (
+                        <Button
+                          variant="default"
+                          size="sm"
+                          className="h-7 text-[11px] px-3 gap-1"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOpenProject(notif.id, notif.relatedProjectId);
+                          }}
+                        >
+                          <ExternalLink className="h-3 w-3" />
+                          Open Project in Awarding
                         </Button>
-                        <Button variant="outline" size="sm" className="h-7 text-[11px] px-3" onClick={() => markAsRead(notif.id)}>
-                          Acknowledge
+                      )}
+                      {!notif.isRead && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 text-[11px] px-3"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            markAsRead(notif.id);
+                          }}
+                        >
+                          Mark Read
                         </Button>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>

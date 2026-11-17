@@ -1,13 +1,19 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from "react";
 import { Notification } from "@/lib/types";
-import { MOCK_NOTIFICATIONS } from "@/lib/constants";
 import { toast } from "sonner";
+import { useRole } from "@/lib/role";
+import {
+  getUserNotifications,
+  markUserNotificationRead,
+  markAllUserNotificationsRead,
+} from "@/functions/notifications";
 
 interface NotificationsContextType {
   notifications: Notification[];
   unreadCount: number;
   markAsRead: (id: string) => void;
   markAllAsRead: () => void;
+  refreshNotifications: () => Promise<void>;
   triggerMockAlert: (type: "gap" | "price_rise") => void;
   addNotification: (n: {
     type: string;
@@ -21,7 +27,35 @@ interface NotificationsContextType {
 const NotificationsContext = createContext<NotificationsContextType | undefined>(undefined);
 
 export function NotificationsProvider({ children }: { children: ReactNode }) {
-  const [notifications, setNotifications] = useState<Notification[]>(MOCK_NOTIFICATIONS);
+  const { currentUser } = useRole();
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+
+  const refreshNotifications = useCallback(async () => {
+    try {
+      const rows = await getUserNotifications({ data: { userId: currentUser.id } });
+      const mapped: Notification[] = rows.map((r) => ({
+        id: r.id,
+        type: "mention",
+        severity: "INFO",
+        message: `${r.authorName} mentioned you in ${r.projectName}`,
+        context: [
+          `Project: ${r.projectName} (${r.projectKey})`,
+          `Comment: "${r.commentContent}"`,
+          `From: ${r.authorName} (${r.authorRole})`,
+        ],
+        relatedProjectId: r.projectKey,
+        isRead: r.isRead,
+        timestamp: r.createdAt || new Date().toISOString(),
+      }));
+      setNotifications(mapped);
+    } catch {
+      // Keep current notifications if offline/loading
+    }
+  }, [currentUser.id]);
+
+  useEffect(() => {
+    void refreshNotifications();
+  }, [refreshNotifications]);
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
@@ -29,10 +63,12 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     setNotifications((prev) =>
       prev.map((n) => (n.id === id ? { ...n, isRead: true } : n))
     );
+    void markUserNotificationRead({ data: { id } });
   };
 
   const markAllAsRead = () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    void markAllUserNotificationsRead({ data: { userId: currentUser.id } });
   };
 
   const addNotification = (n: {
@@ -98,7 +134,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
 
   return (
     <NotificationsContext.Provider
-      value={{ notifications, unreadCount, markAsRead, markAllAsRead, triggerMockAlert, addNotification }}
+      value={{ notifications, unreadCount, markAsRead, markAllAsRead, refreshNotifications, triggerMockAlert, addNotification }}
     >
       {children}
     </NotificationsContext.Provider>
