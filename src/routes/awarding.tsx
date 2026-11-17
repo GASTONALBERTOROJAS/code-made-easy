@@ -48,7 +48,7 @@ import {
   ThumbsUp,
   Star,
   CheckCheck,
-  LayoutGrid,
+  List,
   Columns3,
   Info,
   AtSign,
@@ -197,7 +197,7 @@ function AwardingPage() {
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<AwardingFilterType>("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [viewMode, setViewMode] = useState<"kanban" | "grid">("kanban");
+  const [viewMode, setViewMode] = useState<"kanban" | "table">("kanban");
   const [kanbanSbSubFilter, setKanbanSbSubFilter] = useState<"all" | "awarded" | "awarded_conditional" | "rejected">("all");
 
   // Active approval view tab: default to decision_matrix
@@ -831,7 +831,7 @@ function AwardingPage() {
                 type="button"
                 onClick={() => {
                   setStatusFilter("pending");
-                  setViewMode("grid");
+                  setViewMode("table");
                 }}
                 className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition-all duration-150 whitespace-nowrap ${
                   statusFilter === "pending"
@@ -855,7 +855,7 @@ function AwardingPage() {
                 type="button"
                 onClick={() => {
                   setStatusFilter("ready_for_sb");
-                  setViewMode("grid");
+                  setViewMode("table");
                 }}
                 className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition-all duration-150 whitespace-nowrap ${
                   statusFilter === "ready_for_sb"
@@ -883,7 +883,7 @@ function AwardingPage() {
                     setViewMode("kanban");
                   } else {
                     setStatusFilter("sb_done");
-                    setViewMode("grid");
+                    setViewMode("table");
                   }
                 }}
                 className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition-all duration-150 whitespace-nowrap ${
@@ -946,23 +946,23 @@ function AwardingPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setViewMode("grid")}
-                  title="Grid View"
+                  onClick={() => setViewMode("table")}
+                  title="Table View"
                   className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                    viewMode === "grid"
+                    viewMode === "table"
                       ? "bg-background text-foreground shadow-xs font-semibold"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  <LayoutGrid className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Grid</span>
+                  <List className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Table</span>
                 </button>
               </div>
             </div>
           </div>
 
-          {/* Sub-filter for Sourcing Board Completed (Grid mode) */}
-          {viewMode === "grid" && (statusFilter === "sb_done" || statusFilter === "awarded" || statusFilter === "awarded_conditional" || statusFilter === "rejected") && (
+          {/* Sub-filter for Sourcing Board Completed (Table mode) */}
+          {viewMode === "table" && (statusFilter === "sb_done" || statusFilter === "awarded" || statusFilter === "awarded_conditional" || statusFilter === "rejected") && (
             <div className="flex items-center gap-2 pt-2.5 px-1 border-t border-border/60 text-xs flex-wrap">
               <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
                 Decision:
@@ -1240,83 +1240,62 @@ function AwardingPage() {
               <span>Click any project to open its Decision Matrix and full dossier</span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {filteredProjects.map((p) => (
-                <div
-                  key={p.id}
-                  onClick={() => setSelectedProjectId(p.id)}
-                  className="group cursor-pointer rounded-2xl border border-border bg-card hover:border-primary/60 hover:shadow-lg transition-all duration-200 overflow-hidden flex flex-col justify-between"
-                >
-                  <div className="p-5 space-y-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-bold text-base text-foreground group-hover:text-primary transition-colors">
-                            {p.projectName}
-                          </h3>
-                        </div>
-                        <div className="flex items-center gap-2 mt-1">
-                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-muted text-muted-foreground font-semibold">
-                            {p.projectKey}
-                          </span>
-                          <span className="text-[11px] px-2 py-0.5 rounded-md bg-primary/10 text-primary font-medium">
-                            {p.country} ({p.region})
-                          </span>
-                        </div>
-                      </div>
-
-                      {renderAwardingStatusBadge(p.status, {
-                        conditionalConditions: p.conditionalConditions || p.executiveNotes,
-                        rejectionReason: p.rejectionReason || p.executiveNotes
-                      })}
-                    </div>
-
-                    <div className="p-3 rounded-xl bg-muted/40 border border-border/60 text-xs space-y-2">
-                      <div className="flex items-center justify-between text-muted-foreground">
-                        <span className="text-[11px] uppercase tracking-wider font-medium">Alcance & Modelo</span>
-                        <span className="font-semibold text-foreground">{p.wtgCount} WTG · {p.towerModel}</span>
-                      </div>
-                      <div className="flex items-center justify-between text-muted-foreground">
-                        <span className="text-[11px] uppercase tracking-wider font-medium">Mfr Recomendado</span>
-                        <span className="font-bold text-foreground truncate max-w-[180px]">{p.recommendedManufacturer}</span>
-                      </div>
-                      <div className="flex items-center justify-between text-muted-foreground">
-                        <span className="text-[11px] uppercase tracking-wider font-medium">Planta & Entrega</span>
-                        <span className="font-medium text-foreground">{p.plantLocation} · ExWorks: {p.deliveryDate}</span>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3 pt-1">
-                      <div className="p-2.5 rounded-lg bg-background border border-border/80">
-                        <span className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground block">Coste / Torre</span>
-                        <span className="text-base font-extrabold text-foreground mt-0.5 block">
+            {filteredProjects.length > 0 && (
+              <div className="border border-border rounded-xl overflow-hidden bg-card shadow-xs">
+                <Table>
+                  <TableHeader className="bg-muted/50">
+                    <TableRow className="border-b border-border hover:bg-transparent">
+                      <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Project</TableHead>
+                      <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Country &amp; Model</TableHead>
+                      <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Recommended Manufacturer</TableHead>
+                      <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">ExWorks Date</TableHead>
+                      <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground text-right">Cost / Tower</TableHead>
+                      <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground text-right">Project Total</TableHead>
+                      <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground text-right">Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredProjects.map((p) => (
+                      <TableRow
+                        key={p.id}
+                        onClick={() => setSelectedProjectId(p.id)}
+                        className="cursor-pointer hover:bg-muted/40 transition-colors border-b border-border/50 text-xs"
+                      >
+                        <TableCell className="py-3">
+                          <div className="font-bold text-foreground">{p.projectName}</div>
+                          <div className="text-[10.5px] font-mono text-muted-foreground">{p.projectKey}</div>
+                        </TableCell>
+                        <TableCell className="py-3">
+                          <div className="font-medium text-foreground">{p.country} <span className="text-muted-foreground text-[11px]">({p.region})</span></div>
+                          <div className="text-[11px] text-muted-foreground">{p.wtgCount} WTG · {p.towerModel}</div>
+                        </TableCell>
+                        <TableCell className="py-3">
+                          <div className="font-semibold text-foreground">{p.recommendedManufacturer}</div>
+                          <div className="text-[11px] text-muted-foreground">{p.plantLocation}</div>
+                        </TableCell>
+                        <TableCell className="py-3 font-mono text-xs text-foreground">
+                          {p.deliveryDate}
+                        </TableCell>
+                        <TableCell className="py-3 text-right font-mono font-bold text-foreground">
                           € {p.costPerTower.toLocaleString()}
-                        </span>
-                      </div>
-                      <div className="p-2.5 rounded-lg bg-background border border-border/80">
-                        <span className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground block">Total Proyecto</span>
-                        <span className="text-base font-bold text-foreground mt-0.5 block">
+                        </TableCell>
+                        <TableCell className="py-3 text-right font-mono font-bold text-primary">
                           € {(p.totalProjectCost / 1_000_000).toFixed(2)}M
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between text-xs pt-1">
-                      <span className="text-muted-foreground">Target: €{p.targetBudgetPerTower.toLocaleString()}</span>
-                      <span className="text-success font-semibold flex items-center gap-1">
-                        <TrendingUp className="w-3.5 h-3.5" />
-                        Ahorro: +{p.savingsPercent}% (+€{(p.savingsTotal / 1000).toFixed(0)}k)
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="px-5 py-3 bg-muted/30 border-t border-border/70 flex items-center justify-between text-xs font-semibold text-primary group-hover:bg-primary/5 transition-colors">
-                    <span>Ver Detalle y Decision Matrix</span>
-                    <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                  </div>
-                </div>
-              ))}
-            </div>
+                        </TableCell>
+                        <TableCell className="py-3 text-right">
+                          <div className="flex justify-end">
+                            {renderAwardingStatusBadge(p.status, {
+                              conditionalConditions: p.conditionalConditions || p.executiveNotes,
+                              rejectionReason: p.rejectionReason || p.executiveNotes,
+                            })}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
 
             {filteredProjects.length === 0 && (
               <div className="p-12 text-center text-muted-foreground border border-dashed rounded-2xl bg-card">
