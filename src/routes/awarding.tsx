@@ -2054,14 +2054,25 @@ function AwardingPage() {
                           </div>
 
                           <div className="border border-border rounded-xl overflow-x-auto shadow-sm bg-card">
-                            <table className="w-full text-xs border-collapse">
+                            {(() => {
+                              const matrix = selectedProject.costBreakdownMatrix;
+                              const totals = matrix.map((b) => b.total);
+                              const minTotal = Math.min(...totals);
+                              const maxTotal = Math.max(...totals);
+                              const minExw = Math.min(...matrix.map((b) => b.totalTowerPrice));
+                              const minLanded = Math.min(...matrix.map((b) => b.landedCost));
+                              const colStripe = (idx: number) =>
+                                idx % 2 === 1 ? "bg-slate-50/70 dark:bg-slate-900/25" : "";
+
+                              return (
+                            <table className="w-full text-xs border-collapse tabular-nums">
                               <thead>
                                 {/* Supplier Name */}
-                                <tr className="border-b border-border bg-muted/60 text-[11px]">
-                                  <th className="py-2.5 px-3 text-left font-bold text-foreground sticky left-0 bg-muted/90 min-w-[190px] border-r border-border z-10">
+                                <tr className="border-b-2 border-border bg-muted/60 text-[11px]">
+                                  <th className="py-3 px-3 text-left font-bold text-foreground sticky left-0 bg-muted/95 min-w-[195px] border-r-2 border-border z-10">
                                     Supplier name
                                   </th>
-                                  {selectedProject.costBreakdownMatrix.map((b, idx) => {
+                                  {matrix.map((b, idx) => {
                                     const cleanName = b.supplierName.replace(/\s*\(Awarded\)\s*$/i, "").trim();
                                     const assignedAlloc = allocationsList.find((a) => a.supplierName === cleanName);
                                     const sharePct = assignedAlloc && selectedProject.wtgCount > 0
@@ -2072,18 +2083,29 @@ function AwardingPage() {
                                       selectedProject.status === "approved" ||
                                       selectedProject.status === "awarded_conditional";
                                     const showAwardedHighlight = Boolean(assignedAlloc) || (b.isRecommended && isActuallyAwarded);
+                                    const delta = b.total - minTotal;
+                                    const deltaPct = minTotal > 0 ? ((delta / minTotal) * 100).toFixed(1) : "0.0";
 
                                     return (
                                       <th
                                         key={idx}
-                                        className={`py-2.5 px-3 text-center min-w-[160px] border-r border-border ${
+                                        className={`py-3 px-3 text-center min-w-[165px] border-r border-slate-200 dark:border-slate-800 ${
                                           showAwardedHighlight
                                             ? "bg-emerald-100/70 text-emerald-950 font-extrabold dark:bg-emerald-950/50 dark:text-emerald-200 border-x-2 border-emerald-400"
-                                            : "font-semibold text-foreground"
+                                            : `${colStripe(idx)} font-semibold text-foreground`
                                         }`}
                                       >
-                                        <div className="truncate font-bold" title={b.supplierName}>
+                                        <div className="truncate font-bold text-xs" title={b.supplierName}>
                                           {b.supplierName}
+                                        </div>
+                                        <div className={`text-[10px] font-mono mt-0.5 ${
+                                          delta === 0
+                                            ? "text-emerald-700 dark:text-emerald-400 font-bold"
+                                            : "text-muted-foreground font-medium"
+                                        }`}>
+                                          {delta === 0
+                                            ? `#${idx + 1} · Lowest Total`
+                                            : `#${idx + 1} · +${delta.toLocaleString()} € (+${deltaPct}%)`}
                                         </div>
                                         {assignedAlloc ? (
                                           <Badge className="bg-emerald-600 text-white text-[9px] px-1.5 py-0 mt-1">
@@ -2100,32 +2122,39 @@ function AwardingPage() {
                                 </tr>
 
                                 {/* Quote Validity */}
-                                <tr className="border-b border-border text-[11px]">
-                                  <td className="py-1.5 px-3 font-medium text-muted-foreground sticky left-0 bg-card border-r border-border z-10">
+                                <tr className="border-b border-border/70 text-[11px] hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors">
+                                  <td className="py-1.5 px-3 font-medium text-muted-foreground sticky left-0 bg-card border-r-2 border-border z-10">
                                     Quote Validity
                                   </td>
-                                  {selectedProject.costBreakdownMatrix.map((b, idx) => (
-                                    <td
-                                      key={idx}
-                                      className={`py-1.5 px-3 text-center border-r border-border font-mono text-[11px] ${
-                                        b.isRecommended ? "bg-emerald-50/50 dark:bg-emerald-950/20 font-semibold" : ""
-                                      }`}
-                                    >
-                                      {b.quoteValidity}
-                                    </td>
-                                  ))}
+                                  {matrix.map((b, idx) => {
+                                    const isInvalidDate = !b.quoteValidity || b.quoteValidity === "00/01/1900";
+                                    return (
+                                      <td
+                                        key={idx}
+                                        className={`py-1.5 px-3 text-center border-r border-slate-200 dark:border-slate-800 font-mono text-[11px] ${
+                                          b.isRecommended
+                                            ? "bg-emerald-50/50 dark:bg-emerald-950/20 font-semibold"
+                                            : isInvalidDate
+                                              ? "bg-amber-50/70 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400 font-semibold"
+                                              : colStripe(idx)
+                                        }`}
+                                      >
+                                        {b.quoteValidity}
+                                      </td>
+                                    );
+                                  })}
                                 </tr>
 
                                 {/* Steel price basis [€/T] */}
-                                <tr className="border-b border-border text-[11px]">
-                                  <td className="py-1.5 px-3 font-medium text-muted-foreground sticky left-0 bg-card border-r border-border z-10">
+                                <tr className="border-b border-border/70 text-[11px] hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors">
+                                  <td className="py-1.5 px-3 font-medium text-muted-foreground sticky left-0 bg-card border-r-2 border-border z-10">
                                     Steel price basis [€/T]
                                   </td>
-                                  {selectedProject.costBreakdownMatrix.map((b, idx) => (
+                                  {matrix.map((b, idx) => (
                                     <td
                                       key={idx}
-                                      className={`py-1.5 px-3 text-center border-r border-border font-mono font-medium ${
-                                        b.isRecommended ? "bg-emerald-50/50 dark:bg-emerald-950/20 font-bold" : ""
+                                      className={`py-1.5 px-3 text-center border-r border-slate-200 dark:border-slate-800 font-mono font-medium ${
+                                        b.isRecommended ? "bg-emerald-50/50 dark:bg-emerald-950/20 font-bold" : colStripe(idx)
                                       }`}
                                     >
                                       {b.steelPriceBasis ? `${b.steelPriceBasis} €` : "—"}
@@ -2134,15 +2163,15 @@ function AwardingPage() {
                                 </tr>
 
                                 {/* Steel mill */}
-                                <tr className="border-b-2 border-border text-[11px]">
-                                  <td className="py-1.5 px-3 font-medium text-muted-foreground sticky left-0 bg-card border-r border-border z-10">
+                                <tr className="border-b-2 border-border text-[11px] hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors">
+                                  <td className="py-1.5 px-3 font-medium text-muted-foreground sticky left-0 bg-card border-r-2 border-border z-10">
                                     Steel mill
                                   </td>
-                                  {selectedProject.costBreakdownMatrix.map((b, idx) => (
+                                  {matrix.map((b, idx) => (
                                     <td
                                       key={idx}
-                                      className={`py-1.5 px-2.5 text-center border-r border-border font-mono text-[10px] truncate max-w-[150px] ${
-                                        b.isRecommended ? "bg-emerald-50/50 dark:bg-emerald-950/20 font-semibold" : ""
+                                      className={`py-1.5 px-2.5 text-center border-r border-slate-200 dark:border-slate-800 font-mono text-[10px] truncate max-w-[150px] ${
+                                        b.isRecommended ? "bg-emerald-50/50 dark:bg-emerald-950/20 font-semibold" : colStripe(idx)
                                       }`}
                                       title={b.steelMill}
                                     >
@@ -2154,14 +2183,14 @@ function AwardingPage() {
 
                               <tbody>
                                 {/* White tower (Parent Category Header) */}
-                                <tr className="border-b border-border bg-slate-100/70 dark:bg-slate-900/50 font-bold text-foreground">
-                                  <td className="py-2 px-3 text-left sticky left-0 bg-slate-100/90 dark:bg-slate-900/90 border-r border-border z-10 font-bold">
+                                <tr className="border-b border-border bg-slate-100/80 dark:bg-slate-900/60 font-bold text-foreground">
+                                  <td className="py-2 px-3 text-left sticky left-0 bg-slate-100/95 dark:bg-slate-900/95 border-r-2 border-border z-10 font-bold">
                                     White tower
                                   </td>
-                                  {selectedProject.costBreakdownMatrix.map((b, idx) => (
+                                  {matrix.map((b, idx) => (
                                     <td
                                       key={idx}
-                                      className={`py-2 px-3 text-center border-r border-border font-mono ${
+                                      className={`py-2 px-3 text-center border-r border-slate-200 dark:border-slate-800 font-mono ${
                                         b.isRecommended ? "bg-emerald-50/70 dark:bg-emerald-950/30 font-bold text-emerald-950 dark:text-emerald-200" : ""
                                       }`}
                                     >
@@ -2171,15 +2200,15 @@ function AwardingPage() {
                                 </tr>
 
                                 {/* steel plate */}
-                                <tr className="border-b border-border/60 hover:bg-muted/10 text-muted-foreground">
-                                  <td className="py-1.5 px-3 pl-6 text-left sticky left-0 bg-card border-r border-border z-10 text-[11px]">
+                                <tr className="border-b border-border/60 hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors text-muted-foreground">
+                                  <td className="py-1.5 px-3 pl-6 text-left sticky left-0 bg-card border-r-2 border-border z-10 text-[11px]">
                                     steel plate
                                   </td>
-                                  {selectedProject.costBreakdownMatrix.map((b, idx) => (
+                                  {matrix.map((b, idx) => (
                                     <td
                                       key={idx}
-                                      className={`py-1.5 px-3 text-center border-r border-border font-mono ${
-                                        b.isRecommended ? "bg-emerald-50/30 dark:bg-emerald-950/10 font-medium text-foreground" : ""
+                                      className={`py-1.5 px-3 text-center border-r border-slate-200 dark:border-slate-800 font-mono ${
+                                        b.isRecommended ? "bg-emerald-50/30 dark:bg-emerald-950/10 font-medium text-foreground" : colStripe(idx)
                                       }`}
                                     >
                                       {b.steelPlate.toLocaleString()} €
@@ -2188,15 +2217,15 @@ function AwardingPage() {
                                 </tr>
 
                                 {/* steel gross weight */}
-                                <tr className="border-b border-border/60 hover:bg-muted/10 text-muted-foreground">
-                                  <td className="py-1.5 px-3 pl-6 text-left sticky left-0 bg-card border-r border-border z-10 text-[11px]">
+                                <tr className="border-b border-border/60 hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors text-muted-foreground">
+                                  <td className="py-1.5 px-3 pl-6 text-left sticky left-0 bg-card border-r-2 border-border z-10 text-[11px]">
                                     steel gross weight
                                   </td>
-                                  {selectedProject.costBreakdownMatrix.map((b, idx) => (
+                                  {matrix.map((b, idx) => (
                                     <td
                                       key={idx}
-                                      className={`py-1.5 px-3 text-center border-r border-border font-mono font-medium ${
-                                        b.isRecommended ? "bg-emerald-50/30 dark:bg-emerald-950/10 font-bold text-foreground" : ""
+                                      className={`py-1.5 px-3 text-center border-r border-slate-200 dark:border-slate-800 font-mono font-medium ${
+                                        b.isRecommended ? "bg-emerald-50/30 dark:bg-emerald-950/10 font-bold text-foreground" : colStripe(idx)
                                       }`}
                                     >
                                       {b.steelGrossWeight} t
@@ -2205,15 +2234,15 @@ function AwardingPage() {
                                 </tr>
 
                                 {/* flange */}
-                                <tr className="border-b border-border/60 hover:bg-muted/10 text-muted-foreground">
-                                  <td className="py-1.5 px-3 pl-6 text-left sticky left-0 bg-card border-r border-border z-10 text-[11px]">
+                                <tr className="border-b border-border/60 hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors text-muted-foreground">
+                                  <td className="py-1.5 px-3 pl-6 text-left sticky left-0 bg-card border-r-2 border-border z-10 text-[11px]">
                                     flange
                                   </td>
-                                  {selectedProject.costBreakdownMatrix.map((b, idx) => (
+                                  {matrix.map((b, idx) => (
                                     <td
                                       key={idx}
-                                      className={`py-1.5 px-3 text-center border-r border-border font-mono ${
-                                        b.isRecommended ? "bg-emerald-50/30 dark:bg-emerald-950/10 font-medium text-foreground" : ""
+                                      className={`py-1.5 px-3 text-center border-r border-slate-200 dark:border-slate-800 font-mono ${
+                                        b.isRecommended ? "bg-emerald-50/30 dark:bg-emerald-950/10 font-medium text-foreground" : colStripe(idx)
                                       }`}
                                     >
                                       {b.flange.toLocaleString()} €
@@ -2222,15 +2251,15 @@ function AwardingPage() {
                                 </tr>
 
                                 {/* flange rate[€/kg] */}
-                                <tr className="border-b border-border/60 hover:bg-muted/10 text-muted-foreground">
-                                  <td className="py-1.5 px-3 pl-6 text-left sticky left-0 bg-card border-r border-border z-10 text-[11px]">
+                                <tr className="border-b border-border/60 hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors text-muted-foreground">
+                                  <td className="py-1.5 px-3 pl-6 text-left sticky left-0 bg-card border-r-2 border-border z-10 text-[11px]">
                                     flange rate[€/kg]
                                   </td>
-                                  {selectedProject.costBreakdownMatrix.map((b, idx) => (
+                                  {matrix.map((b, idx) => (
                                     <td
                                       key={idx}
-                                      className={`py-1.5 px-3 text-center border-r border-border font-mono ${
-                                        b.isRecommended ? "bg-emerald-50/30 dark:bg-emerald-950/10 font-medium text-foreground" : ""
+                                      className={`py-1.5 px-3 text-center border-r border-slate-200 dark:border-slate-800 font-mono ${
+                                        b.isRecommended ? "bg-emerald-50/30 dark:bg-emerald-950/10 font-medium text-foreground" : colStripe(idx)
                                       }`}
                                     >
                                       {b.flangeRate ? `${b.flangeRate.toFixed(2)} €` : "—"}
@@ -2239,15 +2268,15 @@ function AwardingPage() {
                                 </tr>
 
                                 {/* production cost */}
-                                <tr className="border-b-2 border-border hover:bg-muted/10 text-muted-foreground">
-                                  <td className="py-1.5 px-3 pl-6 text-left sticky left-0 bg-card border-r border-border z-10 text-[11px]">
+                                <tr className="border-b-2 border-border hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors text-muted-foreground">
+                                  <td className="py-1.5 px-3 pl-6 text-left sticky left-0 bg-card border-r-2 border-border z-10 text-[11px]">
                                     production cost
                                   </td>
-                                  {selectedProject.costBreakdownMatrix.map((b, idx) => (
+                                  {matrix.map((b, idx) => (
                                     <td
                                       key={idx}
-                                      className={`py-1.5 px-3 text-center border-r border-border font-mono ${
-                                        b.isRecommended ? "bg-emerald-50/30 dark:bg-emerald-950/10 font-medium text-foreground" : ""
+                                      className={`py-1.5 px-3 text-center border-r border-slate-200 dark:border-slate-800 font-mono ${
+                                        b.isRecommended ? "bg-emerald-50/30 dark:bg-emerald-950/10 font-medium text-foreground" : colStripe(idx)
                                       }`}
                                     >
                                       {b.productionCost.toLocaleString()} €
@@ -2256,14 +2285,14 @@ function AwardingPage() {
                                 </tr>
 
                                 {/* Internals */}
-                                <tr className="border-b border-border bg-slate-50/60 dark:bg-slate-900/30 font-semibold text-foreground">
-                                  <td className="py-2 px-3 text-left sticky left-0 bg-slate-50/90 dark:bg-slate-900/90 border-r border-border z-10 font-semibold">
+                                <tr className="border-b border-border bg-slate-50/70 dark:bg-slate-900/35 font-semibold text-foreground">
+                                  <td className="py-2 px-3 text-left sticky left-0 bg-slate-50/95 dark:bg-slate-900/95 border-r-2 border-border z-10 font-semibold">
                                     Internals
                                   </td>
-                                  {selectedProject.costBreakdownMatrix.map((b, idx) => (
+                                  {matrix.map((b, idx) => (
                                     <td
                                       key={idx}
-                                      className={`py-2 px-3 text-center border-r border-border font-mono ${
+                                      className={`py-2 px-3 text-center border-r border-slate-200 dark:border-slate-800 font-mono ${
                                         b.isRecommended ? "bg-emerald-50/50 dark:bg-emerald-950/20 font-semibold" : ""
                                       }`}
                                     >
@@ -2273,32 +2302,39 @@ function AwardingPage() {
                                 </tr>
 
                                 {/* Total tower price */}
-                                <tr className="border-b-2 border-border bg-primary/5 font-extrabold text-foreground">
-                                  <td className="py-2.5 px-3 text-left sticky left-0 bg-primary/10 border-r border-border z-10 font-bold text-[12px]">
+                                <tr className="border-b-2 border-border bg-slate-100/90 dark:bg-slate-800/50 font-extrabold text-foreground">
+                                  <td className="py-2.5 px-3 text-left sticky left-0 bg-slate-100 dark:bg-slate-800/90 border-r-2 border-border z-10 font-bold text-[12px]">
                                     Total tower price (ExW)
                                   </td>
-                                  {selectedProject.costBreakdownMatrix.map((b, idx) => (
-                                    <td
-                                      key={idx}
-                                      className={`py-2.5 px-3 text-center border-r border-border font-mono text-sm ${
-                                        b.isRecommended ? "bg-emerald-100/70 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-200 font-extrabold" : "font-bold"
-                                      }`}
-                                    >
-                                      {b.totalTowerPrice.toLocaleString()} €
-                                    </td>
-                                  ))}
+                                  {matrix.map((b, idx) => {
+                                    const isMinExw = b.totalTowerPrice === minExw;
+                                    return (
+                                      <td
+                                        key={idx}
+                                        className={`py-2.5 px-3 text-center border-r border-slate-200 dark:border-slate-800 font-mono text-sm ${
+                                          b.isRecommended
+                                            ? "bg-emerald-100/70 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-200 font-extrabold"
+                                            : isMinExw
+                                              ? "text-emerald-700 dark:text-emerald-400 font-extrabold"
+                                              : "font-bold"
+                                        }`}
+                                      >
+                                        {b.totalTowerPrice.toLocaleString()} €
+                                      </td>
+                                    );
+                                  })}
                                 </tr>
 
                                 {/* Capacity ( Y / N ) */}
-                                <tr className="border-b border-border/60 hover:bg-muted/10 text-muted-foreground text-[11px]">
-                                  <td className="py-1.5 px-3 text-left sticky left-0 bg-card border-r border-border z-10">
+                                <tr className="border-b border-border/60 hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors text-muted-foreground text-[11px]">
+                                  <td className="py-1.5 px-3 text-left sticky left-0 bg-card border-r-2 border-border z-10">
                                     Capacity ( Y / N )
                                   </td>
-                                  {selectedProject.costBreakdownMatrix.map((b, idx) => (
+                                  {matrix.map((b, idx) => (
                                     <td
                                       key={idx}
-                                      className={`py-1.5 px-3 text-center border-r border-border font-medium ${
-                                        b.isRecommended ? "bg-emerald-50/30 dark:bg-emerald-950/10 font-semibold text-foreground" : ""
+                                      className={`py-1.5 px-3 text-center border-r border-slate-200 dark:border-slate-800 font-medium ${
+                                        b.isRecommended ? "bg-emerald-50/30 dark:bg-emerald-950/10 font-semibold text-foreground" : colStripe(idx)
                                       }`}
                                     >
                                       {b.capacity || "—"}
@@ -2307,15 +2343,15 @@ function AwardingPage() {
                                 </tr>
 
                                 {/* Volume */}
-                                <tr className="border-b border-border/60 hover:bg-muted/10 text-muted-foreground text-[11px]">
-                                  <td className="py-1.5 px-3 text-left sticky left-0 bg-card border-r border-border z-10">
+                                <tr className="border-b border-border/60 hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors text-muted-foreground text-[11px]">
+                                  <td className="py-1.5 px-3 text-left sticky left-0 bg-card border-r-2 border-border z-10">
                                     Volume
                                   </td>
-                                  {selectedProject.costBreakdownMatrix.map((b, idx) => (
+                                  {matrix.map((b, idx) => (
                                     <td
                                       key={idx}
-                                      className={`py-1.5 px-3 text-center border-r border-border font-medium ${
-                                        b.isRecommended ? "bg-emerald-50/30 dark:bg-emerald-950/10 text-foreground" : ""
+                                      className={`py-1.5 px-3 text-center border-r border-slate-200 dark:border-slate-800 font-medium ${
+                                        b.isRecommended ? "bg-emerald-50/30 dark:bg-emerald-950/10 text-foreground" : colStripe(idx)
                                       }`}
                                     >
                                       {b.volume || "—"}
@@ -2324,14 +2360,14 @@ function AwardingPage() {
                                 </tr>
 
                                 {/* LOG cost */}
-                                <tr className="border-b-2 border-border bg-orange-50/60 dark:bg-orange-950/20 font-semibold text-foreground">
-                                  <td className="py-2 px-3 text-left sticky left-0 bg-orange-100/60 dark:bg-orange-950/50 border-r border-border z-10 font-bold text-orange-950 dark:text-orange-200">
+                                <tr className="border-b-2 border-border bg-orange-50/70 dark:bg-orange-950/25 font-semibold text-foreground">
+                                  <td className="py-2 px-3 text-left sticky left-0 bg-orange-100/75 dark:bg-orange-950/60 border-r-2 border-border z-10 font-bold text-orange-950 dark:text-orange-200">
                                     LOG cost
                                   </td>
-                                  {selectedProject.costBreakdownMatrix.map((b, idx) => (
+                                  {matrix.map((b, idx) => (
                                     <td
                                       key={idx}
-                                      className={`py-2 px-3 text-center border-r border-border font-mono font-bold ${
+                                      className={`py-2 px-3 text-center border-r border-slate-200 dark:border-slate-800 font-mono font-bold ${
                                         b.isRecommended
                                           ? "bg-emerald-100/40 text-emerald-950 dark:bg-emerald-950/30 dark:text-emerald-200"
                                           : "text-orange-950 dark:text-orange-200"
@@ -2343,32 +2379,39 @@ function AwardingPage() {
                                 </tr>
 
                                 {/* Landed cost */}
-                                <tr className="border-b-2 border-border bg-primary/5 font-extrabold text-foreground">
-                                  <td className="py-2.5 px-3 text-left sticky left-0 bg-primary/10 border-r border-border z-10 font-bold text-[12px]">
+                                <tr className="border-b-2 border-border bg-slate-100/90 dark:bg-slate-800/50 font-extrabold text-foreground">
+                                  <td className="py-2.5 px-3 text-left sticky left-0 bg-slate-100 dark:bg-slate-800/90 border-r-2 border-border z-10 font-bold text-[12px]">
                                     Landed cost
                                   </td>
-                                  {selectedProject.costBreakdownMatrix.map((b, idx) => (
-                                    <td
-                                      key={idx}
-                                      className={`py-2.5 px-3 text-center border-r border-border font-mono text-sm ${
-                                        b.isRecommended ? "bg-emerald-100/70 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-200 font-extrabold" : "font-bold"
-                                      }`}
-                                    >
-                                      {b.landedCost.toLocaleString()} €
-                                    </td>
-                                  ))}
+                                  {matrix.map((b, idx) => {
+                                    const isMinLanded = b.landedCost === minLanded;
+                                    return (
+                                      <td
+                                        key={idx}
+                                        className={`py-2.5 px-3 text-center border-r border-slate-200 dark:border-slate-800 font-mono text-sm ${
+                                          b.isRecommended
+                                            ? "bg-emerald-100/70 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-200 font-extrabold"
+                                            : isMinLanded
+                                              ? "text-emerald-700 dark:text-emerald-400 font-extrabold"
+                                              : "font-bold"
+                                        }`}
+                                      >
+                                        {b.landedCost.toLocaleString()} €
+                                      </td>
+                                    );
+                                  })}
                                 </tr>
 
                                 {/* CBAM steel */}
-                                <tr className="border-b border-border/60 hover:bg-muted/10 text-muted-foreground text-[11px]">
-                                  <td className="py-1.5 px-3 text-left sticky left-0 bg-card border-r border-border z-10">
+                                <tr className="border-b border-border/60 hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors text-muted-foreground text-[11px]">
+                                  <td className="py-1.5 px-3 pl-6 text-left sticky left-0 bg-card border-r-2 border-border z-10">
                                     CBAM (85€/tCO2) steel
                                   </td>
-                                  {selectedProject.costBreakdownMatrix.map((b, idx) => (
+                                  {matrix.map((b, idx) => (
                                     <td
                                       key={idx}
-                                      className={`py-1.5 px-3 text-center border-r border-border font-mono ${
-                                        b.isRecommended ? "bg-emerald-50/30 dark:bg-emerald-950/10 text-foreground" : ""
+                                      className={`py-1.5 px-3 text-center border-r border-slate-200 dark:border-slate-800 font-mono ${
+                                        b.isRecommended ? "bg-emerald-50/30 dark:bg-emerald-950/10 text-foreground" : colStripe(idx)
                                       }`}
                                     >
                                       {b.cbamSteel ? `${b.cbamSteel.toLocaleString()} €` : "—"}
@@ -2377,15 +2420,15 @@ function AwardingPage() {
                                 </tr>
 
                                 {/* CBAM flange */}
-                                <tr className="border-b border-border/60 hover:bg-muted/10 text-muted-foreground text-[11px]">
-                                  <td className="py-1.5 px-3 text-left sticky left-0 bg-card border-r border-border z-10">
+                                <tr className="border-b border-border/60 hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors text-muted-foreground text-[11px]">
+                                  <td className="py-1.5 px-3 pl-6 text-left sticky left-0 bg-card border-r-2 border-border z-10">
                                     CBAM (85€/tCO2) flange
                                   </td>
-                                  {selectedProject.costBreakdownMatrix.map((b, idx) => (
+                                  {matrix.map((b, idx) => (
                                     <td
                                       key={idx}
-                                      className={`py-1.5 px-3 text-center border-r border-border font-mono ${
-                                        b.isRecommended ? "bg-emerald-50/30 dark:bg-emerald-950/10 text-foreground" : ""
+                                      className={`py-1.5 px-3 text-center border-r border-slate-200 dark:border-slate-800 font-mono ${
+                                        b.isRecommended ? "bg-emerald-50/30 dark:bg-emerald-950/10 text-foreground" : colStripe(idx)
                                       }`}
                                     >
                                       {b.cbamFlange ? `${b.cbamFlange.toLocaleString()} €` : "—"}
@@ -2394,15 +2437,15 @@ function AwardingPage() {
                                 </tr>
 
                                 {/* CBAM Tower */}
-                                <tr className="border-b-2 border-border hover:bg-muted/10 text-muted-foreground text-[11px]">
-                                  <td className="py-1.5 px-3 text-left sticky left-0 bg-card border-r border-border z-10">
+                                <tr className="border-b-2 border-border hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors text-muted-foreground text-[11px]">
+                                  <td className="py-1.5 px-3 pl-6 text-left sticky left-0 bg-card border-r-2 border-border z-10">
                                     CBAM (85€/tCO2) Tower
                                   </td>
-                                  {selectedProject.costBreakdownMatrix.map((b, idx) => (
+                                  {matrix.map((b, idx) => (
                                     <td
                                       key={idx}
-                                      className={`py-1.5 px-3 text-center border-r border-border font-mono ${
-                                        b.isRecommended ? "bg-emerald-50/30 dark:bg-emerald-950/10 text-foreground" : ""
+                                      className={`py-1.5 px-3 text-center border-r border-slate-200 dark:border-slate-800 font-mono ${
+                                        b.isRecommended ? "bg-emerald-50/30 dark:bg-emerald-950/10 text-foreground" : colStripe(idx)
                                       }`}
                                     >
                                       {b.cbamTower ? `${b.cbamTower.toLocaleString()} €` : "—"}
@@ -2411,45 +2454,42 @@ function AwardingPage() {
                                 </tr>
 
                                 {/* TOTAL (Grand Total) */}
-                                {(() => {
-                                  const totals = selectedProject.costBreakdownMatrix.map((b) => b.total);
-                                  const minTotal = Math.min(...totals);
-                                  const maxTotal = Math.max(...totals);
+                                <tr className="border-t-2 border-border font-black text-sm">
+                                  <td className="py-3 px-3 text-left sticky left-0 bg-muted/95 border-r-2 border-border z-10 font-black text-base uppercase tracking-wider text-foreground">
+                                    TOTAL
+                                  </td>
+                                  {matrix.map((b, idx) => {
+                                    const isLowest = b.total === minTotal;
+                                    const isHighest = b.total >= maxTotal - 2000;
+                                    const delta = b.total - minTotal;
 
-                                  return (
-                                    <tr className="border-t-2 border-border font-black text-sm">
-                                      <td className="py-3 px-3 text-left sticky left-0 bg-muted/90 border-r border-border z-10 font-black text-base uppercase tracking-wider text-foreground">
-                                        TOTAL
+                                    return (
+                                      <td
+                                        key={idx}
+                                        className={`py-3 px-3 text-center border-r border-slate-200 dark:border-slate-800 font-mono text-sm tracking-tight ${
+                                          isLowest
+                                            ? "bg-emerald-200 text-emerald-950 dark:bg-emerald-900 dark:text-emerald-100 font-black border-2 border-emerald-500 shadow-inner"
+                                            : isHighest
+                                              ? "bg-rose-100/80 text-rose-950 dark:bg-rose-950/50 dark:text-rose-200 font-bold"
+                                              : "bg-amber-50/80 text-amber-950 dark:bg-amber-950/40 dark:text-amber-200 font-bold"
+                                        }`}
+                                      >
+                                        <div className="flex flex-col items-center">
+                                          <span>{b.total.toLocaleString()} €</span>
+                                          {isLowest ? (
+                                            <span className="text-[9px] uppercase tracking-wider font-extrabold text-emerald-800 dark:text-emerald-200">
+                                              Best Total
+                                            </span>
+                                          ) : (
+                                            <span className="text-[10px] font-semibold opacity-75">
+                                              +{delta.toLocaleString()} €
+                                            </span>
+                                          )}
+                                        </div>
                                       </td>
-                                      {selectedProject.costBreakdownMatrix.map((b, idx) => {
-                                        const isLowest = b.total === minTotal;
-                                        const isHighest = b.total >= maxTotal - 2000;
-
-                                        return (
-                                          <td
-                                            key={idx}
-                                            className={`py-3 px-3 text-center border-r border-border font-mono text-sm tracking-tight ${
-                                              isLowest
-                                                ? "bg-emerald-200 text-emerald-950 dark:bg-emerald-900 dark:text-emerald-100 font-black border-2 border-emerald-500 shadow-inner"
-                                                : isHighest
-                                                ? "bg-rose-100/80 text-rose-950 dark:bg-rose-950/50 dark:text-rose-200 font-bold"
-                                                : "bg-amber-50/80 text-amber-950 dark:bg-amber-950/40 dark:text-amber-200 font-bold"
-                                            }`}
-                                          >
-                                            <div className="flex flex-col items-center">
-                                              <span>{b.total.toLocaleString()} €</span>
-                                              {isLowest && (
-                                                <span className="text-[9px] uppercase tracking-wider font-extrabold text-emerald-800 dark:text-emerald-200">
-                                                  Best Total
-                                                </span>
-                                              )}
-                                            </div>
-                                          </td>
-                                        );
-                                      })}
-                                    </tr>
-                                  );
-                                })()}
+                                    );
+                                  })}
+                                </tr>
 
                                 {/* Per-Column Supplier Allocation & Lock Row */}
                                 <tr className="border-t border-border bg-muted/30">
@@ -2590,6 +2630,8 @@ function AwardingPage() {
                                 </tr>
                               </tbody>
                             </table>
+                              );
+                            })()}
                           </div>
                         </div>
                       )}
