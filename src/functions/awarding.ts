@@ -986,8 +986,22 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       return false;
     });
 
+    const isValidMfr = (val: string | null | undefined): val is string => {
+      if (!val) return false;
+      const norm = val.trim().toLowerCase();
+      return norm !== "" && norm !== "no" && norm !== "n/a" && norm !== "none" && norm !== "tbd" && norm !== "-";
+    };
+
     const isCapaAwarded = matchedCapa.some(c => c.isAwarded);
-    const capaOrdered = matchedCapa.map(c => c.ordered).filter(Boolean).join(", ") || null;
+    const capaOrderedList = Array.from(
+      new Set(
+        matchedCapa
+          .map(c => c.ordered)
+          .filter(isValidMfr)
+          .map(v => v.trim())
+      )
+    );
+    const capaOrdered = capaOrderedList.join(", ") || null;
 
     const capaDates = matchedCapa
       .map(c => c.firstExwDate)
@@ -999,7 +1013,8 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       (existingDecision?.status as AwardingStatus) ||
       (isCapaAwarded ? "awarded" : "pending");
 
-    const mfr = existingDecision?.awardedManufacturer || capaOrdered || ms.towerManufacturer || "TBD (Not Awarded)";
+    const msManufacturer = isValidMfr(ms.towerManufacturer) ? ms.towerManufacturer.trim() : null;
+    const mfr = existingDecision?.awardedManufacturer || capaOrdered || msManufacturer || "TBD (Not Awarded)";
     const country = ms.country || "Europe";
     const region = ms.towerManufacturerRegion || "Europe";
     const towerModel = ms.fullTower || "Standard Steel Tower";
