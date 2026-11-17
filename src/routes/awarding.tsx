@@ -48,6 +48,8 @@ import {
   ThumbsUp,
   Star,
   CheckCheck,
+  LayoutGrid,
+  Columns3,
   Info,
   AtSign,
   Truck,
@@ -195,6 +197,8 @@ function AwardingPage() {
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<AwardingFilterType>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [viewMode, setViewMode] = useState<"kanban" | "grid">("kanban");
+  const [kanbanSbSubFilter, setKanbanSbSubFilter] = useState<"all" | "awarded" | "awarded_conditional" | "rejected">("all");
 
   // Active approval view tab: default to decision_matrix
   const [activeDetailTab, setActiveDetailTab] = useState<"decision_matrix" | "overview" | "comments" | "history">("decision_matrix");
@@ -801,14 +805,17 @@ function AwardingPage() {
             <div className="inline-flex p-1 bg-muted/60 rounded-xl border border-border/60 gap-1 overflow-x-auto select-none">
               <button
                 type="button"
-                onClick={() => setStatusFilter("all")}
+                onClick={() => {
+                  setStatusFilter("all");
+                  setViewMode("kanban");
+                }}
                 className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition-all duration-150 whitespace-nowrap ${
                   statusFilter === "all"
                     ? "bg-background text-foreground shadow-xs font-semibold border border-border/50"
                     : "text-muted-foreground hover:text-foreground hover:bg-background/40 font-medium"
                 }`}
               >
-                <span>Todos los Proyectos</span>
+                <span>All Projects</span>
                 <span
                   className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full transition-colors ${
                     statusFilter === "all"
@@ -822,14 +829,17 @@ function AwardingPage() {
 
               <button
                 type="button"
-                onClick={() => setStatusFilter("pending")}
+                onClick={() => {
+                  setStatusFilter("pending");
+                  setViewMode("grid");
+                }}
                 className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition-all duration-150 whitespace-nowrap ${
                   statusFilter === "pending"
                     ? "bg-background text-foreground shadow-xs font-semibold border border-border/50"
                     : "text-muted-foreground hover:text-foreground hover:bg-background/40 font-medium"
                 }`}
               >
-                <span>En Planificación (No listo para Sourcing Board)</span>
+                <span>1. Pending (Planned)</span>
                 <span
                   className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full transition-colors ${
                     statusFilter === "pending"
@@ -843,14 +853,17 @@ function AwardingPage() {
 
               <button
                 type="button"
-                onClick={() => setStatusFilter("ready_for_sb")}
+                onClick={() => {
+                  setStatusFilter("ready_for_sb");
+                  setViewMode("grid");
+                }}
                 className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition-all duration-150 whitespace-nowrap ${
                   statusFilter === "ready_for_sb"
                     ? "bg-background text-blue-700 dark:text-blue-300 shadow-xs font-semibold border border-blue-500/30"
                     : "text-muted-foreground hover:text-foreground hover:bg-background/40 font-medium"
                 }`}
               >
-                <span>Listo para Sourcing Board</span>
+                <span>2. Ready for Sourcing Board</span>
                 <span
                   className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full transition-colors ${
                     statusFilter === "ready_for_sb"
@@ -864,14 +877,22 @@ function AwardingPage() {
 
               <button
                 type="button"
-                onClick={() => setStatusFilter(statusFilter === "sb_done" ? "all" : "sb_done")}
+                onClick={() => {
+                  if (statusFilter === "sb_done") {
+                    setStatusFilter("all");
+                    setViewMode("kanban");
+                  } else {
+                    setStatusFilter("sb_done");
+                    setViewMode("grid");
+                  }
+                }}
                 className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition-all duration-150 whitespace-nowrap ${
                   statusFilter === "sb_done" || statusFilter === "awarded" || statusFilter === "awarded_conditional" || statusFilter === "rejected"
                     ? "bg-background text-emerald-700 dark:text-emerald-300 shadow-xs font-semibold border border-emerald-500/30"
                     : "text-muted-foreground hover:text-foreground hover:bg-background/40 font-medium"
                 }`}
               >
-                <span>Resolución de Sourcing Board</span>
+                <span>3. Sourcing Board Completed</span>
                 <span
                   className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full transition-colors ${
                     statusFilter === "sb_done" || statusFilter === "awarded" || statusFilter === "awarded_conditional" || statusFilter === "rejected"
@@ -884,33 +905,67 @@ function AwardingPage() {
               </button>
             </div>
 
-            {/* Buscador Corporativo */}
-            <div className="relative w-full lg:w-80">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar por proyecto, modelo WTG o país..."
-                className="h-9 pl-9 pr-8 text-xs bg-background rounded-xl border-border/80 shadow-2xs"
-              />
-              {searchQuery && (
+            {/* Search & View Toggle */}
+            <div className="flex items-center gap-2 w-full lg:w-auto">
+              <div className="relative flex-1 lg:w-72">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search project, WTG model or country..."
+                  className="h-9 pl-9 pr-8 text-xs bg-background rounded-xl border-border/80 shadow-2xs"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 rounded-full hover:bg-muted"
+                    title="Clear search"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <div className="inline-flex p-1 bg-muted/60 rounded-xl border border-border/60 gap-0.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setSearchQuery("")}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 rounded-full hover:bg-muted"
-                  title="Limpiar búsqueda"
+                  onClick={() => {
+                    setViewMode("kanban");
+                    setStatusFilter("all");
+                  }}
+                  title="Kanban Board View"
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                    viewMode === "kanban"
+                      ? "bg-background text-foreground shadow-xs font-semibold"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <Columns3 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Kanban</span>
                 </button>
-              )}
+                <button
+                  type="button"
+                  onClick={() => setViewMode("grid")}
+                  title="Grid View"
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                    viewMode === "grid"
+                      ? "bg-background text-foreground shadow-xs font-semibold"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Grid</span>
+                </button>
+              </div>
             </div>
           </div>
 
-          {/* Sub-filtro de Resoluciones del Sourcing Board */}
-          {(statusFilter === "sb_done" || statusFilter === "awarded" || statusFilter === "awarded_conditional" || statusFilter === "rejected") && (
+          {/* Sub-filter for Sourcing Board Completed (Grid mode) */}
+          {viewMode === "grid" && (statusFilter === "sb_done" || statusFilter === "awarded" || statusFilter === "awarded_conditional" || statusFilter === "rejected") && (
             <div className="flex items-center gap-2 pt-2.5 px-1 border-t border-border/60 text-xs flex-wrap">
               <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                Decisión:
+                Decision:
               </span>
               <div className="inline-flex items-center gap-1 p-1 bg-muted/40 rounded-lg border border-border/60">
                 <button
@@ -922,7 +977,7 @@ function AwardingPage() {
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  <span>Todas las Resoluciones</span>
+                  <span>All Decisions</span>
                   <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-muted font-bold">
                     {counts.sb_done}
                   </span>
@@ -936,7 +991,7 @@ function AwardingPage() {
                       : "text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 font-medium"
                   }`}
                 >
-                  <span>Adjudicado</span>
+                  <span>Awarded</span>
                   <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-emerald-500/20 font-bold">
                     {counts.awarded}
                   </span>
@@ -950,7 +1005,7 @@ function AwardingPage() {
                       : "text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 font-medium"
                   }`}
                 >
-                  <span>Adjudicado Condicional</span>
+                  <span>Awarded Conditional</span>
                   <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-amber-500/20 font-bold">
                     {counts.awarded_conditional}
                   </span>
@@ -964,7 +1019,7 @@ function AwardingPage() {
                       : "text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 font-medium"
                   }`}
                 >
-                  <span>Rechazado</span>
+                  <span>Rejected</span>
                   <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-rose-500/20 font-bold">
                     {counts.rejected}
                   </span>
@@ -974,13 +1029,215 @@ function AwardingPage() {
           )}
         </div>
 
-        {/* CANDIDATE PROJECTS CATALOG */}
+        {/* CANDIDATE PROJECTS: KANBAN BOARD VIEW OR GRID VIEW */}
+        {viewMode === "kanban" ? (
+          (() => {
+            const q = searchQuery.trim().toLowerCase();
+            const searchFiltered = q
+              ? projects.filter(
+                  (p) =>
+                    p.projectName.toLowerCase().includes(q) ||
+                    p.projectKey.toLowerCase().includes(q) ||
+                    p.towerModel.toLowerCase().includes(q) ||
+                    p.country.toLowerCase().includes(q) ||
+                    p.recommendedManufacturer.toLowerCase().includes(q),
+                )
+              : projects;
+
+            const colPending = searchFiltered.filter((p) => p.status === "pending");
+            const colReady = searchFiltered.filter((p) => p.status === "ready_for_sb");
+            const colSbAll = searchFiltered.filter(
+              (p) =>
+                p.status === "awarded" ||
+                p.status === "approved" ||
+                p.status === "awarded_conditional" ||
+                p.status === "rejected",
+            );
+            const colSbCompleted = colSbAll.filter((p) => {
+              if (kanbanSbSubFilter === "all") return true;
+              if (kanbanSbSubFilter === "awarded") return p.status === "awarded" || p.status === "approved";
+              return p.status === kanbanSbSubFilter;
+            });
+
+            const renderKanbanCard = (p: AwardingProject) => (
+              <div
+                key={p.id}
+                onClick={() => setSelectedProjectId(p.id)}
+                className="group cursor-pointer rounded-xl border border-border bg-card hover:border-primary/60 hover:shadow-md transition-all duration-150 p-3.5 space-y-2.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h4 className="font-bold text-sm text-foreground group-hover:text-primary transition-colors truncate">
+                      {p.projectName}
+                    </h4>
+                    <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-semibold">
+                        {p.projectKey}
+                      </span>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/10 text-primary font-medium">
+                        {p.country}
+                      </span>
+                    </div>
+                  </div>
+                  {renderAwardingStatusBadge(p.status, {
+                    conditionalConditions: p.conditionalConditions || p.executiveNotes,
+                    rejectionReason: p.rejectionReason || p.executiveNotes,
+                  })}
+                </div>
+
+                <div className="text-[11px] text-muted-foreground space-y-1 pt-1 border-t border-border/50">
+                  <div className="flex items-center justify-between">
+                    <span>Scope:</span>
+                    <span className="font-semibold text-foreground">{p.wtgCount} WTG · {p.towerModel}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="shrink-0">Rec. Mfr:</span>
+                    <span className="font-semibold text-foreground truncate">{p.recommendedManufacturer}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>ExWorks:</span>
+                    <span className="font-medium text-foreground">{p.deliveryDate}</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-2 border-t border-border/50 text-xs">
+                  <div>
+                    <span className="text-[10px] text-muted-foreground block">Cost / Tower</span>
+                    <span className="font-mono font-bold text-foreground">
+                      € {p.costPerTower.toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[10px] text-muted-foreground block">Project Total</span>
+                    <span className="font-mono font-bold text-primary">
+                      € {(p.totalProjectCost / 1_000_000).toFixed(2)}M
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+
+            return (
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+                {/* COLUMN 1: PENDING (PLANNED) */}
+                <div className="rounded-2xl border border-border bg-muted/20 flex flex-col max-h-[75vh]">
+                  <div className="p-3.5 border-b border-border/70 bg-slate-500/5 rounded-t-2xl flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="w-2.5 h-2.5 rounded-full bg-slate-400" />
+                      <h3 className="font-bold text-xs uppercase tracking-wider text-foreground">
+                        1. Pending (Planned)
+                      </h3>
+                    </div>
+                    <Badge variant="secondary" className="font-mono text-[11px] font-bold">
+                      {colPending.length}
+                    </Badge>
+                  </div>
+                  <div className="p-3 space-y-2.5 overflow-y-auto flex-1">
+                    {colPending.length === 0 ? (
+                      <div className="text-center py-8 text-xs text-muted-foreground border border-dashed rounded-xl bg-background/40">
+                        No pending projects
+                      </div>
+                    ) : (
+                      colPending.map(renderKanbanCard)
+                    )}
+                  </div>
+                </div>
+
+                {/* COLUMN 2: READY FOR SOURCING BOARD */}
+                <div className="rounded-2xl border border-blue-500/30 bg-blue-500/[0.03] flex flex-col max-h-[75vh]">
+                  <div className="p-3.5 border-b border-blue-500/20 bg-blue-500/10 rounded-t-2xl flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
+                      <h3 className="font-bold text-xs uppercase tracking-wider text-blue-700 dark:text-blue-300">
+                        2. Ready for Sourcing Board
+                      </h3>
+                    </div>
+                    <Badge className="bg-blue-600 text-white font-mono text-[11px] font-bold">
+                      {colReady.length}
+                    </Badge>
+                  </div>
+                  <div className="p-3 space-y-2.5 overflow-y-auto flex-1">
+                    {colReady.length === 0 ? (
+                      <div className="text-center py-8 text-xs text-muted-foreground border border-dashed rounded-xl bg-background/40">
+                        No projects ready for Sourcing Board
+                      </div>
+                    ) : (
+                      colReady.map(renderKanbanCard)
+                    )}
+                  </div>
+                </div>
+
+                {/* COLUMN 3: SOURCING BOARD COMPLETED (WITH INTEGRATED SUB-FILTERS) */}
+                <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.03] flex flex-col max-h-[75vh]">
+                  <div className="p-3.5 border-b border-emerald-500/20 bg-emerald-500/10 rounded-t-2xl space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                        <h3 className="font-bold text-xs uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                          3. Sourcing Board Completed
+                        </h3>
+                      </div>
+                      <Badge className="bg-emerald-600 text-white font-mono text-[11px] font-bold">
+                        {colSbAll.length}
+                      </Badge>
+                    </div>
+
+                    {/* Sub-status quick filters inside Column 3 */}
+                    <div className="flex items-center gap-1 flex-wrap">
+                      {[
+                        { val: "all" as const, label: "All", count: colSbAll.length },
+                        {
+                          val: "awarded" as const,
+                          label: "Awarded",
+                          count: colSbAll.filter((p) => p.status === "awarded" || p.status === "approved").length,
+                        },
+                        {
+                          val: "awarded_conditional" as const,
+                          label: "Conditional",
+                          count: colSbAll.filter((p) => p.status === "awarded_conditional").length,
+                        },
+                        {
+                          val: "rejected" as const,
+                          label: "Rejected",
+                          count: colSbAll.filter((p) => p.status === "rejected").length,
+                        },
+                      ].map((sf) => (
+                        <button
+                          key={sf.val}
+                          type="button"
+                          onClick={() => setKanbanSbSubFilter(sf.val)}
+                          className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold transition-all cursor-pointer flex items-center gap-1 ${
+                            kanbanSbSubFilter === sf.val
+                              ? "bg-background text-foreground shadow-2xs border border-border/60"
+                              : "text-muted-foreground hover:text-foreground hover:bg-background/50"
+                          }`}
+                        >
+                          <span>{sf.label}</span>
+                          <span className="font-mono text-[10px] opacity-80">({sf.count})</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="p-3 space-y-2.5 overflow-y-auto flex-1">
+                    {colSbCompleted.length === 0 ? (
+                      <div className="text-center py-8 text-xs text-muted-foreground border border-dashed rounded-xl bg-background/40">
+                        No decisions match this sub-filter
+                      </div>
+                    ) : (
+                      colSbCompleted.map(renderKanbanCard)
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })()
+        ) : (
         <div className="space-y-4">
             <div className="flex items-center justify-between text-xs text-muted-foreground px-1">
               <span className="font-semibold uppercase tracking-wider text-foreground">
-                Proyectos Candidatos ({filteredProjects.length})
+                Candidate Projects ({filteredProjects.length})
               </span>
-              <span>Haz clic en un proyecto para abrir su Decision Matrix y expediente completo</span>
+              <span>Click any project to open its Decision Matrix and full dossier</span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -1064,11 +1321,12 @@ function AwardingPage() {
             {filteredProjects.length === 0 && (
               <div className="p-12 text-center text-muted-foreground border border-dashed rounded-2xl bg-card">
                 <FileText className="w-10 h-10 mx-auto mb-3 opacity-50" />
-                <p className="text-sm font-semibold text-foreground">No se encontraron proyectos con ese filtro</p>
-                <p className="text-xs text-muted-foreground mt-1">Prueba a seleccionar "All Awardings" o limpiar el buscador.</p>
+                <p className="text-sm font-semibold text-foreground">No projects found with this filter</p>
+                <p className="text-xs text-muted-foreground mt-1">Try selecting &quot;All Projects&quot; or clearing the search box.</p>
               </div>
             )}
           </div>
+        )}
         </div>
       )}
 
