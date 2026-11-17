@@ -1757,6 +1757,10 @@ function ConversionPage() {
   // Governance and contract overrides audit state
   const [overrideNotifications, setOverrideNotifications] = useState<any[]>((dbOverrideNotifications as any) || []);
   const [showOverrideAuditDrawer, setShowOverrideAuditDrawer] = useState(false);
+  const [govStatusFilter, setGovStatusFilter] = useState<"all" | "pending" | "reviewed">("all");
+  const [govSearchQuery, setGovSearchQuery] = useState("");
+  const [govComponentFilter, setGovComponentFilter] = useState("all");
+  const [isApprovingAllGov, setIsApprovingAllGov] = useState(false);
   const [overridePrompt, setOverridePrompt] = useState<{
     open: boolean;
     componentType: "steel" | "flanges" | "door_frames" | "internals";
@@ -14048,7 +14052,7 @@ function ConversionPage() {
 
       {/* DIALOG 9: PRE-ALLOCATED CONTRACT GOVERNANCE & AUDIT LOG DRAWER */}
       <Sheet open={showOverrideAuditDrawer} onOpenChange={setShowOverrideAuditDrawer}>
-        <SheetContent className="w-[90vw] max-w-[850px] sm:max-w-[850px] h-full flex flex-col p-0 overflow-hidden bg-background border-l border-border text-foreground shadow-2xl">
+        <SheetContent className="w-[94vw] max-w-[980px] sm:max-w-[980px] h-full flex flex-col p-0 overflow-hidden bg-background border-l border-border text-foreground shadow-2xl">
           <SheetHeader className="px-6 py-4 border-b border-border bg-muted/20 flex flex-row items-center justify-between shrink-0 space-y-0">
             <div className="flex items-center gap-3">
               <div className="h-9 w-9 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-500 shrink-0">
@@ -14056,7 +14060,7 @@ function ConversionPage() {
               </div>
               <div>
                 <SheetTitle className="text-base font-bold text-foreground">
-                  Pre-Allocated Contract Governance & Audits
+                  Pre-Allocated Contract Governance &amp; Audits
                 </SheetTitle>
                 <SheetDescription className="text-xs text-muted-foreground">
                   Traceability log of all reference contract overrides across tower projects.
@@ -14069,153 +14073,298 @@ function ConversionPage() {
           </SheetHeader>
 
           <div className="flex-1 overflow-y-auto p-6 space-y-4">
-            {/* KPI Summary Header */}
+            {/* Interactive KPI Filter Cards */}
             <div className="grid grid-cols-3 gap-3">
-              <div className="p-3 rounded-lg border border-border bg-muted/20 text-center">
+              <button
+                type="button"
+                onClick={() => setGovStatusFilter("all")}
+                className={`p-3 rounded-xl border text-center transition-all cursor-pointer ${
+                  govStatusFilter === "all"
+                    ? "border-primary bg-primary/5 ring-1 ring-primary/30"
+                    : "border-border bg-muted/20 hover:bg-muted/40"
+                }`}
+              >
                 <div className="text-[10px] uppercase font-bold text-muted-foreground">Total Overrides</div>
                 <div className="text-xl font-bold font-mono text-foreground mt-0.5">
                   {overrideNotifications.length}
                 </div>
-              </div>
-              <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-center">
-                <div className="text-[10px] uppercase font-bold text-amber-400">Pending Lead Review</div>
-                <div className="text-xl font-bold font-mono text-amber-400 mt-0.5">
+              </button>
+              <button
+                type="button"
+                onClick={() => setGovStatusFilter(govStatusFilter === "pending" ? "all" : "pending")}
+                className={`p-3 rounded-xl border text-center transition-all cursor-pointer ${
+                  govStatusFilter === "pending"
+                    ? "border-amber-500 bg-amber-500/15 ring-1 ring-amber-500/40"
+                    : "border-amber-500/30 bg-amber-500/5 hover:bg-amber-500/10"
+                }`}
+              >
+                <div className="text-[10px] uppercase font-bold text-amber-600 dark:text-amber-400">Pending Lead Review</div>
+                <div className="text-xl font-bold font-mono text-amber-600 dark:text-amber-400 mt-0.5">
                   {overrideNotifications.filter((n) => n.status === "pending").length}
                 </div>
-              </div>
-              <div className="p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-center">
-                <div className="text-[10px] uppercase font-bold text-emerald-400">Reviewed & Approved</div>
-                <div className="text-xl font-bold font-mono text-emerald-400 mt-0.5">
+              </button>
+              <button
+                type="button"
+                onClick={() => setGovStatusFilter(govStatusFilter === "reviewed" ? "all" : "reviewed")}
+                className={`p-3 rounded-xl border text-center transition-all cursor-pointer ${
+                  govStatusFilter === "reviewed"
+                    ? "border-emerald-500 bg-emerald-500/15 ring-1 ring-emerald-500/40"
+                    : "border-emerald-500/30 bg-emerald-500/5 hover:bg-emerald-500/10"
+                }`}
+              >
+                <div className="text-[10px] uppercase font-bold text-emerald-600 dark:text-emerald-400">Reviewed &amp; Approved</div>
+                <div className="text-xl font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-0.5">
                   {overrideNotifications.filter((n) => n.status === "reviewed").length}
                 </div>
-              </div>
+              </button>
             </div>
 
-            {/* Log List */}
-            {overrideNotifications.length === 0 ? (
-              <div className="text-center py-12 text-sm text-muted-foreground">
-                No contract overrides recorded. All sourcing is strictly adhering to baseline pre-allocated contracts.
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {overrideNotifications.map((notif) => {
-                  const isPending = notif.status === "pending";
-                  return (
-                    <div
-                      key={notif.id}
-                      className={`p-4 rounded-xl border text-xs space-y-2.5 transition-all ${
-                        isPending
-                          ? "bg-amber-500/5 border-amber-500/30 shadow-xs"
-                          : "bg-card/40 border-border"
+            {/* Search, Component Filter & Approve All Toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative w-56">
+                  <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-muted-foreground" />
+                  <Input
+                    placeholder="Search project or reason..."
+                    value={govSearchQuery}
+                    onChange={(e) => setGovSearchQuery(e.target.value)}
+                    className="h-7.5 pl-8 text-xs bg-background"
+                  />
+                </div>
+                <div className="inline-flex p-0.5 bg-muted/60 rounded-lg border border-border/60 gap-0.5">
+                  {[
+                    { val: "all", label: "All" },
+                    { val: "steel", label: "Steel" },
+                    { val: "flanges", label: "Flanges" },
+                    { val: "door_frames", label: "Door Frames" },
+                    { val: "internals", label: "Internals" },
+                  ].map((opt) => (
+                    <button
+                      key={opt.val}
+                      type="button"
+                      onClick={() => setGovComponentFilter(opt.val)}
+                      className={`px-2 py-1 rounded-md text-[11px] font-medium transition-all ${
+                        govComponentFilter === opt.val
+                          ? "bg-background text-foreground shadow-2xs font-semibold"
+                          : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <Badge
-                            variant="outline"
-                            className={`text-[10px] font-mono uppercase ${
-                              notif.componentType === "steel"
-                                ? "bg-blue-500/10 text-blue-400 border-blue-500/30"
-                                : notif.componentType === "flanges"
-                                  ? "bg-purple-500/10 text-purple-400 border-purple-500/30"
-                                  : notif.componentType === "doorframes"
-                                    ? "bg-pink-500/10 text-pink-400 border-pink-500/30"
-                                    : "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
-                            }`}
-                          >
-                            {notif.componentType}
-                          </Badge>
-                          <span className="font-bold text-foreground text-sm">
-                            {notif.projectName || notif.projectId}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-[10px] text-muted-foreground font-mono">
-                            {new Date(notif.createdAt).toLocaleString()}
-                          </span>
-                          <Badge
-                            variant="outline"
-                            className={`text-[10px] ${
-                              isPending
-                                ? "bg-amber-500/20 text-amber-400 border-amber-500/40"
-                                : "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
-                            }`}
-                          >
-                            {isPending ? "Pending Review" : `Reviewed by ${notif.reviewedBy || "Lead"}`}
-                          </Badge>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2 p-2.5 rounded bg-background/60 border border-border/50 text-[11px]">
-                        <div>
-                          <span className="text-muted-foreground block text-[10px]">Original Contract:</span>
-                          <span className="font-mono text-muted-foreground line-through">
-                            {notif.originalContractId || "Default"}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-muted-foreground block text-[10px]">Overridden Contract:</span>
-                          <span className="font-mono text-primary font-bold">
-                            {notif.newContractId || "Custom"}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="text-[11.5px] bg-muted/30 p-2.5 rounded border border-border/40">
-                        <span className="text-muted-foreground font-semibold block text-[10px] uppercase">
-                          Justification:
-                        </span>
-                        <p className="text-foreground mt-0.5 italic">"{notif.reason}"</p>
-                      </div>
-
-                      <div className="flex items-center justify-between pt-1">
-                        <span className="text-[10px] text-muted-foreground">
-                          Buyer: <strong className="text-foreground">{notif.userEmail || "procurement"}</strong>
-                        </span>
-                        {isPending && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            onClick={async () => {
-                              try {
-                                await reviewContractOverride({
-                                  data: {
-                                    notificationId: notif.id,
-                                    action: "approved",
-                                    reviewedBy: "Procurement Lead",
-                                  },
-                                });
-                                setOverrideNotifications((prev) =>
-                                  prev.map((n) =>
-                                    n.id === notif.id
-                                      ? {
-                                          ...n,
-                                          status: "reviewed",
-                                          reviewedBy: "Procurement Lead",
-                                          reviewedAt: new Date().toISOString(),
-                                        }
-                                      : n,
-                                  ),
-                                );
-                              } catch (err: any) {
-                                alert("Failed to review override: " + err.message);
-                              }
-                            }}
-                            className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-medium flex items-center gap-1 shadow-xs"
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            Sign-Off & Approve
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            )}
+
+              {overrideNotifications.some((n) => n.status === "pending") && (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={isApprovingAllGov}
+                  onClick={async () => {
+                    const pendingItems = overrideNotifications.filter((n) => n.status === "pending");
+                    if (pendingItems.length === 0) return;
+                    setIsApprovingAllGov(true);
+                    try {
+                      await Promise.all(
+                        pendingItems.map((notif) =>
+                          reviewContractOverride({
+                            data: {
+                              notificationId: notif.id,
+                              action: "approved",
+                              reviewedBy: "Procurement Lead",
+                            },
+                          }),
+                        ),
+                      );
+                      const now = new Date().toISOString();
+                      setOverrideNotifications((prev) =>
+                        prev.map((n) =>
+                          n.status === "pending"
+                            ? { ...n, status: "reviewed", reviewedBy: "Procurement Lead", reviewedAt: now }
+                            : n,
+                        ),
+                      );
+                      toast.success(`Approved ${pendingItems.length} pending contract overrides.`);
+                    } catch (err: any) {
+                      toast.error("Failed to approve all overrides: " + err.message);
+                    } finally {
+                      setIsApprovingAllGov(false);
+                    }
+                  }}
+                  className="h-7.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-medium flex items-center gap-1.5 shadow-xs"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  {isApprovingAllGov ? "Approving..." : `Approve All Pending (${overrideNotifications.filter((n) => n.status === "pending").length})`}
+                </Button>
+              )}
+            </div>
+
+            {/* Compact Executive Governance Table */}
+            {(() => {
+              const formatContractRef = (id?: string | null, component?: string) => {
+                if (!id) return "Default";
+                if (component === "steel" && Array.isArray(steelContractsDB)) {
+                  const found = steelContractsDB.find((c) => c.id === id);
+                  if (found?.supplierName) {
+                    return `${found.supplierName} (${id.length > 10 ? id.slice(0, 8) + "…" : id})`;
+                  }
+                }
+                return id.length > 18 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id;
+              };
+
+              const filteredGov = overrideNotifications.filter((n) => {
+                if (govStatusFilter !== "all" && n.status !== govStatusFilter) return false;
+                if (govComponentFilter !== "all") {
+                  const normComp = (n.componentType || "").toLowerCase().replace("-", "_");
+                  if (normComp !== govComponentFilter && !(govComponentFilter === "door_frames" && normComp === "doorframes")) {
+                    return false;
+                  }
+                }
+                if (govSearchQuery.trim()) {
+                  const q = govSearchQuery.trim().toLowerCase();
+                  const proj = (n.projectName || n.projectId || "").toLowerCase();
+                  const reason = (n.reason || "").toLowerCase();
+                  const buyer = (n.userEmail || "").toLowerCase();
+                  if (!proj.includes(q) && !reason.includes(q) && !buyer.includes(q)) return false;
+                }
+                return true;
+              });
+
+              if (filteredGov.length === 0) {
+                return (
+                  <div className="text-center py-12 text-xs text-muted-foreground border rounded-xl bg-muted/10">
+                    {overrideNotifications.length === 0
+                      ? "No contract overrides recorded. All sourcing is strictly adhering to baseline pre-allocated contracts."
+                      : "No overrides match the current filters."}
+                  </div>
+                );
+              }
+
+              return (
+                <div className="border border-border rounded-xl overflow-hidden bg-card">
+                  <Table>
+                    <TableHeader className="bg-muted/50">
+                      <TableRow className="border-b border-border hover:bg-transparent">
+                        <TableHead className="text-[11px] font-semibold text-muted-foreground w-28">Component</TableHead>
+                        <TableHead className="text-[11px] font-semibold text-muted-foreground">Project &amp; Date</TableHead>
+                        <TableHead className="text-[11px] font-semibold text-muted-foreground">Contract Change (Orig ➔ New)</TableHead>
+                        <TableHead className="text-[11px] font-semibold text-muted-foreground">Justification &amp; Buyer</TableHead>
+                        <TableHead className="text-[11px] font-semibold text-muted-foreground text-right w-32">Status / Action</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredGov.map((notif) => {
+                        const isPending = notif.status === "pending";
+                        const compNorm = (notif.componentType || "").toLowerCase();
+                        return (
+                          <TableRow
+                            key={notif.id}
+                            className={`text-xs border-b border-border/50 ${
+                              isPending ? "bg-amber-500/[0.04] hover:bg-amber-500/[0.08]" : "hover:bg-muted/30"
+                            }`}
+                          >
+                            <TableCell className="py-2.5">
+                              <Badge
+                                variant="outline"
+                                className={`text-[10px] font-mono uppercase ${
+                                  compNorm === "steel"
+                                    ? "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30"
+                                    : compNorm === "flanges"
+                                      ? "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30"
+                                      : compNorm === "doorframes" || compNorm === "door_frames"
+                                        ? "bg-pink-500/10 text-pink-600 dark:text-pink-400 border-pink-500/30"
+                                        : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                                }`}
+                              >
+                                {notif.componentType}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="py-2.5">
+                              <div className="font-semibold text-foreground">{notif.projectName || notif.projectId}</div>
+                              <div className="text-[10px] text-muted-foreground font-mono">
+                                {new Date(notif.createdAt).toLocaleString()}
+                              </div>
+                            </TableCell>
+                            <TableCell className="py-2.5">
+                              <div className="flex flex-col gap-0.5 text-[11px]">
+                                <span
+                                  title={notif.originalContractId || "Default"}
+                                  className="font-mono text-muted-foreground line-through truncate max-w-[200px]"
+                                >
+                                  {formatContractRef(notif.originalContractId, compNorm)}
+                                </span>
+                                <span
+                                  title={notif.newContractId || "Custom"}
+                                  className="font-mono text-primary font-semibold truncate max-w-[200px]"
+                                >
+                                  ➔ {formatContractRef(notif.newContractId || "Custom", compNorm)}
+                                </span>
+                              </div>
+                            </TableCell>
+                            <TableCell className="py-2.5 max-w-[200px]">
+                              <div className="italic text-foreground/90 truncate" title={notif.reason}>
+                                &ldquo;{notif.reason || "No reason"}&rdquo;
+                              </div>
+                              <div className="text-[10px] text-muted-foreground">
+                                Buyer: <span className="font-medium text-foreground">{notif.userEmail || "procurement"}</span>
+                              </div>
+                            </TableCell>
+                            <TableCell className="py-2.5 text-right">
+                              {isPending ? (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  onClick={async () => {
+                                    try {
+                                      await reviewContractOverride({
+                                        data: {
+                                          notificationId: notif.id,
+                                          action: "approved",
+                                          reviewedBy: "Procurement Lead",
+                                        },
+                                      });
+                                      setOverrideNotifications((prev) =>
+                                        prev.map((n) =>
+                                          n.id === notif.id
+                                            ? {
+                                                ...n,
+                                                status: "reviewed",
+                                                reviewedBy: "Procurement Lead",
+                                                reviewedAt: new Date().toISOString(),
+                                              }
+                                            : n,
+                                        ),
+                                      );
+                                      toast.success(`Override approved for ${notif.projectName || notif.projectId}`);
+                                    } catch (err: any) {
+                                      toast.error("Failed to review override: " + err.message);
+                                    }
+                                  }}
+                                  className="h-7 px-2.5 text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white font-medium inline-flex items-center gap-1 shadow-2xs"
+                                >
+                                  <CheckCircle2 className="h-3 w-3" />
+                                  Approve
+                                </Button>
+                              ) : (
+                                <Badge
+                                  variant="outline"
+                                  className="text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                                >
+                                  Approved
+                                </Badge>
+                              )}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+              );
+            })()}
           </div>
 
-          <div className="p-4 border-t border-border bg-muted/20 flex justify-end">
+          <div className="p-4 border-t border-border bg-muted/20 flex justify-end shrink-0">
             <Button
               type="button"
               variant="outline"
