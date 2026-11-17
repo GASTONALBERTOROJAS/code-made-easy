@@ -6901,33 +6901,6 @@ function ConversionPage() {
 
             <SheetFooter className="px-6 py-4 border-t border-border bg-muted/10 shrink-0 flex flex-wrap gap-2 justify-between">
               <div className="flex flex-wrap items-center gap-2">
-                {(selectedRfq.status === "Pendiente" || selectedRfq.status === "Borrador") && (
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      if (selectedRfq.status === "Borrador") {
-                        setSelectedRfq(null);
-                        handleResumeDraft(selectedRfq);
-                      } else {
-                        handleEditPendingRfq(selectedRfq);
-                      }
-                    }}
-                    className="border-primary/40 text-primary hover:bg-primary/10 text-xs h-9 px-3.5 rounded-lg flex items-center gap-1.5"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                    Edit RFQ Scope
-                  </Button>
-                )}
-                {selectedRfq.status !== "Pendiente" && selectedRfq.status !== "Borrador" && (
-                  <Button
-                    variant="outline"
-                    onClick={() => handleDuplicateRfq(selectedRfq)}
-                    className="border-border text-foreground hover:bg-muted/60 text-xs h-9 px-3.5 rounded-lg flex items-center gap-1.5"
-                  >
-                    <Copy className="h-3.5 w-3.5" />
-                    Create Revision / Duplicate
-                  </Button>
-                )}
                 {selectedRfq.status === "Pendiente" && (
                   <Button
                     onClick={() => {
