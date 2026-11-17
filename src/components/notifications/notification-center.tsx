@@ -37,7 +37,7 @@ export function NotificationCenter({ isOpen, onClose }: { isOpen: boolean; onClo
             )}
           </div>
           <p className="text-[11px] text-muted-foreground mt-0.5">
-            {currentUser.name} · {currentUser.roleTitle}
+            {currentUser.name}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -67,30 +67,28 @@ export function NotificationCenter({ isOpen, onClose }: { isOpen: boolean; onClo
           notifications.map((notif) => {
             const isCritical = notif.severity === "CRITICAL";
             const isHigh = notif.severity === "HIGH";
-            
+
             return (
               <div
                 key={notif.id}
                 onClick={() => handleOpenProject(notif.id, notif.relatedProjectId)}
-                className={`group relative rounded-lg border p-3 transition-colors cursor-pointer hover:border-primary/40 ${
-                  !notif.isRead 
-                    ? "bg-muted/30 border-primary/20" 
-                    : "bg-background border-border opacity-75"
-                }`}
+                className={`group relative rounded-lg border p-3 transition-colors cursor-pointer hover:border-primary/40 ${!notif.isRead
+                  ? "bg-muted/30 border-primary/20"
+                  : "bg-background border-border opacity-75"
+                  }`}
               >
                 {!notif.isRead && (
                   <div className="absolute left-0 top-3 h-2 w-2 -translate-x-1/2 rounded-full bg-primary" />
                 )}
-                
+
                 <div className="flex items-start gap-3">
-                  <div className={`mt-0.5 rounded-full p-1.5 ${
-                    isCritical ? "bg-destructive/10 text-destructive" :
+                  <div className={`mt-0.5 rounded-full p-1.5 ${isCritical ? "bg-destructive/10 text-destructive" :
                     isHigh ? "bg-warning/10 text-warning" :
-                    "bg-info/10 text-info"
-                  }`}>
+                      "bg-info/10 text-info"
+                    }`}>
                     {isCritical || isHigh ? <AlertCircle className="h-4 w-4" /> : <Info className="h-4 w-4" />}
                   </div>
-                  
+
                   <div className="flex-1 space-y-1">
                     <div className="flex items-center justify-between">
                       <p className="text-[13px] font-medium leading-tight text-foreground">
@@ -100,7 +98,7 @@ export function NotificationCenter({ isOpen, onClose }: { isOpen: boolean; onClo
                         {new Date(notif.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </span>
                     </div>
-                    
+
                     <div className="space-y-0.5 mt-2">
                       {notif.context.map((ctx, i) => (
                         <p key={i} className="text-[11.5px] text-muted-foreground flex items-center gap-1.5">
@@ -109,7 +107,7 @@ export function NotificationCenter({ isOpen, onClose }: { isOpen: boolean; onClo
                         </p>
                       ))}
                     </div>
-                    
+
                     <div className="mt-3 flex gap-2">
                       {notif.relatedProjectId && (
                         <Button

@@ -2369,9 +2369,6 @@ function AwardingPage() {
                                   <User className="w-3.5 h-3.5" />
                                 </div>
                                 <span className="font-bold text-foreground">{cmt.author}</span>
-                                <Badge variant="outline" className="text-[9px] px-1.5 py-0 font-medium bg-background text-muted-foreground">
-                                  {cmt.role}
-                                </Badge>
                               </div>
                               <span className="text-[10px] text-muted-foreground font-mono">{cmt.timestamp}</span>
                             </div>
@@ -2427,11 +2424,7 @@ function AwardingPage() {
                               ) : (
                                 <span className="text-xs font-bold text-foreground">{currentUser.name}</span>
                               )}
-                              <Badge variant="outline" className="text-[9.5px] font-semibold bg-background text-muted-foreground py-0">
-                                {currentUser.roleTitle}
-                              </Badge>
                             </div>
-                            <span className="text-[10.5px] text-muted-foreground">{currentUser.department}</span>
                           </div>
                         </div>
                         <Badge variant="secondary" className="text-[10px] text-emerald-500 bg-emerald-500/10 border-emerald-500/20 font-medium">
@@ -2474,7 +2467,6 @@ function AwardingPage() {
                                     </div>
                                     <div className="min-w-0">
                                       <div className="text-xs truncate">{u.name}</div>
-                                      <div className="text-[10px] text-muted-foreground truncate">{u.roleTitle}</div>
                                     </div>
                                   </div>
                                   <Badge variant="outline" className="text-[9px] px-1.5 py-0 bg-background text-muted-foreground shrink-0 ml-2">
