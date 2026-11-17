@@ -74,18 +74,18 @@ export type AwardingFilterType =
 export function getAwardingStatusLabel(status: AwardingStatus | string): string {
   switch (status) {
     case "ready_for_sb":
-      return "Ready for Sourcing Board";
+      return "Ready for SB";
     case "awarded":
     case "approved":
       return "Awarded";
     case "awarded_conditional":
-      return "Awarded (Conditional)";
+      return "Conditional";
     case "rejected":
     case "revision_requested":
       return "Rejected";
     case "pending":
     default:
-      return "Planned · Not ready for Sourcing Board";
+      return "Pending";
   }
 }
 
@@ -111,14 +111,17 @@ export function renderAwardingStatusBadge(
         title={options?.conditionalConditions || "Awarded subject to Sourcing Board conditions"}
         className={`bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[11px] uppercase tracking-wider font-bold px-2.5 py-1 cursor-help ${options?.className || ""}`}
       >
-        Awarded (Conditional)
+        Conditional
       </Badge>
     );
   }
   if (status === "ready_for_sb") {
     return (
-      <Badge className={`bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30 text-[11px] uppercase tracking-wider font-bold px-2.5 py-1 ${options?.className || ""}`}>
-        Ready for Sourcing Board
+      <Badge
+        title="Ready for Sourcing Board"
+        className={`bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30 text-[11px] uppercase tracking-wider font-bold px-2.5 py-1 ${options?.className || ""}`}
+      >
+        Ready for SB
       </Badge>
     );
   }
@@ -133,8 +136,11 @@ export function renderAwardingStatusBadge(
     );
   }
   return (
-    <Badge className={`bg-slate-500/15 text-slate-700 dark:text-slate-300 border border-slate-500/30 text-[11px] uppercase tracking-wider font-bold px-2.5 py-1 ${options?.className || ""}`}>
-      Planned · Not ready for Sourcing Board
+    <Badge
+      title="Planned · Not ready for Sourcing Board"
+      className={`bg-slate-500/15 text-slate-700 dark:text-slate-300 border border-slate-500/30 text-[11px] uppercase tracking-wider font-bold px-2.5 py-1 ${options?.className || ""}`}
+    >
+      Pending
     </Badge>
   );
 }
@@ -815,7 +821,7 @@ function AwardingPage() {
                     : "text-muted-foreground hover:text-foreground hover:bg-background/40 font-medium"
                 }`}
               >
-                <span>All Projects</span>
+                <span>All</span>
                 <span
                   className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full transition-colors ${
                     statusFilter === "all"
@@ -839,7 +845,7 @@ function AwardingPage() {
                     : "text-muted-foreground hover:text-foreground hover:bg-background/40 font-medium"
                 }`}
               >
-                <span>1. Pending (Planned)</span>
+                <span>Pending</span>
                 <span
                   className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full transition-colors ${
                     statusFilter === "pending"
@@ -863,7 +869,7 @@ function AwardingPage() {
                     : "text-muted-foreground hover:text-foreground hover:bg-background/40 font-medium"
                 }`}
               >
-                <span>2. Ready for Sourcing Board</span>
+                <span>Ready for SB</span>
                 <span
                   className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full transition-colors ${
                     statusFilter === "ready_for_sb"
@@ -892,7 +898,7 @@ function AwardingPage() {
                     : "text-muted-foreground hover:text-foreground hover:bg-background/40 font-medium"
                 }`}
               >
-                <span>3. Sourcing Board Completed</span>
+                <span>SB Completed</span>
                 <span
                   className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full transition-colors ${
                     statusFilter === "sb_done" || statusFilter === "awarded" || statusFilter === "awarded_conditional" || statusFilter === "rejected"
@@ -1125,7 +1131,7 @@ function AwardingPage() {
                     <div className="flex items-center gap-2">
                       <span className="w-2.5 h-2.5 rounded-full bg-slate-400" />
                       <h3 className="font-bold text-xs uppercase tracking-wider text-foreground">
-                        1. Pending (Planned)
+                        Pending
                       </h3>
                     </div>
                     <Badge variant="secondary" className="font-mono text-[11px] font-bold">
@@ -1149,7 +1155,7 @@ function AwardingPage() {
                     <div className="flex items-center gap-2">
                       <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
                       <h3 className="font-bold text-xs uppercase tracking-wider text-blue-700 dark:text-blue-300">
-                        2. Ready for Sourcing Board
+                        Ready for SB
                       </h3>
                     </div>
                     <Badge className="bg-blue-600 text-white font-mono text-[11px] font-bold">
@@ -1174,7 +1180,7 @@ function AwardingPage() {
                       <div className="flex items-center gap-2">
                         <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
                         <h3 className="font-bold text-xs uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                          3. Sourcing Board Completed
+                          SB Completed
                         </h3>
                       </div>
                       <Badge className="bg-emerald-600 text-white font-mono text-[11px] font-bold">
