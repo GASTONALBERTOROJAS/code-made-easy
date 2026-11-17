@@ -207,7 +207,7 @@ function AwardingPage() {
   const [kanbanSbSubFilter, setKanbanSbSubFilter] = useState<"all" | "awarded" | "awarded_conditional" | "rejected">("all");
 
   // Active approval view tab: default to decision_matrix
-  const [activeDetailTab, setActiveDetailTab] = useState<"decision_matrix" | "comments" | "history">("decision_matrix");
+  const [activeDetailTab, setActiveDetailTab] = useState<"decision_matrix" | "comments">("decision_matrix");
 
   // Comments feed state
   const [newCommentText, setNewCommentText] = useState("");
@@ -228,8 +228,10 @@ function AwardingPage() {
       );
       if (match) {
         setSelectedProjectId(match.id);
-        if (targetTab === "comments" || targetTab === "history" || targetTab === "decision_matrix") {
-          setActiveDetailTab(targetTab);
+        if (targetTab === "comments" || targetTab === "history") {
+          setActiveDetailTab("comments");
+        } else if (targetTab === "decision_matrix") {
+          setActiveDetailTab("decision_matrix");
         }
       }
     }
@@ -1689,22 +1691,7 @@ function AwardingPage() {
                   <MessageSquare className="w-3.5 h-3.5 text-primary" />
                   Comments Section
                   <Badge variant="secondary" className="text-[9px] px-1.5 py-0 font-mono">
-                    {selectedProject.comments?.length || 0}
-                  </Badge>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveDetailTab("history")}
-                  className={`pb-2.5 px-3 text-xs font-semibold border-b-2 flex items-center gap-1.5 transition-colors ${activeDetailTab === "history"
-                    ? "border-primary text-primary"
-                    : "border-transparent text-muted-foreground hover:text-foreground"
-                    }`}
-                >
-                  <History className="w-3.5 h-3.5 text-chart-1" />
-                  History of Changes
-                  <Badge variant="secondary" className="text-[9px] px-1.5 py-0 font-mono">
-                    {selectedProject.history?.length || 0}
+                    {(selectedProject.comments?.length || 0) + (selectedProject.history?.length || 0)}
                   </Badge>
                 </button>
               </div>
@@ -2391,50 +2378,10 @@ function AwardingPage() {
                     </div>
 
                     {/* Add Comment Input Form */}
-                    <div className="p-4 rounded-xl border border-border bg-card space-y-3 pt-3 shadow-xs">
-                      <div className="flex items-center justify-between text-xs font-semibold text-foreground">
-                        <span>Post Committee Note</span>
-                        <span className="text-[10px] text-muted-foreground font-mono">Authenticated Session</span>
-                      </div>
-
-                      {/* Automatic Active User Identity Badge */}
-                      <div className="flex items-center justify-between p-2.5 rounded-lg bg-muted/40 border border-border/80">
-                        <div className="flex items-center gap-2.5">
-                          <div className="h-7 w-7 rounded-full bg-primary text-primary-foreground font-bold flex items-center justify-center text-xs shadow-xs">
-                            {currentUser.initials}
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-2">
-                              {teamMembers.length > 1 ? (
-                                <select
-                                  value={currentUser.id}
-                                  onChange={(e) => {
-                                    const found = teamMembers.find((m) => m.id === e.target.value);
-                                    if (found) setCurrentUser(found);
-                                  }}
-                                  className="text-xs font-bold text-foreground bg-transparent border-0 border-b border-dashed border-border/80 focus:outline-none focus:border-primary pr-2 cursor-pointer hover:text-primary transition-colors"
-                                  title="Click to select team member"
-                                >
-                                  {teamMembers.map((m) => (
-                                    <option key={m.id} value={m.id} className="bg-popover text-popover-foreground">
-                                      {m.name} {m.isLead ? "(Lead)" : ""}
-                                    </option>
-                                  ))}
-                                </select>
-                              ) : (
-                                <span className="text-xs font-bold text-foreground">{currentUser.name}</span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                        <Badge variant="secondary" className="text-[10px] text-emerald-500 bg-emerald-500/10 border-emerald-500/20 font-medium">
-                          Active User
-                        </Badge>
-                      </div>
-
+                    <div className="p-4 rounded-xl border border-border bg-card space-y-3 shadow-xs">
                       <div className="space-y-1.5 relative">
                         <div className="flex items-center justify-between">
-                          <label className="text-[10px] uppercase font-semibold text-muted-foreground block">Note Content *</label>
+                          <label className="text-[10px] uppercase font-semibold text-muted-foreground block">Add Comment</label>
                           <span className="text-[10px] text-muted-foreground flex items-center gap-1">
                             Type <kbd className="px-1 py-0.2 rounded bg-muted/80 font-mono text-[9px] border border-border">@</kbd> to tag colleagues
                           </span>
@@ -2484,7 +2431,7 @@ function AwardingPage() {
                           value={newCommentText}
                           onChange={handleCommentChange}
                           onKeyDown={handleCommentKeyDown}
-                          placeholder={`Write an official evaluation note as ${currentUser.name}. Type @ to tag colleagues...`}
+                          placeholder="Write a comment... Type @ to tag colleagues"
                           className="text-xs bg-background resize-none"
                         />
 
@@ -2521,88 +2468,78 @@ function AwardingPage() {
                           className="text-xs h-8 bg-primary text-primary-foreground font-semibold px-4 flex items-center gap-1.5"
                         >
                           <Send className="w-3.5 h-3.5" />
-                          Post Committee Note
+                          Post Comment
                         </Button>
                       </div>
                     </div>
-                  </div>
-                )}
 
-                {/* VIEW 4: CHRONOLOGICAL HISTORY OF CHANGES */}
-                {activeDetailTab === "history" && (
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <div>
+                    {/* Merged History of Changes */}
+                    <div className="space-y-3 pt-2 border-t border-border">
+                      <div className="flex items-center justify-between">
                         <h4 className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
                           <History className="w-3.5 h-3.5 text-chart-1" />
-                          Chronological Audit Trail & Governance History
+                          History of Changes
                         </h4>
-                        <p className="text-[11px] text-muted-foreground">
-                          Immutable milestone log tracking demand creation, RFQ tender, committee pitch and sign-off events.
-                        </p>
+                        <Badge variant="outline" className="font-mono text-xs">
+                          {selectedProject.history?.length || 0} Changes
+                        </Badge>
                       </div>
-                      <Badge variant="outline" className="font-mono text-xs">
-                        {selectedProject.history?.length || 0} Milestones
-                      </Badge>
-                    </div>
 
-                    {/* Vertical Timeline */}
-                    <div className="relative pl-6 space-y-6 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-border">
-                      {(selectedProject.history || []).map((ev) => {
-                        const isApproval = ev.type === "approval";
-                        const isRevision = ev.type === "revision";
-                        return (
-                          <div key={ev.id} className="relative group text-xs space-y-1">
-                            {/* Timeline Node Dot */}
-                            <div
-                              className={`absolute -left-6 top-0.5 h-5 w-5 rounded-full flex items-center justify-center border transition-all ${isApproval
-                                ? "bg-emerald-600 border-emerald-500 text-white shadow-xs"
-                                : isRevision
-                                  ? "bg-destructive border-destructive text-white shadow-xs"
-                                  : "bg-background border-border text-primary"
-                                }`}
-                            >
-                              {isApproval ? (
-                                <Check className="w-3 h-3" />
-                              ) : isRevision ? (
-                                <RotateCcw className="w-3 h-3" />
-                              ) : (
-                                <div className="h-1.5 w-1.5 rounded-full bg-primary" />
-                              )}
-                            </div>
+                      <div className="relative pl-6 space-y-4 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-border">
+                        {(selectedProject.history || []).map((ev) => {
+                          const isApproval = ev.type === "approval";
+                          const isRevision = ev.type === "revision";
+                          return (
+                            <div key={ev.id} className="relative group text-xs space-y-1">
+                              <div
+                                className={`absolute -left-6 top-0.5 h-5 w-5 rounded-full flex items-center justify-center border transition-all ${isApproval
+                                  ? "bg-emerald-600 border-emerald-500 text-white shadow-xs"
+                                  : isRevision
+                                    ? "bg-destructive border-destructive text-white shadow-xs"
+                                    : "bg-background border-border text-primary"
+                                  }`}
+                              >
+                                {isApproval ? (
+                                  <Check className="w-3 h-3" />
+                                ) : isRevision ? (
+                                  <RotateCcw className="w-3 h-3" />
+                                ) : (
+                                  <div className="h-1.5 w-1.5 rounded-full bg-primary" />
+                                )}
+                              </div>
 
-                            {/* Milestone Content */}
-                            <div className="p-3 rounded-xl border border-border bg-card/60 hover:bg-muted/30 transition-colors space-y-1">
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <div className="flex items-center gap-2">
-                                  <span className="font-bold text-foreground text-xs">{ev.action}</span>
-                                  <Badge
-                                    variant="secondary"
-                                    className={`text-[9px] px-1.5 py-0 font-medium ${isApproval
-                                      ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-                                      : isRevision
-                                        ? "bg-destructive/10 text-destructive border border-destructive/20"
-                                        : "bg-muted text-muted-foreground"
-                                      }`}
-                                  >
-                                    {ev.type.toUpperCase()}
-                                  </Badge>
+                              <div className="p-3 rounded-xl border border-border bg-card/60 hover:bg-muted/30 transition-colors space-y-1">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-bold text-foreground text-xs">{ev.action}</span>
+                                    <Badge
+                                      variant="secondary"
+                                      className={`text-[9px] px-1.5 py-0 font-medium ${isApproval
+                                        ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                                        : isRevision
+                                          ? "bg-destructive/10 text-destructive border border-destructive/20"
+                                          : "bg-muted text-muted-foreground"
+                                        }`}
+                                    >
+                                      {ev.type.toUpperCase()}
+                                    </Badge>
+                                  </div>
+                                  <span className="text-[10px] font-mono text-muted-foreground">{ev.timestamp}</span>
                                 </div>
-                                <span className="text-[10px] font-mono text-muted-foreground">{ev.timestamp}</span>
-                              </div>
 
-                              <p className="text-muted-foreground text-[11px] leading-relaxed">
-                                {ev.details}
-                              </p>
+                                <p className="text-muted-foreground text-[11px] leading-relaxed">
+                                  {ev.details}
+                                </p>
 
-                              <div className="text-[10px] text-muted-foreground/80 pt-1 flex items-center gap-1">
-                                <span>Actor:</span>
-                                <strong className="text-foreground font-medium">{ev.user}</strong>
+                                <div className="text-[10px] text-muted-foreground/80 pt-1 flex items-center gap-1">
+                                  <span>By:</span>
+                                  <strong className="text-foreground font-medium">{ev.user}</strong>
+                                </div>
                               </div>
                             </div>
-                          </div>
-                        );
-                      })}
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
                 )}
