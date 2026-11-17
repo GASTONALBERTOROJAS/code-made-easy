@@ -5636,24 +5636,22 @@ function ConversionPage() {
                                               <Button
                                                 variant="ghost"
                                                 size="icon"
-                                                title="Edit RFQ"
+                                                title={rfq.status === "Pendiente" ? "Edit RFQ Scope" : "Create Revision / Duplicate"}
                                                 onClick={(e) => {
                                                   e.stopPropagation();
-                                                  setEditRfqData({
-                                                    id: rfq.id,
-                                                    project: rfq.project,
-                                                    originalStatus: rfq.status,
-                                                    status: rfq.status,
-                                                    originalQty: rfq.qty,
-                                                    qty: rfq.qty,
-                                                    wasAwarded: rfq.status === "Adjudicado",
-                                                    justification: "",
-                                                  });
-                                                  setEditRfqOpen(true);
+                                                  if (rfq.status === "Pendiente") {
+                                                    handleEditPendingRfq(rfq);
+                                                  } else {
+                                                    handleDuplicateRfq(rfq);
+                                                  }
                                                 }}
                                                 className="h-6 w-6 text-muted-foreground hover:text-blue-500 hover:bg-blue-500/10"
                                               >
-                                                <Pencil className="h-3 w-3" />
+                                                {rfq.status === "Pendiente" ? (
+                                                  <Pencil className="h-3 w-3" />
+                                                ) : (
+                                                  <Copy className="h-3 w-3" />
+                                                )}
                                               </Button>
                                               <Button
                                                 variant="ghost"
@@ -5995,24 +5993,22 @@ function ConversionPage() {
                                               <Button
                                                 variant="ghost"
                                                 size="icon"
-                                                title="Edit RFQ"
+                                                title={rfq.status === "Pendiente" ? "Edit RFQ Scope" : "Create Revision / Duplicate"}
                                                 onClick={(e) => {
                                                   e.stopPropagation();
-                                                  setEditRfqData({
-                                                    id: rfq.id,
-                                                    project: rfq.project,
-                                                    originalStatus: rfq.status,
-                                                    status: rfq.status,
-                                                    originalQty: rfq.qty,
-                                                    qty: rfq.qty,
-                                                    wasAwarded: rfq.status === "Adjudicado",
-                                                    justification: "",
-                                                  });
-                                                  setEditRfqOpen(true);
+                                                  if (rfq.status === "Pendiente") {
+                                                    handleEditPendingRfq(rfq);
+                                                  } else {
+                                                    handleDuplicateRfq(rfq);
+                                                  }
                                                 }}
                                                 className="h-6 w-6 text-muted-foreground hover:text-blue-500 hover:bg-blue-500/10"
                                               >
-                                                <Pencil className="h-3 w-3" />
+                                                {rfq.status === "Pendiente" ? (
+                                                  <Pencil className="h-3 w-3" />
+                                                ) : (
+                                                  <Copy className="h-3 w-3" />
+                                                )}
                                               </Button>
                                               <Button
                                                 variant="ghost"
