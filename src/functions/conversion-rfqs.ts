@@ -8,6 +8,7 @@ import {
   dbConversionRfqConversionItems,
   dbConversionRfqAuditLog,
   dbConversionProjects,
+  dbConversionManufacturerContacts,
   dbMasterSchedule03Entrega,
   dbProjectTowerProductionSchedules,
 } from "@/db/migrations/schema";
@@ -374,6 +375,9 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
     }
   }
 
+  const existingRfqRow = (await db.select().from(dbConversionRfqs).where(eq(dbConversionRfqs.id, data.id)).limit(1))[0];
+  const isUpdateOfExisting = Boolean(existingRfqRow && !isDraft);
+
   await db.insert(dbConversionRfqs).values(valuesToSave).onConflictDoUpdate({
     target: dbConversionRfqs.id,
     set: {
@@ -437,14 +441,70 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
     await db.insert(dbConversionRfqConversionItems).values(incomingConvItems.map((c: any, i: number) => ({ id: c.id || crypto.randomUUID(), rfqId: data.id, name: c.name, cost: Number(c.cost) || 0, sortOrder: i })));
   }
   
+  let supplierNotified = false;
+  let updateNotificationPreviewUrl: string | undefined;
+
+  if (isUpdateOfExisting && existingRfqRow?.accessToken) {
+    try {
+      const mfrId = existingRfqRow.manufacturerId || valuesToSave.manufacturerId;
+      let recipientEmails: string[] = [];
+      if (mfrId) {
+        const contacts = await db
+          .select()
+          .from(dbConversionManufacturerContacts)
+          .where(eq(dbConversionManufacturerContacts.manufacturerId, mfrId));
+        recipientEmails = contacts
+          .filter((c) => c.receivesRfq !== false && c.email)
+          .map((c) => c.email as string);
+      }
+
+      if (recipientEmails.length > 0) {
+        const testAccount = await nodemailer.createTestAccount();
+        const transporter = nodemailer.createTransport({
+          host: "smtp.ethereal.email",
+          port: 587,
+          secure: false,
+          auth: {
+            user: testAccount.user,
+            pass: testAccount.pass,
+          },
+        });
+        const info = await transporter.sendMail({
+          from: '"Nordex Energy Procurement" <rfq@nordex-online.com>',
+          to: recipientEmails.join(", "),
+          subject: `[UPDATED SCOPE] Nordex RFQ ${data.id} — ${valuesToSave.project}`,
+          html: `
+            <div style="font-family: Arial, sans-serif; color: #1e293b; max-width: 600px;">
+              <h2 style="color: #0D3A6B;">RFQ Scope Updated — ${valuesToSave.project}</h2>
+              <p>Dear ${valuesToSave.manufacturerName || "Partner"},</p>
+              <p>Please note that the technical or material scope for <strong>${data.id}</strong> (${valuesToSave.qty} WTG, ${valuesToSave.model || "Tower"}) has been updated by Nordex Procurement.</p>
+              <p>Your existing portal link automatically reflects the latest quantities, contracts, and specifications. Please review the updated details before submitting your quotation.</p>
+              <p style="font-size: 12px; color: #64748b;">Nordex Global Supply Chain Management</p>
+            </div>
+          `,
+        });
+        supplierNotified = true;
+        updateNotificationPreviewUrl = nodemailer.getTestMessageUrl(info) || undefined;
+      }
+    } catch (notifyErr) {
+      console.warn("Failed to dispatch RFQ scope update notification:", notifyErr);
+    }
+  }
+
   await db.insert(dbConversionRfqAuditLog).values({
     id: crypto.randomUUID(),
     rfqId: data.id,
-    action: isDraft ? "Draft Saved" : "RFQ Dispatched",
-    newValue: valuesToSave.prefillMatchTier 
-      ? `Status: ${valuesToSave.status} (Pre-filled ${valuesToSave.prefillMatchTier === 'cra' ? 'CRA Agreement' : 'SPOT Baseline'} from ${valuesToSave.prefillSourceProject || valuesToSave.conversionContract})` 
+    action: isDraft ? "Draft Saved" : isUpdateOfExisting ? "RFQ Scope Updated" : "RFQ Dispatched",
+    newValue: isUpdateOfExisting
+      ? `Updated scope (${valuesToSave.qty} WTG, ${valuesToSave.model || "N/A"})${supplierNotified ? " — Supplier notified" : ""}`
+      : valuesToSave.prefillMatchTier
+      ? `Status: ${valuesToSave.status} (Pre-filled ${valuesToSave.prefillMatchTier === 'cra' ? 'CRA Agreement' : 'SPOT Baseline'} from ${valuesToSave.prefillSourceProject || valuesToSave.conversionContract})`
       : `Status: ${valuesToSave.status}`,
-    justification: valuesToSave.prefillMatchTier 
+    justification: isUpdateOfExisting
+      ? (existingRfqRow?.accessToken
+          ? "RFQ scope updated after dispatch; active portal link automatically reflects changes"
+          : "RFQ scope updated prior to portal dispatch")
+      : valuesToSave.prefillMatchTier
       ? (valuesToSave.prefillMatchTier === 'cra'
           ? `Pre-filled under CRA frame contract (${valuesToSave.conversionContract}) — Incoterm FCA`
           : `Pre-filled organically from previous SPOT supplier quote on ${valuesToSave.prefillSourceProject} — Incoterm FCA`)
@@ -455,6 +515,9 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
   return { 
     success: true, 
     id: data.id,
+    updatedExisting: isUpdateOfExisting,
+    supplierNotified,
+    updateNotificationPreviewUrl,
     conversionContract: valuesToSave.conversionContract,
     prefillMatchTier: valuesToSave.prefillMatchTier ?? undefined,
     prefillSourceRfqId: valuesToSave.prefillSourceRfqId ?? undefined,

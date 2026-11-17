@@ -1,5 +1,6 @@
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
 import { PageShell } from "@/components/page-shell";
+import { toast } from "sonner";
 import { useState, useEffect, lazy, Suspense, Fragment, useMemo, useCallback, useRef } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
@@ -4004,6 +4005,13 @@ function ConversionPage() {
               newRfq.towerCost = directBuy + fee + prefilledConvTotal;
               newRfq.totalLandedCost = newRfq.towerCost + (newRfq.towerTransportCost || 0);
             }
+          }
+        }
+        if (createRes?.updatedExisting) {
+          if (createRes?.supplierNotified) {
+            toast.success(`${newId} updated — Supplier notified that their active portal link reflects the updated scope.`);
+          } else {
+            toast.success(`${newId} scope updated successfully.`);
           }
         }
         newCreatedRfqs.push(newRfq);
