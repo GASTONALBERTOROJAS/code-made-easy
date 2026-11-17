@@ -7,7 +7,8 @@ import {
   dbConversionRfqConversionItems,
   dbAwardingDecisions,
   dbProjectLogisticsEvaluations,
-  dbProjectLogisticsItems
+  dbProjectLogisticsItems,
+  dbProjectTowerProductionSchedules
 } from "../db/migrations/schema";
 import { eq, desc, and, isNotNull } from "drizzle-orm";
 
@@ -778,318 +779,14 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
   const decisions = await db.select().from(dbAwardingDecisions);
   const decisionMap = new Map(decisions.map(d => [d.projectKey, d]));
 
-  // 4. Fetch Logistics Evaluations & Items
-  const [logisticsEvals, logisticsItems] = await Promise.all([
+  // 4. Fetch Logistics Evaluations, Items & Capa Planning schedules
+  const [logisticsEvals, logisticsItems, capaSchedules] = await Promise.all([
     db.select().from(dbProjectLogisticsEvaluations),
     db.select().from(dbProjectLogisticsItems),
+    db.select().from(dbProjectTowerProductionSchedules),
   ]);
 
   const projects: AwardingProject[] = [];
-
-  // Define top strategic projects for committee review
-  const flagshipProjects: Array<{
-    name: string;
-    country: string;
-    region: string;
-    towerModel: string;
-    wtg: number;
-    deliveryDate: string;
-    mfr: string;
-    plant: string;
-    transit: number;
-    targetBudget: number;
-    steel: { cost: number; provider: string; spec: string };
-    flanges: { cost: number; provider: string; spec: string };
-    internals: { cost: number; provider: string; spec: string };
-    conversion: { cost: number; provider: string; spec: string };
-    logistics: { cost: number; provider: string; spec: string };
-    rationale: string;
-    carbonScore: "Low" | "Medium" | "High";
-    initialStatus: AwardingStatus;
-    conditionalConditions?: string;
-    rejectionReason?: string;
-  }> = [
-    {
-      name: "Beau Soleil",
-      country: "France",
-      region: "South Europe",
-      towerModel: "Tower N149/4.0-4.5 IECs TS125-01 TiN 50Hz NCV",
-      wtg: 4,
-      deliveryDate: "2026-09-17",
-      mfr: "CSWind TR",
-      plant: "Gemlik, Turkey",
-      transit: 3,
-      targetBudget: 490000,
-      steel: { cost: 238203, provider: "XC2026 660 + Samsung790+10", spec: "Heavy Plate (353t)" },
-      flanges: { cost: 42208, provider: "WuxiPaike-NX2027", spec: "Forged Flange Rings (1.39 €/kg)" },
-      internals: { cost: 51898, provider: "Hailo Wind Systems", spec: "Internal Components Kit" },
-      conversion: { cost: 144404, provider: "CSWind TR", spec: "Fabrication, welding & painting" },
-      logistics: { cost: 220911, provider: "Special Maritime Freight", spec: "FOB Gemlik to site in France" },
-      rationale: "Lowest total landed cost with secured capacity slot in Gemlik and optimized steel CRA allocation.",
-      carbonScore: "Low" as const,
-      initialStatus: "ready_for_sb",
-    },
-    {
-      name: "Wilfersdorf Teil 01",
-      country: "Austria",
-      region: "Central Europe",
-      towerModel: "N149/4.X TS120",
-      wtg: 14,
-      deliveryDate: "2026-11-15",
-      mfr: "Titan Wind Energy",
-      plant: "Varde, Denmark",
-      transit: 2,
-      targetBudget: 295000,
-      steel: { cost: 112000, provider: "ArcelorMittal (CIF Bilbao)", spec: "Heavy Plate S355ML (182t)" },
-      flanges: { cost: 48500, provider: "Iraeta Forgings", spec: "Forged Flange Set (4 rings, EUR)" },
-      internals: { cost: 38200, provider: "Hailo Wind Systems", spec: "Complete Kit + Service Lift" },
-      conversion: { cost: 68300, provider: "Titan Wind", spec: "Bending, Welding, Blasting & Paint" },
-      logistics: { cost: 14000, provider: "Nordex Heavy Haul", spec: "Port-to-site special road convoy" },
-      rationale: "Lowest landed cost (€281k/tower), guaranteed delivery slot in W46 2026 with 3-week manufacturing buffer, and 100% compliant with Austrian road transit limitations.",
-      carbonScore: "Low" as const,
-      initialStatus: "awarded",
-    },
-    {
-      name: "Cuxhaven Coastal Park",
-      country: "Germany",
-      region: "North Europe",
-      towerModel: "N163/5.X TS148",
-      wtg: 22,
-      deliveryDate: "2026-10-01",
-      mfr: "Windar Renovables",
-      plant: "Avilés, Spain",
-      transit: 3,
-      targetBudget: 340000,
-      steel: { cost: 134000, provider: "Dillinger Hütte", spec: "Heavy Plate S355NL (218t)" },
-      flanges: { cost: 58000, provider: "Forgital Group", spec: "High-yield Flange Rings (5 rings)" },
-      internals: { cost: 44500, provider: "Avanti Wind Systems", spec: "Ladder, Fall Arrest & Platform Kit" },
-      conversion: { cost: 74500, provider: "Windar Renovables", spec: "Rolling & Submerged Arc Welding" },
-      logistics: { cost: 16500, provider: "Sea Cargo Express", spec: "Direct vessel transport to Cuxhaven Port" },
-      rationale: "Direct quay access at Avilés allows maritime shipment straight to Cuxhaven Port, eliminating inland road transport bottlenecks in Germany.",
-      carbonScore: "Low" as const,
-      initialStatus: "ready_for_sb",
-    },
-    {
-      name: "Celada Fusión",
-      country: "Spain",
-      region: "South Europe",
-      towerModel: "N149/5.X TS105",
-      wtg: 18,
-      deliveryDate: "2026-12-10",
-      mfr: "GRI Renewable Industries",
-      plant: "Sevilla, Spain",
-      transit: 1,
-      targetBudget: 275000,
-      steel: { cost: 106000, provider: "ArcelorMittal", spec: "Heavy Plate S355J2+N (165t)" },
-      flanges: { cost: 42000, provider: "Iraeta Forgings", spec: "Standard 4-ring Flange Set" },
-      internals: { cost: 35000, provider: "Hailo Wind Systems", spec: "Internal Ladder & Platforms" },
-      conversion: { cost: 62000, provider: "GRI Towers", spec: "Domestic fabrication & multi-coat paint" },
-      logistics: { cost: 11000, provider: "Transbiaga Logistics", spec: "Domestic road transport 380 km" },
-      rationale: "Domestic sourcing with zero maritime freight and 0% CBAM exposure. Production slot secured under framework agreement.",
-      carbonScore: "Medium" as const,
-      initialStatus: "awarded_conditional",
-      conditionalConditions: "Subject to final route survey and transport permit approval for 75m blade corridor.",
-    },
-    {
-      name: "Munsterland Wind",
-      country: "Germany",
-      region: "Central Europe",
-      towerModel: "N133/4.8 TS110",
-      wtg: 8,
-      deliveryDate: "2027-01-20",
-      mfr: "Gestamp / GRI",
-      plant: "Dobre Miasto, Poland",
-      transit: 2,
-      targetBudget: 265000,
-      steel: { cost: 98000, provider: "Salzgitter Flachstahl", spec: "Heavy Plate S355 (152t)" },
-      flanges: { cost: 39500, provider: "Taewoong", spec: "Precision Forgings (EUR converted)" },
-      internals: { cost: 32000, provider: "Hailo Wind Systems", spec: "Pre-assembled modules" },
-      conversion: { cost: 59000, provider: "GRI Poland", spec: "Tower shell conversion" },
-      logistics: { cost: 12500, provider: "European Heavy Logistics", spec: "Overland rail/truck corridor" },
-      rationale: "Optimized rail delivery corridor between Poland and Munster. Best cost per tower with certified German TÜV welding standards.",
-      carbonScore: "Low" as const,
-      initialStatus: "pending",
-    },
-    {
-      name: "Östergötland Vind",
-      country: "Sweden",
-      region: "Nordics",
-      towerModel: "N163/6.X TS164",
-      wtg: 16,
-      deliveryDate: "2027-03-05",
-      mfr: "Valmont SM",
-      plant: "Rødekro, Denmark",
-      transit: 2,
-      targetBudget: 365000,
-      steel: { cost: 148000, provider: "SSAB Heavy Plate", spec: "Zero-Emission Fossil-free Steel (240t)" },
-      flanges: { cost: 64000, provider: "Iraeta", spec: "Heavy duty cold-weather flanges" },
-      internals: { cost: 48000, provider: "Avanti Wind Systems", spec: "Cold Climate Kit with Heated Lift" },
-      conversion: { cost: 79000, provider: "Valmont SM", spec: "Nordic spec corrosion protection C5-M" },
-      logistics: { cost: 18000, provider: "Nordic RoRo Logistics", spec: "Ferry freight to Norrköping Port" },
-      rationale: "Mandatory Nordic cold-climate package and low-emission steel certification; Valmont holds the only qualified C5-M arctic painting line with winter delivery guarantee.",
-      carbonScore: "Low" as const,
-      initialStatus: "rejected",
-      rejectionReason: "C5-M arctic painting surcharge exceeded ceiling budget by 14%. Sourcing Board mandated supplier renegotiation.",
-    }
-  ];
-
-  // Process flagship items
-  flagshipProjects.forEach((f, idx) => {
-    const key = `PRJ-AWD-${String(idx + 1).padStart(3, "0")}`;
-
-    // Check for real evaluated logistics
-    const matchingEval = logisticsEvals.find(
-      e => e.projectName?.trim().toLowerCase() === f.name.trim().toLowerCase() ||
-           e.projectCode?.trim().toLowerCase() === key.toLowerCase() ||
-           e.projectCode?.trim().toLowerCase() === f.name.trim().toLowerCase()
-    );
-
-    let logisticsEvalData: AwardingProject["logisticsEvaluation"] = undefined;
-    if (matchingEval) {
-      const matchedItems = logisticsItems
-        .filter(i => i.evaluationId === matchingEval.id)
-        .map(i => ({
-          supplierName: i.supplierName,
-          pol: i.pol,
-          transportMode: i.transportMode,
-          comment: i.comment,
-          preRun: Number(i.preRun) || 0,
-          portOpsOrigin: Number(i.portOpsOrigin) || 0,
-          mainRun: Number(i.mainRun) || 0,
-          co2Tax: Number(i.co2Tax) || 0,
-          bunkerHedging: Number(i.bunkerHedging) || 0,
-          demurrage: Number(i.demurrage) || 0,
-          extrasCogh: Number(i.extrasCogh) || 0,
-          vesselDischarge: Number(i.vesselDischarge) || 0,
-          finalRun: Number(i.finalRun) || 0,
-          pod: i.pod,
-          pricePerTower: Number(i.pricePerTower) || 0,
-          projectTotal: Number(i.projectTotal) || 0,
-        }));
-
-      logisticsEvalData = {
-        quarter: matchingEval.quarter || undefined,
-        items: matchedItems,
-      };
-
-      const matchedMfr = matchedItems.find(
-        i => i.pricePerTower > 0 && (
-          i.supplierName.toLowerCase().includes(f.mfr.toLowerCase()) ||
-          f.mfr.toLowerCase().includes(i.supplierName.toLowerCase())
-        )
-      ) || matchedItems.find(i => i.pricePerTower > 0);
-
-      if (matchedMfr) {
-        f.logistics.cost = matchedMfr.pricePerTower;
-        f.logistics.provider = `${matchedMfr.supplierName} (${matchedMfr.transportMode || "Logistics"})`;
-        f.logistics.spec = `POL: ${matchedMfr.pol || "-"} -> POD: ${matchedMfr.pod || "-"}`;
-      }
-    }
-
-    const costPerTower = f.steel.cost + f.flanges.cost + f.internals.cost + f.conversion.cost + f.logistics.cost;
-    const totalProjectCost = costPerTower * f.wtg;
-    const targetBudgetTotal = f.targetBudget * f.wtg;
-    const savingsTotal = targetBudgetTotal - totalProjectCost;
-    const savingsPercent = Number(((savingsTotal / targetBudgetTotal) * 100).toFixed(1));
-
-    const existingDecision = decisionMap.get(key);
-
-    const pillars: AwardingPillarCost[] = [
-      {
-        pillar: "steel",
-        name: "Steel Heavy Plate",
-        provider: f.steel.provider,
-        spec: f.steel.spec,
-        costPerTower: f.steel.cost,
-        totalCost: f.steel.cost * f.wtg,
-        percentage: Number(((f.steel.cost / costPerTower) * 100).toFixed(1))
-      },
-      {
-        pillar: "flanges",
-        name: "Flanges & Door Frames",
-        provider: f.flanges.provider,
-        spec: f.flanges.spec,
-        costPerTower: f.flanges.cost,
-        totalCost: f.flanges.cost * f.wtg,
-        percentage: Number(((f.flanges.cost / costPerTower) * 100).toFixed(1))
-      },
-      {
-        pillar: "internals",
-        name: "Internal Components Kit",
-        provider: f.internals.provider,
-        spec: f.internals.spec,
-        costPerTower: f.internals.cost,
-        totalCost: f.internals.cost * f.wtg,
-        percentage: Number(((f.internals.cost / costPerTower) * 100).toFixed(1))
-      },
-      {
-        pillar: "conversion",
-        name: "Tower Conversion (Labour)",
-        provider: f.conversion.provider,
-        spec: f.conversion.spec,
-        costPerTower: f.conversion.cost,
-        totalCost: f.conversion.cost * f.wtg,
-        percentage: Number(((f.conversion.cost / costPerTower) * 100).toFixed(1))
-      },
-      {
-        pillar: "logistics",
-        name: "Logistics & Transport",
-        provider: f.logistics.provider,
-        spec: f.logistics.spec,
-        costPerTower: f.logistics.cost,
-        totalCost: f.logistics.cost * f.wtg,
-        percentage: Number(((f.logistics.cost / costPerTower) * 100).toFixed(1))
-      }
-    ];
-
-    const { proposal, matrix } = generateCostBreakdownMatrix(
-      f.name,
-      f.country,
-      f.towerModel,
-      f.wtg,
-      costPerTower,
-      f.mfr
-    );
-
-    projects.push({
-      id: key,
-      projectKey: key,
-      projectName: f.name,
-      country: f.country,
-      region: f.region,
-      towerModel: f.towerModel,
-      wtgCount: f.wtg,
-      deliveryDate: f.deliveryDate,
-      recommendedManufacturer: existingDecision?.awardedManufacturer || f.mfr,
-      plantLocation: f.plant,
-      transitTimeWeeks: f.transit,
-      targetBudgetPerTower: f.targetBudget,
-      targetBudgetTotal,
-      costPerTower,
-      totalProjectCost,
-      savingsTotal,
-      savingsPercent,
-      pillars,
-      status: (existingDecision?.status as AwardingStatus) || f.initialStatus || "pending",
-      approvedBy: existingDecision?.approvedBy || (f.initialStatus === "awarded" ? "Sourcing Board" : null),
-      approvedAt: existingDecision?.approvedAt || (f.initialStatus === "awarded" ? "2026-11-10" : null),
-      rationale: existingDecision?.rationale || f.rationale,
-      executiveNotes: existingDecision?.executiveNotes || f.conditionalConditions || f.rejectionReason || null,
-      conditionalConditions: (existingDecision?.status === "awarded_conditional" ? existingDecision?.executiveNotes : null) || f.conditionalConditions || null,
-      rejectionReason: (existingDecision?.status === "rejected" ? existingDecision?.executiveNotes : null) || f.rejectionReason || null,
-      scrapRate: 5.0,
-      flangeCurrency: "EUR",
-      flangeExchangeRate: 1.0,
-      cbamApplicable: f.country !== "Spain",
-      carbonScore: f.carbonScore,
-      logisticsEvaluation: logisticsEvalData,
-      awardProposal: proposal,
-      costBreakdownMatrix: matrix,
-      decisionMatrix: generateDecisionMatrix(f.mfr, f.plant, costPerTower, f.wtg, f.deliveryDate, f.region),
-      comments: generateInitialComments(f.name, f.mfr, existingDecision?.status || f.initialStatus || "pending", existingDecision),
-      history: generateInitialHistory(f.name, existingDecision?.status || f.initialStatus || "pending", f.deliveryDate, existingDecision)
-    });
-  });
 
   // Also integrate any user-created RFQs from dbConversionRfqs that are quoted or under review
   const quotedRfqs = rfqs.filter(r => r.status === "Cotizado" || r.status === "En Revisión" || r.status === "Adjudicado");
@@ -1247,7 +944,7 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       savingsTotal,
       savingsPercent,
       pillars,
-      status: (existingDecision?.status as AwardingStatus) || (rfq.status === "Adjudicado" ? "awarded" : "pending"),
+      status: (existingDecision?.status as AwardingStatus) || (rfq.status === "Adjudicado" ? "awarded" : "ready_for_sb"),
       approvedBy: existingDecision?.approvedBy,
       approvedAt: existingDecision?.approvedAt,
       rationale: existingDecision?.rationale || "Validated via Conversion Supplier Portal with verified Gross Weight & process scrap rates.",
@@ -1263,8 +960,205 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       awardProposal: proposal,
       costBreakdownMatrix: matrix,
       decisionMatrix: generateDecisionMatrix(rfq.manufacturerName || "Qualified Tower Manufacturer", "Certified EU Facility", costPerTower, wtg, "2026-12-15", "EU"),
-      comments: generateInitialComments(rfq.project || `Project ${rfq.id}`, rfq.manufacturerName || "Qualified Tower Manufacturer", (existingDecision?.status as AwardingStatus) || (rfq.status === "Adjudicado" ? "awarded" : "pending"), existingDecision),
-      history: generateInitialHistory(rfq.project || `Project ${rfq.id}`, (existingDecision?.status as AwardingStatus) || (rfq.status === "Adjudicado" ? "awarded" : "pending"), "2026-12-15", existingDecision)
+      comments: generateInitialComments(rfq.project || `Project ${rfq.id}`, rfq.manufacturerName || "Qualified Tower Manufacturer", (existingDecision?.status as AwardingStatus) || (rfq.status === "Adjudicado" ? "awarded" : "ready_for_sb"), existingDecision),
+      history: generateInitialHistory(rfq.project || `Project ${rfq.id}`, (existingDecision?.status as AwardingStatus) || (rfq.status === "Adjudicado" ? "awarded" : "ready_for_sb"), "2026-12-15", existingDecision)
+    });
+  });
+
+  // 5. Integrate all remaining real Master Schedule projects, cross-referenced with Capa Planning
+  uniqueMsMap.forEach((ms) => {
+    const projectName = ms.projectName || "Unnamed Project";
+    const cleanProjName = projectName.trim().toLowerCase();
+
+    // Skip if already included from quotedRfqs
+    if (projects.some(p => p.projectName.trim().toLowerCase() === cleanProjName)) return;
+
+    const key = ms.projectKey || ms.projectId || `MS-${projectName.replace(/\s+/g, "-").toUpperCase()}`;
+    const existingDecision = decisionMap.get(key) || decisionMap.get(projectName);
+
+    // Match Capa Planning schedules
+    const matchedCapa = capaSchedules.filter(cs => {
+      const csName = (cs.projectName || "").trim().toLowerCase();
+      if (csName && (csName === cleanProjName || cleanProjName.includes(csName) || csName.includes(cleanProjName))) return true;
+      if (cs.projectId && (cs.projectId === ms.projectId || cs.projectId === ms.projectKey)) return true;
+      if (cs.projectKey && (cs.projectKey === ms.projectKey || cs.projectKey === ms.projectId)) return true;
+      if (cs.pspElement && (cs.pspElement === ms.projectId || cs.pspElement === ms.projectKey)) return true;
+      return false;
+    });
+
+    const isCapaAwarded = matchedCapa.some(c => c.isAwarded);
+    const capaOrdered = matchedCapa.map(c => c.ordered).filter(Boolean).join(", ") || null;
+
+    const capaDates = matchedCapa
+      .map(c => c.firstExwDate)
+      .filter((d): d is string => Boolean(d && typeof d === "string" && d.trim() !== ""));
+    capaDates.sort((a, b) => new Date(a).getTime() - new Date(b).getTime());
+    const deliveryDate = capaDates[0] || ms.acInstallationStart || ms.installationStartDate || "TBD";
+
+    const resolvedStatus: AwardingStatus =
+      (existingDecision?.status as AwardingStatus) ||
+      (isCapaAwarded ? "awarded" : "pending");
+
+    const mfr = existingDecision?.awardedManufacturer || capaOrdered || ms.towerManufacturer || "TBD (Not Awarded)";
+    const country = ms.country || "Europe";
+    const region = ms.towerManufacturerRegion || "Europe";
+    const towerModel = ms.fullTower || "Standard Steel Tower";
+    const wtg = Number(ms.wtgTotal) || 1;
+
+    // Check for real evaluated logistics
+    const matchingEval = logisticsEvals.find(
+      e => e.projectName?.trim().toLowerCase() === cleanProjName ||
+           e.projectCode?.trim().toLowerCase() === key.toLowerCase() ||
+           e.projectCode?.trim().toLowerCase() === cleanProjName
+    );
+
+    let logisticsEvalData: AwardingProject["logisticsEvaluation"] = undefined;
+    let logisticsCost = 0;
+    let logisticsProvider = "Pending Logistics Evaluation";
+    let logisticsSpec = "Awaiting route & freight quote";
+
+    if (matchingEval) {
+      const matchedItems = logisticsItems
+        .filter(i => i.evaluationId === matchingEval.id)
+        .map(i => ({
+          supplierName: i.supplierName,
+          pol: i.pol,
+          transportMode: i.transportMode,
+          comment: i.comment,
+          preRun: Number(i.preRun) || 0,
+          portOpsOrigin: Number(i.portOpsOrigin) || 0,
+          mainRun: Number(i.mainRun) || 0,
+          co2Tax: Number(i.co2Tax) || 0,
+          bunkerHedging: Number(i.bunkerHedging) || 0,
+          demurrage: Number(i.demurrage) || 0,
+          extrasCogh: Number(i.extrasCogh) || 0,
+          vesselDischarge: Number(i.vesselDischarge) || 0,
+          finalRun: Number(i.finalRun) || 0,
+          pod: i.pod,
+          pricePerTower: Number(i.pricePerTower) || 0,
+          projectTotal: Number(i.projectTotal) || 0,
+        }));
+
+      logisticsEvalData = {
+        quarter: matchingEval.quarter || undefined,
+        items: matchedItems,
+      };
+
+      const matchedMfrItem = matchedItems.find(
+        i => i.pricePerTower > 0 && (
+          i.supplierName.toLowerCase().includes(mfr.toLowerCase()) ||
+          mfr.toLowerCase().includes(i.supplierName.toLowerCase())
+        )
+      ) || matchedItems.find(i => i.pricePerTower > 0);
+
+      if (matchedMfrItem) {
+        logisticsCost = matchedMfrItem.pricePerTower;
+        logisticsProvider = `${matchedMfrItem.supplierName} (${matchedMfrItem.transportMode || "Logistics"})`;
+        logisticsSpec = `POL: ${matchedMfrItem.pol || "-"} -> POD: ${matchedMfrItem.pod || "-"}`;
+      }
+    }
+
+    const costPerTower = logisticsCost;
+    const totalProjectCost = costPerTower * wtg;
+
+    const pillars: AwardingPillarCost[] = [
+      {
+        pillar: "steel",
+        name: "Steel Heavy Plate",
+        provider: "Pending Allocation",
+        spec: "Awaiting BOM & Steel CRA",
+        costPerTower: 0,
+        totalCost: 0,
+        percentage: 0
+      },
+      {
+        pillar: "flanges",
+        name: "Flanges & Door Frames",
+        provider: "Pending Allocation",
+        spec: "Awaiting Flange RFQ",
+        costPerTower: 0,
+        totalCost: 0,
+        percentage: 0
+      },
+      {
+        pillar: "internals",
+        name: "Internal Components Kit",
+        provider: "Pending Allocation",
+        spec: "Awaiting Internals BOM",
+        costPerTower: 0,
+        totalCost: 0,
+        percentage: 0
+      },
+      {
+        pillar: "conversion",
+        name: "Tower Conversion (Labour)",
+        provider: mfr,
+        spec: isCapaAwarded ? "Awarded in Capa Planning" : "Awaiting Conversion RFQ",
+        costPerTower: 0,
+        totalCost: 0,
+        percentage: 0
+      },
+      {
+        pillar: "logistics",
+        name: "Logistics & Transport",
+        provider: logisticsProvider,
+        spec: logisticsSpec,
+        costPerTower: logisticsCost,
+        totalCost: logisticsCost * wtg,
+        percentage: costPerTower > 0 ? 100 : 0
+      }
+    ];
+
+    const { proposal, matrix } = generateCostBreakdownMatrix(
+      projectName,
+      country,
+      towerModel,
+      wtg,
+      costPerTower,
+      mfr
+    );
+
+    const defaultRationale = isCapaAwarded
+      ? `Pre-classified as Awarded from Capa Planning (${capaOrdered || "Ordered"}).`
+      : "Planned in Master Schedule; awaiting quoted Conversion RFQ for Sourcing Board review.";
+
+    projects.push({
+      id: key,
+      projectKey: key,
+      projectName,
+      country,
+      region,
+      towerModel,
+      wtgCount: wtg,
+      deliveryDate,
+      recommendedManufacturer: mfr,
+      plantLocation: ms.towerManufacturerCountry || "TBD",
+      transitTimeWeeks: 2,
+      targetBudgetPerTower: 0,
+      targetBudgetTotal: 0,
+      costPerTower,
+      totalProjectCost,
+      savingsTotal: 0,
+      savingsPercent: 0,
+      pillars,
+      status: resolvedStatus,
+      approvedBy: existingDecision?.approvedBy || (isCapaAwarded ? "Capa Planning" : null),
+      approvedAt: existingDecision?.approvedAt || null,
+      rationale: existingDecision?.rationale || defaultRationale,
+      executiveNotes: existingDecision?.executiveNotes || null,
+      conditionalConditions: (existingDecision?.status === "awarded_conditional" ? existingDecision?.executiveNotes : null) || null,
+      rejectionReason: (existingDecision?.status === "rejected" ? existingDecision?.executiveNotes : null) || null,
+      scrapRate: 5.0,
+      flangeCurrency: "EUR",
+      flangeExchangeRate: 1.0,
+      cbamApplicable: country !== "Spain",
+      carbonScore: "Low",
+      logisticsEvaluation: logisticsEvalData,
+      awardProposal: proposal,
+      costBreakdownMatrix: matrix,
+      decisionMatrix: generateDecisionMatrix(mfr, ms.towerManufacturerCountry || "TBD", costPerTower, wtg, deliveryDate, region),
+      comments: generateInitialComments(projectName, mfr, resolvedStatus, existingDecision),
+      history: generateInitialHistory(projectName, resolvedStatus, deliveryDate, existingDecision)
     });
   });
 
