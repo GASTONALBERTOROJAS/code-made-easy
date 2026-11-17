@@ -1318,8 +1318,8 @@ function AwardingPage() {
         {/* FULL SCREEN PROJECT DECISION WORKSTATION */}
         {selectedProject && (
           <div className="space-y-4">
-            {/* Top Navigation & Project Switcher Bar */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-card p-3 rounded-xl border border-border">
+            {/* Top Back Bar */}
+            <div className="flex items-center justify-between bg-card p-3 rounded-xl border border-border">
               <Button
                 variant="outline"
                 size="sm"
@@ -1327,50 +1327,8 @@ function AwardingPage() {
                 className="h-8 text-xs font-medium text-foreground hover:bg-muted"
               >
                 <ArrowLeft className="w-4 h-4 mr-1.5" />
-                Volver al listado de proyectos
+                Back to Projects
               </Button>
-
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="icon"
-                  className="h-8 w-8"
-                  disabled={!prevProject}
-                  onClick={() => prevProject && setSelectedProjectId(prevProject.id)}
-                  title="Proyecto anterior"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </Button>
-
-                <select
-                  value={selectedProject.id}
-                  onChange={(e) => setSelectedProjectId(e.target.value)}
-                  className="h-8 text-xs font-semibold px-2.5 rounded-lg border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer max-w-[280px] sm:max-w-[340px]"
-                >
-                  {filteredProjects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.projectName} ({getAwardingStatusLabel(p.status)})
-                    </option>
-                  ))}
-                </select>
-
-                <Button
-                  variant="outline"
-                  size="icon"
-                  className="h-8 w-8"
-                  disabled={!nextProject}
-                  onClick={() => nextProject && setSelectedProjectId(nextProject.id)}
-                  title="Siguiente proyecto"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </Button>
-
-                {currentIndex >= 0 && (
-                  <span className="text-[11px] text-muted-foreground hidden sm:inline-block ml-1">
-                    {currentIndex + 1} de {filteredProjects.length}
-                  </span>
-                )}
-              </div>
             </div>
 
             {/* Decision Deck Card in Full Width */}
