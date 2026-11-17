@@ -9837,8 +9837,8 @@ function ConversionPage() {
                                     )}
                                   </div>
 
-                                  {/* 5. Plate Technical Specifications */}
-                                  <div className="p-2.5 rounded-lg bg-muted/15 border border-border/40 text-[11px] space-y-1.5">
+                                  {/* 5. Plate Technical Dimensions & Supported Steel Grades */}
+                                  <div className="pt-2 border-t border-border/40 space-y-1.5">
                                     <div className="text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground">
                                       Plate Technical Dimensions & Supported Steel Grades
                                     </div>
