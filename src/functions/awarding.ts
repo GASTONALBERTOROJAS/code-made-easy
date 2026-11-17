@@ -422,7 +422,8 @@ export function generateCostBreakdownMatrix(
   towerModel: string,
   wtgCount: number,
   baseCostPerTower: number,
-  recommendedMfr: string
+  recommendedMfr: string,
+  isProjectAwarded: boolean = false
 ): { proposal: AwardingProposalSummary; matrix: AwardingCostBreakdownBidder[] } {
   const isBeauSoleil = projectName.toLowerCase().includes("beau soleil") || projectName.toLowerCase().includes("beso");
 
@@ -644,7 +645,7 @@ export function generateCostBreakdownMatrix(
       },
     ];
 
-    return { proposal, matrix };
+    return { proposal, matrix: matrix.sort((a, b) => a.total - b.total).map((b, i) => ({ ...b, isRecommended: isProjectAwarded && i === 0 })) };
   }
 
   // Generic dynamic breakdown calculated relative to project's baseline
@@ -668,7 +669,7 @@ export function generateCostBreakdownMatrix(
   const cbam = country.toLowerCase().includes("spain") ? 0 : Math.round(baseTonnage * 85 * 2.8);
 
   const m1: AwardingCostBreakdownBidder = {
-    supplierName: `${recommendedMfr} (Awarded)`,
+    supplierName: isProjectAwarded ? `${recommendedMfr} (Awarded)` : recommendedMfr,
     quoteValidity: "17/09/2026",
     steelPriceBasis: steelBasis,
     steelMill: "XC2026 660 + Samsung790+10",
@@ -763,7 +764,11 @@ export function generateCostBreakdownMatrix(
     isRecommended: false,
   };
 
-  return { proposal, matrix: [m1, m2, m3, m4] };
+  const sortedMatrix = [m1, m2, m3, m4]
+    .map((b, i) => ({ ...b, isRecommended: isProjectAwarded && i === 0 }))
+    .sort((a, b) => a.total - b.total);
+
+  return { proposal, matrix: sortedMatrix };
 }
 
 export const getAwardingProjects = createServerFn({ method: "GET" }).handler(async (): Promise<AwardingProject[]> => {
@@ -969,13 +974,17 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       : towerModelStr.split(",").map(m => m.trim()).filter(Boolean);
     const projectAllocations = allocationsByKey.get(key) || allocationsByKey.get(projName) || [];
 
+    const resolvedRfqStatus: AwardingStatus = (existingDecision?.status as AwardingStatus) || (rfq.status === "Adjudicado" ? "awarded" : "ready_for_sb");
+    const isRfqAwarded = resolvedRfqStatus === "awarded" || resolvedRfqStatus === "approved" || resolvedRfqStatus === "awarded_conditional";
+
     const { proposal, matrix } = generateCostBreakdownMatrix(
       projName,
       "Europe",
       towerModelStr,
       wtg,
       costPerTower,
-      rfq.manufacturerName || "Qualified Tower Manufacturer"
+      rfq.manufacturerName || "Qualified Tower Manufacturer",
+      isRfqAwarded
     );
 
     if (projectAllocations.length > 0) {
@@ -1194,13 +1203,15 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       : towerModel.split(",").map(m => m.trim()).filter(Boolean);
     const projectAllocations = allocationsByKey.get(key) || allocationsByKey.get(projectName) || [];
 
+    const isMsAwarded = resolvedStatus === "awarded" || resolvedStatus === "approved" || resolvedStatus === "awarded_conditional";
     const { proposal, matrix } = generateCostBreakdownMatrix(
       projectName,
       country,
       towerModel,
       wtg,
       costPerTower,
-      mfr
+      mfr,
+      isMsAwarded
     );
 
     if (projectAllocations.length > 0) {

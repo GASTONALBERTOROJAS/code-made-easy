@@ -2067,12 +2067,17 @@ function AwardingPage() {
                                     const sharePct = assignedAlloc && selectedProject.wtgCount > 0
                                       ? Math.round((assignedAlloc.wtgCount / selectedProject.wtgCount) * 100)
                                       : 0;
+                                    const isActuallyAwarded =
+                                      selectedProject.status === "awarded" ||
+                                      selectedProject.status === "approved" ||
+                                      selectedProject.status === "awarded_conditional";
+                                    const showAwardedHighlight = Boolean(assignedAlloc) || (b.isRecommended && isActuallyAwarded);
 
                                     return (
                                       <th
                                         key={idx}
                                         className={`py-2.5 px-3 text-center min-w-[160px] border-r border-border ${
-                                          assignedAlloc || b.isRecommended
+                                          showAwardedHighlight
                                             ? "bg-emerald-100/70 text-emerald-950 font-extrabold dark:bg-emerald-950/50 dark:text-emerald-200 border-x-2 border-emerald-400"
                                             : "font-semibold text-foreground"
                                         }`}
@@ -2084,7 +2089,7 @@ function AwardingPage() {
                                           <Badge className="bg-emerald-600 text-white text-[9px] px-1.5 py-0 mt-1">
                                             Locked: {assignedAlloc.wtgCount} WTG ({sharePct}%)
                                           </Badge>
-                                        ) : b.isRecommended ? (
+                                        ) : b.isRecommended && isActuallyAwarded ? (
                                           <Badge className="bg-emerald-600 text-white text-[9px] px-1.5 py-0 mt-1">
                                             Awarded
                                           </Badge>
