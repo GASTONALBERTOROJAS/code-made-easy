@@ -1483,11 +1483,6 @@ function AwardingPage() {
                         Reason: {selectedProject.rejectionReason || selectedProject.executiveNotes || "Budget cap / commercial gap"}
                       </p>
                     )}
-                    {selectedProject.status === "pending" && (
-                      <p className="text-[10px] text-muted-foreground">
-                        Planned · Sourcing & RFQ pricing in progress
-                      </p>
-                    )}
                   </div>
                 </div>
               </div>
