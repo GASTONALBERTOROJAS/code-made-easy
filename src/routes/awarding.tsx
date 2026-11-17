@@ -1356,11 +1356,6 @@ function AwardingPage() {
                         className: "text-xs px-3 py-1 font-bold"
                       })}
                     </div>
-                    {(selectedProject.status === "awarded" || selectedProject.status === "approved") && (
-                      <p className="text-[10px] text-muted-foreground">
-                        Approved by {selectedProject.approvedBy || "Sourcing Board"} on {selectedProject.approvedAt || "2026-11-10"}
-                      </p>
-                    )}
                     {selectedProject.status === "awarded_conditional" && (
                       <p className="text-[10px] text-amber-600 dark:text-amber-400 font-medium max-w-xs truncate" title={selectedProject.conditionalConditions || selectedProject.executiveNotes || ""}>
                         Condition: {selectedProject.conditionalConditions || selectedProject.executiveNotes || "Pending permit / route check"}
@@ -2576,12 +2571,7 @@ function AwardingPage() {
                 </CardContent>
 
                 {/* Footer Action Bar */}
-                <CardFooter className="bg-muted/40 p-4 border-t border-border flex flex-wrap items-center justify-between gap-3">
-                  <div className="text-xs text-muted-foreground flex items-center gap-2">
-                    <ShieldCheck className="w-4 h-4 text-primary" />
-                    <span>Decision room secured · Audit log active</span>
-                  </div>
-
+                <CardFooter className="bg-muted/40 p-4 border-t border-border flex flex-wrap items-center justify-end gap-3">
                   <div className="flex items-center gap-2">
                     <Button
                       variant="ghost"
