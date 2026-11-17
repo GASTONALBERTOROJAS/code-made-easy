@@ -1630,6 +1630,7 @@ function ConversionPage() {
   const [confirmDialog, setConfirmDialog] = useState<{ open: boolean, title: string, desc: string, onConfirm: () => void }>({ open: false, title: "", desc: "", onConfirm: () => {} });
   const [isCreatingRfq, setIsCreatingRfq] = useState(false);
   const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
+  const [editingPendingRfqId, setEditingPendingRfqId] = useState<string | null>(null);
   const isResumingDraftRef = useRef(false);
   const [isConfirmDispatchOpen, setIsConfirmDispatchOpen] = useState(false);
   const [isUnsavedChangesDialogOpen, setIsUnsavedChangesDialogOpen] = useState(false);
@@ -3816,7 +3817,9 @@ function ConversionPage() {
       }
 
       const variantSuffix = isVariant ? `-${manuKey.match(/\[Var\.\s*([^\]]+)\]/)?.[1] || "B"}` : (hasSiblings ? "-A" : "");
-      const newId = `RFQ-${new Date().getFullYear()}-${String(rfqs.length + 1 + index).padStart(3, "0")}${variantSuffix}`;
+      const newId = (editingPendingRfqId && index === 0)
+        ? editingPendingRfqId
+        : `RFQ-${new Date().getFullYear()}-${String(rfqs.length + 1 + index).padStart(3, "0")}${variantSuffix}`;
 
       const mfrSteel = (mfrConfig.steelAllocations && mfrConfig.steelAllocations.length > 0)
         ? mfrConfig.steelAllocations
@@ -4020,12 +4023,14 @@ function ConversionPage() {
     }
 
     setRfqs((prev) => {
-      const filtered = activeDraftId ? prev.filter((r) => r.id !== activeDraftId) : prev;
+      const idToReplace = activeDraftId || editingPendingRfqId;
+      const filtered = idToReplace ? prev.filter((r) => r.id !== idToReplace) : prev;
       return [...newCreatedRfqs, ...filtered];
     });
 
     // Reset form states
     setActiveDraftId(null);
+    setEditingPendingRfqId(null);
     setNewRfqProjectName("");
     setNewRfqManufacturers([]);
     setNewRfqProvider("");
@@ -4088,9 +4093,8 @@ function ConversionPage() {
     } finally { setIsSubmitting(false); }
   };
 
-  const handleResumeDraft = (rfq: Rfq) => {
+  const hydrateRfqWorkbench = (rfq: Rfq) => {
     isResumingDraftRef.current = true;
-    setActiveDraftId(rfq.id);
     setNewRfqProjectName(rfq.project || "");
     setNewRfqModel(rfq.model || "");
     setNewRfqQty(rfq.qty || 0);
@@ -4168,6 +4172,26 @@ function ConversionPage() {
     }
     setRfqModalTab("scope");
     setIsCreatingRfq(true);
+  };
+
+  const handleResumeDraft = (rfq: Rfq) => {
+    setEditingPendingRfqId(null);
+    setActiveDraftId(rfq.id);
+    hydrateRfqWorkbench(rfq);
+  };
+
+  const handleEditPendingRfq = (rfq: Rfq) => {
+    setActiveDraftId(null);
+    setEditingPendingRfqId(rfq.id);
+    setSelectedRfq(null);
+    hydrateRfqWorkbench(rfq);
+  };
+
+  const handleDuplicateRfq = (rfq: Rfq) => {
+    setActiveDraftId(null);
+    setEditingPendingRfqId(null);
+    setSelectedRfq(null);
+    hydrateRfqWorkbench(rfq);
   };
 
   const handleSaveDraft = async () => {
@@ -4329,6 +4353,7 @@ function ConversionPage() {
     } else {
       setIsCreatingRfq(false);
       setActiveDraftId(null);
+      setEditingPendingRfqId(null);
     }
   };
 
@@ -4336,6 +4361,7 @@ function ConversionPage() {
     setIsUnsavedChangesDialogOpen(false);
     setIsCreatingRfq(false);
     setActiveDraftId(null);
+    setEditingPendingRfqId(null);
     setNewRfqProjectName("");
     setNewRfqManufacturers([]);
     setNewRfqProvider("");
@@ -6877,8 +6903,35 @@ function ConversionPage() {
               </TabsContent>
             </Tabs>
 
-            <SheetFooter className="px-6 py-4 border-t border-border bg-muted/10 shrink-0 flex gap-2 justify-between">
-              <div>
+            <SheetFooter className="px-6 py-4 border-t border-border bg-muted/10 shrink-0 flex flex-wrap gap-2 justify-between">
+              <div className="flex flex-wrap items-center gap-2">
+                {(selectedRfq.status === "Pendiente" || selectedRfq.status === "Borrador") && (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      if (selectedRfq.status === "Borrador") {
+                        setSelectedRfq(null);
+                        handleResumeDraft(selectedRfq);
+                      } else {
+                        handleEditPendingRfq(selectedRfq);
+                      }
+                    }}
+                    className="border-primary/40 text-primary hover:bg-primary/10 text-xs h-9 px-3.5 rounded-lg flex items-center gap-1.5"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    Edit RFQ Scope
+                  </Button>
+                )}
+                {selectedRfq.status !== "Pendiente" && selectedRfq.status !== "Borrador" && (
+                  <Button
+                    variant="outline"
+                    onClick={() => handleDuplicateRfq(selectedRfq)}
+                    className="border-border text-foreground hover:bg-muted/60 text-xs h-9 px-3.5 rounded-lg flex items-center gap-1.5"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    Create Revision / Duplicate
+                  </Button>
+                )}
                 {selectedRfq.status === "Pendiente" && (
                   <Button
                     onClick={() => {
@@ -8382,17 +8435,28 @@ function ConversionPage() {
               <div>
                 <div className="flex items-center gap-2">
                   <SheetTitle className="text-base font-bold text-foreground">
-                    {activeDraftId ? `Editing Draft RFQ (${activeDraftId})` : "Create & Dispatch RFQs (VEGA Workbench)"}
+                    {activeDraftId
+                      ? `Editing Draft RFQ (${activeDraftId})`
+                      : editingPendingRfqId
+                      ? `Editing Pending RFQ (${editingPendingRfqId})`
+                      : "Create & Dispatch RFQs (VEGA Workbench)"}
                   </SheetTitle>
                   {activeDraftId && (
                     <Badge className="bg-purple-500/20 text-purple-600 dark:text-purple-400 border-purple-500/30 text-[10px] font-semibold">
                       Draft Mode
                     </Badge>
                   )}
+                  {editingPendingRfqId && (
+                    <Badge className="bg-amber-500/20 text-amber-600 dark:text-amber-400 border-amber-500/30 text-[10px] font-semibold">
+                      Edit Scope Mode
+                    </Badge>
+                  )}
                 </div>
                 <SheetDescription className="text-xs text-muted-foreground">
                   {activeDraftId
                     ? "Resuming a saved draft. You can update this draft or complete all required parameters to dispatch."
+                    : editingPendingRfqId
+                    ? "Modifying an open Pending RFQ. Saving will update the existing RFQ scope in-place."
                     : "Modular sourcing flow: Scope & partial lots, pre-allocated BOM contracts, multi-bidder dispatch & logistics."}
                 </SheetDescription>
               </div>
