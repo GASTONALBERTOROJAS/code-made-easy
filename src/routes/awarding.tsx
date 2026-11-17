@@ -2533,16 +2533,6 @@ function AwardingPage() {
               {/* Footer Action Bar */}
               <CardFooter className="bg-muted/40 p-4 border-t border-border flex flex-wrap items-center justify-end gap-3">
                 <div className="flex items-center gap-2">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setSelectedProjectId(null)}
-                    className="text-xs h-9 text-muted-foreground hover:text-foreground mr-1"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5 mr-1.5" />
-                    Volver al listado
-                  </Button>
-
                   {selectedProject.status === "ready_for_sb" && (
                     <>
                       <Button
