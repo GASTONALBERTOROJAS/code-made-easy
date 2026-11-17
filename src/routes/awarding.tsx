@@ -1535,17 +1535,6 @@ function AwardingPage() {
 
                 {/* Contextual quick action buttons */}
                 <div className="flex items-center gap-2 flex-wrap">
-                  {selectedProject.status === "pending" && (
-                    <Button
-                      size="sm"
-                      disabled={isSubmitting}
-                      onClick={handleMarkReadyForSb}
-                      className="text-xs h-7 bg-blue-600 hover:bg-blue-700 text-white font-semibold px-3"
-                    >
-                      Mark Ready for Sourcing Board
-                    </Button>
-                  )}
-
                   {selectedProject.status === "ready_for_sb" && (
                     <>
                       <Button
