@@ -327,7 +327,11 @@ export function generateInitialComments(
   const comments: AwardingComment[] = [];
 
   // Only include real comments if there is a real executive decision or real note in the DB
-  if (existingDecision?.executiveNotes && existingDecision.executiveNotes.trim()) {
+  if (
+    existingDecision?.executiveNotes &&
+    existingDecision.executiveNotes.trim() &&
+    !existingDecision.executiveNotes.includes("Withdrawn from Sourcing Board agenda")
+  ) {
     const isApproval = existingDecision.status === "awarded" || existingDecision.status === "approved" || existingDecision.status === "awarded_conditional";
     comments.push({
       id: `cmt-${existingDecision.id || "decision"}`,
