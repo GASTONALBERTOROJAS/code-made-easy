@@ -2320,21 +2320,6 @@ function AwardingPage() {
                 {/* VIEW 3: COLLABORATIVE COMMENTS SECTION */}
                 {activeDetailTab === "comments" && (
                   <div className="space-y-5">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                          <MessageSquare className="w-3.5 h-3.5 text-primary" />
-                          Awarding Committee Discussion & Notes
-                        </h4>
-                        <p className="text-[11px] text-muted-foreground">
-                          Multi-disciplinary commentary from Procurement, Engineering, Logistics, Finance and Presidency.
-                        </p>
-                      </div>
-                      <Badge variant="outline" className="font-mono text-xs">
-                        {selectedProject.comments?.length || 0} Entries
-                      </Badge>
-                    </div>
-
                     {/* Comments Feed */}
                     <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
                       {(selectedProject.comments || []).map((cmt) => {
