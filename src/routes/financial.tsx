@@ -346,7 +346,7 @@ function FinancialPage() {
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <div className="p-3 rounded-lg border border-border bg-card">
                   <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block">
-                    Gate 3 (Sales)
+                    Gate 3
                   </span>
                   <span className="text-base font-bold font-mono text-foreground mt-0.5 block">
                     {fmtVal(g3Comparable)}
@@ -355,7 +355,7 @@ function FinancialPage() {
 
                 <div className="p-3 rounded-lg border border-border bg-card">
                   <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block">
-                    Gate 4 (Sales)
+                    Gate 4
                   </span>
                   <span className="text-base font-bold font-mono text-foreground mt-0.5 block">
                     {fmtVal(g4Comparable)}
@@ -402,10 +402,10 @@ function FinancialPage() {
                     Component
                   </TableHead>
                   <TableHead className="text-right min-w-[140px] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-3">
-                    Gate 3 (Sales)
+                    Gate 3
                   </TableHead>
                   <TableHead className="text-right min-w-[140px] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-3">
-                    Gate 4 (Sales)
+                    Gate 4
                   </TableHead>
                   <TableHead className="text-right min-w-[140px] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-3 bg-primary/90 border-x border-white/15">
                     ERP
