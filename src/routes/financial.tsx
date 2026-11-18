@@ -207,15 +207,6 @@ function FinancialPage() {
     ? allMatrixRows
     : allMatrixRows.filter((r) => r.isGroup || r.isTotal || r.g3 !== null || r.g4 !== null || r.erp !== null);
 
-  const g3Comparable = g3 ? g3.comparableTotal : null;
-  const g4Comparable = g4 ? g4.comparableTotal : null;
-  const erpComparable = sc && sc.erpComparableTotal > 0 ? sc.erpComparableTotal : null;
-  const totalDelta = erpComparable !== null && g4Comparable !== null ? erpComparable - g4Comparable : null;
-  const totalDeltaPct =
-    totalDelta !== null && g4Comparable && g4Comparable > 0
-      ? ((totalDelta / g4Comparable) * 100).toFixed(1)
-      : null;
-
   return (
     <PageShell title="" subtitle="">
       <div className="space-y-4 pb-10">
@@ -330,9 +321,9 @@ function FinancialPage() {
             </div>
           </div>
 
-          {/* Active Project Strip + 4 Executive Summary Cards */}
+          {/* Active Project Strip */}
           {activeItem && (
-            <div className="p-4 border-b border-border bg-muted/10 space-y-3">
+            <div className="px-4 py-2.5 border-b border-border bg-muted/10">
               <div className="flex flex-wrap items-center gap-2.5 text-xs">
                 <span className="font-bold text-sm text-foreground">{activeItem.projectName}</span>
                 <Badge variant="outline" className="font-mono text-[10px]">
@@ -341,54 +332,6 @@ function FinancialPage() {
                 <span className="text-muted-foreground">
                   {activeItem.country} · {activeItem.wtgCount} WTG · {activeItem.towerModel}
                 </span>
-              </div>
-
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <div className="p-3 rounded-lg border border-border bg-card">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block">
-                    Gate 3
-                  </span>
-                  <span className="text-base font-bold font-mono text-foreground mt-0.5 block">
-                    {fmtVal(g3Comparable)}
-                  </span>
-                </div>
-
-                <div className="p-3 rounded-lg border border-border bg-card">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block">
-                    Gate 4
-                  </span>
-                  <span className="text-base font-bold font-mono text-foreground mt-0.5 block">
-                    {fmtVal(g4Comparable)}
-                  </span>
-                </div>
-
-                <div className="p-3 rounded-lg border border-primary/30 bg-primary/5">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-primary block">
-                    ERP Actual
-                  </span>
-                  <span className="text-base font-bold font-mono text-primary mt-0.5 block">
-                    {fmtVal(erpComparable)}
-                  </span>
-                </div>
-
-                <div className="p-3 rounded-lg border border-border bg-card">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block">
-                    Variance (ERP vs Gate 4)
-                  </span>
-                  <span
-                    className={`text-base font-bold font-mono mt-0.5 block ${
-                      totalDelta === null
-                        ? "text-muted-foreground"
-                        : totalDelta <= 0
-                          ? "text-emerald-600 dark:text-emerald-400"
-                          : "text-rose-600 dark:text-rose-400"
-                    }`}
-                  >
-                    {totalDelta !== null
-                      ? `${totalDelta > 0 ? "+" : ""}${fmtVal(totalDelta)}${totalDeltaPct ? ` (${Number(totalDeltaPct) > 0 ? "+" : ""}${totalDeltaPct}%)` : ""}`
-                      : "—"}
-                  </span>
-                </div>
               </div>
             </div>
           )}
