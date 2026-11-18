@@ -12,7 +12,8 @@ import { toast } from "sonner";
 import {
   getFinancialProjectsData,
   FinancialProjectDetail,
-  FinancialGlobalSummary
+  FinancialGlobalSummary,
+  type SalesSqlProjectComparisonItem
 } from "@/functions/financial";
 import {
   Coins,
@@ -138,7 +139,8 @@ export const Route = createFileRoute("/financial")({
           netAnnualSavings: null,
           netSavingsPercentage: null,
           departmentalCommitted: { steel: 0, flanges: 0, internals: 0, conversion: 0, logistics: 0 }
-        }
+        },
+        salesSqlComparisons: [] as SalesSqlProjectComparisonItem[],
       };
     }
   },
@@ -158,6 +160,8 @@ function FinancialPage() {
 
   const loaderData = Route.useLoaderData();
   const [projects, setProjects] = useState<FinancialProjectDetail[]>(loaderData?.projects || []);
+  const salesSqlComparisons: SalesSqlProjectComparisonItem[] = loaderData?.salesSqlComparisons || [];
+  const [salesSqlSearch, setSalesSqlSearch] = useState("");
   const summary: FinancialGlobalSummary = loaderData?.summary || {
     annualTowersQty: 64,
     totalActualCommitted: 18197000,
@@ -870,6 +874,73 @@ function FinancialPage() {
                                   </Table>
                                 </div>
 
+                                {/* SALES SQL COMPARISON (GATE 3 & GATE 4 VS ERP) */}
+                                {p.salesComparison && (
+                                  <div className="border border-border rounded-lg bg-card overflow-hidden">
+                                    <div className="bg-muted/40 px-3 py-2 border-b border-border flex items-center justify-between text-xs font-semibold">
+                                      <span className="flex items-center gap-1.5 text-foreground">
+                                        <FileSpreadsheet className="h-3.5 w-3.5 text-primary" />
+                                        Sales SQL Baseline Comparison (Gate 3 &amp; Gate 4 vs ERP)
+                                      </span>
+                                      <span className="text-[11px] font-mono text-muted-foreground">
+                                        SQL Project ID: {p.salesComparison.salesProjectId ?? "—"}
+                                      </span>
+                                    </div>
+                                    <Table>
+                                      <TableHeader>
+                                        <TableRow className="text-[11px] bg-muted/20">
+                                          <TableHead>Scope Block</TableHead>
+                                          <TableHead className="text-right">ERP Actual</TableHead>
+                                          <TableHead className="text-right">Gate 3 (Sales)</TableHead>
+                                          <TableHead className="text-right">Gate 4 (Sales)</TableHead>
+                                          <TableHead className="text-right">Delta vs Gate 4</TableHead>
+                                        </TableRow>
+                                      </TableHeader>
+                                      <TableBody className="text-xs font-mono">
+                                        {(() => {
+                                          const sc = p.salesComparison!;
+                                          const rows = [
+                                            {
+                                              label: "Tower Shell (ERP: Steel + Flanges + Conversion | SQL: Shell + Adjustment)",
+                                              erp: sc.erpShellTotal,
+                                              g3: sc.gate3?.towerShellTotal ?? null,
+                                              g4: sc.gate4?.towerShellTotal ?? null,
+                                            },
+                                            {
+                                              label: "Tower Internals (ERP: Internals + Damper + MV Cables + Optionals | SQL: Internals + Optionals)",
+                                              erp: sc.erpInternalsTotal,
+                                              g3: sc.gate3?.towerInternalsTotal ?? null,
+                                              g4: sc.gate4?.towerInternalsTotal ?? null,
+                                            },
+                                            {
+                                              label: "Total Comparable (Tower Shell + Tower Internals)",
+                                              erp: sc.erpComparableTotal,
+                                              g3: sc.gate3?.comparableTotal ?? null,
+                                              g4: sc.gate4?.comparableTotal ?? null,
+                                              bold: true,
+                                            },
+                                          ];
+                                          return rows.map((r, idx) => {
+                                            const delta = r.g4 !== null ? r.erp - r.g4 : null;
+                                            const deltaPct = r.g4 && r.g4 > 0 && delta !== null ? ((delta / r.g4) * 100).toFixed(1) : null;
+                                            return (
+                                              <TableRow key={idx} className={r.bold ? "bg-muted/30 font-bold" : ""}>
+                                                <TableCell className="font-sans text-[11px]">{r.label}</TableCell>
+                                                <TableCell className="text-right">€ {r.erp.toLocaleString()}</TableCell>
+                                                <TableCell className="text-right">{r.g3 !== null ? `€ ${r.g3.toLocaleString()}` : "—"}</TableCell>
+                                                <TableCell className="text-right">{r.g4 !== null ? `€ ${r.g4.toLocaleString()}` : "—"}</TableCell>
+                                                <TableCell className={`text-right font-bold ${delta === null ? "text-muted-foreground" : delta <= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                                                  {delta !== null ? `${delta > 0 ? "+" : ""}€ ${delta.toLocaleString()}${deltaPct ? ` (${delta > 0 ? "+" : ""}${deltaPct}%)` : ""}` : "—"}
+                                                </TableCell>
+                                              </TableRow>
+                                            );
+                                          });
+                                        })()}
+                                      </TableBody>
+                                    </Table>
+                                  </div>
+                                )}
+
                                 {/* RISKS & OPPORTUNITIES (FORMATO CORPORATIVO DE 2 COLUMNAS) */}
                                 {p.risksAndOpportunities && p.risksAndOpportunities.length > 0 && (
                                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
@@ -923,6 +994,96 @@ function FinancialPage() {
                 </TableBody>
               </Table>
             </div>
+
+            {/* SALES SQL GATE 3 & GATE 4 VALIDATION ACROSS MASTER SCHEDULE PROJECTS */}
+            <Card className="border-border rounded-xl shadow-xs bg-card overflow-hidden">
+              <div className="p-4 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-muted/20">
+                <div>
+                  <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                    <FileSpreadsheet className="h-4 w-4 text-primary" />
+                    Sales SQL Validation — Gate 3 &amp; Gate 4 (02_procesado.commercialsales_projects_costs_cleaned)
+                  </h3>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Tower Shell (Steel + Flanges + Conversion vs SQL Shell + Adjustments) &amp; Tower Internals (incl. Optionals, Damper, MV Cables) across {salesSqlComparisons.length} matched ERP projects.
+                  </p>
+                </div>
+                <div className="relative w-full sm:w-64">
+                  <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <Input
+                    value={salesSqlSearch}
+                    onChange={(e) => setSalesSqlSearch(e.target.value)}
+                    placeholder="Search project, ID or country..."
+                    className="h-8 pl-8 text-xs bg-background"
+                  />
+                </div>
+              </div>
+
+              <div className="overflow-x-auto max-h-[460px]">
+                <Table>
+                  <TableHeader className="bg-muted/40 sticky top-0 z-10">
+                    <TableRow className="text-[11px]">
+                      <TableHead>Project</TableHead>
+                      <TableHead>Country &amp; Model</TableHead>
+                      <TableHead className="text-right">Gate 3 Shell</TableHead>
+                      <TableHead className="text-right">Gate 3 Internals</TableHead>
+                      <TableHead className="text-right">Gate 4 Shell</TableHead>
+                      <TableHead className="text-right">Gate 4 Internals</TableHead>
+                      <TableHead className="text-right">Gate 4 Comparable</TableHead>
+                      <TableHead className="text-right">ERP Comparable</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody className="text-xs">
+                    {salesSqlComparisons
+                      .filter((item) => {
+                        const q = salesSqlSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        return (
+                          item.projectName.toLowerCase().includes(q) ||
+                          item.projectKey.toLowerCase().includes(q) ||
+                          item.country.toLowerCase().includes(q) ||
+                          (item.projectId || "").toLowerCase().includes(q)
+                        );
+                      })
+                      .slice(0, 80)
+                      .map((item) => {
+                        const sc = item.salesComparison;
+                        return (
+                          <TableRow key={`${item.projectKey}::${item.projectName}`} className="hover:bg-muted/30">
+                            <TableCell>
+                              <div className="font-semibold text-foreground">{item.projectName}</div>
+                              <div className="text-[10px] font-mono text-muted-foreground">
+                                {item.projectKey} {item.projectId ? `· ID ${item.projectId}` : ""}
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              <div className="text-foreground">{item.country}</div>
+                              <div className="text-[10px] text-muted-foreground">{item.wtgCount} WTG · {item.towerModel}</div>
+                            </TableCell>
+                            <TableCell className="text-right font-mono">
+                              {sc.gate3 ? `€ ${sc.gate3.towerShellTotal.toLocaleString()}` : "—"}
+                            </TableCell>
+                            <TableCell className="text-right font-mono">
+                              {sc.gate3 ? `€ ${sc.gate3.towerInternalsTotal.toLocaleString()}` : "—"}
+                            </TableCell>
+                            <TableCell className="text-right font-mono font-semibold">
+                              {sc.gate4 ? `€ ${sc.gate4.towerShellTotal.toLocaleString()}` : "—"}
+                            </TableCell>
+                            <TableCell className="text-right font-mono font-semibold">
+                              {sc.gate4 ? `€ ${sc.gate4.towerInternalsTotal.toLocaleString()}` : "—"}
+                            </TableCell>
+                            <TableCell className="text-right font-mono font-bold text-primary">
+                              {sc.gate4 ? `€ ${sc.gate4.comparableTotal.toLocaleString()}` : "—"}
+                            </TableCell>
+                            <TableCell className="text-right font-mono font-bold">
+                              {sc.erpComparableTotal > 0 ? `€ ${sc.erpComparableTotal.toLocaleString()}` : <span className="text-muted-foreground font-normal">Pending ERP</span>}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                  </TableBody>
+                </Table>
+              </div>
+            </Card>
           </div>
         )}
 

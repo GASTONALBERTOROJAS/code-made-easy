@@ -1,6 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { db } from "@/db";
-import { dbAwardingDecisions, dbConversionProjects, dbConversionRfqs } from "@/db/migrations/schema";
+import {
+  dbAwardingDecisions,
+  dbCommercialSalesProjectsCostsCleaned,
+  dbMasterSchedule03Entrega,
+} from "@/db/migrations/schema";
+import { and, eq, isNotNull } from "drizzle-orm";
 
 export interface FinancialModuleSteel {
   provider: string;
@@ -62,6 +67,36 @@ export interface FinancialRiskOpportunity {
   department: "Steel" | "Flanges" | "Internals" | "Conversion" | "Logistics" | "FX";
 }
 
+export interface SalesGateBreakdown {
+  gateType: "Gate 3" | "Gate 4";
+  calculationId: number | null;
+  fechaRegistro: string | null;
+  towerType: string | null;
+  towerShellTotal: number;
+  towerShellPerWtg: number;
+  adjustmentsTotal: number;
+  towerInternalsTotal: number;
+  towerInternalsPerWtg: number;
+  optionalsTotal: number;
+  comparableTotal: number;
+  comparablePerWtg: number;
+  otherItemsTotal: number;
+  rawTotalTowers: number;
+}
+
+export interface FinancialSalesComparison {
+  salesProjectId: number | null;
+  salesProjectName: string | null;
+  erpShellTotal: number;
+  erpShellPerWtg: number;
+  erpInternalsTotal: number;
+  erpInternalsPerWtg: number;
+  erpComparableTotal: number;
+  erpComparablePerWtg: number;
+  gate3: SalesGateBreakdown | null;
+  gate4: SalesGateBreakdown | null;
+}
+
 export interface FinancialProjectDetail {
   id: string;
   name: string;
@@ -111,6 +146,7 @@ export interface FinancialProjectDetail {
   };
 
   risksAndOpportunities: FinancialRiskOpportunity[];
+  salesComparison?: FinancialSalesComparison | null;
 }
 
 export interface FinancialGlobalSummary {
@@ -1133,18 +1169,189 @@ const masterFinancialProjects: FinancialProjectDetail[] = [
   }
 ];
 
+type SalesSqlRow = typeof dbCommercialSalesProjectsCostsCleaned.$inferSelect;
+
+function buildGateBreakdown(
+  rows: SalesSqlRow[],
+  gateType: "Gate 3" | "Gate 4",
+  fallbackWtgQty: number
+): SalesGateBreakdown | null {
+  const gateRows = rows.filter((r) => r.gateType === gateType);
+  if (gateRows.length === 0) return null;
+
+  // Use latest calculationId (or latest fechaRegistro) for this gate
+  let latestCalcId: number | null = null;
+  for (const r of gateRows) {
+    if (r.calculationId !== null && (latestCalcId === null || r.calculationId > latestCalcId)) {
+      latestCalcId = r.calculationId;
+    }
+  }
+
+  const activeRows =
+    latestCalcId !== null ? gateRows.filter((r) => r.calculationId === latestCalcId) : gateRows;
+
+  let towerShellTotal = 0;
+  let adjustmentsTotal = 0;
+  let towerInternalsTotal = 0;
+  let optionalsTotal = 0;
+  let rawTotalTowers = 0;
+  let otherItemsTotal = 0;
+  let towerType: string | null = null;
+  let fechaRegistro: string | null = null;
+  let wtgQtyFromSql = 0;
+
+  for (const r of activeRows) {
+    if (!towerType && r.towerType) towerType = r.towerType;
+    if (!fechaRegistro && r.fechaRegistro) fechaRegistro = String(r.fechaRegistro);
+    if (!wtgQtyFromSql && r.towerSupplierIQty && r.towerSupplierIQty > 0) {
+      wtgQtyFromSql = r.towerSupplierIQty;
+    }
+
+    const totalEur = Number(r.totalCostEur) || 0;
+    const norm = (r.specsNormalized || "").toLowerCase();
+    const specsRaw = (r.specs || "").toLowerCase();
+    const comp = (r.component || "").toLowerCase();
+    const code = (r.itemCode || "").trim();
+
+    if (norm === "total towers" || code === "100300") {
+      rawTotalTowers += totalEur;
+    } else if (norm.includes("tower shell")) {
+      towerShellTotal += totalEur;
+    } else if (norm.includes("adjustment")) {
+      adjustmentsTotal += totalEur;
+      towerShellTotal += totalEur; // Adjustments apply to Tower Shell
+    } else if (
+      norm.includes("tower internals") ||
+      norm.includes("optional") ||
+      comp === "tower options" ||
+      norm.includes("damper") ||
+      specsRaw.includes("damper") ||
+      norm.includes("mv cable") ||
+      specsRaw.includes("mv cable")
+    ) {
+      if (norm.includes("optional") || comp === "tower options") {
+        optionalsTotal += totalEur;
+      }
+      towerInternalsTotal += totalEur;
+    } else {
+      otherItemsTotal += totalEur;
+    }
+  }
+
+  const wtgDivisor = wtgQtyFromSql > 0 ? wtgQtyFromSql : Math.max(1, fallbackWtgQty);
+  const comparableTotal = towerShellTotal + towerInternalsTotal;
+
+  return {
+    gateType,
+    calculationId: latestCalcId,
+    fechaRegistro,
+    towerType,
+    towerShellTotal: Math.round(towerShellTotal),
+    towerShellPerWtg: Math.round(towerShellTotal / wtgDivisor),
+    adjustmentsTotal: Math.round(adjustmentsTotal),
+    towerInternalsTotal: Math.round(towerInternalsTotal),
+    towerInternalsPerWtg: Math.round(towerInternalsTotal / wtgDivisor),
+    optionalsTotal: Math.round(optionalsTotal),
+    comparableTotal: Math.round(comparableTotal),
+    comparablePerWtg: Math.round(comparableTotal / wtgDivisor),
+    otherItemsTotal: Math.round(otherItemsTotal),
+    rawTotalTowers: Math.round(rawTotalTowers),
+  };
+}
+
+export interface SalesSqlProjectComparisonItem {
+  projectKey: string;
+  projectId: string | null;
+  projectName: string;
+  country: string;
+  towerModel: string;
+  wtgCount: number;
+  salesComparison: FinancialSalesComparison;
+}
+
 export const getFinancialProjectsData = createServerFn({ method: "GET" })
   .handler(async () => {
-    // 1. Check if decisions exist in dbAwardingDecisions to dynamically reflect live decisions
-    const dbDecisions = await db.select().from(dbAwardingDecisions).catch(() => []);
-    const decisionMap = new Map(dbDecisions.map(d => [d.projectKey, d]));
+    // 1. Fetch decisions, Master Schedule, and Sales SQL (02_procesado.commercialsales_projects_costs_cleaned)
+    const [dbDecisions, msRows, salesRows] = await Promise.all([
+      db.select().from(dbAwardingDecisions).catch(() => []),
+      db
+        .select()
+        .from(dbMasterSchedule03Entrega)
+        .where(and(isNotNull(dbMasterSchedule03Entrega.projectName), eq(dbMasterSchedule03Entrega.itemCode, "04_3_0")))
+        .catch(() => []),
+      db.select().from(dbCommercialSalesProjectsCostsCleaned).catch(() => []),
+    ]);
 
-    // 2. Clone projects, update live decisions, and strip out mock target budget/savings
+    // Index Sales SQL rows by Project_ID and normalized Project_Name
+    const salesByProjectId = new Map<string, SalesSqlRow[]>();
+    const salesByProjectName = new Map<string, SalesSqlRow[]>();
+    for (const row of salesRows) {
+      if (row.projectId !== null && row.projectId !== undefined) {
+        const idKey = String(row.projectId).trim();
+        const arr = salesByProjectId.get(idKey) || [];
+        arr.push(row);
+        salesByProjectId.set(idKey, arr);
+      }
+      if (row.projectName) {
+        const nameKey = row.projectName.trim().toLowerCase();
+        const arr = salesByProjectName.get(nameKey) || [];
+        arr.push(row);
+        salesByProjectName.set(nameKey, arr);
+      }
+    }
+
+    // Index Master Schedule by normalized projectName
+    const msByName = new Map<string, typeof msRows[0]>();
+    for (const row of msRows) {
+      if (row.projectName) {
+        const key = row.projectName.trim().toLowerCase();
+        if (!msByName.has(key)) msByName.set(key, row);
+      }
+    }
+
+    const findSalesRows = (projectName: string, projectId?: string | null): SalesSqlRow[] => {
+      if (projectId) {
+        const byId = salesByProjectId.get(String(projectId).trim());
+        if (byId && byId.length > 0) return byId;
+      }
+      const normName = projectName.trim().toLowerCase();
+      return salesByProjectName.get(normName) || [];
+    };
+
+    // 2. Clone projects, update live decisions, attach Sales SQL comparison
     const allProjects: FinancialProjectDetail[] = masterFinancialProjects.map(p => {
-      const matchingDecision = dbDecisions.find(d => 
-        d.projectName?.toLowerCase() === p.name.toLowerCase() || 
+      const matchingDecision = dbDecisions.find(d =>
+        d.projectName?.toLowerCase() === p.name.toLowerCase() ||
         d.projectKey?.toLowerCase() === p.id.toLowerCase()
       );
+      const msMatch = msByName.get(p.name.trim().toLowerCase());
+      const matchedSales = findSalesRows(p.name, msMatch?.projectId);
+
+      const erpShellTotal = p.steel.totalCostProject + p.flanges.totalCostProject + p.conversion.totalCostProjectOnly;
+      const erpShellPerWtg = p.steel.costPerTower + p.flanges.costPerTower + p.conversion.costPerTowerOnly;
+      const erpInternalsTotal = p.internals.totalProjectCost;
+      const erpInternalsPerWtg = p.internals.totalInternalsCostPerTower;
+      const erpComparableTotal = erpShellTotal + erpInternalsTotal;
+      const erpComparablePerWtg = erpShellPerWtg + erpInternalsPerWtg;
+
+      const gate3 = buildGateBreakdown(matchedSales, "Gate 3", p.towersQty);
+      const gate4 = buildGateBreakdown(matchedSales, "Gate 4", p.towersQty);
+
+      const salesComparison: FinancialSalesComparison | null =
+        matchedSales.length > 0
+          ? {
+              salesProjectId: matchedSales[0].projectId ?? null,
+              salesProjectName: matchedSales[0].projectName ?? null,
+              erpShellTotal,
+              erpShellPerWtg,
+              erpInternalsTotal,
+              erpInternalsPerWtg,
+              erpComparableTotal,
+              erpComparablePerWtg,
+              gate3,
+              gate4,
+            }
+          : null;
 
       const isAwarded = (matchingDecision && matchingDecision.status === "Approved") || p.allocationType === "Awarded";
 
@@ -1160,12 +1367,62 @@ export const getFinancialProjectsData = createServerFn({ method: "GET" })
         savingsPercentage: null,
         hasSavings: null,
         overrunReason: undefined,
-        overrunCategory: undefined
+        overrunCategory: undefined,
+        salesComparison,
       };
     });
 
     // Strict rule: ONLY projects that have assigned contracts from Steel, Flanges, Internals, and Conversion AND are in "Awarded" status
     const awardedProjectsOnly = allProjects.filter(p => p.allocationType === "Awarded");
+
+    // Also build Sales SQL Gate 3 / Gate 4 index across ALL real Master Schedule projects
+    const salesSqlComparisons: SalesSqlProjectComparisonItem[] = [];
+    const seenMsKeys = new Set<string>();
+    for (const ms of msRows) {
+      const pName = ms.projectName || "";
+      const pKey = ms.projectKey || ms.projectId || pName;
+      if (!pName || seenMsKeys.has(pName.trim().toLowerCase())) continue;
+      seenMsKeys.add(pName.trim().toLowerCase());
+
+      const matchedSales = findSalesRows(pName, ms.projectId);
+      if (matchedSales.length === 0) continue;
+
+      const wtgCount = Number(ms.wtgTotal) || 1;
+      const gate3 = buildGateBreakdown(matchedSales, "Gate 3", wtgCount);
+      const gate4 = buildGateBreakdown(matchedSales, "Gate 4", wtgCount);
+      if (!gate3 && !gate4) continue;
+
+      const erpMatch = allProjects.find((ap) => ap.name.trim().toLowerCase() === pName.trim().toLowerCase());
+      const erpShellTotal = erpMatch
+        ? erpMatch.steel.totalCostProject + erpMatch.flanges.totalCostProject + erpMatch.conversion.totalCostProjectOnly
+        : 0;
+      const erpShellPerWtg = erpMatch
+        ? erpMatch.steel.costPerTower + erpMatch.flanges.costPerTower + erpMatch.conversion.costPerTowerOnly
+        : 0;
+      const erpInternalsTotal = erpMatch ? erpMatch.internals.totalProjectCost : 0;
+      const erpInternalsPerWtg = erpMatch ? erpMatch.internals.totalInternalsCostPerTower : 0;
+
+      salesSqlComparisons.push({
+        projectKey: pKey,
+        projectId: ms.projectId || null,
+        projectName: pName,
+        country: ms.country || "Europe",
+        towerModel: ms.fullTower || "Standard",
+        wtgCount,
+        salesComparison: {
+          salesProjectId: matchedSales[0].projectId ?? null,
+          salesProjectName: matchedSales[0].projectName ?? null,
+          erpShellTotal,
+          erpShellPerWtg,
+          erpInternalsTotal,
+          erpInternalsPerWtg,
+          erpComparableTotal: erpShellTotal + erpInternalsTotal,
+          erpComparablePerWtg: erpShellPerWtg + erpInternalsPerWtg,
+          gate3,
+          gate4,
+        },
+      });
+    }
 
     // 3. Compute Executive Annual Summary on Real Committed Data (Without invented Target Budget)
     const annualTowersQty = awardedProjectsOnly.reduce((sum, p) => sum + p.towersQty, 0);
@@ -1195,6 +1452,7 @@ export const getFinancialProjectsData = createServerFn({ method: "GET" })
 
     return {
       projects: awardedProjectsOnly,
-      summary
+      summary,
+      salesSqlComparisons,
     };
   });

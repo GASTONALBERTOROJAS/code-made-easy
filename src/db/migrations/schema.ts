@@ -1,7 +1,31 @@
-import { pgTable, pgSchema, text, bigint, integer, date, boolean, real, unique, timestamp, jsonb } from "drizzle-orm/pg-core"
+import { pgTable, pgSchema, text, bigint, integer, date, boolean, real, doublePrecision, unique, timestamp, jsonb } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
 
 export const schema03Entrega = pgSchema("03_entrega");
+export const schema02Procesado = pgSchema("02_procesado");
+
+export const dbCommercialSalesProjectsCostsCleaned = schema02Procesado.table("commercialsales_projects_costs_cleaned", {
+	calculationId: bigint("Calculation_ID", { mode: "number" }),
+	projectId: bigint("Project_ID", { mode: "number" }),
+	projectName: text("Project_Name"),
+	gateType: text("Gate_Type"),
+	configurationId: doublePrecision("Configuration_ID"),
+	itemCode: text("Item_Code"),
+	component: text("Component"),
+	specs: text("Specs"),
+	specsNormalized: text("Specs_Normalized"),
+	modificationAuthor: text("Modification_Author"),
+	modificationDate: text("Modification_Date"),
+	projectType: text("Project_Type"),
+	unit: text("Unit"),
+	totalCostEur: doublePrecision("Total_Cost_EUR"),
+	unitaryCostEur: doublePrecision("Unitary_Cost_Eur"),
+	towerType: text("Tower_Type"),
+	towerSupplierI: text("Tower_Supplier_I"),
+	towerSupplierIYear: text("Tower_Supplier_I_Year"),
+	towerSupplierIQty: bigint("Tower_Supplier_I_Qty", { mode: "number" }),
+	fechaRegistro: date("fecha_registro"),
+});
 
 
 export const dbMasterSchedule03Entrega = schema03Entrega.table("db_master_schedule", {
