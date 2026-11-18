@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -11,7 +11,7 @@ import {
   type FinancialGlobalSummary,
   type SalesSqlProjectComparisonItem,
 } from "@/functions/financial";
-import { FileSpreadsheet, Search } from "lucide-react";
+import { FileSpreadsheet, Search, Check, ChevronDown } from "lucide-react";
 
 export const Route = createFileRoute("/financial")({
   validateSearch: (search: Record<string, unknown>) => {
@@ -45,8 +45,8 @@ export const Route = createFileRoute("/financial")({
   component: FinancialPage,
   head: () => ({
     meta: [
-      { title: "Financial Dept — Gate 3 & Gate 4 vs ERP" },
-      { name: "description", content: "Component-level cost comparison between Sales SQL (Gate 3 & Gate 4) and ERP." },
+      { title: "Cost Baseline Comparison — Nordex ERP" },
+      { name: "description", content: "Component-level cost comparison across Gate 3, Gate 4 and ERP." },
     ],
   }),
 });
@@ -55,6 +55,9 @@ function FinancialPage() {
   const loaderData = Route.useLoaderData();
   const salesSqlComparisons: SalesSqlProjectComparisonItem[] = loaderData?.salesSqlComparisons || [];
   const [salesSqlSearch, setSalesSqlSearch] = useState("");
+  const [isProjectMenuOpen, setIsProjectMenuOpen] = useState(false);
+  const projectMenuRef = useRef<HTMLDivElement>(null);
+
   const [selectedSalesProjectKey, setSelectedSalesProjectKey] = useState<string>(
     () =>
       loaderData?.salesSqlComparisons?.[0]
@@ -63,20 +66,30 @@ function FinancialPage() {
   );
   const [salesUnitMode, setSalesUnitMode] = useState<"total" | "per_wtg">("total");
 
-  const filteredSalesList = salesSqlComparisons.filter((item) => {
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (projectMenuRef.current && !projectMenuRef.current.contains(e.target as Node)) {
+        setIsProjectMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const filteredSalesList = useMemo(() => {
     const q = salesSqlSearch.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      item.projectName.toLowerCase().includes(q) ||
-      item.projectKey.toLowerCase().includes(q) ||
-      item.country.toLowerCase().includes(q) ||
-      (item.projectId || "").toLowerCase().includes(q)
+    if (!q) return salesSqlComparisons;
+    return salesSqlComparisons.filter(
+      (item) =>
+        item.projectName.toLowerCase().includes(q) ||
+        item.projectKey.toLowerCase().includes(q) ||
+        item.country.toLowerCase().includes(q) ||
+        (item.projectId || "").toLowerCase().includes(q)
     );
-  });
+  }, [salesSqlComparisons, salesSqlSearch]);
 
   const activeItem =
-    filteredSalesList.find((i) => `${i.projectKey}::${i.projectName}` === selectedSalesProjectKey) ||
-    filteredSalesList[0] ||
+    salesSqlComparisons.find((i) => `${i.projectKey}::${i.projectName}` === selectedSalesProjectKey) ||
     salesSqlComparisons[0] ||
     null;
 
@@ -190,48 +203,88 @@ function FinancialPage() {
     : [];
 
   return (
-    <PageShell
-      title="Financial Dept — Gate 3 & Gate 4 vs ERP"
-      subtitle="Component-level cost validation against 02_procesado.commercialsales_projects_costs_cleaned."
-    >
+    <PageShell title="" subtitle="">
       <div className="space-y-4 pb-10">
-        <Card className="border-border rounded-xl shadow-xs bg-card overflow-hidden">
+        <Card className="border-border rounded-xl shadow-xs bg-card overflow-visible">
           <div className="p-4 border-b border-border flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-muted/20">
-            <div>
-              <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <FileSpreadsheet className="h-4 w-4 text-primary" />
-                Sales SQL vs ERP — Project Component Comparison (Gate 3 &amp; Gate 4)
-              </h3>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {salesSqlComparisons.length} matched projects in 02_procesado.commercialsales_projects_costs_cleaned
-              </p>
-            </div>
+            <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+              <FileSpreadsheet className="h-4 w-4 text-primary" />
+              Cost Baseline Comparison (Gate 3 · Gate 4 · ERP)
+            </h3>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative w-52">
-                <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
-                <Input
-                  value={salesSqlSearch}
-                  onChange={(e) => setSalesSqlSearch(e.target.value)}
-                  placeholder="Filter project list..."
-                  className="h-8 pl-8 text-xs bg-background"
-                />
-              </div>
+              {/* Single Searchable Project Selector */}
+              <div className="relative" ref={projectMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsProjectMenuOpen((prev) => !prev);
+                    setSalesSqlSearch("");
+                  }}
+                  className="h-8 w-[310px] rounded-md border border-border bg-background px-2.5 text-xs font-semibold text-foreground flex items-center justify-between gap-2 hover:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary"
+                >
+                  <span className="truncate">
+                    {activeItem
+                      ? `${activeItem.projectName} (${activeItem.country} · ${activeItem.wtgCount} WTG)`
+                      : "Select project..."}
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                </button>
 
-              <select
-                value={activeItem ? `${activeItem.projectKey}::${activeItem.projectName}` : ""}
-                onChange={(e) => setSelectedSalesProjectKey(e.target.value)}
-                className="h-8 rounded-md border border-border bg-background px-2.5 text-xs font-semibold text-foreground max-w-[300px]"
-              >
-                {filteredSalesList.map((item) => {
-                  const key = `${item.projectKey}::${item.projectName}`;
-                  return (
-                    <option key={key} value={key}>
-                      {item.projectName} ({item.country} · {item.wtgCount} WTG)
-                    </option>
-                  );
-                })}
-              </select>
+                {isProjectMenuOpen && (
+                  <div className="absolute right-0 top-9 z-50 w-[340px] rounded-xl border border-border bg-popover shadow-lg p-2 space-y-1.5">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      <Input
+                        autoFocus
+                        value={salesSqlSearch}
+                        onChange={(e) => setSalesSqlSearch(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape") setIsProjectMenuOpen(false);
+                        }}
+                        placeholder="Type project name, country or ID..."
+                        className="h-8 pl-8 text-xs bg-background"
+                      />
+                    </div>
+                    <div className="max-h-64 overflow-y-auto space-y-0.5">
+                      {filteredSalesList.length === 0 ? (
+                        <div className="px-2.5 py-3 text-xs text-muted-foreground text-center">
+                          No projects found
+                        </div>
+                      ) : (
+                        filteredSalesList.map((item) => {
+                          const key = `${item.projectKey}::${item.projectName}`;
+                          const isSelected =
+                            activeItem && `${activeItem.projectKey}::${activeItem.projectName}` === key;
+                          return (
+                            <button
+                              key={key}
+                              type="button"
+                              onClick={() => {
+                                setSelectedSalesProjectKey(key);
+                                setIsProjectMenuOpen(false);
+                              }}
+                              className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs transition-colors flex items-center justify-between gap-2 ${
+                                isSelected
+                                  ? "bg-primary/10 text-primary font-semibold"
+                                  : "hover:bg-muted text-foreground"
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <div className="truncate">{item.projectName}</div>
+                                <div className="text-[10px] text-muted-foreground font-mono truncate">
+                                  {item.projectKey} · {item.country} · {item.wtgCount} WTG
+                                </div>
+                              </div>
+                              {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
 
               <div className="inline-flex rounded-md border border-border bg-background p-0.5 text-[11px]">
                 <button
@@ -253,19 +306,14 @@ function FinancialPage() {
           </div>
 
           {activeItem && (
-            <div className="px-4 py-2.5 border-b border-border bg-muted/10 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="font-bold text-foreground">{activeItem.projectName}</span>
-                <Badge variant="outline" className="font-mono text-[10px]">
-                  {activeItem.projectKey} {activeItem.projectId ? `· SQL ID ${activeItem.projectId}` : ""}
-                </Badge>
-                <span className="text-muted-foreground">
-                  {activeItem.country} · {activeItem.wtgCount} WTG · {activeItem.towerModel}
-                </span>
-              </div>
-              <div className="text-[11px] font-mono text-muted-foreground">
-                {g3 ? `Gate 3 Calc #${g3.calculationId ?? "—"}` : "No Gate 3"} · {g4 ? `Gate 4 Calc #${g4.calculationId ?? "—"}` : "No Gate 4"}
-              </div>
+            <div className="px-4 py-2.5 border-b border-border bg-muted/10 flex flex-wrap items-center gap-3 text-xs">
+              <span className="font-bold text-foreground">{activeItem.projectName}</span>
+              <Badge variant="outline" className="font-mono text-[10px]">
+                {activeItem.projectKey} {activeItem.projectId ? `· SQL ID ${activeItem.projectId}` : ""}
+              </Badge>
+              <span className="text-muted-foreground">
+                {activeItem.country} · {activeItem.wtgCount} WTG · {activeItem.towerModel}
+              </span>
             </div>
           )}
 
