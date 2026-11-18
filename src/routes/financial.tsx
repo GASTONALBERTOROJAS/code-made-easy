@@ -46,7 +46,7 @@ export const Route = createFileRoute("/financial")({
   head: () => ({
     meta: [
       { title: "Cost Baseline Comparison — Nordex ERP" },
-      { name: "description", content: "Component-level cost comparison across Gate 3, Gate 4 and ERP." },
+      { name: "description", content: "Component-level cost comparison across Gate 3, Gate 4 and Actual Cost." },
     ],
   }),
 });
@@ -194,7 +194,7 @@ function FinancialPage() {
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
                 <FileSpreadsheet className="h-4 w-4 text-primary" />
-                Cost Baseline Comparison (Gate 3 · Gate 4 · ERP)
+                Cost Baseline Comparison (Gate 3 · Gate 4 · Actual Cost)
               </h3>
               <Badge variant="secondary" className="text-[10px] font-mono">
                 {filteredSalesList.length} projects
@@ -254,7 +254,7 @@ function FinancialPage() {
                     Gate 4
                   </TableHead>
                   <TableHead className="text-right w-[22%] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-2 px-3 bg-primary/90 border-l border-white/15">
-                    ERP
+                    Actual Cost
                   </TableHead>
                 </TableRow>
               </TableHeader>
@@ -335,7 +335,7 @@ function FinancialPage() {
                                         Gate 4
                                       </TableHead>
                                       <TableHead className="text-right w-[22%] text-muted-foreground font-bold uppercase text-[10px] tracking-wider py-1.5 px-3 border-l border-border/50">
-                                        ERP
+                                        Actual Cost
                                       </TableHead>
                                     </TableRow>
                                   </TableHeader>
