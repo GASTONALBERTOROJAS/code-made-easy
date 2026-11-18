@@ -4,6 +4,9 @@ import {
   dbAwardingDecisions,
   dbCommercialSalesProjectsCostsCleaned,
   dbMasterSchedule03Entrega,
+  dbConversionRfqs,
+  dbConversionRfqBomItems,
+  dbConversionRfqConversionItems,
 } from "@/db/migrations/schema";
 import { and, eq, isNotNull } from "drizzle-orm";
 
@@ -72,12 +75,14 @@ export interface SalesGateBreakdown {
   calculationId: number | null;
   fechaRegistro: string | null;
   towerType: string | null;
+  shellRaw: number;
+  adjustmentsTotal: number;
   towerShellTotal: number;
   towerShellPerWtg: number;
-  adjustmentsTotal: number;
+  internalsRaw: number;
+  optionalsTotal: number;
   towerInternalsTotal: number;
   towerInternalsPerWtg: number;
-  optionalsTotal: number;
   comparableTotal: number;
   comparablePerWtg: number;
   otherItemsTotal: number;
@@ -87,8 +92,15 @@ export interface SalesGateBreakdown {
 export interface FinancialSalesComparison {
   salesProjectId: number | null;
   salesProjectName: string | null;
+  erpSteelTotal: number;
+  erpFlangesTotal: number;
+  erpConversionTotal: number;
   erpShellTotal: number;
   erpShellPerWtg: number;
+  erpInternalsBaseTotal: number;
+  erpDamperTotal: number;
+  erpMvCablesTotal: number;
+  erpOptionalsTotal: number;
   erpInternalsTotal: number;
   erpInternalsPerWtg: number;
   erpComparableTotal: number;
@@ -1190,8 +1202,10 @@ function buildGateBreakdown(
   const activeRows =
     latestCalcId !== null ? gateRows.filter((r) => r.calculationId === latestCalcId) : gateRows;
 
+  let shellRaw = 0;
   let towerShellTotal = 0;
   let adjustmentsTotal = 0;
+  let internalsRaw = 0;
   let towerInternalsTotal = 0;
   let optionalsTotal = 0;
   let rawTotalTowers = 0;
@@ -1216,6 +1230,7 @@ function buildGateBreakdown(
     if (norm === "total towers" || code === "100300") {
       rawTotalTowers += totalEur;
     } else if (norm.includes("tower shell")) {
+      shellRaw += totalEur;
       towerShellTotal += totalEur;
     } else if (norm.includes("adjustment")) {
       adjustmentsTotal += totalEur;
@@ -1231,6 +1246,8 @@ function buildGateBreakdown(
     ) {
       if (norm.includes("optional") || comp === "tower options") {
         optionalsTotal += totalEur;
+      } else {
+        internalsRaw += totalEur;
       }
       towerInternalsTotal += totalEur;
     } else {
@@ -1246,12 +1263,14 @@ function buildGateBreakdown(
     calculationId: latestCalcId,
     fechaRegistro,
     towerType,
+    shellRaw: Math.round(shellRaw),
+    adjustmentsTotal: Math.round(adjustmentsTotal),
     towerShellTotal: Math.round(towerShellTotal),
     towerShellPerWtg: Math.round(towerShellTotal / wtgDivisor),
-    adjustmentsTotal: Math.round(adjustmentsTotal),
+    internalsRaw: Math.round(internalsRaw),
+    optionalsTotal: Math.round(optionalsTotal),
     towerInternalsTotal: Math.round(towerInternalsTotal),
     towerInternalsPerWtg: Math.round(towerInternalsTotal / wtgDivisor),
-    optionalsTotal: Math.round(optionalsTotal),
     comparableTotal: Math.round(comparableTotal),
     comparablePerWtg: Math.round(comparableTotal / wtgDivisor),
     otherItemsTotal: Math.round(otherItemsTotal),
@@ -1271,8 +1290,8 @@ export interface SalesSqlProjectComparisonItem {
 
 export const getFinancialProjectsData = createServerFn({ method: "GET" })
   .handler(async () => {
-    // 1. Fetch decisions, Master Schedule, and Sales SQL (02_procesado.commercialsales_projects_costs_cleaned)
-    const [dbDecisions, msRows, salesRows] = await Promise.all([
+    // 1. Fetch decisions, Master Schedule, RFQs, and Sales SQL (02_procesado.commercialsales_projects_costs_cleaned)
+    const [dbDecisions, msRows, salesRows, rfqs, rfqBomItems, rfqConvItems] = await Promise.all([
       db.select().from(dbAwardingDecisions).catch(() => []),
       db
         .select()
@@ -1280,6 +1299,9 @@ export const getFinancialProjectsData = createServerFn({ method: "GET" })
         .where(and(isNotNull(dbMasterSchedule03Entrega.projectName), eq(dbMasterSchedule03Entrega.itemCode, "04_3_0")))
         .catch(() => []),
       db.select().from(dbCommercialSalesProjectsCostsCleaned).catch(() => []),
+      db.select().from(dbConversionRfqs).catch(() => []),
+      db.select().from(dbConversionRfqBomItems).catch(() => []),
+      db.select().from(dbConversionRfqConversionItems).catch(() => []),
     ]);
 
     // Index Sales SQL rows by Project_ID and normalized Project_Name
@@ -1318,6 +1340,22 @@ export const getFinancialProjectsData = createServerFn({ method: "GET" })
       return salesByProjectName.get(normName) || [];
     };
 
+    const splitErpInternals = (components: FinancialInternalComponentItem[], wtgQty: number) => {
+      let base = 0;
+      let damper = 0;
+      let mvCables = 0;
+      let optionals = 0;
+      for (const c of components) {
+        const lineTotal = (c.componentCost + c.logisticsCost) * wtgQty;
+        const lower = c.name.toLowerCase();
+        if (lower.includes("damper")) damper += lineTotal;
+        else if (lower.includes("mv cable") || lower.includes("cable")) mvCables += lineTotal;
+        else if (lower.includes("optional")) optionals += lineTotal;
+        else base += lineTotal;
+      }
+      return { base, damper, mvCables, optionals };
+    };
+
     // 2. Clone projects, update live decisions, attach Sales SQL comparison
     const allProjects: FinancialProjectDetail[] = masterFinancialProjects.map(p => {
       const matchingDecision = dbDecisions.find(d =>
@@ -1327,8 +1365,12 @@ export const getFinancialProjectsData = createServerFn({ method: "GET" })
       const msMatch = msByName.get(p.name.trim().toLowerCase());
       const matchedSales = findSalesRows(p.name, msMatch?.projectId);
 
-      const erpShellTotal = p.steel.totalCostProject + p.flanges.totalCostProject + p.conversion.totalCostProjectOnly;
+      const erpSteelTotal = p.steel.totalCostProject;
+      const erpFlangesTotal = p.flanges.totalCostProject;
+      const erpConversionTotal = p.conversion.totalCostProjectOnly;
+      const erpShellTotal = erpSteelTotal + erpFlangesTotal + erpConversionTotal;
       const erpShellPerWtg = p.steel.costPerTower + p.flanges.costPerTower + p.conversion.costPerTowerOnly;
+      const intSplit = splitErpInternals(p.internals.components, p.towersQty);
       const erpInternalsTotal = p.internals.totalProjectCost;
       const erpInternalsPerWtg = p.internals.totalInternalsCostPerTower;
       const erpComparableTotal = erpShellTotal + erpInternalsTotal;
@@ -1342,8 +1384,15 @@ export const getFinancialProjectsData = createServerFn({ method: "GET" })
           ? {
               salesProjectId: matchedSales[0].projectId ?? null,
               salesProjectName: matchedSales[0].projectName ?? null,
+              erpSteelTotal,
+              erpFlangesTotal,
+              erpConversionTotal,
               erpShellTotal,
               erpShellPerWtg,
+              erpInternalsBaseTotal: intSplit.base,
+              erpDamperTotal: intSplit.damper,
+              erpMvCablesTotal: intSplit.mvCables,
+              erpOptionalsTotal: intSplit.optionals,
               erpInternalsTotal,
               erpInternalsPerWtg,
               erpComparableTotal,
@@ -1393,14 +1442,49 @@ export const getFinancialProjectsData = createServerFn({ method: "GET" })
       if (!gate3 && !gate4) continue;
 
       const erpMatch = allProjects.find((ap) => ap.name.trim().toLowerCase() === pName.trim().toLowerCase());
-      const erpShellTotal = erpMatch
-        ? erpMatch.steel.totalCostProject + erpMatch.flanges.totalCostProject + erpMatch.conversion.totalCostProjectOnly
-        : 0;
-      const erpShellPerWtg = erpMatch
-        ? erpMatch.steel.costPerTower + erpMatch.flanges.costPerTower + erpMatch.conversion.costPerTowerOnly
-        : 0;
-      const erpInternalsTotal = erpMatch ? erpMatch.internals.totalProjectCost : 0;
-      const erpInternalsPerWtg = erpMatch ? erpMatch.internals.totalInternalsCostPerTower : 0;
+      const rfqMatch = rfqs.find((r) => (r.project || "").trim().toLowerCase() === pName.trim().toLowerCase());
+
+      let erpSteelTotal = 0;
+      let erpFlangesTotal = 0;
+      let erpConversionTotal = 0;
+      let erpInternalsBaseTotal = 0;
+      let erpDamperTotal = 0;
+      let erpMvCablesTotal = 0;
+      let erpOptionalsTotal = 0;
+      let erpInternalsTotal = 0;
+
+      if (erpMatch) {
+        erpSteelTotal = erpMatch.steel.totalCostProject;
+        erpFlangesTotal = erpMatch.flanges.totalCostProject;
+        erpConversionTotal = erpMatch.conversion.totalCostProjectOnly;
+        const intSplit = splitErpInternals(erpMatch.internals.components, erpMatch.towersQty);
+        erpInternalsBaseTotal = intSplit.base;
+        erpDamperTotal = intSplit.damper;
+        erpMvCablesTotal = intSplit.mvCables;
+        erpOptionalsTotal = intSplit.optionals;
+        erpInternalsTotal = erpMatch.internals.totalProjectCost;
+      } else if (rfqMatch) {
+        const qty = Number(rfqMatch.qty) || wtgCount;
+        const boms = rfqBomItems.filter((b) => b.rfqId === rfqMatch.id);
+        const convs = rfqConvItems.filter((c) => c.rfqId === rfqMatch.id);
+        erpSteelTotal = Math.round(boms.filter((b) => b.type === "steel").reduce((s, b) => s + (Number(b.unitPrice) || 0), 0) * qty);
+        erpFlangesTotal = Math.round(boms.filter((b) => b.type === "flanges").reduce((s, b) => s + (Number(b.unitPrice) || 0), 0) * qty);
+        erpConversionTotal = Math.round(convs.reduce((s, c) => s + (Number(c.cost) || 0), 0) * qty);
+        const intBoms = boms.filter((b) => b.type === "internals");
+        for (const b of intBoms) {
+          const line = (Number(b.unitPrice) || 0) * qty;
+          const desc = (b.name || "").toLowerCase();
+          if (desc.includes("damper")) erpDamperTotal += line;
+          else if (desc.includes("mv cable") || desc.includes("cable")) erpMvCablesTotal += line;
+          else if (desc.includes("optional")) erpOptionalsTotal += line;
+          else erpInternalsBaseTotal += line;
+        }
+        erpInternalsTotal = Math.round(erpInternalsBaseTotal + erpDamperTotal + erpMvCablesTotal + erpOptionalsTotal);
+      }
+
+      const erpShellTotal = erpSteelTotal + erpFlangesTotal + erpConversionTotal;
+      const erpShellPerWtg = Math.round(erpShellTotal / Math.max(1, wtgCount));
+      const erpInternalsPerWtg = Math.round(erpInternalsTotal / Math.max(1, wtgCount));
 
       salesSqlComparisons.push({
         projectKey: pKey,
@@ -1412,8 +1496,15 @@ export const getFinancialProjectsData = createServerFn({ method: "GET" })
         salesComparison: {
           salesProjectId: matchedSales[0].projectId ?? null,
           salesProjectName: matchedSales[0].projectName ?? null,
+          erpSteelTotal,
+          erpFlangesTotal,
+          erpConversionTotal,
           erpShellTotal,
           erpShellPerWtg,
+          erpInternalsBaseTotal,
+          erpDamperTotal,
+          erpMvCablesTotal,
+          erpOptionalsTotal,
           erpInternalsTotal,
           erpInternalsPerWtg,
           erpComparableTotal: erpShellTotal + erpInternalsTotal,
