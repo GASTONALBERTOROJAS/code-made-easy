@@ -11,7 +11,7 @@ import {
   type FinancialGlobalSummary,
   type SalesSqlProjectComparisonItem,
 } from "@/functions/financial";
-import { FileSpreadsheet, Search, Check, ChevronDown, Eye, EyeOff } from "lucide-react";
+import { FileSpreadsheet, Search, Check, ChevronDown } from "lucide-react";
 
 export const Route = createFileRoute("/financial")({
   validateSearch: (search: Record<string, unknown>) => {
@@ -65,7 +65,6 @@ function FinancialPage() {
         : ""
   );
   const [salesUnitMode, setSalesUnitMode] = useState<"total" | "per_wtg">("total");
-  const [showEmptyRows, setShowEmptyRows] = useState(false);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -105,107 +104,57 @@ function FinancialPage() {
   const g3 = sc?.gate3 ?? null;
   const g4 = sc?.gate4 ?? null;
 
-  type MatrixRow = {
+  type BreakdownLine = { label: string; amount: number };
+  type ComparisonRow = {
     label: string;
-    subLabel?: string;
-    isGroup?: boolean;
     isTotal?: boolean;
     g3: number | null;
     g4: number | null;
     erp: number | null;
+    erpBreakdown: BreakdownLine[];
   };
 
-  const allMatrixRows: MatrixRow[] = sc
+  const comparisonRows: ComparisonRow[] = sc
     ? [
         {
           label: "Tower Shell",
-          subLabel: "ERP: Steel + Flanges + Conversion · SQL: Shell + Adjustment",
-          isGroup: true,
           g3: g3 ? g3.towerShellTotal : null,
           g4: g4 ? g4.towerShellTotal : null,
           erp: sc.erpShellTotal > 0 ? sc.erpShellTotal : null,
-        },
-        {
-          label: "Steel",
-          g3: null,
-          g4: null,
-          erp: sc.erpSteelTotal > 0 ? sc.erpSteelTotal : null,
-        },
-        {
-          label: "Flanges",
-          g3: null,
-          g4: null,
-          erp: sc.erpFlangesTotal > 0 ? sc.erpFlangesTotal : null,
-        },
-        {
-          label: "Conversion",
-          g3: null,
-          g4: null,
-          erp: sc.erpConversionTotal > 0 ? sc.erpConversionTotal : null,
-        },
-        {
-          label: "Tower shell - Supplier I (SQL Base)",
-          g3: g3 ? g3.shellRaw : null,
-          g4: g4 ? g4.shellRaw : null,
-          erp: null,
-        },
-        {
-          label: "Adjustment (Applied to Tower Shell)",
-          g3: g3 && g3.adjustmentsTotal !== 0 ? g3.adjustmentsTotal : null,
-          g4: g4 && g4.adjustmentsTotal !== 0 ? g4.adjustmentsTotal : null,
-          erp: null,
+          erpBreakdown:
+            sc.erpShellTotal > 0
+              ? [
+                  { label: "Steel", amount: sc.erpSteelTotal },
+                  { label: "Flanges", amount: sc.erpFlangesTotal },
+                  { label: "Conversion", amount: sc.erpConversionTotal },
+                ]
+              : [],
         },
         {
           label: "Tower Internals",
-          subLabel: "ERP: Internals + Damper + MV Cables + Optionals · SQL: Internals + Optionals",
-          isGroup: true,
           g3: g3 ? g3.towerInternalsTotal : null,
           g4: g4 ? g4.towerInternalsTotal : null,
           erp: sc.erpInternalsTotal > 0 ? sc.erpInternalsTotal : null,
+          erpBreakdown:
+            sc.erpInternalsTotal > 0
+              ? [
+                  { label: "Internals Base", amount: sc.erpInternalsBaseTotal },
+                  { label: "Damper", amount: sc.erpDamperTotal },
+                  { label: "MV Cables", amount: sc.erpMvCablesTotal },
+                  { label: "Optionals", amount: sc.erpOptionalsTotal },
+                ].filter((line) => line.amount > 0)
+              : [],
         },
         {
-          label: "Internals Base (Ladder, Platforms, Lift, Electrical)",
-          g3: null,
-          g4: null,
-          erp: sc.erpInternalsBaseTotal > 0 ? sc.erpInternalsBaseTotal : null,
-        },
-        {
-          label: "Damper",
-          g3: null,
-          g4: null,
-          erp: sc.erpDamperTotal > 0 ? sc.erpDamperTotal : null,
-        },
-        {
-          label: "MV Cables",
-          g3: null,
-          g4: null,
-          erp: sc.erpMvCablesTotal > 0 ? sc.erpMvCablesTotal : null,
-        },
-        {
-          label: "Optionals (TCO / SQL TOWER Options)",
-          g3: g3 && g3.optionalsTotal !== 0 ? g3.optionalsTotal : null,
-          g4: g4 && g4.optionalsTotal !== 0 ? g4.optionalsTotal : null,
-          erp: sc.erpOptionalsTotal > 0 ? sc.erpOptionalsTotal : null,
-        },
-        {
-          label: "Tower Internals - Supplier I (SQL Base)",
-          g3: g3 ? g3.internalsRaw : null,
-          g4: g4 ? g4.internalsRaw : null,
-          erp: null,
-        },
-        {
-          label: "TOTAL COMPARABLE (Tower Shell + Tower Internals)",
+          label: "Total Cost",
           isTotal: true,
           g3: g3 ? g3.comparableTotal : null,
           g4: g4 ? g4.comparableTotal : null,
           erp: sc.erpComparableTotal > 0 ? sc.erpComparableTotal : null,
+          erpBreakdown: [],
         },
       ]
     : [];
-
-  const visibleRows = showEmptyRows
-    ? allMatrixRows
-    : allMatrixRows.filter((r) => r.isGroup || r.isTotal || r.g3 !== null || r.g4 !== null || r.erp !== null);
 
   return (
     <PageShell title="" subtitle="">
@@ -292,16 +241,6 @@ function FinancialPage() {
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => setShowEmptyRows((prev) => !prev)}
-                className="h-8 px-2.5 rounded-md border border-border bg-background text-[11px] font-medium text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5"
-                title="Toggle empty detail rows"
-              >
-                {showEmptyRows ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                {showEmptyRows ? "Hide empty" : "Show all rows"}
-              </button>
-
               <div className="inline-flex rounded-md border border-border bg-background p-0.5 text-[11px]">
                 <button
                   type="button"
@@ -327,7 +266,7 @@ function FinancialPage() {
               <div className="flex flex-wrap items-center gap-2.5 text-xs">
                 <span className="font-bold text-sm text-foreground">{activeItem.projectName}</span>
                 <Badge variant="outline" className="font-mono text-[10px]">
-                  {activeItem.projectKey} {activeItem.projectId ? `· SQL ID ${activeItem.projectId}` : ""}
+                  {activeItem.projectKey} {activeItem.projectId ? `· ID ${activeItem.projectId}` : ""}
                 </Badge>
                 <span className="text-muted-foreground">
                   {activeItem.country} · {activeItem.wtgCount} WTG · {activeItem.towerModel}
@@ -336,21 +275,21 @@ function FinancialPage() {
             </div>
           )}
 
-          {/* Main Comparison Matrix with Nordex Blue Header */}
+          {/* Main 3-Row Comparison Matrix with Nordex Blue Header */}
           <div className="overflow-x-auto">
             <Table className="tabular-nums">
               <TableHeader>
                 <TableRow className="bg-primary hover:bg-primary border-b border-primary">
-                  <TableHead className="min-w-[320px] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-3">
+                  <TableHead className="min-w-[220px] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-3">
                     Component
                   </TableHead>
-                  <TableHead className="text-right min-w-[140px] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-3">
+                  <TableHead className="text-right min-w-[150px] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-3">
                     Gate 3
                   </TableHead>
-                  <TableHead className="text-right min-w-[140px] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-3">
+                  <TableHead className="text-right min-w-[150px] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-3">
                     Gate 4
                   </TableHead>
-                  <TableHead className="text-right min-w-[140px] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-3 bg-primary/90 border-x border-white/15">
+                  <TableHead className="text-right min-w-[230px] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-3 bg-primary/90 border-x border-white/15">
                     ERP
                   </TableHead>
                   <TableHead className="text-right min-w-[170px] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-3">
@@ -359,7 +298,7 @@ function FinancialPage() {
                 </TableRow>
               </TableHeader>
               <TableBody className="text-xs font-mono">
-                {visibleRows.map((r, idx) => {
+                {comparisonRows.map((r, idx) => {
                   const delta = r.erp !== null && r.g4 !== null ? r.erp - r.g4 : null;
                   const deltaPct = r.g4 && r.g4 > 0 && delta !== null ? ((delta / r.g4) * 100).toFixed(1) : null;
                   const scaledDelta =
@@ -375,27 +314,32 @@ function FinancialPage() {
                       className={
                         r.isTotal
                           ? "bg-primary/15 hover:bg-primary/15 border-t-2 border-primary font-extrabold text-sm"
-                          : r.isGroup
-                            ? "bg-primary/8 hover:bg-primary/10 border-t border-primary/25 border-l-4 border-l-primary font-bold"
-                            : "hover:bg-muted/30 text-muted-foreground"
+                          : "hover:bg-muted/20 border-b border-border"
                       }
                     >
-                      <TableCell
-                        className={`font-sans py-2.5 ${
-                          r.isGroup || r.isTotal ? "text-foreground" : "pl-8 text-[12px]"
-                        }`}
-                      >
-                        <div>{r.label}</div>
-                        {r.subLabel && (
-                          <div className="text-[10px] font-normal text-muted-foreground mt-0.5">{r.subLabel}</div>
+                      <TableCell className="font-sans py-3.5 align-top font-bold text-foreground">
+                        {r.label}
+                      </TableCell>
+                      <TableCell className="text-right py-3.5 align-top font-semibold text-foreground">
+                        {fmtVal(r.g3)}
+                      </TableCell>
+                      <TableCell className="text-right py-3.5 align-top font-semibold text-foreground">
+                        {fmtVal(r.g4)}
+                      </TableCell>
+                      <TableCell className="text-right py-3.5 align-top bg-slate-50/70 dark:bg-slate-900/30 border-x border-border/50">
+                        <div className="font-bold text-foreground">{fmtVal(r.erp)}</div>
+                        {r.erpBreakdown.length > 0 && (
+                          <div className="mt-1.5 space-y-0.5 text-[11px] font-normal text-muted-foreground border-t border-border/60 pt-1.5">
+                            {r.erpBreakdown.map((line) => (
+                              <div key={line.label} className="flex items-center justify-between gap-4">
+                                <span className="font-sans">{line.label}</span>
+                                <span className="font-mono text-foreground/85">{fmtVal(line.amount)}</span>
+                              </div>
+                            ))}
+                          </div>
                         )}
                       </TableCell>
-                      <TableCell className="text-right py-2.5">{fmtVal(r.g3)}</TableCell>
-                      <TableCell className="text-right py-2.5">{fmtVal(r.g4)}</TableCell>
-                      <TableCell className="text-right py-2.5 bg-slate-50/70 dark:bg-slate-900/30 border-x border-border/50 font-semibold text-foreground">
-                        {fmtVal(r.erp)}
-                      </TableCell>
-                      <TableCell className="text-right py-2.5">
+                      <TableCell className="text-right py-3.5 align-top">
                         {scaledDelta !== null ? (
                           <span
                             className={`inline-flex items-center px-2 py-0.5 rounded-md font-bold text-[11px] ${
