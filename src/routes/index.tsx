@@ -66,7 +66,7 @@ function RolePicker() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {ROLES.map((r) => {
+            {ROLES.filter((r) => r.id !== "director").map((r) => {
               const Icon = ICONS[r.id];
               return (
                 <button
