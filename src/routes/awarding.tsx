@@ -188,6 +188,135 @@ function renderCommentWithMentions(content: string): ReactNode {
   return parts.length > 0 ? parts : content;
 }
 
+function SearchableFilter({
+  label,
+  allLabel,
+  placeholder,
+  value,
+  options,
+  onChange,
+  widthClass = "w-[190px]",
+}: {
+  label: string;
+  allLabel: string;
+  placeholder: string;
+  value: string;
+  options: string[];
+  onChange: (next: string) => void;
+  widthClass?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const filtered = useMemo(() => {
+    const q = query.toLowerCase().trim();
+    if (!q) return options;
+    return options.filter((o) => o.toLowerCase().includes(q));
+  }, [options, query]);
+
+  return (
+    <div className="flex items-center gap-1.5 relative" ref={containerRef}>
+      <span className="text-[11px] font-semibold text-muted-foreground whitespace-nowrap">{label}:</span>
+      <div className="relative">
+        <button
+          type="button"
+          onClick={() => {
+            setOpen((prev) => !prev);
+            setQuery("");
+          }}
+          className={`h-8 ${widthClass} rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground flex items-center justify-between gap-1.5 hover:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary`}
+        >
+          <span className="truncate">{value === "all" ? allLabel : value}</span>
+          {value !== "all" ? (
+            <span
+              role="button"
+              tabIndex={0}
+              onClick={(e) => {
+                e.stopPropagation();
+                onChange("all");
+                setOpen(false);
+              }}
+              className="text-muted-foreground hover:text-foreground shrink-0"
+              title="Clear"
+            >
+              <X className="w-3 h-3" />
+            </span>
+          ) : (
+            <Search className="w-3 h-3 text-muted-foreground shrink-0" />
+          )}
+        </button>
+
+        {open && (
+          <div className="absolute left-0 top-9 z-50 w-64 rounded-xl border border-border bg-popover shadow-lg p-1.5 space-y-1.5">
+            <Input
+              autoFocus
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setOpen(false);
+              }}
+              placeholder={placeholder}
+              className="h-7 text-xs bg-background"
+            />
+            <div className="max-h-56 overflow-y-auto space-y-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  onChange("all");
+                  setOpen(false);
+                }}
+                className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs transition-colors flex items-center justify-between ${
+                  value === "all"
+                    ? "bg-primary/10 text-primary font-semibold"
+                    : "hover:bg-muted text-foreground"
+                }`}
+              >
+                <span>{allLabel}</span>
+                {value === "all" && <Check className="w-3 h-3" />}
+              </button>
+              {filtered.length === 0 ? (
+                <div className="px-2.5 py-2 text-[11px] text-muted-foreground text-center">
+                  No matches found
+                </div>
+              ) : (
+                filtered.map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => {
+                      onChange(opt);
+                      setOpen(false);
+                    }}
+                    className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs transition-colors flex items-center justify-between gap-2 ${
+                      value === opt
+                        ? "bg-primary/10 text-primary font-semibold"
+                        : "hover:bg-muted text-foreground"
+                    }`}
+                  >
+                    <span className="truncate" title={opt}>{opt}</span>
+                    {value === opt && <Check className="w-3 h-3 shrink-0" />}
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export const Route = createFileRoute("/awarding")({
   loader: async () => {
     const projects = await getAwardingProjects();
@@ -1188,47 +1317,35 @@ function AwardingPage() {
 
               {/* Attribute Filters: Demand Country, Tower Manufacturer, Tower Model */}
               <div className="flex flex-wrap items-center gap-2.5 pt-2.5 px-1 border-t border-border/60 text-xs">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] font-semibold text-muted-foreground">Demand Country:</span>
-                  <select
-                    value={countryFilter}
-                    onChange={(e) => setCountryFilter(e.target.value)}
-                    className="h-8 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                  >
-                    <option value="all">All Countries</option>
-                    {countryOptions.map((c) => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
-                  </select>
-                </div>
+                <SearchableFilter
+                  label="Demand Country"
+                  allLabel="All Countries"
+                  placeholder="Type to search country..."
+                  value={countryFilter}
+                  options={countryOptions}
+                  onChange={setCountryFilter}
+                  widthClass="w-[165px]"
+                />
 
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] font-semibold text-muted-foreground">Tower Manufacturer:</span>
-                  <select
-                    value={manufacturerFilter}
-                    onChange={(e) => setManufacturerFilter(e.target.value)}
-                    className="h-8 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary max-w-[220px]"
-                  >
-                    <option value="all">All Manufacturers</option>
-                    {manufacturerOptions.map((m) => (
-                      <option key={m} value={m}>{m}</option>
-                    ))}
-                  </select>
-                </div>
+                <SearchableFilter
+                  label="Tower Manufacturer"
+                  allLabel="All Manufacturers"
+                  placeholder="Type to search manufacturer..."
+                  value={manufacturerFilter}
+                  options={manufacturerOptions}
+                  onChange={setManufacturerFilter}
+                  widthClass="w-[195px]"
+                />
 
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] font-semibold text-muted-foreground">Tower Model:</span>
-                  <select
-                    value={towerModelFilter}
-                    onChange={(e) => setTowerModelFilter(e.target.value)}
-                    className="h-8 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary max-w-[260px]"
-                  >
-                    <option value="all">All Tower Models</option>
-                    {towerModelOptions.map((tm) => (
-                      <option key={tm} value={tm}>{tm}</option>
-                    ))}
-                  </select>
-                </div>
+                <SearchableFilter
+                  label="Tower Model"
+                  allLabel="All Tower Models"
+                  placeholder="Type to search tower model..."
+                  value={towerModelFilter}
+                  options={towerModelOptions}
+                  onChange={setTowerModelFilter}
+                  widthClass="w-[225px]"
+                />
 
                 {(countryFilter !== "all" || manufacturerFilter !== "all" || towerModelFilter !== "all" || searchQuery.trim() !== "") && (
                   <Button
