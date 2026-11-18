@@ -1023,7 +1023,7 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
     }
 
     projects.push({
-      id: key,
+      id: `${key}::${projName}`,
       projectKey: key,
       projectName: projName,
       country: "Europe",
@@ -1257,7 +1257,7 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       : "Planned in Master Schedule; awaiting quoted Conversion RFQ for Sourcing Board review.";
 
     projects.push({
-      id: key,
+      id: `${key}::${projectName}`,
       projectKey: key,
       projectName,
       country,
