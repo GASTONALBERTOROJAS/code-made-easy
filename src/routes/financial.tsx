@@ -104,7 +104,7 @@ function FinancialPage() {
   const g3 = sc?.gate3 ?? null;
   const g4 = sc?.gate4 ?? null;
 
-  type BreakdownLine = { label: string; amount: number };
+  type BreakdownLine = { label: string; amount: number | null };
   type ComparisonRow = {
     label: string;
     isTotal?: boolean;
@@ -121,29 +121,23 @@ function FinancialPage() {
           g3: g3 ? g3.towerShellTotal : null,
           g4: g4 ? g4.towerShellTotal : null,
           erp: sc.erpShellTotal > 0 ? sc.erpShellTotal : null,
-          erpBreakdown:
-            sc.erpShellTotal > 0
-              ? [
-                  { label: "Steel", amount: sc.erpSteelTotal },
-                  { label: "Flanges", amount: sc.erpFlangesTotal },
-                  { label: "Conversion", amount: sc.erpConversionTotal },
-                ]
-              : [],
+          erpBreakdown: [
+            { label: "Steel", amount: sc.erpSteelTotal > 0 ? sc.erpSteelTotal : null },
+            { label: "Flanges", amount: sc.erpFlangesTotal > 0 ? sc.erpFlangesTotal : null },
+            { label: "Conversion", amount: sc.erpConversionTotal > 0 ? sc.erpConversionTotal : null },
+          ],
         },
         {
           label: "Tower Internals",
           g3: g3 ? g3.towerInternalsTotal : null,
           g4: g4 ? g4.towerInternalsTotal : null,
           erp: sc.erpInternalsTotal > 0 ? sc.erpInternalsTotal : null,
-          erpBreakdown:
-            sc.erpInternalsTotal > 0
-              ? [
-                  { label: "Internals Base", amount: sc.erpInternalsBaseTotal },
-                  { label: "Damper", amount: sc.erpDamperTotal },
-                  { label: "MV Cables", amount: sc.erpMvCablesTotal },
-                  { label: "Optionals", amount: sc.erpOptionalsTotal },
-                ].filter((line) => line.amount > 0)
-              : [],
+          erpBreakdown: [
+            { label: "Internals Base", amount: sc.erpInternalsBaseTotal > 0 ? sc.erpInternalsBaseTotal : null },
+            { label: "Damper", amount: sc.erpDamperTotal > 0 ? sc.erpDamperTotal : null },
+            { label: "MV Cables", amount: sc.erpMvCablesTotal > 0 ? sc.erpMvCablesTotal : null },
+            { label: "Optionals", amount: sc.erpOptionalsTotal > 0 ? sc.erpOptionalsTotal : null },
+          ],
         },
         {
           label: "Total Cost",
