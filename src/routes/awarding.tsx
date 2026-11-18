@@ -203,6 +203,9 @@ function AwardingPage() {
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<AwardingFilterType>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [countryFilter, setCountryFilter] = useState("all");
+  const [manufacturerFilter, setManufacturerFilter] = useState("all");
+  const [towerModelFilter, setTowerModelFilter] = useState("all");
   const [viewMode, setViewMode] = useState<"kanban" | "table">("kanban");
   const [kanbanSbSubFilter, setKanbanSbSubFilter] = useState<"all" | "awarded" | "awarded_conditional" | "rejected">("all");
 
@@ -371,6 +374,32 @@ function AwardingPage() {
     };
   }, [projects]);
 
+  const countryOptions = useMemo(() => {
+    return Array.from(new Set(projects.map((p) => p.country).filter(Boolean))).sort();
+  }, [projects]);
+
+  const manufacturerOptions = useMemo(() => {
+    const set = new Set<string>();
+    projects.forEach((p) => {
+      if (p.recommendedManufacturer) set.add(p.recommendedManufacturer);
+      (p.allocations || []).forEach((a) => {
+        if (a.supplierName) set.add(a.supplierName);
+      });
+    });
+    return Array.from(set).sort();
+  }, [projects]);
+
+  const towerModelOptions = useMemo(() => {
+    const set = new Set<string>();
+    projects.forEach((p) => {
+      if (p.towerModel) set.add(p.towerModel);
+      (p.towerModels || []).forEach((m) => {
+        if (m) set.add(m);
+      });
+    });
+    return Array.from(set).sort();
+  }, [projects]);
+
   const filteredProjects = useMemo(() => {
     return projects.filter((p) => {
       let matchesStatus = true;
@@ -403,9 +432,19 @@ function AwardingPage() {
         p.projectKey.toLowerCase().includes(q) ||
         p.towerModel.toLowerCase().includes(q);
 
-      return matchesStatus && matchesSearch;
+      const matchesCountry = countryFilter === "all" || p.country === countryFilter;
+      const matchesManufacturer =
+        manufacturerFilter === "all" ||
+        p.recommendedManufacturer === manufacturerFilter ||
+        (p.allocations || []).some((a) => a.supplierName === manufacturerFilter);
+      const matchesTowerModel =
+        towerModelFilter === "all" ||
+        p.towerModel === towerModelFilter ||
+        (p.towerModels || []).includes(towerModelFilter);
+
+      return matchesStatus && matchesSearch && matchesCountry && matchesManufacturer && matchesTowerModel;
     });
-  }, [projects, statusFilter, searchQuery]);
+  }, [projects, statusFilter, searchQuery, countryFilter, manufacturerFilter, towerModelFilter]);
 
   const selectedProject = useMemo(() => {
     if (!selectedProjectId) return null;
@@ -1145,6 +1184,69 @@ function AwardingPage() {
                     </button>
                   </div>
                 </div>
+              </div>
+
+              {/* Attribute Filters: Demand Country, Tower Manufacturer, Tower Model */}
+              <div className="flex flex-wrap items-center gap-2.5 pt-2.5 px-1 border-t border-border/60 text-xs">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] font-semibold text-muted-foreground">Demand Country:</span>
+                  <select
+                    value={countryFilter}
+                    onChange={(e) => setCountryFilter(e.target.value)}
+                    className="h-8 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                  >
+                    <option value="all">All Countries</option>
+                    {countryOptions.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] font-semibold text-muted-foreground">Tower Manufacturer:</span>
+                  <select
+                    value={manufacturerFilter}
+                    onChange={(e) => setManufacturerFilter(e.target.value)}
+                    className="h-8 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary max-w-[220px]"
+                  >
+                    <option value="all">All Manufacturers</option>
+                    {manufacturerOptions.map((m) => (
+                      <option key={m} value={m}>{m}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] font-semibold text-muted-foreground">Tower Model:</span>
+                  <select
+                    value={towerModelFilter}
+                    onChange={(e) => setTowerModelFilter(e.target.value)}
+                    className="h-8 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary max-w-[260px]"
+                  >
+                    <option value="all">All Tower Models</option>
+                    {towerModelOptions.map((tm) => (
+                      <option key={tm} value={tm}>{tm}</option>
+                    ))}
+                  </select>
+                </div>
+
+                {(countryFilter !== "all" || manufacturerFilter !== "all" || towerModelFilter !== "all" || searchQuery.trim() !== "") && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setCountryFilter("all");
+                      setManufacturerFilter("all");
+                      setTowerModelFilter("all");
+                      setSearchQuery("");
+                    }}
+                    className="h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground ml-auto"
+                  >
+                    <X className="w-3.5 h-3.5 mr-1" />
+                    Clear filters
+                  </Button>
+                )}
               </div>
 
               {/* Sub-filter for Sourcing Board Completed (Table mode) */}
