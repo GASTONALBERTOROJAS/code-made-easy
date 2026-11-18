@@ -81,8 +81,10 @@ const PAYMENT_TERMS = [
   "EOM + 45 days",
   "EOM + 60 days",
   "120 Days after arrival",
+  "LC 120 days from B/L date",
   "Advance Payment",
-  "LC at sight"
+  "LC at sight",
+  "Custom..."
 ];
 
 // AddSurchargeDialog imported from @/components/steel-add-surcharge-dialog

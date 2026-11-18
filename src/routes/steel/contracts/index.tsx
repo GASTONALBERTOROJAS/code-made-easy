@@ -142,7 +142,7 @@ const PREDEFINED_CONDITIONS = [
 ];
 
 const INCOTERMS = ["EXW", "FCA", "CPT", "CIP", "DAP", "DPU", "DDP", "FAS", "FOB", "CFR", "CIF"];
-const PAYMENT_TERMS = ["Net 30 days", "Net 45 days", "Net 60 days", "EOM + 30 days", "EOM + 45 days", "EOM + 60 days", "120 Days after arrival", "Advance Payment", "LC at sight"];
+const PAYMENT_TERMS = ["Net 30 days", "Net 45 days", "Net 60 days", "EOM + 30 days", "EOM + 45 days", "EOM + 60 days", "120 Days after arrival", "LC 120 days from B/L date", "Advance Payment", "LC at sight", "Custom..."];
 
 // ============================================================
 // New Contract Dialog
@@ -413,7 +413,6 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
         maxThick &&
         maxWidth &&
         maxLength &&
-        maxWeight &&
         (steelGrades.length > 0 || newGradeInput.trim()) &&
         currencies.length > 0 &&
         currencies.some(c => (c.type === "Base Price" || !c.type) && c.basePrice && parseFloat(c.basePrice.toString()) > 0)
@@ -589,7 +588,6 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       if (!maxThick) missingFields.push({ step: 3, message: lang === "es" ? "Paso 4 (Técnico): Indica el Espesor Máximo (mm)" : "Step 4 (Technical): Specify Max. thickness (mm)" });
       if (!maxWidth) missingFields.push({ step: 3, message: lang === "es" ? "Paso 4 (Técnico): Indica el Ancho Máximo (mm)" : "Step 4 (Technical): Specify Max. width (mm)" });
       if (!maxLength) missingFields.push({ step: 3, message: lang === "es" ? "Paso 4 (Técnico): Indica la Longitud Máxima (mm)" : "Step 4 (Technical): Specify Max. length (mm)" });
-      if (!maxWeight) missingFields.push({ step: 3, message: lang === "es" ? "Paso 4 (Técnico): Indica el Peso Máximo por Chapa (t)" : "Step 4 (Technical): Specify Max. weight per plate (t)" });
       if (effectiveGrades.length === 0) {
         missingFields.push({
           step: 3,
@@ -995,9 +993,17 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                     >
                       <option value="EUR">EUR (€/t)</option>
                       <option value="USD">USD ($/t)</option>
+                      <option value="RMB">RMB (¥/t)</option>
                       <option value="CNY">CNY (¥/t)</option>
                       <option value="INR">INR (₹/t)</option>
                       <option value="GBP">GBP (£/t)</option>
+                      <option value="TRY">TRY (₺/t)</option>
+                      <option value="BRL">BRL (R$/t)</option>
+                      <option value="PLN">PLN (zł/t)</option>
+                      <option value="SEK">SEK (kr/t)</option>
+                      <option value="DKK">DKK (kr/t)</option>
+                      <option value="KRW">KRW (₩/t)</option>
+                      <option value="JPY">JPY (¥/t)</option>
                     </select>
 
                     <div className="flex items-center gap-1.5 bg-background border border-input rounded-lg px-2.5 h-9 shadow-2xs">
@@ -1638,15 +1644,41 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                             placeholder={t("steel.contracts.new.logistics.costPlaceholder")} 
                             className="h-10 text-[13px] w-[110px]" 
                           />
-                          <select 
-                              value={draft.paymentTerms} 
-                              onChange={e => updateManufacturerDraft(r, "paymentTerms", e.target.value)} 
-                              className="h-10 rounded-md border border-border bg-background px-3 text-[13px] w-[140px]"
-                            >
-                              <option value="">Payment Term *</option>
-                              {PAYMENT_TERMS.map(pt => <option key={pt} value={pt}>{pt}</option>)}
-                            </select>
-                            <Button variant="secondary" type="button" onClick={() => addManufacturer(r)} disabled={!draft.id || !draft.paymentTerms} className="h-10 px-5 text-[13px] font-bold bg-primary text-primary-foreground hover:bg-primary/90 ml-auto shadow-sm">{t("common.add" as any) || "Add"}</Button>
+                          {(() => {
+                            const isCustomPt =
+                              draft.paymentTerms === "Custom..." ||
+                              (Boolean(draft.paymentTerms) && !PAYMENT_TERMS.includes(draft.paymentTerms));
+                            return (
+                              <>
+                                <select
+                                  value={isCustomPt ? "Custom..." : draft.paymentTerms}
+                                  onChange={e => updateManufacturerDraft(r, "paymentTerms", e.target.value)}
+                                  className="h-10 rounded-md border border-border bg-background px-3 text-[13px] w-[160px]"
+                                >
+                                  <option value="">Payment Term *</option>
+                                  {PAYMENT_TERMS.map(pt => <option key={pt} value={pt}>{pt}</option>)}
+                                </select>
+                                {isCustomPt && (
+                                  <Input
+                                    value={draft.paymentTerms === "Custom..." ? "" : draft.paymentTerms}
+                                    onChange={e => updateManufacturerDraft(r, "paymentTerms", e.target.value || "Custom...")}
+                                    onKeyDown={e => e.key === 'Enter' && draft.id && draft.paymentTerms && draft.paymentTerms !== "Custom..." && addManufacturer(r)}
+                                    placeholder="Custom payment term..."
+                                    className="h-10 text-[13px] w-[170px]"
+                                  />
+                                )}
+                                <Button
+                                  variant="secondary"
+                                  type="button"
+                                  onClick={() => addManufacturer(r)}
+                                  disabled={!draft.id || !draft.paymentTerms || draft.paymentTerms === "Custom..."}
+                                  className="h-10 px-5 text-[13px] font-bold bg-primary text-primary-foreground hover:bg-primary/90 ml-auto shadow-sm"
+                                >
+                                  {t("common.add" as any) || "Add"}
+                                </Button>
+                              </>
+                            );
+                          })()}
                         </div>
                         {manufacturers.length > 0 && (
                           <div className="mt-4 flex flex-col gap-2">
@@ -1709,7 +1741,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                     <Input type="number" min="0" max="30000" value={maxLength} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 6) setMaxLength(e.target.value); }} placeholder={t("steel.contracts.new.tech.maxLength.placeholder")} className="h-10 text-[13px]" />
                   </div>
                   <div className="grid gap-2 md:col-span-2">
-                    <Label className="text-[14px] font-bold text-foreground">{t("steel.contracts.new.maxWeight")} <span className="text-danger">*</span></Label>
+                    <Label className="text-[14px] font-bold text-foreground">{t("steel.contracts.new.maxWeight")}</Label>
                     <Input type="number" step="any" min="0" max="100" value={maxWeight} onKeyDown={preventInvalidNumberKeys} onChange={e => { if (e.target.value.length <= 6) setMaxWeight(e.target.value); }} placeholder={t("steel.contracts.new.tech.maxWeight.placeholder")} className="h-10 text-[13px]" />
                   </div>
                 </div>
