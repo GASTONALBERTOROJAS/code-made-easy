@@ -311,25 +311,13 @@ function FinancialPage() {
                   <TableHead className="text-right min-w-[150px] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-3">
                     Gate 4
                   </TableHead>
-                  <TableHead className="text-right min-w-[230px] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-3 bg-primary/90 border-x border-white/15">
+                  <TableHead className="text-right min-w-[230px] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-3 bg-primary/90 border-l border-white/15">
                     ERP
-                  </TableHead>
-                  <TableHead className="text-right min-w-[170px] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-3">
-                    Delta (ERP vs Gate 4)
                   </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody className="text-xs font-mono">
                 {comparisonRows.map((r, idx) => {
-                  const delta = r.erp !== null && r.g4 !== null ? r.erp - r.g4 : null;
-                  const deltaPct = r.g4 && r.g4 > 0 && delta !== null ? ((delta / r.g4) * 100).toFixed(1) : null;
-                  const scaledDelta =
-                    delta !== null
-                      ? salesUnitMode === "per_wtg"
-                        ? Math.round(delta / wtgDiv)
-                        : Math.round(delta)
-                      : null;
-
                   return (
                     <TableRow
                       key={idx}
@@ -368,7 +356,7 @@ function FinancialPage() {
                           </div>
                         )}
                       </TableCell>
-                      <TableCell className="text-right py-3.5 align-top bg-slate-50/70 dark:bg-slate-900/30 border-x border-border/50">
+                      <TableCell className="text-right py-3.5 align-top bg-slate-50/70 dark:bg-slate-900/30 border-l border-border/50">
                         <div className="font-bold text-foreground">{fmtVal(r.erp)}</div>
                         {r.erpBreakdown.length > 0 && (
                           <div className="mt-1.5 space-y-0.5 text-[11px] font-normal text-muted-foreground border-t border-border/60 pt-1.5">
@@ -379,22 +367,6 @@ function FinancialPage() {
                               </div>
                             ))}
                           </div>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right py-3.5 align-top">
-                        {scaledDelta !== null ? (
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-md font-bold text-[11px] ${
-                              scaledDelta <= 0
-                                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                                : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
-                            }`}
-                          >
-                            {scaledDelta > 0 ? "+" : ""}€ {scaledDelta.toLocaleString()}
-                            {deltaPct ? ` (${Number(deltaPct) > 0 ? "+" : ""}${deltaPct}%)` : ""}
-                          </span>
-                        ) : (
-                          <span className="text-muted-foreground font-normal">—</span>
                         )}
                       </TableCell>
                     </TableRow>
