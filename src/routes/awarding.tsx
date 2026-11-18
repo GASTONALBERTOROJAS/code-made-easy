@@ -467,6 +467,30 @@ function AwardingPage() {
   const [isLogisticsModalOpen, setIsLogisticsModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const attributeFilteredProjects = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    return projects.filter((p) => {
+      const matchesSearch = !q ||
+        p.projectName.toLowerCase().includes(q) ||
+        p.country.toLowerCase().includes(q) ||
+        p.recommendedManufacturer.toLowerCase().includes(q) ||
+        p.projectKey.toLowerCase().includes(q) ||
+        p.towerModel.toLowerCase().includes(q);
+
+      const matchesCountry = countryFilter === "all" || p.country === countryFilter;
+      const matchesManufacturer =
+        manufacturerFilter === "all" ||
+        p.recommendedManufacturer === manufacturerFilter ||
+        (p.allocations || []).some((a) => a.supplierName === manufacturerFilter);
+      const matchesTowerModel =
+        towerModelFilter === "all" ||
+        p.towerModel === towerModelFilter ||
+        (p.towerModels || []).includes(towerModelFilter);
+
+      return matchesSearch && matchesCountry && matchesManufacturer && matchesTowerModel;
+    });
+  }, [projects, searchQuery, countryFilter, manufacturerFilter, towerModelFilter]);
+
   // Status Counts for top pills and KPI overview
   const counts = useMemo(() => {
     let pending = 0;
@@ -475,7 +499,7 @@ function AwardingPage() {
     let awarded_conditional = 0;
     let rejected = 0;
 
-    projects.forEach((p) => {
+    attributeFilteredProjects.forEach((p) => {
       const s = p.status;
       if (s === "ready_for_sb") {
         ready_for_sb++;
@@ -493,7 +517,7 @@ function AwardingPage() {
     const sb_done = awarded + awarded_conditional + rejected;
 
     return {
-      all: projects.length,
+      all: attributeFilteredProjects.length,
       pending,
       ready_for_sb,
       sb_done,
@@ -501,7 +525,7 @@ function AwardingPage() {
       awarded_conditional,
       rejected,
     };
-  }, [projects]);
+  }, [attributeFilteredProjects]);
 
   const countryOptions = useMemo(() => {
     return Array.from(new Set(projects.map((p) => p.country).filter(Boolean))).sort();
@@ -530,50 +554,25 @@ function AwardingPage() {
   }, [projects]);
 
   const filteredProjects = useMemo(() => {
-    return projects.filter((p) => {
-      let matchesStatus = true;
-      if (statusFilter === "all") {
-        matchesStatus = true;
-      } else if (statusFilter === "pending") {
-        matchesStatus = p.status === "pending";
-      } else if (statusFilter === "ready_for_sb") {
-        matchesStatus = p.status === "ready_for_sb";
-      } else if (statusFilter === "sb_done") {
-        matchesStatus =
+    return attributeFilteredProjects.filter((p) => {
+      if (statusFilter === "all") return true;
+      if (statusFilter === "pending") return p.status === "pending";
+      if (statusFilter === "ready_for_sb") return p.status === "ready_for_sb";
+      if (statusFilter === "sb_done") {
+        return (
           p.status === "awarded" ||
           p.status === "approved" ||
           p.status === "awarded_conditional" ||
           p.status === "rejected" ||
-          p.status === "revision_requested";
-      } else if (statusFilter === "awarded") {
-        matchesStatus = p.status === "awarded" || p.status === "approved";
-      } else if (statusFilter === "awarded_conditional") {
-        matchesStatus = p.status === "awarded_conditional";
-      } else if (statusFilter === "rejected") {
-        matchesStatus = p.status === "rejected" || p.status === "revision_requested";
+          p.status === "revision_requested"
+        );
       }
-
-      const q = searchQuery.toLowerCase().trim();
-      const matchesSearch = !q ||
-        p.projectName.toLowerCase().includes(q) ||
-        p.country.toLowerCase().includes(q) ||
-        p.recommendedManufacturer.toLowerCase().includes(q) ||
-        p.projectKey.toLowerCase().includes(q) ||
-        p.towerModel.toLowerCase().includes(q);
-
-      const matchesCountry = countryFilter === "all" || p.country === countryFilter;
-      const matchesManufacturer =
-        manufacturerFilter === "all" ||
-        p.recommendedManufacturer === manufacturerFilter ||
-        (p.allocations || []).some((a) => a.supplierName === manufacturerFilter);
-      const matchesTowerModel =
-        towerModelFilter === "all" ||
-        p.towerModel === towerModelFilter ||
-        (p.towerModels || []).includes(towerModelFilter);
-
-      return matchesStatus && matchesSearch && matchesCountry && matchesManufacturer && matchesTowerModel;
+      if (statusFilter === "awarded") return p.status === "awarded" || p.status === "approved";
+      if (statusFilter === "awarded_conditional") return p.status === "awarded_conditional";
+      if (statusFilter === "rejected") return p.status === "rejected" || p.status === "revision_requested";
+      return true;
     });
-  }, [projects, statusFilter, searchQuery, countryFilter, manufacturerFilter, towerModelFilter]);
+  }, [attributeFilteredProjects, statusFilter]);
 
   const selectedProject = useMemo(() => {
     if (!selectedProjectId) return null;
@@ -1433,26 +1432,15 @@ function AwardingPage() {
             {/* CANDIDATE PROJECTS: KANBAN BOARD VIEW OR GRID VIEW */}
             {viewMode === "kanban" ? (
               (() => {
-                const q = searchQuery.trim().toLowerCase();
-                const searchFiltered = q
-                  ? projects.filter(
-                    (p) =>
-                      p.projectName.toLowerCase().includes(q) ||
-                      p.projectKey.toLowerCase().includes(q) ||
-                      p.towerModel.toLowerCase().includes(q) ||
-                      p.country.toLowerCase().includes(q) ||
-                      p.recommendedManufacturer.toLowerCase().includes(q),
-                  )
-                  : projects;
-
-                const colPending = searchFiltered.filter((p) => p.status === "pending");
-                const colReady = searchFiltered.filter((p) => p.status === "ready_for_sb");
-                const colSbAll = searchFiltered.filter(
+                const colPending = attributeFilteredProjects.filter((p) => p.status === "pending");
+                const colReady = attributeFilteredProjects.filter((p) => p.status === "ready_for_sb");
+                const colSbAll = attributeFilteredProjects.filter(
                   (p) =>
                     p.status === "awarded" ||
                     p.status === "approved" ||
                     p.status === "awarded_conditional" ||
-                    p.status === "rejected",
+                    p.status === "rejected" ||
+                    p.status === "revision_requested",
                 );
                 const colSbCompleted = colSbAll.filter((p) => {
                   if (kanbanSbSubFilter === "all") return true;
