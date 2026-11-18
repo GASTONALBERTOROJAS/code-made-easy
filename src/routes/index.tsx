@@ -101,10 +101,6 @@ function RolePicker() {
               );
             })}
           </div>
-
-          <p className="mt-10 text-center text-[11.5px] text-muted-foreground">
-            {t("landing.footer")}
-          </p>
         </div>
       </main>
     </div>
