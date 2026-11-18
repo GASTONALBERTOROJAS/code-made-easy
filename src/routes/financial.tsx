@@ -109,7 +109,9 @@ function FinancialPage() {
     label: string;
     isTotal?: boolean;
     g3: number | null;
+    g3Breakdown: BreakdownLine[];
     g4: number | null;
+    g4Breakdown: BreakdownLine[];
     erp: number | null;
     erpBreakdown: BreakdownLine[];
   };
@@ -119,7 +121,19 @@ function FinancialPage() {
         {
           label: "Tower Shell",
           g3: g3 ? g3.towerShellTotal : null,
+          g3Breakdown: g3
+            ? [
+                { label: "Base Shell", amount: g3.shellRaw > 0 ? g3.shellRaw : null },
+                { label: "Adjustment", amount: g3.adjustmentsTotal !== 0 ? g3.adjustmentsTotal : null },
+              ]
+            : [],
           g4: g4 ? g4.towerShellTotal : null,
+          g4Breakdown: g4
+            ? [
+                { label: "Base Shell", amount: g4.shellRaw > 0 ? g4.shellRaw : null },
+                { label: "Adjustment", amount: g4.adjustmentsTotal !== 0 ? g4.adjustmentsTotal : null },
+              ]
+            : [],
           erp: sc.erpShellTotal > 0 ? sc.erpShellTotal : null,
           erpBreakdown: [
             { label: "Steel", amount: sc.erpSteelTotal > 0 ? sc.erpSteelTotal : null },
@@ -130,7 +144,19 @@ function FinancialPage() {
         {
           label: "Tower Internals",
           g3: g3 ? g3.towerInternalsTotal : null,
+          g3Breakdown: g3
+            ? [
+                { label: "Internals Base", amount: g3.internalsRaw > 0 ? g3.internalsRaw : null },
+                { label: "Optionals", amount: g3.optionalsTotal !== 0 ? g3.optionalsTotal : null },
+              ]
+            : [],
           g4: g4 ? g4.towerInternalsTotal : null,
+          g4Breakdown: g4
+            ? [
+                { label: "Internals Base", amount: g4.internalsRaw > 0 ? g4.internalsRaw : null },
+                { label: "Optionals", amount: g4.optionalsTotal !== 0 ? g4.optionalsTotal : null },
+              ]
+            : [],
           erp: sc.erpInternalsTotal > 0 ? sc.erpInternalsTotal : null,
           erpBreakdown: [
             { label: "Internals Base", amount: sc.erpInternalsBaseTotal > 0 ? sc.erpInternalsBaseTotal : null },
@@ -143,7 +169,9 @@ function FinancialPage() {
           label: "Total Cost",
           isTotal: true,
           g3: g3 ? g3.comparableTotal : null,
+          g3Breakdown: [],
           g4: g4 ? g4.comparableTotal : null,
+          g4Breakdown: [],
           erp: sc.erpComparableTotal > 0 ? sc.erpComparableTotal : null,
           erpBreakdown: [],
         },
@@ -314,11 +342,31 @@ function FinancialPage() {
                       <TableCell className="font-sans py-3.5 align-top font-bold text-foreground">
                         {r.label}
                       </TableCell>
-                      <TableCell className="text-right py-3.5 align-top font-semibold text-foreground">
-                        {fmtVal(r.g3)}
+                      <TableCell className="text-right py-3.5 align-top">
+                        <div className="font-bold text-foreground">{fmtVal(r.g3)}</div>
+                        {r.g3Breakdown.length > 0 && (
+                          <div className="mt-1.5 space-y-0.5 text-[11px] font-normal text-muted-foreground border-t border-border/60 pt-1.5">
+                            {r.g3Breakdown.map((line) => (
+                              <div key={line.label} className="flex items-center justify-between gap-4">
+                                <span className="font-sans">{line.label}</span>
+                                <span className="font-mono text-foreground/85">{fmtVal(line.amount)}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </TableCell>
-                      <TableCell className="text-right py-3.5 align-top font-semibold text-foreground">
-                        {fmtVal(r.g4)}
+                      <TableCell className="text-right py-3.5 align-top">
+                        <div className="font-bold text-foreground">{fmtVal(r.g4)}</div>
+                        {r.g4Breakdown.length > 0 && (
+                          <div className="mt-1.5 space-y-0.5 text-[11px] font-normal text-muted-foreground border-t border-border/60 pt-1.5">
+                            {r.g4Breakdown.map((line) => (
+                              <div key={line.label} className="flex items-center justify-between gap-4">
+                                <span className="font-sans">{line.label}</span>
+                                <span className="font-mono text-foreground/85">{fmtVal(line.amount)}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </TableCell>
                       <TableCell className="text-right py-3.5 align-top bg-slate-50/70 dark:bg-slate-900/30 border-x border-border/50">
                         <div className="font-bold text-foreground">{fmtVal(r.erp)}</div>
