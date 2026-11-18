@@ -180,10 +180,10 @@ function FinancialPage() {
 
   return (
     <PageShell title="" subtitle="">
-      <div className="space-y-4 pb-10">
+      <div className="max-w-4xl mx-auto space-y-4 pb-10">
         <Card className="border-border rounded-xl shadow-sm bg-card overflow-visible">
           {/* Top Control Bar */}
-          <div className="p-4 border-b border-border flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-muted/20">
+          <div className="p-3 border-b border-border flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 bg-muted/20">
             <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
               <FileSpreadsheet className="h-4 w-4 text-primary" />
               Cost Baseline Comparison (Gate 3 · Gate 4 · ERP)
@@ -198,7 +198,7 @@ function FinancialPage() {
                     setIsProjectMenuOpen((prev) => !prev);
                     setSalesSqlSearch("");
                   }}
-                  className="h-8 w-[310px] rounded-md border border-border bg-background px-2.5 text-xs font-semibold text-foreground flex items-center justify-between gap-2 hover:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary"
+                  className="h-8 w-[250px] rounded-md border border-border bg-background px-2.5 text-xs font-semibold text-foreground flex items-center justify-between gap-2 hover:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary"
                 >
                   <span className="truncate">
                     {activeItem
@@ -299,19 +299,19 @@ function FinancialPage() {
 
           {/* Main 3-Row Comparison Matrix with Nordex Blue Header */}
           <div className="overflow-x-auto">
-            <Table className="tabular-nums">
+            <Table className="tabular-nums table-fixed w-full">
               <TableHeader>
                 <TableRow className="bg-primary hover:bg-primary border-b border-primary">
-                  <TableHead className="min-w-[220px] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-3">
+                  <TableHead className="w-[24%] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-2 px-3">
                     Component
                   </TableHead>
-                  <TableHead className="text-right min-w-[150px] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-3">
+                  <TableHead className="text-right w-[25%] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-2 px-3">
                     Gate 3
                   </TableHead>
-                  <TableHead className="text-right min-w-[150px] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-3">
+                  <TableHead className="text-right w-[25%] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-2 px-3">
                     Gate 4
                   </TableHead>
-                  <TableHead className="text-right min-w-[230px] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-3 bg-primary/90 border-l border-white/15">
+                  <TableHead className="text-right w-[26%] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-2 px-3 bg-primary/90 border-l border-white/15">
                     ERP
                   </TableHead>
                 </TableRow>
@@ -323,47 +323,47 @@ function FinancialPage() {
                       key={idx}
                       className={
                         r.isTotal
-                          ? "bg-primary/15 hover:bg-primary/15 border-t-2 border-primary font-extrabold text-sm"
+                          ? "bg-primary/15 hover:bg-primary/15 border-t-2 border-primary font-extrabold text-[13px]"
                           : "hover:bg-muted/20 border-b border-border"
                       }
                     >
-                      <TableCell className="font-sans py-3.5 align-top font-bold text-foreground">
+                      <TableCell className="font-sans py-2.5 px-3 align-top font-bold text-foreground">
                         {r.label}
                       </TableCell>
-                      <TableCell className="text-right py-3.5 align-top">
+                      <TableCell className="text-right py-2.5 px-3 align-top">
                         <div className="font-bold text-foreground">{fmtVal(r.g3)}</div>
                         {r.g3Breakdown.length > 0 && (
-                          <div className="mt-1.5 space-y-0.5 text-[11px] font-normal text-muted-foreground border-t border-border/60 pt-1.5">
+                          <div className="mt-1 space-y-0.5 text-[10.5px] font-normal text-muted-foreground border-t border-border/60 pt-1">
                             {r.g3Breakdown.map((line) => (
-                              <div key={line.label} className="flex items-center justify-between gap-4">
-                                <span className="font-sans">{line.label}</span>
-                                <span className="font-mono text-foreground/85">{fmtVal(line.amount)}</span>
+                              <div key={line.label} className="flex items-center justify-between gap-2">
+                                <span className="font-sans truncate">{line.label}</span>
+                                <span className="font-mono text-foreground/85 shrink-0">{fmtVal(line.amount)}</span>
                               </div>
                             ))}
                           </div>
                         )}
                       </TableCell>
-                      <TableCell className="text-right py-3.5 align-top">
+                      <TableCell className="text-right py-2.5 px-3 align-top">
                         <div className="font-bold text-foreground">{fmtVal(r.g4)}</div>
                         {r.g4Breakdown.length > 0 && (
-                          <div className="mt-1.5 space-y-0.5 text-[11px] font-normal text-muted-foreground border-t border-border/60 pt-1.5">
+                          <div className="mt-1 space-y-0.5 text-[10.5px] font-normal text-muted-foreground border-t border-border/60 pt-1">
                             {r.g4Breakdown.map((line) => (
-                              <div key={line.label} className="flex items-center justify-between gap-4">
-                                <span className="font-sans">{line.label}</span>
-                                <span className="font-mono text-foreground/85">{fmtVal(line.amount)}</span>
+                              <div key={line.label} className="flex items-center justify-between gap-2">
+                                <span className="font-sans truncate">{line.label}</span>
+                                <span className="font-mono text-foreground/85 shrink-0">{fmtVal(line.amount)}</span>
                               </div>
                             ))}
                           </div>
                         )}
                       </TableCell>
-                      <TableCell className="text-right py-3.5 align-top bg-slate-50/70 dark:bg-slate-900/30 border-l border-border/50">
+                      <TableCell className="text-right py-2.5 px-3 align-top bg-slate-50/70 dark:bg-slate-900/30 border-l border-border/50">
                         <div className="font-bold text-foreground">{fmtVal(r.erp)}</div>
                         {r.erpBreakdown.length > 0 && (
-                          <div className="mt-1.5 space-y-0.5 text-[11px] font-normal text-muted-foreground border-t border-border/60 pt-1.5">
+                          <div className="mt-1 space-y-0.5 text-[10.5px] font-normal text-muted-foreground border-t border-border/60 pt-1">
                             {r.erpBreakdown.map((line) => (
-                              <div key={line.label} className="flex items-center justify-between gap-4">
-                                <span className="font-sans">{line.label}</span>
-                                <span className="font-mono text-foreground/85">{fmtVal(line.amount)}</span>
+                              <div key={line.label} className="flex items-center justify-between gap-2">
+                                <span className="font-sans truncate">{line.label}</span>
+                                <span className="font-mono text-foreground/85 shrink-0">{fmtVal(line.amount)}</span>
                               </div>
                             ))}
                           </div>
