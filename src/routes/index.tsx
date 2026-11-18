@@ -57,12 +57,6 @@ function RolePicker() {
             <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.18em] text-primary bg-primary-tint px-3 py-1 rounded-full">
               {t("landing.kicker")}
             </span>
-            <h1 className="mt-4 text-[34px] lg:text-[42px] font-semibold tracking-tight leading-tight">
-              {t("landing.title")}
-            </h1>
-            <p className="mt-3 text-[14.5px] text-muted-foreground max-w-[640px] mx-auto">
-              {t("landing.subtitle")}
-            </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
