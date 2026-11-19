@@ -145,24 +145,76 @@ function getProjectRowKey(item: SalesSqlProjectComparisonItem): string {
   return `${item.projectKey}::${item.projectName}`;
 }
 
+function renderDeltaBadge(actual: number | null, baseline: number | null) {
+  if (actual === null || baseline === null || baseline <= 0) return null;
+  const pct = ((actual - baseline) / baseline) * 100;
+  const sign = pct > 0 ? "+" : "";
+  const isOver = pct > 0;
+  return (
+    <span
+      className={`inline-block mt-1 px-1.5 py-0.5 rounded-full text-[10px] font-sans font-semibold ${
+        isOver
+          ? "bg-rose-500/10 text-rose-700 dark:text-rose-400"
+          : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+      }`}
+      title="Actual Cost vs Gate 4"
+    >
+      {sign}
+      {pct.toFixed(1)}% vs G4
+    </span>
+  );
+}
+
+function renderBreakdownList(
+  lines: BreakdownLine[],
+  fmt: (v: number | null | undefined) => string
+) {
+  if (lines.length === 0) return null;
+  return (
+    <div className="mx-auto max-w-[185px] mt-1.5 rounded-md bg-muted/40 px-2.5 py-1.5 space-y-0.5 text-[11px] font-normal text-muted-foreground">
+      {lines.map((line) => {
+        const formatted = fmt(line.amount);
+        const isEmpty = formatted === "—";
+        return (
+          <div key={line.label} className="flex items-center justify-between gap-2">
+            <span className="font-sans truncate">{line.label}</span>
+            <span
+              className={`font-mono shrink-0 ${
+                isEmpty ? "text-muted-foreground/40" : "text-foreground/90 font-medium"
+              }`}
+            >
+              {formatted}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function FinancialPage() {
   const loaderData = Route.useLoaderData();
   const salesSqlComparisons: SalesSqlProjectComparisonItem[] = loaderData?.salesSqlComparisons || [];
   const [salesSqlSearch, setSalesSqlSearch] = useState("");
+  const [onlyWithActualCost, setOnlyWithActualCost] = useState(false);
   const [salesUnitMode, setSalesUnitMode] = useState<"total" | "per_wtg">("total");
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() => new Set());
 
   const filteredSalesList = useMemo(() => {
     const q = salesSqlSearch.trim().toLowerCase();
-    if (!q) return salesSqlComparisons;
-    return salesSqlComparisons.filter(
-      (item) =>
+    return salesSqlComparisons.filter((item) => {
+      if (onlyWithActualCost && !(item.salesComparison && item.salesComparison.erpComparableTotal > 0)) {
+        return false;
+      }
+      if (!q) return true;
+      return (
         item.projectName.toLowerCase().includes(q) ||
         item.projectKey.toLowerCase().includes(q) ||
         item.country.toLowerCase().includes(q) ||
         (item.projectId || "").toLowerCase().includes(q)
-    );
-  }, [salesSqlComparisons, salesSqlSearch]);
+      );
+    });
+  }, [salesSqlComparisons, salesSqlSearch, onlyWithActualCost]);
 
   const toggleProjectRow = (key: string) => {
     setExpandedKeys((prev) => {
@@ -208,8 +260,25 @@ function FinancialPage() {
                   value={salesSqlSearch}
                   onChange={(e) => setSalesSqlSearch(e.target.value)}
                   placeholder="Search project, country, ID..."
-                  className="h-8 w-[220px] pl-8 text-xs bg-background"
+                  className="h-8 w-[205px] pl-8 text-xs bg-background"
                 />
+              </div>
+
+              <div className="inline-flex rounded-md border border-border bg-background p-0.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setOnlyWithActualCost(false)}
+                  className={`px-2.5 py-1 rounded font-semibold ${!onlyWithActualCost ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
+                >
+                  All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOnlyWithActualCost(true)}
+                  className={`px-2.5 py-1 rounded font-semibold ${onlyWithActualCost ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
+                >
+                  With Actual Cost
+                </button>
               </div>
 
               <button
@@ -244,16 +313,16 @@ function FinancialPage() {
             <Table className="tabular-nums table-fixed w-full">
               <TableHeader>
                 <TableRow className="bg-primary hover:bg-primary border-b border-primary">
-                  <TableHead className="text-center w-[34%] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-2 px-3">
+                  <TableHead className="text-center w-[34%] text-primary-foreground font-bold uppercase text-xs tracking-wider py-2.5 px-3">
                     Project
                   </TableHead>
-                  <TableHead className="text-center w-[22%] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-2 px-3">
+                  <TableHead className="text-center w-[22%] text-primary-foreground font-bold uppercase text-xs tracking-wider py-2.5 px-3">
                     Gate 3
                   </TableHead>
-                  <TableHead className="text-center w-[22%] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-2 px-3">
+                  <TableHead className="text-center w-[22%] text-primary-foreground font-bold uppercase text-xs tracking-wider py-2.5 px-3">
                     Gate 4
                   </TableHead>
-                  <TableHead className="text-center w-[22%] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-2 px-3 bg-primary/90 border-l border-white/15">
+                  <TableHead className="text-center w-[22%] text-primary-foreground font-bold uppercase text-xs tracking-wider py-2.5 px-3 bg-primary/90 border-l border-white/15">
                     Actual Cost
                   </TableHead>
                 </TableRow>
@@ -283,7 +352,9 @@ function FinancialPage() {
                         <TableRow
                           onClick={() => toggleProjectRow(rowKey)}
                           className={`cursor-pointer border-b border-border transition-colors ${
-                            isExpanded ? "bg-primary/5 hover:bg-primary/10" : "hover:bg-muted/25"
+                            isExpanded
+                              ? "bg-primary/5 hover:bg-primary/10 border-l-4 border-l-primary"
+                              : "hover:bg-muted/25"
                           }`}
                         >
                           <TableCell className="font-sans py-2.5 px-3 align-middle">
@@ -307,34 +378,51 @@ function FinancialPage() {
                               </div>
                             </div>
                           </TableCell>
-                          <TableCell className="text-center py-2.5 px-3 align-middle font-bold text-foreground">
+                          <TableCell
+                            className={`text-center py-2.5 px-3 align-middle font-bold ${
+                              g3Total !== null ? "text-foreground" : "text-muted-foreground/40 font-normal"
+                            }`}
+                          >
                             {fmt(g3Total)}
                           </TableCell>
-                          <TableCell className="text-center py-2.5 px-3 align-middle font-bold text-foreground">
+                          <TableCell
+                            className={`text-center py-2.5 px-3 align-middle font-bold ${
+                              g4Total !== null ? "text-foreground" : "text-muted-foreground/40 font-normal"
+                            }`}
+                          >
                             {fmt(g4Total)}
                           </TableCell>
-                          <TableCell className="text-center py-2.5 px-3 align-middle font-bold text-foreground bg-slate-50/70 dark:bg-slate-900/30 border-l border-border/50">
-                            {fmt(erpTotal)}
+                          <TableCell className="text-center py-2.5 px-3 align-middle bg-slate-50/70 dark:bg-slate-900/30 border-l border-border/50">
+                            <div
+                              className={
+                                erpTotal !== null
+                                  ? "font-bold text-foreground"
+                                  : "text-muted-foreground/40 font-normal"
+                              }
+                            >
+                              {fmt(erpTotal)}
+                            </div>
+                            {renderDeltaBadge(erpTotal, g4Total)}
                           </TableCell>
                         </TableRow>
 
                         {isExpanded && (
-                          <TableRow className="bg-muted/15 hover:bg-muted/15 border-b border-border">
+                          <TableRow className="bg-muted/15 hover:bg-muted/15 border-b border-border border-l-4 border-l-primary">
                             <TableCell colSpan={4} className="p-2.5">
-                              <div className="rounded-lg border border-border bg-background overflow-hidden">
+                              <div className="rounded-lg border border-border bg-background overflow-hidden shadow-xs">
                                 <Table className="tabular-nums table-fixed w-full">
                                   <TableHeader>
-                                    <TableRow className="bg-muted/40 hover:bg-muted/40 border-b border-border">
-                                      <TableHead className="text-center w-[34%] text-muted-foreground font-bold uppercase text-[10px] tracking-wider py-1.5 px-3">
+                                    <TableRow className="bg-muted/50 hover:bg-muted/50 border-b border-border">
+                                      <TableHead className="text-center w-[34%] text-foreground/80 font-bold uppercase text-[11.5px] tracking-wider py-2 px-3">
                                         Component
                                       </TableHead>
-                                      <TableHead className="text-center w-[22%] text-muted-foreground font-bold uppercase text-[10px] tracking-wider py-1.5 px-3">
+                                      <TableHead className="text-center w-[22%] text-foreground/80 font-bold uppercase text-[11.5px] tracking-wider py-2 px-3">
                                         Gate 3
                                       </TableHead>
-                                      <TableHead className="text-center w-[22%] text-muted-foreground font-bold uppercase text-[10px] tracking-wider py-1.5 px-3">
+                                      <TableHead className="text-center w-[22%] text-foreground/80 font-bold uppercase text-[11.5px] tracking-wider py-2 px-3">
                                         Gate 4
                                       </TableHead>
-                                      <TableHead className="text-center w-[22%] text-muted-foreground font-bold uppercase text-[10px] tracking-wider py-1.5 px-3 border-l border-border/50">
+                                      <TableHead className="text-center w-[22%] text-foreground/80 font-bold uppercase text-[11.5px] tracking-wider py-2 px-3 border-l border-border/50">
                                         Actual Cost
                                       </TableHead>
                                     </TableRow>
@@ -345,57 +433,49 @@ function FinancialPage() {
                                         key={r.label}
                                         className={
                                           r.isTotal
-                                            ? "bg-primary/10 hover:bg-primary/10 border-t border-primary/40 font-extrabold"
+                                            ? "bg-primary/10 hover:bg-primary/10 border-t-2 border-primary/40 font-extrabold text-[13.5px]"
                                             : "hover:bg-muted/15 border-b border-border/60"
                                         }
                                       >
-                                        <TableCell className="text-center font-sans py-2 px-3 align-top font-semibold text-foreground">
+                                        <TableCell className="text-center font-sans py-2.5 px-3 align-top font-semibold text-foreground">
                                           {r.label}
                                         </TableCell>
-                                        <TableCell className="text-center py-2 px-3 align-top">
-                                          <div className="font-bold text-foreground">{fmt(r.g3)}</div>
-                                          {r.g3Breakdown.length > 0 && (
-                                            <div className="mx-auto max-w-[175px] mt-1 space-y-0.5 text-[10.5px] font-normal text-muted-foreground border-t border-border/50 pt-1">
-                                              {r.g3Breakdown.map((line) => (
-                                                <div key={line.label} className="flex items-center justify-between gap-2">
-                                                  <span className="font-sans truncate">{line.label}</span>
-                                                  <span className="font-mono text-foreground/85 shrink-0">
-                                                    {fmt(line.amount)}
-                                                  </span>
-                                                </div>
-                                              ))}
-                                            </div>
-                                          )}
+                                        <TableCell className="text-center py-2.5 px-3 align-top">
+                                          <div
+                                            className={
+                                              r.g3 !== null
+                                                ? "text-[13px] font-bold text-foreground"
+                                                : "text-muted-foreground/40 font-normal"
+                                            }
+                                          >
+                                            {fmt(r.g3)}
+                                          </div>
+                                          {renderBreakdownList(r.g3Breakdown, fmt)}
                                         </TableCell>
-                                        <TableCell className="text-center py-2 px-3 align-top">
-                                          <div className="font-bold text-foreground">{fmt(r.g4)}</div>
-                                          {r.g4Breakdown.length > 0 && (
-                                            <div className="mx-auto max-w-[175px] mt-1 space-y-0.5 text-[10.5px] font-normal text-muted-foreground border-t border-border/50 pt-1">
-                                              {r.g4Breakdown.map((line) => (
-                                                <div key={line.label} className="flex items-center justify-between gap-2">
-                                                  <span className="font-sans truncate">{line.label}</span>
-                                                  <span className="font-mono text-foreground/85 shrink-0">
-                                                    {fmt(line.amount)}
-                                                  </span>
-                                                </div>
-                                              ))}
-                                            </div>
-                                          )}
+                                        <TableCell className="text-center py-2.5 px-3 align-top">
+                                          <div
+                                            className={
+                                              r.g4 !== null
+                                                ? "text-[13px] font-bold text-foreground"
+                                                : "text-muted-foreground/40 font-normal"
+                                            }
+                                          >
+                                            {fmt(r.g4)}
+                                          </div>
+                                          {renderBreakdownList(r.g4Breakdown, fmt)}
                                         </TableCell>
-                                        <TableCell className="text-center py-2 px-3 align-top bg-slate-50/60 dark:bg-slate-900/20 border-l border-border/50">
-                                          <div className="font-bold text-foreground">{fmt(r.erp)}</div>
-                                          {r.erpBreakdown.length > 0 && (
-                                            <div className="mx-auto max-w-[175px] mt-1 space-y-0.5 text-[10.5px] font-normal text-muted-foreground border-t border-border/50 pt-1">
-                                              {r.erpBreakdown.map((line) => (
-                                                <div key={line.label} className="flex items-center justify-between gap-2">
-                                                  <span className="font-sans truncate">{line.label}</span>
-                                                  <span className="font-mono text-foreground/85 shrink-0">
-                                                    {fmt(line.amount)}
-                                                  </span>
-                                                </div>
-                                              ))}
-                                            </div>
-                                          )}
+                                        <TableCell className="text-center py-2.5 px-3 align-top bg-slate-50/60 dark:bg-slate-900/20 border-l border-border/50">
+                                          <div
+                                            className={
+                                              r.erp !== null
+                                                ? "text-[13px] font-bold text-foreground"
+                                                : "text-muted-foreground/40 font-normal"
+                                            }
+                                          >
+                                            {fmt(r.erp)}
+                                          </div>
+                                          {renderDeltaBadge(r.erp, r.g4)}
+                                          {renderBreakdownList(r.erpBreakdown, fmt)}
                                         </TableCell>
                                       </TableRow>
                                     ))}
