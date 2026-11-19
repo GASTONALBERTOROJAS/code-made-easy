@@ -440,7 +440,7 @@ function FinancialPage() {
                                 <Table className="tabular-nums table-fixed w-full">
                                   <TableHeader>
                                     <TableRow className="bg-muted/50 hover:bg-muted/50 border-b border-border">
-                                      <TableHead className="text-left w-[34%] text-foreground/80 font-bold uppercase text-[11.5px] tracking-wider py-2 px-4">
+                                      <TableHead className="text-center w-[34%] text-foreground/80 font-bold uppercase text-[11.5px] tracking-wider py-2 px-3">
                                         Component
                                       </TableHead>
                                       <TableHead className="text-center w-[22%] text-foreground/80 font-bold uppercase text-[11.5px] tracking-wider py-2 px-3 border-l border-border">
