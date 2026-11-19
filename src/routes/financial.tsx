@@ -168,11 +168,38 @@ function getProjectRowKey(item: SalesSqlProjectComparisonItem): string {
   return `${item.projectKey}::${item.projectName}`;
 }
 
-function renderDeltaBadge(actual: number | null, baseline: number | null) {
-  if (actual === null || baseline === null || baseline <= 0) return null;
+function renderDeltaBadge(
+  actual: number | null,
+  g3: number | null | undefined,
+  g4: number | null | undefined,
+  sc: number | null | undefined
+) {
+  if (actual === null || actual <= 0) return null;
+
+  let baseline: number | null = null;
+  let label = "";
+  let tooltip = "";
+
+  if (g3 !== null && g3 !== undefined && g3 > 0) {
+    baseline = g3;
+    label = "G3";
+    tooltip = "ERP Cost vs Gate 3";
+  } else if (g4 !== null && g4 !== undefined && g4 > 0) {
+    baseline = g4;
+    label = "G4";
+    tooltip = "ERP Cost vs Gate 4 (G3 no disponible)";
+  } else if (sc !== null && sc !== undefined && sc > 0) {
+    baseline = sc;
+    label = "SC";
+    tooltip = "ERP Cost vs Sales Calculation (G3 y G4 no disponibles)";
+  }
+
+  if (baseline === null || baseline <= 0) return null;
+
   const pct = ((actual - baseline) / baseline) * 100;
   const sign = pct > 0 ? "+" : "";
   const isOver = pct > 0;
+
   return (
     <span
       className={`inline-block mt-1 px-1.5 py-0.5 rounded-full text-[10px] font-sans font-semibold ${
@@ -180,10 +207,10 @@ function renderDeltaBadge(actual: number | null, baseline: number | null) {
           ? "bg-rose-500/10 text-rose-700 dark:text-rose-400"
           : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
       }`}
-      title="Actual Cost vs Gate 4"
+      title={tooltip}
     >
       {sign}
-      {pct.toFixed(1)}% vs G4
+      {pct.toFixed(1)}% vs {label}
     </span>
   );
 }
@@ -514,7 +541,7 @@ function FinancialPage() {
                                     ◌ PROJECTED
                                   </span>
                                 ) : null}
-                                {renderDeltaBadge(erpTotal, g4Total)}
+                                {renderDeltaBadge(erpTotal, g3Total, g4Total, scCalcTotal)}
                               </div>
                             )}
                           </TableCell>
@@ -583,7 +610,7 @@ function FinancialPage() {
                                                   </span>
                                                 ) : null
                                               )}
-                                              {renderDeltaBadge(r.erp, r.g4)}
+                                              {renderDeltaBadge(r.erp, r.g3, r.g4, r.sc)}
                                             </div>
                                           )}
                                         </TableCell>
