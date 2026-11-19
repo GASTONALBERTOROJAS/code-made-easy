@@ -8,6 +8,12 @@ import {
   dbConversionRfqBomItems,
   dbConversionRfqConversionItems,
   dbPbiTowerMaterials,
+  dbSteelProjectAssignments,
+  dbSteelContracts,
+  dbFlangesProjectAssignments,
+  dbFlangesContracts,
+  dbInternalsProjectAssignments,
+  dbInternalsContracts,
 } from "@/db/migrations/schema";
 import { and, eq, isNotNull } from "drizzle-orm";
 
@@ -1349,6 +1355,27 @@ function resolveRegion(country: string, availableRegions: string[]): string {
 
 export type FinancialCostStatus = "awarded" | "projected" | "none";
 
+export interface ProjectSourcingContractItem {
+  provider: string;
+  contractName: string;
+}
+
+export interface ProjectSourcingInternalItem {
+  component: string;
+  provider: string;
+  contractName?: string;
+}
+
+export interface ProjectSourcingInfo {
+  steel: ProjectSourcingContractItem | null;
+  flanges: ProjectSourcingContractItem | null;
+  conversion: {
+    manufacturer: string;
+    plantLocation?: string;
+  } | null;
+  internals: ProjectSourcingInternalItem[];
+}
+
 export interface SalesSqlProjectComparisonItem {
   projectKey: string;
   projectId: string | null;
@@ -1359,13 +1386,28 @@ export interface SalesSqlProjectComparisonItem {
   costStatus: FinancialCostStatus;
   awardedBy?: string | null;
   awardedAt?: string | null;
+  sourcing: ProjectSourcingInfo;
   salesComparison: FinancialSalesComparison;
 }
 
 export const getFinancialProjectsData = createServerFn({ method: "GET" })
   .handler(async () => {
-    // 1. Fetch decisions, Master Schedule, RFQs, Sales SQL, and Sales Calculation materials
-    const [dbDecisions, msRows, salesRows, rfqs, rfqBomItems, rfqConvItems, salesCalcRows] = await Promise.all([
+    // 1. Fetch decisions, Master Schedule, RFQs, Sales SQL, Sales Calculation, and Sourcing assignments
+    const [
+      dbDecisions,
+      msRows,
+      salesRows,
+      rfqs,
+      rfqBomItems,
+      rfqConvItems,
+      salesCalcRows,
+      steelAssigns,
+      steelContracts,
+      flangesAssigns,
+      flangesContracts,
+      internalsAssigns,
+      internalsContracts,
+    ] = await Promise.all([
       db.select().from(dbAwardingDecisions).catch(() => []),
       db
         .select()
@@ -1385,6 +1427,33 @@ export const getFinancialProjectsData = createServerFn({ method: "GET" })
         })
         .from(dbPbiTowerMaterials)
         .where(eq(dbPbiTowerMaterials.yearProduction, 2027))
+        .catch(() => []),
+      db.select().from(dbSteelProjectAssignments).catch(() => []),
+      db
+        .select({
+          id: dbSteelContracts.id,
+          contractName: dbSteelContracts.contractName,
+          supplierName: dbSteelContracts.supplierName,
+        })
+        .from(dbSteelContracts)
+        .catch(() => []),
+      db.select().from(dbFlangesProjectAssignments).catch(() => []),
+      db
+        .select({
+          id: dbFlangesContracts.id,
+          contractName: dbFlangesContracts.contractName,
+          supplierName: dbFlangesContracts.supplierName,
+        })
+        .from(dbFlangesContracts)
+        .catch(() => []),
+      db.select().from(dbInternalsProjectAssignments).catch(() => []),
+      db
+        .select({
+          id: dbInternalsContracts.id,
+          contractName: dbInternalsContracts.contractName,
+          supplierName: dbInternalsContracts.supplierName,
+        })
+        .from(dbInternalsContracts)
         .catch(() => []),
     ]);
 
@@ -1609,6 +1678,11 @@ export const getFinancialProjectsData = createServerFn({ method: "GET" })
     // Strict rule: ONLY projects that have assigned contracts from Steel, Flanges, Internals, and Conversion AND are in "Awarded" status
     const awardedProjectsOnly = allProjects.filter(p => p.allocationType === "Awarded");
 
+    // Lookup maps for contracts
+    const steelContractMap = new Map(steelContracts.map((c) => [c.id, c]));
+    const flangesContractMap = new Map(flangesContracts.map((c) => [c.id, c]));
+    const internalsContractMap = new Map(internalsContracts.map((c) => [c.id, c]));
+
     // Also build Sales SQL Gate 3 / Gate 4 index across ALL real Master Schedule projects
     const salesSqlComparisons: SalesSqlProjectComparisonItem[] = [];
     const seenMsKeys = new Set<string>();
@@ -1692,6 +1766,80 @@ export const getFinancialProjectsData = createServerFn({ method: "GET" })
 
       const salesCalc = findSalesCalculation(ms.fullTower, ms.country, wtgCount);
 
+      // Build Sourcing info (Steel, Flanges, Conversion, Internals)
+      const pKeyLower = pKey.trim().toLowerCase();
+      const pIdLower = (ms.projectId || "").trim().toLowerCase();
+      const pNameLower = pName.trim().toLowerCase();
+
+      const matchAssign = (keyVal: string | null | undefined) => {
+        if (!keyVal) return false;
+        const v = keyVal.trim().toLowerCase();
+        return v === pKeyLower || (pIdLower !== "" && v === pIdLower) || v === pNameLower;
+      };
+
+      const steelAssign = steelAssigns.find((a) => matchAssign(a.projectKey));
+      const steelCtr = steelAssign?.contractId ? steelContractMap.get(steelAssign.contractId) : undefined;
+      const steelSourcing: ProjectSourcingContractItem | null = steelCtr
+        ? { provider: steelCtr.supplierName || "Steel Supplier", contractName: steelCtr.contractName || steelCtr.id }
+        : erpMatch
+        ? { provider: erpMatch.steel.provider, contractName: erpMatch.steel.contractId }
+        : rfqMatch?.steelProvider
+        ? { provider: rfqMatch.steelProvider, contractName: rfqMatch.steelContract || "RFQ" }
+        : null;
+
+      const flangesAssign = flangesAssigns.find((a) => matchAssign(a.projectKey));
+      const flangesCtr = flangesAssign?.contractId ? flangesContractMap.get(flangesAssign.contractId) : undefined;
+      const flangesSourcing: ProjectSourcingContractItem | null = flangesCtr
+        ? { provider: flangesCtr.supplierName || "Flanges Supplier", contractName: flangesCtr.contractName || flangesCtr.id }
+        : erpMatch
+        ? { provider: erpMatch.flanges.provider, contractName: erpMatch.flanges.contractId }
+        : null;
+
+      const msMfrRaw = ms.towerManufacturer?.trim() || "";
+      const isValidMsMfr = msMfrRaw !== "" && !["no", "n/a", "none", "tbd", "-"].includes(msMfrRaw.toLowerCase());
+      const conversionSourcing = erpMatch
+        ? { manufacturer: erpMatch.conversion.manufacturer, plantLocation: erpMatch.conversion.plantLocation }
+        : rfqMatch?.manufacturerName
+        ? { manufacturer: rfqMatch.manufacturerName }
+        : isValidMsMfr
+        ? { manufacturer: msMfrRaw }
+        : decisionMatch?.awardedManufacturer
+        ? { manufacturer: decisionMatch.awardedManufacturer }
+        : null;
+
+      const matchedInternalsAssigns = internalsAssigns.filter((a) => matchAssign(a.projectId));
+      const internalsSourcing: ProjectSourcingInternalItem[] =
+        matchedInternalsAssigns.length > 0
+          ? matchedInternalsAssigns.map((a) => {
+              const ctr = a.contractId ? internalsContractMap.get(a.contractId) : undefined;
+              return {
+                component: a.towerModel || "Internals Package",
+                provider: ctr?.supplierName || "Internals Supplier",
+                contractName: ctr?.contractName || a.contractId || undefined,
+              };
+            })
+          : erpMatch
+          ? erpMatch.internals.components.map((c) => ({
+              component: c.name,
+              provider: c.provider,
+              contractName: c.id,
+            }))
+          : rfqMatch
+          ? rfqBomItems
+              .filter((b) => b.rfqId === rfqMatch.id && b.type === "internals")
+              .map((b) => ({
+                component: b.name || "Internals",
+                provider: "RFQ Supplier",
+              }))
+          : [];
+
+      const sourcing: ProjectSourcingInfo = {
+        steel: steelSourcing,
+        flanges: flangesSourcing,
+        conversion: conversionSourcing,
+        internals: internalsSourcing,
+      };
+
       salesSqlComparisons.push({
         projectKey: pKey,
         projectId: ms.projectId || null,
@@ -1702,6 +1850,7 @@ export const getFinancialProjectsData = createServerFn({ method: "GET" })
         costStatus,
         awardedBy: decisionMatch?.approvedBy || (isAwarded ? erpMatch?.signedBy : null),
         awardedAt: decisionMatch?.approvedAt ? new Date(decisionMatch.approvedAt).toISOString().split("T")[0] : (isAwarded ? erpMatch?.decisionDate : null),
+        sourcing,
         salesComparison: {
           salesProjectId: matchedSales[0].projectId ?? null,
           salesProjectName: matchedSales[0].projectName ?? null,

@@ -549,7 +549,94 @@ function FinancialPage() {
 
                         {isExpanded && (
                           <TableRow className="bg-muted/15 hover:bg-muted/15 border-b border-border border-l-4 border-l-primary">
-                            <TableCell colSpan={5} className="p-2.5">
+                            <TableCell colSpan={5} className="p-2.5 space-y-2.5">
+                              {/* Sourcing & Contract Allocation Ribbon (Opción A) */}
+                              <div className="rounded-lg border border-border bg-background/80 p-3 shadow-xs font-sans">
+                                <div className="text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground mb-2 flex items-center gap-1.5">
+                                  <span>📦 Sourcing & Contract Allocation</span>
+                                  {item.costStatus === "awarded" ? (
+                                    <span className="text-emerald-600 dark:text-emerald-400 font-semibold">· Adjudicado</span>
+                                  ) : item.costStatus === "projected" ? (
+                                    <span className="text-sky-600 dark:text-sky-400 font-semibold">· Preasignado</span>
+                                  ) : null}
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                                  {/* Steel */}
+                                  <div className="rounded-md border border-border/70 bg-muted/20 p-2">
+                                    <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Steel Plates</div>
+                                    {item.sourcing?.steel ? (
+                                      <div className="mt-0.5">
+                                        <div className="text-xs font-semibold text-foreground truncate" title={item.sourcing.steel.provider}>
+                                          {item.sourcing.steel.provider}
+                                        </div>
+                                        <div className="text-[10.5px] font-mono text-primary mt-0.5 truncate" title={item.sourcing.steel.contractName}>
+                                          {item.sourcing.steel.contractName}
+                                        </div>
+                                      </div>
+                                    ) : (
+                                      <div className="text-[11px] text-muted-foreground/60 italic mt-0.5">Sin asignar</div>
+                                    )}
+                                  </div>
+
+                                  {/* Flanges */}
+                                  <div className="rounded-md border border-border/70 bg-muted/20 p-2">
+                                    <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Flanges</div>
+                                    {item.sourcing?.flanges ? (
+                                      <div className="mt-0.5">
+                                        <div className="text-xs font-semibold text-foreground truncate" title={item.sourcing.flanges.provider}>
+                                          {item.sourcing.flanges.provider}
+                                        </div>
+                                        <div className="text-[10.5px] font-mono text-primary mt-0.5 truncate" title={item.sourcing.flanges.contractName}>
+                                          {item.sourcing.flanges.contractName}
+                                        </div>
+                                      </div>
+                                    ) : (
+                                      <div className="text-[11px] text-muted-foreground/60 italic mt-0.5">Sin asignar</div>
+                                    )}
+                                  </div>
+
+                                  {/* Conversion (Tower Manufacturer) */}
+                                  <div className="rounded-md border border-border/70 bg-muted/20 p-2">
+                                    <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Conversion (Tower Mfr)</div>
+                                    {item.sourcing?.conversion ? (
+                                      <div className="mt-0.5">
+                                        <div className="text-xs font-semibold text-foreground truncate" title={item.sourcing.conversion.manufacturer}>
+                                          {item.sourcing.conversion.manufacturer}
+                                        </div>
+                                        {item.sourcing.conversion.plantLocation && (
+                                          <div className="text-[10.5px] text-muted-foreground mt-0.5 truncate" title={item.sourcing.conversion.plantLocation}>
+                                            {item.sourcing.conversion.plantLocation}
+                                          </div>
+                                        )}
+                                      </div>
+                                    ) : (
+                                      <div className="text-[11px] text-muted-foreground/60 italic mt-0.5">Sin asignar</div>
+                                    )}
+                                  </div>
+
+                                  {/* Internals */}
+                                  <div className="rounded-md border border-border/70 bg-muted/20 p-2">
+                                    <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Internals</div>
+                                    {item.sourcing?.internals && item.sourcing.internals.length > 0 ? (
+                                      <div className="mt-0.5 space-y-0.5 max-h-[54px] overflow-y-auto pr-1">
+                                        {item.sourcing.internals.map((intItem, idx) => (
+                                          <div key={idx} className="text-[11px] flex items-center justify-between gap-1.5 leading-tight">
+                                            <span className="text-muted-foreground truncate" title={intItem.component}>
+                                              {intItem.component}:
+                                            </span>
+                                            <span className="font-semibold text-foreground shrink-0 truncate max-w-[110px]" title={intItem.provider}>
+                                              {intItem.provider}
+                                            </span>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    ) : (
+                                      <div className="text-[11px] text-muted-foreground/60 italic mt-0.5">Sin asignar</div>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+
                               <div className="rounded-lg border border-border bg-background overflow-hidden shadow-xs">
                                 <Table className="tabular-nums table-fixed w-full">
                                   <TableHeader>
