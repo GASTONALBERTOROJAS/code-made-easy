@@ -27,6 +27,19 @@ export const dbCommercialSalesProjectsCostsCleaned = schema02Procesado.table("co
 	fechaRegistro: date("fecha_registro"),
 });
 
+export const dbSalesCalculationTowerMaterials = schema02Procesado.table("sales_calculation_tower_materials", {
+	id: integer("id").primaryKey(),
+	towerKey: text("tower_key").notNull(),
+	componentCategory: text("component_category"),
+	component: text("component").notNull(),
+	platform: text("platform"),
+	brand: text("brand"),
+	yearProduction: integer("year_production").notNull(),
+	region: text("region").notNull(),
+	costEur: doublePrecision("cost_eur"),
+	costUsd: doublePrecision("cost_usd"),
+});
+
 
 export const dbMasterSchedule03Entrega = schema03Entrega.table("db_master_schedule", {
 	msIndex: text("MS_Index"),

@@ -7,6 +7,7 @@ import {
   dbConversionRfqs,
   dbConversionRfqBomItems,
   dbConversionRfqConversionItems,
+  dbSalesCalculationTowerMaterials,
 } from "@/db/migrations/schema";
 import { and, eq, isNotNull } from "drizzle-orm";
 
@@ -89,6 +90,35 @@ export interface SalesGateBreakdown {
   rawTotalTowers: number;
 }
 
+export interface SalesCalculationBreakdown {
+  towerModelKey: string;
+  matchedRegion: string;
+  // Totals for this project (Unitary * wtgCount)
+  steelTotal: number;
+  flangesTotal: number;
+  conversionTotal: number;
+  towerShellTotal: number;
+  internalsBaseTotal: number;
+  damperTotal: number;
+  mvCablesTotal: number;
+  boltsAndAnchorTotal: number;
+  optionalsTotal: number;
+  towerInternalsTotal: number;
+  comparableTotal: number;
+  // Unitary values (€ per WTG)
+  unitSteel: number;
+  unitFlanges: number;
+  unitConversion: number;
+  unitTowerShell: number;
+  unitInternalsBase: number;
+  unitDamper: number;
+  unitMvCables: number;
+  unitBoltsAndAnchor: number;
+  unitOptionals: number;
+  unitTowerInternals: number;
+  unitComparableTotal: number;
+}
+
 export interface FinancialSalesComparison {
   salesProjectId: number | null;
   salesProjectName: string | null;
@@ -107,6 +137,7 @@ export interface FinancialSalesComparison {
   erpComparablePerWtg: number;
   gate3: SalesGateBreakdown | null;
   gate4: SalesGateBreakdown | null;
+  salesCalculation?: SalesCalculationBreakdown | null;
 }
 
 export interface FinancialProjectDetail {
@@ -1278,6 +1309,44 @@ function buildGateBreakdown(
   };
 }
 
+function normalizeTowerKey(raw: string): string {
+  let clean = raw.toLowerCase().replace(/\s+/g, " ").trim();
+  clean = clean.replace(/n133\/4800/g, "n133/4.8");
+  clean = clean.replace(/n149\/4800/g, "n149/4.0-4.5");
+  clean = clean.replace(/n149\/4.0-4.5/g, "n149/4.8");
+  clean = clean.replace(/n149\/5.x/g, "n149/5");
+  clean = clean.replace(/n163\/5.x/g, "n163/5");
+  clean = clean.replace(/n163\/6.x/g, "n163/6");
+  clean = clean.replace(/n175\/6.x/g, "n175/6");
+  clean = clean.replace(/tcs179n-00/g, "tcs179-00");
+  clean = clean.replace(/tcs179n/g, "tcs179");
+  clean = clean.replace(/ts164-01\s*\(n21\)/g, "ts164-01");
+  clean = clean.replace(/ts164\s*\(n21\)/g, "ts164");
+  return clean;
+}
+
+function extractCoreSpec(raw: string): string {
+  const clean = normalizeTowerKey(raw);
+  const modelMatch = clean.match(/(n\d{3}\/[^ ]+)/);
+  const model = modelMatch ? modelMatch[1].replace(".0-4.5", "").replace(".x", "").replace(/ controlled/, "") : "";
+  const heightMatch = clean.match(/(tcs\d+|ts\d+)/);
+  const height = heightMatch ? heightMatch[1] : "";
+  const ccvMatch = clean.match(/\b(ccv|ncv)\b/);
+  const ccv = ccvMatch ? ccvMatch[1] : "";
+  return `${model}__${height}__${ccv}`;
+}
+
+function resolveRegion(country: string, availableRegions: string[]): string {
+  const normCountry = (country || "").trim().toLowerCase();
+  const direct = availableRegions.find((r) => r.toLowerCase() === normCountry);
+  if (direct) return direct;
+  if (normCountry.includes("turkey") || normCountry.includes("turqu")) return "Turkey";
+  if (normCountry.includes("united states") || normCountry.includes("usa") || normCountry.includes("us")) return "Arcosa US";
+  if (normCountry.includes("canada")) return "Canada";
+  if (normCountry.includes("china")) return "China";
+  return "Europe";
+}
+
 export interface SalesSqlProjectComparisonItem {
   projectKey: string;
   projectId: string | null;
@@ -1290,8 +1359,8 @@ export interface SalesSqlProjectComparisonItem {
 
 export const getFinancialProjectsData = createServerFn({ method: "GET" })
   .handler(async () => {
-    // 1. Fetch decisions, Master Schedule, RFQs, and Sales SQL (02_procesado.commercialsales_projects_costs_cleaned)
-    const [dbDecisions, msRows, salesRows, rfqs, rfqBomItems, rfqConvItems] = await Promise.all([
+    // 1. Fetch decisions, Master Schedule, RFQs, Sales SQL, and Sales Calculation materials
+    const [dbDecisions, msRows, salesRows, rfqs, rfqBomItems, rfqConvItems, salesCalcRows] = await Promise.all([
       db.select().from(dbAwardingDecisions).catch(() => []),
       db
         .select()
@@ -1302,7 +1371,116 @@ export const getFinancialProjectsData = createServerFn({ method: "GET" })
       db.select().from(dbConversionRfqs).catch(() => []),
       db.select().from(dbConversionRfqBomItems).catch(() => []),
       db.select().from(dbConversionRfqConversionItems).catch(() => []),
+      db
+        .select({
+          towerKey: dbSalesCalculationTowerMaterials.towerKey,
+          component: dbSalesCalculationTowerMaterials.component,
+          region: dbSalesCalculationTowerMaterials.region,
+          costEur: dbSalesCalculationTowerMaterials.costEur,
+        })
+        .from(dbSalesCalculationTowerMaterials)
+        .where(eq(dbSalesCalculationTowerMaterials.yearProduction, 2027))
+        .catch(() => []),
     ]);
+
+    // Index Sales Calculation materials by tower key & region
+    const salesCalcMap = new Map<string, Map<string, Record<string, number>>>();
+    const salesCalcCoreMap = new Map<string, Map<string, Record<string, number>>>();
+
+    for (const r of salesCalcRows) {
+      const k = (r.towerKey || "").trim().toLowerCase();
+      const reg = (r.region || "Europe").trim();
+      const comp = (r.component || "").trim();
+      const val = Number(r.costEur) || 0;
+
+      if (!salesCalcMap.has(k)) salesCalcMap.set(k, new Map());
+      const regMap = salesCalcMap.get(k)!;
+      if (!regMap.has(reg)) regMap.set(reg, {});
+      regMap.get(reg)![comp] = val;
+
+      const core = extractCoreSpec(r.towerKey || "");
+      if (core && !salesCalcCoreMap.has(core)) {
+        salesCalcCoreMap.set(core, regMap);
+      }
+    }
+
+    const findSalesCalculation = (
+      towerName: string | null | undefined,
+      country: string | null | undefined,
+      wtgCount: number
+    ): SalesCalculationBreakdown | null => {
+      if (!towerName) return null;
+      const raw = towerName.trim().toLowerCase();
+      let regMap = salesCalcMap.get(raw);
+      if (!regMap) {
+        const core = extractCoreSpec(towerName);
+        if (core) regMap = salesCalcCoreMap.get(core);
+      }
+      if (!regMap) return null;
+
+      const availableRegions = Array.from(regMap.keys());
+      const matchedRegion = resolveRegion(country || "", availableRegions);
+      const comps =
+        regMap.get(matchedRegion) ||
+        regMap.get("Europe") ||
+        (availableRegions[0] ? regMap.get(availableRegions[0]) : null);
+      if (!comps) return null;
+
+      const unitSteel = comps["Steel Plates"] || 0;
+      const unitFlanges = comps["Flanges"] || 0;
+      const unitConversion = comps["Conversion"] || 0;
+      const unitTowerShell = comps["Tower Shell"] || (unitSteel + unitFlanges + unitConversion);
+
+      const rawInternals = comps["Tower Internals"] || 0;
+      const unitDamper = comps["Thereof Damper"] || 0;
+      const unitMvCables = comps["Thereof D4K-cable"] || comps["Option: MV Cables Canada/US- CSA/UL Std"] || 0;
+      const unitInternalsBase = Math.max(0, rawInternals - unitDamper - unitMvCables);
+      const unitBoltsAndAnchor = (comps["Tower Bolts Set"] || 0) + (comps["Anchor cage"] || 0);
+
+      let unitOptionals = 0;
+      for (const [cName, cVal] of Object.entries(comps)) {
+        if (
+          cName.startsWith("Option") ||
+          cName.includes("Quality Inspectors") ||
+          cName.includes("Concrete Tower") ||
+          cName.includes("Foundations") ||
+          cName.includes("CBAM")
+        ) {
+          unitOptionals += cVal;
+        }
+      }
+
+      const unitTowerInternals = rawInternals + unitBoltsAndAnchor + unitOptionals;
+      const unitComparableTotal = unitTowerShell + unitTowerInternals;
+      const qty = Math.max(1, wtgCount);
+
+      return {
+        towerModelKey: towerName,
+        matchedRegion,
+        steelTotal: Math.round(unitSteel * qty),
+        flangesTotal: Math.round(unitFlanges * qty),
+        conversionTotal: Math.round(unitConversion * qty),
+        towerShellTotal: Math.round(unitTowerShell * qty),
+        internalsBaseTotal: Math.round(unitInternalsBase * qty),
+        damperTotal: Math.round(unitDamper * qty),
+        mvCablesTotal: Math.round(unitMvCables * qty),
+        boltsAndAnchorTotal: Math.round(unitBoltsAndAnchor * qty),
+        optionalsTotal: Math.round(unitOptionals * qty),
+        towerInternalsTotal: Math.round(unitTowerInternals * qty),
+        comparableTotal: Math.round(unitComparableTotal * qty),
+        unitSteel: Math.round(unitSteel),
+        unitFlanges: Math.round(unitFlanges),
+        unitConversion: Math.round(unitConversion),
+        unitTowerShell: Math.round(unitTowerShell),
+        unitInternalsBase: Math.round(unitInternalsBase),
+        unitDamper: Math.round(unitDamper),
+        unitMvCables: Math.round(unitMvCables),
+        unitBoltsAndAnchor: Math.round(unitBoltsAndAnchor),
+        unitOptionals: Math.round(unitOptionals),
+        unitTowerInternals: Math.round(unitTowerInternals),
+        unitComparableTotal: Math.round(unitComparableTotal),
+      };
+    };
 
     // Index Sales SQL rows by Project_ID and normalized Project_Name
     const salesByProjectId = new Map<string, SalesSqlRow[]>();
@@ -1378,6 +1556,7 @@ export const getFinancialProjectsData = createServerFn({ method: "GET" })
 
       const gate3 = buildGateBreakdown(matchedSales, "Gate 3", p.towersQty);
       const gate4 = buildGateBreakdown(matchedSales, "Gate 4", p.towersQty);
+      const salesCalc = findSalesCalculation(p.towerModel, p.country, p.towersQty);
 
       const salesComparison: FinancialSalesComparison | null =
         matchedSales.length > 0
@@ -1399,6 +1578,7 @@ export const getFinancialProjectsData = createServerFn({ method: "GET" })
               erpComparablePerWtg,
               gate3,
               gate4,
+              salesCalculation: salesCalc,
             }
           : null;
 
@@ -1485,6 +1665,7 @@ export const getFinancialProjectsData = createServerFn({ method: "GET" })
       const erpShellTotal = erpSteelTotal + erpFlangesTotal + erpConversionTotal;
       const erpShellPerWtg = Math.round(erpShellTotal / Math.max(1, wtgCount));
       const erpInternalsPerWtg = Math.round(erpInternalsTotal / Math.max(1, wtgCount));
+      const salesCalc = findSalesCalculation(ms.fullTower, ms.country, wtgCount);
 
       salesSqlComparisons.push({
         projectKey: pKey,
@@ -1511,6 +1692,7 @@ export const getFinancialProjectsData = createServerFn({ method: "GET" })
           erpComparablePerWtg: erpShellPerWtg + erpInternalsPerWtg,
           gate3,
           gate4,
+          salesCalculation: salesCalc,
         },
       });
     }

@@ -46,7 +46,7 @@ export const Route = createFileRoute("/financial")({
   head: () => ({
     meta: [
       { title: "Cost Baseline Comparison — Nordex ERP" },
-      { name: "description", content: "Component-level cost comparison across Gate 3, Gate 4 and Actual Cost." },
+      { name: "description", content: "Component-level cost comparison across Gate 3, Gate 4, Sales Calculation and Actual Cost." },
     ],
   }),
 });
@@ -60,6 +60,8 @@ type ComparisonRow = {
   g3Breakdown: BreakdownLine[];
   g4: number | null;
   g4Breakdown: BreakdownLine[];
+  sc: number | null;
+  scBreakdown: BreakdownLine[];
   erp: number | null;
   erpBreakdown: BreakdownLine[];
 };
@@ -79,6 +81,7 @@ function buildComparisonRows(item: SalesSqlProjectComparisonItem): ComparisonRow
   if (!sc) return [];
   const g3 = sc.gate3 ?? null;
   const g4 = sc.gate4 ?? null;
+  const calc = sc.salesCalculation ?? null;
 
   return [
     {
@@ -95,6 +98,14 @@ function buildComparisonRows(item: SalesSqlProjectComparisonItem): ComparisonRow
         ? [
             { label: "Base Shell", amount: g4.shellRaw > 0 ? g4.shellRaw : null },
             { label: "Adjustment", amount: g4.adjustmentsTotal !== 0 ? g4.adjustmentsTotal : null },
+          ]
+        : [],
+      sc: calc && calc.towerShellTotal > 0 ? calc.towerShellTotal : null,
+      scBreakdown: calc && calc.towerShellTotal > 0
+        ? [
+            { label: "Steel", amount: calc.steelTotal > 0 ? calc.steelTotal : null },
+            { label: "Flanges", amount: calc.flangesTotal > 0 ? calc.flangesTotal : null },
+            { label: "Conversion", amount: calc.conversionTotal > 0 ? calc.conversionTotal : null },
           ]
         : [],
       erp: sc.erpShellTotal > 0 ? sc.erpShellTotal : null,
@@ -120,6 +131,16 @@ function buildComparisonRows(item: SalesSqlProjectComparisonItem): ComparisonRow
             { label: "Optionals", amount: g4.optionalsTotal !== 0 ? g4.optionalsTotal : null },
           ]
         : [],
+      sc: calc && calc.towerInternalsTotal > 0 ? calc.towerInternalsTotal : null,
+      scBreakdown: calc && calc.towerInternalsTotal > 0
+        ? [
+            { label: "Internals Base", amount: calc.internalsBaseTotal > 0 ? calc.internalsBaseTotal : null },
+            { label: "Damper", amount: calc.damperTotal > 0 ? calc.damperTotal : null },
+            { label: "MV Cables", amount: calc.mvCablesTotal > 0 ? calc.mvCablesTotal : null },
+            { label: "Bolts & Anchor", amount: calc.boltsAndAnchorTotal > 0 ? calc.boltsAndAnchorTotal : null },
+            { label: "Optionals", amount: calc.optionalsTotal > 0 ? calc.optionalsTotal : null },
+          ]
+        : [],
       erp: sc.erpInternalsTotal > 0 ? sc.erpInternalsTotal : null,
       erpBreakdown: [
         { label: "Internals Base", amount: sc.erpInternalsBaseTotal > 0 ? sc.erpInternalsBaseTotal : null },
@@ -135,6 +156,8 @@ function buildComparisonRows(item: SalesSqlProjectComparisonItem): ComparisonRow
       g3Breakdown: [],
       g4: g4 ? g4.comparableTotal : null,
       g4Breakdown: [],
+      sc: calc && calc.comparableTotal > 0 ? calc.comparableTotal : null,
+      scBreakdown: [],
       erp: sc.erpComparableTotal > 0 ? sc.erpComparableTotal : null,
       erpBreakdown: [],
     },
@@ -266,14 +289,14 @@ function FinancialPage() {
 
   return (
     <PageShell title="" subtitle="">
-      <div className="max-w-5xl mx-auto space-y-4 pb-10">
+      <div className="max-w-6xl mx-auto space-y-4 pb-10">
         <Card className="border-border rounded-xl shadow-sm bg-card overflow-hidden">
           {/* Top Control Bar */}
           <div className="p-3 border-b border-border flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 bg-muted/20">
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
                 <FileSpreadsheet className="h-4 w-4 text-primary" />
-                Cost Baseline Comparison (Gate 3 · Gate 4 · Actual Cost)
+                Cost Baseline Comparison (Gate 3 · Gate 4 · Sales Calculation · Actual Cost)
               </h3>
               <Badge variant="secondary" className="text-[10px] font-mono">
                 {filteredSalesList.length} projects
@@ -340,16 +363,19 @@ function FinancialPage() {
             <Table className="tabular-nums table-fixed w-full">
               <TableHeader>
                 <TableRow className="bg-primary hover:bg-primary border-b border-primary">
-                  <TableHead className="text-left w-[34%] text-primary-foreground font-bold uppercase text-xs tracking-wider py-2.5 px-4">
+                  <TableHead className="text-left w-[28%] text-primary-foreground font-bold uppercase text-xs tracking-wider py-2.5 px-4">
                     Project
                   </TableHead>
-                  <TableHead className="text-center w-[22%] text-primary-foreground font-bold uppercase text-xs tracking-wider py-2.5 px-3 border-l border-white/20">
+                  <TableHead className="text-center w-[18%] text-primary-foreground font-bold uppercase text-xs tracking-wider py-2.5 px-3 border-l border-white/20">
                     Gate 3
                   </TableHead>
-                  <TableHead className="text-center w-[22%] text-primary-foreground font-bold uppercase text-xs tracking-wider py-2.5 px-3 border-l border-white/20">
+                  <TableHead className="text-center w-[18%] text-primary-foreground font-bold uppercase text-xs tracking-wider py-2.5 px-3 border-l border-white/20">
                     Gate 4
                   </TableHead>
-                  <TableHead className="text-center w-[22%] text-primary-foreground font-bold uppercase text-xs tracking-wider py-2.5 px-3 bg-primary/90 border-l border-white/20">
+                  <TableHead className="text-center w-[18%] text-primary-foreground font-bold uppercase text-xs tracking-wider py-2.5 px-3 border-l border-white/20">
+                    Sales Calculation
+                  </TableHead>
+                  <TableHead className="text-center w-[18%] text-primary-foreground font-bold uppercase text-xs tracking-wider py-2.5 px-3 bg-primary/90 border-l border-white/20">
                     Actual Cost
                   </TableHead>
                 </TableRow>
@@ -357,7 +383,7 @@ function FinancialPage() {
               <TableBody className="text-xs font-mono">
                 {filteredSalesList.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={4} className="py-8 text-center font-sans text-muted-foreground">
+                    <TableCell colSpan={5} className="py-8 text-center font-sans text-muted-foreground">
                       No projects match "{salesSqlSearch}".
                     </TableCell>
                   </TableRow>
@@ -371,6 +397,7 @@ function FinancialPage() {
                     const sc = item.salesComparison;
                     const g3Total = sc?.gate3 ? sc.gate3.comparableTotal : null;
                     const g4Total = sc?.gate4 ? sc.gate4.comparableTotal : null;
+                    const scCalcTotal = sc?.salesCalculation ? sc.salesCalculation.comparableTotal : null;
                     const erpTotal = sc && sc.erpComparableTotal > 0 ? sc.erpComparableTotal : null;
                     const detailRows = isExpanded ? buildComparisonRows(item) : [];
 
@@ -419,6 +446,13 @@ function FinancialPage() {
                           >
                             {fmt(g4Total)}
                           </TableCell>
+                          <TableCell
+                            className={`text-center py-2.5 px-3 align-middle font-bold border-l border-border ${
+                              scCalcTotal !== null ? "text-foreground" : "text-muted-foreground/40 font-normal"
+                            }`}
+                          >
+                            {fmt(scCalcTotal)}
+                          </TableCell>
                           <TableCell className="text-center py-2.5 px-3 align-middle bg-slate-50/70 dark:bg-slate-900/30 border-l border-border">
                             <div
                               className={
@@ -435,21 +469,24 @@ function FinancialPage() {
 
                         {isExpanded && (
                           <TableRow className="bg-muted/15 hover:bg-muted/15 border-b border-border border-l-4 border-l-primary">
-                            <TableCell colSpan={4} className="p-2.5">
+                            <TableCell colSpan={5} className="p-2.5">
                               <div className="rounded-lg border border-border bg-background overflow-hidden shadow-xs">
                                 <Table className="tabular-nums table-fixed w-full">
                                   <TableHeader>
                                     <TableRow className="bg-muted/50 hover:bg-muted/50 border-b border-border">
-                                      <TableHead className="text-center w-[34%] text-foreground/80 font-bold uppercase text-[11.5px] tracking-wider py-2 px-3">
+                                      <TableHead className="text-center w-[28%] text-foreground/80 font-bold uppercase text-[11.5px] tracking-wider py-2 px-3">
                                         Component
                                       </TableHead>
-                                      <TableHead className="text-center w-[22%] text-foreground/80 font-bold uppercase text-[11.5px] tracking-wider py-2 px-3 border-l border-border">
+                                      <TableHead className="text-center w-[18%] text-foreground/80 font-bold uppercase text-[11.5px] tracking-wider py-2 px-3 border-l border-border">
                                         Gate 3
                                       </TableHead>
-                                      <TableHead className="text-center w-[22%] text-foreground/80 font-bold uppercase text-[11.5px] tracking-wider py-2 px-3 border-l border-border">
+                                      <TableHead className="text-center w-[18%] text-foreground/80 font-bold uppercase text-[11.5px] tracking-wider py-2 px-3 border-l border-border">
                                         Gate 4
                                       </TableHead>
-                                      <TableHead className="text-center w-[22%] text-foreground/80 font-bold uppercase text-[11.5px] tracking-wider py-2 px-3 border-l border-border">
+                                      <TableHead className="text-center w-[18%] text-foreground/80 font-bold uppercase text-[11.5px] tracking-wider py-2 px-3 border-l border-border">
+                                        Sales Calculation
+                                      </TableHead>
+                                      <TableHead className="text-center w-[18%] text-foreground/80 font-bold uppercase text-[11.5px] tracking-wider py-2 px-3 border-l border-border">
                                         Actual Cost
                                       </TableHead>
                                     </TableRow>
@@ -472,6 +509,9 @@ function FinancialPage() {
                                         </TableCell>
                                         <TableCell className="py-2.5 px-3 align-middle border-l border-border">
                                           {renderSumCell(r.g4, r.g4Breakdown, fmt)}
+                                        </TableCell>
+                                        <TableCell className="py-2.5 px-3 align-middle border-l border-border">
+                                          {renderSumCell(r.sc, r.scBreakdown, fmt)}
                                         </TableCell>
                                         <TableCell className="py-2.5 px-3 align-middle bg-slate-50/60 dark:bg-slate-900/20 border-l border-border">
                                           {renderSumCell(r.erp, r.erpBreakdown, fmt, renderDeltaBadge(r.erp, r.g4))}
