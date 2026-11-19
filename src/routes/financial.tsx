@@ -172,6 +172,15 @@ function renderSumCell(
   deltaBadge?: ReturnType<typeof renderDeltaBadge>
 ) {
   const hasTotal = total !== null;
+
+  if (!hasTotal && lines.length === 0) {
+    return (
+      <div className="w-full text-center text-muted-foreground/40 font-normal">
+        —
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto w-[185px]">
       {lines.length > 0 && (
@@ -458,13 +467,13 @@ function FinancialPage() {
                                         <TableCell className="text-left font-sans py-2.5 px-4 align-middle font-semibold text-foreground">
                                           {r.label}
                                         </TableCell>
-                                        <TableCell className="py-2.5 px-3 align-bottom border-l border-border">
+                                        <TableCell className="py-2.5 px-3 align-middle border-l border-border">
                                           {renderSumCell(r.g3, r.g3Breakdown, fmt)}
                                         </TableCell>
-                                        <TableCell className="py-2.5 px-3 align-bottom border-l border-border">
+                                        <TableCell className="py-2.5 px-3 align-middle border-l border-border">
                                           {renderSumCell(r.g4, r.g4Breakdown, fmt)}
                                         </TableCell>
-                                        <TableCell className="py-2.5 px-3 align-bottom bg-slate-50/60 dark:bg-slate-900/20 border-l border-border">
+                                        <TableCell className="py-2.5 px-3 align-middle bg-slate-50/60 dark:bg-slate-900/20 border-l border-border">
                                           {renderSumCell(r.erp, r.erpBreakdown, fmt, renderDeltaBadge(r.erp, r.g4))}
                                         </TableCell>
                                       </TableRow>
