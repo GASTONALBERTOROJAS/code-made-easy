@@ -244,16 +244,16 @@ function FinancialPage() {
             <Table className="tabular-nums table-fixed w-full">
               <TableHeader>
                 <TableRow className="bg-primary hover:bg-primary border-b border-primary">
-                  <TableHead className="w-[34%] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-2 px-3">
+                  <TableHead className="text-center w-[34%] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-2 px-3">
                     Project
                   </TableHead>
-                  <TableHead className="text-right w-[22%] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-2 px-3">
+                  <TableHead className="text-center w-[22%] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-2 px-3">
                     Gate 3
                   </TableHead>
-                  <TableHead className="text-right w-[22%] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-2 px-3">
+                  <TableHead className="text-center w-[22%] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-2 px-3">
                     Gate 4
                   </TableHead>
-                  <TableHead className="text-right w-[22%] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-2 px-3 bg-primary/90 border-l border-white/15">
+                  <TableHead className="text-center w-[22%] text-primary-foreground font-bold uppercase text-[11px] tracking-wider py-2 px-3 bg-primary/90 border-l border-white/15">
                     Actual Cost
                   </TableHead>
                 </TableRow>
@@ -325,16 +325,16 @@ function FinancialPage() {
                                 <Table className="tabular-nums table-fixed w-full">
                                   <TableHeader>
                                     <TableRow className="bg-muted/40 hover:bg-muted/40 border-b border-border">
-                                      <TableHead className="w-[34%] text-muted-foreground font-bold uppercase text-[10px] tracking-wider py-1.5 px-3">
+                                      <TableHead className="text-center w-[34%] text-muted-foreground font-bold uppercase text-[10px] tracking-wider py-1.5 px-3">
                                         Component
                                       </TableHead>
-                                      <TableHead className="text-right w-[22%] text-muted-foreground font-bold uppercase text-[10px] tracking-wider py-1.5 px-3">
+                                      <TableHead className="text-center w-[22%] text-muted-foreground font-bold uppercase text-[10px] tracking-wider py-1.5 px-3">
                                         Gate 3
                                       </TableHead>
-                                      <TableHead className="text-right w-[22%] text-muted-foreground font-bold uppercase text-[10px] tracking-wider py-1.5 px-3">
+                                      <TableHead className="text-center w-[22%] text-muted-foreground font-bold uppercase text-[10px] tracking-wider py-1.5 px-3">
                                         Gate 4
                                       </TableHead>
-                                      <TableHead className="text-right w-[22%] text-muted-foreground font-bold uppercase text-[10px] tracking-wider py-1.5 px-3 border-l border-border/50">
+                                      <TableHead className="text-center w-[22%] text-muted-foreground font-bold uppercase text-[10px] tracking-wider py-1.5 px-3 border-l border-border/50">
                                         Actual Cost
                                       </TableHead>
                                     </TableRow>
