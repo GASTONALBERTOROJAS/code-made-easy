@@ -11,3 +11,12 @@ const pool = new Pool({
 });
 
 export const db = drizzle(pool, { schema });
+
+const powerBiConnectionString = (process.env.DATABASE_URL_PBI || process.env.DATABASE_URL || "")
+  .replace(/\/[^/?]+(\?.*)?$/, "/powerbi_reports$1");
+
+const pbiPool = new Pool({
+  connectionString: powerBiConnectionString,
+});
+
+export const pbiDb = drizzle(pbiPool, { schema });

@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { db } from "@/db";
+import { db, pbiDb } from "@/db";
 import {
   dbAwardingDecisions,
   dbCommercialSalesProjectsCostsCleaned,
@@ -7,7 +7,7 @@ import {
   dbConversionRfqs,
   dbConversionRfqBomItems,
   dbConversionRfqConversionItems,
-  dbSalesCalculationTowerMaterials,
+  dbPbiTowerMaterials,
 } from "@/db/migrations/schema";
 import { and, eq, isNotNull } from "drizzle-orm";
 
@@ -1371,15 +1371,15 @@ export const getFinancialProjectsData = createServerFn({ method: "GET" })
       db.select().from(dbConversionRfqs).catch(() => []),
       db.select().from(dbConversionRfqBomItems).catch(() => []),
       db.select().from(dbConversionRfqConversionItems).catch(() => []),
-      db
+      pbiDb
         .select({
-          towerKey: dbSalesCalculationTowerMaterials.towerKey,
-          component: dbSalesCalculationTowerMaterials.component,
-          region: dbSalesCalculationTowerMaterials.region,
-          costEur: dbSalesCalculationTowerMaterials.costEur,
+          towerKey: dbPbiTowerMaterials.key,
+          component: dbPbiTowerMaterials.component,
+          region: dbPbiTowerMaterials.region,
+          costEur: dbPbiTowerMaterials.costCurrency1,
         })
-        .from(dbSalesCalculationTowerMaterials)
-        .where(eq(dbSalesCalculationTowerMaterials.yearProduction, 2027))
+        .from(dbPbiTowerMaterials)
+        .where(eq(dbPbiTowerMaterials.yearProduction, 2027))
         .catch(() => []),
     ]);
 
@@ -1561,25 +1561,25 @@ export const getFinancialProjectsData = createServerFn({ method: "GET" })
       const salesComparison: FinancialSalesComparison | null =
         matchedSales.length > 0
           ? {
-              salesProjectId: matchedSales[0].projectId ?? null,
-              salesProjectName: matchedSales[0].projectName ?? null,
-              erpSteelTotal,
-              erpFlangesTotal,
-              erpConversionTotal,
-              erpShellTotal,
-              erpShellPerWtg,
-              erpInternalsBaseTotal: intSplit.base,
-              erpDamperTotal: intSplit.damper,
-              erpMvCablesTotal: intSplit.mvCables,
-              erpOptionalsTotal: intSplit.optionals,
-              erpInternalsTotal,
-              erpInternalsPerWtg,
-              erpComparableTotal,
-              erpComparablePerWtg,
-              gate3,
-              gate4,
-              salesCalculation: salesCalc,
-            }
+            salesProjectId: matchedSales[0].projectId ?? null,
+            salesProjectName: matchedSales[0].projectName ?? null,
+            erpSteelTotal,
+            erpFlangesTotal,
+            erpConversionTotal,
+            erpShellTotal,
+            erpShellPerWtg,
+            erpInternalsBaseTotal: intSplit.base,
+            erpDamperTotal: intSplit.damper,
+            erpMvCablesTotal: intSplit.mvCables,
+            erpOptionalsTotal: intSplit.optionals,
+            erpInternalsTotal,
+            erpInternalsPerWtg,
+            erpComparableTotal,
+            erpComparablePerWtg,
+            gate3,
+            gate4,
+            salesCalculation: salesCalc,
+          }
           : null;
 
       const isAwarded = (matchingDecision && matchingDecision.status === "Approved") || p.allocationType === "Awarded";

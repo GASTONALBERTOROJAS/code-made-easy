@@ -1,4 +1,4 @@
-import { pgTable, pgSchema, text, bigint, integer, date, boolean, real, doublePrecision, unique, timestamp, jsonb } from "drizzle-orm/pg-core"
+import { pgTable, pgSchema, text, bigint, integer, date, boolean, real, doublePrecision, unique, timestamp, jsonb, numeric } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
 
 export const schema03Entrega = pgSchema("03_entrega");
@@ -38,6 +38,18 @@ export const dbSalesCalculationTowerMaterials = schema02Procesado.table("sales_c
 	region: text("region").notNull(),
 	costEur: doublePrecision("cost_eur"),
 	costUsd: doublePrecision("cost_usd"),
+});
+
+export const dbPbiTowerMaterials = schema03Entrega.table("tower_materials", {
+	key: text("Key"),
+	componentCategory: text("Component_Category"),
+	component: text("Component"),
+	platform: text("Platform"),
+	brand: text("Brand"),
+	yearProduction: integer("Year_Production"),
+	region: text("Region"),
+	costCurrency1: numeric("Cost_Currency1"),
+	costCurrency2: numeric("Cost_Currency2"),
 });
 
 
