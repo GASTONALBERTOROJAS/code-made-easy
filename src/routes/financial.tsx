@@ -331,7 +331,7 @@ function FinancialPage() {
             <Table className="tabular-nums table-fixed w-full">
               <TableHeader>
                 <TableRow className="bg-primary hover:bg-primary border-b border-primary">
-                  <TableHead className="text-center w-[34%] text-primary-foreground font-bold uppercase text-xs tracking-wider py-2.5 px-3">
+                  <TableHead className="text-left w-[34%] text-primary-foreground font-bold uppercase text-xs tracking-wider py-2.5 px-4">
                     Project
                   </TableHead>
                   <TableHead className="text-center w-[22%] text-primary-foreground font-bold uppercase text-xs tracking-wider py-2.5 px-3 border-l border-white/20">
@@ -375,7 +375,7 @@ function FinancialPage() {
                               : "hover:bg-muted/25"
                           }`}
                         >
-                          <TableCell className="font-sans py-2.5 px-3 align-middle">
+                          <TableCell className="font-sans py-2.5 px-4 align-middle">
                             <div className="flex items-start gap-2">
                               <span className="mt-0.5 text-muted-foreground shrink-0">
                                 {isExpanded ? (
@@ -431,7 +431,7 @@ function FinancialPage() {
                                 <Table className="tabular-nums table-fixed w-full">
                                   <TableHeader>
                                     <TableRow className="bg-muted/50 hover:bg-muted/50 border-b border-border">
-                                      <TableHead className="text-center w-[34%] text-foreground/80 font-bold uppercase text-[11.5px] tracking-wider py-2 px-3">
+                                      <TableHead className="text-left w-[34%] text-foreground/80 font-bold uppercase text-[11.5px] tracking-wider py-2 px-4">
                                         Component
                                       </TableHead>
                                       <TableHead className="text-center w-[22%] text-foreground/80 font-bold uppercase text-[11.5px] tracking-wider py-2 px-3 border-l border-border">
@@ -455,7 +455,7 @@ function FinancialPage() {
                                             : "hover:bg-muted/15 border-b border-border/60"
                                         }
                                       >
-                                        <TableCell className="text-center font-sans py-2.5 px-3 align-bottom font-semibold text-foreground">
+                                        <TableCell className="text-left font-sans py-2.5 px-4 align-middle font-semibold text-foreground">
                                           {r.label}
                                         </TableCell>
                                         <TableCell className="py-2.5 px-3 align-bottom border-l border-border">
