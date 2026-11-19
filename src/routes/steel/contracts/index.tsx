@@ -379,7 +379,6 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
     else if (newCur === "CNY") setContractExchangeRate("7.82");
     else if (newCur === "INR") setContractExchangeRate("90.50");
     else if (newCur === "GBP") setContractExchangeRate("0.85");
-    setCurrencies(prev => prev.map(c => ({ ...c, currency: newCur })));
   };
 
   const addCurrency = () => {
@@ -650,7 +649,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
             .filter(c => !c.type || c.type === "Base Price")
             .map(c => ({
               type: "Base Price",
-              currency: contractCurrency,
+              currency: c.currency || contractCurrency,
               basePrice: parseFloat(c.basePrice) || 0,
               conditions: c.conditions || "Base price",
               incoterm: isGlobalIncoterm ? undefined : (c.incoterm || undefined)
@@ -1336,7 +1335,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                   </div>
 
                   <div className="bg-muted/5 border border-border rounded-xl p-3.5 space-y-2.5 shadow-xs">
-                    <div className="hidden md:grid grid-cols-[140px_90px_130px_1fr_40px] gap-3 px-3 pb-1 text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground">
+                    <div className="hidden md:grid grid-cols-[130px_110px_130px_1fr_40px] gap-3 px-3 pb-1 text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground">
                       <div>{t("steel.contracts.details.basePrices.type") || "Tipo"}</div>
                       <div className="text-center">{t("steel.contracts.details.currencies.title") || "Moneda"}</div>
                       <div>{t("steel.contracts.details.basePrices.basePrice") || "Coste"} <span className="text-danger">*</span></div>
@@ -1345,16 +1344,24 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                     </div>
 
                     {currencies.map((curr, idx) => (
-                      <div key={idx} className="grid grid-cols-[140px_90px_130px_1fr_auto] gap-3 items-center bg-background p-2.5 rounded-lg border border-border shadow-xs">
+                      <div key={idx} className="grid grid-cols-[130px_110px_130px_1fr_auto] gap-3 items-center bg-background p-2.5 rounded-lg border border-border shadow-xs">
                         <div>
                           <div className="h-9 flex items-center px-2.5 rounded-md border border-border bg-muted/10 text-[12.5px] font-semibold text-foreground">
                             {curr.type || "Base Price"}
                           </div>
                         </div>
                         <div>
-                          <div className="h-9 flex items-center justify-center px-2 rounded-md border border-primary/20 bg-primary/5 text-[12px] font-bold text-primary select-none">
-                            {contractCurrency}/t
-                          </div>
+                          <select
+                            value={curr.currency || contractCurrency}
+                            onChange={e => updateCurrency(idx, "currency", e.target.value)}
+                            className="h-9 w-full px-2 rounded-md border border-border bg-background text-[12px] font-bold text-foreground focus:ring-1 focus:ring-primary focus:outline-none cursor-pointer"
+                          >
+                            <option value="EUR">EUR (€/t)</option>
+                            <option value="USD">USD ($/t)</option>
+                            <option value="CNY">CNY (¥/t)</option>
+                            <option value="GBP">GBP (£/t)</option>
+                            <option value="INR">INR (₹/t)</option>
+                          </select>
                         </div>
                         <div className="relative">
                           <Input 
@@ -1363,10 +1370,10 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                             value={curr.basePrice} 
                             onChange={e => updateCurrency(idx, "basePrice", e.target.value)} 
                             placeholder="0.00" 
-                            className="h-9 text-[13px] font-semibold pr-10 text-right" 
+                            className="h-9 text-[13px] font-semibold pr-12 text-right" 
                           />
                           <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-muted-foreground pointer-events-none">
-                            {contractCurrency}
+                            {curr.currency || contractCurrency}
                           </span>
                         </div>
                         <div>

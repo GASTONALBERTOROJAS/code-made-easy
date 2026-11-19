@@ -1278,7 +1278,7 @@ function ContractDetail() {
                               )}
                             </td>
                             <td className="px-2 py-2 align-middle">
-                              <div className="flex items-center gap-1 justify-end">
+                              <div className="flex items-center gap-1.5 justify-end">
                                 <Input
                                   type="number"
                                   step="any"
@@ -1288,14 +1288,25 @@ function ContractDetail() {
                                   onChange={e => {
                                     const newCur = [...draftCurrencies];
                                     newCur[i].basePrice = e.target.value;
-                                    newCur[i].currency = contractCurrency;
                                     setDraftCurrencies(newCur);
                                   }}
                                   className="h-8 w-24 text-[12px] px-2 text-right font-mono font-semibold bg-background border-border/80"
                                 />
-                                <span className="h-8 px-2 rounded-md border border-primary/20 bg-primary/5 flex items-center text-[10.5px] font-bold text-primary select-none whitespace-nowrap">
-                                  {contractCurrency}/ton
-                                </span>
+                                <select
+                                  value={c.currency || contractCurrency}
+                                  onChange={e => {
+                                    const newCur = [...draftCurrencies];
+                                    newCur[i].currency = e.target.value;
+                                    setDraftCurrencies(newCur);
+                                  }}
+                                  className="h-8 px-1.5 rounded-md border border-primary/20 bg-primary/5 text-[11px] font-bold text-primary select-none focus:outline-none cursor-pointer"
+                                >
+                                  <option value="EUR">EUR/ton</option>
+                                  <option value="USD">USD/ton</option>
+                                  <option value="CNY">CNY/ton</option>
+                                  <option value="GBP">GBP/ton</option>
+                                  <option value="INR">INR/ton</option>
+                                </select>
                               </div>
                             </td>
                             <td className="px-1 py-2 align-middle text-right">
