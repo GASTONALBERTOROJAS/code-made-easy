@@ -334,13 +334,13 @@ function FinancialPage() {
                   <TableHead className="text-center w-[34%] text-primary-foreground font-bold uppercase text-xs tracking-wider py-2.5 px-3">
                     Project
                   </TableHead>
-                  <TableHead className="text-center w-[22%] text-primary-foreground font-bold uppercase text-xs tracking-wider py-2.5 px-3">
+                  <TableHead className="text-center w-[22%] text-primary-foreground font-bold uppercase text-xs tracking-wider py-2.5 px-3 border-l border-white/20">
                     Gate 3
                   </TableHead>
-                  <TableHead className="text-center w-[22%] text-primary-foreground font-bold uppercase text-xs tracking-wider py-2.5 px-3">
+                  <TableHead className="text-center w-[22%] text-primary-foreground font-bold uppercase text-xs tracking-wider py-2.5 px-3 border-l border-white/20">
                     Gate 4
                   </TableHead>
-                  <TableHead className="text-center w-[22%] text-primary-foreground font-bold uppercase text-xs tracking-wider py-2.5 px-3 bg-primary/90 border-l border-white/15">
+                  <TableHead className="text-center w-[22%] text-primary-foreground font-bold uppercase text-xs tracking-wider py-2.5 px-3 bg-primary/90 border-l border-white/20">
                     Actual Cost
                   </TableHead>
                 </TableRow>
@@ -397,20 +397,20 @@ function FinancialPage() {
                             </div>
                           </TableCell>
                           <TableCell
-                            className={`text-center py-2.5 px-3 align-middle font-bold ${
+                            className={`text-center py-2.5 px-3 align-middle font-bold border-l border-border ${
                               g3Total !== null ? "text-foreground" : "text-muted-foreground/40 font-normal"
                             }`}
                           >
                             {fmt(g3Total)}
                           </TableCell>
                           <TableCell
-                            className={`text-center py-2.5 px-3 align-middle font-bold ${
+                            className={`text-center py-2.5 px-3 align-middle font-bold border-l border-border ${
                               g4Total !== null ? "text-foreground" : "text-muted-foreground/40 font-normal"
                             }`}
                           >
                             {fmt(g4Total)}
                           </TableCell>
-                          <TableCell className="text-center py-2.5 px-3 align-middle bg-slate-50/70 dark:bg-slate-900/30 border-l border-border/50">
+                          <TableCell className="text-center py-2.5 px-3 align-middle bg-slate-50/70 dark:bg-slate-900/30 border-l border-border">
                             <div
                               className={
                                 erpTotal !== null
@@ -434,13 +434,13 @@ function FinancialPage() {
                                       <TableHead className="text-center w-[34%] text-foreground/80 font-bold uppercase text-[11.5px] tracking-wider py-2 px-3">
                                         Component
                                       </TableHead>
-                                      <TableHead className="text-center w-[22%] text-foreground/80 font-bold uppercase text-[11.5px] tracking-wider py-2 px-3">
+                                      <TableHead className="text-center w-[22%] text-foreground/80 font-bold uppercase text-[11.5px] tracking-wider py-2 px-3 border-l border-border">
                                         Gate 3
                                       </TableHead>
-                                      <TableHead className="text-center w-[22%] text-foreground/80 font-bold uppercase text-[11.5px] tracking-wider py-2 px-3">
+                                      <TableHead className="text-center w-[22%] text-foreground/80 font-bold uppercase text-[11.5px] tracking-wider py-2 px-3 border-l border-border">
                                         Gate 4
                                       </TableHead>
-                                      <TableHead className="text-center w-[22%] text-foreground/80 font-bold uppercase text-[11.5px] tracking-wider py-2 px-3 border-l border-border/50">
+                                      <TableHead className="text-center w-[22%] text-foreground/80 font-bold uppercase text-[11.5px] tracking-wider py-2 px-3 border-l border-border">
                                         Actual Cost
                                       </TableHead>
                                     </TableRow>
@@ -458,13 +458,13 @@ function FinancialPage() {
                                         <TableCell className="text-center font-sans py-2.5 px-3 align-bottom font-semibold text-foreground">
                                           {r.label}
                                         </TableCell>
-                                        <TableCell className="py-2.5 px-3 align-bottom">
+                                        <TableCell className="py-2.5 px-3 align-bottom border-l border-border">
                                           {renderSumCell(r.g3, r.g3Breakdown, fmt)}
                                         </TableCell>
-                                        <TableCell className="py-2.5 px-3 align-bottom">
+                                        <TableCell className="py-2.5 px-3 align-bottom border-l border-border">
                                           {renderSumCell(r.g4, r.g4Breakdown, fmt)}
                                         </TableCell>
-                                        <TableCell className="py-2.5 px-3 align-bottom bg-slate-50/60 dark:bg-slate-900/20 border-l border-border/50">
+                                        <TableCell className="py-2.5 px-3 align-bottom bg-slate-50/60 dark:bg-slate-900/20 border-l border-border">
                                           {renderSumCell(r.erp, r.erpBreakdown, fmt, renderDeltaBadge(r.erp, r.g4))}
                                         </TableCell>
                                       </TableRow>
