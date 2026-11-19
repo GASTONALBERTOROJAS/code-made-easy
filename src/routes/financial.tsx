@@ -165,29 +165,47 @@ function renderDeltaBadge(actual: number | null, baseline: number | null) {
   );
 }
 
-function renderBreakdownList(
+function renderSumCell(
+  total: number | null,
   lines: BreakdownLine[],
-  fmt: (v: number | null | undefined) => string
+  fmt: (v: number | null | undefined) => string,
+  deltaBadge?: ReturnType<typeof renderDeltaBadge>
 ) {
-  if (lines.length === 0) return null;
+  const hasTotal = total !== null;
   return (
-    <div className="mx-auto max-w-[185px] mt-1.5 rounded-md bg-muted/40 px-2.5 py-1.5 space-y-0.5 text-[11px] font-normal text-muted-foreground">
-      {lines.map((line) => {
-        const formatted = fmt(line.amount);
-        const isEmpty = formatted === "—";
-        return (
-          <div key={line.label} className="flex items-center justify-between gap-2">
-            <span className="font-sans truncate">{line.label}</span>
-            <span
-              className={`font-mono shrink-0 ${
-                isEmpty ? "text-muted-foreground/40" : "text-foreground/90 font-medium"
-              }`}
-            >
-              {formatted}
-            </span>
-          </div>
-        );
-      })}
+    <div className="mx-auto w-[185px]">
+      {lines.length > 0 && (
+        <div className="space-y-0.5 text-[11px] font-normal text-muted-foreground pb-1.5 mb-1.5 border-b border-border/80">
+          {lines.map((line) => {
+            const formatted = fmt(line.amount);
+            const isEmpty = formatted === "—";
+            return (
+              <div key={line.label} className="flex items-center justify-between gap-2">
+                <span className="font-sans truncate">{line.label}</span>
+                <span
+                  className={`font-mono shrink-0 ${
+                    isEmpty ? "text-muted-foreground/40" : "text-foreground/90 font-medium"
+                  }`}
+                >
+                  {formatted}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <div className="text-right">
+        <div
+          className={
+            hasTotal
+              ? "text-[13px] font-bold text-foreground"
+              : "text-muted-foreground/40 font-normal"
+          }
+        >
+          {fmt(total)}
+        </div>
+        {deltaBadge}
+      </div>
     </div>
   );
 }
@@ -437,45 +455,17 @@ function FinancialPage() {
                                             : "hover:bg-muted/15 border-b border-border/60"
                                         }
                                       >
-                                        <TableCell className="text-center font-sans py-2.5 px-3 align-top font-semibold text-foreground">
+                                        <TableCell className="text-center font-sans py-2.5 px-3 align-bottom font-semibold text-foreground">
                                           {r.label}
                                         </TableCell>
-                                        <TableCell className="text-center py-2.5 px-3 align-top">
-                                          <div
-                                            className={
-                                              r.g3 !== null
-                                                ? "text-[13px] font-bold text-foreground"
-                                                : "text-muted-foreground/40 font-normal"
-                                            }
-                                          >
-                                            {fmt(r.g3)}
-                                          </div>
-                                          {renderBreakdownList(r.g3Breakdown, fmt)}
+                                        <TableCell className="py-2.5 px-3 align-bottom">
+                                          {renderSumCell(r.g3, r.g3Breakdown, fmt)}
                                         </TableCell>
-                                        <TableCell className="text-center py-2.5 px-3 align-top">
-                                          <div
-                                            className={
-                                              r.g4 !== null
-                                                ? "text-[13px] font-bold text-foreground"
-                                                : "text-muted-foreground/40 font-normal"
-                                            }
-                                          >
-                                            {fmt(r.g4)}
-                                          </div>
-                                          {renderBreakdownList(r.g4Breakdown, fmt)}
+                                        <TableCell className="py-2.5 px-3 align-bottom">
+                                          {renderSumCell(r.g4, r.g4Breakdown, fmt)}
                                         </TableCell>
-                                        <TableCell className="text-center py-2.5 px-3 align-top bg-slate-50/60 dark:bg-slate-900/20 border-l border-border/50">
-                                          <div
-                                            className={
-                                              r.erp !== null
-                                                ? "text-[13px] font-bold text-foreground"
-                                                : "text-muted-foreground/40 font-normal"
-                                            }
-                                          >
-                                            {fmt(r.erp)}
-                                          </div>
-                                          {renderDeltaBadge(r.erp, r.g4)}
-                                          {renderBreakdownList(r.erpBreakdown, fmt)}
+                                        <TableCell className="py-2.5 px-3 align-bottom bg-slate-50/60 dark:bg-slate-900/20 border-l border-border/50">
+                                          {renderSumCell(r.erp, r.erpBreakdown, fmt, renderDeltaBadge(r.erp, r.g4))}
                                         </TableCell>
                                       </TableRow>
                                     ))}
