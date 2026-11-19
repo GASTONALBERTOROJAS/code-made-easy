@@ -307,13 +307,13 @@ function FinancialPage() {
                               </div>
                             </div>
                           </TableCell>
-                          <TableCell className="text-right py-2.5 px-3 align-middle font-bold text-foreground">
+                          <TableCell className="text-center py-2.5 px-3 align-middle font-bold text-foreground">
                             {fmt(g3Total)}
                           </TableCell>
-                          <TableCell className="text-right py-2.5 px-3 align-middle font-bold text-foreground">
+                          <TableCell className="text-center py-2.5 px-3 align-middle font-bold text-foreground">
                             {fmt(g4Total)}
                           </TableCell>
-                          <TableCell className="text-right py-2.5 px-3 align-middle font-bold text-foreground bg-slate-50/70 dark:bg-slate-900/30 border-l border-border/50">
+                          <TableCell className="text-center py-2.5 px-3 align-middle font-bold text-foreground bg-slate-50/70 dark:bg-slate-900/30 border-l border-border/50">
                             {fmt(erpTotal)}
                           </TableCell>
                         </TableRow>
@@ -349,13 +349,13 @@ function FinancialPage() {
                                             : "hover:bg-muted/15 border-b border-border/60"
                                         }
                                       >
-                                        <TableCell className="font-sans py-2 px-3 align-top font-semibold text-foreground">
+                                        <TableCell className="text-center font-sans py-2 px-3 align-top font-semibold text-foreground">
                                           {r.label}
                                         </TableCell>
-                                        <TableCell className="text-right py-2 px-3 align-top">
+                                        <TableCell className="text-center py-2 px-3 align-top">
                                           <div className="font-bold text-foreground">{fmt(r.g3)}</div>
                                           {r.g3Breakdown.length > 0 && (
-                                            <div className="mt-1 space-y-0.5 text-[10.5px] font-normal text-muted-foreground border-t border-border/50 pt-1">
+                                            <div className="mx-auto max-w-[175px] mt-1 space-y-0.5 text-[10.5px] font-normal text-muted-foreground border-t border-border/50 pt-1">
                                               {r.g3Breakdown.map((line) => (
                                                 <div key={line.label} className="flex items-center justify-between gap-2">
                                                   <span className="font-sans truncate">{line.label}</span>
@@ -367,10 +367,10 @@ function FinancialPage() {
                                             </div>
                                           )}
                                         </TableCell>
-                                        <TableCell className="text-right py-2 px-3 align-top">
+                                        <TableCell className="text-center py-2 px-3 align-top">
                                           <div className="font-bold text-foreground">{fmt(r.g4)}</div>
                                           {r.g4Breakdown.length > 0 && (
-                                            <div className="mt-1 space-y-0.5 text-[10.5px] font-normal text-muted-foreground border-t border-border/50 pt-1">
+                                            <div className="mx-auto max-w-[175px] mt-1 space-y-0.5 text-[10.5px] font-normal text-muted-foreground border-t border-border/50 pt-1">
                                               {r.g4Breakdown.map((line) => (
                                                 <div key={line.label} className="flex items-center justify-between gap-2">
                                                   <span className="font-sans truncate">{line.label}</span>
@@ -382,10 +382,10 @@ function FinancialPage() {
                                             </div>
                                           )}
                                         </TableCell>
-                                        <TableCell className="text-right py-2 px-3 align-top bg-slate-50/60 dark:bg-slate-900/20 border-l border-border/50">
+                                        <TableCell className="text-center py-2 px-3 align-top bg-slate-50/60 dark:bg-slate-900/20 border-l border-border/50">
                                           <div className="font-bold text-foreground">{fmt(r.erp)}</div>
                                           {r.erpBreakdown.length > 0 && (
-                                            <div className="mt-1 space-y-0.5 text-[10.5px] font-normal text-muted-foreground border-t border-border/50 pt-1">
+                                            <div className="mx-auto max-w-[175px] mt-1 space-y-0.5 text-[10.5px] font-normal text-muted-foreground border-t border-border/50 pt-1">
                                               {r.erpBreakdown.map((line) => (
                                                 <div key={line.label} className="flex items-center justify-between gap-2">
                                                   <span className="font-sans truncate">{line.label}</span>
