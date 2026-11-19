@@ -246,16 +246,29 @@ function FinancialPage() {
   const loaderData = Route.useLoaderData();
   const salesSqlComparisons: SalesSqlProjectComparisonItem[] = loaderData?.salesSqlComparisons || [];
   const [salesSqlSearch, setSalesSqlSearch] = useState("");
-  const [onlyWithActualCost, setOnlyWithActualCost] = useState(false);
+  const [costFilter, setCostFilter] = useState<"all" | "awarded" | "projected" | "with_cost">("all");
   const [salesUnitMode, setSalesUnitMode] = useState<"total" | "per_wtg">("total");
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() => new Set());
+
+  const awardedCount = useMemo(
+    () => salesSqlComparisons.filter((p) => p.costStatus === "awarded").length,
+    [salesSqlComparisons]
+  );
+  const projectedCount = useMemo(
+    () => salesSqlComparisons.filter((p) => p.costStatus === "projected").length,
+    [salesSqlComparisons]
+  );
+  const withCostCount = useMemo(
+    () => salesSqlComparisons.filter((p) => p.costStatus !== "none").length,
+    [salesSqlComparisons]
+  );
 
   const filteredSalesList = useMemo(() => {
     const q = salesSqlSearch.trim().toLowerCase();
     return salesSqlComparisons.filter((item) => {
-      if (onlyWithActualCost && !(item.salesComparison && item.salesComparison.erpComparableTotal > 0)) {
-        return false;
-      }
+      if (costFilter === "awarded" && item.costStatus !== "awarded") return false;
+      if (costFilter === "projected" && item.costStatus !== "projected") return false;
+      if (costFilter === "with_cost" && item.costStatus === "none") return false;
       if (!q) return true;
       return (
         item.projectName.toLowerCase().includes(q) ||
@@ -264,7 +277,7 @@ function FinancialPage() {
         (item.projectId || "").toLowerCase().includes(q)
       );
     });
-  }, [salesSqlComparisons, salesSqlSearch, onlyWithActualCost]);
+  }, [salesSqlComparisons, salesSqlSearch, costFilter]);
 
   const toggleProjectRow = (key: string) => {
     setExpandedKeys((prev) => {
@@ -314,20 +327,39 @@ function FinancialPage() {
                 />
               </div>
 
-              <div className="inline-flex rounded-md border border-border bg-background p-0.5 text-[11px]">
+              <div className="inline-flex rounded-md border border-border bg-background p-0.5 text-[11px] gap-0.5">
                 <button
                   type="button"
-                  onClick={() => setOnlyWithActualCost(false)}
-                  className={`px-2.5 py-1 rounded font-semibold ${!onlyWithActualCost ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
+                  onClick={() => setCostFilter("all")}
+                  className={`px-2 py-1 rounded font-semibold transition-colors ${costFilter === "all" ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"}`}
                 >
-                  All
+                  All ({salesSqlComparisons.length})
                 </button>
                 <button
                   type="button"
-                  onClick={() => setOnlyWithActualCost(true)}
-                  className={`px-2.5 py-1 rounded font-semibold ${onlyWithActualCost ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
+                  onClick={() => setCostFilter("awarded")}
+                  className={`px-2 py-1 rounded font-semibold transition-colors flex items-center gap-1 ${costFilter === "awarded" ? "bg-emerald-600 text-white shadow-xs" : "text-muted-foreground hover:text-foreground"}`}
+                  title="Only projects with approved Awarding decision"
                 >
-                  With Actual Cost
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block" />
+                  Actual ({awardedCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCostFilter("projected")}
+                  className={`px-2 py-1 rounded font-semibold transition-colors flex items-center gap-1 ${costFilter === "projected" ? "bg-sky-600 text-white shadow-xs" : "text-muted-foreground hover:text-foreground"}`}
+                  title="Projects with preassigned module contracts"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-sky-400 inline-block" />
+                  Projected ({projectedCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCostFilter("with_cost")}
+                  className={`px-2 py-1 rounded font-semibold transition-colors ${costFilter === "with_cost" ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"}`}
+                  title="All projects that have either Actual or Projected cost"
+                >
+                  Any Cost ({withCostCount})
                 </button>
               </div>
 
@@ -376,7 +408,7 @@ function FinancialPage() {
                     Sales Calculation
                   </TableHead>
                   <TableHead className="text-center w-[18%] text-primary-foreground font-bold uppercase text-xs tracking-wider py-2.5 px-3 bg-primary/90 border-l border-white/20">
-                    Actual Cost
+                    Actual / Projected Cost
                   </TableHead>
                 </TableRow>
               </TableHeader>
@@ -457,13 +489,34 @@ function FinancialPage() {
                             <div
                               className={
                                 erpTotal !== null
-                                  ? "font-bold text-foreground"
+                                  ? item.costStatus === "awarded"
+                                    ? "font-bold text-foreground text-[13px]"
+                                    : "font-semibold text-sky-700 dark:text-sky-400 text-[13px]"
                                   : "text-muted-foreground/40 font-normal"
                               }
                             >
                               {fmt(erpTotal)}
                             </div>
-                            {renderDeltaBadge(erpTotal, g4Total)}
+                            {erpTotal !== null && (
+                              <div className="flex items-center justify-center gap-1.5 mt-1 flex-wrap">
+                                {item.costStatus === "awarded" ? (
+                                  <span
+                                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 shadow-2xs"
+                                    title="Coste definitivo cerrado y aprobado por el comité de Awarding"
+                                  >
+                                    ✓ ACTUAL
+                                  </span>
+                                ) : item.costStatus === "projected" ? (
+                                  <span
+                                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-sky-500/15 text-sky-700 dark:text-sky-400 border border-sky-500/30 shadow-2xs"
+                                    title="Coste proyectado basado en contratos preasignados (Pendiente de Awarding)"
+                                  >
+                                    ◌ PROJECTED
+                                  </span>
+                                ) : null}
+                                {renderDeltaBadge(erpTotal, g4Total)}
+                              </div>
+                            )}
                           </TableCell>
                         </TableRow>
 
@@ -487,7 +540,7 @@ function FinancialPage() {
                                         Sales Calculation
                                       </TableHead>
                                       <TableHead className="text-center w-[18%] text-foreground/80 font-bold uppercase text-[11.5px] tracking-wider py-2 px-3 border-l border-border">
-                                        Actual Cost
+                                        {item.costStatus === "awarded" ? "Actual Cost (Awarded)" : "Projected Cost (Preassigned)"}
                                       </TableHead>
                                     </TableRow>
                                   </TableHeader>
@@ -514,7 +567,25 @@ function FinancialPage() {
                                           {renderSumCell(r.sc, r.scBreakdown, fmt)}
                                         </TableCell>
                                         <TableCell className="py-2.5 px-3 align-middle bg-slate-50/60 dark:bg-slate-900/20 border-l border-border">
-                                          {renderSumCell(r.erp, r.erpBreakdown, fmt, renderDeltaBadge(r.erp, r.g4))}
+                                          {renderSumCell(
+                                            r.erp,
+                                            r.erpBreakdown,
+                                            fmt,
+                                            <div className="flex items-center justify-end gap-1.5 mt-1 flex-wrap">
+                                              {r.isTotal && r.erp !== null && (
+                                                item.costStatus === "awarded" ? (
+                                                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30">
+                                                    ✓ ACTUAL
+                                                  </span>
+                                                ) : item.costStatus === "projected" ? (
+                                                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold bg-sky-500/15 text-sky-700 dark:text-sky-400 border border-sky-500/30">
+                                                    ◌ PROJECTED
+                                                  </span>
+                                                ) : null
+                                              )}
+                                              {renderDeltaBadge(r.erp, r.g4)}
+                                            </div>
+                                          )}
                                         </TableCell>
                                       </TableRow>
                                     ))}

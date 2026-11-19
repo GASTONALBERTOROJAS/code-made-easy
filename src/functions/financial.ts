@@ -1347,6 +1347,8 @@ function resolveRegion(country: string, availableRegions: string[]): string {
   return "Europe";
 }
 
+export type FinancialCostStatus = "awarded" | "projected" | "none";
+
 export interface SalesSqlProjectComparisonItem {
   projectKey: string;
   projectId: string | null;
@@ -1354,6 +1356,9 @@ export interface SalesSqlProjectComparisonItem {
   country: string;
   towerModel: string;
   wtgCount: number;
+  costStatus: FinancialCostStatus;
+  awardedBy?: string | null;
+  awardedAt?: string | null;
   salesComparison: FinancialSalesComparison;
 }
 
@@ -1662,9 +1667,29 @@ export const getFinancialProjectsData = createServerFn({ method: "GET" })
         erpInternalsTotal = Math.round(erpInternalsBaseTotal + erpDamperTotal + erpMvCablesTotal + erpOptionalsTotal);
       }
 
+      const decisionMatch = dbDecisions.find(
+        (d) =>
+          d.projectName?.trim().toLowerCase() === pName.trim().toLowerCase() ||
+          d.projectKey?.trim().toLowerCase() === pKey.trim().toLowerCase() ||
+          (ms.projectId && d.projectKey?.trim().toLowerCase() === ms.projectId.trim().toLowerCase())
+      );
+
+      const isAwarded =
+        (decisionMatch && (decisionMatch.status === "Approved" || decisionMatch.status === "awarded")) ||
+        erpMatch?.allocationType === "Awarded";
+
       const erpShellTotal = erpSteelTotal + erpFlangesTotal + erpConversionTotal;
       const erpShellPerWtg = Math.round(erpShellTotal / Math.max(1, wtgCount));
       const erpInternalsPerWtg = Math.round(erpInternalsTotal / Math.max(1, wtgCount));
+      const erpTotal = erpShellTotal + erpInternalsTotal;
+
+      const costStatus: FinancialCostStatus =
+        isAwarded && erpTotal > 0
+          ? "awarded"
+          : erpTotal > 0
+          ? "projected"
+          : "none";
+
       const salesCalc = findSalesCalculation(ms.fullTower, ms.country, wtgCount);
 
       salesSqlComparisons.push({
@@ -1674,6 +1699,9 @@ export const getFinancialProjectsData = createServerFn({ method: "GET" })
         country: ms.country || "Europe",
         towerModel: ms.fullTower || "Standard",
         wtgCount,
+        costStatus,
+        awardedBy: decisionMatch?.approvedBy || (isAwarded ? erpMatch?.signedBy : null),
+        awardedAt: decisionMatch?.approvedAt ? new Date(decisionMatch.approvedAt).toISOString().split("T")[0] : (isAwarded ? erpMatch?.decisionDate : null),
         salesComparison: {
           salesProjectId: matchedSales[0].projectId ?? null,
           salesProjectName: matchedSales[0].projectName ?? null,
