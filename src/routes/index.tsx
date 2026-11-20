@@ -52,14 +52,14 @@ function RolePicker() {
       </header>
 
       <main className="flex-1 flex flex-col items-center justify-center px-6 lg:px-12 py-10">
-        <div className="max-w-[1180px] w-full">
+        <div className="max-w-[960px] w-full">
           <div className="text-center mb-10">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.18em] text-primary bg-primary-tint px-3 py-1 rounded-full">
               {t("landing.kicker")}
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {ROLES.filter((r) => r.id !== "director").map((r) => {
               const Icon = ICONS[r.id];
               return (
