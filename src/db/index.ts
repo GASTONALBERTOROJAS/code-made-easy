@@ -6,8 +6,25 @@ import * as dotenv from "dotenv";
 
 dotenv.config();
 
+function resolveSslConfig(connectionString: string | undefined): boolean | { rejectUnauthorized: boolean } | undefined {
+  if (!connectionString) return undefined;
+  if (process.env.PGSSLMODE === "disable") return false;
+  const requiresSsl =
+    process.env.PGSSLMODE === "require" ||
+    process.env.PGSSLMODE === "verify-full" ||
+    connectionString.includes("sslmode=require") ||
+    connectionString.includes(".postgres.database.azure.com");
+  if (!requiresSsl) return undefined;
+  return {
+    rejectUnauthorized: process.env.PGSSL_REJECT_UNAUTHORIZED === "true",
+  };
+}
+
+const mainConnectionString = process.env.DATABASE_URL;
+
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
+  connectionString: mainConnectionString,
+  ssl: resolveSslConfig(mainConnectionString),
 });
 
 export const db = drizzle(pool, { schema });
@@ -17,6 +34,7 @@ const powerBiConnectionString = (process.env.DATABASE_URL_PBI || process.env.DAT
 
 const pbiPool = new Pool({
   connectionString: powerBiConnectionString,
+  ssl: resolveSslConfig(powerBiConnectionString),
 });
 
 export const pbiDb = drizzle(pbiPool, { schema });

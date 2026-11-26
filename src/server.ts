@@ -69,6 +69,26 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
+      const url = new URL(request.url);
+      if (url.pathname === "/health" && (request.method === "GET" || request.method === "HEAD")) {
+        return new Response(
+          request.method === "HEAD"
+            ? null
+            : JSON.stringify({
+                status: "ok",
+                service: "vega-erp",
+                timestamp: new Date().toISOString(),
+              }),
+          {
+            status: 200,
+            headers: {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+            },
+          },
+        );
+      }
+
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       return await normalizeCatastrophicSsrResponse(response);
