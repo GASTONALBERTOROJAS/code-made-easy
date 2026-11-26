@@ -1,5 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { getRfqByToken, submitQuoteByToken, type PortalContractMatrixEntry } from "@/functions/conversion-rfqs";
+import {
+  getRfqByToken,
+  submitQuoteByToken,
+  type PortalContractMatrixEntry,
+  type SubmitQuoteReceiptResult,
+} from "@/functions/conversion-rfqs";
 import { useState, useEffect, useMemo, Fragment } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -105,6 +110,9 @@ import {
   Calendar,
   Plus,
   Trash2,
+  Download,
+  Mail,
+  ExternalLink,
 } from "lucide-react";
 
 interface PortalQuoteData {
@@ -113,6 +121,7 @@ interface PortalQuoteData {
   bomItems: any[];
   conversionItems: any[];
   steelContractsDB?: any[];
+  manufacturerEmails?: string[];
 }
 
 export type EditableNum = number | "";
@@ -978,6 +987,10 @@ function PortalQuotePage() {
   const [steelTariff, setSteelTariff] = useState<string>(() => data?.rfq?.steelTariff || "0.0%");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [submittedCopyEmail, setSubmittedCopyEmail] = useState<string>(
+    () => data?.rfq?.submittedCopyEmail || ""
+  );
+  const [submitReceipt, setSubmitReceipt] = useState<SubmitQuoteReceiptResult | null>(null);
 
   // Direct Procurement Matrix Rows (Steel Plates, Flanges, Door Frames)
   const [steelMatrix, setSteelMatrix] = useState<MatrixRowData[]>(() =>
@@ -1458,18 +1471,89 @@ function PortalQuotePage() {
   }
   
   if (success) {
+    const handleDownloadReceiptPdf = () => {
+      if (!submitReceipt?.pdfBase64) return;
+      const byteCharacters = atob(submitReceipt.pdfBase64);
+      const byteNumbers = new Array<number>(byteCharacters.length);
+      for (let i = 0; i < byteCharacters.length; i++) {
+        byteNumbers[i] = byteCharacters.charCodeAt(i);
+      }
+      const blob = new Blob([new Uint8Array(byteNumbers)], { type: "application/pdf" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = submitReceipt.pdfFilename || "Nordex_Quotation_Copy.pdf";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    };
+
     return (
       <div className="min-h-screen flex items-center justify-center bg-background p-4">
-        <Card className="max-w-md w-full border-success/30 shadow-lg">
-          <CardHeader className="text-center pb-4">
+        <Card className="max-w-lg w-full border-success/30 shadow-lg">
+          <CardHeader className="text-center pb-3">
             <div className="mx-auto w-12 h-12 bg-success/10 rounded-full flex items-center justify-center mb-4">
               <CheckCircle2 className="w-6 h-6 text-success" />
             </div>
             <CardTitle className="text-xl">Quotation Successfully Submitted</CardTitle>
-            <CardDescription className="text-base mt-2">
+            <CardDescription className="text-sm mt-2">
               Nordex has received your quotation. You may revisit this link to make adjustments during the next 24 hours.
             </CardDescription>
           </CardHeader>
+          <CardContent className="space-y-4 pt-1">
+            {submitReceipt?.receiptEmailSent && submitReceipt.receiptRecipients.length > 0 && (
+              <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-300 flex items-start gap-2.5">
+                <Mail className="w-4 h-4 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-semibold">PDF copy sent via email</p>
+                  <p className="mt-0.5 text-[11px] opacity-90 break-all">
+                    Sent to: {submitReceipt.receiptRecipients.join(", ")}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {submitReceipt && !submitReceipt.receiptEmailSent && (
+              <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2.5">
+                <Info className="w-4 h-4 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-semibold">PDF copy ready for direct download</p>
+                  <p className="mt-0.5 text-[11px] opacity-90">
+                    {submitReceipt.receiptRecipients.length === 0
+                      ? "No recipient email was configured on your supplier profile."
+                      : "Email delivery was unavailable, but your quotation was saved and your official PDF copy is ready below."}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+              {submitReceipt?.pdfBase64 && (
+                <Button
+                  type="button"
+                  onClick={handleDownloadReceiptPdf}
+                  className="flex-1 bg-[#0D3A6B] hover:bg-[#0A2E55] text-white"
+                >
+                  <Download className="w-4 h-4 mr-2" />
+                  Download PDF Copy
+                </Button>
+              )}
+              {submitReceipt?.receiptPreviewUrl && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  asChild
+                  className="flex-1 border-[#0D3A6B]/40 text-[#0D3A6B] dark:text-blue-300"
+                >
+                  <a href={submitReceipt.receiptPreviewUrl} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink className="w-4 h-4 mr-2" />
+                    Preview Sent Email
+                  </a>
+                </Button>
+              )}
+            </div>
+          </CardContent>
         </Card>
       </div>
     );
@@ -1703,11 +1787,23 @@ function PortalQuotePage() {
     try {
       const updates = standardConversionItems.map((item) => ({
         id: item.id,
+        name: item.name,
         cost: (costs[item.id] || 0) / effectiveConversionFx,
         comments: conversionComments[item.id] || "",
       }));
-      
-      await submitQuoteByToken({
+
+      const directProcurementEur =
+        steelMatrixSummary.totalLanded +
+        flangesMatrixSummary.totalLanded +
+        doorFramesMatrixSummary.totalLanded +
+        internalsMatrixSummary.totalLanded;
+      const grandProjectEur =
+        conversionTargetCurrency === "EUR"
+          ? directProcurementEur + totalProjectCost
+          : directProcurementEur + totalProjectCost;
+      const grandPerTowerEur = totalWTG > 0 ? grandProjectEur / totalWTG : grandProjectEur;
+
+      const receipt = await submitQuoteByToken({
         data: {
           token: search.token as string,
           grossSteelTonnage: effectiveGross,
@@ -1723,12 +1819,32 @@ function PortalQuotePage() {
           conversionCurrency,
           conversionTargetCurrency,
           conversionExchangeRate: effectiveConversionFx,
+          submittedCopyEmail: submittedCopyEmail.trim() || undefined,
           steelContracts: serializeMatrixForDb(steelMatrix),
           flangesContracts: serializeMatrixForDb(flangesMatrix),
           doorFramesContracts: serializeMatrixForDb(doorFramesMatrix),
-          conversionItems: updates
-        }
+          internalsContracts: internalsMatrix.map((row) => ({
+            component: row.component,
+            contract: row.contract,
+            baselinePrice: row.baselinePrice,
+            currency: row.currency,
+            contractIncoterm: row.contractIncoterm,
+            exchangeRate: row.exchangeRate,
+            logisticCost: row.logisticCost,
+            deliveryIncoterm: row.deliveryIncoterm,
+            handlingFeePct: row.handlingFeePct,
+            antiDumpingPct: row.antiDumpingPct,
+            tariffPct: row.tariffPct,
+            quantity: row.quantity,
+          })),
+          conversionTotalPerTower: costPerTower,
+          conversionTotalProject: totalProjectCost,
+          grandTotalPerTowerEur: grandPerTowerEur,
+          grandTotalProjectEur: grandProjectEur,
+          conversionItems: updates,
+        },
       });
+      setSubmitReceipt(receipt);
       setSuccess(true);
     } catch (e: any) {
       alert("Error: " + e.message);
@@ -3016,18 +3132,46 @@ function PortalQuotePage() {
           )}
 
           {/* Final Submit Quotation Card */}
-          <div className="p-4 bg-card rounded-xl border border-border/70 flex flex-col sm:flex-row justify-between items-center gap-4 shadow-xs mt-6">
-            <div className="text-xs text-muted-foreground leading-relaxed">
-              By submitting this quotation, you confirm that all direct procurement landed costs, conversion manufacturing operations and TCO requirements reflect your firm offer to Nordex Energy.
+          <div className="p-4 bg-card rounded-xl border border-border/70 space-y-4 shadow-xs mt-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border/60">
+              <div className="flex items-start gap-2 text-xs text-muted-foreground">
+                <Mail className="w-4 h-4 text-[#0D3A6B] dark:text-blue-400 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-semibold text-foreground">Automatic PDF Quotation Copy:</span>{" "}
+                  Upon submission, an official PDF copy of your quotation will be emailed automatically
+                  {data.manufacturerEmails && data.manufacturerEmails.length > 0 ? (
+                    <span>
+                      {" "}to <strong className="text-foreground">{data.manufacturerEmails.join(", ")}</strong>.
+                    </span>
+                  ) : (
+                    <span> to your registered supplier contact(s).</span>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Input
+                  type="email"
+                  value={submittedCopyEmail}
+                  onChange={(e) => setSubmittedCopyEmail(e.target.value)}
+                  placeholder="Additional copy email (optional)"
+                  className="h-8 text-xs w-full sm:w-64 bg-background"
+                />
+              </div>
             </div>
-            <Button size="lg" className="w-full sm:w-auto shadow-md shrink-0 bg-[#0D3A6B] hover:bg-[#0A2E55] text-white" onClick={handleSubmit} disabled={isSubmitting}>
-              {isSubmitting ? "Submitting Quotation..." : (
-                <>
-                  <Send className="w-4 h-4 mr-2" />
-                  Submit Official Quotation
-                </>
-              )}
-            </Button>
+
+            <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
+              <div className="text-xs text-muted-foreground leading-relaxed">
+                By submitting this quotation, you confirm that all direct procurement landed costs, conversion manufacturing operations and TCO requirements reflect your firm offer to Nordex Energy.
+              </div>
+              <Button size="lg" className="w-full sm:w-auto shadow-md shrink-0 bg-[#0D3A6B] hover:bg-[#0A2E55] text-white" onClick={handleSubmit} disabled={isSubmitting}>
+                {isSubmitting ? "Submitting Quotation..." : (
+                  <>
+                    <Send className="w-4 h-4 mr-2" />
+                    Submit Official Quotation
+                  </>
+                )}
+              </Button>
+            </div>
           </div>
         </div>
       </div>

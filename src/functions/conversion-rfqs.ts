@@ -12,10 +12,78 @@ import {
   dbMasterSchedule03Entrega,
   dbProjectTowerProductionSchedules,
 } from "@/db/migrations/schema";
-import { eq, desc, and, asc, or } from "drizzle-orm";
+import { eq, desc, and, asc, or, sql } from "drizzle-orm";
 import { lookupTcoRecord } from "./tco";
 import { BASE_CONVERSION_ITEMS } from "@/lib/constants";
 import { getSteelContracts } from "./steel-contracts";
+import { createMailTransport } from "@/server/mailer";
+import {
+  generateQuotationPdf,
+  buildQuotationReceiptEmailHtml,
+  type QuotationPdfInternalRow,
+} from "@/server/quotation-pdf";
+
+let quoteEmailColumnsEnsured = false;
+
+async function ensureQuoteEmailColumns(): Promise<void> {
+  if (quoteEmailColumnsEnsured) return;
+  try {
+    await db.execute(
+      sql`ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "dispatched_to_email" text`
+    );
+    await db.execute(
+      sql`ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "submitted_copy_email" text`
+    );
+    quoteEmailColumnsEnsured = true;
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.warn("[conversion-rfqs] Could not ensure email columns:", msg);
+  }
+}
+
+async function resolveManufacturerEmails(
+  manufacturerId: string | null | undefined,
+  extraEmails: Array<string | null | undefined>
+): Promise<string[]> {
+  const collected: string[] = [];
+
+  if (manufacturerId) {
+    const contacts = await db
+      .select({
+        email: dbConversionManufacturerContacts.email,
+        receivesRfq: dbConversionManufacturerContacts.receivesRfq,
+      })
+      .from(dbConversionManufacturerContacts)
+      .where(eq(dbConversionManufacturerContacts.manufacturerId, manufacturerId));
+
+    const rfqContacts = contacts.filter((c) => c.receivesRfq && c.email && c.email.trim());
+    const chosen = rfqContacts.length > 0 ? rfqContacts : contacts.filter((c) => c.email && c.email.trim());
+    for (const c of chosen) {
+      if (c.email) collected.push(c.email.trim());
+    }
+  }
+
+  for (const extra of extraEmails) {
+    if (!extra) continue;
+    for (const part of extra.split(/[,;]+/)) {
+      const cleaned = part.trim();
+      if (cleaned && cleaned.includes("@")) {
+        collected.push(cleaned);
+      }
+    }
+  }
+
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const email of collected) {
+    const key = email.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      unique.push(email);
+    }
+  }
+  return unique;
+}
 
 export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async () => {
   const [rfqs, projs] = await Promise.all([
@@ -662,6 +730,7 @@ export const deleteConversionRfq = createServerFn({ method: "POST" }).inputValid
 export const generateRfqToken = createServerFn({ method: "POST" })
   .inputValidator((d: { rfqId: string; email: string; deadlineDays: number; origin: string }) => d)
   .handler(async ({ data }) => {
+    await ensureQuoteEmailColumns();
     const token = crypto.randomUUID();
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + data.deadlineDays);
@@ -676,6 +745,7 @@ export const generateRfqToken = createServerFn({ method: "POST" })
         accessToken: token, 
         tokenExpiresAt: expiresAt.toISOString(),
         submittedAt: null,
+        dispatchedToEmail: data.email || null,
         ...(snapshotToSave && !rfq?.tcoSnapshot ? { tcoSnapshot: snapshotToSave } : {})
       })
       .where(eq(dbConversionRfqs.id, data.rfqId));
@@ -929,6 +999,7 @@ export const generateRfqToken = createServerFn({ method: "POST" })
 export const getRfqByToken = createServerFn({ method: "GET" })
   .inputValidator((d: { token: string }) => d)
   .handler(async ({ data }) => {
+    await ensureQuoteEmailColumns();
     const rfqQuery = await db.select().from(dbConversionRfqs).where(eq(dbConversionRfqs.accessToken, data.token));
     const rfq = rfqQuery[0];
     if (!rfq) throw new Error("Invalid token");
@@ -979,9 +1050,10 @@ export const getRfqByToken = createServerFn({ method: "GET" })
         .catch((e) => console.warn("Could not backfill tcoSnapshot on RFQ:", e));
     }
 
-    const [tcoData, steelContractsDB] = await Promise.all([
+    const [tcoData, steelContractsDB, manufacturerEmails] = await Promise.all([
       Promise.resolve(frozenTco),
       getSteelContracts().catch(() => []),
+      resolveManufacturerEmails(rfq.manufacturerId, [rfq.dispatchedToEmail]),
     ]);
     
     return {
@@ -996,7 +1068,8 @@ export const getRfqByToken = createServerFn({ method: "GET" })
       tcoData,
       bomItems,
       conversionItems: convItems,
-      steelContractsDB: steelContractsDB || []
+      steelContractsDB: steelContractsDB || [],
+      manufacturerEmails,
     };
   });
 
@@ -1026,6 +1099,16 @@ export interface PortalContractMatrixEntry {
   allocatedQty?: number;
 }
 
+export interface SubmitQuoteReceiptResult {
+  success: true;
+  receiptEmailSent: boolean;
+  receiptRecipients: string[];
+  receiptPreviewUrl: string | null;
+  receiptError?: string;
+  pdfBase64: string;
+  pdfFilename: string;
+}
+
 export const submitQuoteByToken = createServerFn({ method: "POST" })
   .inputValidator((d: { 
     token: string; 
@@ -1039,12 +1122,19 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     conversionCurrency?: string;
     conversionTargetCurrency?: string;
     conversionExchangeRate?: number;
+    submittedCopyEmail?: string;
     steelContracts?: PortalContractMatrixEntry[];
     flangesContracts?: PortalContractMatrixEntry[];
     doorFramesContracts?: PortalContractMatrixEntry[];
-    conversionItems: { id: string; cost: number; comments?: string | null }[] 
+    internalsContracts?: QuotationPdfInternalRow[];
+    conversionTotalPerTower?: number;
+    conversionTotalProject?: number;
+    grandTotalPerTowerEur?: number;
+    grandTotalProjectEur?: number;
+    conversionItems: { id: string; name?: string; cost: number; comments?: string | null }[] 
   }) => d)
-  .handler(async ({ data }) => {
+  .handler(async ({ data }): Promise<SubmitQuoteReceiptResult> => {
+    await ensureQuoteEmailColumns();
     // Re-verify token
     const rfqQuery = await db.select().from(dbConversionRfqs).where(eq(dbConversionRfqs.accessToken, data.token));
     const rfq = rfqQuery[0];
@@ -1072,15 +1162,19 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     const transportCost = Number(rfq.towerTransportCost) || 0;
     const totalLandedCost = towerCost + transportCost;
 
+    const submittedAtIso = new Date().toISOString();
     // Process update
-    const updateFields: any = { 
+    const updateFields: Record<string, unknown> = { 
       status: "Cotizado", 
       capable: true,
-      submittedAt: new Date().toISOString(),
+      submittedAt: submittedAtIso,
       handlingFeeAmount,
       towerCost,
       totalLandedCost
     };
+    if (data.submittedCopyEmail !== undefined) {
+      updateFields.submittedCopyEmail = data.submittedCopyEmail.trim() || null;
+    }
     if (data.grossSteelTonnage !== undefined && data.grossSteelTonnage !== null) {
       updateFields.grossSteelTonnage = Number(data.grossSteelTonnage);
     }
@@ -1168,8 +1262,99 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
       justification: justificationText,
       userName: "Proveedor (Externo)"
     });
-    
-    return { success: true };
+
+    // Build official PDF receipt and dispatch email copy to manufacturer contacts + copy email
+    const wtgCount = Math.max(1, Number(rfq.qty) || 1);
+    const receiptRecipients = await resolveManufacturerEmails(rfq.manufacturerId, [
+      rfq.dispatchedToEmail,
+      data.submittedCopyEmail,
+    ]);
+
+    const pdfConversionItems = data.conversionItems.map((it, idx) => ({
+      name: it.name || `Operation ${idx + 1}`,
+      cost: Number(it.cost) || 0,
+      comments: it.comments ?? null,
+    }));
+
+    const convPerTower =
+      data.conversionTotalPerTower !== undefined ? data.conversionTotalPerTower : conversionTotal;
+    const convProject =
+      data.conversionTotalProject !== undefined ? data.conversionTotalProject : convPerTower * wtgCount;
+    const grandPerTower =
+      data.grandTotalPerTowerEur !== undefined ? data.grandTotalPerTowerEur : totalLandedCost;
+    const grandProject =
+      data.grandTotalProjectEur !== undefined ? data.grandTotalProjectEur : grandPerTower * wtgCount;
+
+    const pdfInput = {
+      offerId: rfq.id,
+      projectName: rfq.project || rfq.id,
+      manufacturerName: rfq.manufacturerName || "Tower Manufacturer",
+      towerModel: rfq.model || "—",
+      wtgCount,
+      grossSteelTonnage: Number(data.grossSteelTonnage ?? rfq.grossSteelTonnage ?? rfq.steelTonnage ?? 0),
+      offeredIncoterm: data.offeredIncoterm || rfq.offeredIncoterm || "EXW",
+      hasDiscount: Boolean(data.hasDiscount ?? rfq.hasDiscount),
+      discountTerms: data.discountTerms ?? rfq.discountTerms ?? null,
+      conversionCurrency: data.conversionCurrency || rfq.conversionCurrency || "EUR",
+      conversionTargetCurrency: data.conversionTargetCurrency || rfq.conversionTargetCurrency || "EUR",
+      conversionExchangeRate: Number(data.conversionExchangeRate ?? rfq.conversionExchangeRate ?? 1.0),
+      submittedAtIso,
+      recipients: receiptRecipients,
+      steelContracts: normalizedSteel || [],
+      flangesContracts: normalizedFlanges || [],
+      doorFramesContracts: normalizedDoorFrames || [],
+      internalsContracts: data.internalsContracts || [],
+      conversionItems: pdfConversionItems,
+      conversionTotalPerTower: convPerTower,
+      conversionTotalProject: convProject,
+      grandTotalPerTowerEur: grandPerTower,
+      grandTotalProjectEur: grandProject,
+    };
+
+    const { buffer: pdfBuffer, filename: pdfFilename } = await generateQuotationPdf(pdfInput);
+
+    let receiptEmailSent = false;
+    let receiptPreviewUrl: string | null = null;
+    let receiptError: string | undefined;
+
+    if (receiptRecipients.length > 0) {
+      try {
+        const { transporter, defaultFrom, isTestAccount } = await createMailTransport();
+        const emailHtml = buildQuotationReceiptEmailHtml(pdfInput);
+        const info = await transporter.sendMail({
+          from: defaultFrom,
+          to: receiptRecipients,
+          subject: `Nordex Partner Portal — Quotation Copy (${pdfInput.projectName} · ${pdfInput.offerId})`,
+          html: emailHtml,
+          attachments: [
+            {
+              filename: pdfFilename,
+              content: pdfBuffer,
+              contentType: "application/pdf",
+            },
+          ],
+        });
+        receiptEmailSent = true;
+        const preview = isTestAccount ? nodemailer.getTestMessageUrl(info) : false;
+        receiptPreviewUrl = preview ? String(preview) : null;
+        if (receiptPreviewUrl) {
+          console.log(`[Quotation Receipt] Preview URL for ${receiptRecipients.join(", ")}: ${receiptPreviewUrl}`);
+        }
+      } catch (mailErr: unknown) {
+        receiptError = mailErr instanceof Error ? mailErr.message : String(mailErr);
+        console.error("[Quotation Receipt] Failed to send confirmation email:", receiptError);
+      }
+    }
+
+    return {
+      success: true,
+      receiptEmailSent,
+      receiptRecipients,
+      receiptPreviewUrl,
+      receiptError,
+      pdfBase64: pdfBuffer.toString("base64"),
+      pdfFilename,
+    };
   });
 
 export const getRfqAuditLogs = createServerFn({ method: "GET" })

@@ -196,21 +196,22 @@ function renderDeltaBadge(
 
   if (baseline === null || baseline <= 0) return null;
 
-  const pct = ((actual - baseline) / baseline) * 100;
-  const sign = pct > 0 ? "+" : "";
-  const isOver = pct > 0;
+  const diff = actual - baseline;
+  const pct = (diff / baseline) * 100;
+  const sign = diff > 0 ? "+" : diff < 0 ? "-" : "";
+  const formattedAmt = Math.round(Math.abs(diff)).toLocaleString("en-US");
+  const isOver = diff > 0;
 
   return (
     <span
-      className={`inline-block mt-1 px-1.5 py-0.5 rounded-full text-[10px] font-sans font-semibold ${
+      className={`inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono font-semibold whitespace-nowrap ${
         isOver
           ? "bg-rose-500/10 text-rose-700 dark:text-rose-400"
           : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
       }`}
-      title={tooltip}
+      title={`${tooltip}: ${sign}€ ${formattedAmt} (${sign}${Math.abs(pct).toFixed(1)}%)`}
     >
-      {sign}
-      {pct.toFixed(1)}% vs {label}
+      {sign}€ {formattedAmt} ({sign}{Math.abs(pct).toFixed(1)}%) vs {label}
     </span>
   );
 }
