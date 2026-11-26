@@ -30,6 +30,7 @@ import {
   Download,
   Search,
   X,
+  XCircle,
   RefreshCw,
   ArrowRight,
   ArrowLeft,
@@ -66,6 +67,7 @@ export type AwardingFilterType =
   | "all"
   | "pending"
   | "ready_for_sb"
+  | "pending_vp_approval"
   | "sb_done"
   | "awarded"
   | "awarded_conditional"
@@ -75,6 +77,8 @@ export function getAwardingStatusLabel(status: AwardingStatus | string): string 
   switch (status) {
     case "ready_for_sb":
       return "Ready for SB";
+    case "pending_vp_approval":
+      return "Pending VP";
     case "awarded":
     case "approved":
       return "Awarded";
@@ -102,6 +106,16 @@ export function renderAwardingStatusBadge(
     return (
       <Badge className={`bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[11px] uppercase tracking-wider font-bold px-2.5 py-1 ${options?.className || ""}`}>
         Awarded
+      </Badge>
+    );
+  }
+  if (status === "pending_vp_approval") {
+    return (
+      <Badge
+        title="Award proposed · Awaiting Vice President (VP) sign-off"
+        className={`bg-violet-500/15 text-violet-700 dark:text-violet-300 border border-violet-500/30 text-[11px] uppercase tracking-wider font-bold px-2.5 py-1 ${options?.className || ""}`}
+      >
+        Pending VP
       </Badge>
     );
   }
@@ -453,10 +467,24 @@ function AwardingPage() {
     }
   };
 
-  // Sourcing Board Decision Dialog & Logistics states
+  // Sourcing Board Decision Dialog & VP Governance states
   const [isSbModalOpen, setIsSbModalOpen] = useState(false);
   const [sbDecisionType, setSbDecisionType] = useState<AwardingStatus>("awarded");
   const [sbApproverTitle, setSbApproverTitle] = useState("Sourcing Board Committee");
+  const [benchmarkViewMode, setBenchmarkViewMode] = useState<"total" | "perWtg">("total");
+  const [isVpModalOpen, setIsVpModalOpen] = useState(false);
+  const [vpModalAction, setVpModalAction] = useState<"vp_approve" | "vp_reject">("vp_approve");
+  const [vpApproveConditional, setVpApproveConditional] = useState(false);
+  const [vpModalNotes, setVpModalNotes] = useState("");
+
+  const isVpUser = useMemo(() => {
+    if (!currentUser) return false;
+    return (
+      currentUser.roleId === "awarding" ||
+      currentUser.roleId === "director" ||
+      (currentUser.roleTitle || "").toLowerCase().includes("vice president")
+    );
+  }, [currentUser]);
   const [sbConditions, setSbConditions] = useState("");
   const [sbRejectionReason, setSbRejectionReason] = useState("");
   const [sbNotes, setSbNotes] = useState("");
@@ -495,6 +523,7 @@ function AwardingPage() {
   const counts = useMemo(() => {
     let pending = 0;
     let ready_for_sb = 0;
+    let pending_vp_approval = 0;
     let awarded = 0;
     let awarded_conditional = 0;
     let rejected = 0;
@@ -503,6 +532,8 @@ function AwardingPage() {
       const s = p.status;
       if (s === "ready_for_sb") {
         ready_for_sb++;
+      } else if (s === "pending_vp_approval") {
+        pending_vp_approval++;
       } else if (s === "awarded" || s === "approved") {
         awarded++;
       } else if (s === "awarded_conditional") {
@@ -520,6 +551,7 @@ function AwardingPage() {
       all: attributeFilteredProjects.length,
       pending,
       ready_for_sb,
+      pending_vp_approval,
       sb_done,
       awarded,
       awarded_conditional,
@@ -558,6 +590,7 @@ function AwardingPage() {
       if (statusFilter === "all") return true;
       if (statusFilter === "pending") return p.status === "pending";
       if (statusFilter === "ready_for_sb") return p.status === "ready_for_sb";
+      if (statusFilter === "pending_vp_approval") return p.status === "pending_vp_approval";
       if (statusFilter === "sb_done") {
         return (
           p.status === "awarded" ||
@@ -900,12 +933,25 @@ function AwardingPage() {
             ? sbRejectionReason.trim() || sbNotes.trim() || "Rejected by Sourcing Board."
             : sbNotes.trim() || "Official award authorized by Sourcing Board.";
 
-      await saveAwardingDecision({
+      const res = await saveAwardingDecision({
         data: {
           projectKey: selectedProject.projectKey,
           projectName: selectedProject.projectName,
-          status: sbDecisionType,
+          status:
+            (sbDecisionType === "awarded" || sbDecisionType === "awarded_conditional") && !isVpUser
+              ? "pending_vp_approval"
+              : sbDecisionType,
           approvedBy: authority,
+          actorUserId: currentUser?.id || "unknown-user",
+          actorName: currentUser?.name || authority,
+          actorRole: currentUser?.roleTitle || "Procurement",
+          isVpUser,
+          vpAction:
+            (sbDecisionType === "awarded" || sbDecisionType === "awarded_conditional") && !isVpUser
+              ? "submit_for_vp"
+              : isVpUser && (sbDecisionType === "awarded" || sbDecisionType === "awarded_conditional")
+                ? "vp_approve"
+                : undefined,
           targetBudgetEur: selectedProject.targetBudgetTotal,
           finalAwardedEur: selectedProject.totalProjectCost,
           awardedManufacturer: selectedProject.recommendedManufacturer,
@@ -914,33 +960,40 @@ function AwardingPage() {
         }
       });
 
+      const effectiveStatus: AwardingStatus =
+        (sbDecisionType === "awarded" || sbDecisionType === "awarded_conditional") && !isVpUser
+          ? "pending_vp_approval"
+          : sbDecisionType;
+
       const actionTitle =
-        sbDecisionType === "awarded"
-          ? "Sourcing Board Decision: Awarded"
-          : sbDecisionType === "awarded_conditional"
-            ? "Sourcing Board Decision: Awarded (Conditional)"
-            : sbDecisionType === "rejected"
-              ? "Sourcing Board Decision: Rejected"
-              : sbDecisionType === "ready_for_sb"
-                ? "Status Updated: Ready for Sourcing Board"
-                : "Status Updated: Planned · Not ready for Sourcing Board";
+        effectiveStatus === "pending_vp_approval"
+          ? "Award Proposed — Sent for VP Approval"
+          : effectiveStatus === "awarded"
+            ? "VP / Sourcing Board Decision: Awarded"
+            : effectiveStatus === "awarded_conditional"
+              ? "VP / Sourcing Board Decision: Awarded (Conditional)"
+              : effectiveStatus === "rejected"
+                ? "Sourcing Board Decision: Rejected"
+                : effectiveStatus === "ready_for_sb"
+                  ? "Status Updated: Ready for Sourcing Board"
+                  : "Status Updated: Planned · Not ready for Sourcing Board";
 
       const decisionHistory: AwardingHistoryEvent = {
         id: `hist-${Date.now()}`,
         timestamp: nowStr,
-        user: authority,
+        user: `${currentUser?.name || authority} (${currentUser?.roleTitle || "Procurement"})`,
         action: actionTitle,
         details: effectiveNotes,
-        type: sbDecisionType === "awarded" || sbDecisionType === "awarded_conditional" ? "approval" : sbDecisionType === "rejected" ? "revision" : "status"
+        type: effectiveStatus === "awarded" || effectiveStatus === "awarded_conditional" ? "approval" : effectiveStatus === "rejected" ? "revision" : "status"
       };
 
       const decisionComment: AwardingComment = {
         id: `cmt-${Date.now()}`,
-        author: authority,
-        role: "Sourcing Board Authority",
+        author: currentUser?.name || authority,
+        role: currentUser?.roleTitle || "Sourcing Board Authority",
         timestamp: nowStr,
-        content: `[Resolution: ${getAwardingStatusLabel(sbDecisionType)}] ${effectiveNotes}`,
-        type: sbDecisionType === "awarded" || sbDecisionType === "awarded_conditional" ? "approval" : "revision"
+        content: `[Resolution: ${getAwardingStatusLabel(effectiveStatus)}] ${effectiveNotes}`,
+        type: effectiveStatus === "awarded" || effectiveStatus === "awarded_conditional" ? "approval" : "revision"
       };
 
       setProjects((prev) =>
@@ -948,12 +1001,19 @@ function AwardingPage() {
           p.id === selectedProject.id
             ? {
               ...p,
-              status: sbDecisionType,
+              status: effectiveStatus,
               approvedBy: authority,
-              approvedAt: (sbDecisionType === "awarded" || sbDecisionType === "awarded_conditional") ? todayDate : p.approvedAt,
+              approvedAt: (effectiveStatus === "awarded" || effectiveStatus === "awarded_conditional") ? todayDate : p.approvedAt,
+              awardedByName: res.awardedByName ?? p.awardedByName,
+              awardedByRole: res.awardedByRole ?? p.awardedByRole,
+              awardedAt: res.awardedAt ?? p.awardedAt,
+              vpStatus: res.vpStatus ?? p.vpStatus,
+              vpApprovedByName: res.vpApprovedByName ?? p.vpApprovedByName,
+              vpApprovedAt: res.vpApprovedAt ?? p.vpApprovedAt,
+              vpNotes: res.vpNotes ?? p.vpNotes,
               executiveNotes: effectiveNotes,
-              conditionalConditions: sbDecisionType === "awarded_conditional" ? sbConditions.trim() : null,
-              rejectionReason: sbDecisionType === "rejected" ? sbRejectionReason.trim() : null,
+              conditionalConditions: effectiveStatus === "awarded_conditional" ? sbConditions.trim() : null,
+              rejectionReason: effectiveStatus === "rejected" ? sbRejectionReason.trim() : null,
               comments: [...(p.comments || []), decisionComment],
               history: [...(p.history || []), decisionHistory]
             }
@@ -961,10 +1021,171 @@ function AwardingPage() {
         )
       );
 
-      toast.success(`Project ${selectedProject.projectName} resolution: ${getAwardingStatusLabel(sbDecisionType)}`);
+      toast.success(
+        effectiveStatus === "pending_vp_approval"
+          ? `${selectedProject.projectName} submitted for VP Approval (Roberto De Castro notified)`
+          : `Project ${selectedProject.projectName} resolution: ${getAwardingStatusLabel(effectiveStatus)}`
+      );
       setIsSbModalOpen(false);
     } catch (e: any) {
       toast.error("Error saving Sourcing Board resolution: " + (e?.message || "Unknown error"));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSubmitForVpApproval = async () => {
+    if (!selectedProject) return;
+    setIsSubmitting(true);
+    try {
+      const nowStr = new Date().toISOString().replace("T", " ").substring(0, 16);
+      const actorName = currentUser?.name || "Lead Buyer";
+      const actorRole = currentUser?.roleTitle || "Procurement";
+      const note = `Awarding proposal finalized for ${selectedProject.recommendedManufacturer}. Submitted for VP final approval.`;
+
+      const res = await saveAwardingDecision({
+        data: {
+          projectKey: selectedProject.projectKey,
+          projectName: selectedProject.projectName,
+          status: "pending_vp_approval",
+          approvedBy: `${actorName} (${actorRole})`,
+          actorUserId: currentUser?.id || "unknown-user",
+          actorName,
+          actorRole,
+          isVpUser,
+          vpAction: "submit_for_vp",
+          targetBudgetEur: selectedProject.targetBudgetTotal,
+          finalAwardedEur: selectedProject.totalProjectCost,
+          awardedManufacturer: selectedProject.recommendedManufacturer,
+          rationale: selectedProject.rationale || undefined,
+          executiveNotes: note,
+        },
+      });
+
+      const histEvent: AwardingHistoryEvent = {
+        id: `hist-${Date.now()}`,
+        timestamp: nowStr,
+        user: `${actorName} (${actorRole})`,
+        action: "AWARD_SUBMITTED_FOR_VP",
+        details: note,
+        type: "status",
+      };
+
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === selectedProject.id
+            ? {
+                ...p,
+                status: "pending_vp_approval",
+                awardedByUserId: currentUser?.id || null,
+                awardedByName: res.awardedByName ?? actorName,
+                awardedByRole: res.awardedByRole ?? actorRole,
+                awardedAt: res.awardedAt ?? nowStr,
+                vpStatus: "pending_vp",
+                vpApprovedByName: null,
+                vpApprovedAt: null,
+                vpNotes: null,
+                executiveNotes: note,
+                history: [...(p.history || []), histEvent],
+              }
+            : p
+        )
+      );
+      toast.success(`${selectedProject.projectName} submitted for VP Approval. Notification sent to Roberto De Castro.`);
+    } catch (err: unknown) {
+      toast.error("Error submitting for VP approval: " + (err instanceof Error ? err.message : String(err)));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleVpDecision = async () => {
+    if (!selectedProject || !isVpUser) return;
+    if (vpModalAction === "vp_reject" && !vpModalNotes.trim()) {
+      toast.warning("Please enter the reason for rejection / revision.");
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      const nowStr = new Date().toISOString().replace("T", " ").substring(0, 16);
+      const todayDate = new Date().toISOString().split("T")[0];
+      const actorName = currentUser?.name || "Roberto De Castro";
+      const actorRole = currentUser?.roleTitle || "Vice President, Steel Towers";
+      const nextStatus: AwardingStatus =
+        vpModalAction === "vp_reject"
+          ? "rejected"
+          : vpApproveConditional
+            ? "awarded_conditional"
+            : "awarded";
+      const notes =
+        vpModalNotes.trim() ||
+        (vpModalAction === "vp_approve"
+          ? "Final award officially approved by Vice President. PO release authorized."
+          : "Returned for commercial revision by Vice President.");
+
+      const res = await saveAwardingDecision({
+        data: {
+          projectKey: selectedProject.projectKey,
+          projectName: selectedProject.projectName,
+          status: nextStatus,
+          approvedBy: `${actorName} (${actorRole})`,
+          actorUserId: currentUser?.id || "roberto-de-castro-awarding",
+          actorName,
+          actorRole,
+          isVpUser: true,
+          vpAction: vpModalAction,
+          vpNotes: notes,
+          targetBudgetEur: selectedProject.targetBudgetTotal,
+          finalAwardedEur: selectedProject.totalProjectCost,
+          awardedManufacturer: selectedProject.recommendedManufacturer,
+          rationale: selectedProject.rationale || undefined,
+          executiveNotes: notes,
+        },
+      });
+
+      const histEvent: AwardingHistoryEvent = {
+        id: `hist-${Date.now()}`,
+        timestamp: nowStr,
+        user: `${actorName} (${actorRole})`,
+        action: vpModalAction === "vp_approve" ? "VP_APPROVED_FINAL_AWARD" : "VP_REJECTED_REVISION",
+        details: notes,
+        type: vpModalAction === "vp_approve" ? "approval" : "revision",
+      };
+
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === selectedProject.id
+            ? {
+                ...p,
+                status: nextStatus,
+                approvedBy: `${actorName} (${actorRole})`,
+                approvedAt: vpModalAction === "vp_approve" ? todayDate : p.approvedAt,
+                awardedByName: res.awardedByName ?? p.awardedByName,
+                awardedByRole: res.awardedByRole ?? p.awardedByRole,
+                awardedAt: res.awardedAt ?? p.awardedAt,
+                vpStatus: res.vpStatus ?? (vpModalAction === "vp_approve" ? "vp_approved" : "vp_rejected"),
+                vpApprovedByName: res.vpApprovedByName ?? actorName,
+                vpApprovedAt: res.vpApprovedAt ?? nowStr,
+                vpNotes: notes,
+                executiveNotes: notes,
+                conditionalConditions: nextStatus === "awarded_conditional" ? notes : null,
+                rejectionReason: nextStatus === "rejected" ? notes : null,
+                history: [...(p.history || []), histEvent],
+              }
+            : p
+        )
+      );
+
+      toast.success(
+        vpModalAction === "vp_approve"
+          ? `VP Approval signed by ${actorName} for ${selectedProject.projectName}`
+          : `${selectedProject.projectName} returned by VP for revision`
+      );
+      setIsVpModalOpen(false);
+      setVpModalNotes("");
+      setVpApproveConditional(false);
+    } catch (err: unknown) {
+      toast.error("Error recording VP decision: " + (err instanceof Error ? err.message : String(err)));
     } finally {
       setIsSubmitting(false);
     }
@@ -1235,6 +1456,30 @@ function AwardingPage() {
                   <button
                     type="button"
                     onClick={() => {
+                      setStatusFilter("pending_vp_approval");
+                      setViewMode("table");
+                    }}
+                    className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition-all duration-150 whitespace-nowrap ${statusFilter === "pending_vp_approval"
+                      ? "bg-background text-violet-700 dark:text-violet-300 shadow-xs font-semibold border border-violet-500/30"
+                      : "text-muted-foreground hover:text-foreground hover:bg-background/40 font-medium"
+                      }`}
+                  >
+                    <span>Pending VP</span>
+                    <span
+                      className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full transition-colors ${statusFilter === "pending_vp_approval"
+                        ? "bg-violet-600 text-white"
+                        : counts.pending_vp_approval > 0
+                          ? "bg-violet-500/20 text-violet-700 dark:text-violet-300"
+                          : "bg-muted text-muted-foreground"
+                        }`}
+                    >
+                      {counts.pending_vp_approval}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
                       if (statusFilter === "sb_done") {
                         setStatusFilter("all");
                         setViewMode("kanban");
@@ -1434,6 +1679,7 @@ function AwardingPage() {
               (() => {
                 const colPending = attributeFilteredProjects.filter((p) => p.status === "pending");
                 const colReady = attributeFilteredProjects.filter((p) => p.status === "ready_for_sb");
+                const colPendingVp = attributeFilteredProjects.filter((p) => p.status === "pending_vp_approval");
                 const colSbAll = attributeFilteredProjects.filter(
                   (p) =>
                     p.status === "awarded" ||
@@ -1507,7 +1753,7 @@ function AwardingPage() {
                 );
 
                 return (
-                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+                  <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 items-start">
                     {/* COLUMN 1: PENDING (PLANNED) */}
                     <div className="rounded-2xl border border-border bg-muted/20 flex flex-col max-h-[75vh]">
                       <div className="p-3.5 border-b border-border/70 bg-slate-500/5 rounded-t-2xl flex items-center justify-between">
@@ -1556,7 +1802,31 @@ function AwardingPage() {
                       </div>
                     </div>
 
-                    {/* COLUMN 3: SOURCING BOARD COMPLETED (WITH INTEGRATED SUB-FILTERS) */}
+                    {/* COLUMN 3: PENDING VP APPROVAL */}
+                    <div className="rounded-2xl border border-violet-500/30 bg-violet-500/[0.03] flex flex-col max-h-[75vh]">
+                      <div className="p-3.5 border-b border-violet-500/20 bg-violet-500/10 rounded-t-2xl flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="w-2.5 h-2.5 rounded-full bg-violet-500" />
+                          <h3 className="font-bold text-xs uppercase tracking-wider text-violet-700 dark:text-violet-300">
+                            Pending VP Approval
+                          </h3>
+                        </div>
+                        <Badge className="bg-violet-600 text-white font-mono text-[11px] font-bold">
+                          {colPendingVp.length}
+                        </Badge>
+                      </div>
+                      <div className="p-3 space-y-2.5 overflow-y-auto flex-1">
+                        {colPendingVp.length === 0 ? (
+                          <div className="text-center py-8 text-xs text-muted-foreground border border-dashed rounded-xl bg-background/40">
+                            No awards awaiting VP sign-off
+                          </div>
+                        ) : (
+                          colPendingVp.map(renderKanbanCard)
+                        )}
+                      </div>
+                    </div>
+
+                    {/* COLUMN 4: SOURCING BOARD COMPLETED (WITH INTEGRATED SUB-FILTERS) */}
                     <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.03] flex flex-col max-h-[75vh]">
                       <div className="p-3.5 border-b border-emerald-500/20 bg-emerald-500/10 rounded-t-2xl space-y-2.5">
                         <div className="flex items-center justify-between">
@@ -1762,7 +2032,12 @@ function AwardingPage() {
 
                   {selectedProject.status === "ready_for_sb" && (
                     <span className="text-blue-700 dark:text-blue-300 font-medium hidden lg:inline-block">
-                      Dossier finalized · Scheduled for Sourcing Board decision
+                      Dossier finalized · Ready to submit for VP Approval
+                    </span>
+                  )}
+                  {selectedProject.status === "pending_vp_approval" && (
+                    <span className="text-violet-700 dark:text-violet-300 font-medium hidden lg:inline-block">
+                      Award proposed by <strong>{selectedProject.awardedByName || "Lead Buyer"}</strong> · Awaiting VP sign-off (Roberto De Castro)
                     </span>
                   )}
                   {selectedProject.status === "awarded_conditional" && (
@@ -1777,7 +2052,7 @@ function AwardingPage() {
                   )}
                   {(selectedProject.status === "awarded" || selectedProject.status === "approved") && (
                     <span className="text-emerald-700 dark:text-emerald-300 font-medium hidden lg:inline-block">
-                      Formally awarded · PO Release authorized
+                      Formally awarded{selectedProject.vpApprovedByName ? ` · VP Approved by ${selectedProject.vpApprovedByName}` : " · PO Release authorized"}
                     </span>
                   )}
                 </div>
@@ -1789,11 +2064,22 @@ function AwardingPage() {
                       <Button
                         size="sm"
                         disabled={isSubmitting}
-                        onClick={() => handleOpenSbModal("awarded")}
-                        className="text-xs h-7 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-3"
+                        onClick={handleSubmitForVpApproval}
+                        className="text-xs h-7 bg-violet-600 hover:bg-violet-700 text-white font-semibold px-3"
                       >
-                        Record Sourcing Board Decision
+                        <ShieldCheck className="w-3.5 h-3.5 mr-1.5" />
+                        Submit Award for VP Approval
                       </Button>
+                      {isVpUser && (
+                        <Button
+                          size="sm"
+                          disabled={isSubmitting}
+                          onClick={() => handleOpenSbModal("awarded")}
+                          className="text-xs h-7 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-3"
+                        >
+                          Direct VP / SB Decision
+                        </Button>
+                      )}
                       <Button
                         variant="ghost"
                         size="sm"
@@ -1803,6 +2089,48 @@ function AwardingPage() {
                       >
                         Return to Planning
                       </Button>
+                    </>
+                  )}
+
+                  {selectedProject.status === "pending_vp_approval" && (
+                    <>
+                      {isVpUser ? (
+                        <>
+                          <Button
+                            size="sm"
+                            disabled={isSubmitting}
+                            onClick={() => {
+                              setVpModalAction("vp_approve");
+                              setVpApproveConditional(false);
+                              setVpModalNotes("");
+                              setIsVpModalOpen(true);
+                            }}
+                            className="text-xs h-7 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-3"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />
+                            Approve as VP (Final Award)
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={isSubmitting}
+                            onClick={() => {
+                              setVpModalAction("vp_reject");
+                              setVpModalNotes("");
+                              setIsVpModalOpen(true);
+                            }}
+                            className="text-xs h-7 text-rose-700 dark:text-rose-300 border-rose-500/40 hover:bg-rose-500/10"
+                          >
+                            <XCircle className="w-3.5 h-3.5 mr-1.5" />
+                            Reject / Request Revision
+                          </Button>
+                        </>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-violet-500/10 text-violet-700 dark:text-violet-300 border border-violet-500/30 text-[11px] font-semibold">
+                          <Clock className="w-3.5 h-3.5" />
+                          Awaiting VP Sign-off (Roberto De Castro)
+                        </span>
+                      )}
                     </>
                   )}
 
@@ -1869,6 +2197,58 @@ function AwardingPage() {
                   )}
                 </div>
               </div>
+
+              {/* Governance Traceability Ribbon (Who performed Awarding + VP Sign-off Status) */}
+              {(selectedProject.awardedByName || selectedProject.vpApprovedByName || selectedProject.status === "pending_vp_approval") && (
+                <div className="px-5 py-2.5 border-b border-border bg-muted/20 flex flex-wrap items-center justify-between gap-3 text-[11px]">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                      Awarding Traceability:
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-background border border-border text-foreground font-medium">
+                      <span className="text-muted-foreground">Awarded / Proposed by:</span>
+                      <strong>{selectedProject.awardedByName || selectedProject.approvedBy || "—"}</strong>
+                      {selectedProject.awardedByRole && (
+                        <span className="text-muted-foreground">({selectedProject.awardedByRole})</span>
+                      )}
+                      {selectedProject.awardedAt && (
+                        <span className="font-mono text-[10px] text-muted-foreground">
+                          · {String(selectedProject.awardedAt).substring(0, 16).replace("T", " ")}
+                        </span>
+                      )}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                      VP Approval:
+                    </span>
+                    {selectedProject.vpStatus === "vp_approved" && selectedProject.vpApprovedByName ? (
+                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-semibold">
+                        <CheckCircle2 className="w-3 h-3" />
+                        <span>Approved by {selectedProject.vpApprovedByName}</span>
+                        {selectedProject.vpApprovedAt && (
+                          <span className="font-mono text-[10px] opacity-85">
+                            · {String(selectedProject.vpApprovedAt).substring(0, 16).replace("T", " ")}
+                          </span>
+                        )}
+                      </span>
+                    ) : selectedProject.status === "pending_vp_approval" || selectedProject.vpStatus === "pending_vp" ? (
+                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-violet-500/10 border border-violet-500/30 text-violet-700 dark:text-violet-300 font-semibold">
+                        <Clock className="w-3 h-3" />
+                        Pending VP Sign-off (Roberto De Castro)
+                      </span>
+                    ) : selectedProject.vpStatus === "vp_rejected" && selectedProject.vpApprovedByName ? (
+                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 font-semibold">
+                        <XCircle className="w-3 h-3" />
+                        Returned by {selectedProject.vpApprovedByName}
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">Not submitted yet</span>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* EXECUTIVE APPROVAL NAVIGATION TABS */}
               <div className="flex border-b border-border bg-muted/20 px-4 pt-2 gap-2 overflow-x-auto select-none">
@@ -1940,6 +2320,181 @@ function AwardingPage() {
                         </div>
                       </div>
                     </div>
+
+                    {/* Commercial Benchmark Comparison: Gate 3 / Gate 4 / Sales Calculation vs Awarded/Recommended Offer */}
+                    {(() => {
+                      const bm = selectedProject.commercialBenchmark;
+                      const g3 = bm?.gate3 ?? null;
+                      const g4 = bm?.gate4 ?? null;
+                      const sc = bm?.salesCalculation ?? null;
+                      const wtg = Math.max(1, selectedProject.wtgCount || 1);
+                      const isPerWtg = benchmarkViewMode === "perWtg";
+                      const div = (v: number | null | undefined): number | null =>
+                        v === null || v === undefined || v <= 0 ? null : Math.round(isPerWtg ? v / wtg : v);
+                      const fmtEur = (v: number | null | undefined): string =>
+                        v === null || v === undefined || v <= 0 ? "—" : `€ ${Math.round(v).toLocaleString("en-US")}`;
+
+                      const renderBenchmarkDelta = (
+                        actual: number | null,
+                        g3Val: number | null,
+                        g4Val: number | null,
+                        scVal: number | null
+                      ) => {
+                        if (actual === null || actual <= 0) return null;
+                        let baseline: number | null = null;
+                        let label = "";
+                        if (g3Val && g3Val > 0) {
+                          baseline = g3Val;
+                          label = "G3";
+                        } else if (g4Val && g4Val > 0) {
+                          baseline = g4Val;
+                          label = "G4";
+                        } else if (scVal && scVal > 0) {
+                          baseline = scVal;
+                          label = "SC";
+                        }
+                        if (!baseline) return null;
+                        const diff = actual - baseline;
+                        const pct = (diff / baseline) * 100;
+                        const sign = diff > 0 ? "+" : diff < 0 ? "-" : "";
+                        const isOver = diff > 0;
+                        return (
+                          <span
+                            className={`inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono font-semibold whitespace-nowrap ${
+                              isOver
+                                ? "bg-rose-500/10 text-rose-700 dark:text-rose-400"
+                                : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                            }`}
+                          >
+                            {sign}€ {Math.round(Math.abs(diff)).toLocaleString("en-US")} ({sign}
+                            {Math.abs(pct).toFixed(1)}%) vs {label}
+                          </span>
+                        );
+                      };
+
+                      const steelPillar = selectedProject.pillars.find((p) => p.pillar === "steel");
+                      const flangesPillar = selectedProject.pillars.find((p) => p.pillar === "flanges");
+                      const convPillar = selectedProject.pillars.find((p) => p.pillar === "conversion");
+                      const internalsPillar = selectedProject.pillars.find((p) => p.pillar === "internals");
+
+                      const erpShellRaw =
+                        (steelPillar?.totalCost || 0) + (flangesPillar?.totalCost || 0) + (convPillar?.totalCost || 0);
+                      const erpInternalsRaw = internalsPillar?.totalCost || 0;
+                      const erpTotalRaw =
+                        erpShellRaw + erpInternalsRaw > 0
+                          ? erpShellRaw + erpInternalsRaw
+                          : selectedProject.totalProjectCost;
+
+                      const g3Shell = div(g3?.towerShellTotal);
+                      const g4Shell = div(g4?.towerShellTotal);
+                      const scShell = div(sc?.towerShellTotal);
+                      const erpShell = div(erpShellRaw);
+
+                      const g3Int = div(g3?.towerInternalsTotal);
+                      const g4Int = div(g4?.towerInternalsTotal);
+                      const scInt = div(sc?.towerInternalsTotal);
+                      const erpInt = div(erpInternalsRaw);
+
+                      const g3Tot = div(g3?.comparableTotal);
+                      const g4Tot = div(g4?.comparableTotal);
+                      const scTot = div(sc?.comparableTotal);
+                      const erpTot = div(erpTotalRaw);
+
+                      const isAwardedFinal =
+                        selectedProject.status === "awarded" ||
+                        selectedProject.status === "approved" ||
+                        selectedProject.status === "awarded_conditional";
+
+                      return (
+                        <div className="border border-border rounded-xl overflow-hidden bg-card shadow-xs">
+                          <div className="bg-[#0D3A6B] text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <Scale className="w-4 h-4 text-blue-200" />
+                              <span className="font-bold text-xs uppercase tracking-wider">
+                                Commercial Baseline Comparison (Gate 3 / Gate 4 / Sales Calc)
+                              </span>
+                            </div>
+                            <div className="inline-flex rounded-md bg-white/10 p-0.5 text-[10px] font-semibold">
+                              <button
+                                type="button"
+                                onClick={() => setBenchmarkViewMode("total")}
+                                className={`px-2 py-0.5 rounded transition-colors ${
+                                  !isPerWtg ? "bg-white text-[#0D3A6B]" : "text-blue-100 hover:text-white"
+                                }`}
+                              >
+                                Project Total
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setBenchmarkViewMode("perWtg")}
+                                className={`px-2 py-0.5 rounded transition-colors ${
+                                  isPerWtg ? "bg-white text-[#0D3A6B]" : "text-blue-100 hover:text-white"
+                                }`}
+                              >
+                                Per WTG ({wtg})
+                              </button>
+                            </div>
+                          </div>
+
+                          {!g3 && !g4 && !sc ? (
+                            <div className="p-4 text-xs text-muted-foreground text-center">
+                              No Gate 3, Gate 4, or Sales Calculation baseline data found for{" "}
+                              <strong>{selectedProject.projectName}</strong> ({selectedProject.towerModel}).
+                            </div>
+                          ) : (
+                            <div className="overflow-x-auto">
+                              <table className="w-full text-xs border-collapse tabular-nums">
+                                <thead>
+                                  <tr className="bg-muted/50 border-b border-border text-[10px] uppercase tracking-wider text-muted-foreground">
+                                    <th className="py-2.5 px-4 text-left font-bold">Component</th>
+                                    <th className="py-2.5 px-3 text-right font-bold">Gate 3</th>
+                                    <th className="py-2.5 px-3 text-right font-bold">Gate 4</th>
+                                    <th className="py-2.5 px-3 text-right font-bold">Sales Calculation</th>
+                                    <th className="py-2.5 px-4 text-right font-bold text-[#0D3A6B] dark:text-blue-300">
+                                      {isAwardedFinal ? "Awarded Cost" : "Recommended Offer"}
+                                    </th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-border">
+                                  <tr>
+                                    <td className="py-2.5 px-4 font-semibold text-foreground">Tower Shell</td>
+                                    <td className="py-2.5 px-3 text-right font-mono">{fmtEur(g3Shell)}</td>
+                                    <td className="py-2.5 px-3 text-right font-mono">{fmtEur(g4Shell)}</td>
+                                    <td className="py-2.5 px-3 text-right font-mono">{fmtEur(scShell)}</td>
+                                    <td className="py-2.5 px-4 text-right">
+                                      <div className="font-mono font-bold text-foreground">{fmtEur(erpShell)}</div>
+                                      <div>{renderBenchmarkDelta(erpShell, g3Shell, g4Shell, scShell)}</div>
+                                    </td>
+                                  </tr>
+                                  <tr>
+                                    <td className="py-2.5 px-4 font-semibold text-foreground">Tower Internals</td>
+                                    <td className="py-2.5 px-3 text-right font-mono">{fmtEur(g3Int)}</td>
+                                    <td className="py-2.5 px-3 text-right font-mono">{fmtEur(g4Int)}</td>
+                                    <td className="py-2.5 px-3 text-right font-mono">{fmtEur(scInt)}</td>
+                                    <td className="py-2.5 px-4 text-right">
+                                      <div className="font-mono font-bold text-foreground">{fmtEur(erpInt)}</div>
+                                      <div>{renderBenchmarkDelta(erpInt, g3Int, g4Int, scInt)}</div>
+                                    </td>
+                                  </tr>
+                                  <tr className="bg-muted/30 font-bold">
+                                    <td className="py-3 px-4 text-foreground">Total Cost</td>
+                                    <td className="py-3 px-3 text-right font-mono text-foreground">{fmtEur(g3Tot)}</td>
+                                    <td className="py-3 px-3 text-right font-mono text-foreground">{fmtEur(g4Tot)}</td>
+                                    <td className="py-3 px-3 text-right font-mono text-foreground">{fmtEur(scTot)}</td>
+                                    <td className="py-3 px-4 text-right">
+                                      <div className="font-mono font-extrabold text-sm text-[#0D3A6B] dark:text-blue-300">
+                                        {fmtEur(erpTot)}
+                                      </div>
+                                      <div>{renderBenchmarkDelta(erpTot, g3Tot, g4Tot, scTot)}</div>
+                                    </td>
+                                  </tr>
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {/* Main Excel-Style Multi-Supplier Cost Breakdown Matrix */}
                     {selectedProject.costBreakdownMatrix && selectedProject.costBreakdownMatrix.length > 0 && (
@@ -3272,6 +3827,104 @@ function AwardingPage() {
           <DialogFooter className="pt-2">
             <Button variant="outline" size="sm" onClick={() => setIsLogisticsModalOpen(false)}>
               Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* VP APPROVAL / REJECTION DIALOG */}
+      <Dialog open={isVpModalOpen} onOpenChange={setIsVpModalOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              {vpModalAction === "vp_approve" ? (
+                <>
+                  <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+                  <span>VP Final Approval — {selectedProject?.projectName}</span>
+                </>
+              ) : (
+                <>
+                  <XCircle className="w-5 h-5 text-rose-600" />
+                  <span>VP Rejection / Revision — {selectedProject?.projectName}</span>
+                </>
+              )}
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              {vpModalAction === "vp_approve"
+                ? `Signing as ${currentUser?.name} (${currentUser?.roleTitle}). Awarding proposal prepared by ${selectedProject?.awardedByName || "Lead Buyer"}.`
+                : `Returning project to ${selectedProject?.awardedByName || "Lead Buyer"} for renegotiation or revision.`}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 py-2 text-xs">
+            {selectedProject && (
+              <div className="rounded-lg border border-border bg-muted/30 p-3 grid grid-cols-2 gap-2">
+                <div>
+                  <span className="text-[10px] uppercase text-muted-foreground font-semibold block">Recommended Supplier</span>
+                  <span className="font-bold text-foreground">{selectedProject.recommendedManufacturer}</span>
+                </div>
+                <div className="text-right">
+                  <span className="text-[10px] uppercase text-muted-foreground font-semibold block">Total Project Cost</span>
+                  <span className="font-mono font-bold text-primary">
+                    € {selectedProject.totalProjectCost.toLocaleString("en-US")}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {vpModalAction === "vp_approve" && (
+              <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={vpApproveConditional}
+                  onChange={(e) => setVpApproveConditional(e.target.checked)}
+                  className="rounded border-border"
+                />
+                <span>Approve as <strong>Conditional Award</strong> (subject to conditions below)</span>
+              </label>
+            )}
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-foreground block">
+                {vpModalAction === "vp_approve"
+                  ? vpApproveConditional
+                    ? "Approval Conditions *"
+                    : "VP Executive Comments (optional)"
+                  : "Reason for Rejection / Required Changes *"}
+              </label>
+              <Textarea
+                rows={3}
+                value={vpModalNotes}
+                onChange={(e) => setVpModalNotes(e.target.value)}
+                placeholder={
+                  vpModalAction === "vp_approve"
+                    ? "Enter executive sign-off notes or PO release instructions..."
+                    : "Specify commercial gap, budget variance, or required supplier action..."
+                }
+                className="text-xs"
+              />
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button variant="outline" size="sm" onClick={() => setIsVpModalOpen(false)} disabled={isSubmitting}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              disabled={isSubmitting}
+              onClick={handleVpDecision}
+              className={
+                vpModalAction === "vp_approve"
+                  ? "bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                  : "bg-rose-600 hover:bg-rose-700 text-white font-semibold"
+              }
+            >
+              {isSubmitting
+                ? "Saving..."
+                : vpModalAction === "vp_approve"
+                  ? "Confirm VP Approval"
+                  : "Confirm VP Rejection"}
             </Button>
           </DialogFooter>
         </DialogContent>

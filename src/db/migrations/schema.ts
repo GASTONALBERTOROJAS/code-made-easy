@@ -903,9 +903,18 @@ export const dbAwardingDecisions = schema03Entrega.table("db_awarding_decisions"
   id: text("id").primaryKey(),
   projectKey: text("project_key").notNull().unique(),
   projectName: text("project_name").notNull(),
-  status: text("status").notNull().default("pending"), // 'pending' | 'approved' | 'revision_requested'
+  status: text("status").notNull().default("pending"), // 'pending' | 'ready_for_sb' | 'pending_vp_approval' | 'awarded' | 'awarded_conditional' | 'rejected'
   approvedBy: text("approved_by"),
   approvedAt: timestamp("approved_at", { mode: "string" }),
+  awardedByUserId: text("awarded_by_user_id"),
+  awardedByName: text("awarded_by_name"),
+  awardedByRole: text("awarded_by_role"),
+  awardedAt: timestamp("awarded_at", { mode: "string" }),
+  vpStatus: text("vp_status"), // 'pending_vp' | 'vp_approved' | 'vp_rejected'
+  vpApprovedByUserId: text("vp_approved_by_user_id"),
+  vpApprovedByName: text("vp_approved_by_name"),
+  vpApprovedAt: timestamp("vp_approved_at", { mode: "string" }),
+  vpNotes: text("vp_notes"),
   targetBudgetEur: real("target_budget_eur"),
   finalAwardedEur: real("final_awarded_eur"),
   awardedManufacturer: text("awarded_manufacturer"),
@@ -913,6 +922,20 @@ export const dbAwardingDecisions = schema03Entrega.table("db_awarding_decisions"
   executiveNotes: text("executive_notes"),
   createdAt: timestamp("created_at", { mode: "string" }).defaultNow(),
   updatedAt: timestamp("updated_at", { mode: "string" }).defaultNow(),
+});
+
+export const dbAwardingAuditLog = schema03Entrega.table("db_awarding_audit_log", {
+  id: text("id").primaryKey(),
+  projectKey: text("project_key").notNull(),
+  projectName: text("project_name").notNull(),
+  action: text("action").notNull(),
+  actorUserId: text("actor_user_id").notNull(),
+  actorName: text("actor_name").notNull(),
+  actorRole: text("actor_role").notNull(),
+  previousStatus: text("previous_status"),
+  newStatus: text("new_status").notNull(),
+  details: text("details"),
+  createdAt: timestamp("created_at", { mode: "string" }).defaultNow(),
 });
 
 export const dbAwardingAllocations = schema03Entrega.table("db_awarding_allocations", {

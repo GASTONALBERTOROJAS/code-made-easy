@@ -8,13 +8,59 @@ import {
   dbAwardingDecisions,
   dbAwardingAllocations,
   dbAwardingComments,
+  dbAwardingAuditLog,
   dbUserNotifications,
   dbProjectLogisticsEvaluations,
   dbProjectLogisticsItems,
   dbProjectTowerProductionSchedules
 } from "../db/migrations/schema";
-import { eq, desc, and, isNotNull } from "drizzle-orm";
+import { eq, desc, asc, and, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
+import {
+  loadCommercialBenchmarkResolver,
+  type ProjectCommercialBenchmark,
+} from "../server/commercial-benchmark";
+
+let awardingGovernanceEnsured = false;
+
+async function ensureAwardingGovernanceSchema(): Promise<void> {
+  if (awardingGovernanceEnsured) return;
+  try {
+    await db.execute(sql`
+      ALTER TABLE "03_entrega"."db_awarding_decisions"
+        ADD COLUMN IF NOT EXISTS "awarded_by_user_id" text,
+        ADD COLUMN IF NOT EXISTS "awarded_by_name" text,
+        ADD COLUMN IF NOT EXISTS "awarded_by_role" text,
+        ADD COLUMN IF NOT EXISTS "awarded_at" timestamp,
+        ADD COLUMN IF NOT EXISTS "vp_status" text,
+        ADD COLUMN IF NOT EXISTS "vp_approved_by_user_id" text,
+        ADD COLUMN IF NOT EXISTS "vp_approved_by_name" text,
+        ADD COLUMN IF NOT EXISTS "vp_approved_at" timestamp,
+        ADD COLUMN IF NOT EXISTS "vp_notes" text
+    `);
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS "03_entrega"."db_awarding_audit_log" (
+        "id" text PRIMARY KEY NOT NULL,
+        "project_key" text NOT NULL,
+        "project_name" text NOT NULL,
+        "action" text NOT NULL,
+        "actor_user_id" text NOT NULL,
+        "actor_name" text NOT NULL,
+        "actor_role" text NOT NULL,
+        "previous_status" text,
+        "new_status" text NOT NULL,
+        "details" text,
+        "created_at" timestamp DEFAULT now()
+      )
+    `);
+    awardingGovernanceEnsured = true;
+  } catch (err: unknown) {
+    console.warn(
+      "[awarding] Could not ensure governance schema:",
+      err instanceof Error ? err.message : String(err)
+    );
+  }
+}
 
 export interface AwardingAllocation {
   id?: string;
@@ -105,15 +151,20 @@ export interface AwardingHistoryEvent {
   type: "status" | "budget" | "bid" | "approval" | "revision";
 }
 
-// Decision Status types for Sourcing Board lifecycle
+// Decision Status types for Sourcing Board & VP Approval lifecycle
 export type AwardingStatus = 
   | "pending"               // Planned but not ready for SB
   | "ready_for_sb"          // Ready for SB
-  | "awarded"               // SB Done -> Awarded
-  | "awarded_conditional"   // SB Done -> Awarded conditional
-  | "rejected"              // SB Done -> Rejected
+  | "pending_vp_approval"   // Award proposed -> Pending VP Sign-off
+  | "awarded"               // VP Approved -> Final Award
+  | "awarded_conditional"   // VP Approved -> Awarded conditional
+  | "rejected"              // Rejected / Returned for revision
   | "approved"              // legacy compatibility (treated as awarded)
   | "revision_requested";   // legacy compatibility (treated as rejected)
+
+export type AwardingVpStatus = "pending_vp" | "vp_approved" | "vp_rejected";
+
+export type { ProjectCommercialBenchmark };
 
 export interface AwardingProject {
   id: string;
@@ -143,14 +194,26 @@ export interface AwardingProject {
   // 4 Pillars Breakdown
   pillars: AwardingPillarCost[];
   
-  // Sourcing Board Decision Status
+  // Sourcing Board Decision Status & VP Governance Traceability
   status: AwardingStatus;
   approvedBy?: string | null;
   approvedAt?: string | null;
+  awardedByUserId?: string | null;
+  awardedByName?: string | null;
+  awardedByRole?: string | null;
+  awardedAt?: string | null;
+  vpStatus?: AwardingVpStatus | null;
+  vpApprovedByUserId?: string | null;
+  vpApprovedByName?: string | null;
+  vpApprovedAt?: string | null;
+  vpNotes?: string | null;
   rationale?: string | null;
   executiveNotes?: string | null;
   conditionalConditions?: string | null;
   rejectionReason?: string | null;
+
+  // Commercial Baseline Comparison (Gate 3 / Gate 4 / Sales Calc)
+  commercialBenchmark?: ProjectCommercialBenchmark | null;
   
   // Additional technical flags
   scrapRate: number;
@@ -809,6 +872,8 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
     }
   }
 
+  await ensureAwardingGovernanceSchema();
+
   // 2. Fetch existing RFQs
   const rfqs = await db.select().from(dbConversionRfqs);
   const rfqBomItems = await db.select().from(dbConversionRfqBomItems);
@@ -818,14 +883,44 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
   const decisions = await db.select().from(dbAwardingDecisions);
   const decisionMap = new Map(decisions.map(d => [d.projectKey, d]));
 
-  // 4. Fetch Logistics Evaluations, Items, Capa Planning schedules, Saved Allocations & Comments
-  const [logisticsEvals, logisticsItems, capaSchedules, savedAllocations, savedComments] = await Promise.all([
+  // 4. Fetch Logistics Evaluations, Items, Capa Planning schedules, Saved Allocations, Comments, Audit Log & Commercial Benchmarks
+  const [
+    logisticsEvals,
+    logisticsItems,
+    capaSchedules,
+    savedAllocations,
+    savedComments,
+    auditLogRows,
+    benchmarkResolver,
+  ] = await Promise.all([
     db.select().from(dbProjectLogisticsEvaluations),
     db.select().from(dbProjectLogisticsItems),
     db.select().from(dbProjectTowerProductionSchedules),
     db.select().from(dbAwardingAllocations),
     db.select().from(dbAwardingComments),
+    db.select().from(dbAwardingAuditLog).orderBy(asc(dbAwardingAuditLog.createdAt)).catch(() => []),
+    loadCommercialBenchmarkResolver(),
   ]);
+
+  const auditHistoryByKey = new Map<string, AwardingHistoryEvent[]>();
+  for (const row of auditLogRows) {
+    const list = auditHistoryByKey.get(row.projectKey) || [];
+    const evType: AwardingHistoryEvent["type"] =
+      row.action.includes("APPROVED") || row.action.includes("AWARD")
+        ? "approval"
+        : row.action.includes("REJECT") || row.action.includes("REVISION")
+          ? "revision"
+          : "status";
+    list.push({
+      id: row.id,
+      timestamp: row.createdAt ? String(row.createdAt).substring(0, 16).replace("T", " ") : "",
+      user: `${row.actorName} (${row.actorRole})`,
+      action: row.action,
+      details: row.details || `Status changed from ${row.previousStatus || "—"} to ${row.newStatus}`,
+      type: evType,
+    });
+    auditHistoryByKey.set(row.projectKey, list);
+  }
 
   const commentsByKey = new Map<string, AwardingComment[]>();
   for (const cmt of savedComments) {
@@ -1046,6 +1141,22 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       status: (existingDecision?.status as AwardingStatus) || (rfq.status === "Adjudicado" ? "awarded" : "ready_for_sb"),
       approvedBy: existingDecision?.approvedBy,
       approvedAt: existingDecision?.approvedAt,
+      awardedByUserId: existingDecision?.awardedByUserId ?? null,
+      awardedByName: existingDecision?.awardedByName ?? existingDecision?.approvedBy ?? null,
+      awardedByRole: existingDecision?.awardedByRole ?? null,
+      awardedAt: existingDecision?.awardedAt ?? existingDecision?.approvedAt ?? null,
+      vpStatus: (existingDecision?.vpStatus as AwardingVpStatus | null) ?? null,
+      vpApprovedByUserId: existingDecision?.vpApprovedByUserId ?? null,
+      vpApprovedByName: existingDecision?.vpApprovedByName ?? null,
+      vpApprovedAt: existingDecision?.vpApprovedAt ?? null,
+      vpNotes: existingDecision?.vpNotes ?? null,
+      commercialBenchmark: benchmarkResolver.resolve({
+        projectName: projName,
+        projectId: null,
+        towerName: towerModelStr,
+        country: "Europe",
+        wtgCount: wtg,
+      }),
       rationale: existingDecision?.rationale || "Validated via Conversion Supplier Portal with verified Gross Weight & process scrap rates.",
       executiveNotes: existingDecision?.executiveNotes,
       conditionalConditions: (existingDecision?.status === "awarded_conditional" ? existingDecision?.executiveNotes : null) || null,
@@ -1063,7 +1174,10 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
         ...generateInitialComments(projName, rfq.manufacturerName || "Qualified Tower Manufacturer", (existingDecision?.status as AwardingStatus) || (rfq.status === "Adjudicado" ? "awarded" : "ready_for_sb"), existingDecision),
         ...(commentsByKey.get(key) || []),
       ],
-      history: generateInitialHistory(projName, (existingDecision?.status as AwardingStatus) || (rfq.status === "Adjudicado" ? "awarded" : "ready_for_sb"), "2026-12-15", existingDecision),
+      history: [
+        ...generateInitialHistory(projName, (existingDecision?.status as AwardingStatus) || (rfq.status === "Adjudicado" ? "awarded" : "ready_for_sb"), "2026-12-15", existingDecision),
+        ...(auditHistoryByKey.get(key) || []),
+      ],
       towerModels: towerModels.length > 0 ? towerModels : [towerModelStr],
       allocations: projectAllocations,
     });
@@ -1278,6 +1392,22 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       status: resolvedStatus,
       approvedBy: existingDecision?.approvedBy || (isCapaAwarded ? "Capa Planning" : null),
       approvedAt: existingDecision?.approvedAt || null,
+      awardedByUserId: existingDecision?.awardedByUserId ?? null,
+      awardedByName: existingDecision?.awardedByName ?? existingDecision?.approvedBy ?? (isCapaAwarded ? "Capa Planning" : null),
+      awardedByRole: existingDecision?.awardedByRole ?? null,
+      awardedAt: existingDecision?.awardedAt ?? existingDecision?.approvedAt ?? null,
+      vpStatus: (existingDecision?.vpStatus as AwardingVpStatus | null) ?? null,
+      vpApprovedByUserId: existingDecision?.vpApprovedByUserId ?? null,
+      vpApprovedByName: existingDecision?.vpApprovedByName ?? null,
+      vpApprovedAt: existingDecision?.vpApprovedAt ?? null,
+      vpNotes: existingDecision?.vpNotes ?? null,
+      commercialBenchmark: benchmarkResolver.resolve({
+        projectName,
+        projectId: ms.projectId,
+        towerName: ms.fullTower || towerModel,
+        country,
+        wtgCount: wtg,
+      }),
       rationale: existingDecision?.rationale || defaultRationale,
       executiveNotes: existingDecision?.executiveNotes || null,
       conditionalConditions: (existingDecision?.status === "awarded_conditional" ? existingDecision?.executiveNotes : null) || null,
@@ -1295,7 +1425,10 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
         ...generateInitialComments(projectName, mfr, resolvedStatus, existingDecision),
         ...(commentsByKey.get(key) || []),
       ],
-      history: generateInitialHistory(projectName, resolvedStatus, deliveryDate, existingDecision),
+      history: [
+        ...generateInitialHistory(projectName, resolvedStatus, deliveryDate, existingDecision),
+        ...(auditHistoryByKey.get(key) || []),
+      ],
       towerModels: towerModels.length > 0 ? towerModels : [towerModel],
       allocations: projectAllocations,
     });
@@ -1310,6 +1443,12 @@ export const saveAwardingDecision = createServerFn({ method: "POST" })
     projectName: string;
     status: AwardingStatus;
     approvedBy?: string;
+    actorUserId?: string;
+    actorName?: string;
+    actorRole?: string;
+    isVpUser?: boolean;
+    vpAction?: "submit_for_vp" | "vp_approve" | "vp_reject";
+    vpNotes?: string;
     targetBudgetEur?: number;
     finalAwardedEur?: number;
     awardedManufacturer?: string;
@@ -1317,28 +1456,123 @@ export const saveAwardingDecision = createServerFn({ method: "POST" })
     executiveNotes?: string;
   }) => d)
   .handler(async ({ data }) => {
+    await ensureAwardingGovernanceSchema();
+
+    if ((data.vpAction === "vp_approve" || data.vpAction === "vp_reject") && !data.isVpUser) {
+      throw new Error("Only the Vice President (VP) can execute final VP approval or rejection.");
+    }
+
     const existing = await db
       .select()
       .from(dbAwardingDecisions)
       .where(eq(dbAwardingDecisions.projectKey, data.projectKey))
       .limit(1);
 
+    const prev = existing[0] ?? null;
     const now = new Date().toISOString();
-    const isAwarded = data.status === "awarded" || data.status === "approved" || data.status === "awarded_conditional";
+    const actorUserId = data.actorUserId || "unknown-user";
+    const actorName = data.actorName || data.approvedBy || "Nordex User";
+    const actorRole = data.actorRole || "Procurement";
 
-    if (existing.length > 0) {
+    const isFinalAward =
+      data.status === "awarded" || data.status === "approved" || data.status === "awarded_conditional";
+    const isPendingVp = data.status === "pending_vp_approval" || data.vpAction === "submit_for_vp";
+    const isVpApprove = data.vpAction === "vp_approve";
+    const isVpReject = data.vpAction === "vp_reject";
+
+    // Preserve who performed the awarding separately from who approved as VP
+    const nextAwardedByUserId = isPendingVp
+      ? actorUserId
+      : isVpApprove || isVpReject
+        ? (prev?.awardedByUserId ?? actorUserId)
+        : isFinalAward
+          ? (prev?.awardedByUserId ?? actorUserId)
+          : (prev?.awardedByUserId ?? null);
+
+    const nextAwardedByName = isPendingVp
+      ? actorName
+      : isVpApprove || isVpReject
+        ? (prev?.awardedByName ?? prev?.approvedBy ?? actorName)
+        : isFinalAward
+          ? (prev?.awardedByName ?? actorName)
+          : (prev?.awardedByName ?? null);
+
+    const nextAwardedByRole = isPendingVp
+      ? actorRole
+      : isVpApprove || isVpReject
+        ? (prev?.awardedByRole ?? "Lead Buyer")
+        : isFinalAward
+          ? (prev?.awardedByRole ?? actorRole)
+          : (prev?.awardedByRole ?? null);
+
+    const nextAwardedAt = isPendingVp
+      ? now
+      : isVpApprove || isVpReject
+        ? (prev?.awardedAt ?? now)
+        : isFinalAward
+          ? (prev?.awardedAt ?? now)
+          : (prev?.awardedAt ?? null);
+
+    const nextVpStatus: AwardingVpStatus | null = isPendingVp
+      ? "pending_vp"
+      : isVpApprove || (isFinalAward && data.isVpUser)
+        ? "vp_approved"
+        : isVpReject
+          ? "vp_rejected"
+          : (prev?.vpStatus as AwardingVpStatus | null) ?? null;
+
+    const nextVpApprovedByUserId =
+      isVpApprove || isVpReject || (isFinalAward && data.isVpUser)
+        ? actorUserId
+        : isPendingVp
+          ? null
+          : (prev?.vpApprovedByUserId ?? null);
+
+    const nextVpApprovedByName =
+      isVpApprove || isVpReject || (isFinalAward && data.isVpUser)
+        ? actorName
+        : isPendingVp
+          ? null
+          : (prev?.vpApprovedByName ?? null);
+
+    const nextVpApprovedAt =
+      isVpApprove || isVpReject || (isFinalAward && data.isVpUser)
+        ? now
+        : isPendingVp
+          ? null
+          : (prev?.vpApprovedAt ?? null);
+
+    const nextVpNotes =
+      data.vpNotes !== undefined
+        ? data.vpNotes
+        : isVpApprove || isVpReject
+          ? (data.executiveNotes ?? null)
+          : isPendingVp
+            ? null
+            : (prev?.vpNotes ?? null);
+
+    if (prev) {
       await db
         .update(dbAwardingDecisions)
         .set({
           status: data.status,
-          approvedBy: data.approvedBy || null,
-          approvedAt: isAwarded ? now : null,
+          approvedBy: data.approvedBy || actorName,
+          approvedAt: isFinalAward ? now : prev.approvedAt,
+          awardedByUserId: nextAwardedByUserId,
+          awardedByName: nextAwardedByName,
+          awardedByRole: nextAwardedByRole,
+          awardedAt: nextAwardedAt,
+          vpStatus: nextVpStatus,
+          vpApprovedByUserId: nextVpApprovedByUserId,
+          vpApprovedByName: nextVpApprovedByName,
+          vpApprovedAt: nextVpApprovedAt,
+          vpNotes: nextVpNotes,
           targetBudgetEur: data.targetBudgetEur,
           finalAwardedEur: data.finalAwardedEur,
           awardedManufacturer: data.awardedManufacturer,
           rationale: data.rationale,
           executiveNotes: data.executiveNotes,
-          updatedAt: now
+          updatedAt: now,
         })
         .where(eq(dbAwardingDecisions.projectKey, data.projectKey));
     } else {
@@ -1347,16 +1581,107 @@ export const saveAwardingDecision = createServerFn({ method: "POST" })
         projectKey: data.projectKey,
         projectName: data.projectName,
         status: data.status,
-        approvedBy: data.approvedBy || null,
-        approvedAt: isAwarded ? now : null,
+        approvedBy: data.approvedBy || actorName,
+        approvedAt: isFinalAward ? now : null,
+        awardedByUserId: nextAwardedByUserId,
+        awardedByName: nextAwardedByName,
+        awardedByRole: nextAwardedByRole,
+        awardedAt: nextAwardedAt,
+        vpStatus: nextVpStatus,
+        vpApprovedByUserId: nextVpApprovedByUserId,
+        vpApprovedByName: nextVpApprovedByName,
+        vpApprovedAt: nextVpApprovedAt,
+        vpNotes: nextVpNotes,
         targetBudgetEur: data.targetBudgetEur,
         finalAwardedEur: data.finalAwardedEur,
         awardedManufacturer: data.awardedManufacturer,
         rationale: data.rationale,
         executiveNotes: data.executiveNotes,
         createdAt: now,
-        updatedAt: now
+        updatedAt: now,
       });
+    }
+
+    // Write immutable audit trail row
+    const auditAction = isPendingVp
+      ? "AWARD_SUBMITTED_FOR_VP"
+      : isVpApprove
+        ? data.status === "awarded_conditional"
+          ? "VP_APPROVED_CONDITIONAL"
+          : "VP_APPROVED_FINAL_AWARD"
+        : isVpReject
+          ? "VP_REJECTED_REVISION"
+          : data.status === "ready_for_sb"
+            ? "MARKED_READY_FOR_SB"
+            : data.status === "pending"
+              ? "RETURNED_TO_PLANNING"
+              : `STATUS_UPDATED_${data.status.toUpperCase()}`;
+
+    await db
+      .insert(dbAwardingAuditLog)
+      .values({
+        id: crypto.randomUUID(),
+        projectKey: data.projectKey,
+        projectName: data.projectName,
+        action: auditAction,
+        actorUserId,
+        actorName,
+        actorRole,
+        previousStatus: prev?.status ?? null,
+        newStatus: data.status,
+        details:
+          nextVpNotes ||
+          data.executiveNotes ||
+          (data.awardedManufacturer
+            ? `Recommended supplier: ${data.awardedManufacturer}`
+            : `Updated status to ${data.status}`),
+        createdAt: now,
+      })
+      .catch((err: unknown) => {
+        console.warn("[awarding] Failed writing audit log:", err instanceof Error ? err.message : String(err));
+      });
+
+    // Notify VP (Roberto De Castro) when an award is submitted for VP sign-off
+    if (isPendingVp) {
+      const vpRecipients = [
+        { userId: "roberto-de-castro-awarding", roleId: "awarding" },
+        { userId: "roberto-de-castro-director", roleId: "director" },
+      ];
+      for (const vp of vpRecipients) {
+        await db
+          .insert(dbUserNotifications)
+          .values({
+            id: crypto.randomUUID(),
+            recipientUserId: vp.userId,
+            recipientRoleId: vp.roleId,
+            authorName: actorName,
+            authorRole: actorRole,
+            projectKey: data.projectKey,
+            projectName: data.projectName,
+            commentContent: `VP Approval requested for ${data.projectName} (${data.awardedManufacturer || "Selected supplier"}). ${data.executiveNotes || ""}`.trim(),
+            isRead: false,
+            createdAt: now,
+          })
+          .catch(() => {});
+      }
+    } else if ((isVpApprove || isVpReject) && prev?.awardedByUserId && prev.awardedByUserId !== actorUserId) {
+      await db
+        .insert(dbUserNotifications)
+        .values({
+          id: crypto.randomUUID(),
+          recipientUserId: prev.awardedByUserId,
+          recipientRoleId: "conversion",
+          authorName: actorName,
+          authorRole: actorRole,
+          projectKey: data.projectKey,
+          projectName: data.projectName,
+          commentContent: isVpApprove
+            ? `VP Approved final award for ${data.projectName}. ${nextVpNotes || ""}`.trim()
+            : `VP Rejected / requested revision for ${data.projectName}: ${nextVpNotes || "Please review."}`,
+          isRead: false,
+          createdAt: now,
+        })
+        .catch(() => {});
     }
 
     // Also if this matches an RFQ in dbConversionRfqs, update its status
@@ -1371,7 +1696,16 @@ export const saveAwardingDecision = createServerFn({ method: "POST" })
       }
     }
 
-    return { success: true };
+    return {
+      success: true,
+      awardedByName: nextAwardedByName,
+      awardedByRole: nextAwardedByRole,
+      awardedAt: nextAwardedAt,
+      vpStatus: nextVpStatus,
+      vpApprovedByName: nextVpApprovedByName,
+      vpApprovedAt: nextVpApprovedAt,
+      vpNotes: nextVpNotes,
+    };
   });
 
 const saveAllocationsSchema = z.object({
