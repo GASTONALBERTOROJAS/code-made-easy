@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { eq, desc, sql, and, isNotNull, inArray } from "drizzle-orm";
+import { eq, asc, desc, sql, and, isNotNull, inArray } from "drizzle-orm";
 import { z } from "zod";
 import crypto from "crypto";
 import { db } from "@/db";
@@ -594,7 +594,8 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
       const items = await db
         .select()
         .from(dbInternalsPricelistItems)
-        .where(sql`${dbInternalsPricelistItems.pricelistId} IN (${sql.join(targetPlIds.map(id => sql`${id}`), sql`, `)})`);
+        .where(sql`${dbInternalsPricelistItems.pricelistId} IN (${sql.join(targetPlIds.map(id => sql`${id}`), sql`, `)})`)
+        .orderBy(asc(dbInternalsPricelistItems.id));
 
       // Helper function to calculate item landed DAP
       const calcItemQuote = (it: typeof dbInternalsPricelistItems.$inferSelect, pl: typeof dbInternalsPricelists.$inferSelect) => {
@@ -1209,6 +1210,7 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
       for (const item of data.items) {
         let existing: Array<{ id: string }> = [];
 
+        // 1. Exact composite match: towerModel + fullTowerName + componentName
         if (item.fullTowerName && item.fullTowerName.trim()) {
           existing = await db
             .select({ id: dbInternalsPricelistItems.id })
@@ -1216,12 +1218,15 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
             .where(
               and(
                 eq(dbInternalsPricelistItems.pricelistId, targetPricelistId),
+                eq(dbInternalsPricelistItems.towerModel, item.towerModel),
                 eq(dbInternalsPricelistItems.fullTowerName, item.fullTowerName.trim()),
                 eq(dbInternalsPricelistItems.componentName, item.componentName)
               )
-            );
+            )
+            .orderBy(asc(dbInternalsPricelistItems.id));
         }
 
+        // 2. Fallback: towerModel + componentName (deterministic first row)
         if (existing.length === 0) {
           existing = await db
             .select({ id: dbInternalsPricelistItems.id })
@@ -1232,7 +1237,8 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
                 eq(dbInternalsPricelistItems.towerModel, item.towerModel),
                 eq(dbInternalsPricelistItems.componentName, item.componentName)
               )
-            );
+            )
+            .orderBy(asc(dbInternalsPricelistItems.id));
         }
 
         if (existing.length === 0) {
@@ -1369,13 +1375,13 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
             unitPriceExw: dbInternalsPricelistItems.unitPriceExw,
           })
           .from(dbInternalsPricelistItems)
-          .where(eq(dbInternalsPricelistItems.pricelistId, activeExistingPl.id));
+          .where(eq(dbInternalsPricelistItems.pricelistId, activeExistingPl.id))
+          .orderBy(asc(dbInternalsPricelistItems.id));
       }
 
+      const mapByTowerFullComponent = new Map<string, typeof existingItems[0]>();
       const mapByTowerComponent = new Map<string, typeof existingItems[0]>();
-      const mapByFullTowerComponent = new Map<string, typeof existingItems[0]>();
       const mapByTowerOnly = new Map<string, typeof existingItems[0]>();
-      const mapByFullTowerOnly = new Map<string, typeof existingItems[0]>();
       const towerCounts = new Map<string, number>();
       const mapBySap = new Map<string, typeof existingItems[0]>();
 
@@ -1385,15 +1391,14 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
         towerCounts.set(normTower, (towerCounts.get(normTower) || 0) + 1);
 
         const key = `${normTower}:::${normComp}`;
-        // Preserve first matching entry to stay consistent with matrix export (.find())
+        // Preserve first matching entry (ordered by id ASC) to stay 100% consistent with matrix export (.find())
         if (!mapByTowerComponent.has(key)) mapByTowerComponent.set(key, it);
         if (!mapByTowerOnly.has(normTower)) mapByTowerOnly.set(normTower, it);
 
         if (it.fullTowerName && it.fullTowerName.trim()) {
           const normFull = it.fullTowerName.trim().toLowerCase();
-          const fullKey = `${normFull}:::${normComp}`;
-          if (!mapByFullTowerComponent.has(fullKey)) mapByFullTowerComponent.set(fullKey, it);
-          if (!mapByFullTowerOnly.has(normFull)) mapByFullTowerOnly.set(normFull, it);
+          const tripleKey = `${normTower}:::${normFull}:::${normComp}`;
+          if (!mapByTowerFullComponent.has(tripleKey)) mapByTowerFullComponent.set(tripleKey, it);
         }
         if (it.sapCode && it.sapCode.trim()) {
           const sapKey = it.sapCode.trim().toLowerCase();
@@ -1413,13 +1418,13 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
         const normComp = item.componentName.trim().toLowerCase();
         let matched: typeof existingItems[0] | undefined;
 
-        // 1. Exact variant match by fullTowerName + componentName first
+        // 1. Exact composite match: towerModel + fullTowerName + componentName
         if (item.fullTowerName && item.fullTowerName.trim()) {
-          const fullKey = `${item.fullTowerName.trim().toLowerCase()}:::${normComp}`;
-          matched = mapByFullTowerComponent.get(fullKey);
+          const tripleKey = `${normTower}:::${item.fullTowerName.trim().toLowerCase()}:::${normComp}`;
+          matched = mapByTowerFullComponent.get(tripleKey);
         }
 
-        // 2. Fallback to towerModel + componentName
+        // 2. Fallback: towerModel + componentName (first ordered entry)
         if (!matched) {
           const key = `${normTower}:::${normComp}`;
           matched = mapByTowerComponent.get(key);
@@ -1432,13 +1437,6 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
         // Safe fallback when category alias changed componentName (e.g. "LV-Cables" vs "Supply Cable (LV)")
         if (!matched && (towerCounts.get(normTower) || 0) === 1) {
           matched = mapByTowerOnly.get(normTower);
-        }
-        if (!matched && item.fullTowerName && item.fullTowerName.trim()) {
-          const normFull = item.fullTowerName.trim().toLowerCase();
-          const candidate = mapByFullTowerOnly.get(normFull);
-          if (candidate && (towerCounts.get(candidate.towerModel.trim().toLowerCase()) || 0) === 1) {
-            matched = candidate;
-          }
         }
 
         const newPrice = Number((item.hollowPrice ?? item.unitPriceExw ?? 0).toFixed(2));
