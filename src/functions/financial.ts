@@ -1393,6 +1393,13 @@ export interface SalesSqlProjectComparisonItem {
 export const getFinancialProjectsData = createServerFn({ method: "GET" })
   .handler(async () => {
     // 1. Fetch decisions, Master Schedule, RFQs, Sales SQL, Sales Calculation, and Sourcing assignments
+    const safeQuery = <T,>(label: string, promise: Promise<T[]>): Promise<T[]> =>
+      promise.catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error(`[financial] Query failed (${label}):`, msg);
+        return [];
+      });
+
     const [
       dbDecisions,
       msRows,
@@ -1408,53 +1415,63 @@ export const getFinancialProjectsData = createServerFn({ method: "GET" })
       internalsAssigns,
       internalsContracts,
     ] = await Promise.all([
-      db.select().from(dbAwardingDecisions).catch(() => []),
-      db
-        .select()
-        .from(dbMasterSchedule03Entrega)
-        .where(and(isNotNull(dbMasterSchedule03Entrega.projectName), eq(dbMasterSchedule03Entrega.itemCode, "04_3_0")))
-        .catch(() => []),
-      db.select().from(dbCommercialSalesProjectsCostsCleaned).catch(() => []),
-      db.select().from(dbConversionRfqs).catch(() => []),
-      db.select().from(dbConversionRfqBomItems).catch(() => []),
-      db.select().from(dbConversionRfqConversionItems).catch(() => []),
-      pbiDb
-        .select({
-          towerKey: dbPbiTowerMaterials.key,
-          component: dbPbiTowerMaterials.component,
-          region: dbPbiTowerMaterials.region,
-          costEur: dbPbiTowerMaterials.costCurrency1,
-        })
-        .from(dbPbiTowerMaterials)
-        .where(eq(dbPbiTowerMaterials.yearProduction, 2027))
-        .catch(() => []),
-      db.select().from(dbSteelProjectAssignments).catch(() => []),
-      db
-        .select({
-          id: dbSteelContracts.id,
-          contractName: dbSteelContracts.contractName,
-          supplierName: dbSteelContracts.supplierName,
-        })
-        .from(dbSteelContracts)
-        .catch(() => []),
-      db.select().from(dbFlangesProjectAssignments).catch(() => []),
-      db
-        .select({
-          id: dbFlangesContracts.id,
-          contractName: dbFlangesContracts.contractName,
-          supplierName: dbFlangesContracts.supplierName,
-        })
-        .from(dbFlangesContracts)
-        .catch(() => []),
-      db.select().from(dbInternalsProjectAssignments).catch(() => []),
-      db
-        .select({
-          id: dbInternalsContracts.id,
-          contractName: dbInternalsContracts.contractName,
-          supplierName: dbInternalsContracts.supplierName,
-        })
-        .from(dbInternalsContracts)
-        .catch(() => []),
+      safeQuery("awarding_decisions", db.select().from(dbAwardingDecisions)),
+      safeQuery(
+        "master_schedule",
+        db
+          .select()
+          .from(dbMasterSchedule03Entrega)
+          .where(and(isNotNull(dbMasterSchedule03Entrega.projectName), eq(dbMasterSchedule03Entrega.itemCode, "04_3_0")))
+      ),
+      safeQuery("commercial_sales", db.select().from(dbCommercialSalesProjectsCostsCleaned)),
+      safeQuery("conversion_rfqs", db.select().from(dbConversionRfqs)),
+      safeQuery("conversion_rfq_bom_items", db.select().from(dbConversionRfqBomItems)),
+      safeQuery("conversion_rfq_conv_items", db.select().from(dbConversionRfqConversionItems)),
+      safeQuery(
+        "pbi_tower_materials",
+        pbiDb
+          .select({
+            towerKey: dbPbiTowerMaterials.key,
+            component: dbPbiTowerMaterials.component,
+            region: dbPbiTowerMaterials.region,
+            costEur: dbPbiTowerMaterials.costCurrency1,
+          })
+          .from(dbPbiTowerMaterials)
+          .where(eq(dbPbiTowerMaterials.yearProduction, 2027))
+      ),
+      safeQuery("steel_assignments", db.select().from(dbSteelProjectAssignments)),
+      safeQuery(
+        "steel_contracts",
+        db
+          .select({
+            id: dbSteelContracts.id,
+            contractName: dbSteelContracts.contractName,
+            supplierName: dbSteelContracts.supplierName,
+          })
+          .from(dbSteelContracts)
+      ),
+      safeQuery("flanges_assignments", db.select().from(dbFlangesProjectAssignments)),
+      safeQuery(
+        "flanges_contracts",
+        db
+          .select({
+            id: dbFlangesContracts.id,
+            contractName: dbFlangesContracts.contractName,
+            supplierName: dbFlangesContracts.supplierName,
+          })
+          .from(dbFlangesContracts)
+      ),
+      safeQuery("internals_assignments", db.select().from(dbInternalsProjectAssignments)),
+      safeQuery(
+        "internals_contracts",
+        db
+          .select({
+            id: dbInternalsContracts.id,
+            contractName: dbInternalsContracts.contractName,
+            supplierName: dbInternalsContracts.supplierName,
+          })
+          .from(dbInternalsContracts)
+      ),
     ]);
 
     // Index Sales Calculation materials by tower key & region
