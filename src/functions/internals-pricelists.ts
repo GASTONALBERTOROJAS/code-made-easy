@@ -1207,25 +1207,29 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
       let updatedCount = 0;
 
       for (const item of data.items) {
-        let existing = await db
-          .select({ id: dbInternalsPricelistItems.id })
-          .from(dbInternalsPricelistItems)
-          .where(
-            and(
-              eq(dbInternalsPricelistItems.pricelistId, targetPricelistId),
-              eq(dbInternalsPricelistItems.towerModel, item.towerModel),
-              eq(dbInternalsPricelistItems.componentName, item.componentName)
-            )
-          );
+        let existing: Array<{ id: string }> = [];
 
-        if (existing.length === 0 && item.fullTowerName) {
+        if (item.fullTowerName && item.fullTowerName.trim()) {
           existing = await db
             .select({ id: dbInternalsPricelistItems.id })
             .from(dbInternalsPricelistItems)
             .where(
               and(
                 eq(dbInternalsPricelistItems.pricelistId, targetPricelistId),
-                eq(dbInternalsPricelistItems.fullTowerName, item.fullTowerName),
+                eq(dbInternalsPricelistItems.fullTowerName, item.fullTowerName.trim()),
+                eq(dbInternalsPricelistItems.componentName, item.componentName)
+              )
+            );
+        }
+
+        if (existing.length === 0) {
+          existing = await db
+            .select({ id: dbInternalsPricelistItems.id })
+            .from(dbInternalsPricelistItems)
+            .where(
+              and(
+                eq(dbInternalsPricelistItems.pricelistId, targetPricelistId),
+                eq(dbInternalsPricelistItems.towerModel, item.towerModel),
                 eq(dbInternalsPricelistItems.componentName, item.componentName)
               )
             );
@@ -1381,17 +1385,19 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
         towerCounts.set(normTower, (towerCounts.get(normTower) || 0) + 1);
 
         const key = `${normTower}:::${normComp}`;
-        mapByTowerComponent.set(key, it);
-        mapByTowerOnly.set(normTower, it);
+        // Preserve first matching entry to stay consistent with matrix export (.find())
+        if (!mapByTowerComponent.has(key)) mapByTowerComponent.set(key, it);
+        if (!mapByTowerOnly.has(normTower)) mapByTowerOnly.set(normTower, it);
 
         if (it.fullTowerName && it.fullTowerName.trim()) {
           const normFull = it.fullTowerName.trim().toLowerCase();
           const fullKey = `${normFull}:::${normComp}`;
-          mapByFullTowerComponent.set(fullKey, it);
-          mapByFullTowerOnly.set(normFull, it);
+          if (!mapByFullTowerComponent.has(fullKey)) mapByFullTowerComponent.set(fullKey, it);
+          if (!mapByFullTowerOnly.has(normFull)) mapByFullTowerOnly.set(normFull, it);
         }
         if (it.sapCode && it.sapCode.trim()) {
-          mapBySap.set(it.sapCode.trim().toLowerCase(), it);
+          const sapKey = it.sapCode.trim().toLowerCase();
+          if (!mapBySap.has(sapKey)) mapBySap.set(sapKey, it);
         }
       }
 
@@ -1405,12 +1411,18 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
       for (const item of data.items) {
         const normTower = item.towerModel.trim().toLowerCase();
         const normComp = item.componentName.trim().toLowerCase();
-        const key = `${normTower}:::${normComp}`;
-        let matched = mapByTowerComponent.get(key);
+        let matched: typeof existingItems[0] | undefined;
 
-        if (!matched && item.fullTowerName && item.fullTowerName.trim()) {
+        // 1. Exact variant match by fullTowerName + componentName first
+        if (item.fullTowerName && item.fullTowerName.trim()) {
           const fullKey = `${item.fullTowerName.trim().toLowerCase()}:::${normComp}`;
           matched = mapByFullTowerComponent.get(fullKey);
+        }
+
+        // 2. Fallback to towerModel + componentName
+        if (!matched) {
+          const key = `${normTower}:::${normComp}`;
+          matched = mapByTowerComponent.get(key);
         }
 
         if (!matched && item.sapCode && item.sapCode.trim()) {
