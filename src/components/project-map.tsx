@@ -114,19 +114,19 @@ export function ProjectMap({ projects, height = "420px" }: ProjectMapProps) {
             <div style="color:${badgeColor};font-size:11px;font-weight:600;margin-bottom:10px;">${statusLabel}</div>
             <div style="border-top:1px solid rgba(255,255,255,0.08);padding-top:10px;display:flex;flex-direction:column;gap:6px;">
               <div style="display:flex;justify-content:space-between;font-size:11px;">
-                <span style="color:rgba(255,255,255,0.5);">📍 Ubicación</span>
+                <span style="color:rgba(255,255,255,0.5);">📍 Location</span>
                 <span style="color:rgba(255,255,255,0.88);font-weight:500;">${proj.location}</span>
               </div>
               <div style="display:flex;justify-content:space-between;font-size:11px;">
-                <span style="color:rgba(255,255,255,0.5);">📐 Modelo Torre</span>
+                <span style="color:rgba(255,255,255,0.5);">📐 Tower Model</span>
                 <span style="color:rgba(255,255,255,0.88);font-weight:500;">${proj.model}</span>
               </div>
               <div style="display:flex;justify-content:space-between;font-size:11px;">
-                <span style="color:rgba(255,255,255,0.5);">🏭 Secciones</span>
-                <span style="color:rgba(255,255,255,0.88);font-weight:500;">${proj.sections} tramos</span>
+                <span style="color:rgba(255,255,255,0.5);">🏭 Sections</span>
+                <span style="color:rgba(255,255,255,0.88);font-weight:500;">${proj.sections} sections</span>
               </div>
               <div style="display:flex;justify-content:space-between;font-size:11px;">
-                <span style="color:rgba(255,255,255,0.5);">⛓ Acero Proveedor</span>
+                <span style="color:rgba(255,255,255,0.5);">⛓ Steel Supplier</span>
                 <span style="color:rgba(255,255,255,0.88);font-weight:500;">${proj.steelProvider}</span>
               </div>
             </div>

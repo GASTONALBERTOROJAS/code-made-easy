@@ -143,7 +143,7 @@ function ProjectDetail() {
     tonnage: ""
   });
 
-  if (!project) return <div className="p-8 text-center">Proyecto no encontrado</div>;
+  if (!project) return <div className="p-8 text-center">Project not found</div>;
 
   const compatibleContracts = getCompatibleContracts(project, contracts);
   const uniqueSuppliers = Array.from(new Set(contracts.map((c: any) => c.supplierName))).sort();
@@ -243,7 +243,7 @@ function ProjectDetail() {
               disabled={!isFullyAssigned && !project.spotRequired}
               className="h-9 gap-1.5 bg-success hover:bg-success-dark text-[13px] text-white disabled:opacity-50"
             >
-              <CheckCircle className="h-4 w-4" /> Aprobar Proyecto
+              <CheckCircle className="h-4 w-4" /> Approve Project
             </Button>
           )}
         </div>

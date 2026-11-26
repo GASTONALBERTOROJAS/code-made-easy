@@ -33,7 +33,7 @@ function GlobalProjectDetailsPage() {
   return (
     <PageShell
       title={project.name}
-      subtitle="Dashboard Ejecutivo de Proyecto"
+      subtitle="Project Executive Dashboard"
     >
       <div className="flex flex-col gap-6 max-w-7xl mx-auto w-full h-full pb-10">
         

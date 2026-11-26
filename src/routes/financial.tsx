@@ -187,11 +187,11 @@ function renderDeltaBadge(
   } else if (g4 !== null && g4 !== undefined && g4 > 0) {
     baseline = g4;
     label = "G4";
-    tooltip = "ERP Cost vs Gate 4 (G3 no disponible)";
+    tooltip = "ERP Cost vs Gate 4 (G3 not available)";
   } else if (sc !== null && sc !== undefined && sc > 0) {
     baseline = sc;
     label = "SC";
-    tooltip = "ERP Cost vs Sales Calculation (G3 y G4 no disponibles)";
+    tooltip = "ERP Cost vs Sales Calculation (G3 and G4 not available)";
   }
 
   if (baseline === null || baseline <= 0) return null;
@@ -529,14 +529,14 @@ function FinancialPage() {
                                 {item.costStatus === "awarded" ? (
                                   <span
                                     className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 shadow-2xs"
-                                    title="Coste definitivo cerrado y aprobado por el comité de Awarding"
+                                    title="Final cost closed and approved by the Awarding committee"
                                   >
                                     ✓ ACTUAL
                                   </span>
                                 ) : item.costStatus === "projected" ? (
                                   <span
                                     className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-sky-500/15 text-sky-700 dark:text-sky-400 border border-sky-500/30 shadow-2xs"
-                                    title="Coste proyectado basado en contratos preasignados (Pendiente de Awarding)"
+                                    title="Projected cost based on preassigned contracts (Pending Awarding)"
                                   >
                                     ◌ PROJECTED
                                   </span>
@@ -550,14 +550,14 @@ function FinancialPage() {
                         {isExpanded && (
                           <TableRow className="bg-muted/15 hover:bg-muted/15 border-b border-border border-l-4 border-l-primary">
                             <TableCell colSpan={5} className="p-2.5 space-y-2.5">
-                              {/* Sourcing & Contract Allocation Ribbon (Opción A) */}
+                              {/* Sourcing & Contract Allocation Ribbon (Option A) */}
                               <div className="rounded-lg border border-border bg-background/80 p-3 shadow-xs font-sans">
                                 <div className="text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground mb-2 flex items-center gap-1.5">
                                   <span>📦 Sourcing & Contract Allocation</span>
                                   {item.costStatus === "awarded" ? (
-                                    <span className="text-emerald-600 dark:text-emerald-400 font-semibold">· Adjudicado</span>
+                                    <span className="text-emerald-600 dark:text-emerald-400 font-semibold">· Awarded</span>
                                   ) : item.costStatus === "projected" ? (
-                                    <span className="text-sky-600 dark:text-sky-400 font-semibold">· Preasignado</span>
+                                    <span className="text-sky-600 dark:text-sky-400 font-semibold">· Preassigned</span>
                                   ) : null}
                                 </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
@@ -574,7 +574,7 @@ function FinancialPage() {
                                         </div>
                                       </div>
                                     ) : (
-                                      <div className="text-[11px] text-muted-foreground/60 italic mt-0.5">Sin asignar</div>
+                                      <div className="text-[11px] text-muted-foreground/60 italic mt-0.5">Unassigned</div>
                                     )}
                                   </div>
 
@@ -591,7 +591,7 @@ function FinancialPage() {
                                         </div>
                                       </div>
                                     ) : (
-                                      <div className="text-[11px] text-muted-foreground/60 italic mt-0.5">Sin asignar</div>
+                                      <div className="text-[11px] text-muted-foreground/60 italic mt-0.5">Unassigned</div>
                                     )}
                                   </div>
 
@@ -610,7 +610,7 @@ function FinancialPage() {
                                         )}
                                       </div>
                                     ) : (
-                                      <div className="text-[11px] text-muted-foreground/60 italic mt-0.5">Sin asignar</div>
+                                      <div className="text-[11px] text-muted-foreground/60 italic mt-0.5">Unassigned</div>
                                     )}
                                   </div>
 
@@ -631,7 +631,7 @@ function FinancialPage() {
                                         ))}
                                       </div>
                                     ) : (
-                                      <div className="text-[11px] text-muted-foreground/60 italic mt-0.5">Sin asignar</div>
+                                      <div className="text-[11px] text-muted-foreground/60 italic mt-0.5">Unassigned</div>
                                     )}
                                   </div>
                                 </div>

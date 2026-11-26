@@ -1762,22 +1762,22 @@ function AwardingPage() {
 
                   {selectedProject.status === "ready_for_sb" && (
                     <span className="text-blue-700 dark:text-blue-300 font-medium hidden lg:inline-block">
-                      Expediente finalizado · En agenda para dictamen del Sourcing Board
+                      Dossier finalized · Scheduled for Sourcing Board decision
                     </span>
                   )}
                   {selectedProject.status === "awarded_conditional" && (
                     <span className="text-amber-800 dark:text-amber-200 font-medium hidden lg:inline-block truncate max-w-md" title={selectedProject.conditionalConditions || selectedProject.executiveNotes || ""}>
-                      Condición pendiente: {selectedProject.conditionalConditions || selectedProject.executiveNotes || "Validación de ruta y flete"}
+                      Pending condition: {selectedProject.conditionalConditions || selectedProject.executiveNotes || "Route & freight validation"}
                     </span>
                   )}
                   {selectedProject.status === "rejected" && (
                     <span className="text-rose-800 dark:text-rose-200 font-medium hidden lg:inline-block truncate max-w-md" title={selectedProject.rejectionReason || selectedProject.executiveNotes || ""}>
-                      Motivo: {selectedProject.rejectionReason || selectedProject.executiveNotes || "Desvío presupuestario"}
+                      Reason: {selectedProject.rejectionReason || selectedProject.executiveNotes || "Budget variance"}
                     </span>
                   )}
                   {(selectedProject.status === "awarded" || selectedProject.status === "approved") && (
                     <span className="text-emerald-700 dark:text-emerald-300 font-medium hidden lg:inline-block">
-                      Adjudicado formalmente · PO Release autorizado
+                      Formally awarded · PO Release authorized
                     </span>
                   )}
                 </div>

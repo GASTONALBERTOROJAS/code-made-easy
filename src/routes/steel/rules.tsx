@@ -318,7 +318,7 @@ function RulesPage() {
                                               <span className="text-[13px] font-bold text-slate-700 font-mono">{contract?.targetVolumeT ? new Intl.NumberFormat("en-US").format(contract.targetVolumeT) + " t" : "-"}</span>
                                             </div>
                                             <div className="flex flex-col items-end">
-                                              <span className="text-[10px] font-medium text-slate-400 uppercase">Contrato</span>
+                                              <span className="text-[10px] font-medium text-slate-400 uppercase">Contract</span>
                                               <Badge variant="secondary" className="bg-slate-100 text-slate-600 border-0 font-semibold px-1.5 text-[10px] uppercase truncate max-w-[80px]" title={contract?.contractName || contract?.id}>
                                                 {contract?.contractName || contract?.id.split('-')[0]}
                                               </Badge>

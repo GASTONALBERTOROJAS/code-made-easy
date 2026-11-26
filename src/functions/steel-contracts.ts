@@ -740,7 +740,7 @@ export const deleteSteelContract = createServerFn({ method: "POST" })
       return { success: true };
     } catch (err: any) {
       console.error("Error deleting steel contract:", err);
-      throw new Error(err?.message || "Error al eliminar el contrato");
+      throw new Error(err?.message || "Error deleting contract");
     }
   });
 
@@ -754,7 +754,7 @@ export const updateSteelContractStatus = createServerFn({ method: "POST" })
       return { success: true };
     } catch (err: any) {
       console.error("Error updating steel contract status:", err);
-      throw new Error(err?.message || "Error al actualizar el estado del contrato");
+      throw new Error(err?.message || "Error updating contract status");
     }
   });
 

@@ -601,7 +601,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
       // Auto-navigate directly to the first step containing an error!
       setActiveStep(missingFields[0].step);
 
-      toast.error(t("steel.contracts.new.missingFieldsTitle") || "Campos requeridos pendientes", {
+      toast.error(t("steel.contracts.new.missingFieldsTitle") || "Required fields missing", {
         description: (lang === "es"
           ? "Por favor completa los siguientes campos obligatorios:\n\n• "
           : "Please complete the following required fields:\n\n• ") + missingFields.map(m => m.message).join("\n• "),

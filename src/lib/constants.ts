@@ -41,7 +41,7 @@ export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
   pre_release: "Pre-Release",
   pre_approved: "Pre-Aprobado",
   approved: "Aprobado",
-  sourcing_rejected: "Sourcing Rechazado",
+  sourcing_rejected: "Sourcing Rejected",
   delivered: "Entregado",
   fo: "Firm Order",
 };
