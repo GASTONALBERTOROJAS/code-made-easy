@@ -898,7 +898,7 @@ function InternalsPriceListPage() {
               : (nameIdx >= 0 && row[nameIdx] ? String(row[nameIdx]).trim() : activeCategory);
 
             const siteVal = siteIdx >= 0 && row[siteIdx] ? normalizeCountryOrSite(String(row[siteIdx]).trim()) : null;
-            const incotermVal = incotermIdx >= 0 && row[incotermIdx] ? String(row[incotermIdx]).trim().toUpperCase() : "DAP";
+            const incotermVal = incotermIdx >= 0 && row[incotermIdx] ? String(row[incotermIdx]).trim().toUpperCase() : null;
             const platformVal = platformIdx >= 0 && row[platformIdx] ? String(row[platformIdx]).trim() : null;
             const commentsVal = commentsIdx >= 0 && row[commentsIdx] ? String(row[commentsIdx]).trim() : null;
 
@@ -911,6 +911,16 @@ function InternalsPriceListPage() {
             const rawPrice = hollowIdx >= 0 && row[hollowIdx] !== undefined
               ? (typeof row[hollowIdx] === "number" ? row[hollowIdx] : parseFloat(String(row[hollowIdx]).replace(/[^0-9.]/g, "")) || 0)
               : 0;
+
+            const dapDEVal = dapDEIdx >= 0 ? Number(row[dapDEIdx]) || null : (incotermVal === "DAP" && rawPrice > 0 ? rawPrice : null);
+            const dapESVal = dapESIdx >= 0 ? Number(row[dapESIdx]) || null : null;
+            const dapTRVal = dapTRIdx >= 0 ? Number(row[dapTRIdx]) || null : null;
+            const dapCNVal = dapCNIdx >= 0 ? Number(row[dapCNIdx]) || null : null;
+
+            // Skip empty / unpriced rows from downloaded templates
+            if (rawPrice <= 0 && !dapDEVal && !dapESVal && !dapTRVal && !dapCNVal) {
+              continue;
+            }
 
             parsedItems.push({
               towerModel: towerModelVal || fullTowerVal || "Standard",
@@ -926,10 +936,10 @@ function InternalsPriceListPage() {
               incoterm: incotermVal,
               platform: platformVal,
               comments: commentsVal,
-              salesPriceDapGermany: dapDEIdx >= 0 ? Number(row[dapDEIdx]) || null : (incotermVal === "DAP" ? rawPrice : null),
-              salesPriceDapSpain: dapESIdx >= 0 ? Number(row[dapESIdx]) || null : null,
-              salesPriceDapTurkey: dapTRIdx >= 0 ? Number(row[dapTRIdx]) || null : null,
-              salesPriceDapChina: dapCNIdx >= 0 ? Number(row[dapCNIdx]) || null : null,
+              salesPriceDapGermany: dapDEVal,
+              salesPriceDapSpain: dapESVal,
+              salesPriceDapTurkey: dapTRVal,
+              salesPriceDapChina: dapCNVal,
             });
           }
         }
@@ -1021,8 +1031,8 @@ function InternalsPriceListPage() {
           ? (r.quotes[sup.name] || Object.values(r.quotes).find((x: any) => x.supplierName === sup.name))
           : null;
         const currentPrice = q ? (Number(q.hollowPrice) || Number(q.landedDap) || "") : "";
-        const currentSite = normalizeCountryOrSite(q?.manufacturingSite || sup.country || "");
-        const currentIncoterm = q?.incoterm || "DAP";
+        const currentSite = q ? normalizeCountryOrSite(q.manufacturingSite || sup.country || "") : "";
+        const currentIncoterm = q?.incoterm || "";
 
         wsData.push([
           r.fullTowerName || r.towerModel,
@@ -1062,8 +1072,8 @@ function InternalsPriceListPage() {
             tw.norm,
             activeCategory,
             "1 Set",
-            normalizeCountryOrSite(sup.country) || "",
-            "DAP",
+            "",
+            "",
             "",
             ...(isCableCategory ? [0] : []),
             "",
@@ -1077,8 +1087,8 @@ function InternalsPriceListPage() {
           "IEC",
           activeCategory,
           "1 Set",
-          sup.country || "EU",
-          "DAP",
+          "",
+          "",
           "",
           ...(isCableCategory ? [0] : []),
           "",
@@ -1637,7 +1647,7 @@ function InternalsPriceListPage() {
         "Category": activeCategory,
         "Quantity": "1 Set",
         "Manufacturing Site [SUPPLIER]": "",
-        "Incoterm (DAP / FCA / EXW) [SUPPLIER]": "DAP",
+        "Incoterm (DAP / FCA / EXW) [SUPPLIER]": "",
         "Offered Price EUR [SUPPLIER]": "",
         ...(isCable ? { "Cu Content Kg": item.cuContentKg || 0 } : {}),
         "Comments / Notes [SUPPLIER]": "",
@@ -1666,7 +1676,7 @@ function InternalsPriceListPage() {
             "Category": activeCategory,
             "Quantity": "1 Set",
             "Manufacturing Site [SUPPLIER]": "",
-            "Incoterm (DAP / FCA / EXW) [SUPPLIER]": "DAP",
+            "Incoterm (DAP / FCA / EXW) [SUPPLIER]": "",
             "Offered Price EUR [SUPPLIER]": "",
             ...(isCable ? { "Cu Content Kg": 0 } : {}),
             "Comments / Notes [SUPPLIER]": "",
