@@ -1000,6 +1000,32 @@ export const getRfqByToken = createServerFn({ method: "GET" })
     };
   });
 
+export interface PortalContractMatrixEntry {
+  id: string;
+  source?: "portal_matrix";
+  isSpot?: boolean;
+  component: string;
+  contract: string;
+  supplierName?: string;
+  contractId?: string;
+  baselinePrice: number | null;
+  currency: string;
+  surcharges: number | null;
+  contractIncoterm: string;
+  portOfEntry: string;
+  exchangeRate: number | null;
+  logisticCost: number | null;
+  deliveryIncoterm: string;
+  incoterm?: string;
+  handlingFeePct: number | null;
+  handlingFeeRate?: number;
+  antiDumpingPct: number | null;
+  antiDumping?: number;
+  tariffPct: number | null;
+  quantity: number | null;
+  allocatedQty?: number;
+}
+
 export const submitQuoteByToken = createServerFn({ method: "POST" })
   .inputValidator((d: { 
     token: string; 
@@ -1013,6 +1039,9 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     conversionCurrency?: string;
     conversionTargetCurrency?: string;
     conversionExchangeRate?: number;
+    steelContracts?: PortalContractMatrixEntry[];
+    flangesContracts?: PortalContractMatrixEntry[];
+    doorFramesContracts?: PortalContractMatrixEntry[];
     conversionItems: { id: string; cost: number; comments?: string | null }[] 
   }) => d)
   .handler(async ({ data }) => {
@@ -1081,6 +1110,36 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     }
     if (data.conversionExchangeRate !== undefined && data.conversionExchangeRate !== null) {
       updateFields.conversionExchangeRate = Number(data.conversionExchangeRate);
+    }
+
+    const normalizeMatrixEntries = (
+      entries?: PortalContractMatrixEntry[]
+    ): PortalContractMatrixEntry[] | undefined => {
+      if (!Array.isArray(entries)) return undefined;
+      return entries.map((entry) => ({
+        ...entry,
+        source: "portal_matrix",
+        contract: entry.isSpot ? "SPOT" : entry.contract,
+        contractId: entry.isSpot ? "SPOT" : (entry.contractId || entry.contract),
+        supplierName: entry.component,
+        allocatedQty: entry.quantity ?? 0,
+        incoterm: entry.deliveryIncoterm || entry.contractIncoterm || "",
+        handlingFeeRate: entry.handlingFeePct !== null ? entry.handlingFeePct / 100 : 0,
+        antiDumping: entry.antiDumpingPct ?? 0,
+      }));
+    };
+
+    const normalizedSteel = normalizeMatrixEntries(data.steelContracts);
+    if (normalizedSteel) {
+      updateFields.steelContracts = normalizedSteel;
+    }
+    const normalizedFlanges = normalizeMatrixEntries(data.flangesContracts);
+    if (normalizedFlanges) {
+      updateFields.flangesContracts = normalizedFlanges;
+    }
+    const normalizedDoorFrames = normalizeMatrixEntries(data.doorFramesContracts);
+    if (normalizedDoorFrames) {
+      updateFields.doorFramesContracts = normalizedDoorFrames;
     }
 
     await db.update(dbConversionRfqs)

@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { getRfqByToken, submitQuoteByToken } from "@/functions/conversion-rfqs";
+import { getRfqByToken, submitQuoteByToken, type PortalContractMatrixEntry } from "@/functions/conversion-rfqs";
 import { useState, useEffect, useMemo, Fragment } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -115,22 +115,103 @@ interface PortalQuoteData {
   steelContractsDB?: any[];
 }
 
+export type EditableNum = number | "";
+
 export interface MatrixRowData {
   id: string;
+  isSpot?: boolean;
   component: string;
   contract: string;
-  baselinePrice: number;
+  baselinePrice: EditableNum;
   currency: string;
-  surcharges: number;
+  surcharges: EditableNum;
   contractIncoterm: string;
   portOfEntry: string;
-  exchangeRate: number;
-  logisticCost: number;
+  exchangeRate: EditableNum;
+  logisticCost: EditableNum;
   deliveryIncoterm: string;
-  handlingFeePct: number;
-  antiDumpingPct: number;
-  tariffPct: number;
-  quantity: number;
+  handlingFeePct: EditableNum;
+  antiDumpingPct: EditableNum;
+  tariffPct: EditableNum;
+  quantity: EditableNum;
+}
+
+function toEditableNum(val: unknown): EditableNum {
+  if (val === "" || val === null || val === undefined) return "";
+  const parsed = Number(val);
+  return Number.isFinite(parsed) ? parsed : "";
+}
+
+function toNullableNum(val: EditableNum): number | null {
+  if (val === "" || val === null || val === undefined) return null;
+  const parsed = Number(val);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function hydrateMatrixFromSaved(
+  saved: unknown,
+  fallbackRows: MatrixRowData[]
+): MatrixRowData[] {
+  if (!Array.isArray(saved) || saved.length === 0) return fallbackRows;
+  const hasPortalRows = saved.some(
+    (entry: unknown) =>
+      typeof entry === "object" &&
+      entry !== null &&
+      ((entry as Record<string, unknown>).source === "portal_matrix" ||
+        (entry as Record<string, unknown>).isSpot === true)
+  );
+  if (!hasPortalRows) return fallbackRows;
+
+  return saved.map((raw, index): MatrixRowData => {
+    const r = (raw ?? {}) as Record<string, unknown>;
+    const isSpot = Boolean(r.isSpot) || String(r.contract ?? r.contractId ?? "").toUpperCase() === "SPOT";
+    return {
+      id: typeof r.id === "string" && r.id ? r.id : `saved-row-${index + 1}`,
+      isSpot,
+      component: typeof r.component === "string" ? r.component : (typeof r.supplierName === "string" ? r.supplierName : ""),
+      contract: isSpot ? "SPOT" : String(r.contract ?? r.contractId ?? ""),
+      baselinePrice: toEditableNum(r.baselinePrice),
+      currency: typeof r.currency === "string" && r.currency ? r.currency : "EUR",
+      surcharges: toEditableNum(r.surcharges),
+      contractIncoterm: typeof r.contractIncoterm === "string" ? r.contractIncoterm : "",
+      portOfEntry: typeof r.portOfEntry === "string" ? r.portOfEntry : "",
+      exchangeRate: toEditableNum(r.exchangeRate),
+      logisticCost: toEditableNum(r.logisticCost),
+      deliveryIncoterm: typeof r.deliveryIncoterm === "string" ? r.deliveryIncoterm : (typeof r.incoterm === "string" ? r.incoterm : ""),
+      handlingFeePct: toEditableNum(r.handlingFeePct),
+      antiDumpingPct: toEditableNum(r.antiDumpingPct ?? r.antiDumping),
+      tariffPct: toEditableNum(r.tariffPct),
+      quantity: toEditableNum(r.quantity ?? r.allocatedQty),
+    };
+  });
+}
+
+function serializeMatrixForDb(rows: MatrixRowData[]): PortalContractMatrixEntry[] {
+  return rows.map((row) => ({
+    id: row.id,
+    source: "portal_matrix",
+    isSpot: Boolean(row.isSpot),
+    component: row.component,
+    contract: row.isSpot ? "SPOT" : row.contract,
+    supplierName: row.component,
+    contractId: row.isSpot ? "SPOT" : row.contract,
+    baselinePrice: toNullableNum(row.baselinePrice),
+    currency: row.currency,
+    surcharges: toNullableNum(row.surcharges),
+    contractIncoterm: row.contractIncoterm,
+    portOfEntry: row.portOfEntry,
+    exchangeRate: toNullableNum(row.exchangeRate),
+    logisticCost: toNullableNum(row.logisticCost),
+    deliveryIncoterm: row.deliveryIncoterm,
+    incoterm: row.deliveryIncoterm || row.contractIncoterm,
+    handlingFeePct: toNullableNum(row.handlingFeePct),
+    handlingFeeRate: row.handlingFeePct !== "" ? Number(row.handlingFeePct) / 100 : 0,
+    antiDumpingPct: toNullableNum(row.antiDumpingPct),
+    antiDumping: row.antiDumpingPct !== "" ? Number(row.antiDumpingPct) : 0,
+    tariffPct: toNullableNum(row.tariffPct),
+    quantity: toNullableNum(row.quantity),
+    allocatedQty: row.quantity !== "" ? Number(row.quantity) : 0,
+  }));
 }
 
 export interface InternalsMatrixRowData {
@@ -184,7 +265,8 @@ function calculateMatrixRowTotal(row: MatrixRowData, zeroLogisticOnDap = false):
   totalEachEur: number;
   totalRowLandedEur: number;
 } {
-  const fx = row.exchangeRate > 0 ? row.exchangeRate : 1.0;
+  const parsedFx = Number(row.exchangeRate);
+  const fx = parsedFx > 0 ? parsedFx : 1.0;
   const priceWithSurcharge = (Number(row.baselinePrice) || 0) + (Number(row.surcharges) || 0);
   const baseEur = row.currency === "USD" ? priceWithSurcharge / fx : priceWithSurcharge;
   const dutiesEur = baseEur * (((Number(row.antiDumpingPct) || 0) + (Number(row.tariffPct) || 0)) / 100);
@@ -262,7 +344,7 @@ function CommodityProcurementMatrix({
               className="h-8 px-3 text-xs font-semibold text-[#0D3A6B] dark:text-blue-300 hover:bg-[#0D3A6B]/10 border-[#0D3A6B]/40 shadow-2xs flex items-center gap-1.5 rounded-md"
             >
               <Plus className="w-3.5 h-3.5 text-[#0D3A6B] dark:text-blue-400" />
-              Add Contract
+              Add SPOT Contract
             </Button>
           </div>
         )}
@@ -314,41 +396,181 @@ function CommodityProcurementMatrix({
             </tr>
           </thead>
           <tbody>
-            {totals.calculatedRows.map((row, idx) => (
+            {totals.calculatedRows.map((row, idx) => {
+              const isSpotRow = Boolean(row.isSpot);
+              const handleNumericChange = (field: keyof MatrixRowData, rawVal: string) => {
+                if (rawVal.trim() === "") {
+                  onUpdateRow(row.id, field, "");
+                  return;
+                }
+                const parsed = parseFloat(rawVal);
+                onUpdateRow(row.id, field, Number.isFinite(parsed) ? Math.max(0, parsed) : "");
+              };
+              const basePriceNum = Number(row.baselinePrice) || 0;
+              const surchargesNum = Number(row.surcharges) || 0;
+              const fxNum = Number(row.exchangeRate) || 1;
+              return (
               <tr key={row.id} className="hover:bg-blue-50/20 dark:hover:bg-slate-900/60 transition-colors">
                 {/* 1. Component */}
-                <td className="py-2.5 px-3 text-center font-semibold text-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50" title={row.component}>
-                  {row.component}
+                <td
+                  className={`py-2 px-2.5 text-center font-semibold text-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 ${
+                    isSpotRow ? "bg-white dark:bg-slate-950" : "bg-slate-50/70 dark:bg-slate-900/50"
+                  }`}
+                  title={row.component || undefined}
+                >
+                  {isSpotRow ? (
+                    <Input
+                      type="text"
+                      placeholder=""
+                      value={row.component}
+                      onChange={(e) => onUpdateRow(row.id, "component", e.target.value)}
+                      className="h-8 px-2 text-xs font-medium bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] w-32 rounded shadow-2xs"
+                    />
+                  ) : (
+                    row.component
+                  )}
                 </td>
 
                 {/* 2. Contract */}
-                <td className="py-2.5 px-2.5 font-mono text-[11px] font-semibold text-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50">
-                  {row.contract}
+                <td className="py-2.5 px-2.5 font-mono text-[11px] font-semibold text-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 text-center">
+                  {isSpotRow ? (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase tracking-wider bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                      SPOT
+                    </span>
+                  ) : (
+                    row.contract
+                  )}
                 </td>
 
                 {/* 3. Baseline Price */}
-                <td className="py-2.5 px-2.5 text-right font-mono font-medium tabular-nums text-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50">
-                  {row.currency === "USD" ? `$ ${row.baselinePrice.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : `${row.baselinePrice.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`}
+                <td
+                  className={`py-2 px-2 text-right font-mono font-medium tabular-nums text-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 ${
+                    isSpotRow ? "bg-white dark:bg-slate-950" : "bg-slate-50/70 dark:bg-slate-900/50"
+                  }`}
+                >
+                  {isSpotRow ? (
+                    <div className="flex items-center justify-end gap-1">
+                      <select
+                        value={row.currency}
+                        onChange={(e) => onUpdateRow(row.id, "currency", e.target.value)}
+                        className="h-8 text-[11px] font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border border-slate-300 dark:border-slate-700 rounded px-1 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] cursor-pointer"
+                        title="Currency"
+                      >
+                        <option value="EUR">€</option>
+                        <option value="USD">$</option>
+                      </select>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min={0}
+                        value={row.baselinePrice}
+                        onKeyDown={(e) => {
+                          if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
+                        }}
+                        onChange={(e) => handleNumericChange("baselinePrice", e.target.value)}
+                        className="h-8 px-2 text-xs font-mono font-semibold text-right w-24 bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] rounded shadow-2xs"
+                      />
+                    </div>
+                  ) : row.currency === "USD" ? (
+                    `$ ${basePriceNum.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                  ) : (
+                    `${basePriceNum.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
+                  )}
                 </td>
 
                 {/* 4. Surcharges */}
-                <td className="py-2.5 px-2.5 text-right font-mono text-muted-foreground tabular-nums whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50">
-                  {row.currency === "USD" ? `$ ${row.surcharges.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : `${row.surcharges.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`}
+                <td
+                  className={`py-2 px-2 text-right font-mono text-muted-foreground tabular-nums whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 ${
+                    isSpotRow ? "bg-white dark:bg-slate-950" : "bg-slate-50/70 dark:bg-slate-900/50"
+                  }`}
+                >
+                  {isSpotRow ? (
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min={0}
+                      value={row.surcharges}
+                      onKeyDown={(e) => {
+                        if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
+                      }}
+                      onChange={(e) => handleNumericChange("surcharges", e.target.value)}
+                      className="h-8 px-2 text-xs font-mono font-semibold text-right w-20 bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] rounded shadow-2xs"
+                    />
+                  ) : row.currency === "USD" ? (
+                    `$ ${surchargesNum.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                  ) : (
+                    `${surchargesNum.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
+                  )}
                 </td>
 
                 {/* 5. Incoterms */}
-                <td className="py-2.5 px-2 text-center font-mono font-semibold text-muted-foreground text-[11px] whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50">
-                  {row.contractIncoterm}
+                <td
+                  className={`py-2 px-2 text-center font-mono font-semibold text-muted-foreground text-[11px] whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 ${
+                    isSpotRow ? "bg-white dark:bg-slate-950" : "bg-slate-50/70 dark:bg-slate-900/50"
+                  }`}
+                >
+                  {isSpotRow ? (
+                    <select
+                      value={row.contractIncoterm}
+                      onChange={(e) => onUpdateRow(row.id, "contractIncoterm", e.target.value)}
+                      className="h-8 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border border-slate-300 dark:border-slate-700 rounded px-2 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] shadow-2xs cursor-pointer"
+                    >
+                      <option value=""></option>
+                      <option value="CIF">CIF</option>
+                      <option value="FOB">FOB</option>
+                      <option value="CFR">CFR</option>
+                      <option value="FCA">FCA</option>
+                      <option value="CIP">CIP</option>
+                      <option value="DAP">DAP</option>
+                      <option value="DDP">DDP</option>
+                      <option value="EXW">EXW</option>
+                    </select>
+                  ) : (
+                    row.contractIncoterm
+                  )}
                 </td>
 
                 {/* 6. Port of Entry */}
-                <td className="py-2.5 px-2.5 text-foreground text-xs whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50" title={row.portOfEntry}>
-                  {row.portOfEntry}
+                <td
+                  className={`py-2 px-2 text-foreground text-xs whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 ${
+                    isSpotRow ? "bg-white dark:bg-slate-950" : "bg-slate-50/70 dark:bg-slate-900/50"
+                  }`}
+                  title={row.portOfEntry || undefined}
+                >
+                  {isSpotRow ? (
+                    <Input
+                      type="text"
+                      placeholder=""
+                      value={row.portOfEntry}
+                      onChange={(e) => onUpdateRow(row.id, "portOfEntry", e.target.value)}
+                      className="h-8 px-2 text-xs bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] w-28 rounded shadow-2xs"
+                    />
+                  ) : (
+                    row.portOfEntry
+                  )}
                 </td>
 
                 {/* 7. Exchange Rate */}
-                <td className="py-2.5 px-2.5 text-right font-mono text-muted-foreground tabular-nums whitespace-nowrap border-r-2 border-b border-slate-400 dark:border-slate-600 bg-slate-50/70 dark:bg-slate-900/50">
-                  {row.exchangeRate.toFixed(3)}
+                <td
+                  className={`py-2 px-2 text-right font-mono text-muted-foreground tabular-nums whitespace-nowrap border-r-2 border-b border-slate-400 dark:border-slate-600 ${
+                    isSpotRow ? "bg-white dark:bg-slate-950" : "bg-slate-50/70 dark:bg-slate-900/50"
+                  }`}
+                >
+                  {isSpotRow ? (
+                    <Input
+                      type="number"
+                      step="0.001"
+                      min={0}
+                      value={row.exchangeRate}
+                      onKeyDown={(e) => {
+                        if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
+                      }}
+                      onChange={(e) => handleNumericChange("exchangeRate", e.target.value)}
+                      className="h-8 px-2 text-xs font-mono font-semibold text-right w-20 bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] rounded shadow-2xs"
+                    />
+                  ) : (
+                    fxNum.toFixed(3)
+                  )}
                 </td>
 
                 {/* 8. Logistic €/TN or €/Set (Editable unless DAP on Flanges) */}
@@ -378,7 +600,7 @@ function CommodityProcurementMatrix({
                           }}
                           onChange={(e) => {
                             if (isDapLocked) return;
-                            onUpdateRow(row.id, "logisticCost", Math.max(0, parseFloat(e.target.value) || 0));
+                            handleNumericChange("logisticCost", e.target.value);
                           }}
                           className={`h-8 pl-5 pr-2 text-xs font-mono font-semibold text-right w-24 rounded shadow-2xs ${
                             isDapLocked
@@ -398,6 +620,7 @@ function CommodityProcurementMatrix({
                     onChange={(e) => onUpdateRow(row.id, "deliveryIncoterm", e.target.value)}
                     className="h-8 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border border-slate-300 dark:border-slate-700 rounded px-2 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] shadow-2xs cursor-pointer"
                   >
+                    {(isSpotRow || row.deliveryIncoterm === "") && <option value=""></option>}
                     <option value="DAP">DAP</option>
                     <option value="CIP">CIP</option>
                     <option value="FCA">FCA</option>
@@ -419,7 +642,7 @@ function CommodityProcurementMatrix({
                       onKeyDown={(e) => {
                         if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
                       }}
-                      onChange={(e) => onUpdateRow(row.id, "handlingFeePct", Math.max(0, parseFloat(e.target.value) || 0))}
+                      onChange={(e) => handleNumericChange("handlingFeePct", e.target.value)}
                       className="h-8 pr-5 pl-1.5 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-right w-16 rounded shadow-2xs"
                     />
                     <span className="absolute right-1.5 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">%</span>
@@ -438,7 +661,7 @@ function CommodityProcurementMatrix({
                       onKeyDown={(e) => {
                         if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
                       }}
-                      onChange={(e) => onUpdateRow(row.id, "antiDumpingPct", Math.max(0, parseFloat(e.target.value) || 0))}
+                      onChange={(e) => handleNumericChange("antiDumpingPct", e.target.value)}
                       className="h-8 pr-5 pl-1.5 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-right w-16 rounded shadow-2xs"
                     />
                     <span className="absolute right-1.5 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">%</span>
@@ -457,7 +680,7 @@ function CommodityProcurementMatrix({
                       onKeyDown={(e) => {
                         if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
                       }}
-                      onChange={(e) => onUpdateRow(row.id, "tariffPct", Math.max(0, parseFloat(e.target.value) || 0))}
+                      onChange={(e) => handleNumericChange("tariffPct", e.target.value)}
                       className="h-8 pr-5 pl-1.5 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-right w-16 rounded shadow-2xs"
                     />
                     <span className="absolute right-1.5 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">%</span>
@@ -474,7 +697,7 @@ function CommodityProcurementMatrix({
                     onKeyDown={(e) => {
                       if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
                     }}
-                    onChange={(e) => onUpdateRow(row.id, "quantity", Math.max(0, parseFloat(e.target.value) || 0))}
+                    onChange={(e) => handleNumericChange("quantity", e.target.value)}
                     className="h-8 px-2 text-xs font-mono font-bold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-center w-20 mx-auto rounded shadow-2xs"
                   />
                 </td>
@@ -498,12 +721,12 @@ function CommodityProcurementMatrix({
                 {/* Delete row action */}
                 {onDeleteRow && (
                   <td className="py-2.5 px-1 text-center border-b border-slate-300 dark:border-slate-700 bg-slate-50/40 dark:bg-slate-900/40">
-                    {rows.length > 1 && (
+                    {(isSpotRow || rows.length > 1) && (
                       <button
                         type="button"
                         onClick={() => onDeleteRow(row.id)}
                         className="text-muted-foreground hover:text-destructive p-1 rounded transition-colors"
-                        title="Remove contract split"
+                        title={isSpotRow ? "Remove SPOT contract" : "Remove contract split"}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -511,7 +734,8 @@ function CommodityProcurementMatrix({
                   </td>
                 )}
               </tr>
-            ))}
+              );
+            })}
           </tbody>
           <tfoot className="border-t-2 border-slate-400 dark:border-slate-600 font-bold">
             <tr className="hover:bg-blue-50/10 dark:hover:bg-slate-900/40 transition-colors">
@@ -756,116 +980,122 @@ function PortalQuotePage() {
   const [success, setSuccess] = useState(false);
 
   // Direct Procurement Matrix Rows (Steel Plates, Flanges, Door Frames)
-  const [steelMatrix, setSteelMatrix] = useState<MatrixRowData[]>(() => [
-    {
-      id: "steel-1",
-      component: "Steel Mill 1",
-      contract: "POSCO-2027-1",
-      baselinePrice: 870,
-      currency: "USD",
-      surcharges: 3,
-      contractIncoterm: "CIF",
-      portOfEntry: "Leixeos",
-      exchangeRate: 1.128,
-      logisticCost: 30,
-      deliveryIncoterm: "DAP",
-      handlingFeePct: 3,
-      antiDumpingPct: 10,
-      tariffPct: 0,
-      quantity: 600,
-    },
-    {
-      id: "steel-2",
-      component: "Steel Mill 2",
-      contract: "Arcelor-2027-1",
-      baselinePrice: 920,
-      currency: "EUR",
-      surcharges: 3,
-      contractIncoterm: "CIF",
-      portOfEntry: "Arcelor",
-      exchangeRate: 1,
-      logisticCost: 50,
-      deliveryIncoterm: "DAP",
-      handlingFeePct: 3,
-      antiDumpingPct: 20,
-      tariffPct: 0,
-      quantity: 400,
-    },
-  ]);
+  const [steelMatrix, setSteelMatrix] = useState<MatrixRowData[]>(() =>
+    hydrateMatrixFromSaved(data?.rfq?.steelContracts, [
+      {
+        id: "steel-1",
+        component: "Steel Mill 1",
+        contract: "POSCO-2027-1",
+        baselinePrice: 870,
+        currency: "USD",
+        surcharges: 3,
+        contractIncoterm: "CIF",
+        portOfEntry: "Leixeos",
+        exchangeRate: 1.128,
+        logisticCost: 30,
+        deliveryIncoterm: "DAP",
+        handlingFeePct: 3,
+        antiDumpingPct: 10,
+        tariffPct: 0,
+        quantity: 600,
+      },
+      {
+        id: "steel-2",
+        component: "Steel Mill 2",
+        contract: "Arcelor-2027-1",
+        baselinePrice: 920,
+        currency: "EUR",
+        surcharges: 3,
+        contractIncoterm: "CIF",
+        portOfEntry: "Arcelor",
+        exchangeRate: 1,
+        logisticCost: 50,
+        deliveryIncoterm: "DAP",
+        handlingFeePct: 3,
+        antiDumpingPct: 20,
+        tariffPct: 0,
+        quantity: 400,
+      },
+    ])
+  );
 
-  const [flangesMatrix, setFlangesMatrix] = useState<MatrixRowData[]>(() => [
-    {
-      id: "flange-1",
-      component: "Item 1",
-      contract: "WuxiPaike_2027(USD)",
-      baselinePrice: 5000,
-      currency: "USD",
-      surcharges: 3,
-      contractIncoterm: "DAP",
-      portOfEntry: "Leixeos",
-      exchangeRate: 1.128,
-      logisticCost: 0,
-      deliveryIncoterm: "DAP",
-      handlingFeePct: 3,
-      antiDumpingPct: 0,
-      tariffPct: 0,
-      quantity: 8.8,
-    },
-    {
-      id: "flange-2",
-      component: "Item 1",
-      contract: "WuxiPaike_2027(EUR)",
-      baselinePrice: 5000,
-      currency: "EUR",
-      surcharges: 3,
-      contractIncoterm: "DAP",
-      portOfEntry: "Arcelor",
-      exchangeRate: 1,
-      logisticCost: 0,
-      deliveryIncoterm: "DAP",
-      handlingFeePct: 3,
-      antiDumpingPct: 0,
-      tariffPct: 0,
-      quantity: 1.2,
-    },
-  ]);
+  const [flangesMatrix, setFlangesMatrix] = useState<MatrixRowData[]>(() =>
+    hydrateMatrixFromSaved(data?.rfq?.flangesContracts, [
+      {
+        id: "flange-1",
+        component: "Item 1",
+        contract: "WuxiPaike_2027(USD)",
+        baselinePrice: 5000,
+        currency: "USD",
+        surcharges: 3,
+        contractIncoterm: "DAP",
+        portOfEntry: "Leixeos",
+        exchangeRate: 1.128,
+        logisticCost: 0,
+        deliveryIncoterm: "DAP",
+        handlingFeePct: 3,
+        antiDumpingPct: 0,
+        tariffPct: 0,
+        quantity: 8.8,
+      },
+      {
+        id: "flange-2",
+        component: "Item 1",
+        contract: "WuxiPaike_2027(EUR)",
+        baselinePrice: 5000,
+        currency: "EUR",
+        surcharges: 3,
+        contractIncoterm: "DAP",
+        portOfEntry: "Arcelor",
+        exchangeRate: 1,
+        logisticCost: 0,
+        deliveryIncoterm: "DAP",
+        handlingFeePct: 3,
+        antiDumpingPct: 0,
+        tariffPct: 0,
+        quantity: 1.2,
+      },
+    ])
+  );
 
-  const [doorFramesMatrix, setDoorFramesMatrix] = useState<MatrixRowData[]>(() => [
-    {
-      id: "door-1",
-      component: "Item 1",
-      contract: "A_2027",
-      baselinePrice: 3000,
-      currency: "USD",
-      surcharges: 3,
-      contractIncoterm: "DAP",
-      portOfEntry: "Leixeos",
-      exchangeRate: 1.128,
-      logisticCost: 500,
-      deliveryIncoterm: "DAP",
-      handlingFeePct: 3,
-      antiDumpingPct: 10,
-      tariffPct: 0,
-      quantity: 500,
-    },
-    {
-      id: "door-2",
-      component: "NX",
-      contract: "NX_2027",
-      baselinePrice: 3000,
-      currency: "EUR",
-      surcharges: 3,
-      contractIncoterm: "DAP",
-      portOfEntry: "Arcelor",
-      exchangeRate: 1,
-      logisticCost: 500,
-      deliveryIncoterm: "DAP",
-      handlingFeePct: 3,
-      antiDumpingPct: 20,
-      tariffPct: 0,
-      quantity: 500,
-    },
-  ]);
+  const [doorFramesMatrix, setDoorFramesMatrix] = useState<MatrixRowData[]>(() =>
+    hydrateMatrixFromSaved(data?.rfq?.doorFramesContracts, [
+      {
+        id: "door-1",
+        component: "Item 1",
+        contract: "A_2027",
+        baselinePrice: 3000,
+        currency: "USD",
+        surcharges: 3,
+        contractIncoterm: "DAP",
+        portOfEntry: "Leixeos",
+        exchangeRate: 1.128,
+        logisticCost: 500,
+        deliveryIncoterm: "DAP",
+        handlingFeePct: 3,
+        antiDumpingPct: 10,
+        tariffPct: 0,
+        quantity: 500,
+      },
+      {
+        id: "door-2",
+        component: "NX",
+        contract: "NX_2027",
+        baselinePrice: 3000,
+        currency: "EUR",
+        surcharges: 3,
+        contractIncoterm: "DAP",
+        portOfEntry: "Arcelor",
+        exchangeRate: 1,
+        logisticCost: 500,
+        deliveryIncoterm: "DAP",
+        handlingFeePct: 3,
+        antiDumpingPct: 20,
+        tariffPct: 0,
+        quantity: 500,
+      },
+    ])
+  );
 
   const [internalsMatrix, setInternalsMatrix] = useState<InternalsMatrixRowData[]>(() => [
     {
@@ -1071,21 +1301,22 @@ function PortalQuotePage() {
     setter((prev) => [
       ...prev,
       {
-        id: `row-${Date.now()}`,
-        component: `Supplier ${prev.length + 1}`,
-        contract: `Contract-${new Date().getFullYear()}-${prev.length + 1}`,
-        baselinePrice: 900,
+        id: `spot-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        isSpot: true,
+        component: "",
+        contract: "SPOT",
+        baselinePrice: "",
         currency: defaultCurrency,
-        surcharges: 3,
-        contractIncoterm: "CIF",
-        portOfEntry: "Bilbao / Leixeos",
-        exchangeRate: defaultCurrency === "USD" ? 1.128 : 1.0,
-        logisticCost: 35,
-        deliveryIncoterm: "DAP",
-        handlingFeePct: 3.0,
-        antiDumpingPct: 0.0,
-        tariffPct: 0.0,
-        quantity: 0,
+        surcharges: "",
+        contractIncoterm: "",
+        portOfEntry: "",
+        exchangeRate: "",
+        logisticCost: "",
+        deliveryIncoterm: "",
+        handlingFeePct: "",
+        antiDumpingPct: "",
+        tariffPct: "",
+        quantity: "",
       },
     ]);
   };
@@ -1485,10 +1716,16 @@ function PortalQuotePage() {
           offeredIncoterm,
           hasDiscount,
           discountTerms,
-          steelTariff: steelMatrix[0]?.tariffPct !== undefined ? `${steelMatrix[0].tariffPct}%` : steelTariff,
+          steelTariff:
+            steelMatrix[0]?.tariffPct !== undefined && steelMatrix[0]?.tariffPct !== ""
+              ? `${steelMatrix[0].tariffPct}%`
+              : steelTariff,
           conversionCurrency,
           conversionTargetCurrency,
           conversionExchangeRate: effectiveConversionFx,
+          steelContracts: serializeMatrixForDb(steelMatrix),
+          flangesContracts: serializeMatrixForDb(flangesMatrix),
+          doorFramesContracts: serializeMatrixForDb(doorFramesMatrix),
           conversionItems: updates
         }
       });
@@ -1952,10 +2189,13 @@ function PortalQuotePage() {
                   zeroLogisticOnDap
                   rows={flangesMatrix}
                   onUpdateRow={(id, field, val) => {
-                    if (field === "deliveryIncoterm" && String(val).toUpperCase() === "DAP") {
+                    if (
+                      (field === "deliveryIncoterm" || field === "contractIncoterm") &&
+                      String(val).toUpperCase() === "DAP"
+                    ) {
                       setFlangesMatrix((prev) =>
                         prev.map((row) =>
-                          row.id === id ? { ...row, deliveryIncoterm: String(val), logisticCost: 0 } : row
+                          row.id === id ? { ...row, [field]: String(val), logisticCost: 0 } : row
                         )
                       );
                       return;
