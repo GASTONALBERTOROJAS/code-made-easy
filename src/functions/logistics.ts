@@ -10,6 +10,7 @@ import {
 } from "@/db/migrations/schema";
 import { eq, desc, or, sql } from "drizzle-orm";
 import nodemailer from "nodemailer";
+import { createMailTransport } from "@/server/mailer";
 
 export interface LogisticsItemData {
   id?: string;
@@ -563,22 +564,13 @@ export const notifyLogisticsTeam = createServerFn({ method: "POST" })
 
     const targetEmails = LOGISTICS_TEAM_RECIPIENTS;
     const targetEmailString = targetEmails.join(", ");
-    const origin = data.origin || "http://localhost:8080";
+    const origin = data.origin || process.env.APP_URL || "http://localhost:8080";
     const logisticsUrl = `${origin}/portal/logistics?project=${encodeURIComponent(resolvedProjectName || data.projectName)}`;
 
     console.log(`[Logistics Notification] Preparing email to ${targetEmailString} for project ${resolvedProjectName} (SAP Code: ${resolvedProjectCode})...`);
 
     try {
-      const testAccount = await nodemailer.createTestAccount();
-      const transporter = nodemailer.createTransport({
-        host: "smtp.ethereal.email",
-        port: 587,
-        secure: false,
-        auth: {
-          user: testAccount.user,
-          pass: testAccount.pass,
-        },
-      });
+      const { transporter, defaultFrom, isTestAccount } = await createMailTransport();
 
       const subject = `Logistic cost required - ${resolvedProjectName}`;
       const html = `
@@ -621,17 +613,21 @@ export const notifyLogisticsTeam = createServerFn({ method: "POST" })
       `;
 
       const info = await transporter.sendMail({
-        from: '"Nordex Global Procurement" <no-reply@nordex-online.com>',
+        from: defaultFrom,
         to: targetEmails,
         subject,
         html,
       });
 
+      const previewUrl = isTestAccount ? nodemailer.getTestMessageUrl(info) : false;
       console.log(`[Logistics Notification] Email sent to ${targetEmailString}. MessageId: ${info.messageId}`);
-      console.log(`[Logistics Notification] Preview URL: %s`, nodemailer.getTestMessageUrl(info));
-      return { success: true, previewUrl: nodemailer.getTestMessageUrl(info), targetEmails, targetEmail: targetEmailString };
-    } catch (err: any) {
+      if (previewUrl) {
+        console.log(`[Logistics Notification] Preview URL: %s`, previewUrl);
+      }
+      return { success: true, previewUrl, targetEmails, targetEmail: targetEmailString };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
       console.error("[Logistics Notification] Error sending notification:", err);
-      return { success: false, error: err.message };
+      return { success: false, error: message };
     }
   });

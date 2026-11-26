@@ -100,7 +100,12 @@ export async function executeCapaPlanningSync(data: { filePath?: string; fileBas
     const buffer = Buffer.from(data.fileBase64, "base64");
     wb = XLSX.read(buffer, { type: "buffer", sheets: ["Planning"], cellFormula: false, cellHTML: false });
   } else {
-    const targetPath = data.filePath || "C:/Users/RojasG1/OneDrive - Nordex SE/Desktop/Capa_Planung_MS11.xlsb";
+    const targetPath = data.filePath || process.env.CAPA_PLANNING_FILE_PATH;
+    if (!targetPath) {
+      throw new Error(
+        "No Capa Planning workbook was provided. Upload a file or set CAPA_PLANNING_FILE_PATH.",
+      );
+    }
     if (!fs.existsSync(targetPath)) {
       throw new Error(`Capa Planning file not found at: ${targetPath}`);
     }
