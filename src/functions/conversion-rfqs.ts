@@ -21,6 +21,9 @@ import {
   generateQuotationPdf,
   buildQuotationReceiptEmailHtml,
   type QuotationPdfInternalRow,
+  type QuotationPdfTcoRow,
+  type QuotationPdfDoorDirectives,
+  type QuotationPdfConsolidatedTotal,
 } from "@/server/quotation-pdf";
 
 let quoteEmailColumnsEnsured = false;
@@ -1112,7 +1115,12 @@ export interface SubmitQuoteReceiptResult {
 export const submitQuoteByToken = createServerFn({ method: "POST" })
   .inputValidator((d: { 
     token: string; 
+    netSteelTonnage?: number;
+    scrapPct?: number;
     grossSteelTonnage?: number; 
+    sapProjectCode?: string | null;
+    milestone?: string | null;
+    towerVariant?: string | null;
     flangeCurrency?: string; 
     flangeExchangeRate?: number; 
     offeredIncoterm?: string;
@@ -1126,12 +1134,16 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     steelContracts?: PortalContractMatrixEntry[];
     flangesContracts?: PortalContractMatrixEntry[];
     doorFramesContracts?: PortalContractMatrixEntry[];
+    doorFrameDirectives?: QuotationPdfDoorDirectives;
     internalsContracts?: QuotationPdfInternalRow[];
+    tcoRows?: QuotationPdfTcoRow[];
+    consolidatedTotals?: QuotationPdfConsolidatedTotal[];
+    conversionTotalLocalPerTower?: number;
     conversionTotalPerTower?: number;
     conversionTotalProject?: number;
     grandTotalPerTowerEur?: number;
     grandTotalProjectEur?: number;
-    conversionItems: { id: string; name?: string; cost: number; comments?: string | null }[] 
+    conversionItems: { id: string; name?: string; category?: string; localCost?: number; cost: number; comments?: string | null }[] 
   }) => d)
   .handler(async ({ data }): Promise<SubmitQuoteReceiptResult> => {
     await ensureQuoteEmailColumns();
@@ -1235,6 +1247,9 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     if (normalizedDoorFrames) {
       updateFields.doorFramesContracts = normalizedDoorFrames;
     }
+    if (Array.isArray(data.internalsContracts) && data.internalsContracts.length > 0) {
+      updateFields.internalsContracts = data.internalsContracts;
+    }
 
     await db.update(dbConversionRfqs)
       .set(updateFields)
@@ -1272,6 +1287,8 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
 
     const pdfConversionItems = data.conversionItems.map((it, idx) => ({
       name: it.name || `Operation ${idx + 1}`,
+      category: it.category || "Conversion",
+      localCost: it.localCost !== undefined ? Number(it.localCost) : undefined,
       cost: Number(it.cost) || 0,
       comments: it.comments ?? null,
     }));
@@ -1288,9 +1305,14 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     const pdfInput = {
       offerId: rfq.id,
       projectName: rfq.project || rfq.id,
+      sapProjectCode: data.sapProjectCode ?? null,
+      milestone: data.milestone ?? null,
       manufacturerName: rfq.manufacturerName || "Tower Manufacturer",
       towerModel: rfq.model || "—",
+      towerVariant: data.towerVariant ?? null,
       wtgCount,
+      netSteelTonnage: data.netSteelTonnage ?? (rfq.steelTonnage ? Number(rfq.steelTonnage) : undefined),
+      scrapPct: data.scrapPct,
       grossSteelTonnage: Number(data.grossSteelTonnage ?? rfq.grossSteelTonnage ?? rfq.steelTonnage ?? 0),
       offeredIncoterm: data.offeredIncoterm || rfq.offeredIncoterm || "EXW",
       hasDiscount: Boolean(data.hasDiscount ?? rfq.hasDiscount),
@@ -1303,10 +1325,14 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
       steelContracts: normalizedSteel || [],
       flangesContracts: normalizedFlanges || [],
       doorFramesContracts: normalizedDoorFrames || [],
+      doorFrameDirectives: data.doorFrameDirectives ?? null,
       internalsContracts: data.internalsContracts || [],
       conversionItems: pdfConversionItems,
+      conversionTotalLocalPerTower: data.conversionTotalLocalPerTower,
       conversionTotalPerTower: convPerTower,
       conversionTotalProject: convProject,
+      tcoRows: data.tcoRows || [],
+      consolidatedTotals: data.consolidatedTotals || [],
       grandTotalPerTowerEur: grandPerTower,
       grandTotalProjectEur: grandProject,
     };

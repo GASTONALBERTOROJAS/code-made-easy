@@ -1785,28 +1785,38 @@ function PortalQuotePage() {
     }
     setIsSubmitting(true);
     try {
-      const updates = standardConversionItems.map((item) => ({
-        id: item.id,
-        name: item.name,
-        cost: (costs[item.id] || 0) / effectiveConversionFx,
-        comments: conversionComments[item.id] || "",
-      }));
+      const updates = standardConversionItems.map((item) => {
+        const matchedCat = CONVERSION_CATEGORIES.find((cat) =>
+          cat.items.some((ci) => ci.toLowerCase() === String(item.name || "").toLowerCase())
+        );
+        const localVal = Number(costs[item.id]) || 0;
+        return {
+          id: item.id,
+          name: item.name,
+          category: matchedCat?.category || "Conversion",
+          localCost: localVal,
+          cost: localVal / effectiveConversionFx,
+          comments: conversionComments[item.id] || "",
+        };
+      });
 
       const directProcurementEur =
         steelMatrixSummary.totalLanded +
         flangesMatrixSummary.totalLanded +
         doorFramesMatrixSummary.totalLanded +
         internalsMatrixSummary.totalLanded;
-      const grandProjectEur =
-        conversionTargetCurrency === "EUR"
-          ? directProcurementEur + totalProjectCost
-          : directProcurementEur + totalProjectCost;
+      const grandProjectEur = directProcurementEur + totalProjectCost;
       const grandPerTowerEur = totalWTG > 0 ? grandProjectEur / totalWTG : grandProjectEur;
 
       const receipt = await submitQuoteByToken({
         data: {
           token: search.token as string,
+          netSteelTonnage: netSteel,
+          scrapPct: parseFloat(displayScrap || "3") || 3,
           grossSteelTonnage: effectiveGross,
+          sapProjectCode: tcoData?.sapCode || null,
+          milestone: "M1 - Quotation",
+          towerVariant: rfq?.variantLabel || tcoSpecs?.towerVariant || null,
           flangeCurrency,
           flangeExchangeRate: flangeFxRate,
           offeredIncoterm,
@@ -1823,8 +1833,14 @@ function PortalQuotePage() {
           steelContracts: serializeMatrixForDb(steelMatrix),
           flangesContracts: serializeMatrixForDb(flangesMatrix),
           doorFramesContracts: serializeMatrixForDb(doorFramesMatrix),
+          doorFrameDirectives: {
+            securityDoorLock: tcoSpecs?.doorLock || "Heavy-Duty Security 3-Point Lock",
+            openDoorDetection: tcoSpecs?.openDoorDetection || "Microswitch wired to bottom cabinet SCADA",
+            corrosionProtection: tcoSpecs?.paintingSystem || rfq?.paintingSystem || "ISO 12944 C5-M High Durability",
+          },
           internalsContracts: internalsMatrix.map((row) => ({
             component: row.component,
+            subSpecs: row.subSpecs,
             contract: row.contract,
             baselinePrice: row.baselinePrice,
             currency: row.currency,
@@ -1837,6 +1853,14 @@ function PortalQuotePage() {
             tariffPct: row.tariffPct,
             quantity: row.quantity,
           })),
+          tcoRows: tcoRows.map((tr) => ({
+            category: tr.category,
+            parameter: tr.parameter,
+            specification: tr.specification,
+            impact: tr.impact,
+          })),
+          consolidatedTotals: consolidatedCurrencyTotals,
+          conversionTotalLocalPerTower: totalLocalPerTower,
           conversionTotalPerTower: costPerTower,
           conversionTotalProject: totalProjectCost,
           grandTotalPerTowerEur: grandPerTowerEur,

@@ -20,6 +20,7 @@ export interface QuotationPdfContractRow {
 
 export interface QuotationPdfInternalRow {
   component: string;
+  subSpecs?: Array<{ label: string; value: string }>;
   contract: string;
   baselinePrice: number;
   currency: string;
@@ -35,16 +36,43 @@ export interface QuotationPdfInternalRow {
 
 export interface QuotationPdfConversionItem {
   name: string;
+  category?: string;
+  localCost?: number;
   cost: number;
   comments?: string | null;
+}
+
+export interface QuotationPdfTcoRow {
+  category: string;
+  parameter: string;
+  specification: string;
+  impact: string;
+}
+
+export interface QuotationPdfDoorDirectives {
+  securityDoorLock: string;
+  openDoorDetection: string;
+  corrosionProtection: string;
+}
+
+export interface QuotationPdfConsolidatedTotal {
+  currency: string;
+  symbol: string;
+  totalPerTower: number;
+  totalProject: number;
 }
 
 export interface QuotationPdfInput {
   offerId: string;
   projectName: string;
+  sapProjectCode?: string | null;
+  milestone?: string | null;
   manufacturerName: string;
   towerModel: string;
+  towerVariant?: string | null;
   wtgCount: number;
+  netSteelTonnage?: number;
+  scrapPct?: number;
   grossSteelTonnage: number;
   offeredIncoterm: string;
   hasDiscount: boolean;
@@ -57,10 +85,14 @@ export interface QuotationPdfInput {
   steelContracts: QuotationPdfContractRow[];
   flangesContracts: QuotationPdfContractRow[];
   doorFramesContracts: QuotationPdfContractRow[];
+  doorFrameDirectives?: QuotationPdfDoorDirectives | null;
   internalsContracts?: QuotationPdfInternalRow[];
   conversionItems: QuotationPdfConversionItem[];
+  conversionTotalLocalPerTower?: number;
   conversionTotalPerTower: number;
   conversionTotalProject: number;
+  tcoRows?: QuotationPdfTcoRow[];
+  consolidatedTotals?: QuotationPdfConsolidatedTotal[];
   grandTotalPerTowerEur: number;
   grandTotalProjectEur: number;
 }
@@ -73,14 +105,25 @@ const BORDER_COLOR = "#CBD5E1";
 const TEXT_DARK = "#0F172A";
 const TEXT_MUTED = "#475569";
 
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  EUR: "€",
+  USD: "$",
+  CNY: "¥",
+  RMB: "¥",
+  GBP: "£",
+  BRL: "R$",
+  INR: "₹",
+  TRY: "₺",
+};
+
 function fmtMoney(val: number | null | undefined, currency = "EUR"): string {
   if (val === null || val === undefined || !Number.isFinite(val)) return "—";
   const formatted = val.toLocaleString("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-  if (currency === "USD") return `$ ${formatted}`;
-  return `€ ${formatted}`;
+  const sym = CURRENCY_SYMBOLS[currency] || currency;
+  return `${sym} ${formatted}`;
 }
 
 function fmtNum(val: number | null | undefined, decimals = 2): string {
@@ -131,12 +174,12 @@ export async function generateQuotationPdf(
     const doc = new PDFDocument({
       size: "A4",
       layout: "landscape",
-      margin: 36,
+      margin: 32,
       bufferPages: true,
       info: {
-        Title: `Nordex Quotation Copy - ${input.offerId}`,
+        Title: `Nordex Complete Quotation Copy - ${input.offerId}`,
         Author: "Nordex Partner Portal — VEGA ERP",
-        Subject: `Official Quotation Confirmation for ${input.projectName}`,
+        Subject: `Complete Official Quotation Confirmation for ${input.projectName}`,
       },
     });
 
@@ -154,29 +197,18 @@ export async function generateQuotationPdf(
 
     const pageW = doc.page.width;
     const pageH = doc.page.height;
-    const margin = 36;
+    const margin = 32;
     const contentW = pageW - margin * 2;
-    const bottomLimit = pageH - 46;
+    const bottomLimit = pageH - 42;
 
-    const ensureSpace = (neededHeight: number) => {
+    const ensureSpace = (neededHeight: number): boolean => {
       if (doc.y + neededHeight > bottomLimit) {
         doc.addPage();
         doc.y = margin;
+        return true;
       }
+      return false;
     };
-
-    // --- HEADER BANNER ---
-    doc.rect(0, 0, pageW, 64).fill(NORDEX_BLUE);
-    doc
-      .fillColor("#FFFFFF")
-      .font("Helvetica-Bold")
-      .fontSize(16)
-      .text("NORDEX PARTNER PORTAL", margin, 16, { continued: false });
-    doc
-      .fillColor("#CBD5E1")
-      .font("Helvetica")
-      .fontSize(9)
-      .text("OFFICIAL QUOTATION SUBMISSION COPY — VEGA PROCUREMENT PLATFORM", margin, 37);
 
     const submittedFormatted = new Date(input.submittedAtIso).toLocaleString("en-GB", {
       year: "numeric",
@@ -187,77 +219,90 @@ export async function generateQuotationPdf(
       timeZoneName: "short",
     });
 
+    // --- HEADER BANNER ---
+    doc.rect(0, 0, pageW, 62).fill(NORDEX_BLUE);
     doc
       .fillColor("#FFFFFF")
       .font("Helvetica-Bold")
-      .fontSize(11)
-      .text(input.offerId, pageW - margin - 220, 18, { width: 220, align: "right" });
+      .fontSize(16)
+      .text("NORDEX PARTNER PORTAL", margin, 14);
     doc
       .fillColor("#CBD5E1")
       .font("Helvetica")
       .fontSize(8.5)
-      .text(`Submitted: ${submittedFormatted}`, pageW - margin - 220, 35, {
-        width: 220,
+      .text("COMPLETE OFFICIAL QUOTATION SUBMISSION COPY — VEGA PROCUREMENT PLATFORM", margin, 35);
+
+    doc
+      .fillColor("#FFFFFF")
+      .font("Helvetica-Bold")
+      .fontSize(11)
+      .text(`${input.offerId}  ·  ${input.manufacturerName}`, pageW - margin - 300, 16, {
+        width: 300,
+        align: "right",
+      });
+    doc
+      .fillColor("#CBD5E1")
+      .font("Helvetica")
+      .fontSize(8.5)
+      .text(`Submitted: ${submittedFormatted}`, pageW - margin - 300, 34, {
+        width: 300,
         align: "right",
       });
 
-    doc.y = 78;
+    doc.y = 74;
 
-    // --- METADATA SUMMARY CARDS ---
+    // --- HEADER KPI STRIP (Matches Portal Top Cards) ---
     const metaBoxY = doc.y;
-    const metaBoxH = 62;
+    const metaBoxH = 56;
     doc
       .roundedRect(margin, metaBoxY, contentW, metaBoxH, 5)
       .fillAndStroke(NORDEX_BLUE_LIGHT, BORDER_COLOR);
 
     const metaCols = [
-      { label: "MANUFACTURING PARTNER", value: input.manufacturerName || "—" },
-      { label: "PROJECT", value: input.projectName || "—" },
-      { label: "TOWER TYPE", value: input.towerModel || "—" },
-      { label: "TOWER QTY / GROSS STEEL", value: `${input.wtgCount} WTGs · ${fmtNum(input.grossSteelTonnage, 0)} t` },
-      { label: "INCOTERM / CONVERSION FX", value: `${input.offeredIncoterm} · ${input.conversionCurrency}→${input.conversionTargetCurrency} (${fmtNum(input.conversionExchangeRate, 3)})` },
+      { label: "OFFER ID", value: input.offerId, sub: "Official RFQ Tender" },
+      {
+        label: "PROJECT / SAP",
+        value: input.projectName || "—",
+        sub: input.sapProjectCode ? `SAP: ${input.sapProjectCode}` : "Master Schedule",
+      },
+      {
+        label: "MILESTONE",
+        value: input.milestone || "M1 - Quotation",
+        sub: `Incoterm: ${input.offeredIncoterm}`,
+      },
+      {
+        label: "TOWER TYPE",
+        value: input.towerModel || "—",
+        sub: input.towerVariant ? `Variant: ${input.towerVariant}` : "Complete Scope",
+      },
+      {
+        label: "TOWER QUANTITY",
+        value: `${input.wtgCount} Towers (WTG)`,
+        sub: `Gross Steel: ${fmtNum(input.grossSteelTonnage, 0)} t`,
+      },
     ];
     const colW = contentW / metaCols.length;
 
     metaCols.forEach((col, i) => {
-      const x = margin + i * colW + 10;
+      const x = margin + i * colW + 8;
       if (i > 0) {
         doc
-          .moveTo(margin + i * colW, metaBoxY + 10)
-          .lineTo(margin + i * colW, metaBoxY + metaBoxH - 10)
+          .moveTo(margin + i * colW, metaBoxY + 8)
+          .lineTo(margin + i * colW, metaBoxY + metaBoxH - 8)
           .strokeColor(BORDER_COLOR)
           .lineWidth(0.6)
           .stroke();
       }
-      doc
-        .fillColor(TEXT_MUTED)
-        .font("Helvetica-Bold")
-        .fontSize(7)
-        .text(col.label, x, metaBoxY + 12, { width: colW - 18 });
-      doc
-        .fillColor(TEXT_DARK)
-        .font("Helvetica-Bold")
-        .fontSize(9)
-        .text(col.value, x, metaBoxY + 25, { width: colW - 18, ellipsis: true, lineBreak: true });
+      doc.fillColor(TEXT_MUTED).font("Helvetica-Bold").fontSize(6.8).text(col.label, x, metaBoxY + 9, { width: colW - 14 });
+      doc.fillColor(TEXT_DARK).font("Helvetica-Bold").fontSize(8.8).text(col.value, x, metaBoxY + 20, { width: colW - 14, ellipsis: true });
+      doc.fillColor(TEXT_MUTED).font("Helvetica").fontSize(7.2).text(col.sub, x, metaBoxY + 37, { width: colW - 14, ellipsis: true });
     });
 
     doc.y = metaBoxY + metaBoxH + 10;
 
-    if (input.hasDiscount && input.discountTerms) {
-      doc
-        .fillColor(TEXT_MUTED)
-        .font("Helvetica-Bold")
-        .fontSize(8)
-        .text(`Commercial Discount / Conditions: `, margin, doc.y, { continued: true })
-        .font("Helvetica")
-        .fillColor(TEXT_DARK)
-        .text(input.discountTerms);
-      doc.moveDown(0.5);
-    }
-
     // --- HELPER: SECTION TITLE ---
     const drawSectionHeader = (title: string, subtitle?: string) => {
-      ensureSpace(46);
+      ensureSpace(44);
       const y = doc.y + 4;
       doc.rect(margin, y, 4, 14).fill(NORDEX_BLUE);
       doc
@@ -269,11 +314,17 @@ export async function generateQuotationPdf(
         doc
           .fillColor(TEXT_MUTED)
           .font("Helvetica")
-          .fontSize(8.5)
+          .fontSize(8.2)
           .text(`   ${subtitle}`);
       }
       doc.y = y + 20;
     };
+
+    // Track section totals for the executive summary table
+    let steelSectionTotal = 0;
+    let flangesSectionTotal = 0;
+    let doorFramesSectionTotal = 0;
+    let internalsSectionTotal = 0;
 
     // --- HELPER: PROCUREMENT CONTRACT MATRIX TABLE ---
     const drawContractTable = (
@@ -281,18 +332,21 @@ export async function generateQuotationPdf(
       unitLabel: string,
       logisticUnit: string,
       rows: QuotationPdfContractRow[],
-      zeroLogisticOnDap: boolean
-    ) => {
+      zeroLogisticOnDap: boolean,
+      extraBanner?: () => void
+    ): number => {
       const spotCount = rows.filter((r) => r.isSpot).length;
       drawSectionHeader(
         title,
         spotCount > 0 ? `(${rows.length} rows · includes ${spotCount} SPOT)` : `(${rows.length} rows)`
       );
 
+      if (extraBanner) extraBanner();
+
       if (rows.length === 0) {
-        doc.fillColor(TEXT_MUTED).font("Helvetica-Oblique").fontSize(8.5).text("No contracts provided.", margin);
-        doc.moveDown(0.8);
-        return;
+        doc.fillColor(TEXT_MUTED).font("Helvetica-Oblique").fontSize(8.2).text("No contracts provided.", margin);
+        doc.moveDown(0.7);
+        return 0;
       }
 
       const columns = [
@@ -308,9 +362,9 @@ export async function generateQuotationPdf(
         { label: "Hdl%", w: 34, align: "right" as const },
         { label: "AD%", w: 34, align: "right" as const },
         { label: "Tar%", w: 34, align: "right" as const },
-        { label: `Qty (${unitLabel})`, w: 48, align: "right" as const },
-        { label: "Total Each", w: 60, align: "right" as const },
-        { label: "Row Total €", w: 63.89, align: "right" as const },
+        { label: `Qty (${unitLabel})`, w: 50, align: "right" as const },
+        { label: "Total Each", w: 62, align: "right" as const },
+        { label: "Row Total €", w: 67.89, align: "right" as const },
       ];
 
       const drawHeaderRow = () => {
@@ -331,8 +385,7 @@ export async function generateQuotationPdf(
       let totalLanded = 0;
 
       rows.forEach((row, idx) => {
-        ensureSpace(20);
-        if (doc.y <= margin + 2) {
+        if (ensureSpace(20)) {
           drawHeaderRow();
         }
         const y = doc.y;
@@ -376,7 +429,7 @@ export async function generateQuotationPdf(
           doc
             .fillColor(isSpotCell ? AMBER_TEXT : ci >= 13 ? NORDEX_BLUE : TEXT_DARK)
             .font(isSpotCell || ci >= 13 ? "Helvetica-Bold" : "Helvetica")
-            .fontSize(7.2)
+            .fontSize(7.1)
             .text(val, x + 3, y + 5, { width: col.w - 6, align: col.align, ellipsis: true });
           x += col.w;
         });
@@ -384,7 +437,6 @@ export async function generateQuotationPdf(
         doc.y = y + rowH;
       });
 
-      // Totals footer row
       ensureSpace(22);
       const fy = doc.y;
       const weightedDap = totalQty > 0 ? totalLanded / totalQty : 0;
@@ -400,43 +452,118 @@ export async function generateQuotationPdf(
         .fillColor(NORDEX_BLUE)
         .font("Helvetica-Bold")
         .fontSize(7.5)
-        .text("TOTAL / WEIGHTED DAP", margin + 4, fy + 6, { width: 220 });
+        .text("TOTAL / WEIGHTED DAP", margin + 4, fy + 6, { width: 200 });
       doc.text(
         `Total Qty: ${fmtNum(totalQty, unitLabel === "Tn" ? 0 : 1)} ${unitLabel}   |   Weighted DAP: ${fmtMoney(weightedDap, "EUR")}   |   Total Section: ${fmtMoney(totalLanded, "EUR")}`,
-        margin + 230,
+        margin + 210,
         fy + 6,
-        { width: contentW - 236, align: "right" }
+        { width: contentW - 216, align: "right" }
       );
       doc.y = fy + 26;
+      return totalLanded;
     };
 
-    // Sections 1, 2, 3
-    drawContractTable("1. STEEL PLATES CONTRACT", "Tn", "€/TN", input.steelContracts, false);
-    drawContractTable("2. FLANGES CONTRACT", "Sets", "€/Set", input.flangesContracts, true);
-    drawContractTable("3. DOOR FRAMES CONTRACT", "Units", "€/Unit", input.doorFramesContracts, false);
+    // --- SECTION 1: STEEL PLATES (+ Net / Scrap / Gross Balance) ---
+    steelSectionTotal = drawContractTable(
+      "1. STEEL PLATES CONTRACT",
+      "Tn",
+      "€/TN",
+      input.steelContracts,
+      false,
+      () => {
+        if (input.netSteelTonnage !== undefined || input.grossSteelTonnage > 0) {
+          ensureSpace(26);
+          const by = doc.y;
+          const net = input.netSteelTonnage ?? Math.round(input.grossSteelTonnage / 1.03);
+          const gross = input.grossSteelTonnage;
+          const scrapT = Math.max(0, gross - net);
+          const scrapPct =
+            input.scrapPct !== undefined ? input.scrapPct : net > 0 ? (scrapT / net) * 100 : 0;
+          doc.roundedRect(margin, by, contentW, 22, 4).fillAndStroke("#F8FAFC", BORDER_COLOR);
+          doc
+            .fillColor(TEXT_MUTED)
+            .font("Helvetica-Bold")
+            .fontSize(7.5)
+            .text(
+              `STEEL TONNAGE BALANCE:    Net Steel (Nordex): ${fmtNum(net, 0)} t    →    Scrap Allowance: +${fmtNum(scrapPct, 1)}% (+${fmtNum(scrapT, 0)} t)    →    Gross Steel (Tower Manufacturer): ${fmtNum(gross, 0)} t`,
+              margin + 10,
+              by + 7,
+              { width: contentW - 20 }
+            );
+          doc.y = by + 28;
+        }
+      }
+    );
 
-    // Section 4: Tower Internals (optional)
+    // --- SECTION 2: FLANGES ---
+    flangesSectionTotal = drawContractTable(
+      "2. FLANGES CONTRACT",
+      "Sets",
+      "€/Set",
+      input.flangesContracts,
+      true
+    );
+
+    // --- SECTION 3: DOOR FRAMES (+ TCO Technical Directives) ---
+    doorFramesSectionTotal = drawContractTable(
+      "3. DOOR FRAMES CONTRACT",
+      "Units",
+      "€/Unit",
+      input.doorFramesContracts,
+      false
+    );
+
+    if (input.doorFrameDirectives) {
+      ensureSpace(44);
+      const dy = doc.y;
+      const boxH = 38;
+      doc.roundedRect(margin, dy, contentW, boxH, 4).fillAndStroke("#F8FAFC", BORDER_COLOR);
+      const dCols = [
+        { label: "SECURITY DOOR LOCK (TCO)", value: input.doorFrameDirectives.securityDoorLock },
+        { label: "OPEN DOOR DETECTION (TCO)", value: input.doorFrameDirectives.openDoorDetection },
+        { label: "CORROSION PROTECTION (TCO)", value: input.doorFrameDirectives.corrosionProtection },
+      ];
+      const dw = contentW / 3;
+      dCols.forEach((dc, idx) => {
+        const dx = margin + idx * dw + 8;
+        if (idx > 0) {
+          doc
+            .moveTo(margin + idx * dw, dy + 6)
+            .lineTo(margin + idx * dw, dy + boxH - 6)
+            .strokeColor(BORDER_COLOR)
+            .lineWidth(0.5)
+            .stroke();
+        }
+        doc.fillColor(TEXT_MUTED).font("Helvetica-Bold").fontSize(6.6).text(dc.label, dx, dy + 6, { width: dw - 16 });
+        doc.fillColor(TEXT_DARK).font("Helvetica").fontSize(7.4).text(dc.value || "—", dx, dy + 16, { width: dw - 16, ellipsis: true });
+      });
+      doc.y = dy + boxH + 8;
+    }
+
+    // --- SECTION 4: TOWER INTERNALS (Full table with subSpecs) ---
     if (input.internalsContracts && input.internalsContracts.length > 0) {
       drawSectionHeader("4. TOWER INTERNALS", `(${input.internalsContracts.length} components)`);
       const intCols = [
-        { label: "Component", w: 180, align: "left" as const },
-        { label: "Contract", w: 110, align: "left" as const },
-        { label: "Baseline", w: 72, align: "right" as const },
-        { label: "Inc.", w: 40, align: "center" as const },
-        { label: "Logistic", w: 68, align: "right" as const },
-        { label: "Deliv.", w: 42, align: "center" as const },
-        { label: "Hdl%", w: 44, align: "right" as const },
-        { label: "AD/Tar%", w: 50, align: "right" as const },
-        { label: "Qty", w: 44, align: "right" as const },
-        { label: "Total Each €", w: 59, align: "right" as const },
-        { label: "Row Total €", w: 60.89, align: "right" as const },
+        { label: "Component & Sub-Specifications", w: 196, align: "left" as const },
+        { label: "Contract", w: 96, align: "left" as const },
+        { label: "Baseline", w: 68, align: "right" as const },
+        { label: "Inc.", w: 38, align: "center" as const },
+        { label: "FX", w: 38, align: "right" as const },
+        { label: "Logistic €", w: 60, align: "right" as const },
+        { label: "Deliv.", w: 40, align: "center" as const },
+        { label: "Hdl%", w: 38, align: "right" as const },
+        { label: "AD%", w: 36, align: "right" as const },
+        { label: "Tar%", w: 36, align: "right" as const },
+        { label: "Qty", w: 36, align: "right" as const },
+        { label: "Total Each", w: 47, align: "right" as const },
+        { label: "Row Total €", w: 48.89, align: "right" as const },
       ];
 
       const drawIntHeader = () => {
         const y = doc.y;
         doc.rect(margin, y, contentW, 18).fill(NORDEX_BLUE);
         let x = margin;
-        doc.fillColor("#FFFFFF").font("Helvetica-Bold").fontSize(7);
+        doc.fillColor("#FFFFFF").font("Helvetica-Bold").fontSize(6.9);
         for (const c of intCols) {
           doc.text(c.label, x + 3, y + 5, { width: c.w - 6, align: c.align, ellipsis: true });
           x += c.w;
@@ -445,48 +572,72 @@ export async function generateQuotationPdf(
       };
 
       drawIntHeader();
-      let intTotal = 0;
 
       input.internalsContracts.forEach((row, idx) => {
-        ensureSpace(20);
-        if (doc.y <= margin + 2) drawIntHeader();
+        const subText =
+          row.subSpecs && row.subSpecs.length > 0
+            ? row.subSpecs.map((s) => `${s.label}: ${s.value}`).join(" · ")
+            : "";
+        const rowH = subText ? 28 : 18;
+
+        if (ensureSpace(rowH + 2)) {
+          drawIntHeader();
+        }
         const y = doc.y;
         const { totalEachEur, totalRowEur } = calcInternalRowLandedEur(row);
-        intTotal += totalRowEur;
+        internalsSectionTotal += totalRowEur;
 
-        doc.rect(margin, y, contentW, 18).fill(idx % 2 === 1 ? "#F8FAFC" : "#FFFFFF");
+        doc.rect(margin, y, contentW, rowH).fill(idx % 2 === 1 ? "#F8FAFC" : "#FFFFFF");
         doc
-          .moveTo(margin, y + 18)
-          .lineTo(margin + contentW, y + 18)
+          .moveTo(margin, y + rowH)
+          .lineTo(margin + contentW, y + rowH)
           .strokeColor(BORDER_COLOR)
           .lineWidth(0.4)
           .stroke();
 
-        const cells = [
-          row.component,
+        // Component + subSpecs
+        doc
+          .fillColor(TEXT_DARK)
+          .font("Helvetica-Bold")
+          .fontSize(7.2)
+          .text(row.component, margin + 3, y + 4, { width: intCols[0].w - 6, ellipsis: true });
+        if (subText) {
+          doc
+            .fillColor(TEXT_MUTED)
+            .font("Helvetica")
+            .fontSize(6.3)
+            .text(subText, margin + 3, y + 15, { width: intCols[0].w - 6, ellipsis: true });
+        }
+
+        const otherCells = [
           row.contract || "—",
           fmtMoney(row.baselinePrice, row.currency),
           row.contractIncoterm || "—",
+          fmtNum(row.exchangeRate, 3),
           fmtMoney(row.logisticCost, "EUR"),
           row.deliveryIncoterm || "—",
           `${fmtNum(row.handlingFeePct, 1)}%`,
-          `${fmtNum((row.antiDumpingPct || 0) + (row.tariffPct || 0), 1)}%`,
+          `${fmtNum(row.antiDumpingPct, 1)}%`,
+          `${fmtNum(row.tariffPct, 1)}%`,
           fmtNum(row.quantity, 0),
           fmtMoney(totalEachEur, "EUR"),
           fmtMoney(totalRowEur, "EUR"),
         ];
 
-        let x = margin;
-        cells.forEach((val, ci) => {
-          const col = intCols[ci];
+        let x = margin + intCols[0].w;
+        const textY = subText ? y + 9 : y + 5;
+        otherCells.forEach((val, ci) => {
+          const col = intCols[ci + 1];
+          const isTotalCol = ci >= 10;
           doc
-            .fillColor(ci >= 9 ? NORDEX_BLUE : TEXT_DARK)
-            .font(ci >= 9 ? "Helvetica-Bold" : "Helvetica")
-            .fontSize(7.2)
-            .text(val, x + 3, y + 5, { width: col.w - 6, align: col.align, ellipsis: true });
+            .fillColor(isTotalCol ? NORDEX_BLUE : TEXT_DARK)
+            .font(isTotalCol ? "Helvetica-Bold" : "Helvetica")
+            .fontSize(7)
+            .text(val, x + 3, textY, { width: col.w - 6, align: col.align, ellipsis: true });
           x += col.w;
         });
-        doc.y = y + 18;
+
+        doc.y = y + rowH;
       });
 
       ensureSpace(22);
@@ -496,36 +647,61 @@ export async function generateQuotationPdf(
         .fillColor(NORDEX_BLUE)
         .font("Helvetica-Bold")
         .fontSize(7.5)
-        .text(`TOTAL TOWER INTERNALS: ${fmtMoney(intTotal, "EUR")}`, margin + 4, fy + 6, {
+        .text(`TOTAL TOWER INTERNALS:   ${fmtMoney(internalsSectionTotal, "EUR")}`, margin + 4, fy + 6, {
           width: contentW - 10,
           align: "right",
         });
       doc.y = fy + 26;
     }
 
-    // Section 5: Conversion Breakdown
-    const pricedConversionItems = input.conversionItems.filter(
-      (it) => it.cost > 0 || (it.comments && it.comments.trim().length > 0)
-    );
-    const itemsToDisplay = pricedConversionItems.length > 0 ? pricedConversionItems : input.conversionItems;
-
+    // --- SECTION 5: CONVERSION (ALL operations + Commercial Terms) ---
     drawSectionHeader(
       "5. CONVERSION MANUFACTURING BREAKDOWN",
-      `(Currency: ${input.conversionTargetCurrency} · ${input.wtgCount} Towers)`
+      `(${input.conversionItems.length} operations · Input: ${input.conversionCurrency} → Target: ${input.conversionTargetCurrency} @ FX ${fmtNum(input.conversionExchangeRate, 3)})`
     );
 
-    const convCols = [
-      { label: "Manufacturing Operation / Item", w: 300, align: "left" as const },
-      { label: `Cost / Tower (${input.conversionTargetCurrency})`, w: 120, align: "right" as const },
-      { label: `Project Total (${input.conversionTargetCurrency})`, w: 125, align: "right" as const },
-      { label: "Supplier Comments / Notes", w: contentW - 545, align: "left" as const },
-    ];
+    // Commercial terms ribbon (Incoterm, Discount, Currencies)
+    ensureSpace(28);
+    const termY = doc.y;
+    const discountStr = input.hasDiscount
+      ? `Yes — ${input.discountTerms?.trim() || "Applicable"}`
+      : "No commercial discount declared";
+    doc.roundedRect(margin, termY, contentW, 22, 4).fillAndStroke("#F8FAFC", BORDER_COLOR);
+    doc
+      .fillColor(TEXT_MUTED)
+      .font("Helvetica-Bold")
+      .fontSize(7.4)
+      .text(
+        `COMMERCIAL TERMS:    Offered Incoterm: ${input.offeredIncoterm}    |    Input Currency: ${input.conversionCurrency}    |    Target Currency: ${input.conversionTargetCurrency} (FX: ${fmtNum(input.conversionExchangeRate, 3)})    |    Discount: ${discountStr}`,
+        margin + 10,
+        termY + 7,
+        { width: contentW - 20, ellipsis: true }
+      );
+    doc.y = termY + 28;
+
+    const showLocalCol = input.conversionCurrency !== input.conversionTargetCurrency;
+    const convCols = showLocalCol
+      ? [
+          { label: "Category", w: 120, align: "left" as const },
+          { label: "Manufacturing Operation / Line Item", w: 215, align: "left" as const },
+          { label: `Unit (${input.conversionCurrency})`, w: 82, align: "right" as const },
+          { label: `Unit (${input.conversionTargetCurrency})`, w: 85, align: "right" as const },
+          { label: `Project (${input.conversionTargetCurrency})`, w: 92, align: "right" as const },
+          { label: "Supplier Comments / Notes", w: contentW - 594, align: "left" as const },
+        ]
+      : [
+          { label: "Category", w: 130, align: "left" as const },
+          { label: "Manufacturing Operation / Line Item", w: 240, align: "left" as const },
+          { label: `Cost / Tower (${input.conversionTargetCurrency})`, w: 100, align: "right" as const },
+          { label: `Project Total (${input.conversionTargetCurrency})`, w: 110, align: "right" as const },
+          { label: "Supplier Comments / Notes", w: contentW - 580, align: "left" as const },
+        ];
 
     const drawConvHeader = () => {
       const y = doc.y;
       doc.rect(margin, y, contentW, 18).fill(NORDEX_BLUE);
       let x = margin;
-      doc.fillColor("#FFFFFF").font("Helvetica-Bold").fontSize(7.5);
+      doc.fillColor("#FFFFFF").font("Helvetica-Bold").fontSize(7.2);
       for (const c of convCols) {
         doc.text(c.label, x + 4, y + 5, { width: c.w - 8, align: c.align, ellipsis: true });
         x += c.w;
@@ -535,36 +711,59 @@ export async function generateQuotationPdf(
 
     drawConvHeader();
 
-    itemsToDisplay.forEach((item, idx) => {
-      ensureSpace(20);
-      if (doc.y <= margin + 2) drawConvHeader();
+    // Render ALL conversion items so the copy reflects the complete form
+    input.conversionItems.forEach((item, idx) => {
+      const commentText = item.comments?.trim() || "—";
+      const commentW = convCols[convCols.length - 1].w - 8;
+      doc.font("Helvetica").fontSize(7.2);
+      const commentH = doc.heightOfString(commentText, { width: commentW });
+      const rowH = Math.max(18, Math.min(44, Math.ceil(commentH) + 8));
+
+      if (ensureSpace(rowH + 2)) {
+        drawConvHeader();
+      }
       const y = doc.y;
-      doc.rect(margin, y, contentW, 18).fill(idx % 2 === 1 ? "#F8FAFC" : "#FFFFFF");
+      doc.rect(margin, y, contentW, rowH).fill(idx % 2 === 1 ? "#F8FAFC" : "#FFFFFF");
       doc
-        .moveTo(margin, y + 18)
-        .lineTo(margin + contentW, y + 18)
+        .moveTo(margin, y + rowH)
+        .lineTo(margin + contentW, y + rowH)
         .strokeColor(BORDER_COLOR)
         .lineWidth(0.4)
         .stroke();
 
-      const cells = [
-        item.name,
-        fmtMoney(item.cost, input.conversionTargetCurrency),
-        fmtMoney(item.cost * input.wtgCount, input.conversionTargetCurrency),
-        item.comments?.trim() || "—",
-      ];
+      const cells = showLocalCol
+        ? [
+            item.category || "Conversion",
+            item.name,
+            fmtMoney(item.localCost ?? item.cost * input.conversionExchangeRate, input.conversionCurrency),
+            fmtMoney(item.cost, input.conversionTargetCurrency),
+            fmtMoney(item.cost * input.wtgCount, input.conversionTargetCurrency),
+            commentText,
+          ]
+        : [
+            item.category || "Conversion",
+            item.name,
+            fmtMoney(item.cost, input.conversionTargetCurrency),
+            fmtMoney(item.cost * input.wtgCount, input.conversionTargetCurrency),
+            commentText,
+          ];
 
       let x = margin;
       cells.forEach((val, ci) => {
         const col = convCols[ci];
+        const isCostCol = showLocalCol ? ci >= 2 && ci <= 4 : ci === 2 || ci === 3;
         doc
-          .fillColor(ci === 1 || ci === 2 ? NORDEX_BLUE : TEXT_DARK)
-          .font(ci === 1 || ci === 2 ? "Helvetica-Bold" : "Helvetica")
-          .fontSize(7.5)
-          .text(val, x + 4, y + 5, { width: col.w - 8, align: col.align, ellipsis: true });
+          .fillColor(isCostCol ? NORDEX_BLUE : ci === 0 ? TEXT_MUTED : TEXT_DARK)
+          .font(isCostCol ? "Helvetica-Bold" : "Helvetica")
+          .fontSize(7.2)
+          .text(val, x + 4, y + 5, {
+            width: col.w - 8,
+            align: col.align,
+            ellipsis: ci !== cells.length - 1,
+          });
         x += col.w;
       });
-      doc.y = y + 18;
+      doc.y = y + rowH;
     });
 
     ensureSpace(22);
@@ -573,74 +772,220 @@ export async function generateQuotationPdf(
     doc
       .fillColor(NORDEX_BLUE)
       .font("Helvetica-Bold")
-      .fontSize(8)
+      .fontSize(7.8)
       .text(
-        `CONVERSION SUBTOTAL:   ${fmtMoney(input.conversionTotalPerTower, input.conversionTargetCurrency)} / tower   |   ${fmtMoney(input.conversionTotalProject, input.conversionTargetCurrency)} project total`,
+        `CONVERSION SUBTOTAL:   ${fmtMoney(input.conversionTotalPerTower, input.conversionTargetCurrency)} / tower   |   ${fmtMoney(input.conversionTotalProject, input.conversionTargetCurrency)} project total (${input.wtgCount} WTGs)`,
         margin + 6,
         convFy + 6,
         { width: contentW - 12, align: "right" }
       );
-    doc.y = convFy + 30;
+    doc.y = convFy + 26;
 
-    // --- GRAND TOTAL CONSOLIDATED BOX ---
-    ensureSpace(64);
+    // --- SECTION 6: TCO CONFIGURATION (Complete) ---
+    if (input.tcoRows && input.tcoRows.length > 0) {
+      drawSectionHeader("6. TCO CONFIGURATION & TECHNICAL DIRECTIVES", `(${input.tcoRows.length} baseline requirements)`);
+
+      const tcoCols = [
+        { label: "Category", w: 145, align: "left" as const },
+        { label: "Technical Parameter", w: 175, align: "left" as const },
+        { label: "Contractual Specification (TCO)", w: 275, align: "left" as const },
+        { label: "Manufacturing Impact", w: contentW - 595, align: "left" as const },
+      ];
+
+      const drawTcoHeader = () => {
+        const y = doc.y;
+        doc.rect(margin, y, contentW, 18).fill(NORDEX_BLUE);
+        let x = margin;
+        doc.fillColor("#FFFFFF").font("Helvetica-Bold").fontSize(7.2);
+        for (const c of tcoCols) {
+          doc.text(c.label, x + 4, y + 5, { width: c.w - 8, align: c.align });
+          x += c.w;
+        }
+        doc.y = y + 18;
+      };
+
+      drawTcoHeader();
+
+      input.tcoRows.forEach((row, idx) => {
+        doc.font("Helvetica").fontSize(7.2);
+        const hSpec = doc.heightOfString(row.specification || "—", { width: tcoCols[2].w - 8 });
+        const hImpact = doc.heightOfString(row.impact || "—", { width: tcoCols[3].w - 8 });
+        const hParam = doc.heightOfString(row.parameter || "—", { width: tcoCols[1].w - 8 });
+        const rowH = Math.max(20, Math.ceil(Math.max(hSpec, hImpact, hParam)) + 9);
+
+        if (ensureSpace(rowH + 2)) {
+          drawTcoHeader();
+        }
+        const y = doc.y;
+        doc.rect(margin, y, contentW, rowH).fill(idx % 2 === 1 ? "#F8FAFC" : "#FFFFFF");
+        doc
+          .moveTo(margin, y + rowH)
+          .lineTo(margin + contentW, y + rowH)
+          .strokeColor(BORDER_COLOR)
+          .lineWidth(0.4)
+          .stroke();
+
+        const cells = [row.category, row.parameter, row.specification, row.impact];
+        let x = margin;
+        cells.forEach((val, ci) => {
+          const col = tcoCols[ci];
+          doc
+            .fillColor(ci === 0 ? NORDEX_BLUE : ci === 3 ? TEXT_MUTED : TEXT_DARK)
+            .font(ci === 0 || ci === 1 ? "Helvetica-Bold" : "Helvetica")
+            .fontSize(7.2)
+            .text(val || "—", x + 4, y + 5, { width: col.w - 8, align: col.align });
+          x += col.w;
+        });
+
+        doc.y = y + rowH;
+      });
+
+      doc.y += 10;
+    }
+
+    // --- SECTION-BY-SECTION CONSOLIDATED COST SUMMARY ---
+    ensureSpace(155);
+    drawSectionHeader("CONSOLIDATED QUOTATION SUMMARY");
+
+    const sumCols = [
+      { label: "Cost Block", w: 320, align: "left" as const },
+      { label: "Per Tower (EUR)", w: 225, align: "right" as const },
+      { label: `Project Total (${input.wtgCount} WTGs)`, w: contentW - 545, align: "right" as const },
+    ];
+
+    const sy = doc.y;
+    doc.rect(margin, sy, contentW, 18).fill(NORDEX_BLUE);
+    let sx = margin;
+    doc.fillColor("#FFFFFF").font("Helvetica-Bold").fontSize(7.5);
+    for (const c of sumCols) {
+      doc.text(c.label, sx + 6, sy + 5, { width: c.w - 12, align: c.align });
+      sx += c.w;
+    }
+    doc.y = sy + 18;
+
+    const wtg = Math.max(1, input.wtgCount);
+    const summaryRows: Array<{ label: string; perTower: string; project: string }> = [
+      {
+        label: "1. Steel Plates Direct Procurement",
+        perTower: fmtMoney(steelSectionTotal / wtg, "EUR"),
+        project: fmtMoney(steelSectionTotal, "EUR"),
+      },
+      {
+        label: "2. Flanges Direct Procurement",
+        perTower: fmtMoney(flangesSectionTotal / wtg, "EUR"),
+        project: fmtMoney(flangesSectionTotal, "EUR"),
+      },
+      {
+        label: "3. Door Frames Direct Procurement",
+        perTower: fmtMoney(doorFramesSectionTotal / wtg, "EUR"),
+        project: fmtMoney(doorFramesSectionTotal, "EUR"),
+      },
+      {
+        label: "4. Tower Internals Direct Procurement",
+        perTower: fmtMoney(internalsSectionTotal / wtg, "EUR"),
+        project: fmtMoney(internalsSectionTotal, "EUR"),
+      },
+      {
+        label: `5. Conversion Manufacturing (${input.conversionTargetCurrency})`,
+        perTower: fmtMoney(input.conversionTotalPerTower, input.conversionTargetCurrency),
+        project: fmtMoney(input.conversionTotalProject, input.conversionTargetCurrency),
+      },
+    ];
+
+    summaryRows.forEach((sr, idx) => {
+      const ry = doc.y;
+      doc.rect(margin, ry, contentW, 18).fill(idx % 2 === 1 ? "#F8FAFC" : "#FFFFFF");
+      doc
+        .moveTo(margin, ry + 18)
+        .lineTo(margin + contentW, ry + 18)
+        .strokeColor(BORDER_COLOR)
+        .lineWidth(0.4)
+        .stroke();
+
+      doc.fillColor(TEXT_DARK).font("Helvetica-Bold").fontSize(7.5).text(sr.label, margin + 6, ry + 5, { width: sumCols[0].w - 12 });
+      doc.fillColor(TEXT_DARK).font("Helvetica").fontSize(7.5).text(sr.perTower, margin + sumCols[0].w + 6, ry + 5, { width: sumCols[1].w - 12, align: "right" });
+      doc.fillColor(NORDEX_BLUE).font("Helvetica-Bold").fontSize(7.5).text(sr.project, margin + sumCols[0].w + sumCols[1].w + 6, ry + 5, { width: sumCols[2].w - 12, align: "right" });
+      doc.y = ry + 18;
+    });
+
+    doc.y += 8;
+
+    // --- GRAND TOTAL BANNER(S) ---
+    const totalsList =
+      input.consolidatedTotals && input.consolidatedTotals.length > 0
+        ? input.consolidatedTotals
+        : [
+            {
+              currency: "EUR",
+              symbol: "€",
+              totalPerTower: input.grandTotalPerTowerEur,
+              totalProject: input.grandTotalProjectEur,
+            },
+          ];
+
+    const bannerH = 26 + totalsList.length * 22;
+    ensureSpace(bannerH + 22);
     const boxY = doc.y;
-    doc.roundedRect(margin, boxY, contentW, 52, 6).fill(NORDEX_BLUE);
+    doc.roundedRect(margin, boxY, contentW, bannerH, 6).fill(NORDEX_BLUE);
     doc
       .fillColor("#CBD5E1")
       .font("Helvetica-Bold")
       .fontSize(8)
-      .text("CONSOLIDATED OFFER SUMMARY (DIRECT PROCUREMENT + CONVERSION)", margin + 16, boxY + 10);
+      .text("GRAND TOTAL CONSOLIDATED OFFER (DIRECT PROCUREMENT + CONVERSION)", margin + 14, boxY + 9);
 
-    doc
-      .fillColor("#FFFFFF")
-      .font("Helvetica-Bold")
-      .fontSize(14)
-      .text(
-        `Total Cost per Tower:  ${fmtMoney(input.grandTotalPerTowerEur, "EUR")}`,
-        margin + 16,
-        boxY + 25,
-        { width: contentW / 2 - 20 }
-      );
-    doc
-      .fillColor("#FFFFFF")
-      .font("Helvetica-Bold")
-      .fontSize(14)
-      .text(
-        `Total Cost per Project (${input.wtgCount} WTGs):  ${fmtMoney(input.grandTotalProjectEur, "EUR")}`,
-        margin + contentW / 2,
-        boxY + 25,
-        { width: contentW / 2 - 16, align: "right" }
-      );
+    totalsList.forEach((tot, i) => {
+      const ty = boxY + 24 + i * 21;
+      const prefix = totalsList.length > 1 ? `[${tot.currency}]  ` : "";
+      doc
+        .fillColor("#FFFFFF")
+        .font("Helvetica-Bold")
+        .fontSize(12.5)
+        .text(
+          `${prefix}Total Cost per Tower:  ${fmtMoney(tot.totalPerTower, tot.currency)}`,
+          margin + 14,
+          ty,
+          { width: contentW / 2 - 20 }
+        );
+      doc
+        .fillColor("#FFFFFF")
+        .font("Helvetica-Bold")
+        .fontSize(12.5)
+        .text(
+          `${prefix}Total Project (${input.wtgCount} WTGs):  ${fmtMoney(tot.totalProject, tot.currency)}`,
+          margin + contentW / 2,
+          ty,
+          { width: contentW / 2 - 14, align: "right" }
+        );
+    });
 
-    doc.y = boxY + 62;
+    doc.y = boxY + bannerH + 8;
 
     if (input.recipients.length > 0) {
-      ensureSpace(18);
+      ensureSpace(16);
       doc
         .fillColor(TEXT_MUTED)
         .font("Helvetica")
         .fontSize(7.5)
-        .text(`Confirmation copy dispatched to: ${input.recipients.join(", ")}`, margin, doc.y);
+        .text(`Official confirmation copy dispatched to: ${input.recipients.join(", ")}`, margin, doc.y);
     }
 
     // --- PAGE FOOTERS ---
     const pageRange = doc.bufferedPageRange();
     for (let i = 0; i < pageRange.count; i++) {
       doc.switchToPage(i);
-      const footerY = pageH - 26;
+      const footerY = pageH - 22;
       doc
-        .moveTo(margin, footerY - 5)
-        .lineTo(margin + contentW, footerY - 5)
+        .moveTo(margin, footerY - 4)
+        .lineTo(margin + contentW, footerY - 4)
         .strokeColor(BORDER_COLOR)
         .lineWidth(0.5)
         .stroke();
       doc
         .fillColor(TEXT_MUTED)
         .font("Helvetica")
-        .fontSize(7.5)
+        .fontSize(7.2)
         .text(
-          `Nordex Energy SE — VEGA Procurement Platform · Official Partner Quotation Copy (${input.offerId})`,
+          `Nordex Energy SE — VEGA Procurement Platform · Complete Partner Quotation Copy (${input.offerId})`,
           margin,
           footerY
         );
@@ -676,7 +1021,7 @@ export function buildQuotationReceiptEmailHtml(input: QuotationPdfInput): string
           Nordex Partner Portal — Official Receipt
         </div>
         <h2 style="margin: 6px 0 0; font-size: 19px; font-weight: bold;">
-          Quotation Submission Confirmation
+          Complete Quotation Submission Copy
         </h2>
       </div>
 
@@ -684,7 +1029,7 @@ export function buildQuotationReceiptEmailHtml(input: QuotationPdfInput): string
         <p style="margin-top: 0; font-size: 14px;">Dear <strong>${input.manufacturerName}</strong> Team,</p>
         <p style="font-size: 14px;">
           Thank you for submitting your official quotation to <strong>Nordex Energy</strong>.
-          Attached to this email you will find a complete <strong>PDF copy</strong> containing all contract allocations, SPOT offers, direct procurement terms, and conversion manufacturing costs submitted.
+          Attached to this email is your <strong>complete PDF copy</strong> covering all 6 portal sections: Steel Plates (incl. Net/Scrap/Gross tonnage), Flanges, Door Frames &amp; TCO Directives, Tower Internals, full Conversion Operations breakdown, and TCO Configuration.
         </p>
 
         <table style="width: 100%; border-collapse: collapse; margin: 18px 0; background-color: #ffffff; border: 1px solid #CBD5E1; font-size: 13px;">
@@ -694,7 +1039,7 @@ export function buildQuotationReceiptEmailHtml(input: QuotationPdfInput): string
           </tr>
           <tr>
             <td style="padding: 9px 12px; font-weight: bold; background-color: #F1F5F9; border-bottom: 1px solid #CBD5E1;">Project</td>
-            <td style="padding: 9px 12px; border-bottom: 1px solid #CBD5E1;">${input.projectName}</td>
+            <td style="padding: 9px 12px; border-bottom: 1px solid #CBD5E1;">${input.projectName}${input.sapProjectCode ? ` (${input.sapProjectCode})` : ""}</td>
           </tr>
           <tr>
             <td style="padding: 9px 12px; font-weight: bold; background-color: #F1F5F9; border-bottom: 1px solid #CBD5E1;">Tower Type / Quantity</td>
@@ -727,7 +1072,7 @@ export function buildQuotationReceiptEmailHtml(input: QuotationPdfInput): string
         </table>
 
         <div style="background-color: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 6px; padding: 12px 14px; font-size: 12.5px; color: #1E3A8A;">
-          <strong>Attachment included:</strong> Please find your official quotation copy in PDF format attached to this message. You may revisit your portal link within 24 hours if any revision is required.
+          <strong>Complete PDF attachment included:</strong> All 6 sections, technical directives, SPOT rows, conversion line items, and consolidated totals are archived in the attached document. You may revisit your portal link within 24 hours if any revision is required.
         </div>
 
         <p style="font-size: 12px; color: #64748B; margin-top: 20px; margin-bottom: 0;">
