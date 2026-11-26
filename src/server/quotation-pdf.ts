@@ -199,7 +199,7 @@ export async function generateQuotationPdf(
     const pageH = doc.page.height;
     const margin = 32;
     const contentW = pageW - margin * 2;
-    const bottomLimit = pageH - 42;
+    const bottomLimit = pageH - 44;
 
     const ensureSpace = (neededHeight: number): boolean => {
       if (doc.y + neededHeight > bottomLimit) {
@@ -208,6 +208,20 @@ export async function generateQuotationPdf(
         return true;
       }
       return false;
+    };
+
+    const drawSingleLine = (
+      text: string,
+      x: number,
+      y: number,
+      opts: { width: number; align?: "left" | "center" | "right"; ellipsis?: boolean }
+    ) => {
+      doc.text(text, x, y, {
+        width: opts.width,
+        align: opts.align ?? "left",
+        ellipsis: opts.ellipsis ?? true,
+        lineBreak: false,
+      });
     };
 
     const submittedFormatted = new Date(input.submittedAtIso).toLocaleString("en-GB", {
@@ -367,13 +381,13 @@ export async function generateQuotationPdf(
         { label: "Row Total €", w: 67.89, align: "right" as const },
       ];
 
-      const drawHeaderRow = () => {
+        const drawHeaderRow = () => {
         const y = doc.y;
         doc.rect(margin, y, contentW, 18).fill(NORDEX_BLUE);
         let x = margin;
         doc.fillColor("#FFFFFF").font("Helvetica-Bold").fontSize(7);
         for (const c of columns) {
-          doc.text(c.label, x + 3, y + 5, { width: c.w - 6, align: c.align, ellipsis: true });
+          drawSingleLine(c.label, x + 3, y + 5, { width: c.w - 6, align: c.align });
           x += c.w;
         }
         doc.y = y + 18;
@@ -429,8 +443,8 @@ export async function generateQuotationPdf(
           doc
             .fillColor(isSpotCell ? AMBER_TEXT : ci >= 13 ? NORDEX_BLUE : TEXT_DARK)
             .font(isSpotCell || ci >= 13 ? "Helvetica-Bold" : "Helvetica")
-            .fontSize(7.1)
-            .text(val, x + 3, y + 5, { width: col.w - 6, align: col.align, ellipsis: true });
+            .fontSize(7.1);
+          drawSingleLine(val, x + 3, y + 5, { width: col.w - 6, align: col.align });
           x += col.w;
         });
 
@@ -448,12 +462,9 @@ export async function generateQuotationPdf(
         .lineWidth(0.8)
         .stroke();
 
-      doc
-        .fillColor(NORDEX_BLUE)
-        .font("Helvetica-Bold")
-        .fontSize(7.5)
-        .text("TOTAL / WEIGHTED DAP", margin + 4, fy + 6, { width: 200 });
-      doc.text(
+      doc.fillColor(NORDEX_BLUE).font("Helvetica-Bold").fontSize(7.5);
+      drawSingleLine("TOTAL / WEIGHTED DAP", margin + 4, fy + 6, { width: 200 });
+      drawSingleLine(
         `Total Qty: ${fmtNum(totalQty, unitLabel === "Tn" ? 0 : 1)} ${unitLabel}   |   Weighted DAP: ${fmtMoney(weightedDap, "EUR")}   |   Total Section: ${fmtMoney(totalLanded, "EUR")}`,
         margin + 210,
         fy + 6,
@@ -596,17 +607,11 @@ export async function generateQuotationPdf(
           .stroke();
 
         // Component + subSpecs
-        doc
-          .fillColor(TEXT_DARK)
-          .font("Helvetica-Bold")
-          .fontSize(7.2)
-          .text(row.component, margin + 3, y + 4, { width: intCols[0].w - 6, ellipsis: true });
+        doc.fillColor(TEXT_DARK).font("Helvetica-Bold").fontSize(7.2);
+        drawSingleLine(row.component, margin + 3, y + 4, { width: intCols[0].w - 6 });
         if (subText) {
-          doc
-            .fillColor(TEXT_MUTED)
-            .font("Helvetica")
-            .fontSize(6.3)
-            .text(subText, margin + 3, y + 15, { width: intCols[0].w - 6, ellipsis: true });
+          doc.fillColor(TEXT_MUTED).font("Helvetica").fontSize(6.3);
+          drawSingleLine(subText, margin + 3, y + 15, { width: intCols[0].w - 6 });
         }
 
         const otherCells = [
@@ -632,8 +637,8 @@ export async function generateQuotationPdf(
           doc
             .fillColor(isTotalCol ? NORDEX_BLUE : TEXT_DARK)
             .font(isTotalCol ? "Helvetica-Bold" : "Helvetica")
-            .fontSize(7)
-            .text(val, x + 3, textY, { width: col.w - 6, align: col.align, ellipsis: true });
+            .fontSize(7);
+          drawSingleLine(val, x + 3, textY, { width: col.w - 6, align: col.align });
           x += col.w;
         });
 
@@ -643,14 +648,11 @@ export async function generateQuotationPdf(
       ensureSpace(22);
       const fy = doc.y;
       doc.rect(margin, fy, contentW, 20).fill(NORDEX_BLUE_LIGHT);
-      doc
-        .fillColor(NORDEX_BLUE)
-        .font("Helvetica-Bold")
-        .fontSize(7.5)
-        .text(`TOTAL TOWER INTERNALS:   ${fmtMoney(internalsSectionTotal, "EUR")}`, margin + 4, fy + 6, {
-          width: contentW - 10,
-          align: "right",
-        });
+      doc.fillColor(NORDEX_BLUE).font("Helvetica-Bold").fontSize(7.5);
+      drawSingleLine(`TOTAL TOWER INTERNALS:   ${fmtMoney(internalsSectionTotal, "EUR")}`, margin + 4, fy + 6, {
+        width: contentW - 10,
+        align: "right",
+      });
       doc.y = fy + 26;
     }
 
@@ -969,10 +971,13 @@ export async function generateQuotationPdf(
         .text(`Official confirmation copy dispatched to: ${input.recipients.join(", ")}`, margin, doc.y);
     }
 
-    // --- PAGE FOOTERS ---
+    // --- PAGE FOOTERS (Temporarily zero bottom margin + lineBreak:false so PDFKit never spawns blank pages) ---
     const pageRange = doc.bufferedPageRange();
-    for (let i = 0; i < pageRange.count; i++) {
-      doc.switchToPage(i);
+    const totalPages = pageRange.count;
+    for (let i = 0; i < totalPages; i++) {
+      doc.switchToPage(pageRange.start + i);
+      const prevBottom = doc.page.margins.bottom;
+      doc.page.margins.bottom = 0;
       const footerY = pageH - 22;
       doc
         .moveTo(margin, footerY - 4)
@@ -980,19 +985,19 @@ export async function generateQuotationPdf(
         .strokeColor(BORDER_COLOR)
         .lineWidth(0.5)
         .stroke();
-      doc
-        .fillColor(TEXT_MUTED)
-        .font("Helvetica")
-        .fontSize(7.2)
-        .text(
-          `Nordex Energy SE — VEGA Procurement Platform · Complete Partner Quotation Copy (${input.offerId})`,
-          margin,
-          footerY
-        );
-      doc.text(`Page ${i + 1} of ${pageRange.count}`, margin, footerY, {
+      doc.fillColor(TEXT_MUTED).font("Helvetica").fontSize(7.2);
+      doc.text(
+        `Nordex Energy SE — VEGA Procurement Platform · Complete Partner Quotation Copy (${input.offerId})`,
+        margin,
+        footerY,
+        { width: contentW - 90, lineBreak: false }
+      );
+      doc.text(`Page ${i + 1} of ${totalPages}`, margin, footerY, {
         width: contentW,
         align: "right",
+        lineBreak: false,
       });
+      doc.page.margins.bottom = prevBottom;
     }
 
     doc.end();
