@@ -950,7 +950,20 @@ function InternalsPriceListPage() {
           const nxIdx = headers.findIndex(h => h.includes("nx"));
           const normIdx = headers.findIndex(h => h.includes("norm"));
           const cuKgIdx = headers.findIndex(h => h.includes("cu-content") || h.includes("cu-zahl") || h.includes("cobre") || h.includes("cu content"));
-          const hollowIdx = headers.findIndex(h => h.includes("offered") || h.includes("price") || h.includes("precio") || h.includes("hollow") || h.includes("cost") || h.includes("base") || h.includes("fca"));
+          const hollowIdx = (() => {
+            const directPriceIdx = headers.findIndex(
+              (h) =>
+                !h.includes("incoterm") &&
+                (h.includes("offered") ||
+                  h.includes("price") ||
+                  h.includes("precio") ||
+                  h.includes("hollow") ||
+                  h.includes("cost") ||
+                  h.includes("base"))
+            );
+            if (directPriceIdx >= 0) return directPriceIdx;
+            return headers.findIndex((h) => !h.includes("incoterm") && h.includes("fca"));
+          })();
           const qtyIdx = headers.findIndex(h => h === "qty" || h.includes("quantity") || h.includes("cant") || h.includes("unit") || h.includes("unidad"));
           const dapDEIdx = headers.findIndex(h => h.includes("dap de") || h.includes("deu/dnk") || h.includes("rostock"));
           const dapESIdx = headers.findIndex(h => h.includes("dap es") || h.includes("esp/prt") || h.includes("vicarli"));
