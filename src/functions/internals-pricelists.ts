@@ -1147,17 +1147,27 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
       let targetPricelistId = data.pricelistId;
 
       if (!targetPricelistId && data.supplierId && data.category) {
+        const categoryAliases = getCategoryAliases(data.category);
         const existingPl = await db
           .select()
           .from(dbInternalsPricelists)
           .where(
             and(
               eq(dbInternalsPricelists.supplierId, data.supplierId),
-              eq(dbInternalsPricelists.category, data.category)
+              inArray(dbInternalsPricelists.category, categoryAliases)
             )
-          );
+          )
+          .orderBy(desc(dbInternalsPricelists.year), desc(dbInternalsPricelists.updatedAt));
+
         if (existingPl.length > 0) {
-          targetPricelistId = existingPl[0].id;
+          const uploadedIncoterms = data.items
+            .map((it) => (it.incoterm || "").trim().toUpperCase())
+            .filter(Boolean);
+          const dominantIncoterm = uploadedIncoterms[0] || "";
+          const matchedByIncoterm = dominantIncoterm
+            ? existingPl.find((p) => (p.incoterm || "").trim().toUpperCase() === dominantIncoterm)
+            : undefined;
+          targetPricelistId = (matchedByIncoterm || existingPl[0]).id;
         } else {
           const sup = await db
             .select()
@@ -1219,6 +1229,21 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
                 eq(dbInternalsPricelistItems.componentName, item.componentName)
               )
             );
+        }
+
+        if (existing.length === 0) {
+          const byTower = await db
+            .select({ id: dbInternalsPricelistItems.id })
+            .from(dbInternalsPricelistItems)
+            .where(
+              and(
+                eq(dbInternalsPricelistItems.pricelistId, targetPricelistId),
+                eq(dbInternalsPricelistItems.towerModel, item.towerModel)
+              )
+            );
+          if (byTower.length === 1) {
+            existing = byTower;
+          }
         }
 
         if (existing.length > 0) {
@@ -1297,15 +1322,26 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
 
       const supplierName = sup[0]?.name || "Supplier";
 
+      const categoryAliases = getCategoryAliases(data.category);
       const existingPl = await db
         .select()
         .from(dbInternalsPricelists)
         .where(
           and(
             eq(dbInternalsPricelists.supplierId, data.supplierId),
-            eq(dbInternalsPricelists.category, data.category)
+            inArray(dbInternalsPricelists.category, categoryAliases)
           )
-        );
+        )
+        .orderBy(desc(dbInternalsPricelists.year), desc(dbInternalsPricelists.updatedAt));
+
+      const uploadedIncoterms = data.items
+        .map((it) => (it.incoterm || "").trim().toUpperCase())
+        .filter(Boolean);
+      const dominantIncoterm = uploadedIncoterms[0] || "";
+      const activeExistingPl =
+        (dominantIncoterm
+          ? existingPl.find((p) => (p.incoterm || "").trim().toUpperCase() === dominantIncoterm)
+          : undefined) || existingPl[0];
 
       let existingItems: Array<{
         towerModel: string;
@@ -1317,7 +1353,7 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
         unitPriceExw: number | null;
       }> = [];
 
-      if (existingPl.length > 0) {
+      if (activeExistingPl) {
         existingItems = await db
           .select({
             towerModel: dbInternalsPricelistItems.towerModel,
@@ -1329,19 +1365,30 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
             unitPriceExw: dbInternalsPricelistItems.unitPriceExw,
           })
           .from(dbInternalsPricelistItems)
-          .where(eq(dbInternalsPricelistItems.pricelistId, existingPl[0].id));
+          .where(eq(dbInternalsPricelistItems.pricelistId, activeExistingPl.id));
       }
 
       const mapByTowerComponent = new Map<string, typeof existingItems[0]>();
       const mapByFullTowerComponent = new Map<string, typeof existingItems[0]>();
+      const mapByTowerOnly = new Map<string, typeof existingItems[0]>();
+      const mapByFullTowerOnly = new Map<string, typeof existingItems[0]>();
+      const towerCounts = new Map<string, number>();
       const mapBySap = new Map<string, typeof existingItems[0]>();
 
       for (const it of existingItems) {
-        const key = `${it.towerModel.trim().toLowerCase()}:::${it.componentName.trim().toLowerCase()}`;
+        const normTower = it.towerModel.trim().toLowerCase();
+        const normComp = it.componentName.trim().toLowerCase();
+        towerCounts.set(normTower, (towerCounts.get(normTower) || 0) + 1);
+
+        const key = `${normTower}:::${normComp}`;
         mapByTowerComponent.set(key, it);
+        mapByTowerOnly.set(normTower, it);
+
         if (it.fullTowerName && it.fullTowerName.trim()) {
-          const fullKey = `${it.fullTowerName.trim().toLowerCase()}:::${it.componentName.trim().toLowerCase()}`;
+          const normFull = it.fullTowerName.trim().toLowerCase();
+          const fullKey = `${normFull}:::${normComp}`;
           mapByFullTowerComponent.set(fullKey, it);
+          mapByFullTowerOnly.set(normFull, it);
         }
         if (it.sapCode && it.sapCode.trim()) {
           mapBySap.set(it.sapCode.trim().toLowerCase(), it);
@@ -1356,16 +1403,30 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
       let netVariance = 0;
 
       for (const item of data.items) {
-        const key = `${item.towerModel.trim().toLowerCase()}:::${item.componentName.trim().toLowerCase()}`;
+        const normTower = item.towerModel.trim().toLowerCase();
+        const normComp = item.componentName.trim().toLowerCase();
+        const key = `${normTower}:::${normComp}`;
         let matched = mapByTowerComponent.get(key);
 
         if (!matched && item.fullTowerName && item.fullTowerName.trim()) {
-          const fullKey = `${item.fullTowerName.trim().toLowerCase()}:::${item.componentName.trim().toLowerCase()}`;
+          const fullKey = `${item.fullTowerName.trim().toLowerCase()}:::${normComp}`;
           matched = mapByFullTowerComponent.get(fullKey);
         }
 
         if (!matched && item.sapCode && item.sapCode.trim()) {
           matched = mapBySap.get(item.sapCode.trim().toLowerCase());
+        }
+
+        // Safe fallback when category alias changed componentName (e.g. "LV-Cables" vs "Supply Cable (LV)")
+        if (!matched && (towerCounts.get(normTower) || 0) === 1) {
+          matched = mapByTowerOnly.get(normTower);
+        }
+        if (!matched && item.fullTowerName && item.fullTowerName.trim()) {
+          const normFull = item.fullTowerName.trim().toLowerCase();
+          const candidate = mapByFullTowerOnly.get(normFull);
+          if (candidate && (towerCounts.get(candidate.towerModel.trim().toLowerCase()) || 0) === 1) {
+            matched = candidate;
+          }
         }
 
         const newPrice = Number((item.hollowPrice ?? item.unitPriceExw ?? 0).toFixed(2));

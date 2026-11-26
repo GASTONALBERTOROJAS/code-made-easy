@@ -855,14 +855,87 @@ function InternalsPriceListPage() {
         } else {
           setImportDetectedFormat("Standard Tabular (Cables / Fasteners by Column)");
           // --- FORMAT B: STANDARD COLUMNAR FORMAT (PETER HENNING / NORDEX BOM) ---
-          let headerRowIdx = 2;
-          for (let r = 0; r < Math.min(rows.length, 10); r++) {
-            const rowStr = JSON.stringify(rows[r] || []).toLowerCase();
-            if (rowStr.includes("tower") || rowStr.includes("hollow") || rowStr.includes("name") || rowStr.includes("material") || rowStr.includes("price") || rowStr.includes("offered")) {
+          let headerRowIdx = -1;
+          for (let r = 0; r < Math.min(rows.length, 15); r++) {
+            const cells = (rows[r] || [])
+              .map((c: unknown) => String(c ?? "").trim().toLowerCase())
+              .filter(Boolean);
+            // Skip single-cell title/banner rows (e.g. "Nordex ERP — Official Price List Template")
+            if (cells.length < 2) continue;
+
+            const hasTowerOrItemCol = cells.some(
+              (c) =>
+                c.includes("tower model") ||
+                c.includes("full tower") ||
+                c === "tower" ||
+                c === "torre" ||
+                c.includes("modelo") ||
+                c.includes("component") ||
+                c.includes("material")
+            );
+            const hasPriceCol = cells.some(
+              (c) =>
+                c.includes("offered") ||
+                c.includes("price") ||
+                c.includes("precio") ||
+                c.includes("hollow") ||
+                c.includes("cost") ||
+                c.includes("fca") ||
+                c.includes("dap")
+            );
+
+            if (hasTowerOrItemCol && hasPriceCol) {
               headerRowIdx = r;
               break;
             }
           }
+
+          if (headerRowIdx < 0) {
+            // Fallback: find any multi-column header row with at least 2 recognized column keywords
+            for (let r = 0; r < Math.min(rows.length, 15); r++) {
+              const cells = (rows[r] || [])
+                .map((c: unknown) => String(c ?? "").trim().toLowerCase())
+                .filter(Boolean);
+              if (cells.length < 2) continue;
+              const matches = cells.filter(
+                (c) =>
+                  c.includes("tower") ||
+                  c.includes("hollow") ||
+                  c.includes("price") ||
+                  c.includes("offered") ||
+                  c.includes("material") ||
+                  c.includes("component") ||
+                  c.includes("incoterm")
+              );
+              if (matches.length >= 2) {
+                headerRowIdx = r;
+                break;
+              }
+            }
+          }
+
+          if (headerRowIdx < 0) headerRowIdx = 2;
+
+          const parseExcelNumber = (val: unknown): number => {
+            if (typeof val === "number") return Number.isFinite(val) ? val : 0;
+            if (val === null || val === undefined) return 0;
+            const cleaned = String(val).replace(/[^\d.,-]/g, "").trim();
+            if (!cleaned) return 0;
+            const lastComma = cleaned.lastIndexOf(",");
+            const lastDot = cleaned.lastIndexOf(".");
+            let normalized = cleaned;
+            if (lastComma > lastDot) {
+              // European format: 1.250,50 -> 1250.50
+              normalized = cleaned.replace(/\./g, "").replace(",", ".");
+            } else if (lastDot > lastComma) {
+              // US format: 1,250.50 -> 1250.50
+              normalized = cleaned.replace(/,/g, "");
+            } else if (lastComma >= 0) {
+              normalized = cleaned.replace(",", ".");
+            }
+            const parsed = parseFloat(normalized);
+            return Number.isFinite(parsed) ? parsed : 0;
+          };
 
           const headers = (rows[headerRowIdx] || []).map((h: any) => String(h || "").trim().toLowerCase());
           const fullTowerIdx = headers.findIndex(h => h.includes("full tower") || h.includes("full_tower") || h.includes("nombre completo"));
@@ -909,13 +982,13 @@ function InternalsPriceListPage() {
             }
 
             const rawPrice = hollowIdx >= 0 && row[hollowIdx] !== undefined
-              ? (typeof row[hollowIdx] === "number" ? row[hollowIdx] : parseFloat(String(row[hollowIdx]).replace(/[^0-9.]/g, "")) || 0)
+              ? parseExcelNumber(row[hollowIdx])
               : 0;
 
-            const dapDEVal = dapDEIdx >= 0 ? Number(row[dapDEIdx]) || null : (incotermVal === "DAP" && rawPrice > 0 ? rawPrice : null);
-            const dapESVal = dapESIdx >= 0 ? Number(row[dapESIdx]) || null : null;
-            const dapTRVal = dapTRIdx >= 0 ? Number(row[dapTRIdx]) || null : null;
-            const dapCNVal = dapCNIdx >= 0 ? Number(row[dapCNIdx]) || null : null;
+            const dapDEVal = dapDEIdx >= 0 ? (parseExcelNumber(row[dapDEIdx]) || null) : (incotermVal === "DAP" && rawPrice > 0 ? rawPrice : null);
+            const dapESVal = dapESIdx >= 0 ? (parseExcelNumber(row[dapESIdx]) || null) : null;
+            const dapTRVal = dapTRIdx >= 0 ? (parseExcelNumber(row[dapTRIdx]) || null) : null;
+            const dapCNVal = dapCNIdx >= 0 ? (parseExcelNumber(row[dapCNIdx]) || null) : null;
 
             // Skip empty / unpriced rows from downloaded templates
             if (rawPrice <= 0 && !dapDEVal && !dapESVal && !dapTRVal && !dapCNVal) {
@@ -946,14 +1019,21 @@ function InternalsPriceListPage() {
 
         setImportPreviewItems(parsedItems);
         setIsDiffConfirmed(false);
-        previewDiffMutation.mutate({
-          supplierId: importSelectedSupplierId,
-          category: activeCategory,
-          items: parsedItems,
-        });
-        toast.info(`Excel parsed (${targetSheetName}): ${parsedItems.length} references processed.`);
+        if (parsedItems.length === 0) {
+          setDiffSummary(null);
+          toast.warning(`No priced rows detected in "${targetSheetName}". Check that headers and prices are populated.`);
+        } else {
+          previewDiffMutation.mutate({
+            supplierId: importSelectedSupplierId,
+            category: activeCategory,
+            items: parsedItems,
+          });
+          toast.info(`Excel parsed (${targetSheetName}): ${parsedItems.length} references processed.`);
+        }
+        if (fileInputRef.current) fileInputRef.current.value = "";
       } catch (err: any) {
         toast.error("Error processing Excel file: " + err.message);
+        if (fileInputRef.current) fileInputRef.current.value = "";
       }
     };
     reader.readAsBinaryString(file);
