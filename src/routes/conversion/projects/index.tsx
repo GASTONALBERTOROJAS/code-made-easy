@@ -1263,7 +1263,7 @@ function ConversionProjectsPage() {
                                       <div className="flex flex-col gap-1 text-muted-foreground">
                                         {a.contractDetails.currencies?.length > 0 ? a.contractDetails.currencies.map((p: any, idx: number) => (
                                           <div key={idx} className="flex justify-between">
-                                            <span>{p.type || 'Precio Base'}</span>
+                                            <span>{p.type || 'Base Price'}</span>
                                             <span className="font-mono text-foreground">{p.basePrice || 0} {p.currency} / t</span>
                                           </div>
                                         )) : <span>No registered prices</span>}
@@ -1450,7 +1450,7 @@ function ConversionProjectsPage() {
                                       <div className="flex flex-col gap-1 text-muted-foreground">
                                         {a.contractDetails.currencies?.length > 0 ? a.contractDetails.currencies.map((p: any, idx: number) => (
                                           <div key={idx} className="flex justify-between">
-                                            <span>{p.type || 'Precio Base'}</span>
+                                            <span>{p.type || 'Base Price'}</span>
                                             <span className="font-mono text-foreground">{p.basePrice || 0} {p.currency} / set</span>
                                           </div>
                                         )) : <span>No registered prices</span>}
@@ -1670,7 +1670,7 @@ function ConversionProjectsPage() {
                                       <div className="flex flex-col gap-1 text-muted-foreground">
                                         {a.contractDetails.currencies?.length > 0 ? a.contractDetails.currencies.map((p: any, idx: number) => (
                                           <div key={idx} className="flex justify-between">
-                                            <span>{p.type || 'Precio Base'}</span>
+                                            <span>{p.type || 'Base Price'}</span>
                                             <span className="font-mono text-foreground">{p.basePrice || 0} {p.currency} / set</span>
                                           </div>
                                         )) : <span>No registered prices</span>}

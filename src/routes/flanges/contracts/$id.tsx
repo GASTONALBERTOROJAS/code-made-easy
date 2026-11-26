@@ -1146,12 +1146,12 @@ function ContractDetail() {
                         ) : draftIncotermScope === "region" ? (
                           <div className="p-2.5 bg-slate-50 border border-slate-200/80 rounded-lg text-[11px] text-slate-600 flex items-center gap-2">
                             <span>ℹ️</span>
-                            <span>{t("flanges.contracts.new.scopeRegionDesc")}. Aparecerá un selector en la cabecera de cada región.</span>
+                            <span>{t("flanges.contracts.new.scopeRegionDesc")}. A selector will appear in each region header.</span>
                           </div>
                         ) : (
                           <div className="p-2.5 bg-slate-50 border border-slate-200/80 rounded-lg text-[11px] text-slate-600 flex items-center gap-2">
                             <span>ℹ️</span>
-                            <span>{t("flanges.contracts.new.scopeManufacturerDesc")}. Aparecerá un selector junto a cada fabricante.</span>
+                            <span>{t("flanges.contracts.new.scopeManufacturerDesc")}. A selector will appear next to each manufacturer.</span>
                           </div>
                         )}
                       </div>
@@ -1899,8 +1899,8 @@ function ContractDetail() {
                             </div>
                             <p className="text-[11px] text-muted-foreground mt-0.5">
                               {!isFinalActive 
-                                ? `${remainingSets} sets restantes para cambiar a Tramo ${activeTierIndex + 2} (límite ${nextThreshold} sets)`
-                                : `Último tramo activo (${totalSets - maxThreshold} sets consumidos en este tramo)`}
+                                ? `${remainingSets} sets remaining to switch to Tier ${activeTierIndex + 2} (limit ${nextThreshold} sets)`
+                                : `Last active tier (${totalSets - maxThreshold} sets consumed in this tier)`}
                             </p>
                           </div>
                         </div>
@@ -1910,7 +1910,7 @@ function ContractDetail() {
                             {totalSets} <span className="text-[12px] font-normal text-muted-foreground">/ {maxThreshold} sets</span>
                           </span>
                           <p className="text-[11px] text-muted-foreground font-medium">
-                            {progressPct}% del volumen escalonado alcanzado
+                            {progressPct}% of tiered volume reached
                           </p>
                         </div>
                       </div>
@@ -1930,7 +1930,7 @@ function ContractDetail() {
                               key={bIdx} 
                               className={bIdx === activeTierIndex ? "font-bold text-primary" : ""}
                             >
-                              {bt.thresholdSets} sets (Límite T{bIdx + 1})
+                              {bt.thresholdSets} sets (Limit T{bIdx + 1})
                             </span>
                           ))}
                           {finalTier && (

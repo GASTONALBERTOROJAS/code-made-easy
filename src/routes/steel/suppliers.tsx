@@ -263,10 +263,10 @@ function SuppliersPage() {
           >
             <DialogHeader className="mb-4">
               <DialogTitle className="text-xl">
-                {editingSupplierId ? "Editar proveedor" : t("suppliers.dialog.title")}
+                {editingSupplierId ? "Edit supplier" : t("suppliers.dialog.title")}
               </DialogTitle>
               <DialogDescription className="text-muted-foreground">
-                {editingSupplierId ? "Actualiza los datos del proveedor seleccionado." : t("suppliers.dialog.desc")}
+                {editingSupplierId ? "Update the selected supplier details." : t("suppliers.dialog.desc")}
               </DialogDescription>
             </DialogHeader>
 
@@ -274,10 +274,10 @@ function SuppliersPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div className="grid gap-2">
                   <Label className="text-[12px] font-semibold">{t("suppliers.table.name")} <span className="text-danger">*</span></Label>
-                  <Input maxLength={100} value={newName} onChange={e => setNewName(e.target.value)} className="h-9" placeholder="Proveedor..." />
+                  <Input maxLength={100} value={newName} onChange={e => setNewName(e.target.value)} className="h-9" placeholder="Supplier..." />
                 </div>
                 <div className="grid gap-2">
-                  <Label className="text-[12px] font-semibold">Países Operativos <span className="text-danger">*</span></Label>
+                  <Label className="text-[12px] font-semibold">Operating Countries <span className="text-danger">*</span></Label>
                   <Popover open={countryOpen} onOpenChange={setCountryOpen}>
                     <PopoverTrigger asChild>
                       <Button
@@ -289,16 +289,16 @@ function SuppliersPage() {
                         <div className="flex flex-wrap gap-1 text-left">
                           {selectedCountries.length > 0 
                             ? selectedCountries.map(c => COUNTRY_NAMES[c] || c).join(", ") 
-                            : "Seleccionar países..."}
+                            : "Select countries..."}
                         </div>
                         <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                       </Button>
                     </PopoverTrigger>
                     <PopoverContent className="w-[280px] p-0">
                       <Command>
-                        <CommandInput placeholder="Buscar país..." />
+                        <CommandInput placeholder="Search country..." />
                         <CommandList>
-                          <CommandEmpty>No se encontró.</CommandEmpty>
+                          <CommandEmpty>Not found.</CommandEmpty>
                           <CommandGroup>
                             {Object.entries(COUNTRY_NAMES).sort((a, b) => a[1].localeCompare(b[1])).map(([code, name]) => {
                               const isSelected = selectedCountries.includes(code);
@@ -364,13 +364,13 @@ function SuppliersPage() {
                       className="h-7 text-[11px] px-2"
                     >
                       <Plus className="w-3 h-3 mr-1" />
-                      Añadir Contacto
+                      Add Contact
                     </Button>
                   </div>
                 </div>
                 
                 {newContacts.length === 0 ? (
-                  <p className="text-[12px] text-muted-foreground text-center py-4 italic">No hay contactos definidos. Añade uno con el botón superior.</p>
+                  <p className="text-[12px] text-muted-foreground text-center py-4 italic">No contacts defined. Add one with the button above.</p>
                 ) : (
                   newContacts.map((contact, idx) => (
                     <div key={idx} className="relative group p-3 rounded-lg border bg-background flex flex-col gap-3">
@@ -381,7 +381,7 @@ function SuppliersPage() {
                           setNewContacts(updated);
                         }} 
                         className="absolute right-2 top-2 p-1 rounded-md text-muted-foreground hover:text-danger hover:bg-danger/10 opacity-0 group-hover:opacity-100 transition-opacity"
-                        title="Eliminar contacto"
+                        title="Delete contact"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -398,16 +398,16 @@ function SuppliersPage() {
                             }}
                             className="flex h-8 w-full items-center justify-between rounded-md border border-input bg-background px-2 py-1 text-[12px] shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                           >
-                            <option value="">Seleccione...</option>
+                            <option value="">Select...</option>
                             {selectedCountries.map(code => (
                               <option key={code} value={code}>{COUNTRY_NAMES[code] || code}</option>
                             ))}
                           </select>
                         </div>
                         <div className="grid gap-1">
-                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Nombre</Label>
+                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Name</Label>
                           <Input 
-                            placeholder="Nombre del contacto" 
+                            placeholder="Contact name" 
                             value={contact.name || ""} 
                             onChange={e => {
                               const updated = [...newContacts];
@@ -418,9 +418,9 @@ function SuppliersPage() {
                           />
                         </div>
                         <div className="grid gap-1">
-                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Cargo</Label>
+                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Role</Label>
                           <Input 
-                            placeholder="Ej. KAM" 
+                            placeholder="E.g. KAM" 
                             value={contact.role || ""} 
                             onChange={e => {
                               const updated = [...newContacts];
@@ -436,7 +436,7 @@ function SuppliersPage() {
                         <div className="grid gap-1">
                           <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Email</Label>
                           <Input 
-                            placeholder="correo@ejemplo.com" 
+                            placeholder="email@example.com" 
                             value={contact.email} 
                             onChange={e => {
                               const updated = [...newContacts];
@@ -447,7 +447,7 @@ function SuppliersPage() {
                           />
                         </div>
                         <div className="grid gap-1">
-                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Teléfono</Label>
+                          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Phone</Label>
                           <Input 
                             placeholder="+00 000 000 000" 
                             value={contact.phone} 
@@ -471,7 +471,7 @@ function SuppliersPage() {
                   value={newNotes} 
                   onChange={e => setNewNotes(e.target.value)} 
                   className="min-h-[80px] resize-none text-[13px]" 
-                  placeholder="Información adicional sobre el proveedor..." 
+                  placeholder="Additional information about the supplier..." 
                 />
               </div>
             </div>
@@ -479,7 +479,7 @@ function SuppliersPage() {
             <DialogFooter className="mt-6 border-t pt-4">
               <Button variant="outline" onClick={() => {
                 if (newName || newNotes || newContacts.length > 0) {
-                  if (window.confirm("¿Estás seguro de que quieres cancelar? Se perderán los cambios no guardados.")) {
+                  if (window.confirm("Are you sure you want to cancel? Unsaved changes will be lost.")) {
                     setDialogOpen(false);
                   }
                 } else {
@@ -501,37 +501,37 @@ function SuppliersPage() {
                 <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
                     {t("suppliers.table.name")}
-                    <TableFacetedFilter title="Filtrar por nombre" options={uniqueNames} selectedValues={filterName} onSelectedChange={setFilterName} />
+                    <TableFacetedFilter title="Filter by name" options={uniqueNames} selectedValues={filterName} onSelectedChange={setFilterName} />
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
                     {t("suppliers.table.country")}
-                    <TableFacetedFilter title="Filtrar por país" options={uniqueCountries} selectedValues={filterCountry} onSelectedChange={setFilterCountry} />
+                    <TableFacetedFilter title="Filter by country" options={uniqueCountries} selectedValues={filterCountry} onSelectedChange={setFilterCountry} />
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
                     {t("suppliers.table.phone")}
-                    <TableFacetedFilter title="Filtrar por teléfono" options={uniquePhones} selectedValues={filterPhone} onSelectedChange={setFilterPhone} />
+                    <TableFacetedFilter title="Filter by phone" options={uniquePhones} selectedValues={filterPhone} onSelectedChange={setFilterPhone} />
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
                     {t("suppliers.table.email")}
-                    <TableFacetedFilter title="Filtrar por email" options={uniqueEmails} selectedValues={filterEmail} onSelectedChange={setFilterEmail} />
+                    <TableFacetedFilter title="Filter by email" options={uniqueEmails} selectedValues={filterEmail} onSelectedChange={setFilterEmail} />
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
-                    Cargo
-                    <TableFacetedFilter title="Filtrar por cargo" options={uniqueRoles} selectedValues={filterRole} onSelectedChange={setFilterRole} />
+                    Role
+                    <TableFacetedFilter title="Filter by role" options={uniqueRoles} selectedValues={filterRole} onSelectedChange={setFilterRole} />
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground">
                   <div className="flex items-center gap-1.5">
                     {t("suppliers.table.notes")}
-                    <TableFacetedFilter title="Filtrar por notas" options={uniqueNotes} selectedValues={filterNotes} onSelectedChange={setFilterNotes} />
+                    <TableFacetedFilter title="Filter by notes" options={uniqueNotes} selectedValues={filterNotes} onSelectedChange={setFilterNotes} />
                   </div>
                 </th>
                 <th className="px-6 py-4 font-semibold text-muted-foreground text-right"></th>

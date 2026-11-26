@@ -24,7 +24,7 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
   const [selectedHeight, setSelectedHeight] = useState("H1500");
   const [isEditing, setIsEditing] = useState(false);
   
-  const [newRoute, setNewRoute] = useState({ transportMethod: 'Camión', distanceKm: '', maxLengthBottomM: '', maxLengthTopMm: '' });
+  const [newRoute, setNewRoute] = useState({ transportMethod: 'Truck', distanceKm: '', maxLengthBottomM: '', maxLengthTopMm: '' });
   const [isSavingRoute, setIsSavingRoute] = useState(false);
   const manufacturerRoutes = initialRoutes.filter(r => r.manufacturerId === selectedManufacturer);
   const isRouteFormValid = newRoute.distanceKm !== '' && newRoute.maxLengthBottomM !== '' && newRoute.maxLengthTopMm !== '';
@@ -40,9 +40,9 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
         maxLengthBottomM: newRoute.maxLengthBottomM ? Number(newRoute.maxLengthBottomM) : null,
         maxLengthTopMm: newRoute.maxLengthTopMm ? Number(newRoute.maxLengthTopMm) : null,
       }});
-      setNewRoute({ transportMethod: 'Camión', distanceKm: '', maxLengthBottomM: '', maxLengthTopMm: '' });
+      setNewRoute({ transportMethod: 'Truck', distanceKm: '', maxLengthBottomM: '', maxLengthTopMm: '' });
       router.invalidate();
-      toast.success("Ruta añadida");
+      toast.success("Route added");
     } finally {
       setIsSavingRoute(false);
     }
@@ -410,7 +410,7 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
                   <TabsContent value="logistica" className="mt-0 space-y-8">
                     <div className="max-w-xl">
                       <div className="border-b border-border pb-2 mb-4">
-                        <h4 className="text-sm font-bold text-foreground uppercase tracking-widest" title="Límites absolutos impuestos por la infraestructura local (puentes, túneles, rotondas) al salir de la planta.">
+                        <h4 className="text-sm font-bold text-foreground uppercase tracking-widest" title="Absolute limits imposed by local infrastructure (bridges, tunnels, roundabouts) leaving the plant.">
                           Environmental Limits (Factory Gate)
                         </h4>
                       </div>
@@ -418,7 +418,7 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
                       <div className="flex flex-col gap-y-1">
                         
                         <div className="flex justify-between items-center py-2.5 border-b border-border/40 hover:bg-muted/20 px-3 -mx-3 transition-colors">
-                          <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider" title="Peso máximo permitido por puentes o vías locales inmediatas a la fábrica">Total Maximum Weight</Label>
+                          <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider" title="Maximum weight permitted by bridges or local roads adjacent to the factory">Total Maximum Weight</Label>
                           <div className="flex items-center gap-3">
                             <Input type="number" readOnly={!isEditing} value={formData.roadMaxWeightTon || ""} onChange={e => handleChange("roadMaxWeightTon", e.target.value)} className={`w-20 h-8 text-right font-mono text-sm ${isEditing ? 'border-muted-foreground/30 focus-visible:ring-1 rounded-sm bg-background/50 shadow-inner' : 'border-transparent bg-transparent shadow-none px-0 cursor-default'}`} placeholder="0" />
                             <span className="text-[11px] text-muted-foreground font-medium w-6">ton</span>
@@ -426,7 +426,7 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
                         </div>
 
                         <div className="flex justify-between items-center py-2.5 border-b border-border/40 hover:bg-muted/20 px-3 -mx-3 transition-colors">
-                          <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider" title="Diámetro máximo permitido por túneles o puentes peatonales cercanos">Diámetro Máximo</Label>
+                          <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider" title="Maximum diameter permitted by nearby tunnels or pedestrian bridges">Maximum Diameter</Label>
                           <div className="flex items-center gap-3">
                             <Input type="number" readOnly={!isEditing} value={formData.roadMaxDiameterMm || ""} onChange={e => handleChange("roadMaxDiameterMm", e.target.value)} className={`w-20 h-8 text-right font-mono text-sm ${isEditing ? 'border-muted-foreground/30 focus-visible:ring-1 rounded-sm bg-background/50 shadow-inner' : 'border-transparent bg-transparent shadow-none px-0 cursor-default'}`} placeholder="0" />
                             <span className="text-[11px] text-muted-foreground font-medium w-6">mm</span>
@@ -434,7 +434,7 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
                         </div>
 
                         <div className="flex justify-between items-center py-2.5 border-b border-border/40 hover:bg-muted/20 px-3 -mx-3 transition-colors">
-                          <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider" title="Longitud máxima permitida por el radio de giro de calles o rotondas locales">Maximum Length</Label>
+                          <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider" title="Maximum length permitted by the turning radius of local streets or roundabouts">Maximum Length</Label>
                           <div className="flex items-center gap-3">
                             <Input type="number" readOnly={!isEditing} value={formData.roadMaxLengthM || ""} onChange={e => handleChange("roadMaxLengthM", e.target.value)} className={`w-20 h-8 text-right font-mono text-sm ${isEditing ? 'border-muted-foreground/30 focus-visible:ring-1 rounded-sm bg-background/50 shadow-inner' : 'border-transparent bg-transparent shadow-none px-0 cursor-default'}`} placeholder="0" />
                             <span className="text-[11px] text-muted-foreground font-medium w-6">m</span>
@@ -470,11 +470,11 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
                                     {route.distanceKm ? `${route.distanceKm} km` : '-'}
                                   </div>
                                   <div className="text-sm">
-                                    <span className="text-muted-foreground text-[10px] uppercase block" title="Longitud máxima para sección inferior (Base)">Max Length (Bottom Section)</span>
+                                    <span className="text-muted-foreground text-[10px] uppercase block" title="Maximum length for bottom section (Base)">Max Length (Bottom Section)</span>
                                     {route.maxLengthBottomM ? `${route.maxLengthBottomM} m` : '-'}
                                   </div>
                                   <div className="text-sm">
-                                    <span className="text-muted-foreground text-[10px] uppercase block" title="Longitud máxima para sección superior (Punta)">Max Length (Top Section)</span>
+                                    <span className="text-muted-foreground text-[10px] uppercase block" title="Maximum length for top section (Tip)">Max Length (Top Section)</span>
                                     {route.maxLengthTopMm ? `${route.maxLengthTopMm} mm` : '-'}
                                   </div>
                                 </div>
@@ -519,7 +519,7 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
                               </div>
 
                               <div className="flex justify-between items-center py-2.5 border-b border-border/40 hover:bg-muted/20 px-3 -mx-3 transition-colors">
-                                <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider" title="Longitud máxima para sección inferior (Base)">Long. Máx. (Sección Inferior)</Label>
+                                <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider" title="Maximum length for bottom section (Base)">Max Length (Bottom Section)</Label>
                                 <div className="flex items-center gap-3">
                                   <Input type="number" className="w-20 h-8 text-right font-mono text-sm border-muted-foreground/30 focus-visible:ring-1 rounded-sm bg-background/50 shadow-inner" value={newRoute.maxLengthBottomM} onChange={e => setNewRoute({...newRoute, maxLengthBottomM: e.target.value})} placeholder="35" />
                                   <span className="text-[11px] text-muted-foreground font-medium w-6">m</span>
@@ -527,7 +527,7 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
                               </div>
 
                               <div className="flex justify-between items-center py-2.5 border-b border-border/40 hover:bg-muted/20 px-3 -mx-3 transition-colors">
-                                <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider" title="Longitud máxima para sección superior (Punta)">Long. Máx. (Sección Superior)</Label>
+                                <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider" title="Maximum length for top section (Tip)">Max Length (Top Section)</Label>
                                 <div className="flex items-center gap-3">
                                   <Input type="number" className="w-20 h-8 text-right font-mono text-sm border-muted-foreground/30 focus-visible:ring-1 rounded-sm bg-background/50 shadow-inner" value={newRoute.maxLengthTopMm} onChange={e => setNewRoute({...newRoute, maxLengthTopMm: e.target.value})} placeholder="42000" />
                                   <span className="text-[11px] text-muted-foreground font-medium w-6">mm</span>

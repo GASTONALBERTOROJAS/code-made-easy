@@ -520,7 +520,7 @@ function ProjectsPage() {
 
       const contractsStr = (p.contractAssignments && p.contractAssignments.length > 0)
         ? p.contractAssignments.map((a: any) => `${a.contractName || a.contractId} (${a.tonnageAssigned}t)`).join(" | ")
-        : "Sin contrato";
+        : "No contract";
 
       const assignedTonnage = (p.contractAssignments || []).reduce((sum: number, a: any) => sum + (Number(a.tonnageAssigned) || 0), 0);
       const reqT = Number(p.flangesRequiredT) || 0;

@@ -325,7 +325,7 @@ export function ConversionManufacturersTab({
                       <div className="flex flex-wrap gap-1 text-left">
                         {selectedCountries.length > 0 
                           ? selectedCountries.map(c => COUNTRY_NAMES[c] || c).join(", ") 
-                          : "Seleccionar países..."}
+                          : "Select countries..."}
                       </div>
                       <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                     </Button>
@@ -334,7 +334,7 @@ export function ConversionManufacturersTab({
                     <Command>
                       <CommandInput placeholder={t("conversion.manu.searchCountry") as string} />
                       <CommandList>
-                        <CommandEmpty>No se encontró.</CommandEmpty>
+                        <CommandEmpty>Not found.</CommandEmpty>
                         <CommandGroup>
                           {Object.entries(COUNTRY_NAMES).sort((a, b) => a[1].localeCompare(b[1])).map(([code, name]) => {
                             const isSelected = selectedCountries.includes(code);

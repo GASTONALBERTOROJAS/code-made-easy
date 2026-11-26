@@ -1122,7 +1122,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
             const targetIdx = steps.indexOf(v);
             if (targetIdx > 1 && diameterGroups.length === 0) {
               toast.error(t("flanges.contracts.new.missingFieldsTitle"), {
-                description: t("flanges.contracts.pricing.atLeastOneRequired" as never) || "Debes añadir al menos un rango de diámetro para poder continuar."
+                description: t("flanges.contracts.pricing.atLeastOneRequired" as never) || "You must add at least one diameter range to continue."
               });
               return;
             }

@@ -8582,7 +8582,7 @@ function ConversionPage() {
                                       setNewRfqProjectName("");
                                     }}
                                     className="p-0.5 hover:bg-muted rounded text-muted-foreground hover:text-foreground cursor-pointer"
-                                    title="Limpiar selección"
+                                    title="Clear selection"
                                   >
                                     <XCircle className="h-3.5 w-3.5" />
                                   </span>
@@ -8597,7 +8597,7 @@ function ConversionPage() {
                                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
                                 <Input
                                   type="text"
-                                  placeholder="Escribe el nombre del proyecto o país..."
+                                  placeholder="Type project name or country..."
                                   value={projectSearchQuery}
                                   onChange={(e) => setProjectSearchQuery(e.target.value)}
                                   className="h-8 pl-8 pr-7 text-xs bg-background"
@@ -8623,7 +8623,7 @@ function ConversionPage() {
                                       : "text-muted-foreground hover:text-foreground"
                                   }`}
                                 >
-                                  Activos ({projectSelectLifecycleCounts.active})
+                                  Active ({projectSelectLifecycleCounts.active})
                                 </button>
                                 <button
                                   type="button"
@@ -8634,7 +8634,7 @@ function ConversionPage() {
                                       : "text-muted-foreground hover:text-foreground"
                                   }`}
                                 >
-                                  Histórico ({projectSelectLifecycleCounts.awarded})
+                                  Historical ({projectSelectLifecycleCounts.awarded})
                                 </button>
                                 <button
                                   type="button"
@@ -8645,19 +8645,19 @@ function ConversionPage() {
                                       : "text-muted-foreground hover:text-foreground"
                                   }`}
                                 >
-                                  Todos ({projectSelectLifecycleCounts.all})
+                                  All ({projectSelectLifecycleCounts.all})
                                 </button>
                               </div>
 
                               <div className="flex items-center justify-between px-1 text-[10.5px] text-muted-foreground">
-                                <span>{filteredProjectsForSelect.length} proyectos encontrados</span>
-                                <span>Total en Master Schedule: {projectsDB.length}</span>
+                                <span>{filteredProjectsForSelect.length} projects found</span>
+                                <span>Total in Master Schedule: {projectsDB.length}</span>
                               </div>
                             </div>
                             <div className="max-h-[290px] overflow-y-auto divide-y divide-border/30 p-1">
                               {filteredProjectsForSelect.length === 0 ? (
                                 <div className="py-8 text-center text-xs text-muted-foreground">
-                                  No se encontró ningún proyecto con "{projectSearchQuery}"
+                                  No project found matching "{projectSearchQuery}"
                                 </div>
                               ) : (
                                 filteredProjectsForSelect.map((p) => {
