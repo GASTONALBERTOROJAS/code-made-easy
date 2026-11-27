@@ -653,11 +653,18 @@ function AwardingPage() {
     if (!selectedProject) return;
     setIsSavingAllocations(true);
     try {
+      const actorName = currentUser?.name || "Lead Buyer";
+      const actorRole = currentUser?.roleTitle || "Procurement";
+      const nowStr = new Date().toISOString().replace("T", " ").substring(0, 16);
+
       await saveAwardingAllocations({
         data: {
           projectKey: selectedProject.projectKey,
           projectName: selectedProject.projectName,
           totalProjectWtgs: selectedProject.wtgCount,
+          actorUserId: currentUser?.id || "unknown-user",
+          actorName,
+          actorRole,
           allocations: nextList,
         },
       });
@@ -684,6 +691,18 @@ function AwardingPage() {
       const totalCost = savedList.reduce((s, a) => s + a.totalCostEur, 0);
       const weightedCost = totalWtgs > 0 ? Math.round(totalCost / totalWtgs) : selectedProject.costPerTower;
 
+      const allocHistEvent: AwardingHistoryEvent = {
+        id: `hist-alloc-${Date.now()}`,
+        timestamp: nowStr,
+        user: `${actorName} (${actorRole})`,
+        action: savedList.length > 0 ? "SUPPLIER_ALLOCATED" : "ALLOCATIONS_CLEARED",
+        details:
+          savedList.length > 0
+            ? `Allocated ${totalWtgs}/${selectedProject.wtgCount} WTGs to ${newSupplierLabel} (Total: €${Math.round(totalCost).toLocaleString("en-US")})`
+            : "Cleared supplier WTG allocations.",
+        type: "status",
+      };
+
       setProjects((prev) =>
         prev.map((p) => {
           if (p.id !== selectedProject.id) return p;
@@ -696,9 +715,18 @@ function AwardingPage() {
             awardProposal: p.awardProposal
               ? { ...p.awardProposal, supplier: newSupplierLabel }
               : p.awardProposal,
+            history: [...(p.history || []), allocHistEvent],
           };
         })
       );
+
+      if (savedList.length > 0 && totalWtgs >= selectedProject.wtgCount) {
+        toast.success(`100% allocated to ${newSupplierLabel}. Ready to submit for VP Approval.`);
+      } else if (savedList.length > 0) {
+        toast.info(`Allocated ${totalWtgs}/${selectedProject.wtgCount} WTGs to ${newSupplierLabel}.`);
+      } else {
+        toast.info("Supplier allocations cleared.");
+      }
     } finally {
       setIsSavingAllocations(false);
     }
@@ -2059,6 +2087,20 @@ function AwardingPage() {
 
                 {/* Contextual quick action buttons */}
                 <div className="flex items-center gap-2 flex-wrap">
+                  {selectedProject.status === "pending" &&
+                    totalAssignedWtgs >= selectedProject.wtgCount &&
+                    totalAssignedWtgs > 0 && (
+                      <Button
+                        size="sm"
+                        disabled={isSubmitting}
+                        onClick={handleSubmitForVpApproval}
+                        className="text-xs h-7 bg-violet-600 hover:bg-violet-700 text-white font-semibold px-3"
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5 mr-1.5" />
+                        Submit Award for VP Approval
+                      </Button>
+                    )}
+
                   {selectedProject.status === "ready_for_sb" && (
                     <>
                       <Button
@@ -2377,13 +2419,44 @@ function AwardingPage() {
                       const convPillar = selectedProject.pillars.find((p) => p.pillar === "conversion");
                       const internalsPillar = selectedProject.pillars.find((p) => p.pillar === "internals");
 
-                      const erpShellRaw =
+                      // If supplier(s) are explicitly allocated in the matrix, reflect their live numbers here
+                      const hasActiveAllocation = allocationsList.length > 0 && totalAssignedWtgs > 0;
+                      let allocShellTotal = 0;
+                      let allocInternalsTotal = 0;
+                      let allocGrandTotal = 0;
+
+                      if (hasActiveAllocation && selectedProject.costBreakdownMatrix) {
+                        for (const alloc of allocationsList) {
+                          const bidder = selectedProject.costBreakdownMatrix.find(
+                            (b) => b.supplierName.replace(/\s*\(Awarded\)\s*$/i, "").trim() === alloc.supplierName
+                          );
+                          const qty = alloc.wtgCount;
+                          if (bidder) {
+                            allocShellTotal += (bidder.whiteTower || 0) * qty;
+                            allocInternalsTotal += (bidder.internals || 0) * qty;
+                          }
+                          allocGrandTotal += alloc.unitCostEur * qty;
+                        }
+                      }
+
+                      const fallbackShellRaw =
                         (steelPillar?.totalCost || 0) + (flangesPillar?.totalCost || 0) + (convPillar?.totalCost || 0);
-                      const erpInternalsRaw = internalsPillar?.totalCost || 0;
+                      const fallbackInternalsRaw = internalsPillar?.totalCost || 0;
+
+                      const erpShellRaw =
+                        hasActiveAllocation && allocShellTotal > 0 ? allocShellTotal : fallbackShellRaw;
+                      const erpInternalsRaw =
+                        hasActiveAllocation && allocInternalsTotal > 0 ? allocInternalsTotal : fallbackInternalsRaw;
                       const erpTotalRaw =
-                        erpShellRaw + erpInternalsRaw > 0
-                          ? erpShellRaw + erpInternalsRaw
-                          : selectedProject.totalProjectCost;
+                        hasActiveAllocation && allocGrandTotal > 0
+                          ? allocGrandTotal
+                          : erpShellRaw + erpInternalsRaw > 0
+                            ? erpShellRaw + erpInternalsRaw
+                            : selectedProject.totalProjectCost;
+
+                      const allocatedSuppliersLabel = hasActiveAllocation
+                        ? Array.from(new Set(allocationsList.map((a) => a.supplierName))).join(" + ")
+                        : null;
 
                       const g3Shell = div(g3?.towerShellTotal);
                       const g4Shell = div(g4?.towerShellTotal);
@@ -2451,7 +2524,11 @@ function AwardingPage() {
                                     <th className="py-2.5 px-3 text-right font-bold">Gate 4</th>
                                     <th className="py-2.5 px-3 text-right font-bold">Sales Calculation</th>
                                     <th className="py-2.5 px-4 text-right font-bold text-[#0D3A6B] dark:text-blue-300">
-                                      {isAwardedFinal ? "Awarded Cost" : "Recommended Offer"}
+                                      {isAwardedFinal
+                                        ? "Awarded Cost"
+                                        : allocatedSuppliersLabel
+                                          ? `Allocated (${allocatedSuppliersLabel})`
+                                          : "Recommended Offer"}
                                     </th>
                                   </tr>
                                 </thead>
@@ -3074,6 +3151,63 @@ function AwardingPage() {
                             );
                           })()}
                         </div>
+
+                        {/* Immediate VP Approval Submission Banner when 100% of WTGs are allocated */}
+                        {totalAssignedWtgs >= selectedProject.wtgCount &&
+                          totalAssignedWtgs > 0 &&
+                          selectedProject.status !== "awarded" &&
+                          selectedProject.status !== "approved" &&
+                          selectedProject.status !== "awarded_conditional" &&
+                          selectedProject.status !== "pending_vp_approval" && (
+                            <div className="rounded-xl border border-violet-500/35 bg-violet-500/[0.06] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                              <div className="flex items-start gap-2.5 text-xs">
+                                <ShieldCheck className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0 mt-0.5" />
+                                <div>
+                                  <div className="font-bold text-foreground">
+                                    100% Allocated ({totalAssignedWtgs}/{selectedProject.wtgCount} WTGs) —{" "}
+                                    {Array.from(new Set(allocationsList.map((a) => a.supplierName))).join(" + ")}
+                                  </div>
+                                  <div className="text-[11px] text-muted-foreground mt-0.5">
+                                    Allocated Total:{" "}
+                                    <strong className="font-mono text-foreground">
+                                      € {allocationsList.reduce((s, a) => s + a.wtgCount * a.unitCostEur, 0).toLocaleString("en-US")}
+                                    </strong>{" "}
+                                    · Ready to submit for Vice President (Roberto De Castro) final sign-off under{" "}
+                                    <strong className="text-foreground">{currentUser?.name}</strong>.
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  disabled={isSubmitting || isSavingAllocations}
+                                  onClick={handleSubmitForVpApproval}
+                                  className="h-8 px-3.5 text-xs font-semibold bg-violet-600 hover:bg-violet-700 text-white shadow-xs"
+                                >
+                                  <ShieldCheck className="w-3.5 h-3.5 mr-1.5" />
+                                  Submit Award for VP Approval
+                                </Button>
+                                {isVpUser && (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    disabled={isSubmitting || isSavingAllocations}
+                                    onClick={() => {
+                                      setVpModalAction("vp_approve");
+                                      setVpApproveConditional(false);
+                                      setVpModalNotes("");
+                                      setIsVpModalOpen(true);
+                                    }}
+                                    className="h-8 px-3.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
+                                  >
+                                    <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />
+                                    Approve as VP Now
+                                  </Button>
+                                )}
+                              </div>
+                            </div>
+                          )}
                       </div>
                     )}
                   </div>

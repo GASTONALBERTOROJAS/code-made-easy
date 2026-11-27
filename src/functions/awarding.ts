@@ -1712,6 +1712,9 @@ const saveAllocationsSchema = z.object({
   projectKey: z.string().min(1),
   projectName: z.string().min(1),
   totalProjectWtgs: z.number().int().positive(),
+  actorUserId: z.string().optional(),
+  actorName: z.string().optional(),
+  actorRole: z.string().optional(),
   allocations: z.array(
     z.object({
       supplierName: z.string().min(1),
@@ -1727,6 +1730,7 @@ export type SaveAllocationsInput = z.infer<typeof saveAllocationsSchema>;
 export const saveAwardingAllocations = createServerFn({ method: "POST" })
   .inputValidator((d: SaveAllocationsInput) => saveAllocationsSchema.parse(d))
   .handler(async ({ data }) => {
+    await ensureAwardingGovernanceSchema();
     const now = new Date().toISOString();
 
     await db
@@ -1778,6 +1782,30 @@ export const saveAwardingAllocations = createServerFn({ method: "POST" })
         })
         .where(eq(dbAwardingDecisions.projectKey, data.projectKey));
     }
+
+    // Record immutable audit trail entry for supplier allocation change
+    const totalAllocatedWtgs = active.reduce((s, a) => s + a.wtgCount, 0);
+    await db
+      .insert(dbAwardingAuditLog)
+      .values({
+        id: crypto.randomUUID(),
+        projectKey: data.projectKey,
+        projectName: data.projectName,
+        action: active.length > 0 ? "SUPPLIER_ALLOCATED" : "ALLOCATIONS_CLEARED",
+        actorUserId: data.actorUserId || "unknown-user",
+        actorName: data.actorName || "Nordex User",
+        actorRole: data.actorRole || "Procurement",
+        previousStatus: existingDecision[0]?.status ?? null,
+        newStatus: existingDecision[0]?.status ?? "pending",
+        details:
+          active.length > 0
+            ? `Allocated ${totalAllocatedWtgs}/${data.totalProjectWtgs} WTGs to ${summaryLabel} (Total: €${Math.round(totalAssignedCost).toLocaleString("en-US")})`
+            : "Cleared supplier WTG allocations.",
+        createdAt: now,
+      })
+      .catch((err: unknown) => {
+        console.warn("[awarding] Failed writing allocation audit log:", err instanceof Error ? err.message : String(err));
+      });
 
     return { success: true };
   });
