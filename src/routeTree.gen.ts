@@ -14,6 +14,7 @@ import { Route as SteelRouteImport } from './routes/steel'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as ProjectsRouteImport } from './routes/projects'
 import { Route as LogisticsRouteImport } from './routes/logistics'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as InternalsRouteImport } from './routes/internals'
 import { Route as FinancialRouteImport } from './routes/financial'
 import { Route as DashboardRouteImport } from './routes/dashboard'
@@ -39,6 +40,7 @@ import { Route as FlangesRulesRouteImport } from './routes/flanges/rules'
 import { Route as FlangesCatalogRouteImport } from './routes/flanges/catalog'
 import { Route as FlangesAnalysisRouteImport } from './routes/flanges/analysis'
 import { Route as ConversionRulesRouteImport } from './routes/conversion/rules'
+import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as SteelProjectsIndexRouteImport } from './routes/steel/projects/index'
 import { Route as SteelContractsIndexRouteImport } from './routes/steel/contracts/index'
 import { Route as InternalsProjectsIndexRouteImport } from './routes/internals/projects/index'
@@ -75,6 +77,11 @@ const ProjectsRoute = ProjectsRouteImport.update({
 const LogisticsRoute = LogisticsRouteImport.update({
   id: '/logistics',
   path: '/logistics',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InternalsRoute = InternalsRouteImport.update({
@@ -202,6 +209,11 @@ const ConversionRulesRoute = ConversionRulesRouteImport.update({
   path: '/rules',
   getParentRoute: () => ConversionRoute,
 } as any)
+const AuthCallbackRoute = AuthCallbackRouteImport.update({
+  id: '/auth/callback',
+  path: '/auth/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SteelProjectsIndexRoute = SteelProjectsIndexRouteImport.update({
   id: '/projects/',
   path: '/projects/',
@@ -270,11 +282,13 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof DashboardRoute
   '/financial': typeof FinancialRoute
   '/internals': typeof InternalsRouteWithChildren
+  '/login': typeof LoginRoute
   '/logistics': typeof LogisticsRoute
   '/projects': typeof ProjectsRouteWithChildren
   '/settings': typeof SettingsRoute
   '/steel': typeof SteelRouteWithChildren
   '/users': typeof UsersRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/conversion/rules': typeof ConversionRulesRoute
   '/flanges/analysis': typeof FlangesAnalysisRoute
   '/flanges/catalog': typeof FlangesCatalogRoute
@@ -313,9 +327,11 @@ export interface FileRoutesByTo {
   '/conversion': typeof ConversionRouteWithChildren
   '/dashboard': typeof DashboardRoute
   '/financial': typeof FinancialRoute
+  '/login': typeof LoginRoute
   '/logistics': typeof LogisticsRoute
   '/settings': typeof SettingsRoute
   '/users': typeof UsersRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/conversion/rules': typeof ConversionRulesRoute
   '/flanges/analysis': typeof FlangesAnalysisRoute
   '/flanges/catalog': typeof FlangesCatalogRoute
@@ -356,11 +372,13 @@ export interface FileRoutesById {
   '/dashboard': typeof DashboardRoute
   '/financial': typeof FinancialRoute
   '/internals': typeof InternalsRouteWithChildren
+  '/login': typeof LoginRoute
   '/logistics': typeof LogisticsRoute
   '/projects': typeof ProjectsRouteWithChildren
   '/settings': typeof SettingsRoute
   '/steel': typeof SteelRouteWithChildren
   '/users': typeof UsersRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/conversion/rules': typeof ConversionRulesRoute
   '/flanges/analysis': typeof FlangesAnalysisRoute
   '/flanges/catalog': typeof FlangesCatalogRoute
@@ -402,11 +420,13 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/financial'
     | '/internals'
+    | '/login'
     | '/logistics'
     | '/projects'
     | '/settings'
     | '/steel'
     | '/users'
+    | '/auth/callback'
     | '/conversion/rules'
     | '/flanges/analysis'
     | '/flanges/catalog'
@@ -445,9 +465,11 @@ export interface FileRouteTypes {
     | '/conversion'
     | '/dashboard'
     | '/financial'
+    | '/login'
     | '/logistics'
     | '/settings'
     | '/users'
+    | '/auth/callback'
     | '/conversion/rules'
     | '/flanges/analysis'
     | '/flanges/catalog'
@@ -487,11 +509,13 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/financial'
     | '/internals'
+    | '/login'
     | '/logistics'
     | '/projects'
     | '/settings'
     | '/steel'
     | '/users'
+    | '/auth/callback'
     | '/conversion/rules'
     | '/flanges/analysis'
     | '/flanges/catalog'
@@ -532,11 +556,13 @@ export interface RootRouteChildren {
   DashboardRoute: typeof DashboardRoute
   FinancialRoute: typeof FinancialRoute
   InternalsRoute: typeof InternalsRouteWithChildren
+  LoginRoute: typeof LoginRoute
   LogisticsRoute: typeof LogisticsRoute
   ProjectsRoute: typeof ProjectsRouteWithChildren
   SettingsRoute: typeof SettingsRoute
   SteelRoute: typeof SteelRouteWithChildren
   UsersRoute: typeof UsersRoute
+  AuthCallbackRoute: typeof AuthCallbackRoute
   FlangesAnalysisRoute: typeof FlangesAnalysisRoute
   FlangesCatalogRoute: typeof FlangesCatalogRoute
   FlangesRulesRoute: typeof FlangesRulesRoute
@@ -584,6 +610,13 @@ declare module '@tanstack/react-router' {
       path: '/logistics'
       fullPath: '/logistics'
       preLoaderRoute: typeof LogisticsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/internals': {
@@ -761,6 +794,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConversionRulesRouteImport
       parentRoute: typeof ConversionRoute
     }
+    '/auth/callback': {
+      id: '/auth/callback'
+      path: '/auth/callback'
+      fullPath: '/auth/callback'
+      preLoaderRoute: typeof AuthCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/steel/projects/': {
       id: '/steel/projects/'
       path: '/projects'
@@ -935,11 +975,13 @@ const rootRouteChildren: RootRouteChildren = {
   DashboardRoute: DashboardRoute,
   FinancialRoute: FinancialRoute,
   InternalsRoute: InternalsRouteWithChildren,
+  LoginRoute: LoginRoute,
   LogisticsRoute: LogisticsRoute,
   ProjectsRoute: ProjectsRouteWithChildren,
   SettingsRoute: SettingsRoute,
   SteelRoute: SteelRouteWithChildren,
   UsersRoute: UsersRoute,
+  AuthCallbackRoute: AuthCallbackRoute,
   FlangesAnalysisRoute: FlangesAnalysisRoute,
   FlangesCatalogRoute: FlangesCatalogRoute,
   FlangesRulesRoute: FlangesRulesRoute,

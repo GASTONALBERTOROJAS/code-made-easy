@@ -1,6 +1,6 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
-  Factory, Wrench, GitMerge, Trophy, Truck, Users, FolderKanban, UserCog, Wind, ArrowRight, ShieldCheck, Coins, DoorClosed,
+  Factory, Wrench, GitMerge, Trophy, Wind, ArrowRight, ShieldCheck, Coins, LogIn, Users,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { useRole, type RoleId, ROLES } from "@/lib/role";
@@ -48,6 +48,16 @@ function RolePicker() {
             <div className="text-[15px] font-semibold tracking-tight">{t("app.name")}</div>
             <div className="text-[11.5px] text-muted-foreground">{t("app.tagline")}</div>
           </div>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          <Link
+            to="/login"
+            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-md border border-border bg-card text-xs font-semibold text-foreground hover:bg-muted transition-colors shadow-xs"
+          >
+            <LogIn className="w-3.5 h-3.5 text-primary" />
+            Sign in with Microsoft (Entra ID)
+          </Link>
         </div>
       </header>
 

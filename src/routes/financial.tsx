@@ -11,7 +11,8 @@ import {
   type FinancialGlobalSummary,
   type SalesSqlProjectComparisonItem,
 } from "@/functions/financial";
-import { FileSpreadsheet, Search, ChevronDown, ChevronRight } from "lucide-react";
+import { FileSpreadsheet, Search, ChevronDown, ChevronRight, Leaf } from "lucide-react";
+import { CbamControlPanel } from "@/components/financial/cbam-control-panel";
 
 export const Route = createFileRoute("/financial")({
   validateSearch: (search: Record<string, unknown>) => {
@@ -272,6 +273,9 @@ function renderSumCell(
 
 function FinancialPage() {
   const loaderData = Route.useLoaderData();
+  const searchParams = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const activeTab: "consolidated" | "cbam" = searchParams.tab === "cbam" ? "cbam" : "consolidated";
   const salesSqlComparisons: SalesSqlProjectComparisonItem[] = loaderData?.salesSqlComparisons || [];
   const [salesSqlSearch, setSalesSqlSearch] = useState("");
   const [costFilter, setCostFilter] = useState<"all" | "awarded" | "projected" | "with_cost">("all");
@@ -330,7 +334,40 @@ function FinancialPage() {
 
   return (
     <PageShell title="" subtitle="">
-      <div className="max-w-6xl mx-auto space-y-4 pb-10">
+      <div className="max-w-7xl mx-auto space-y-4 pb-10">
+        {/* Financial Department Submodule Switcher */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex rounded-xl border border-border bg-muted/40 p-1 gap-1">
+            <button
+              type="button"
+              onClick={() => void navigate({ search: { tab: "consolidated" } })}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+                activeTab === "consolidated"
+                  ? "bg-card text-foreground shadow-sm border border-border/60"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-primary" />
+              Cost Baseline Comparison (G3 / G4 / SC / Actual)
+            </button>
+            <button
+              type="button"
+              onClick={() => void navigate({ search: { tab: "cbam" } })}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+                activeTab === "cbam"
+                  ? "bg-teal-700 text-white shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Leaf className="w-3.5 h-3.5" />
+              CBAM Control (2026 &amp; 2027+ · 50% / 50%)
+            </button>
+          </div>
+        </div>
+
+        {activeTab === "cbam" ? (
+          <CbamControlPanel />
+        ) : (
         <Card className="border-border rounded-xl shadow-sm bg-card overflow-hidden">
           {/* Top Control Bar */}
           <div className="p-3 border-b border-border flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 bg-muted/20">
@@ -718,6 +755,7 @@ function FinancialPage() {
             </Table>
           </div>
         </Card>
+        )}
       </div>
     </PageShell>
   );

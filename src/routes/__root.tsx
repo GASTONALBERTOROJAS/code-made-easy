@@ -104,16 +104,17 @@ function RootComponent() {
 
 function AppChrome() {
   const path = useRouterState({ select: (r) => r.location.pathname });
-  const { role } = useRole();
-  // Landing (role picker): no sidebar/topbar
-  if (path === "/") {
+  const { role, authUser, ssoConfigured, authLoading } = useRole();
+
+  // Public auth routes (Entra ID login & OAuth callback): no sidebar/topbar
+  if (path === "/login" || path.startsWith("/auth/")) {
     return (
       <main className="min-h-screen w-full bg-background">
         <Outlet />
       </main>
     );
   }
-  
+
   // Public Portal routes (suppliers): no sidebar/topbar, no role required
   if (path.startsWith("/portal")) {
     return (
@@ -123,8 +124,31 @@ function AppChrome() {
     );
   }
 
+  // When Microsoft Entra ID SSO is enabled on Azure, enforce verified server session on all ERP routes
+  if (ssoConfigured) {
+    if (authLoading) {
+      return (
+        <main className="min-h-screen w-full bg-background flex items-center justify-center text-xs text-muted-foreground">
+          Verifying Nordex Microsoft Entra ID session...
+        </main>
+      );
+    }
+    if (!authUser) {
+      return <Navigate to="/login" />;
+    }
+  }
+
+  // Landing (role picker in local dev): no sidebar/topbar
+  if (path === "/") {
+    return (
+      <main className="min-h-screen w-full bg-background">
+        <Outlet />
+      </main>
+    );
+  }
+
   if (!role) {
-    return <Navigate to="/" />;
+    return <Navigate to={ssoConfigured ? "/login" : "/"} />;
   }
   return (
     <SidebarProvider>

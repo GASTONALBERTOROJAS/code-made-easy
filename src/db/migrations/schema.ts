@@ -918,6 +918,14 @@ export const dbAwardingDecisions = schema03Entrega.table("db_awarding_decisions"
   targetBudgetEur: real("target_budget_eur"),
   finalAwardedEur: real("final_awarded_eur"),
   awardedManufacturer: text("awarded_manufacturer"),
+  cbamForecastYear: integer("cbam_forecast_year"),
+  cbamForecastEtsPriceEur: real("cbam_forecast_ets_price_eur"),
+  cbamForecastFactor: real("cbam_forecast_factor"),
+  cbamForecastTco2: real("cbam_forecast_tco2"),
+  cbamForecastEur: real("cbam_forecast_eur"),
+  cbamForecastSteelEur: real("cbam_forecast_steel_eur"),
+  cbamForecastFlangeEur: real("cbam_forecast_flange_eur"),
+  cbamForecastTowerEur: real("cbam_forecast_tower_eur"),
   rationale: text("rationale"),
   executiveNotes: text("executive_notes"),
   createdAt: timestamp("created_at", { mode: "string" }).defaultNow(),
@@ -1067,6 +1075,131 @@ export const dbTowerModels = schema03Entrega.table("db_tower_models", {
   towerModel: text("tower_model").primaryKey(), // e.g. TS113-00, TS114
   sectionsCount: real("sections_count").notNull().default(1),
   updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
+});
+
+// =============================================================================
+// Enterprise Auth & RBAC (Microsoft Entra ID / Azure AD SSO)
+// =============================================================================
+
+export const dbUsers = schema03Entrega.table("db_users", {
+  id: text("id").primaryKey(),
+  email: text("email").notNull().unique(),
+  name: text("name").notNull(),
+  roleId: text("role_id").notNull(), // 'director' | 'steel' | 'flanges' | 'internals' | 'conversion' | 'awarding' | 'financial'
+  roleTitle: text("role_title").notNull(),
+  department: text("department").notNull(),
+  initials: text("initials").notNull(),
+  isLead: boolean("is_lead").notNull().default(false),
+  isVp: boolean("is_vp").notNull().default(false),
+  isAdmin: boolean("is_admin").notNull().default(false),
+  isActive: boolean("is_active").notNull().default(true),
+  azureOid: text("azure_oid"), // Populated automatically on first Microsoft Entra ID sign-in
+  lastLoginAt: text("last_login_at"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const dbUserSessions = schema03Entrega.table("db_user_sessions", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  authProvider: text("auth_provider").notNull().default("entra_id"), // 'entra_id' | 'azure_easy_auth' | 'local_dev'
+  expiresAt: text("expires_at").notNull(),
+  ipAddress: text("ip_address"),
+  userAgent: text("user_agent"),
+  createdAt: text("created_at").notNull(),
+});
+
+export const dbAuthOauthStates = schema03Entrega.table("db_auth_oauth_states", {
+  state: text("state").primaryKey(),
+  codeVerifier: text("code_verifier").notNull(),
+  redirectTo: text("redirect_to").notNull().default("/dashboard"),
+  expiresAt: text("expires_at").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+// =============================================================================
+// CBAM Master Configuration (Official EU Commission Formula Parameters & ETS Prices)
+// =============================================================================
+
+export const dbCbamParameters = schema03Entrega.table("db_cbam_parameters", {
+  id: text("id").primaryKey(),
+  hsCode: text("hs_code").notNull(), // '7208' | '7308' | '73082000' | '73269098' | '76169990'
+  materialLabel: text("material_label").notNull(),
+  countryCode: text("country_code").notNull(), // ISO2 ('KR', 'CN', 'TR', 'VN', 'DEFAULT')
+  specificEmbeddedEmissions: real("specific_embedded_emissions").notNull(), // tCO2e / tonne
+  euBenchmark: real("eu_benchmark").notNull(), // EU ETS benchmark tCO2e / tonne
+  foreignCarbonPriceEur: real("foreign_carbon_price_eur").notNull().default(0), // €/tCO2 paid abroad
+  sourceNote: text("source_note"),
+  isActive: boolean("is_active").notNull().default(true),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const dbCbamEtsPrices = schema03Entrega.table("db_cbam_ets_prices", {
+  periodKey: text("period_key").primaryKey(), // '2026-Q1' | '2026-Q2' | '2026-Q3' | '2026-Q4' | '2027-FORECAST'
+  year: integer("year").notNull(),
+  periodType: text("period_type").notNull(), // 'quarterly' | 'weekly' | 'forecast'
+  priceEurPerTco2: real("price_eur_per_tco2").notNull(),
+  cbamFactor: real("cbam_factor").notNull(), // 0.975 (2026), 0.95 (2027), ..., 0.0 (2034)
+  sourceNote: text("source_note"),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const dbCbamCustomsImports = schema03Entrega.table("db_cbam_customs_imports", {
+  id: text("id").primaryKey(),
+  referenceNo: text("reference_no").notNull(), // Customs MRN / Reference number
+  towerManufacturer: text("tower_manufacturer").notNull(), // e.g. 'WELCON', 'CSWind PT'
+  importDate: text("import_date"), // YYYY-MM-DD (optional)
+  importMonth: text("import_month").notNull(), // 'January'..'December'
+  importQuarter: text("import_quarter").notNull(), // '2026-Q1', '2027-Q1'
+  importYear: integer("import_year").notNull(),
+  materialSupplier: text("material_supplier").notNull(),
+  hsCodeFull: text("hs_code_full").notNull(),
+  hsCodeCalc: text("hs_code_calc").notNull(),
+  countryCode: text("country_code").notNull(),
+  totalMassKg: real("total_mass_kg").notNull(),
+  specificEe: real("specific_ee").notNull(),
+  euBenchmark: real("eu_benchmark").notNull(),
+  cbamFactor: real("cbam_factor").notNull(),
+  netFactorTco2PerTonne: real("net_factor_tco2_per_tonne").notNull(),
+  foreignCarbonPriceEur: real("foreign_carbon_price_eur").notNull().default(0),
+  etsPriceEur: real("ets_price_eur").notNull(),
+  totalTco2: real("total_tco2").notNull(),
+  totalCostEur: real("total_cost_eur").notNull(),
+  documentNote: text("document_note"),
+  sourceBatch: text("source_batch"),
+  uploadedBy: text("uploaded_by"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const dbCbamImportAllocations = schema03Entrega.table("db_cbam_import_allocations", {
+  id: text("id").primaryKey(),
+  importId: text("import_id").notNull(),
+  projectKey: text("project_key"),
+  projectName: text("project_name").notNull(),
+  manufacturerProjectCode: text("manufacturer_project_code"), // e.g. 'P2357'
+  poNumbers: text("po_numbers"), // Comma-separated SAP PO numbers
+  allocatedMassKg: real("allocated_mass_kg").notNull(),
+  allocatedSharePct: real("allocated_share_pct").notNull(),
+  allocatedTco2: real("allocated_tco2").notNull(),
+  allocatedCostEur: real("allocated_cost_eur").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+export const dbCbamCertificatePurchases = schema03Entrega.table("db_cbam_certificate_purchases", {
+  id: text("id").primaryKey(),
+  purchaseDate: text("purchase_date").notNull(), // YYYY-MM-DD
+  year: integer("year").notNull(),
+  quarter: text("quarter").notNull(), // '2026-Q1', '2027-Q1'
+  towerManufacturer: text("tower_manufacturer").notNull().default("All / Nordex Consolidated"),
+  certificatesTco2: real("certificates_tco2").notNull(),
+  unitPriceEur: real("unit_price_eur").notNull(),
+  totalCostEur: real("total_cost_eur").notNull(),
+  referenceNo: text("reference_no"),
+  notes: text("notes"),
+  recordedBy: text("recorded_by"),
+  createdAt: text("created_at").notNull(),
 });
 
 

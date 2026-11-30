@@ -55,10 +55,18 @@ import {
   AtSign,
   Truck,
   ExternalLink,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Lock,
+  Leaf
 } from "lucide-react";
-import type { AwardingComment, AwardingHistoryEvent, AwardingDecisionBidder, AwardingStatus, AwardingAllocation } from "@/functions/awarding";
-import { getAwardingProjects, saveAwardingDecision, saveAwardingAllocations, saveAwardingComment, type AwardingProject } from "@/functions/awarding";
+import type { AwardingComment, AwardingHistoryEvent, AwardingDecisionBidder, AwardingStatus, AwardingAllocation, AwardingCostBreakdownBidder } from "@/functions/awarding";
+import { getAwardingProjects, getCbamMasterConfig, saveAwardingDecision, saveAwardingAllocations, saveAwardingComment, type AwardingProject } from "@/functions/awarding";
+import {
+  DEFAULT_CBAM_ETS_PRICES,
+  DEFAULT_CBAM_PARAMETERS,
+  evaluateBidderCbam,
+  getOfficialCbamFactor,
+} from "@/lib/cbam-engine";
 import { useRole, REAL_USERS, type UserProfile } from "@/lib/role";
 import { useNotifications } from "@/lib/hooks/use-notifications";
 import { toast } from "sonner";
@@ -333,14 +341,20 @@ function SearchableFilter({
 
 export const Route = createFileRoute("/awarding")({
   loader: async () => {
-    const projects = await getAwardingProjects();
-    return { projects };
+    const [projects, cbamMaster] = await Promise.all([
+      getAwardingProjects(),
+      getCbamMasterConfig().catch(() => ({
+        parameters: DEFAULT_CBAM_PARAMETERS,
+        etsPrices: DEFAULT_CBAM_ETS_PRICES,
+      })),
+    ]);
+    return { projects, cbamMaster };
   },
   component: AwardingPage,
 });
 
 function AwardingPage() {
-  const { projects: initialProjects } = Route.useLoaderData();
+  const { projects: initialProjects, cbamMaster } = Route.useLoaderData();
   const { currentUser, setCurrentUser, teamMembers } = useRole();
   const [projects, setProjects] = useState<AwardingProject[]>(initialProjects);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
@@ -480,6 +494,9 @@ function AwardingPage() {
   const isVpUser = useMemo(() => {
     if (!currentUser) return false;
     return (
+      Boolean(currentUser.isVp) ||
+      currentUser.id === "roberto-de-castro-awarding" ||
+      currentUser.id === "roberto-de-castro-director" ||
       currentUser.roleId === "awarding" ||
       currentUser.roleId === "director" ||
       (currentUser.roleTitle || "").toLowerCase().includes("vice president")
@@ -612,6 +629,94 @@ function AwardingPage() {
     return projects.find((p) => p.id === selectedProjectId) || null;
   }, [projects, selectedProjectId]);
 
+  const isProjectLocked = useMemo(() => {
+    if (!selectedProject) return false;
+    return (
+      selectedProject.status === "pending_vp_approval" ||
+      selectedProject.status === "awarded" ||
+      selectedProject.status === "approved" ||
+      selectedProject.status === "awarded_conditional"
+    );
+  }, [selectedProject]);
+
+  // Segregation of Duties + Immutability:
+  // Only non-VP Buyers can select/modify Tower Manufacturers, and only while not pending VP or awarded.
+  const canEditAllocations = Boolean(selectedProject && !isVpUser && !isProjectLocked);
+
+  // Official EU CBAM Forecast Scenario State (synced per selected project)
+  const [cbamPeriodKey, setCbamPeriodKey] = useState<string>("2026-Q3");
+  const [cbamYear, setCbamYear] = useState<number>(2026);
+  const [cbamEtsPriceEur, setCbamEtsPriceEur] = useState<number>(82.32);
+
+  useEffect(() => {
+    if (!selectedProject) return;
+    const cfg = selectedProject.cbamConfig;
+    const nextYear = selectedProject.cbamForecastYear || cfg?.year || 2026;
+    const nextPrice = selectedProject.cbamForecastEtsPriceEur ?? cfg?.etsPriceEur ?? 82.32;
+    const nextPeriod = cfg?.periodKey || (nextYear === 2026 ? "2026-Q3" : `${nextYear}-FORECAST`);
+    setCbamYear(nextYear);
+    setCbamEtsPriceEur(nextPrice);
+    setCbamPeriodKey(nextPeriod);
+  }, [selectedProject?.id]);
+
+  const activeCbamFactor = useMemo(() => {
+    if (selectedProject?.cbamForecastFactor !== null && selectedProject?.cbamForecastFactor !== undefined && isProjectLocked) {
+      return selectedProject.cbamForecastFactor;
+    }
+    return getOfficialCbamFactor(cbamYear);
+  }, [cbamYear, isProjectLocked, selectedProject?.cbamForecastFactor]);
+
+  const effectiveCostBreakdownMatrix = useMemo<AwardingCostBreakdownBidder[]>(() => {
+    if (!selectedProject?.costBreakdownMatrix || selectedProject.costBreakdownMatrix.length === 0) {
+      return [];
+    }
+    const params = cbamMaster?.parameters?.length ? cbamMaster.parameters : DEFAULT_CBAM_PARAMETERS;
+    return selectedProject.costBreakdownMatrix
+      .map((b) => {
+        const flangeWeightTonnes =
+          b.flangeWeightTonnes ??
+          (b.flange > 0 && b.flangeRate > 0
+            ? Number((b.flange / b.flangeRate / 1000).toFixed(2))
+            : Number((b.steelGrossWeight * 0.085).toFixed(2)));
+
+        const evalRes = evaluateBidderCbam({
+          projectCountry: selectedProject.country,
+          supplierName: b.supplierName,
+          steelMill: b.steelMill,
+          flangeSource: selectedProject.awardProposal?.flangeCra,
+          steelGrossWeightTonnes: b.steelGrossWeight,
+          flangeWeightTonnes,
+          year: cbamYear,
+          etsPriceEur: cbamEtsPriceEur,
+          cbamFactorOverride: activeCbamFactor,
+          parameters: params,
+        });
+
+        const cbamSteel = evalRes.steel.costEur;
+        const cbamFlange = evalRes.flange.costEur;
+        const cbamTower = evalRes.tower.costEur;
+        const total = Math.round(b.landedCost + cbamSteel + cbamFlange + cbamTower);
+
+        return {
+          ...b,
+          flangeWeightTonnes,
+          cbamSteel,
+          cbamFlange,
+          cbamTower,
+          cbamSteelTco2: evalRes.steel.chargeableTco2,
+          cbamFlangeTco2: evalRes.flange.chargeableTco2,
+          cbamTowerTco2: evalRes.tower.chargeableTco2,
+          cbamTotalTco2: evalRes.totalTco2,
+          cbamBorderCase: evalRes.borderCase,
+          cbamManufacturerCountry: evalRes.manufacturerCountry,
+          cbamSteelOrigin: evalRes.steelOriginCountry,
+          cbamFlangeOrigin: evalRes.flangeOriginCountry,
+          total,
+        };
+      })
+      .sort((a, b) => a.total - b.total);
+  }, [selectedProject, cbamMaster, cbamYear, cbamEtsPriceEur, activeCbamFactor]);
+
   // Per-column supplier allocation & lock state
   const [allocationsList, setAllocationsList] = useState<
     Array<{ supplierName: string; towerModel: string; wtgCount: number; unitCostEur: number }>
@@ -647,10 +752,80 @@ function AwardingPage() {
     ? Math.max(0, selectedProject.wtgCount - totalAssignedWtgs)
     : 0;
 
+  // Compute total project-level CBAM Forecast across allocated suppliers (or best bidder if none allocated yet)
+  const allocatedCbamSummary = useMemo(() => {
+    if (!selectedProject || effectiveCostBreakdownMatrix.length === 0) {
+      return {
+        year: cbamYear,
+        etsPriceEur: cbamEtsPriceEur,
+        cbamFactor: activeCbamFactor,
+        totalTco2: 0,
+        totalEur: 0,
+        steelEur: 0,
+        flangeEur: 0,
+        towerEur: 0,
+      };
+    }
+
+    const matchBidder = (supplierName: string) => {
+      const norm = supplierName.replace(/\s*\(Awarded\)\s*$/i, "").trim().toLowerCase();
+      return (
+        effectiveCostBreakdownMatrix.find(
+          (b) => b.supplierName.replace(/\s*\(Awarded\)\s*$/i, "").trim().toLowerCase() === norm
+        ) || effectiveCostBreakdownMatrix[0]
+      );
+    };
+
+    if (allocationsList.length > 0) {
+      let totalTco2 = 0;
+      let steelEur = 0;
+      let flangeEur = 0;
+      let towerEur = 0;
+      for (const a of allocationsList) {
+        const b = matchBidder(a.supplierName);
+        totalTco2 += (b.cbamTotalTco2 || 0) * a.wtgCount;
+        steelEur += (b.cbamSteel || 0) * a.wtgCount;
+        flangeEur += (b.cbamFlange || 0) * a.wtgCount;
+        towerEur += (b.cbamTower || 0) * a.wtgCount;
+      }
+      return {
+        year: cbamYear,
+        etsPriceEur: cbamEtsPriceEur,
+        cbamFactor: activeCbamFactor,
+        totalTco2: Number(totalTco2.toFixed(2)),
+        totalEur: Math.round(steelEur + flangeEur + towerEur),
+        steelEur: Math.round(steelEur),
+        flangeEur: Math.round(flangeEur),
+        towerEur: Math.round(towerEur),
+      };
+    }
+
+    const best = effectiveCostBreakdownMatrix[0];
+    const wtg = Math.max(1, selectedProject.wtgCount);
+    return {
+      year: cbamYear,
+      etsPriceEur: cbamEtsPriceEur,
+      cbamFactor: activeCbamFactor,
+      totalTco2: Number(((best.cbamTotalTco2 || 0) * wtg).toFixed(2)),
+      totalEur: Math.round(((best.cbamSteel || 0) + (best.cbamFlange || 0) + (best.cbamTower || 0)) * wtg),
+      steelEur: Math.round((best.cbamSteel || 0) * wtg),
+      flangeEur: Math.round((best.cbamFlange || 0) * wtg),
+      towerEur: Math.round((best.cbamTower || 0) * wtg),
+    };
+  }, [selectedProject, effectiveCostBreakdownMatrix, allocationsList, cbamYear, cbamEtsPriceEur, activeCbamFactor]);
+
   const persistAllocations = async (
     nextList: Array<{ supplierName: string; towerModel: string; wtgCount: number; unitCostEur: number }>
-  ) => {
-    if (!selectedProject) return;
+  ): Promise<boolean> => {
+    if (!selectedProject) return false;
+    if (isVpUser) {
+      toast.error("Vice President cannot select or modify tower manufacturer allocations. Only Buyers can assign suppliers.");
+      return false;
+    }
+    if (isProjectLocked) {
+      toast.error("Tower manufacturer selection is locked until the VP rejects / requests revision.");
+      return false;
+    }
     setIsSavingAllocations(true);
     try {
       const actorName = currentUser?.name || "Lead Buyer";
@@ -703,6 +878,7 @@ function AwardingPage() {
         type: "status",
       };
 
+      setAllocationsList(nextList);
       setProjects((prev) =>
         prev.map((p) => {
           if (p.id !== selectedProject.id) return p;
@@ -727,13 +903,17 @@ function AwardingPage() {
       } else {
         toast.info("Supplier allocations cleared.");
       }
+      return true;
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Could not update supplier allocations.");
+      return false;
     } finally {
       setIsSavingAllocations(false);
     }
   };
 
   const handleOpenSupplierAssign = (supplierName: string) => {
-    if (!selectedProject || remainingProjectWtgs <= 0) return;
+    if (!selectedProject || !canEditAllocations || remainingProjectWtgs <= 0) return;
     const defaultModel =
       selectedProject.towerModels && selectedProject.towerModels.length > 0
         ? selectedProject.towerModels[0]
@@ -744,7 +924,7 @@ function AwardingPage() {
   };
 
   const handleConfirmSupplierAssign = async (supplierName: string, unitCostEur: number) => {
-    if (!selectedProject || formWtgCount <= 0) return;
+    if (!selectedProject || !canEditAllocations || formWtgCount <= 0) return;
     const clampedQty = Math.min(formWtgCount, remainingProjectWtgs);
     if (clampedQty <= 0) return;
 
@@ -757,20 +937,19 @@ function AwardingPage() {
         unitCostEur,
       },
     ];
-    setAllocationsList(nextList);
     setEditingSupplier(null);
     await persistAllocations(nextList);
   };
 
   const handleUnlockSupplier = async (supplierName: string) => {
+    if (!canEditAllocations) return;
     const nextList = allocationsList.filter((a) => a.supplierName !== supplierName);
-    setAllocationsList(nextList);
     if (editingSupplier === supplierName) setEditingSupplier(null);
     await persistAllocations(nextList);
   };
 
   const handleClearAllAllocations = async () => {
-    setAllocationsList([]);
+    if (!canEditAllocations) return;
     setEditingSupplier(null);
     await persistAllocations([]);
   };
@@ -1064,6 +1243,18 @@ function AwardingPage() {
 
   const handleSubmitForVpApproval = async () => {
     if (!selectedProject) return;
+    if (isVpUser) {
+      toast.error("Vice President cannot submit supplier proposals. Only Buyers can submit projects for VP approval.");
+      return;
+    }
+    if (isProjectLocked) {
+      toast.error("This project is already locked pending VP approval or awarded.");
+      return;
+    }
+    if (totalAssignedWtgs < selectedProject.wtgCount || totalAssignedWtgs <= 0) {
+      toast.warning(`Please allocate 100% of WTGs (${totalAssignedWtgs}/${selectedProject.wtgCount}) before submitting for VP approval.`);
+      return;
+    }
     setIsSubmitting(true);
     try {
       const nowStr = new Date().toISOString().replace("T", " ").substring(0, 16);
@@ -1085,6 +1276,14 @@ function AwardingPage() {
           targetBudgetEur: selectedProject.targetBudgetTotal,
           finalAwardedEur: selectedProject.totalProjectCost,
           awardedManufacturer: selectedProject.recommendedManufacturer,
+          cbamForecastYear: allocatedCbamSummary.year,
+          cbamForecastEtsPriceEur: allocatedCbamSummary.etsPriceEur,
+          cbamForecastFactor: allocatedCbamSummary.cbamFactor,
+          cbamForecastTco2: allocatedCbamSummary.totalTco2,
+          cbamForecastEur: allocatedCbamSummary.totalEur,
+          cbamForecastSteelEur: allocatedCbamSummary.steelEur,
+          cbamForecastFlangeEur: allocatedCbamSummary.flangeEur,
+          cbamForecastTowerEur: allocatedCbamSummary.towerEur,
           rationale: selectedProject.rationale || undefined,
           executiveNotes: note,
         },
@@ -1095,7 +1294,7 @@ function AwardingPage() {
         timestamp: nowStr,
         user: `${actorName} (${actorRole})`,
         action: "AWARD_SUBMITTED_FOR_VP",
-        details: note,
+        details: `${note} [CBAM Forecast frozen: €${allocatedCbamSummary.totalEur.toLocaleString("en-US")} · ${allocatedCbamSummary.totalTco2} tCO₂ · ${allocatedCbamSummary.year} @ ${allocatedCbamSummary.etsPriceEur} €/tCO₂]`,
         type: "status",
       };
 
@@ -1113,6 +1312,14 @@ function AwardingPage() {
                 vpApprovedByName: null,
                 vpApprovedAt: null,
                 vpNotes: null,
+                cbamForecastYear: allocatedCbamSummary.year,
+                cbamForecastEtsPriceEur: allocatedCbamSummary.etsPriceEur,
+                cbamForecastFactor: allocatedCbamSummary.cbamFactor,
+                cbamForecastTco2: allocatedCbamSummary.totalTco2,
+                cbamForecastEur: allocatedCbamSummary.totalEur,
+                cbamForecastSteelEur: allocatedCbamSummary.steelEur,
+                cbamForecastFlangeEur: allocatedCbamSummary.flangeEur,
+                cbamForecastTowerEur: allocatedCbamSummary.towerEur,
                 executiveNotes: note,
                 history: [...(p.history || []), histEvent],
               }
@@ -1166,6 +1373,14 @@ function AwardingPage() {
           targetBudgetEur: selectedProject.targetBudgetTotal,
           finalAwardedEur: selectedProject.totalProjectCost,
           awardedManufacturer: selectedProject.recommendedManufacturer,
+          cbamForecastYear: selectedProject.cbamForecastYear ?? allocatedCbamSummary.year,
+          cbamForecastEtsPriceEur: selectedProject.cbamForecastEtsPriceEur ?? allocatedCbamSummary.etsPriceEur,
+          cbamForecastFactor: selectedProject.cbamForecastFactor ?? allocatedCbamSummary.cbamFactor,
+          cbamForecastTco2: selectedProject.cbamForecastTco2 ?? allocatedCbamSummary.totalTco2,
+          cbamForecastEur: selectedProject.cbamForecastEur ?? allocatedCbamSummary.totalEur,
+          cbamForecastSteelEur: selectedProject.cbamForecastSteelEur ?? allocatedCbamSummary.steelEur,
+          cbamForecastFlangeEur: selectedProject.cbamForecastFlangeEur ?? allocatedCbamSummary.flangeEur,
+          cbamForecastTowerEur: selectedProject.cbamForecastTowerEur ?? allocatedCbamSummary.towerEur,
           rationale: selectedProject.rationale || undefined,
           executiveNotes: notes,
         },
@@ -1220,12 +1435,14 @@ function AwardingPage() {
   };
 
   const handleFulfillConditions = async () => {
-    if (!selectedProject) return;
+    if (!selectedProject || !isVpUser) return;
     setIsSubmitting(true);
     try {
       const nowStr = new Date().toISOString().replace("T", " ").substring(0, 16);
       const todayDate = new Date().toISOString().split("T")[0];
-      const authority = currentUser?.name ? `${currentUser.name} (${currentUser.roleTitle})` : "Sourcing Board";
+      const actorName = currentUser?.name || "Roberto De Castro";
+      const actorRole = currentUser?.roleTitle || "Vice President, Steel Towers";
+      const authority = `${actorName} (${actorRole})`;
       const fullNote = fulfillNotes.trim() || "All preliminary conditions fulfilled and verified. PO release authorized.";
 
       await saveAwardingDecision({
@@ -1234,6 +1451,12 @@ function AwardingPage() {
           projectName: selectedProject.projectName,
           status: "awarded",
           approvedBy: authority,
+          actorUserId: currentUser?.id || "roberto-de-castro-awarding",
+          actorName,
+          actorRole,
+          isVpUser: true,
+          vpAction: "vp_approve",
+          vpNotes: fullNote,
           targetBudgetEur: selectedProject.targetBudgetTotal,
           finalAwardedEur: selectedProject.totalProjectCost,
           awardedManufacturer: selectedProject.recommendedManufacturer,
@@ -1287,11 +1510,13 @@ function AwardingPage() {
   };
 
   const handleReopenForRenegotiation = async () => {
-    if (!selectedProject) return;
+    if (!selectedProject || isVpUser) return;
     setIsSubmitting(true);
     try {
       const nowStr = new Date().toISOString().replace("T", " ").substring(0, 16);
-      const authority = currentUser?.name ? `${currentUser.name} (${currentUser.roleTitle})` : "Lead Buyer";
+      const actorName = currentUser?.name || "Lead Buyer";
+      const actorRole = currentUser?.roleTitle || "Procurement";
+      const authority = `${actorName} (${actorRole})`;
       const fullNote = reopenReason.trim() || "Project reopened to initiate supplier re-negotiation.";
 
       await saveAwardingDecision({
@@ -1300,6 +1525,10 @@ function AwardingPage() {
           projectName: selectedProject.projectName,
           status: "pending",
           approvedBy: authority,
+          actorUserId: currentUser?.id || "unknown-user",
+          actorName,
+          actorRole,
+          isVpUser: false,
           targetBudgetEur: selectedProject.targetBudgetTotal,
           finalAwardedEur: selectedProject.totalProjectCost,
           awardedManufacturer: selectedProject.recommendedManufacturer,
@@ -1351,11 +1580,13 @@ function AwardingPage() {
   };
 
   const handleReturnToPlanning = async () => {
-    if (!selectedProject) return;
+    if (!selectedProject || isVpUser || isProjectLocked) return;
     setIsSubmitting(true);
     try {
       const nowStr = new Date().toISOString().replace("T", " ").substring(0, 16);
-      const authority = currentUser?.name ? `${currentUser.name} (${currentUser.roleTitle})` : "Lead Buyer";
+      const actorName = currentUser?.name || "Lead Buyer";
+      const actorRole = currentUser?.roleTitle || "Procurement";
+      const authority = `${actorName} (${actorRole})`;
       const note = "Withdrawn from Sourcing Board agenda for procurement adjustments.";
 
       await saveAwardingDecision({
@@ -1364,6 +1595,10 @@ function AwardingPage() {
           projectName: selectedProject.projectName,
           status: "pending",
           approvedBy: authority,
+          actorUserId: currentUser?.id || "unknown-user",
+          actorName,
+          actorRole,
+          isVpUser: false,
           targetBudgetEur: selectedProject.targetBudgetTotal,
           finalAwardedEur: selectedProject.totalProjectCost,
           awardedManufacturer: selectedProject.recommendedManufacturer,
@@ -2087,9 +2322,13 @@ function AwardingPage() {
 
                 {/* Contextual quick action buttons */}
                 <div className="flex items-center gap-2 flex-wrap">
-                  {selectedProject.status === "pending" &&
-                    totalAssignedWtgs >= selectedProject.wtgCount &&
-                    totalAssignedWtgs > 0 && (
+                  {selectedProject.status === "pending" && (
+                    isVpUser ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/30 text-[11px] font-semibold">
+                        <Lock className="w-3.5 h-3.5" />
+                        VP Read-Only · Awaiting Buyer supplier allocation & submission
+                      </span>
+                    ) : totalAssignedWtgs >= selectedProject.wtgCount && totalAssignedWtgs > 0 ? (
                       <Button
                         size="sm"
                         disabled={isSubmitting}
@@ -2099,39 +2338,42 @@ function AwardingPage() {
                         <ShieldCheck className="w-3.5 h-3.5 mr-1.5" />
                         Submit Award for VP Approval
                       </Button>
-                    )}
+                    ) : null
+                  )}
 
                   {selectedProject.status === "ready_for_sb" && (
-                    <>
-                      <Button
-                        size="sm"
-                        disabled={isSubmitting}
-                        onClick={handleSubmitForVpApproval}
-                        className="text-xs h-7 bg-violet-600 hover:bg-violet-700 text-white font-semibold px-3"
-                      >
-                        <ShieldCheck className="w-3.5 h-3.5 mr-1.5" />
-                        Submit Award for VP Approval
-                      </Button>
-                      {isVpUser && (
+                    isVpUser ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/30 text-[11px] font-semibold">
+                        <Lock className="w-3.5 h-3.5" />
+                        VP Read-Only · Awaiting Buyer submission for VP Approval
+                      </span>
+                    ) : (
+                      <>
                         <Button
                           size="sm"
-                          disabled={isSubmitting}
-                          onClick={() => handleOpenSbModal("awarded")}
-                          className="text-xs h-7 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-3"
+                          disabled={isSubmitting || totalAssignedWtgs < selectedProject.wtgCount || totalAssignedWtgs <= 0}
+                          onClick={handleSubmitForVpApproval}
+                          title={
+                            totalAssignedWtgs < selectedProject.wtgCount
+                              ? "Allocate 100% of WTGs before submitting for VP Approval"
+                              : "Submit selected Tower Manufacturer for VP Approval"
+                          }
+                          className="text-xs h-7 bg-violet-600 hover:bg-violet-700 text-white font-semibold px-3"
                         >
-                          Direct VP / SB Decision
+                          <ShieldCheck className="w-3.5 h-3.5 mr-1.5" />
+                          Submit Award for VP Approval
                         </Button>
-                      )}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={isSubmitting}
-                        onClick={handleReturnToPlanning}
-                        className="text-xs h-7 text-muted-foreground hover:text-foreground"
-                      >
-                        Return to Planning
-                      </Button>
-                    </>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={isSubmitting}
+                          onClick={handleReturnToPlanning}
+                          className="text-xs h-7 text-muted-foreground hover:text-foreground"
+                        >
+                          Return to Planning
+                        </Button>
+                      </>
+                    )
                   )}
 
                   {selectedProject.status === "pending_vp_approval" && (
@@ -2169,15 +2411,15 @@ function AwardingPage() {
                         </>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-violet-500/10 text-violet-700 dark:text-violet-300 border border-violet-500/30 text-[11px] font-semibold">
-                          <Clock className="w-3.5 h-3.5" />
-                          Awaiting VP Sign-off (Roberto De Castro)
+                          <Lock className="w-3.5 h-3.5" />
+                          Locked · Awaiting VP Sign-off (Roberto De Castro)
                         </span>
                       )}
                     </>
                   )}
 
                   {selectedProject.status === "awarded_conditional" && (
-                    <>
+                    isVpUser ? (
                       <Button
                         size="sm"
                         disabled={isSubmitting}
@@ -2189,53 +2431,54 @@ function AwardingPage() {
                       >
                         Fulfill Conditions & Finalize Award
                       </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={isSubmitting}
-                        onClick={() => handleOpenSbModal("awarded_conditional")}
-                        className="text-xs h-7 text-amber-700 dark:text-amber-300 border-amber-500/30"
-                      >
-                        Edit Conditions
-                      </Button>
-                    </>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/30 text-[11px] font-semibold">
+                        <Lock className="w-3.5 h-3.5" />
+                        Locked · Conditional Award (Pending VP Finalization)
+                      </span>
+                    )
                   )}
 
                   {selectedProject.status === "rejected" && (
-                    <>
-                      <Button
-                        size="sm"
-                        disabled={isSubmitting}
-                        onClick={() => {
-                          setReopenReason(`Reopening to address SB feedback: ${selectedProject.rejectionReason || selectedProject.executiveNotes || "Initiating supplier renegotiation."}`);
-                          setIsReopenModalOpen(true);
-                        }}
-                        className="text-xs h-7 bg-primary text-primary-foreground font-semibold px-3"
-                      >
-                        Reopen for Re-negotiation
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={isSubmitting}
-                        onClick={() => handleOpenSbModal("rejected")}
-                        className="text-xs h-7 text-rose-700 dark:text-rose-300 border-rose-500/30"
-                      >
-                        Update Resolution
-                      </Button>
-                    </>
+                    isVpUser ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-[11px] font-semibold">
+                        <Clock className="w-3.5 h-3.5" />
+                        Returned to Buyer · Awaiting revised allocation
+                      </span>
+                    ) : (
+                      <>
+                        {totalAssignedWtgs >= selectedProject.wtgCount && totalAssignedWtgs > 0 && (
+                          <Button
+                            size="sm"
+                            disabled={isSubmitting}
+                            onClick={handleSubmitForVpApproval}
+                            className="text-xs h-7 bg-violet-600 hover:bg-violet-700 text-white font-semibold px-3"
+                          >
+                            <ShieldCheck className="w-3.5 h-3.5 mr-1.5" />
+                            Re-submit Award for VP Approval
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={isSubmitting}
+                          onClick={() => {
+                            setReopenReason(`Reopening to address VP feedback: ${selectedProject.rejectionReason || selectedProject.executiveNotes || "Initiating supplier renegotiation."}`);
+                            setIsReopenModalOpen(true);
+                          }}
+                          className="text-xs h-7 font-semibold px-3"
+                        >
+                          Reopen to Pending
+                        </Button>
+                      </>
+                    )
                   )}
 
                   {(selectedProject.status === "awarded" || selectedProject.status === "approved") && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={isSubmitting}
-                      onClick={() => handleOpenSbModal("awarded")}
-                      className="text-xs h-7 font-medium"
-                    >
-                      Review Award Resolution
-                    </Button>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[11px] font-semibold">
+                      <Lock className="w-3.5 h-3.5" />
+                      Locked · Final VP Award Approved
+                    </span>
                   )}
                 </div>
               </div>
@@ -2287,6 +2530,19 @@ function AwardingPage() {
                       </span>
                     ) : (
                       <span className="text-muted-foreground">Not submitted yet</span>
+                    )}
+                    {selectedProject.cbamForecastEur !== null && selectedProject.cbamForecastEur !== undefined && (
+                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-teal-500/10 border border-teal-500/30 text-teal-800 dark:text-teal-300 font-semibold">
+                        <Leaf className="w-3 h-3" />
+                        <span>
+                          CBAM Forecast: € {Math.round(selectedProject.cbamForecastEur).toLocaleString("en-US")}
+                        </span>
+                        {selectedProject.cbamForecastTco2 !== null && selectedProject.cbamForecastTco2 !== undefined && (
+                          <span className="font-mono text-[10px] opacity-85">
+                            · {selectedProject.cbamForecastTco2.toLocaleString("en-US")} tCO₂ ({selectedProject.cbamForecastYear || cbamYear} @ {selectedProject.cbamForecastEtsPriceEur ?? cbamEtsPriceEur} €)
+                          </span>
+                        )}
+                      </span>
                     )}
                   </div>
                 </div>
@@ -2574,10 +2830,127 @@ function AwardingPage() {
                     })()}
 
                     {/* Main Excel-Style Multi-Supplier Cost Breakdown Matrix */}
-                    {selectedProject.costBreakdownMatrix && selectedProject.costBreakdownMatrix.length > 0 && (
-                      <div className="space-y-2">
-                        {totalAssignedWtgs > 0 && (
-                          <div className="flex justify-end">
+                    {effectiveCostBreakdownMatrix.length > 0 && (
+                      <div className="space-y-2.5">
+                        {/* Official EU CBAM Forecast Formula & Scenario Bar */}
+                        <div className="rounded-xl border border-teal-500/25 bg-teal-500/[0.04] px-3.5 py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 text-xs">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="inline-flex items-center gap-1.5 font-bold text-teal-800 dark:text-teal-300">
+                              <Leaf className="w-3.5 h-3.5" />
+                              EU CBAM Forecast Engine
+                            </span>
+                            <Badge
+                              variant="outline"
+                              className={
+                                selectedProject.cbamApplicable
+                                  ? "bg-teal-500/10 text-teal-800 dark:text-teal-200 border-teal-500/30 text-[10px]"
+                                  : "bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-400/30 text-[10px]"
+                              }
+                            >
+                              {selectedProject.cbamApplicable
+                                ? `${selectedProject.country} (EU Customs · CBAM Active)`
+                                : `${selectedProject.country} (Non-EU · CBAM Exempt 0 €)`}
+                            </Badge>
+                            <span className="text-[11px] text-muted-foreground font-mono">
+                              Factor {cbamYear}: <strong>{(activeCbamFactor * 100).toFixed(1)}%</strong> FAA
+                            </span>
+                            <span className="text-[11px] text-muted-foreground hidden xl:inline">
+                              · Formula: Mass × (EE − Benchmark × {(activeCbamFactor * 100).toFixed(1)}%) × ETS Price
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                              Period / Year:
+                            </label>
+                            <select
+                              value={cbamPeriodKey}
+                              disabled={isProjectLocked}
+                              onChange={(e) => {
+                                const key = e.target.value;
+                                setCbamPeriodKey(key);
+                                const etsList = cbamMaster?.etsPrices?.length ? cbamMaster.etsPrices : DEFAULT_CBAM_ETS_PRICES;
+                                const found = etsList.find((p) => p.periodKey === key);
+                                if (found) {
+                                  setCbamYear(found.year);
+                                  setCbamEtsPriceEur(found.priceEurPerTco2);
+                                }
+                              }}
+                              className="h-7 rounded-md border border-border bg-background px-2 text-[11px] font-medium disabled:opacity-60"
+                            >
+                              {(cbamMaster?.etsPrices?.length ? cbamMaster.etsPrices : DEFAULT_CBAM_ETS_PRICES).map((ep) => (
+                                <option key={ep.periodKey} value={ep.periodKey}>
+                                  {ep.periodKey} ({(ep.cbamFactor * 100).toFixed(1)}% · {ep.priceEurPerTco2.toFixed(2)} €)
+                                </option>
+                              ))}
+                            </select>
+
+                            <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground ml-1">
+                              EU ETS (€/tCO₂):
+                            </label>
+                            <Input
+                              type="number"
+                              step="0.5"
+                              min={0}
+                              max={300}
+                              disabled={isProjectLocked}
+                              value={cbamEtsPriceEur}
+                              onChange={(e) => {
+                                const parsed = parseFloat(e.target.value);
+                                setCbamEtsPriceEur(Number.isFinite(parsed) && parsed >= 0 ? parsed : 0);
+                              }}
+                              className="h-7 w-20 text-[11px] font-mono font-bold bg-background disabled:opacity-60"
+                            />
+
+                            {!isProjectLocked &&
+                              (cbamYear !== (selectedProject.cbamConfig?.year || 2026) ||
+                                Math.abs(cbamEtsPriceEur - (selectedProject.cbamConfig?.etsPriceEur ?? 82.32)) > 0.001) && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => {
+                                    const cfg = selectedProject.cbamConfig;
+                                    setCbamYear(cfg?.year || 2026);
+                                    setCbamEtsPriceEur(cfg?.etsPriceEur ?? 82.32);
+                                    setCbamPeriodKey(cfg?.periodKey || "2026-Q3");
+                                  }}
+                                  className="h-7 px-2 text-[10px] text-muted-foreground hover:text-foreground"
+                                >
+                                  <RotateCcw className="w-3 h-3 mr-1" />
+                                  Default
+                                </Button>
+                              )}
+
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-background border border-border text-[11px] font-mono font-semibold text-foreground">
+                              Proj. CBAM: € {allocatedCbamSummary.totalEur.toLocaleString("en-US")}
+                              <span className="text-[10px] font-normal text-muted-foreground">
+                                ({allocatedCbamSummary.totalTco2.toLocaleString("en-US")} tCO₂)
+                              </span>
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div>
+                            {selectedProject.status === "pending_vp_approval" ? (
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-violet-700 dark:text-violet-300 bg-violet-500/10 border border-violet-500/30 rounded-md px-2.5 py-1">
+                                <Lock className="w-3 h-3" />
+                                Selection locked · Pending VP decision (only unlocks if VP rejects)
+                              </span>
+                            ) : isProjectLocked ? (
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-md px-2.5 py-1">
+                                <Lock className="w-3 h-3" />
+                                Selection permanently locked · Final VP Award approved
+                              </span>
+                            ) : isVpUser ? (
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-md px-2.5 py-1">
+                                <Lock className="w-3 h-3" />
+                                VP Read-Only · Only Buyers can select Tower Manufacturers
+                              </span>
+                            ) : null}
+                          </div>
+                          {totalAssignedWtgs > 0 && canEditAllocations && (
                             <Button
                               type="button"
                               variant="ghost"
@@ -2589,12 +2962,12 @@ function AwardingPage() {
                               <RotateCcw className="w-3 h-3 mr-1" />
                               Reset
                             </Button>
-                          </div>
-                        )}
+                          )}
+                        </div>
 
                         <div className="border border-border rounded-xl overflow-x-auto shadow-sm bg-card">
                           {(() => {
-                            const matrix = selectedProject.costBreakdownMatrix;
+                            const matrix = effectiveCostBreakdownMatrix;
                             const totals = matrix.map((b) => b.total);
                             const minTotal = Math.min(...totals);
                             const maxTotal = Math.max(...totals);
@@ -2927,7 +3300,10 @@ function AwardingPage() {
                                   {/* CBAM steel */}
                                   <tr className="border-b border-border/60 hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors text-muted-foreground text-[11px]">
                                     <td className="py-1.5 px-3 pl-6 text-left sticky left-0 bg-card border-r-2 border-border z-10">
-                                      CBAM (85€/tCO2) steel
+                                      <div className="font-medium text-foreground">CBAM Steel (HS 7208)</div>
+                                      <div className="text-[9.5px] text-muted-foreground font-mono">
+                                        {cbamYear} · {(activeCbamFactor * 100).toFixed(1)}% · {cbamEtsPriceEur.toFixed(2)} €/tCO₂
+                                      </div>
                                     </td>
                                     {matrix.map((b, idx) => (
                                       <td
@@ -2935,7 +3311,18 @@ function AwardingPage() {
                                         className={`py-1.5 px-3 text-center border-r border-slate-200 dark:border-slate-800 font-mono ${b.isRecommended ? "bg-emerald-50/30 dark:bg-emerald-950/10 text-foreground" : colStripe(idx)
                                           }`}
                                       >
-                                        {b.cbamSteel ? `${b.cbamSteel.toLocaleString()} €` : "—"}
+                                        {b.cbamSteel > 0 ? (
+                                          <div className="flex flex-col items-center leading-tight">
+                                            <span className="font-semibold text-foreground">{b.cbamSteel.toLocaleString()} €</span>
+                                            <span className="text-[9.5px] text-teal-700 dark:text-teal-300">
+                                              {(b.cbamSteelTco2 || 0).toLocaleString()} tCO₂ · {b.cbamSteelOrigin || "Non-EU"}
+                                            </span>
+                                          </div>
+                                        ) : (
+                                          <span className="text-[10px] text-muted-foreground">
+                                            {b.cbamBorderCase === "eu_mfr_materials" ? "0 € (EU Mill)" : "—"}
+                                          </span>
+                                        )}
                                       </td>
                                     ))}
                                   </tr>
@@ -2943,7 +3330,10 @@ function AwardingPage() {
                                   {/* CBAM flange */}
                                   <tr className="border-b border-border/60 hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors text-muted-foreground text-[11px]">
                                     <td className="py-1.5 px-3 pl-6 text-left sticky left-0 bg-card border-r-2 border-border z-10">
-                                      CBAM (85€/tCO2) flange
+                                      <div className="font-medium text-foreground">CBAM Flange (HS 7308)</div>
+                                      <div className="text-[9.5px] text-muted-foreground font-mono">
+                                        {cbamYear} · {(activeCbamFactor * 100).toFixed(1)}% · {cbamEtsPriceEur.toFixed(2)} €/tCO₂
+                                      </div>
                                     </td>
                                     {matrix.map((b, idx) => (
                                       <td
@@ -2951,7 +3341,18 @@ function AwardingPage() {
                                         className={`py-1.5 px-3 text-center border-r border-slate-200 dark:border-slate-800 font-mono ${b.isRecommended ? "bg-emerald-50/30 dark:bg-emerald-950/10 text-foreground" : colStripe(idx)
                                           }`}
                                       >
-                                        {b.cbamFlange ? `${b.cbamFlange.toLocaleString()} €` : "—"}
+                                        {b.cbamFlange > 0 ? (
+                                          <div className="flex flex-col items-center leading-tight">
+                                            <span className="font-semibold text-foreground">{b.cbamFlange.toLocaleString()} €</span>
+                                            <span className="text-[9.5px] text-teal-700 dark:text-teal-300">
+                                              {(b.cbamFlangeTco2 || 0).toLocaleString()} tCO₂ · {b.cbamFlangeOrigin || "CN"}
+                                            </span>
+                                          </div>
+                                        ) : (
+                                          <span className="text-[10px] text-muted-foreground">
+                                            {b.cbamBorderCase === "eu_mfr_materials" ? "0 € (EU Flange)" : "—"}
+                                          </span>
+                                        )}
                                       </td>
                                     ))}
                                   </tr>
@@ -2959,7 +3360,10 @@ function AwardingPage() {
                                   {/* CBAM Tower */}
                                   <tr className="border-b-2 border-border hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors text-muted-foreground text-[11px]">
                                     <td className="py-1.5 px-3 pl-6 text-left sticky left-0 bg-card border-r-2 border-border z-10">
-                                      CBAM (85€/tCO2) Tower
+                                      <div className="font-medium text-foreground">CBAM Tower (HS 730820)</div>
+                                      <div className="text-[9.5px] text-muted-foreground font-mono">
+                                        {cbamYear} · {(activeCbamFactor * 100).toFixed(1)}% · {cbamEtsPriceEur.toFixed(2)} €/tCO₂
+                                      </div>
                                     </td>
                                     {matrix.map((b, idx) => (
                                       <td
@@ -2967,7 +3371,18 @@ function AwardingPage() {
                                         className={`py-1.5 px-3 text-center border-r border-slate-200 dark:border-slate-800 font-mono ${b.isRecommended ? "bg-emerald-50/30 dark:bg-emerald-950/10 text-foreground" : colStripe(idx)
                                           }`}
                                       >
-                                        {b.cbamTower ? `${b.cbamTower.toLocaleString()} €` : "—"}
+                                        {b.cbamTower > 0 ? (
+                                          <div className="flex flex-col items-center leading-tight">
+                                            <span className="font-semibold text-foreground">{b.cbamTower.toLocaleString()} €</span>
+                                            <span className="text-[9.5px] text-teal-700 dark:text-teal-300">
+                                              {(b.cbamTowerTco2 || 0).toLocaleString()} tCO₂ · {b.cbamManufacturerCountry || "Non-EU"}
+                                            </span>
+                                          </div>
+                                        ) : (
+                                          <span className="text-[10px] text-muted-foreground">
+                                            {b.cbamBorderCase === "eu_mfr_materials" ? "0 € (EU Plant)" : "—"}
+                                          </span>
+                                        )}
                                       </td>
                                     ))}
                                   </tr>
@@ -3019,7 +3434,7 @@ function AwardingPage() {
                                           : "100% allocated"}
                                       </div>
                                     </td>
-                                    {selectedProject.costBreakdownMatrix.map((b, idx) => {
+                                    {matrix.map((b, idx) => {
                                       const cleanName = b.supplierName.replace(/\s*\(Awarded\)\s*$/i, "").trim();
                                       const lockedAlloc = allocationsList.find((a) => a.supplierName === cleanName);
                                       const isEditingThis = editingSupplier === cleanName;
@@ -3049,18 +3464,29 @@ function AwardingPage() {
                                               <div className="text-[10px] text-muted-foreground truncate" title={lockedAlloc.towerModel}>
                                                 {lockedAlloc.towerModel}
                                               </div>
-                                              <Button
-                                                type="button"
-                                                variant="outline"
-                                                size="sm"
-                                                disabled={isSavingAllocations}
-                                                onClick={() => handleUnlockSupplier(cleanName)}
-                                                className="w-full h-6 text-[10px] border-emerald-500/30 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300"
-                                              >
-                                                Unlock
-                                              </Button>
+                                              {canEditAllocations ? (
+                                                <Button
+                                                  type="button"
+                                                  variant="outline"
+                                                  size="sm"
+                                                  disabled={isSavingAllocations}
+                                                  onClick={() => handleUnlockSupplier(cleanName)}
+                                                  className="w-full h-6 text-[10px] border-emerald-500/30 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300"
+                                                >
+                                                  Unlock
+                                                </Button>
+                                              ) : (
+                                                <div className="w-full h-6 rounded border border-emerald-500/30 bg-background/60 flex items-center justify-center gap-1 text-[10px] font-semibold text-emerald-800 dark:text-emerald-200">
+                                                  <Lock className="w-2.5 h-2.5" />
+                                                  {selectedProject.status === "pending_vp_approval"
+                                                    ? "Locked · Pending VP"
+                                                    : isProjectLocked
+                                                      ? "Locked · Awarded"
+                                                      : "VP Read-Only"}
+                                                </div>
+                                              )}
                                             </div>
-                                          ) : isEditingThis ? (
+                                          ) : canEditAllocations && isEditingThis ? (
                                             <div className="p-2 rounded-lg border border-primary/40 bg-background shadow-xs space-y-2 text-left">
                                               <div>
                                                 <label className="text-[10px] font-semibold text-muted-foreground block mb-0.5">
@@ -3126,7 +3552,7 @@ function AwardingPage() {
                                                 </Button>
                                               </div>
                                             </div>
-                                          ) : remainingProjectWtgs > 0 ? (
+                                          ) : canEditAllocations && remainingProjectWtgs > 0 ? (
                                             <Button
                                               type="button"
                                               variant="outline"
@@ -3138,8 +3564,17 @@ function AwardingPage() {
                                               Select ({remainingProjectWtgs} left)
                                             </Button>
                                           ) : (
-                                            <div className="text-[10px] font-medium text-muted-foreground py-1.5">
-                                              0 WTG remaining
+                                            <div className="text-[10px] font-medium text-muted-foreground py-1.5 inline-flex items-center justify-center gap-1">
+                                              {isProjectLocked ? (
+                                                <>
+                                                  <Lock className="w-2.5 h-2.5" />
+                                                  Locked
+                                                </>
+                                              ) : isVpUser ? (
+                                                "Buyer only"
+                                              ) : (
+                                                "0 WTG remaining"
+                                              )}
                                             </div>
                                           )}
                                         </td>
@@ -3152,13 +3587,10 @@ function AwardingPage() {
                           })()}
                         </div>
 
-                        {/* Immediate VP Approval Submission Banner when 100% of WTGs are allocated */}
-                        {totalAssignedWtgs >= selectedProject.wtgCount &&
-                          totalAssignedWtgs > 0 &&
-                          selectedProject.status !== "awarded" &&
-                          selectedProject.status !== "approved" &&
-                          selectedProject.status !== "awarded_conditional" &&
-                          selectedProject.status !== "pending_vp_approval" && (
+                        {/* Immediate VP Approval Submission Banner when 100% of WTGs are allocated (Buyers only, unlocked projects) */}
+                        {canEditAllocations &&
+                          totalAssignedWtgs >= selectedProject.wtgCount &&
+                          totalAssignedWtgs > 0 && (
                             <div className="rounded-xl border border-violet-500/35 bg-violet-500/[0.06] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                               <div className="flex items-start gap-2.5 text-xs">
                                 <ShieldCheck className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0 mt-0.5" />
@@ -3173,7 +3605,7 @@ function AwardingPage() {
                                       € {allocationsList.reduce((s, a) => s + a.wtgCount * a.unitCostEur, 0).toLocaleString("en-US")}
                                     </strong>{" "}
                                     · Ready to submit for Vice President (Roberto De Castro) final sign-off under{" "}
-                                    <strong className="text-foreground">{currentUser?.name}</strong>.
+                                    <strong className="text-foreground">{currentUser?.name}</strong>. Once submitted, this selection is locked until VP decision.
                                   </div>
                                 </div>
                               </div>
@@ -3186,25 +3618,10 @@ function AwardingPage() {
                                   className="h-8 px-3.5 text-xs font-semibold bg-violet-600 hover:bg-violet-700 text-white shadow-xs"
                                 >
                                   <ShieldCheck className="w-3.5 h-3.5 mr-1.5" />
-                                  Submit Award for VP Approval
+                                  {selectedProject.status === "rejected"
+                                    ? "Re-submit Award for VP Approval"
+                                    : "Submit Award for VP Approval"}
                                 </Button>
-                                {isVpUser && (
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    disabled={isSubmitting || isSavingAllocations}
-                                    onClick={() => {
-                                      setVpModalAction("vp_approve");
-                                      setVpApproveConditional(false);
-                                      setVpModalNotes("");
-                                      setIsVpModalOpen(true);
-                                    }}
-                                    className="h-8 px-3.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
-                                  >
-                                    <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />
-                                    Approve as VP Now
-                                  </Button>
-                                )}
                               </div>
                             </div>
                           )}
@@ -3428,40 +3845,98 @@ function AwardingPage() {
 
               {/* Footer Action Bar */}
               <CardFooter className="bg-muted/40 p-4 border-t border-border flex flex-wrap items-center justify-end gap-3">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  {selectedProject.status === "pending" && (
+                    isVpUser ? (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/30 text-xs font-semibold">
+                        <Lock className="w-3.5 h-3.5" />
+                        VP Read-Only · Buyers must select Tower Manufacturer & submit
+                      </span>
+                    ) : totalAssignedWtgs >= selectedProject.wtgCount && totalAssignedWtgs > 0 ? (
+                      <Button
+                        size="sm"
+                        disabled={isSubmitting}
+                        onClick={handleSubmitForVpApproval}
+                        className="text-xs h-9 bg-violet-600 hover:bg-violet-700 text-white font-semibold px-4 shadow-sm"
+                      >
+                        <ShieldCheck className="w-4 h-4 mr-1.5" />
+                        Submit Award for VP Approval
+                      </Button>
+                    ) : null
+                  )}
+
                   {selectedProject.status === "ready_for_sb" && (
-                    <>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={isSubmitting}
-                        onClick={handleReturnToPlanning}
-                        className="text-xs h-9 text-muted-foreground hover:text-foreground"
-                      >
-                        Return to Planning
-                      </Button>
-                      <Button
-                        size="sm"
-                        disabled={isSubmitting}
-                        onClick={() => handleOpenSbModal("awarded")}
-                        className="text-xs h-9 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-4 shadow-sm"
-                      >
-                        Record Sourcing Board Decision
-                      </Button>
-                    </>
+                    isVpUser ? (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/30 text-xs font-semibold">
+                        <Lock className="w-3.5 h-3.5" />
+                        VP Read-Only · Awaiting Buyer submission for VP Approval
+                      </span>
+                    ) : (
+                      <>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={isSubmitting}
+                          onClick={handleReturnToPlanning}
+                          className="text-xs h-9 text-muted-foreground hover:text-foreground"
+                        >
+                          Return to Planning
+                        </Button>
+                        <Button
+                          size="sm"
+                          disabled={isSubmitting || totalAssignedWtgs < selectedProject.wtgCount || totalAssignedWtgs <= 0}
+                          onClick={handleSubmitForVpApproval}
+                          className="text-xs h-9 bg-violet-600 hover:bg-violet-700 text-white font-semibold px-4 shadow-sm"
+                        >
+                          <ShieldCheck className="w-4 h-4 mr-1.5" />
+                          Submit Award for VP Approval
+                        </Button>
+                      </>
+                    )
+                  )}
+
+                  {selectedProject.status === "pending_vp_approval" && (
+                    isVpUser ? (
+                      <>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={isSubmitting}
+                          onClick={() => {
+                            setVpModalAction("vp_reject");
+                            setVpModalNotes("");
+                            setIsVpModalOpen(true);
+                          }}
+                          className="text-xs h-9 text-rose-700 dark:text-rose-300 border-rose-500/40 hover:bg-rose-500/10 px-4"
+                        >
+                          <XCircle className="w-4 h-4 mr-1.5" />
+                          Reject / Request Revision
+                        </Button>
+                        <Button
+                          size="sm"
+                          disabled={isSubmitting}
+                          onClick={() => {
+                            setVpModalAction("vp_approve");
+                            setVpApproveConditional(false);
+                            setVpModalNotes("");
+                            setIsVpModalOpen(true);
+                          }}
+                          className="text-xs h-9 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-4 shadow-sm"
+                        >
+                          <CheckCircle2 className="w-4 h-4 mr-1.5" />
+                          Approve as VP (Final Award)
+                        </Button>
+                      </>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-violet-500/10 text-violet-700 dark:text-violet-300 border border-violet-500/30 text-xs font-semibold">
+                        <Lock className="w-3.5 h-3.5" />
+                        Locked · Awaiting VP Sign-off (Roberto De Castro)
+                      </span>
+                    )
                   )}
 
                   {selectedProject.status === "awarded_conditional" && (
-                    <>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={isSubmitting}
-                        onClick={() => handleOpenSbModal("awarded_conditional")}
-                        className="text-xs h-9 text-amber-700 dark:text-amber-300 border-amber-500/30"
-                      >
-                        Edit Conditions
-                      </Button>
+                    isVpUser ? (
                       <Button
                         size="sm"
                         disabled={isSubmitting}
@@ -3473,44 +3948,54 @@ function AwardingPage() {
                       >
                         Fulfill Conditions & Finalize Award
                       </Button>
-                    </>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/30 text-xs font-semibold">
+                        <Lock className="w-3.5 h-3.5" />
+                        Locked · Conditional Award (Pending VP Finalization)
+                      </span>
+                    )
                   )}
 
                   {selectedProject.status === "rejected" && (
-                    <>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={isSubmitting}
-                        onClick={() => handleOpenSbModal("rejected")}
-                        className="text-xs h-9 text-rose-700 dark:text-rose-300 border-rose-500/30"
-                      >
-                        Update Resolution
-                      </Button>
-                      <Button
-                        size="sm"
-                        disabled={isSubmitting}
-                        onClick={() => {
-                          setReopenReason(`Reopening to address SB feedback: ${selectedProject.rejectionReason || selectedProject.executiveNotes || "Initiating supplier renegotiation."}`);
-                          setIsReopenModalOpen(true);
-                        }}
-                        className="text-xs h-9 bg-primary text-primary-foreground font-semibold px-4 shadow-sm"
-                      >
-                        Reopen for Re-negotiation
-                      </Button>
-                    </>
+                    isVpUser ? (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-xs font-semibold">
+                        <Clock className="w-3.5 h-3.5" />
+                        Returned to Buyer · Awaiting revised allocation
+                      </span>
+                    ) : (
+                      <>
+                        {totalAssignedWtgs >= selectedProject.wtgCount && totalAssignedWtgs > 0 && (
+                          <Button
+                            size="sm"
+                            disabled={isSubmitting}
+                            onClick={handleSubmitForVpApproval}
+                            className="text-xs h-9 bg-violet-600 hover:bg-violet-700 text-white font-semibold px-4 shadow-sm"
+                          >
+                            <ShieldCheck className="w-4 h-4 mr-1.5" />
+                            Re-submit Award for VP Approval
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={isSubmitting}
+                          onClick={() => {
+                            setReopenReason(`Reopening to address VP feedback: ${selectedProject.rejectionReason || selectedProject.executiveNotes || "Initiating supplier renegotiation."}`);
+                            setIsReopenModalOpen(true);
+                          }}
+                          className="text-xs h-9 font-semibold px-4"
+                        >
+                          Reopen for Re-negotiation
+                        </Button>
+                      </>
+                    )
                   )}
 
                   {(selectedProject.status === "awarded" || selectedProject.status === "approved") && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={isSubmitting}
-                      onClick={() => handleOpenSbModal("awarded")}
-                      className="text-xs h-9 font-medium"
-                    >
-                      Review Award Resolution
-                    </Button>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-xs font-semibold">
+                      <Lock className="w-3.5 h-3.5" />
+                      Locked · Final VP Award Approved
+                    </span>
                   )}
                 </div>
               </CardFooter>

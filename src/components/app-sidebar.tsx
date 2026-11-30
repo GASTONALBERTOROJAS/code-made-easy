@@ -34,7 +34,7 @@ export function AppSidebar() {
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
   const { t } = useI18n();
-  const { def } = useRole();
+  const { def, currentUser, ssoConfigured } = useRole();
   const path = useRouterState({ select: (r) => r.location.pathname });
   const isActive = (p: string) => (p === "/" ? path === "/" : path.startsWith(p));
 
@@ -101,7 +101,16 @@ export function AppSidebar() {
             { url: "/conversion/rules", label: t("nav.conversion.rules" as never) }
           ]
         },
-        { url: "/awarding", icon: Trophy, label: t("nav.awarding") }
+        { url: "/awarding", icon: Trophy, label: t("nav.awarding") },
+        {
+          url: "/financial",
+          icon: Coins,
+          label: "Financial Dept",
+          subItems: [
+            { url: "/financial", search: { tab: "consolidated" }, label: "Cost Baselines" },
+            { url: "/financial", search: { tab: "cbam" }, label: "CBAM Control" },
+          ],
+        }
       ],
     },
     {
@@ -115,6 +124,9 @@ export function AppSidebar() {
   ];
 
   const allowed = new Set(def?.routes ?? []);
+  if (currentUser.isAdmin || !ssoConfigured) {
+    allowed.add("/users");
+  }
   // Always allow admin items for admin role; settings is implicitly in admin role routes
   const filteredGroups = groups
     .map((g) => ({ ...g, items: g.items.filter((i) => allowed.has(i.url)) }))
@@ -190,17 +202,21 @@ export function AppSidebar() {
       <SidebarFooter className="border-t border-sidebar-border p-3">
         {!collapsed ? (
           <div className="flex items-center gap-3 rounded-md bg-white/5 p-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-light text-[12px] font-semibold text-white">
-              NX
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-light text-[12px] font-semibold text-white">
+              {currentUser.initials || "NX"}
             </div>
-            <div className="flex flex-col leading-tight">
-              <span className="text-[12.5px] font-medium text-sidebar-foreground">Nordex ERP</span>
-              <span className="text-[11px] text-sidebar-foreground/60">Towers Procurement</span>
+            <div className="flex flex-col leading-tight min-w-0">
+              <span className="text-[12.5px] font-medium text-sidebar-foreground truncate">
+                {currentUser.name || "Nordex ERP"}
+              </span>
+              <span className="text-[11px] text-sidebar-foreground/60 truncate">
+                {currentUser.email || currentUser.roleTitle || "Towers Procurement"}
+              </span>
             </div>
           </div>
         ) : (
           <div className="mx-auto flex h-8 w-8 items-center justify-center rounded-full bg-primary-light text-[12px] font-semibold text-white">
-            NX
+            {currentUser.initials || "NX"}
           </div>
         )}
       </SidebarFooter>

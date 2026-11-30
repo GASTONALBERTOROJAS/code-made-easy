@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { getAuthStatus, logoutSession, type AuthenticatedUser } from "@/functions/auth";
 
 export type RoleId =
   | "director"
@@ -22,26 +23,29 @@ export type RoleDef = {
 export const ROLES: RoleDef[] = [
   {
     id: "director",
-    routes: ["/dashboard", "/projects", "/steel", "/flanges", "/internals", "/conversion", "/awarding", "/financial"],
+    routes: ["/dashboard", "/projects", "/steel", "/flanges", "/internals", "/conversion", "/awarding", "/financial", "/users"],
     defaultRoute: "/dashboard",
     accent: "var(--color-primary)",
   },
   { id: "steel",      routes: ["/dashboard", "/steel", "/projects"],      defaultRoute: "/steel",      accent: "var(--color-chart-1)" },
   { id: "flanges",    routes: ["/dashboard", "/flanges", "/projects"],    defaultRoute: "/flanges",    accent: "var(--color-chart-4)" },
   { id: "internals",  routes: ["/dashboard", "/internals", "/projects"],  defaultRoute: "/internals",  accent: "var(--color-chart-5)" },
-  { id: "conversion", routes: ["/dashboard", "/conversion", "/projects"], defaultRoute: "/conversion", accent: "var(--color-warning)" },
-  { id: "awarding",   routes: ["/dashboard", "/awarding", "/projects"],   defaultRoute: "/awarding",   accent: "var(--color-success)" },
+  { id: "conversion", routes: ["/dashboard", "/conversion", "/projects", "/awarding"], defaultRoute: "/conversion", accent: "var(--color-warning)" },
+  { id: "awarding",   routes: ["/dashboard", "/awarding", "/projects", "/users"],   defaultRoute: "/awarding",   accent: "var(--color-success)" },
   { id: "financial",  routes: ["/dashboard", "/financial", "/projects"],  defaultRoute: "/financial",  accent: "var(--color-chart-3)" },
 ];
 
 export interface UserProfile {
   id: string;
   name: string;
+  email?: string;
   roleId: RoleId;
   roleTitle: string;
   initials: string;
   department: string;
   isLead?: boolean;
+  isVp?: boolean;
+  isAdmin?: boolean;
 }
 
 export const REAL_USERS: UserProfile[] = [
@@ -206,6 +210,12 @@ const Ctx = createContext<{
   setCurrentUser: (u: UserProfile) => void;
   teamMembers: UserProfile[];
   allUsers: UserProfile[];
+  authUser: AuthenticatedUser | null;
+  authMode: "entra_id" | "local_dev";
+  ssoConfigured: boolean;
+  authLoading: boolean;
+  refreshAuth: () => Promise<AuthenticatedUser | null>;
+  signOut: () => Promise<void>;
 }>({
   role: null,
   setRole: () => {},
@@ -214,11 +224,42 @@ const Ctx = createContext<{
   setCurrentUser: () => {},
   teamMembers: [DEFAULT_USER],
   allUsers: REAL_USERS,
+  authUser: null,
+  authMode: "local_dev",
+  ssoConfigured: false,
+  authLoading: true,
+  refreshAuth: async () => null,
+  signOut: async () => {},
 });
 
 export function RoleProvider({ children }: { children: ReactNode }) {
   const [role, setRoleState] = useState<RoleId | null>(null);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [authUser, setAuthUser] = useState<AuthenticatedUser | null>(null);
+  const [ssoConfigured, setSsoConfigured] = useState<boolean>(false);
+  const [authMode, setAuthMode] = useState<"entra_id" | "local_dev">("local_dev");
+  const [authLoading, setAuthLoading] = useState<boolean>(true);
+
+  const refreshAuth = useCallback(async (): Promise<AuthenticatedUser | null> => {
+    try {
+      const status = await getAuthStatus();
+      setSsoConfigured(status.ssoConfigured);
+      setAuthMode(status.authMode);
+      setAuthUser(status.user);
+      if (status.user) {
+        setRoleState(status.user.roleId);
+        setSelectedUserId(status.user.id);
+      } else if (status.ssoConfigured) {
+        setRoleState(null);
+        setSelectedUserId(null);
+      }
+      return status.user;
+    } catch {
+      return null;
+    } finally {
+      setAuthLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -230,55 +271,107 @@ export function RoleProvider({ children }: { children: ReactNode }) {
     if (savedUserId && REAL_USERS.some((u) => u.id === savedUserId)) {
       setSelectedUserId(savedUserId);
     }
+    void refreshAuth();
+  }, [refreshAuth]);
+
+  const setRole = useCallback(
+    (r: RoleId | null) => {
+      if (ssoConfigured) return; // Locked to verified Entra ID user in production
+      setRoleState(r);
+      if (typeof window === "undefined") return;
+      if (r) {
+        window.localStorage.setItem("vega.role", r);
+        const defaultUser = getDefaultUserForRole(r);
+        setSelectedUserId(defaultUser.id);
+        window.localStorage.setItem("vega.userId", defaultUser.id);
+      } else {
+        window.localStorage.removeItem("vega.role");
+        window.localStorage.removeItem("vega.userId");
+        setSelectedUserId(null);
+      }
+    },
+    [ssoConfigured]
+  );
+
+  const setCurrentUser = useCallback(
+    (u: UserProfile) => {
+      if (ssoConfigured) return; // Locked to verified Entra ID user in production
+      setSelectedUserId(u.id);
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem("vega.userId", u.id);
+      }
+    },
+    [ssoConfigured]
+  );
+
+  const signOut = useCallback(async () => {
+    try {
+      const res = await logoutSession();
+      setAuthUser(null);
+      setRoleState(null);
+      setSelectedUserId(null);
+      if (typeof window !== "undefined") {
+        window.localStorage.removeItem("vega.role");
+        window.localStorage.removeItem("vega.userId");
+        if (res.microsoftLogoutUrl) {
+          window.location.href = res.microsoftLogoutUrl;
+          return;
+        }
+        window.location.href = "/login";
+      }
+    } catch {
+      if (typeof window !== "undefined") {
+        window.location.href = "/login";
+      }
+    }
   }, []);
 
-  const setRole = (r: RoleId | null) => {
-    setRoleState(r);
-    if (typeof window === "undefined") return;
-    if (r) {
-      window.localStorage.setItem("vega.role", r);
-      // Auto-assign the lead user for the new role
-      const defaultUser = getDefaultUserForRole(r);
-      setSelectedUserId(defaultUser.id);
-      window.localStorage.setItem("vega.userId", defaultUser.id);
-    } else {
-      window.localStorage.removeItem("vega.role");
-      window.localStorage.removeItem("vega.userId");
-      setSelectedUserId(null);
-    }
-  };
+  const effectiveRole: RoleId | null = authUser ? authUser.roleId : role;
 
-  const setCurrentUser = (u: UserProfile) => {
-    setSelectedUserId(u.id);
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem("vega.userId", u.id);
-    }
-  };
-
-  const def = useMemo(() => ROLES.find((r) => r.id === role) ?? null, [role]);
+  const def = useMemo(() => ROLES.find((r) => r.id === effectiveRole) ?? null, [effectiveRole]);
 
   const teamMembers = useMemo(() => {
-    return getUsersByRole(role);
-  }, [role]);
+    return getUsersByRole(effectiveRole);
+  }, [effectiveRole]);
 
-  const currentUser = useMemo(() => {
+  const currentUser = useMemo<UserProfile>(() => {
+    if (authUser) {
+      return {
+        id: authUser.id,
+        name: authUser.name,
+        email: authUser.email,
+        roleId: authUser.roleId,
+        roleTitle: authUser.roleTitle,
+        initials: authUser.initials,
+        department: authUser.department,
+        isLead: authUser.isLead,
+        isVp: authUser.isVp,
+        isAdmin: authUser.isAdmin,
+      };
+    }
     if (selectedUserId) {
       const found = REAL_USERS.find((u) => u.id === selectedUserId);
-      if (found && (!role || found.roleId === role)) return found;
+      if (found && (!effectiveRole || found.roleId === effectiveRole)) return found;
     }
-    return getDefaultUserForRole(role);
-  }, [selectedUserId, role]);
+    return getDefaultUserForRole(effectiveRole);
+  }, [authUser, selectedUserId, effectiveRole]);
 
   return (
     <Ctx.Provider
       value={{
-        role,
+        role: effectiveRole,
         setRole,
         def,
         currentUser,
         setCurrentUser,
         teamMembers,
         allUsers: REAL_USERS,
+        authUser,
+        authMode,
+        ssoConfigured,
+        authLoading,
+        refreshAuth,
+        signOut,
       }}
     >
       {children}

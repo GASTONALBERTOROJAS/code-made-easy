@@ -20,12 +20,23 @@ import {
   loadCommercialBenchmarkResolver,
   type ProjectCommercialBenchmark,
 } from "../server/commercial-benchmark";
+import { getServerSessionUser } from "../server/entra-auth";
+import {
+  evaluateBidderCbam,
+  isEuCustomsTerritory,
+  resolveProjectCbamPeriod,
+  type CbamBorderCase,
+  type CbamEtsPriceRow,
+  type CbamParameterRow,
+} from "../lib/cbam-engine";
+import { ensureCbamMasterSchema, loadCbamMasterData } from "../server/cbam-master";
 
 let awardingGovernanceEnsured = false;
 
 async function ensureAwardingGovernanceSchema(): Promise<void> {
   if (awardingGovernanceEnsured) return;
   try {
+    await ensureCbamMasterSchema();
     await db.execute(sql`
       ALTER TABLE "03_entrega"."db_awarding_decisions"
         ADD COLUMN IF NOT EXISTS "awarded_by_user_id" text,
@@ -36,7 +47,15 @@ async function ensureAwardingGovernanceSchema(): Promise<void> {
         ADD COLUMN IF NOT EXISTS "vp_approved_by_user_id" text,
         ADD COLUMN IF NOT EXISTS "vp_approved_by_name" text,
         ADD COLUMN IF NOT EXISTS "vp_approved_at" timestamp,
-        ADD COLUMN IF NOT EXISTS "vp_notes" text
+        ADD COLUMN IF NOT EXISTS "vp_notes" text,
+        ADD COLUMN IF NOT EXISTS "cbam_forecast_year" integer,
+        ADD COLUMN IF NOT EXISTS "cbam_forecast_ets_price_eur" real,
+        ADD COLUMN IF NOT EXISTS "cbam_forecast_factor" real,
+        ADD COLUMN IF NOT EXISTS "cbam_forecast_tco2" real,
+        ADD COLUMN IF NOT EXISTS "cbam_forecast_eur" real,
+        ADD COLUMN IF NOT EXISTS "cbam_forecast_steel_eur" real,
+        ADD COLUMN IF NOT EXISTS "cbam_forecast_flange_eur" real,
+        ADD COLUMN IF NOT EXISTS "cbam_forecast_tower_eur" real
     `);
     await db.execute(sql`
       CREATE TABLE IF NOT EXISTS "03_entrega"."db_awarding_audit_log" (
@@ -129,6 +148,15 @@ export interface AwardingCostBreakdownBidder {
   cbamSteel: number;
   cbamFlange: number;
   cbamTower: number;
+  flangeWeightTonnes?: number;
+  cbamSteelTco2?: number;
+  cbamFlangeTco2?: number;
+  cbamTowerTco2?: number;
+  cbamTotalTco2?: number;
+  cbamBorderCase?: CbamBorderCase;
+  cbamManufacturerCountry?: string;
+  cbamSteelOrigin?: string;
+  cbamFlangeOrigin?: string;
   total: number;
   isRecommended: boolean;
 }
@@ -214,6 +242,23 @@ export interface AwardingProject {
 
   // Commercial Baseline Comparison (Gate 3 / Gate 4 / Sales Calc)
   commercialBenchmark?: ProjectCommercialBenchmark | null;
+
+  // Official EU CBAM Forecast Configuration & Frozen Snapshot (for Financial Dept Forecast vs Actual)
+  cbamConfig?: {
+    year: number;
+    periodKey: string;
+    etsPriceEur: number;
+    cbamFactor: number;
+    isProjectInEu: boolean;
+  };
+  cbamForecastYear?: number | null;
+  cbamForecastEtsPriceEur?: number | null;
+  cbamForecastFactor?: number | null;
+  cbamForecastTco2?: number | null;
+  cbamForecastEur?: number | null;
+  cbamForecastSteelEur?: number | null;
+  cbamForecastFlangeEur?: number | null;
+  cbamForecastTowerEur?: number | null;
   
   // Additional technical flags
   scrapRate: number;
@@ -840,6 +885,93 @@ export function generateCostBreakdownMatrix(
   return { proposal, matrix: sortedMatrix };
 }
 
+function enrichMatrixWithOfficialCbam(input: {
+  matrix: AwardingCostBreakdownBidder[];
+  projectCountry: string;
+  flangeCra?: string | null;
+  deliveryDate?: string | null;
+  cbamMaster: { parameters: CbamParameterRow[]; etsPrices: CbamEtsPriceRow[] };
+  overrideYear?: number | null;
+  overrideEtsPriceEur?: number | null;
+  overrideCbamFactor?: number | null;
+}): {
+  matrix: AwardingCostBreakdownBidder[];
+  cbamConfig: {
+    year: number;
+    periodKey: string;
+    etsPriceEur: number;
+    cbamFactor: number;
+    isProjectInEu: boolean;
+  };
+} {
+  const period = resolveProjectCbamPeriod(input.deliveryDate, input.cbamMaster.etsPrices);
+  const year = input.overrideYear || period.year;
+  const etsPriceEur = input.overrideEtsPriceEur ?? period.etsPriceEur;
+  const cbamFactor = input.overrideCbamFactor ?? period.cbamFactor;
+  const isProjectInEu = isEuCustomsTerritory(input.projectCountry);
+
+  const enriched = input.matrix
+    .map((b) => {
+      const flangeWeightTonnes =
+        b.flange > 0 && b.flangeRate > 0
+          ? Number((b.flange / b.flangeRate / 1000).toFixed(2))
+          : Number((b.steelGrossWeight * 0.085).toFixed(2));
+
+      const evalRes = evaluateBidderCbam({
+        projectCountry: input.projectCountry,
+        supplierName: b.supplierName,
+        steelMill: b.steelMill,
+        flangeSource: input.flangeCra,
+        steelGrossWeightTonnes: b.steelGrossWeight,
+        flangeWeightTonnes,
+        year,
+        etsPriceEur,
+        cbamFactorOverride: cbamFactor,
+        parameters: input.cbamMaster.parameters,
+      });
+
+      const cbamSteel = evalRes.steel.costEur;
+      const cbamFlange = evalRes.flange.costEur;
+      const cbamTower = evalRes.tower.costEur;
+      const total = Math.round(b.landedCost + cbamSteel + cbamFlange + cbamTower);
+
+      return {
+        ...b,
+        flangeWeightTonnes,
+        cbamSteel,
+        cbamFlange,
+        cbamTower,
+        cbamSteelTco2: evalRes.steel.chargeableTco2,
+        cbamFlangeTco2: evalRes.flange.chargeableTco2,
+        cbamTowerTco2: evalRes.tower.chargeableTco2,
+        cbamTotalTco2: evalRes.totalTco2,
+        cbamBorderCase: evalRes.borderCase,
+        cbamManufacturerCountry: evalRes.manufacturerCountry,
+        cbamSteelOrigin: evalRes.steelOriginCountry,
+        cbamFlangeOrigin: evalRes.flangeOriginCountry,
+        total,
+      };
+    })
+    .sort((a, b) => a.total - b.total);
+
+  return {
+    matrix: enriched,
+    cbamConfig: {
+      year,
+      periodKey: period.periodKey,
+      etsPriceEur,
+      cbamFactor,
+      isProjectInEu,
+    },
+  };
+}
+
+export const getCbamMasterConfig = createServerFn({ method: "GET" }).handler(
+  async (): Promise<{ parameters: CbamParameterRow[]; etsPrices: CbamEtsPriceRow[] }> => {
+    return loadCbamMasterData();
+  }
+);
+
 export const getAwardingProjects = createServerFn({ method: "GET" }).handler(async (): Promise<AwardingProject[]> => {
   // 1. Fetch raw master schedule EXWORKS projects
   const msRows = await db
@@ -883,7 +1015,7 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
   const decisions = await db.select().from(dbAwardingDecisions);
   const decisionMap = new Map(decisions.map(d => [d.projectKey, d]));
 
-  // 4. Fetch Logistics Evaluations, Items, Capa Planning schedules, Saved Allocations, Comments, Audit Log & Commercial Benchmarks
+  // 4. Fetch Logistics Evaluations, Items, Capa Planning schedules, Saved Allocations, Comments, Audit Log, Commercial Benchmarks & CBAM Master
   const [
     logisticsEvals,
     logisticsItems,
@@ -892,6 +1024,7 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
     savedComments,
     auditLogRows,
     benchmarkResolver,
+    cbamMaster,
   ] = await Promise.all([
     db.select().from(dbProjectLogisticsEvaluations),
     db.select().from(dbProjectLogisticsItems),
@@ -900,6 +1033,7 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
     db.select().from(dbAwardingComments),
     db.select().from(dbAwardingAuditLog).orderBy(asc(dbAwardingAuditLog.createdAt)).catch(() => []),
     loadCommercialBenchmarkResolver(),
+    loadCbamMasterData(),
   ]);
 
   const auditHistoryByKey = new Map<string, AwardingHistoryEvent[]>();
@@ -1100,7 +1234,7 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       (rfq.status === "Adjudicado" ? "awarded" : hasAllFourPillars ? "ready_for_sb" : "pending");
     const isRfqAwarded = resolvedRfqStatus === "awarded" || resolvedRfqStatus === "approved" || resolvedRfqStatus === "awarded_conditional";
 
-    const { proposal, matrix } = generateCostBreakdownMatrix(
+    const { proposal, matrix: rawMatrix } = generateCostBreakdownMatrix(
       projName,
       "Europe",
       towerModelStr,
@@ -1109,6 +1243,17 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       rfq.manufacturerName || "Qualified Tower Manufacturer",
       isRfqAwarded
     );
+
+    const { matrix, cbamConfig } = enrichMatrixWithOfficialCbam({
+      matrix: rawMatrix,
+      projectCountry: "Europe",
+      flangeCra: proposal.flangeCra,
+      deliveryDate: "2026-12-15",
+      cbamMaster,
+      overrideYear: existingDecision?.cbamForecastYear,
+      overrideEtsPriceEur: existingDecision?.cbamForecastEtsPriceEur,
+      overrideCbamFactor: existingDecision?.cbamForecastFactor,
+    });
 
     if (projectAllocations.length > 0) {
       const uniqueSuppliers = Array.from(new Set(projectAllocations.map(a => a.supplierName)));
@@ -1157,6 +1302,15 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
         country: "Europe",
         wtgCount: wtg,
       }),
+      cbamConfig,
+      cbamForecastYear: existingDecision?.cbamForecastYear ?? null,
+      cbamForecastEtsPriceEur: existingDecision?.cbamForecastEtsPriceEur ?? null,
+      cbamForecastFactor: existingDecision?.cbamForecastFactor ?? null,
+      cbamForecastTco2: existingDecision?.cbamForecastTco2 ?? null,
+      cbamForecastEur: existingDecision?.cbamForecastEur ?? null,
+      cbamForecastSteelEur: existingDecision?.cbamForecastSteelEur ?? null,
+      cbamForecastFlangeEur: existingDecision?.cbamForecastFlangeEur ?? null,
+      cbamForecastTowerEur: existingDecision?.cbamForecastTowerEur ?? null,
       rationale: existingDecision?.rationale || "Validated via Conversion Supplier Portal with verified Gross Weight & process scrap rates.",
       executiveNotes: existingDecision?.executiveNotes,
       conditionalConditions: (existingDecision?.status === "awarded_conditional" ? existingDecision?.executiveNotes : null) || null,
@@ -1164,7 +1318,7 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       scrapRate: 5.0,
       flangeCurrency: rfq.flangeCurrency || "EUR",
       flangeExchangeRate: Number(rfq.flangeExchangeRate) || 1.0,
-      cbamApplicable: false,
+      cbamApplicable: cbamConfig.isProjectInEu,
       carbonScore: "Low",
       logisticsEvaluation: logisticsEvalData,
       awardProposal: proposal,
@@ -1366,6 +1520,17 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
         : `Split Award (${uniqueSuppliers.join(" + ")})`;
     }
 
+    const { matrix: enrichedMatrix, cbamConfig } = enrichMatrixWithOfficialCbam({
+      matrix,
+      projectCountry: country,
+      flangeCra: proposal.flangeCra,
+      deliveryDate,
+      cbamMaster,
+      overrideYear: existingDecision?.cbamForecastYear,
+      overrideEtsPriceEur: existingDecision?.cbamForecastEtsPriceEur,
+      overrideCbamFactor: existingDecision?.cbamForecastFactor,
+    });
+
     const defaultRationale = isCapaAwarded
       ? `Pre-classified as Awarded from Capa Planning (${capaOrdered || "Ordered"}).`
       : "Planned in Master Schedule; awaiting quoted Conversion RFQ for Sourcing Board review.";
@@ -1408,6 +1573,15 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
         country,
         wtgCount: wtg,
       }),
+      cbamConfig,
+      cbamForecastYear: existingDecision?.cbamForecastYear ?? null,
+      cbamForecastEtsPriceEur: existingDecision?.cbamForecastEtsPriceEur ?? null,
+      cbamForecastFactor: existingDecision?.cbamForecastFactor ?? null,
+      cbamForecastTco2: existingDecision?.cbamForecastTco2 ?? null,
+      cbamForecastEur: existingDecision?.cbamForecastEur ?? null,
+      cbamForecastSteelEur: existingDecision?.cbamForecastSteelEur ?? null,
+      cbamForecastFlangeEur: existingDecision?.cbamForecastFlangeEur ?? null,
+      cbamForecastTowerEur: existingDecision?.cbamForecastTowerEur ?? null,
       rationale: existingDecision?.rationale || defaultRationale,
       executiveNotes: existingDecision?.executiveNotes || null,
       conditionalConditions: (existingDecision?.status === "awarded_conditional" ? existingDecision?.executiveNotes : null) || null,
@@ -1415,11 +1589,11 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       scrapRate: 5.0,
       flangeCurrency: "EUR",
       flangeExchangeRate: 1.0,
-      cbamApplicable: country !== "Spain",
+      cbamApplicable: cbamConfig.isProjectInEu,
       carbonScore: "Low",
       logisticsEvaluation: logisticsEvalData,
       awardProposal: proposal,
-      costBreakdownMatrix: matrix,
+      costBreakdownMatrix: enrichedMatrix,
       decisionMatrix: generateDecisionMatrix(mfr, ms.towerManufacturerCountry || "TBD", costPerTower, wtg, deliveryDate, region),
       comments: [
         ...generateInitialComments(projectName, mfr, resolvedStatus, existingDecision),
@@ -1437,6 +1611,51 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
   return projects;
 });
 
+const VP_USER_IDS = new Set([
+  "roberto-de-castro-awarding",
+  "roberto-de-castro-director",
+]);
+
+const LOCKED_DECISION_STATUSES = new Set<string>([
+  "pending_vp_approval",
+  "awarded",
+  "approved",
+  "awarded_conditional",
+]);
+
+function isAuthoritativeVpUser(actorUserId?: string, actorRole?: string): boolean {
+  if (actorUserId && VP_USER_IDS.has(actorUserId)) return true;
+  return (actorRole || "").toLowerCase().includes("vice president");
+}
+
+async function resolveVerifiedAwardingActor(fallback: {
+  actorUserId?: string;
+  actorName?: string;
+  actorRole?: string;
+}): Promise<{ actorUserId: string; actorName: string; actorRole: string; actorIsVp: boolean }> {
+  const session = await getServerSessionUser();
+  if (session.user) {
+    return {
+      actorUserId: session.user.id,
+      actorName: session.user.name,
+      actorRole: session.user.roleTitle,
+      actorIsVp: session.user.isVp || isAuthoritativeVpUser(session.user.id, session.user.roleTitle),
+    };
+  }
+  if (session.ssoConfigured) {
+    throw new Error("Authentication required. Please sign in with your Nordex Microsoft Entra ID account.");
+  }
+  const actorUserId = fallback.actorUserId || "unknown-user";
+  const actorName = fallback.actorName || "Nordex User";
+  const actorRole = fallback.actorRole || "Procurement";
+  return {
+    actorUserId,
+    actorName,
+    actorRole,
+    actorIsVp: isAuthoritativeVpUser(actorUserId, actorRole),
+  };
+}
+
 export const saveAwardingDecision = createServerFn({ method: "POST" })
   .inputValidator((d: {
     projectKey: string;
@@ -1452,13 +1671,41 @@ export const saveAwardingDecision = createServerFn({ method: "POST" })
     targetBudgetEur?: number;
     finalAwardedEur?: number;
     awardedManufacturer?: string;
+    cbamForecastYear?: number;
+    cbamForecastEtsPriceEur?: number;
+    cbamForecastFactor?: number;
+    cbamForecastTco2?: number;
+    cbamForecastEur?: number;
+    cbamForecastSteelEur?: number;
+    cbamForecastFlangeEur?: number;
+    cbamForecastTowerEur?: number;
     rationale?: string;
     executiveNotes?: string;
   }) => d)
   .handler(async ({ data }) => {
     await ensureAwardingGovernanceSchema();
 
-    if ((data.vpAction === "vp_approve" || data.vpAction === "vp_reject") && !data.isVpUser) {
+    const { actorUserId, actorName, actorRole, actorIsVp } = await resolveVerifiedAwardingActor({
+      actorUserId: data.actorUserId,
+      actorName: data.actorName || data.approvedBy,
+      actorRole: data.actorRole,
+    });
+
+    const isFinalAward =
+      data.status === "awarded" || data.status === "approved" || data.status === "awarded_conditional";
+    const isPendingVp = data.status === "pending_vp_approval" || data.vpAction === "submit_for_vp";
+    const isVpApprove = data.vpAction === "vp_approve";
+    const isVpReject = data.vpAction === "vp_reject";
+
+    // Rule 1: Segregation of Duties — VP cannot propose/submit awarding allocations
+    if (actorIsVp && isPendingVp) {
+      throw new Error(
+        "Vice President cannot propose or submit a supplier awarding allocation. Only Buyers can assign suppliers and submit for VP approval."
+      );
+    }
+
+    // Rule 2: Only the Vice President can approve, conditionally approve, or reject as VP
+    if ((isVpApprove || isVpReject || isFinalAward) && !actorIsVp) {
       throw new Error("Only the Vice President (VP) can execute final VP approval or rejection.");
     }
 
@@ -1470,15 +1717,30 @@ export const saveAwardingDecision = createServerFn({ method: "POST" })
 
     const prev = existing[0] ?? null;
     const now = new Date().toISOString();
-    const actorUserId = data.actorUserId || "unknown-user";
-    const actorName = data.actorName || data.approvedBy || "Nordex User";
-    const actorRole = data.actorRole || "Procurement";
 
-    const isFinalAward =
-      data.status === "awarded" || data.status === "approved" || data.status === "awarded_conditional";
-    const isPendingVp = data.status === "pending_vp_approval" || data.vpAction === "submit_for_vp";
-    const isVpApprove = data.vpAction === "vp_approve";
-    const isVpReject = data.vpAction === "vp_reject";
+    // Rule 3: Strict immutability once submitted to VP or already awarded — non-VP users cannot modify/undo
+    if (prev && LOCKED_DECISION_STATUSES.has(prev.status) && !actorIsVp) {
+      throw new Error(
+        "This project is locked pending VP approval or already awarded. No modifications are permitted unless the VP rejects the project."
+      );
+    }
+
+    // Rule 4: VP can only approve/reject projects that were submitted by a Buyer (or finalize conditional awards)
+    if (
+      actorIsVp &&
+      (isVpApprove || isVpReject) &&
+      prev?.status !== "pending_vp_approval" &&
+      prev?.status !== "awarded_conditional"
+    ) {
+      throw new Error(
+        "Vice President can only approve or reject projects that have been submitted for VP approval by a Buyer."
+      );
+    }
+
+    // Rule 5: Already finalized awards cannot be overwritten
+    if (prev && (prev.status === "awarded" || prev.status === "approved")) {
+      throw new Error("This project has already been finalized and approved by the VP and is permanently locked.");
+    }
 
     // Preserve who performed the awarding separately from who approved as VP
     const nextAwardedByUserId = isPendingVp
@@ -1515,28 +1777,28 @@ export const saveAwardingDecision = createServerFn({ method: "POST" })
 
     const nextVpStatus: AwardingVpStatus | null = isPendingVp
       ? "pending_vp"
-      : isVpApprove || (isFinalAward && data.isVpUser)
+      : isVpApprove || (isFinalAward && actorIsVp)
         ? "vp_approved"
         : isVpReject
           ? "vp_rejected"
           : (prev?.vpStatus as AwardingVpStatus | null) ?? null;
 
     const nextVpApprovedByUserId =
-      isVpApprove || isVpReject || (isFinalAward && data.isVpUser)
+      isVpApprove || isVpReject || (isFinalAward && actorIsVp)
         ? actorUserId
         : isPendingVp
           ? null
           : (prev?.vpApprovedByUserId ?? null);
 
     const nextVpApprovedByName =
-      isVpApprove || isVpReject || (isFinalAward && data.isVpUser)
+      isVpApprove || isVpReject || (isFinalAward && actorIsVp)
         ? actorName
         : isPendingVp
           ? null
           : (prev?.vpApprovedByName ?? null);
 
     const nextVpApprovedAt =
-      isVpApprove || isVpReject || (isFinalAward && data.isVpUser)
+      isVpApprove || isVpReject || (isFinalAward && actorIsVp)
         ? now
         : isPendingVp
           ? null
@@ -1570,6 +1832,14 @@ export const saveAwardingDecision = createServerFn({ method: "POST" })
           targetBudgetEur: data.targetBudgetEur,
           finalAwardedEur: data.finalAwardedEur,
           awardedManufacturer: data.awardedManufacturer,
+          cbamForecastYear: data.cbamForecastYear ?? prev.cbamForecastYear,
+          cbamForecastEtsPriceEur: data.cbamForecastEtsPriceEur ?? prev.cbamForecastEtsPriceEur,
+          cbamForecastFactor: data.cbamForecastFactor ?? prev.cbamForecastFactor,
+          cbamForecastTco2: data.cbamForecastTco2 ?? prev.cbamForecastTco2,
+          cbamForecastEur: data.cbamForecastEur ?? prev.cbamForecastEur,
+          cbamForecastSteelEur: data.cbamForecastSteelEur ?? prev.cbamForecastSteelEur,
+          cbamForecastFlangeEur: data.cbamForecastFlangeEur ?? prev.cbamForecastFlangeEur,
+          cbamForecastTowerEur: data.cbamForecastTowerEur ?? prev.cbamForecastTowerEur,
           rationale: data.rationale,
           executiveNotes: data.executiveNotes,
           updatedAt: now,
@@ -1595,6 +1865,14 @@ export const saveAwardingDecision = createServerFn({ method: "POST" })
         targetBudgetEur: data.targetBudgetEur,
         finalAwardedEur: data.finalAwardedEur,
         awardedManufacturer: data.awardedManufacturer,
+        cbamForecastYear: data.cbamForecastYear ?? null,
+        cbamForecastEtsPriceEur: data.cbamForecastEtsPriceEur ?? null,
+        cbamForecastFactor: data.cbamForecastFactor ?? null,
+        cbamForecastTco2: data.cbamForecastTco2 ?? null,
+        cbamForecastEur: data.cbamForecastEur ?? null,
+        cbamForecastSteelEur: data.cbamForecastSteelEur ?? null,
+        cbamForecastFlangeEur: data.cbamForecastFlangeEur ?? null,
+        cbamForecastTowerEur: data.cbamForecastTowerEur ?? null,
         rationale: data.rationale,
         executiveNotes: data.executiveNotes,
         createdAt: now,
@@ -1733,6 +2011,33 @@ export const saveAwardingAllocations = createServerFn({ method: "POST" })
     await ensureAwardingGovernanceSchema();
     const now = new Date().toISOString();
 
+    // Resolve authenticated actor from server-side Entra ID session (when active)
+    const { actorUserId, actorName, actorRole, actorIsVp } = await resolveVerifiedAwardingActor({
+      actorUserId: data.actorUserId,
+      actorName: data.actorName,
+      actorRole: data.actorRole,
+    });
+
+    // Rule 1: Segregation of Duties — Vice President cannot select/modify supplier allocations
+    if (actorIsVp) {
+      throw new Error(
+        "Vice President cannot select or modify tower manufacturer allocations. Only Buyers can assign suppliers."
+      );
+    }
+
+    // Rule 2: Strict immutability once submitted for VP approval or already awarded
+    const existingDecision = await db
+      .select()
+      .from(dbAwardingDecisions)
+      .where(eq(dbAwardingDecisions.projectKey, data.projectKey))
+      .limit(1);
+
+    if (existingDecision[0] && LOCKED_DECISION_STATUSES.has(existingDecision[0].status)) {
+      throw new Error(
+        "Tower manufacturer selection is locked while the project is pending VP approval or already awarded. Modifications are only allowed if the VP rejects the project."
+      );
+    }
+
     await db
       .delete(dbAwardingAllocations)
       .where(eq(dbAwardingAllocations.projectKey, data.projectKey));
@@ -1766,12 +2071,6 @@ export const saveAwardingAllocations = createServerFn({ method: "POST" })
 
     const totalAssignedCost = active.reduce((sum, a) => sum + a.wtgCount * a.unitCostEur, 0);
 
-    const existingDecision = await db
-      .select()
-      .from(dbAwardingDecisions)
-      .where(eq(dbAwardingDecisions.projectKey, data.projectKey))
-      .limit(1);
-
     if (existingDecision.length > 0 && summaryLabel) {
       await db
         .update(dbAwardingDecisions)
@@ -1792,9 +2091,9 @@ export const saveAwardingAllocations = createServerFn({ method: "POST" })
         projectKey: data.projectKey,
         projectName: data.projectName,
         action: active.length > 0 ? "SUPPLIER_ALLOCATED" : "ALLOCATIONS_CLEARED",
-        actorUserId: data.actorUserId || "unknown-user",
-        actorName: data.actorName || "Nordex User",
-        actorRole: data.actorRole || "Procurement",
+        actorUserId,
+        actorName,
+        actorRole,
         previousStatus: existingDecision[0]?.status ?? null,
         newStatus: existingDecision[0]?.status ?? "pending",
         details:
