@@ -12,6 +12,7 @@ import {
   Settings,
   Wind,
   Coins,
+  Layers,
 } from "lucide-react";
 
 import {
@@ -44,6 +45,7 @@ export function AppSidebar() {
       items: [
         { url: "/dashboard", icon: LayoutDashboard, label: t("nav.dashboard") },
         { url: "/projects", icon: FolderKanban, label: t("nav.projects") },
+        { url: "/towers", icon: Layers, label: "Tower Catalog" },
       ],
     },
     {

@@ -23,16 +23,16 @@ export type RoleDef = {
 export const ROLES: RoleDef[] = [
   {
     id: "director",
-    routes: ["/dashboard", "/projects", "/steel", "/flanges", "/internals", "/conversion", "/awarding", "/financial", "/users"],
+    routes: ["/dashboard", "/projects", "/towers", "/steel", "/flanges", "/internals", "/conversion", "/awarding", "/financial", "/users"],
     defaultRoute: "/dashboard",
     accent: "var(--color-primary)",
   },
-  { id: "steel",      routes: ["/dashboard", "/steel", "/projects"],      defaultRoute: "/steel",      accent: "var(--color-chart-1)" },
-  { id: "flanges",    routes: ["/dashboard", "/flanges", "/projects"],    defaultRoute: "/flanges",    accent: "var(--color-chart-4)" },
-  { id: "internals",  routes: ["/dashboard", "/internals", "/projects"],  defaultRoute: "/internals",  accent: "var(--color-chart-5)" },
-  { id: "conversion", routes: ["/dashboard", "/conversion", "/projects", "/awarding"], defaultRoute: "/conversion", accent: "var(--color-warning)" },
-  { id: "awarding",   routes: ["/dashboard", "/awarding", "/projects", "/users"],   defaultRoute: "/awarding",   accent: "var(--color-success)" },
-  { id: "financial",  routes: ["/dashboard", "/financial", "/projects"],  defaultRoute: "/financial",  accent: "var(--color-chart-3)" },
+  { id: "steel",      routes: ["/dashboard", "/steel", "/projects", "/towers"],      defaultRoute: "/steel",      accent: "var(--color-chart-1)" },
+  { id: "flanges",    routes: ["/dashboard", "/flanges", "/projects", "/towers"],    defaultRoute: "/flanges",    accent: "var(--color-chart-4)" },
+  { id: "internals",  routes: ["/dashboard", "/internals", "/projects", "/towers"],  defaultRoute: "/internals",  accent: "var(--color-chart-5)" },
+  { id: "conversion", routes: ["/dashboard", "/conversion", "/projects", "/towers", "/awarding"], defaultRoute: "/conversion", accent: "var(--color-warning)" },
+  { id: "awarding",   routes: ["/dashboard", "/awarding", "/projects", "/towers", "/users"],   defaultRoute: "/awarding",   accent: "var(--color-success)" },
+  { id: "financial",  routes: ["/dashboard", "/financial", "/projects", "/towers"],  defaultRoute: "/financial",  accent: "var(--color-chart-3)" },
 ];
 
 export interface UserProfile {

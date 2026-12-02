@@ -1270,5 +1270,131 @@ export const dbInternalsCategories = schema03Entrega.table("db_internals_categor
   createdAt: text("created_at").notNull(),
 });
 
+// =============================================================================
+// MTF Tower Engineering Master Catalog (PDF Drawings & For Procurement Excels)
+// =============================================================================
+
+export interface TowerEngineeringExtraMetadata {
+  total_files_in_folder?: number;
+  sheets_read?: string[];
+  pdf_info?: Record<string, string | number | boolean | null | string[] | Record<string, string>>;
+}
+
+export const dbTowerEngineeringMaster = schema03Entrega.table("db_tower_engineering_master", {
+  id: text("id").primaryKey(), // Deterministic: "<TOWER_CODE_NORM>::<DESIGN_NORM>"
+  towerCode: text("tower_code").notNull(), // e.g. "TS105-04", "TCS164B-00 (N20)", "TS999-75"
+  folderName: text("folder_name").notNull(),
+  towerFamily: text("tower_family").notNull(), // 'TS' | 'TCS' | 'TC' | 'Other'
+  designNorm: text("design_norm").notNull().default("IEC"), // 'IEC' | 'DIBt'
+  platform: text("platform"), // e.g. "Delta4000", "Delta", "NXT10"
+  turbineModels: text("turbine_models"), // e.g. "N155/5.X, N163/6.X"
+  drawingNumber: text("drawing_number"), // Official drawing no (e.g. "01430-E0005740380", "9027681")
+  drawingRevision: text("drawing_revision"),
+  statusCode: text("status_code").notNull(), // '50' | '40' | '25' | 'FINAL_PDF' | 'PREDESIGN_FINAL' | 'PROC_FINAL' | 'PROC' | 'DEV' | 'MLC_ONLY' | 'EMPTY' | 'OTHER'
+  statusLabel: text("status_label").notNull(), // e.g. "Status 50: Serial production", "Status 40: First wind farm 0-series", "Status 25: Prototype"
+  maturityStage: text("maturity_stage").notNull(),
+  sourceType: text("source_type").notNull(), // 'FINAL_PDF' | 'PROCUREMENT_EXCEL' | 'PROCUREMENT_EXCEL_ARCHIVED' | 'MLC_EXCEL' | 'NONE'
+  sourceFile: text("source_file"),
+  companionFile: text("companion_file"),
+  documentDate: text("document_date"),
+  sectionsCount: integer("sections_count"),
+  hubHeightM: real("hub_height_m"),
+  tipHeightM: real("tip_height_m"),
+  towerTotalLengthM: real("tower_total_length_m"),
+  maxOuterDiameterM: real("max_outer_diameter_m"),
+  topOuterDiameterM: real("top_outer_diameter_m"),
+  bottomOuterDiameterM: real("bottom_outer_diameter_m"),
+  maxSectionLengthM: real("max_section_length_m"),
+  maxSectionLengthTopM: real("max_section_length_top_m"),
+  maxSectionLengthMidBotM: real("max_section_length_mid_bot_m"),
+  maxSectionWeightT: real("max_section_weight_t"),
+  maxPlateThicknessMm: real("max_plate_thickness_mm"),
+  minPlateThicknessMm: real("min_plate_thickness_mm"),
+  steelWeightNetT: real("steel_weight_net_t"),
+  steelWeightWithTolT: real("steel_weight_with_tol_t"),
+  flangesWeightKg: real("flanges_weight_kg"),
+  flangesWeightGrossKg: real("flanges_weight_gross_kg"),
+  paintingWeightT: real("painting_weight_t"),
+  internalsWeightT: real("internals_weight_t"),
+  totalWeightWithIntTolT: real("total_weight_with_int_tol_t"),
+  totalSurfaceM2: real("total_surface_m2"),
+  totalWeldingLengthM: real("total_welding_length_m"),
+  steelGrades: text("steel_grades"),
+  notchClass: text("notch_class"),
+  eigenfrequencyElasticHz: real("eigenfrequency_elastic_hz"),
+  eigenfrequencyRigidHz: real("eigenfrequency_rigid_hz"),
+  damper2Ef: text("damper_2_ef"),
+  rnaMassKg: real("rna_mass_kg"),
+  anchorCageDrawing: text("anchor_cage_drawing"),
+  loadsNote: text("loads_note"),
+  platesCount: integer("plates_count").default(0),
+  flangesCount: integer("flanges_count").default(0),
+  extraMetadata: jsonb("extra_metadata").$type<TowerEngineeringExtraMetadata>(),
+  extractedAt: timestamp("extracted_at", { withTimezone: true, mode: "string" }).defaultNow(),
+});
+
+export const dbTowerEngineeringSections = schema03Entrega.table("db_tower_engineering_sections", {
+  id: text("id").primaryKey(), // "<towerMasterId>::S<sectionNumber>"
+  towerMasterId: text("tower_master_id")
+    .notNull()
+    .references(() => dbTowerEngineeringMaster.id, { onDelete: "cascade" }),
+  sectionNumber: integer("section_number").notNull(),
+  sectionLabel: text("section_label").notNull(),
+  lengthM: real("length_m"),
+  weightNetT: real("weight_net_t"),
+  weightWithTolT: real("weight_with_tol_t"),
+  paintingWeightT: real("painting_weight_t"),
+  internalsWeightT: real("internals_weight_t"),
+  totalWeightT: real("total_weight_t"),
+  surfaceM2: real("surface_m2"),
+  maxOuterDiameterMm: real("max_outer_diameter_mm"),
+  minOuterDiameterMm: real("min_outer_diameter_mm"),
+  maxThicknessMm: real("max_thickness_mm"),
+  platesCount: integer("plates_count").default(0),
+});
+
+export const dbTowerEngineeringFlanges = schema03Entrega.table("db_tower_engineering_flanges", {
+  id: text("id").primaryKey(), // "<towerMasterId>::F<flangeIndex>"
+  towerMasterId: text("tower_master_id")
+    .notNull()
+    .references(() => dbTowerEngineeringMaster.id, { onDelete: "cascade" }),
+  flangeIndex: integer("flange_index").notNull(),
+  flangeName: text("flange_name").notNull(),
+  boltCount: integer("bolt_count"),
+  boltSize: text("bolt_size"),
+  boltCircleDiameterMm: real("bolt_circle_diameter_mm"),
+  flangeHeightMm: real("flange_height_mm"),
+  flangeWidthMm: real("flange_width_mm"),
+  outerDiameterMm: real("outer_diameter_mm"),
+  middleDiameterMm: real("middle_diameter_mm"),
+  weightGrossKg: real("weight_gross_kg"),
+  weightNetKg: real("weight_net_kg"),
+  steelGrade: text("steel_grade"),
+  drawingNumber: text("drawing_number"),
+});
+
+export const dbTowerEngineeringShells = schema03Entrega.table("db_tower_engineering_shells", {
+  id: text("id").primaryKey(), // "<towerMasterId>::P<ringOrder>"
+  towerMasterId: text("tower_master_id")
+    .notNull()
+    .references(() => dbTowerEngineeringMaster.id, { onDelete: "cascade" }),
+  ringOrder: integer("ring_order").notNull(),
+  sectionNumber: integer("section_number"),
+  itemLabel: text("item_label").notNull(),
+  itemType: text("item_type").notNull(), // 'plate' | 'flange' | 'flange_neck'
+  heightMm: real("height_mm"),
+  thicknessMm: real("thickness_mm"),
+  thicknessTopTolMm: real("thickness_top_tol_mm"),
+  thicknessBotTolMm: real("thickness_bot_tol_mm"),
+  middleDiameterMm: real("middle_diameter_mm"),
+  outerDiameterMm: real("outer_diameter_mm"),
+  elevationTopMm: real("elevation_top_mm"),
+  steelGrade: text("steel_grade"),
+  surfaceM2: real("surface_m2"),
+  weldingLengthM: real("welding_length_m"),
+  weightKg: real("weight_kg"),
+  weightNetKg: real("weight_net_kg"),
+});
+
 
 

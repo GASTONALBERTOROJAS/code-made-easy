@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as UsersRouteImport } from './routes/users'
+import { Route as TowersRouteImport } from './routes/towers'
 import { Route as SteelRouteImport } from './routes/steel'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as ProjectsRouteImport } from './routes/projects'
@@ -57,6 +58,11 @@ import { Route as FlangesContractsIdRouteImport } from './routes/flanges/contrac
 const UsersRoute = UsersRouteImport.update({
   id: '/users',
   path: '/users',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TowersRoute = TowersRouteImport.update({
+  id: '/towers',
+  path: '/towers',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SteelRoute = SteelRouteImport.update({
@@ -287,6 +293,7 @@ export interface FileRoutesByFullPath {
   '/projects': typeof ProjectsRouteWithChildren
   '/settings': typeof SettingsRoute
   '/steel': typeof SteelRouteWithChildren
+  '/towers': typeof TowersRoute
   '/users': typeof UsersRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/conversion/rules': typeof ConversionRulesRoute
@@ -330,6 +337,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/logistics': typeof LogisticsRoute
   '/settings': typeof SettingsRoute
+  '/towers': typeof TowersRoute
   '/users': typeof UsersRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/conversion/rules': typeof ConversionRulesRoute
@@ -377,6 +385,7 @@ export interface FileRoutesById {
   '/projects': typeof ProjectsRouteWithChildren
   '/settings': typeof SettingsRoute
   '/steel': typeof SteelRouteWithChildren
+  '/towers': typeof TowersRoute
   '/users': typeof UsersRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/conversion/rules': typeof ConversionRulesRoute
@@ -425,6 +434,7 @@ export interface FileRouteTypes {
     | '/projects'
     | '/settings'
     | '/steel'
+    | '/towers'
     | '/users'
     | '/auth/callback'
     | '/conversion/rules'
@@ -468,6 +478,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/logistics'
     | '/settings'
+    | '/towers'
     | '/users'
     | '/auth/callback'
     | '/conversion/rules'
@@ -514,6 +525,7 @@ export interface FileRouteTypes {
     | '/projects'
     | '/settings'
     | '/steel'
+    | '/towers'
     | '/users'
     | '/auth/callback'
     | '/conversion/rules'
@@ -561,6 +573,7 @@ export interface RootRouteChildren {
   ProjectsRoute: typeof ProjectsRouteWithChildren
   SettingsRoute: typeof SettingsRoute
   SteelRoute: typeof SteelRouteWithChildren
+  TowersRoute: typeof TowersRoute
   UsersRoute: typeof UsersRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   FlangesAnalysisRoute: typeof FlangesAnalysisRoute
@@ -582,6 +595,13 @@ declare module '@tanstack/react-router' {
       path: '/users'
       fullPath: '/users'
       preLoaderRoute: typeof UsersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/towers': {
+      id: '/towers'
+      path: '/towers'
+      fullPath: '/towers'
+      preLoaderRoute: typeof TowersRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/steel': {
@@ -980,6 +1000,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProjectsRoute: ProjectsRouteWithChildren,
   SettingsRoute: SettingsRoute,
   SteelRoute: SteelRouteWithChildren,
+  TowersRoute: TowersRoute,
   UsersRoute: UsersRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   FlangesAnalysisRoute: FlangesAnalysisRoute,

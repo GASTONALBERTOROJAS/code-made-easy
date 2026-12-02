@@ -1,0 +1,108 @@
+import { createServerFn } from "@tanstack/react-start";
+import { db } from "@/db";
+import {
+  dbTowerEngineeringMaster,
+  dbTowerEngineeringSections,
+  dbTowerEngineeringFlanges,
+  dbTowerEngineeringShells,
+} from "@/db/migrations/schema";
+import { asc, eq } from "drizzle-orm";
+import { z } from "zod";
+
+export type TowerEngineeringSummary = typeof dbTowerEngineeringMaster.$inferSelect;
+export type TowerEngineeringSection = typeof dbTowerEngineeringSections.$inferSelect;
+export type TowerEngineeringFlange = typeof dbTowerEngineeringFlanges.$inferSelect;
+export type TowerEngineeringShell = typeof dbTowerEngineeringShells.$inferSelect;
+
+export interface TowerEngineeringDetail {
+  tower: TowerEngineeringSummary;
+  sections: TowerEngineeringSection[];
+  flanges: TowerEngineeringFlange[];
+  shells: TowerEngineeringShell[];
+}
+
+export interface TowerCatalogResponse {
+  towers: TowerEngineeringSummary[];
+  stats: {
+    totalRecords: number;
+    uniqueTowerCodes: number;
+    withSectionsData: number;
+    byStatus: Record<string, number>;
+    bySourceType: Record<string, number>;
+    byFamily: Record<string, number>;
+  };
+}
+
+export const getTowerEngineeringCatalog = createServerFn({ method: "GET" }).handler(
+  async (): Promise<TowerCatalogResponse> => {
+    const rows = await db
+      .select()
+      .from(dbTowerEngineeringMaster)
+      .orderBy(asc(dbTowerEngineeringMaster.towerCode), asc(dbTowerEngineeringMaster.designNorm));
+
+    const byStatus: Record<string, number> = {};
+    const bySourceType: Record<string, number> = {};
+    const byFamily: Record<string, number> = {};
+    const uniqueCodes = new Set<string>();
+    let withSectionsData = 0;
+
+    for (const r of rows) {
+      uniqueCodes.add(r.towerCode);
+      byStatus[r.statusLabel] = (byStatus[r.statusLabel] || 0) + 1;
+      bySourceType[r.sourceType] = (bySourceType[r.sourceType] || 0) + 1;
+      byFamily[r.towerFamily] = (byFamily[r.towerFamily] || 0) + 1;
+      if ((r.sectionsCount ?? 0) > 0) withSectionsData++;
+    }
+
+    return {
+      towers: rows,
+      stats: {
+        totalRecords: rows.length,
+        uniqueTowerCodes: uniqueCodes.size,
+        withSectionsData,
+        byStatus,
+        bySourceType,
+        byFamily,
+      },
+    };
+  }
+);
+
+const towerDetailInputSchema = z.object({
+  id: z.string().min(1),
+});
+
+export type TowerDetailInput = z.infer<typeof towerDetailInputSchema>;
+
+export const getTowerEngineeringDetail = createServerFn({ method: "GET" })
+  .inputValidator((d: TowerDetailInput) => towerDetailInputSchema.parse(d))
+  .handler(async ({ data }): Promise<TowerEngineeringDetail | null> => {
+    const masterRows = await db
+      .select()
+      .from(dbTowerEngineeringMaster)
+      .where(eq(dbTowerEngineeringMaster.id, data.id))
+      .limit(1);
+
+    const tower = masterRows[0];
+    if (!tower) return null;
+
+    const [sections, flanges, shells] = await Promise.all([
+      db
+        .select()
+        .from(dbTowerEngineeringSections)
+        .where(eq(dbTowerEngineeringSections.towerMasterId, tower.id))
+        .orderBy(asc(dbTowerEngineeringSections.sectionNumber)),
+      db
+        .select()
+        .from(dbTowerEngineeringFlanges)
+        .where(eq(dbTowerEngineeringFlanges.towerMasterId, tower.id))
+        .orderBy(asc(dbTowerEngineeringFlanges.flangeIndex)),
+      db
+        .select()
+        .from(dbTowerEngineeringShells)
+        .where(eq(dbTowerEngineeringShells.towerMasterId, tower.id))
+        .orderBy(asc(dbTowerEngineeringShells.ringOrder)),
+    ]);
+
+    return { tower, sections, flanges, shells };
+  });
