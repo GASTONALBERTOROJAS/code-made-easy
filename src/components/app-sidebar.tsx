@@ -73,7 +73,6 @@ export function AppSidebar() {
             { url: "/flanges/rules", search: {}, label: t("nav.flanges.rules" as never) },
             { url: "/flanges/suppliers", search: {}, label: t("nav.flanges.suppliers" as never) },
             { url: "/flanges/analysis", search: {}, label: t("nav.flanges.analysis" as never) },
-            { url: "/flanges/catalog", search: {}, label: t("nav.flanges.catalog" as never) },
           ]
         },
         { 

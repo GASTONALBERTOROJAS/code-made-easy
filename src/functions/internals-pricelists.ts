@@ -11,6 +11,7 @@ import {
   dbInternalsSuppliers,
   dbInternalsTowerBomItems,
   dbMasterSchedule03Entrega,
+  dbInternalsAnchorCageFetMap,
 } from "@/db/migrations/schema";
 import { INTERNALS_CATEGORIES } from "@/lib/types";
 
@@ -110,6 +111,16 @@ export interface ComparisonSupplierQuote {
   deltaYoYPercent: number | null;
   manufacturingSite?: string | null;
   incoterm?: string | null;
+  bestCurrency?: "EUR" | "USD" | "CNY";
+  multiCurrency?: {
+    eur: number;
+    usd: number;
+    usdInEur: number;
+    cny: number;
+    cnyInEur: number;
+  };
+  capsIncluded?: string | null;
+  totalWeightKg?: number | null;
 }
 
 export interface ComparisonMatrixSubItem {
@@ -151,6 +162,11 @@ export interface ComparisonMatrixRow {
   quotes: Record<string, ComparisonSupplierQuote>;
   lowestLandedPrice: number;
   lowestSupplier: string;
+  fetType?: string | null;
+  fetRegion?: "INT" | "NAT" | null;
+  anchorCageScope?: "required" | "not_required_tcs" | "customer_scope_us" | "pending";
+  weightKg?: number | null;
+  mappedTowers?: string[];
 }
 
 export interface RegionalPvoRow {
@@ -428,25 +444,100 @@ export const getInternalsMarketIndices = createServerFn({ method: "GET" })
     }
   });
 
-// 4. Update Market Index (e.g. Copper LME or EUR/RMB)
+// 4. Update Market Index (e.g. Copper LME or EUR/USD / EUR/CNY)
 export const updateInternalsMarketIndex = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => updateMarketIndexSchema.parse(d))
   .handler(async ({ data }) => {
     try {
+      const defaults: Record<string, { name: string; unit: string; source: string }> = {
+        eur_usd: { name: "EUR / USD Exchange Rate", unit: "USD/EUR", source: "XE.com / Manual" },
+        eur_rmb: { name: "EUR / CNY Exchange Rate", unit: "CNY/EUR", source: "XE.com / Manual" },
+        copper_lme: { name: "Copper LME Cash", unit: "EUR/100kg", source: "LME" },
+      };
+      const meta = defaults[data.id] || { name: data.id, unit: "RATE", source: "Manual" };
       await db
-        .update(dbInternalsMarketIndices)
-        .set({
+        .insert(dbInternalsMarketIndices)
+        .values({
+          id: data.id,
+          name: meta.name,
           rate: data.rate,
+          unit: meta.unit,
+          source: meta.source,
           updatedAt: new Date(),
         })
-        .where(eq(dbInternalsMarketIndices.id, data.id));
+        .onConflictDoUpdate({
+          target: dbInternalsMarketIndices.id,
+          set: {
+            rate: data.rate,
+            updatedAt: new Date(),
+          },
+        });
 
       return { success: true };
-    } catch (err: any) {
-      console.error("Error updating market index:", err);
-      throw new Error("Could not update market index: " + err.message);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error("Error updating market index:", msg);
+      throw new Error("Could not update market index: " + msg);
     }
   });
+
+// 4b. Sync Live EUR/USD & EUR/CNY Exchange Rates (ECB / Frankfurter open feed; verifiable vs XE.com)
+export const syncInternalsLiveFxRates = createServerFn({ method: "POST" }).handler(
+  async (): Promise<{ success: boolean; eurUsd: number; eurCny: number; source: string; date: string }> => {
+    const response = await fetch("https://api.frankfurter.app/latest?from=EUR&to=USD,CNY");
+    if (!response.ok) {
+      throw new Error(`FX feed returned HTTP ${response.status}`);
+    }
+    const payload = (await response.json()) as {
+      date?: string;
+      rates?: { USD?: number; CNY?: number };
+    };
+    const eurUsd = Number(payload.rates?.USD);
+    const eurCny = Number(payload.rates?.CNY);
+    if (!Number.isFinite(eurUsd) || eurUsd <= 0 || !Number.isFinite(eurCny) || eurCny <= 0) {
+      throw new Error("Invalid exchange rate payload received");
+    }
+
+    const now = new Date();
+    await db
+      .insert(dbInternalsMarketIndices)
+      .values({
+        id: "eur_usd",
+        name: "EUR / USD Exchange Rate",
+        rate: eurUsd,
+        unit: "USD/EUR",
+        source: `ECB / XE (${payload.date || "live"})`,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: dbInternalsMarketIndices.id,
+        set: { rate: eurUsd, source: `ECB / XE (${payload.date || "live"})`, updatedAt: now },
+      });
+
+    await db
+      .insert(dbInternalsMarketIndices)
+      .values({
+        id: "eur_rmb",
+        name: "EUR / CNY Exchange Rate",
+        rate: eurCny,
+        unit: "CNY/EUR",
+        source: `ECB / XE (${payload.date || "live"})`,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: dbInternalsMarketIndices.id,
+        set: { rate: eurCny, source: `ECB / XE (${payload.date || "live"})`, updatedAt: now },
+      });
+
+    return {
+      success: true,
+      eurUsd,
+      eurCny,
+      source: "ECB / Frankfurter (verify on XE.com)",
+      date: payload.date || now.toISOString().slice(0, 10),
+    };
+  }
+);
 
 // 5. Get Comparison Matrix (Heart of Matrix View with Multi-Round & YoY Delta)
 export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
@@ -457,6 +548,8 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
     normFilter?: string;
     roundFilter?: string; // "ALL" | "Latest / Final" | "Round 1" | "Round 2" | "Contract 2026"
     groupBy?: "tower" | "component";
+    anchorCageView?: "tower" | "fet";
+    anchorCageRegion?: "INT" | "NAT";
   }) => d)
   .handler(async ({ data }): Promise<{
     rows: ComparisonMatrixRow[];
@@ -475,6 +568,7 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
     }[];
     availableRounds: string[];
     currentCopperRate: number;
+    fxRates?: { eurUsd: number; eurCny: number };
     destinationRegion: string;
     groupBy: "tower" | "component";
   }> => {
@@ -486,18 +580,18 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
         category === "Cable Clamps" ||
         category === "Powercable Clamps" ||
         category === "Tower Bolts" ||
-        category === "Small Parts";
+        category === "Small Parts" ||
+        category === "Anchor Cage";
       const groupBy: "tower" | "component" = data.groupBy || (isModularCategory ? "tower" : "component");
 
-      // 1. Get current copper rate
-      let copperRate = data.copperRateOverride;
-      if (!copperRate) {
-        const cuIndex = await db
-          .select()
-          .from(dbInternalsMarketIndices)
-          .where(eq(dbInternalsMarketIndices.id, "copper_lme"));
-        copperRate = cuIndex.length ? Number(cuIndex[0].rate) : 1245.55;
-      }
+      // 1. Get current market indices (Copper LME + EUR/USD + EUR/CNY)
+      const allMarketIndices = await db.select().from(dbInternalsMarketIndices);
+      const cuRow = allMarketIndices.find((m) => m.id === "copper_lme");
+      const eurUsdRow = allMarketIndices.find((m) => m.id === "eur_usd");
+      const eurCnyRow = allMarketIndices.find((m) => m.id === "eur_rmb");
+      const copperRate = data.copperRateOverride ?? (cuRow ? Number(cuRow.rate) : 1245.55);
+      const eurUsdRate = eurUsdRow && Number(eurUsdRow.rate) > 0 ? Number(eurUsdRow.rate) : 1.16;
+      const eurCnyRate = eurCnyRow && Number(eurCnyRow.rate) > 0 ? Number(eurCnyRow.rate) : 7.9;
 
       // 2. Get tariffs
       const tariffsRows = await db.select().from(dbInternalsTariffs);
@@ -524,6 +618,12 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
       let targetPricelists = allPricelists;
       if (roundFilter !== "ALL" && roundFilter !== "Latest / Final") {
         targetPricelists = allPricelists.filter((p) => p.round === roundFilter);
+      } else if (roundFilter === "Latest / Final") {
+        // For Anchor Cage (or any category with an explicit "Baseline 2026" alongside 2027 offers), keep latest year per supplier
+        const has2027 = allPricelists.some((p) => Number(p.year) >= 2027);
+        if (has2027 && category === "Anchor Cage") {
+          targetPricelists = allPricelists.filter((p) => p.round !== "Baseline 2026");
+        }
       }
 
       // Supplier metadata for columns (distinct offer per pricelist)
@@ -597,68 +697,42 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
         .where(sql`${dbInternalsPricelistItems.pricelistId} IN (${sql.join(targetPlIds.map(id => sql`${id}`), sql`, `)})`)
         .orderBy(asc(dbInternalsPricelistItems.id));
 
-      // Helper function to calculate item landed DAP
-      const calcItemQuote = (it: typeof dbInternalsPricelistItems.$inferSelect, pl: typeof dbInternalsPricelists.$inferSelect) => {
+      // Helper function to calculate exact item price from Price List (no synthetic freight/tariffs; logistics are separate)
+      const calcItemQuote = (it: typeof dbInternalsPricelistItems.$inferSelect, _pl: typeof dbInternalsPricelists.$inferSelect) => {
         const cuKg = Number(it.cuContentKg || 0);
         const hollow = Number(it.hollowPrice || 0);
         const cuPrice = Math.round(((cuKg * copperRate) / 100) * 100) / 100;
-        const exwPrice = Math.round((hollow + cuPrice) * 100) / 100;
+        const baseFromFields =
+          it.unitPriceExw !== null && Number(it.unitPriceExw) > 0
+            ? Number(it.unitPriceExw)
+            : it.fcaPrice !== null && Number(it.fcaPrice) > 0
+              ? Number(it.fcaPrice)
+              : hollow + cuPrice;
+        const exwPrice = Math.round(baseFromFields * 100) / 100;
 
         let isDirectDap = false;
-        let landedDap = 0;
-        let freight = 0;
-        let tariffAmount = 0;
-
-        const origin = pl.supplierCountry === "China" ? "CN" : pl.supplierCountry === "Poland" ? "PL" : (pl.supplierCountry === "Spain" ? "ES" : "DE");
-        const tariffKey = `${origin}_${destRegion}`;
+        let landedDap = exwPrice;
+        const freight = 0;
+        const tariffRate = 0;
+        const tariffAmount = 0;
 
         const isGermany = destRegion === "DE" || destRegion === "DEU" || destRegion === "Germany" || destRegion === "Alemania" || destRegion === "DEU/DNK";
         const isSpain = destRegion === "ES" || destRegion === "ESP" || destRegion === "Spain" || destRegion === "España" || destRegion === "ESP/PRT";
-        const isDenmark = destRegion === "DK" || destRegion === "DNK" || destRegion === "Denmark" || destRegion === "Dinamarca";
-        const isPoland = destRegion === "PL" || destRegion === "POL" || destRegion === "Poland" || destRegion === "Polonia";
-        const isPortugal = destRegion === "PT" || destRegion === "PRT" || destRegion === "Portugal";
-        const isFrance = destRegion === "FR" || destRegion === "FRA" || destRegion === "France" || destRegion === "Francia";
-        const isSweden = destRegion === "SE" || destRegion === "SWE" || destRegion === "Sweden" || destRegion === "Suecia";
         const isTurkey = destRegion === "TR" || destRegion === "TUR" || destRegion === "Turkey" || destRegion === "Turquía";
         const isChina = destRegion === "CN" || destRegion === "CHN" || destRegion === "China";
-        const isUS = destRegion === "US" || destRegion === "USA" || destRegion === "United States" || destRegion === "Estados Unidos";
-        const isIndia = destRegion === "IN" || destRegion === "IND" || destRegion === "India";
-        const isBrazil = destRegion === "BR" || destRegion === "BRA" || destRegion === "Brazil" || destRegion === "Brasil";
-        const isEU = isGermany || isSpain || isDenmark || isPoland || isPortugal || isFrance || isSweden;
-
-        const tariffRate = tariffMap[tariffKey] ?? (isTurkey ? 0.247 : (origin === "CN" && isEU ? 0.037 : 0.0));
 
         if (isGermany && it.salesPriceDapGermany && Number(it.salesPriceDapGermany) > 0) {
-          landedDap = Number(it.salesPriceDapGermany);
+          landedDap = Math.round(Number(it.salesPriceDapGermany) * 100) / 100;
           isDirectDap = true;
         } else if (isSpain && it.salesPriceDapSpain && Number(it.salesPriceDapSpain) > 0) {
-          landedDap = Number(it.salesPriceDapSpain);
+          landedDap = Math.round(Number(it.salesPriceDapSpain) * 100) / 100;
           isDirectDap = true;
         } else if (isTurkey && it.salesPriceDapTurkey && Number(it.salesPriceDapTurkey) > 0) {
-          landedDap = Number(it.salesPriceDapTurkey);
+          landedDap = Math.round(Number(it.salesPriceDapTurkey) * 100) / 100;
           isDirectDap = true;
         } else if (isChina && it.salesPriceDapChina && Number(it.salesPriceDapChina) > 0) {
-          landedDap = Number(it.salesPriceDapChina);
+          landedDap = Math.round(Number(it.salesPriceDapChina) * 100) / 100;
           isDirectDap = true;
-        } else {
-          if (category === "Cable Clamps" || category === "Powercable Clamps") {
-            freight = 0.25;
-          } else if (category === "Tower Bolts") {
-            freight = 5.0;
-          } else if (category === "Small Parts") {
-            freight = 0.5;
-          } else {
-            if (origin === "CN") {
-              freight = isEU ? 145 : (isUS ? 185 : (isIndia ? 120 : (isBrazil ? 190 : 95)));
-            } else if (origin === "PL") {
-              freight = isPoland ? 30 : (isGermany || isDenmark ? 45 : (isSpain || isPortugal ? 75 : 55));
-            } else {
-              // Origin DE / Western Europe
-              freight = isGermany ? 35 : (isDenmark ? 45 : (isSpain || isPortugal ? 75 : (isFrance ? 60 : (isSweden ? 75 : 65))));
-            }
-          }
-          tariffAmount = Math.round(exwPrice * tariffRate * 100) / 100;
-          landedDap = Math.round((exwPrice + freight + tariffAmount) * 100) / 100;
         }
 
         return {
@@ -715,15 +789,103 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
             }
           }
 
-          // Build per-supplier aggregated tower quotes and fill subItem quotes
+          // Build per-supplier aggregated tower/FET quotes and fill subItem quotes
           const towerQuotes: Record<string, ComparisonSupplierQuote> = {};
 
           for (const sup of supplierMetas) {
-            const matchedItem = tItems.find((it) => it.pricelistId === sup.id);
+            const matchedItems = tItems.filter((it) => it.pricelistId === sup.id);
 
-            if (matchedItem) {
-              const pl = plMap[matchedItem.pricelistId || ""];
-              const qCalc = calcItemQuote(matchedItem, pl);
+            if (matchedItems.length > 0) {
+              const firstMatched = matchedItems[0];
+              const pl = plMap[firstMatched.pricelistId || ""];
+
+              let sumHollow = 0;
+              let sumCu = 0;
+              let sumExw = 0;
+              let sumEur = 0;
+              let sumUsd = 0;
+              let sumCny = 0;
+              let sumWeightKg = 0;
+              let hasUsd = false;
+              let hasCny = false;
+              let isAnyDirectDap = false;
+              let capsTag: string | null = null;
+
+              for (const it of matchedItems) {
+                const qty = Number(it.quantity || 1);
+                const qCalc = calcItemQuote(it, pl);
+                const lineEur = Math.round(qCalc.landedDap * qty * 100) / 100;
+                sumHollow += qCalc.hollow * qty;
+                sumCu += qCalc.cuPrice * qty;
+                sumExw += qCalc.exwPrice * qty;
+                sumEur += lineEur;
+                if (qCalc.isDirectDap) isAnyDirectDap = true;
+                if (it.capsIncluded) capsTag = it.capsIncluded;
+                if (it.weightKg !== null && it.weightKg !== undefined && Number(it.weightKg) > 0) {
+                  sumWeightKg += Number(it.weightKg) * qty;
+                }
+                if (it.unitPriceUsd !== null && it.unitPriceUsd !== undefined && Number(it.unitPriceUsd) > 0) {
+                  hasUsd = true;
+                  sumUsd += Number(it.unitPriceUsd) * qty;
+                }
+                if (it.unitPriceCny !== null && it.unitPriceCny !== undefined && Number(it.unitPriceCny) > 0) {
+                  hasCny = true;
+                  sumCny += Number(it.unitPriceCny) * qty;
+                }
+
+                const sub = subItemMap.get(it.componentName);
+                if (sub) {
+                  sub.quotes[sup.key] = {
+                    supplierName: sup.name,
+                    unitPrice: qCalc.landedDap,
+                    lineTotal: lineEur,
+                    hollowPrice: qCalc.hollow,
+                    cuPrice: qCalc.cuPrice,
+                  };
+                }
+              }
+
+              const totalEur = Math.round(sumEur * 100) / 100;
+              let bestEur = totalEur;
+              let bestCurrency: "EUR" | "USD" | "CNY" | undefined;
+              let multiCurrency: ComparisonSupplierQuote["multiCurrency"];
+
+              if (hasUsd && hasCny && sumUsd > 0 && sumCny > 0) {
+                const totalUsd = Math.round(sumUsd * 100) / 100;
+                const totalCny = Math.round(sumCny * 100) / 100;
+                const usdInEur = Math.round((totalUsd / eurUsdRate) * 100) / 100;
+                const cnyInEur = Math.round((totalCny / eurCnyRate) * 100) / 100;
+                multiCurrency = {
+                  eur: totalEur,
+                  usd: totalUsd,
+                  usdInEur,
+                  cny: totalCny,
+                  cnyInEur,
+                };
+                bestCurrency = "EUR";
+                bestEur = totalEur;
+                if (usdInEur > 0 && usdInEur < bestEur) {
+                  bestEur = usdInEur;
+                  bestCurrency = "USD";
+                }
+                if (cnyInEur > 0 && cnyInEur < bestEur) {
+                  bestEur = cnyInEur;
+                  bestCurrency = "CNY";
+                }
+              }
+
+              // Compute 2026 baseline sum for this tower/FET + supplier if available
+              let baselineSum = 0;
+              for (const it of matchedItems) {
+                const qty = Number(it.quantity || 1);
+                const bVal = baselineMap.get(`${tModel}_${it.componentName}_${sup.name}`);
+                if (bVal && bVal > 0) baselineSum += bVal * qty;
+              }
+              const baseline2026Price = baselineSum > 0 ? Math.round(baselineSum * 100) / 100 : null;
+              const deltaYoYPercent =
+                baseline2026Price && baseline2026Price > 0 && bestEur > 0
+                  ? Math.round(((bestEur - baseline2026Price) / baseline2026Price) * 1000) / 10
+                  : null;
 
               towerQuotes[sup.key] = {
                 pricelistId: pl.id,
@@ -732,22 +894,26 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
                 currency: pl.currency,
                 round: sup.round,
                 year: pl.year,
-                hollowPrice: qCalc.hollow,
-                cuPrice: qCalc.cuPrice,
-                exwPrice: qCalc.exwPrice,
-                freight: qCalc.freight,
-                tariffRate: qCalc.tariffRate,
-                tariffAmount: qCalc.tariffAmount,
-                landedDap: qCalc.landedDap,
+                hollowPrice: Math.round(sumHollow * 100) / 100,
+                cuPrice: Math.round(sumCu * 100) / 100,
+                exwPrice: Math.round(sumExw * 100) / 100,
+                freight: 0,
+                tariffRate: 0,
+                tariffAmount: 0,
+                landedDap: bestEur,
                 isLowest: false,
                 deltaPercent: 0,
                 isAwarded: sup.isAwarded,
                 awardedSow: sup.awardedSow,
-                isDirectDap: qCalc.isDirectDap,
-                baseline2026Price: null,
-                deltaYoYPercent: null,
-                manufacturingSite: sup.site || matchedItem.manufacturingSite || sup.country || "",
-                incoterm: sup.incoterm || matchedItem.incoterm || "FCA",
+                isDirectDap: isAnyDirectDap,
+                baseline2026Price,
+                deltaYoYPercent,
+                manufacturingSite: sup.site || firstMatched.manufacturingSite || sup.country || "",
+                incoterm: sup.incoterm || firstMatched.incoterm || "FCA",
+                bestCurrency,
+                multiCurrency,
+                capsIncluded: capsTag,
+                totalWeightKg: sumWeightKg > 0 ? Math.round(sumWeightKg * 10) / 10 : null,
               };
             }
           }
@@ -761,9 +927,9 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
             norm: firstIt.norm || "Universal",
             cuContentKg: Number(firstIt.cuContentKg || 0),
             flangeLocation: firstIt.flangeLocation || null,
-            quantity: 1,
-            itemCount: 1,
-            totalQuantity: 1,
+            quantity: subItemMap.size,
+            itemCount: subItemMap.size,
+            totalQuantity: totalTowerPieces,
             platform: firstIt.platform || null,
             comments: firstIt.comments || null,
             subItems: Array.from(subItemMap.values()),
@@ -800,13 +966,141 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
           }
         }
 
-        rows.sort((a, b) => a.towerModel.localeCompare(b.towerModel));
+        rows.sort((a, b) => a.towerModel.localeCompare(b.towerModel, undefined, { numeric: true }));
+
+        // Anchor Cage: join FET prices against db_internals_anchor_cage_fet_map to show Tower -> FET -> 6 kit items!
+        if (category === "Anchor Cage") {
+          const anchorCageView = data.anchorCageView || "tower";
+          const anchorCageRegion: "INT" | "NAT" = data.anchorCageRegion || "INT";
+          const fetMapRows = await db
+            .select()
+            .from(dbInternalsAnchorCageFetMap)
+            .catch(() => []);
+
+          const normFetKey = (val: string) => val.replace(/\s+/g, " ").trim().toUpperCase();
+          const fetRowByKey = new Map<string, ComparisonMatrixRow>();
+          for (const r of rows) {
+            fetRowByKey.set(normFetKey(r.towerModel), r);
+          }
+
+          // Reverse index: FET -> tower models using it
+          const towersByFet = new Map<string, string[]>();
+          for (const entry of fetMapRows) {
+            const addToFet = (fetVal: string | null) => {
+              if (!fetVal) return;
+              const k = normFetKey(fetVal);
+              const list = towersByFet.get(k) || [];
+              if (!list.includes(entry.towerModel)) list.push(entry.towerModel);
+              towersByFet.set(k, list);
+            };
+            addToFet(entry.fetTypeInt);
+            addToFet(entry.fetTypeNat);
+          }
+
+          if (anchorCageView === "fet") {
+            const enrichedFetRows = rows.map((r) => ({
+              ...r,
+              fetType: r.towerModel,
+              mappedTowers: (towersByFet.get(normFetKey(r.towerModel)) || []).sort((a, b) =>
+                a.localeCompare(b, undefined, { numeric: true })
+              ),
+            }));
+            return {
+              rows: enrichedFetRows,
+              suppliers: supplierMetas,
+              availableRounds,
+              currentCopperRate: copperRate,
+              fxRates: { eurUsd: eurUsdRate, eurCny: eurCnyRate },
+              destinationRegion: destRegion,
+              groupBy,
+            };
+          }
+
+          // Default "By Tower" view: Tower Model -> FET (INT or NAT) -> 6 kit components + supplier quotes
+          if (fetMapRows.length > 0) {
+            const towerRows: ComparisonMatrixRow[] = [];
+
+            for (const entry of fetMapRows) {
+              const scopeStatus = (entry.scopeStatus || "required") as
+                | "required"
+                | "not_required_tcs"
+                | "customer_scope_us"
+                | "pending";
+
+              const targetFet =
+                scopeStatus === "required"
+                  ? anchorCageRegion === "NAT"
+                    ? entry.fetTypeNat || null
+                    : entry.fetTypeInt || null
+                  : null;
+              const weightKg =
+                anchorCageRegion === "NAT"
+                  ? entry.weightNatKg !== null && entry.weightNatKg !== undefined
+                    ? Number(entry.weightNatKg)
+                    : null
+                  : entry.weightIntKg !== null && entry.weightIntKg !== undefined
+                    ? Number(entry.weightIntKg)
+                    : null;
+
+              const matchedFetRow = targetFet ? fetRowByKey.get(normFetKey(targetFet)) : undefined;
+
+              towerRows.push({
+                towerModel: entry.towerModel,
+                fullTowerName: entry.fullTowerName || entry.towerModel,
+                componentName: category,
+                sapCode: matchedFetRow?.sapCode || "-",
+                nxDoc: matchedFetRow?.nxDoc || "-",
+                norm: entry.norm || matchedFetRow?.norm || "Universal",
+                cuContentKg: 0,
+                flangeLocation: null,
+                quantity: matchedFetRow?.quantity || 0,
+                itemCount: matchedFetRow?.itemCount || 0,
+                totalQuantity: matchedFetRow?.totalQuantity || 0,
+                platform: entry.platform || null,
+                comments: null,
+                subItems: matchedFetRow?.subItems ? matchedFetRow.subItems.map((s) => ({ ...s })) : [],
+                quotes: matchedFetRow?.quotes ? { ...matchedFetRow.quotes } : {},
+                lowestLandedPrice: matchedFetRow?.lowestLandedPrice || 0,
+                lowestSupplier: matchedFetRow?.lowestSupplier || "",
+                fetType: targetFet,
+                fetRegion: anchorCageRegion,
+                anchorCageScope: scopeStatus,
+                weightKg,
+              });
+            }
+
+            // Sort: priced steel towers first (natural order), then unpriced/pending, then Customer Scope US, then Not Required TCS
+            const rankScope = (r: ComparisonMatrixRow): number => {
+              if (r.anchorCageScope === "not_required_tcs") return 3;
+              if (r.anchorCageScope === "customer_scope_us") return 2;
+              if (Object.keys(r.quotes).length > 0) return 0;
+              return 1;
+            };
+            towerRows.sort((a, b) => {
+              const ra = rankScope(a);
+              const rb = rankScope(b);
+              if (ra !== rb) return ra - rb;
+              return a.towerModel.localeCompare(b.towerModel, undefined, { numeric: true });
+            });
+
+            return {
+              rows: towerRows,
+              suppliers: supplierMetas,
+              availableRounds,
+              currentCopperRate: copperRate,
+              fxRates: { eurUsd: eurUsdRate, eurCny: eurCnyRate },
+              destinationRegion: destRegion,
+              groupBy,
+            };
+          }
+        }
 
         return {
           rows,
           suppliers: supplierMetas,
           availableRounds,
           currentCopperRate: copperRate,
+          fxRates: { eurUsd: eurUsdRate, eurCny: eurCnyRate },
           destinationRegion: destRegion,
           groupBy,
         };

@@ -9,8 +9,7 @@ import {
   dbProjectTowerProductionSchedules
 } from "@/db/migrations/schema";
 import { eq, desc, or, sql } from "drizzle-orm";
-import nodemailer from "nodemailer";
-import { createMailTransport } from "@/server/mailer";
+import { sendMailWithFallback } from "@/server/mailer";
 
 export interface LogisticsItemData {
   id?: string;
@@ -570,8 +569,6 @@ export const notifyLogisticsTeam = createServerFn({ method: "POST" })
     console.log(`[Logistics Notification] Preparing email to ${targetEmailString} for project ${resolvedProjectName} (SAP Code: ${resolvedProjectCode})...`);
 
     try {
-      const { transporter, defaultFrom, isTestAccount } = await createMailTransport();
-
       const subject = `Logistic cost required - ${resolvedProjectName}`;
       const html = `
         <div style="font-family: Arial, sans-serif; max-width: 600px; color: #2C2C2C; line-height: 1.5;">
@@ -612,15 +609,18 @@ export const notifyLogisticsTeam = createServerFn({ method: "POST" })
         </div>
       `;
 
-      const info = await transporter.sendMail({
-        from: defaultFrom,
+      const mailRes = await sendMailWithFallback({
         to: targetEmails,
         subject,
         html,
       });
 
-      const previewUrl = isTestAccount ? nodemailer.getTestMessageUrl(info) : false;
-      console.log(`[Logistics Notification] Email sent to ${targetEmailString}. MessageId: ${info.messageId}`);
+      if (!mailRes.sent) {
+        return { success: false, error: mailRes.error || "Email delivery failed", targetEmails, targetEmail: targetEmailString };
+      }
+
+      const previewUrl = mailRes.previewUrl || false;
+      console.log(`[Logistics Notification] Email sent to ${targetEmailString}. MessageId: ${mailRes.messageId}`);
       if (previewUrl) {
         console.log(`[Logistics Notification] Preview URL: %s`, previewUrl);
       }

@@ -332,7 +332,7 @@ function SuppliersPage() {
 
               <div className="grid gap-3 p-4 bg-muted/30 rounded-md border border-border">
                 <div className="flex items-center justify-between mb-1">
-                  <Label className="text-[12px] font-semibold">Contactos Operativos</Label>
+                  <Label className="text-[12px] font-semibold">Operational Contacts</Label>
                   <div className="flex gap-2">
                     <Button 
                       variant="outline" 
@@ -352,7 +352,7 @@ function SuppliersPage() {
                       className="h-7 text-[11px] px-2"
                     >
                       <Copy className="w-3 h-3 mr-1" />
-                      Copiar a todas
+                      Copy to all
                     </Button>
                     <Button 
                       variant="outline" 

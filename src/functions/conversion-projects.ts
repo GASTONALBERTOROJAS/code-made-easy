@@ -228,11 +228,15 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
     }));
     
     // Use the fully mapped function to ensure all nested properties (plateConditions, etc) are present
-    const steelContracts = await getSteelContracts();
-    const flangesContracts = await getFlangesContracts();
+    const isContractActive = (status?: string | null): boolean => {
+      const s = (status || "active").trim().toLowerCase();
+      return s !== "eliminado" && s !== "deleted";
+    };
+    const steelContracts = (await getSteelContracts()).filter((c: any) => isContractActive(c.status));
+    const flangesContracts = (await getFlangesContracts()).filter((c: any) => isContractActive(c.status));
     const actualFlangesContracts = flangesContracts.filter((c: any) => c.componentType !== 'door_frames' && c.componentType !== 'doorframes');
     const doorframesContracts = flangesContracts.filter((c: any) => c.componentType === 'door_frames' || c.componentType === 'doorframes');
-    const internalsContracts = await getInternalsContracts();
+    const internalsContracts = (await getInternalsContracts()).filter((c: any) => isContractActive(c.status));
 
     // Group assignments by project
     const result = projects.map(p => {
@@ -333,7 +337,7 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
           ...a,
           contractDetails: null
         })),
-        steelAssignments: pAssignments.filter(a => a.moduleType === 'steel').map(a => {
+        steelAssignments: pAssignments.filter(a => a.moduleType === 'steel' && steelContracts.some(c => c.id === a.contractId)).map(a => {
           const cDetails = steelContracts.find(c => c.id === a.contractId) || null;
           // Find the specific manufacturer logistics
           let specificLogistics = null;
@@ -352,8 +356,8 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
             } : null
           };
         }),
-        flangesAssignments: pAssignments.filter(a => a.moduleType === 'flanges').map(a => {
-          const cDetails = flangesContracts.find(c => c.id === a.contractId) || null;
+        flangesAssignments: pAssignments.filter(a => a.moduleType === 'flanges' && actualFlangesContracts.some(c => c.id === a.contractId)).map(a => {
+          const cDetails = actualFlangesContracts.find(c => c.id === a.contractId) || null;
           let specificLogistics = null;
           if (cDetails && msData && msData.towerManufacturer) {
             specificLogistics = cDetails.allowedManufacturers?.find((m: any) => m.manufacturerId === msData.towerManufacturer) || null;
@@ -370,7 +374,7 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
             } : null
           };
         }),
-        doorFramesAssignments: pAssignments.filter(a => a.moduleType === 'doorframes').map(a => {
+        doorFramesAssignments: pAssignments.filter(a => a.moduleType === 'doorframes' && doorframesContracts.some(c => c.id === a.contractId)).map(a => {
           const cDetails = doorframesContracts.find(c => c.id === a.contractId) || null;
           let specificLogistics = null;
           if (cDetails && msData && msData.towerManufacturer) {
@@ -388,7 +392,7 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
             } : null
           };
         }),
-        internalsAssignments: pAssignments.filter(a => a.moduleType === 'internals').map(a => {
+        internalsAssignments: pAssignments.filter(a => a.moduleType === 'internals' && internalsContracts.some(c => c.id === a.contractId)).map(a => {
           const cDetails = internalsContracts.find(c => c.id === a.contractId) || null;
           let specificLogistics = null;
           if (cDetails && msData && msData.towerManufacturer) {

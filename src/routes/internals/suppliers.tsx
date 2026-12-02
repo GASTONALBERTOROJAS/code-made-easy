@@ -54,14 +54,23 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useI18n } from "@/lib/i18n";
-import { INTERNALS_CATEGORIES, type Supplier, type SupplierContact } from "@/lib/types";
+import {
+  INTERNALS_COMPONENTS,
+  type InternalsComponentDef,
+  type InternalsLogisticsDestination,
+  type Supplier,
+  type SupplierContact,
+} from "@/lib/types";
 import { COUNTRY_NAMES } from "@/lib/constants";
 import {
   getInternalsSuppliers,
   addInternalsSupplier,
   updateInternalsSupplier,
   deleteInternalsSupplier,
+  getInternalsCategories,
+  createInternalsCategory,
 } from "@/functions/internals-suppliers";
+import { toast } from "sonner";
 
 interface TableFacetedFilterProps {
   title: string;
@@ -135,17 +144,29 @@ function TableFacetedFilter({ title, options, selectedValues, onSelectedChange }
 
 export const Route = createFileRoute("/internals/suppliers")({
   loader: async () => {
-    const data = await getInternalsSuppliers();
-    return data;
+    const [suppliersData, categoriesData] = await Promise.all([
+      getInternalsSuppliers(),
+      getInternalsCategories().catch(() => [...INTERNALS_COMPONENTS]),
+    ]);
+    return { suppliers: suppliersData, categories: categoriesData };
   },
   component: SuppliersPage,
 });
 
 function SuppliersPage() {
-  const loadedSuppliers = Route.useLoaderData();
+  const { suppliers: loadedSuppliers, categories: loadedCategories } = Route.useLoaderData();
   const { t } = useI18n();
   const [searchTerm, setSearchTerm] = useState("");
   const [suppliers, setSuppliers] = useState<Supplier[]>(loadedSuppliers);
+  const [availableCategories, setAvailableCategories] = useState<InternalsComponentDef[]>(
+    loadedCategories.length > 0 ? loadedCategories : [...INTERNALS_COMPONENTS]
+  );
+
+  // Inline "New Category / Internal" form state
+  const [showNewCategoryForm, setShowNewCategoryForm] = useState(false);
+  const [customCatName, setCustomCatName] = useState("");
+  const [customCatDestination, setCustomCatDestination] = useState<InternalsLogisticsDestination>("Tower Manufacturer");
+  const [isCreatingCategory, setIsCreatingCategory] = useState(false);
 
   // Column filter states
   const [filterName, setFilterName] = useState<string[]>([]);
@@ -406,21 +427,146 @@ function SuppliersPage() {
 
               {/* INTERNALS CATEGORIES (PILLS SELECTOR) */}
               <div className="grid gap-2 p-3 bg-muted/30 rounded-lg border border-border">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <Label className="text-[12px] font-semibold flex items-center gap-1.5 text-foreground">
                     <Layers className="w-3.5 h-3.5 text-primary" />
                     Supplied Internals Categories <span className="text-danger">*</span>
                   </Label>
-                  <span className="text-[11px] text-muted-foreground">
-                    {newCategories.length} selected
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] text-muted-foreground">
+                      {newCategories.length} selected
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setShowNewCategoryForm((prev) => !prev)}
+                      className="h-6 px-2 text-[11px] font-semibold border-primary/40 text-primary hover:bg-primary/10"
+                    >
+                      <Plus className="w-3 h-3 mr-1" />
+                      New Category
+                    </Button>
+                  </div>
                 </div>
+
+                {showNewCategoryForm && (
+                  <div className="rounded-md border border-primary/30 bg-background p-2.5 space-y-2">
+                    <div className="text-[11px] font-semibold text-foreground">
+                      Register New Internal Category
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-[1fr_175px_auto] gap-2 items-center">
+                      <Input
+                        value={customCatName}
+                        onChange={(e) => setCustomCatName(e.target.value)}
+                        placeholder="e.g. Busbar System, Grounding Kit..."
+                        className="h-8 text-xs"
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void (async () => {
+                              const trimmed = customCatName.trim();
+                              if (trimmed.length < 2 || isCreatingCategory) return;
+                              setIsCreatingCategory(true);
+                              try {
+                                const created = await createInternalsCategory({
+                                  data: {
+                                    name: trimmed,
+                                    destination: customCatDestination,
+                                    groupName: "Custom Internals",
+                                    defaultUnit: "Set",
+                                  },
+                                });
+                                setAvailableCategories((prev) => [...prev, created]);
+                                setNewCategories((prev) =>
+                                  prev.includes(created.name) ? prev : [...prev, created.name]
+                                );
+                                setCustomCatName("");
+                                setShowNewCategoryForm(false);
+                                toast.success(`New internal category "${created.name}" registered.`);
+                              } catch (err: unknown) {
+                                toast.error(err instanceof Error ? err.message : "Could not register category.");
+                              } finally {
+                                setIsCreatingCategory(false);
+                              }
+                            })();
+                          }
+                        }}
+                      />
+                      <Select
+                        value={customCatDestination}
+                        onValueChange={(v) => setCustomCatDestination(v as InternalsLogisticsDestination)}
+                      >
+                        <SelectTrigger className="h-8 text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Tower Manufacturer" className="text-xs">
+                            Tower Manufacturer
+                          </SelectItem>
+                          <SelectItem value="Direct to Site" className="text-xs">
+                            Direct to Site
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={isCreatingCategory || customCatName.trim().length < 2}
+                          onClick={async () => {
+                            const trimmed = customCatName.trim();
+                            if (trimmed.length < 2) return;
+                            setIsCreatingCategory(true);
+                            try {
+                              const created = await createInternalsCategory({
+                                data: {
+                                  name: trimmed,
+                                  destination: customCatDestination,
+                                  groupName: "Custom Internals",
+                                  defaultUnit: "Set",
+                                },
+                              });
+                              setAvailableCategories((prev) => [...prev, created]);
+                              setNewCategories((prev) =>
+                                prev.includes(created.name) ? prev : [...prev, created.name]
+                              );
+                              setCustomCatName("");
+                              setShowNewCategoryForm(false);
+                              toast.success(`New internal category "${created.name}" registered.`);
+                            } catch (err: unknown) {
+                              toast.error(err instanceof Error ? err.message : "Could not register category.");
+                            } finally {
+                              setIsCreatingCategory(false);
+                            }
+                          }}
+                          className="h-8 px-3 text-xs font-semibold"
+                        >
+                          {isCreatingCategory ? "Saving..." : "Save"}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setShowNewCategoryForm(false);
+                            setCustomCatName("");
+                          }}
+                          className="h-8 px-2 text-xs text-muted-foreground"
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex flex-wrap gap-1.5 pt-1">
-                  {INTERNALS_CATEGORIES.map((cat) => {
+                  {availableCategories.map((comp) => {
+                    const cat = comp.name;
                     const isSelected = newCategories.includes(cat);
                     return (
                       <Badge
-                        key={cat}
+                        key={comp.id}
                         variant={isSelected ? "default" : "outline"}
                         className={cn(
                           "cursor-pointer text-[11px] py-1 px-2.5 transition-all select-none",

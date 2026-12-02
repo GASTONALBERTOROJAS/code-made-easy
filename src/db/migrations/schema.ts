@@ -529,6 +529,33 @@ export const dbInternalsProjectAssignments = schema03Entrega.table("db_internals
 	createdAt: date("created_at").defaultNow(),
 });
 
+export const dbInternalsComponentAssignments = schema03Entrega.table("db_internals_component_assignments", {
+	id: text("id").primaryKey(),
+	projectId: text("project_id").notNull(),
+	towerModel: text("tower_model").notNull(),
+	componentName: text("component_name").notNull(),
+	category: text("category").notNull(),
+	deliveryDestination: text("delivery_destination").notNull().default("Tower Manufacturer"),
+	pricelistId: text("pricelist_id").notNull(),
+	supplierName: text("supplier_name").notNull(),
+	incoterm: text("incoterm").default("FCA"),
+	setsAssigned: bigint("sets_assigned", { mode: "number" }).notNull(),
+	materialCostPerSet: real("material_cost_per_set").notNull().default(0),
+	logisticsContractId: text("logistics_contract_id"),
+	logisticsProvider: text("logistics_provider"),
+	logisticsDestination: text("logistics_destination"),
+	logisticsTierLabel: text("logistics_tier_label"),
+	logisticsCostPerSet: real("logistics_cost_per_set").notNull().default(0),
+	hasLogisticsAgreement: boolean("has_logistics_agreement").notNull().default(false),
+	confirmedWithoutLogistics: boolean("confirmed_without_logistics").notNull().default(false),
+	totalUnitCost: real("total_unit_cost").notNull().default(0),
+	totalLotCost: real("total_lot_cost").notNull().default(0),
+	currency: text("currency").notNull().default("EUR"),
+	status: text("status").notNull().default("validated"),
+	createdAt: timestamp("created_at").defaultNow(),
+	updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 export const dbInternalsTowerBomItems = schema03Entrega.table("db_internals_tower_bom_items", {
 	id: text("id").primaryKey(), // UUID or BOM-LV-..., BOM-MV-..., BOM-BOLT-...
 	towerModel: text("tower_model").notNull(), // e.g. "TCS164B-00 (N20)", "TS105-04", "TS78-00"
@@ -600,11 +627,33 @@ export const dbInternalsPricelistItems = schema03Entrega.table("db_internals_pri
 	salesPriceDapChina: real("sales_price_dap_china"),
 	salesPriceDapSpain: real("sales_price_dap_spain"),
 	fcaPrice: real("fca_price"),
+	weightKg: real("weight_kg"),
+	pricePerKgEur: real("price_per_kg_eur"),
+	pricePerKgUsd: real("price_per_kg_usd"),
+	pricePerKgCny: real("price_per_kg_cny"),
+	unitPriceUsd: real("unit_price_usd"),
+	unitPriceCny: real("unit_price_cny"),
+	capsIncluded: text("caps_included"),
 	manufacturingSite: text("manufacturing_site"),
 	incoterm: text("incoterm"),
 	platform: text("platform"),
 	comments: text("comments"),
 	createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const dbInternalsAnchorCageFetMap = schema03Entrega.table("db_internals_anchor_cage_fet_map", {
+	id: text("id").primaryKey(),
+	towerModel: text("tower_model").notNull(), // e.g. "TS105-01", "TS100-00", "TCS164-00"
+	fullTowerName: text("full_tower_name"), // e.g. "Tower N149/5.X IECS TS105-01 TiN 50HZ CCV"
+	fetTypeInt: text("fet_type_int"), // Rest of the World (IEC), e.g. "FET 39 INT"
+	fetTypeNat: text("fet_type_nat"), // Germany & Austria (DIBt), e.g. "FET 23 NAT"
+	weightIntKg: real("weight_int_kg"),
+	weightNatKg: real("weight_nat_kg"),
+	scopeStatus: text("scope_status").notNull().default("required"), // "required" | "not_required_tcs" | "customer_scope_us" | "pending"
+	platform: text("platform"),
+	norm: text("norm"),
+	createdAt: timestamp("created_at").defaultNow(),
+	updatedAt: timestamp("updated_at").defaultNow(),
 });
 
 export const dbInternalsMarketIndices = schema03Entrega.table("db_internals_market_indices", {
@@ -746,6 +795,9 @@ export const dbConversionRfqs = schema03Entrega.table("db_conversion_rfqs", {
 	accessToken: text("access_token"),
 	tokenExpiresAt: timestamp("token_expires_at", { mode: "string" }),
 	submittedAt: timestamp("submitted_at", { mode: "string" }),
+	draftSavedAt: timestamp("draft_saved_at", { mode: "string" }),
+	supplierErpRef: text("supplier_erp_ref"),
+	modelQuotes: jsonb("model_quotes"),
 	dispatchedToEmail: text("dispatched_to_email"),
 	submittedCopyEmail: text("submitted_copy_email"),
 	tcoSnapshot: jsonb("tco_snapshot"),
@@ -1199,6 +1251,17 @@ export const dbCbamCertificatePurchases = schema03Entrega.table("db_cbam_certifi
   referenceNo: text("reference_no"),
   notes: text("notes"),
   recordedBy: text("recorded_by"),
+  createdAt: text("created_at").notNull(),
+});
+
+// Internals Master Categories (Built-in + User-Registered Internal Component Categories)
+export const dbInternalsCategories = schema03Entrega.table("db_internals_categories", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  destination: text("destination").notNull().default("Tower Manufacturer"), // 'Tower Manufacturer' | 'Direct to Site'
+  groupName: text("group_name").notNull().default("Custom Internals"),
+  defaultUnit: text("default_unit").notNull().default("Set"),
+  isCustom: boolean("is_custom").notNull().default(false),
   createdAt: text("created_at").notNull(),
 });
 

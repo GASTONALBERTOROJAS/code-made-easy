@@ -86,6 +86,7 @@ import {
   getInternalsPricelistDetails,
   getInternalsMarketIndices,
   updateInternalsMarketIndex,
+  syncInternalsLiveFxRates,
   getInternalsComparisonMatrix,
   getInternalsPvoSimulation,
   importInternalsPricelistItems,
@@ -103,7 +104,7 @@ import {
   type ComparisonMatrixRow,
   type PvoSimulationResult,
 } from "@/functions/internals-pricelists";
-import { getInternalsSuppliers } from "@/functions/internals-suppliers";
+import { getInternalsSuppliers, getInternalsCategories } from "@/functions/internals-suppliers";
 import {
   getInternalsLogisticsContracts,
   deleteInternalsLogisticsContract,
@@ -112,7 +113,7 @@ import {
   type LogisticsDiffItem,
   type LogisticsDiffSummary,
 } from "@/functions/internals-logistics";
-import type { InternalsLogisticsContract, InternalsLogisticsTier } from "@/lib/types";
+import type { InternalsComponentDef, InternalsLogisticsContract, InternalsLogisticsTier } from "@/lib/types";
 import {
   INTERNALS_COMPONENTS,
   INTERNALS_CATEGORIES,
@@ -122,7 +123,7 @@ import {
 
 export const Route = createFileRoute("/internals/pricelists")({
   loader: async () => {
-    const [pricelistsData, marketIndices, matrixData, suppliersData, towerBomData, pvoData, logisticsContractsData] = await Promise.all([
+    const [pricelistsData, marketIndices, matrixData, suppliersData, towerBomData, pvoData, logisticsContractsData, componentDefs] = await Promise.all([
       getInternalsPricelists(),
       getInternalsMarketIndices(),
       getInternalsComparisonMatrix({ data: { category: "Supply Cable (LV)", destinationRegion: "DE", roundFilter: "Latest / Final", groupBy: "tower" } }),
@@ -130,6 +131,7 @@ export const Route = createFileRoute("/internals/pricelists")({
       getInternalsTowerBom({ data: {} }),
       getInternalsPvoSimulation({ data: { category: "Supply Cable (LV)" } }),
       getInternalsLogisticsContracts(),
+      getInternalsCategories().catch(() => [...INTERNALS_COMPONENTS]),
     ]);
     return {
       pricelists: pricelistsData.pricelists,
@@ -140,6 +142,7 @@ export const Route = createFileRoute("/internals/pricelists")({
       towerBom: towerBomData,
       pvo: pvoData,
       logisticsContracts: logisticsContractsData,
+      componentDefs,
     };
   },
   component: InternalsPriceListPage,
@@ -209,6 +212,10 @@ function InternalsPriceListPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const loaderData = Route.useLoaderData();
+  const allComponents: InternalsComponentDef[] =
+    loaderData.componentDefs && loaderData.componentDefs.length > 0
+      ? loaderData.componentDefs
+      : [...INTERNALS_COMPONENTS];
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Filters & Global State
@@ -226,11 +233,11 @@ function InternalsPriceListPage() {
   const handleDestinationFilterChange = (dest: "ALL" | InternalsLogisticsDestination) => {
     setDestinationFilter(dest);
     if (dest !== "ALL") {
-      const isCurrentInDest = INTERNALS_COMPONENTS.some(
+      const isCurrentInDest = allComponents.some(
         (c) => c.name === activeCategory && c.destination === dest
       );
       if (!isCurrentInDest) {
-        const firstInDest = INTERNALS_COMPONENTS.find((c) => c.destination === dest);
+        const firstInDest = allComponents.find((c) => c.destination === dest);
         if (firstInDest) {
           handleCategoryChange(firstInDest.name);
         }
@@ -243,6 +250,60 @@ function InternalsPriceListPage() {
     loaderData.marketIndices.find((m) => m.id === "copper_lme")?.rate.toString() || "1245.55"
   );
   const [isEditingCopper, setIsEditingCopper] = useState(false);
+
+  // Multi-Currency FX State (EUR/USD & EUR/CNY — e.g. Finework Anchor Cages)
+  const [eurUsdInput, setEurUsdInput] = useState<string>(
+    loaderData.marketIndices.find((m) => m.id === "eur_usd")?.rate.toString() || "1.16"
+  );
+  const [eurCnyInput, setEurCnyInput] = useState<string>(
+    loaderData.marketIndices.find((m) => m.id === "eur_rmb")?.rate.toString() || "7.90"
+  );
+  const [isSavingFx, setIsSavingFx] = useState(false);
+  const [isSyncingFx, setIsSyncingFx] = useState(false);
+  const [expandedKitRows, setExpandedKitRows] = useState<Record<string, boolean>>({});
+  const [anchorCageView, setAnchorCageView] = useState<"tower" | "fet">("tower");
+  const [anchorCageRegion, setAnchorCageRegion] = useState<"INT" | "NAT">("INT");
+
+  const handleSaveFxRates = async () => {
+    const usd = Number(eurUsdInput);
+    const cny = Number(eurCnyInput);
+    if (!Number.isFinite(usd) || usd <= 0 || !Number.isFinite(cny) || cny <= 0) {
+      toast.error("Please enter valid positive EUR/USD and EUR/CNY exchange rates");
+      return;
+    }
+    setIsSavingFx(true);
+    try {
+      await Promise.all([
+        updateInternalsMarketIndex({ data: { id: "eur_usd", rate: usd } }),
+        updateInternalsMarketIndex({ data: { id: "eur_rmb", rate: cny } }),
+      ]);
+      await queryClient.invalidateQueries({ queryKey: ["internals-matrix"] });
+      await queryClient.invalidateQueries({ queryKey: ["internals-market-indices"] });
+      toast.success(`FX rates saved: 1 EUR = ${usd.toFixed(4)} USD · ${cny.toFixed(4)} CNY`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to update FX rates: ${msg}`);
+    } finally {
+      setIsSavingFx(false);
+    }
+  };
+
+  const handleSyncLiveFx = async () => {
+    setIsSyncingFx(true);
+    try {
+      const res = await syncInternalsLiveFxRates();
+      setEurUsdInput(res.eurUsd.toFixed(4));
+      setEurCnyInput(res.eurCny.toFixed(4));
+      await queryClient.invalidateQueries({ queryKey: ["internals-matrix"] });
+      await queryClient.invalidateQueries({ queryKey: ["internals-market-indices"] });
+      toast.success(`Synced live FX (${res.date}): 1 EUR = ${res.eurUsd.toFixed(4)} USD · ${res.eurCny.toFixed(4)} CNY`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Could not sync live FX: ${msg}`);
+    } finally {
+      setIsSyncingFx(false);
+    }
+  };
 
   // Selected Pricelist Details Modal State
   const [selectedPricelistId, setSelectedPricelistId] = useState<string | null>(null);
@@ -312,7 +373,7 @@ function InternalsPriceListPage() {
   }, [marketIndices]);
 
   const { data: matrixData, isFetching: isMatrixLoading, refetch: refetchMatrix } = useQuery({
-    queryKey: ["internals-matrix", activeCategory, destRegion, currentCopper, roundFilter, viewMode],
+    queryKey: ["internals-matrix", activeCategory, destRegion, currentCopper, roundFilter, viewMode, anchorCageView, anchorCageRegion],
     queryFn: () =>
       getInternalsComparisonMatrix({
         data: {
@@ -322,6 +383,8 @@ function InternalsPriceListPage() {
           normFilter: undefined,
           roundFilter: roundFilter,
           groupBy: viewMode,
+          anchorCageView: activeCategory === "Anchor Cage" ? anchorCageView : undefined,
+          anchorCageRegion: activeCategory === "Anchor Cage" ? anchorCageRegion : undefined,
         },
       }),
     initialData: loaderData.matrix,
@@ -1836,6 +1899,8 @@ function InternalsPriceListPage() {
       (r) =>
         r.towerModel.toLowerCase().includes(term) ||
         (r.fullTowerName && r.fullTowerName.toLowerCase().includes(term)) ||
+        (r.fetType && r.fetType.toLowerCase().includes(term)) ||
+        (r.mappedTowers && r.mappedTowers.some((tw) => tw.toLowerCase().includes(term))) ||
         r.componentName.toLowerCase().includes(term) ||
         r.sapCode.toLowerCase().includes(term) ||
         r.nxDoc.toLowerCase().includes(term)
@@ -2123,7 +2188,7 @@ function InternalsPriceListPage() {
     >
       {/* 1. COMPACT CANONICAL COMPONENT SELECTOR BAR */}
       {(() => {
-        const filteredComponents = INTERNALS_COMPONENTS.filter((comp) => {
+        const filteredComponents = allComponents.filter((comp) => {
           if (destinationFilter !== "ALL" && comp.destination !== destinationFilter) {
             return false;
           }
@@ -2134,13 +2199,13 @@ function InternalsPriceListPage() {
         const currentComponent =
           filteredComponents.find((c) => c.name === activeCategory) ||
           filteredComponents[0] ||
-          INTERNALS_COMPONENTS[0];
+          allComponents[0];
         const currentIndex = filteredComponents.findIndex((c) => c.name === currentComponent.name);
         const prevComponent = currentIndex > 0 ? filteredComponents[currentIndex - 1] : null;
         const nextComponent = currentIndex >= 0 && currentIndex < filteredComponents.length - 1 ? filteredComponents[currentIndex + 1] : null;
 
         // Group filtered components by category
-        const categoryMap: Record<string, Array<(typeof INTERNALS_COMPONENTS)[number]>> = {};
+        const categoryMap: Record<string, InternalsComponentDef[]> = {};
         for (const comp of filteredComponents) {
           const cat = comp.category || "General";
           if (!categoryMap[cat]) categoryMap[cat] = [];
@@ -2225,7 +2290,7 @@ function InternalsPriceListPage() {
                     : "bg-muted/60 text-muted-foreground hover:text-foreground hover:bg-muted border border-border/60"
                   }`}
               >
-                All ({INTERNALS_COMPONENTS.length})
+                All ({allComponents.length})
               </button>
               <button
                 type="button"
@@ -2237,7 +2302,7 @@ function InternalsPriceListPage() {
               >
                 <span>Tower Manufacturer</span>
                 <span className="text-[10px] font-mono opacity-80">
-                  ({INTERNALS_COMPONENTS.filter((c) => c.destination === "Tower Manufacturer").length})
+                  ({allComponents.filter((c) => c.destination === "Tower Manufacturer").length})
                 </span>
               </button>
               <button
@@ -2250,7 +2315,7 @@ function InternalsPriceListPage() {
               >
                 <span>Direct to Site</span>
                 <span className="text-[10px] font-mono opacity-80">
-                  ({INTERNALS_COMPONENTS.filter((c) => c.destination === "Direct to Site").length})
+                  ({allComponents.filter((c) => c.destination === "Direct to Site").length})
                 </span>
               </button>
             </div>
@@ -2425,6 +2490,140 @@ function InternalsPriceListPage() {
             </div>
           </Card>
 
+          {/* Multi-Currency FX Bar + Tower/FET & INT/NAT Controls for Anchor Cage */}
+          {activeCategory === "Anchor Cage" && (
+            <Card className="p-3 bg-blue-500/5 border-blue-500/25 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {/* View Mode Toggle: By Tower vs By FET */}
+                  <div className="inline-flex items-center rounded-md bg-background p-0.5 border border-border text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAnchorCageView("tower");
+                        setExpandedKitRows({});
+                      }}
+                      className={`px-2.5 py-1 rounded font-semibold transition-colors cursor-pointer ${
+                        anchorCageView === "tower"
+                          ? "bg-primary text-primary-foreground shadow-2xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      By Tower Model
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAnchorCageView("fet");
+                        setExpandedKitRows({});
+                      }}
+                      className={`px-2.5 py-1 rounded font-semibold transition-colors cursor-pointer ${
+                        anchorCageView === "fet"
+                          ? "bg-primary text-primary-foreground shadow-2xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      By FET Catalog
+                    </button>
+                  </div>
+
+                  {/* INT vs NAT Selector (when viewing by Tower) */}
+                  {anchorCageView === "tower" && (
+                    <div className="inline-flex items-center rounded-md bg-background p-0.5 border border-border text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => setAnchorCageRegion("INT")}
+                        className={`px-2.5 py-1 rounded font-semibold transition-colors cursor-pointer ${
+                          anchorCageRegion === "INT"
+                            ? "bg-blue-600 text-white shadow-2xs"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        INT (Rest of World)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAnchorCageRegion("NAT")}
+                        className={`px-2.5 py-1 rounded font-semibold transition-colors cursor-pointer ${
+                          anchorCageRegion === "NAT"
+                            ? "bg-blue-600 text-white shadow-2xs"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        NAT (Germany &amp; Austria)
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <div className="flex items-center gap-1.5 bg-background px-2 py-1 rounded border border-border">
+                    <span className="text-[10.5px] font-semibold text-muted-foreground">1 EUR =</span>
+                    <input
+                      type="number"
+                      step="0.0001"
+                      value={eurUsdInput}
+                      onChange={(e) => setEurUsdInput(e.target.value)}
+                      className="w-16 text-xs font-mono font-bold text-foreground bg-transparent focus:outline-none text-right"
+                    />
+                    <span className="text-[10.5px] font-bold text-blue-600">USD</span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 bg-background px-2 py-1 rounded border border-border">
+                    <span className="text-[10.5px] font-semibold text-muted-foreground">1 EUR =</span>
+                    <input
+                      type="number"
+                      step="0.0001"
+                      value={eurCnyInput}
+                      onChange={(e) => setEurCnyInput(e.target.value)}
+                      className="w-16 text-xs font-mono font-bold text-foreground bg-transparent focus:outline-none text-right"
+                    />
+                    <span className="text-[10.5px] font-bold text-amber-600">CNY</span>
+                  </div>
+
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={isSavingFx}
+                    onClick={() => void handleSaveFxRates()}
+                    className="h-7 text-[11px] gap-1 cursor-pointer"
+                  >
+                    <Save className="w-3 h-3" />
+                    {isSavingFx ? "Saving..." : "Apply FX"}
+                  </Button>
+
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="default"
+                    disabled={isSyncingFx}
+                    onClick={() => void handleSyncLiveFx()}
+                    className="h-7 text-[11px] gap-1 cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${isSyncingFx ? "animate-spin" : ""}`} />
+                    {isSyncingFx ? "Syncing..." : "Sync Live FX"}
+                  </Button>
+
+                  <a
+                    href="https://www.xe.com/currencyconverter/"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[11px] font-semibold text-primary hover:underline px-1.5"
+                  >
+                    XE.com ↗
+                  </a>
+                </div>
+              </div>
+              <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
+                <Globe className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                <span>
+                  Click any tower row to expand the 6-piece Anchor Cage BOM (SAP Ref., Part-Nr, Qty, Unit Price). Finework multi-currency offers (EUR/USD/CNY) auto-select the cheapest currency in EUR.
+                </span>
+              </div>
+            </Card>
+          )}
+
           {/* Onboarding Empty State if 0 Pricelists */}
           {activeCategoryPricelists.length === 0 ? (
             <Card className="p-8 border-dashed border-2 text-center bg-card/40 my-2">
@@ -2551,65 +2750,198 @@ function InternalsPriceListPage() {
                       </tr>
                     ) : (
                       filteredMatrixRows.map((row, rIdx) => {
+                        const rowKey = `${row.towerModel || rIdx}-${row.fetType || ""}-${rIdx}`;
+                        const hasKitBreakdown = Boolean(row.subItems && row.subItems.length > 1);
+                        const isKitExpanded = Boolean(expandedKitRows[rowKey]);
+                        const isTcsNoCage = row.anchorCageScope === "not_required_tcs";
+                        const isUsCustomerScope = row.anchorCageScope === "customer_scope_us";
+
                         return (
-                          <tr key={row.towerModel || rIdx} className="hover:bg-muted/30 transition-colors">
-                            {/* Tower */}
-                            <td className="p-3 text-foreground min-w-[240px]">
-                              <div className="font-semibold text-[13px] leading-snug text-foreground">
-                                {row.fullTowerName || row.towerModel}
+                          <Fragment key={rowKey}>
+                          <tr
+                            onClick={() => {
+                              if (hasKitBreakdown) {
+                                setExpandedKitRows((prev) => ({ ...prev, [rowKey]: !prev[rowKey] }));
+                              }
+                            }}
+                            className={`hover:bg-muted/30 transition-colors ${hasKitBreakdown ? "cursor-pointer" : ""} ${isTcsNoCage ? "opacity-70" : ""}`}
+                          >
+                            {/* Tower / FET */}
+                            <td className="p-3 text-foreground min-w-[260px]">
+                              <div className="flex items-center gap-1.5">
+                                {hasKitBreakdown && (
+                                  isKitExpanded ? (
+                                    <ChevronDown className="w-3.5 h-3.5 text-primary shrink-0" />
+                                  ) : (
+                                    <ChevronRight className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                                  )
+                                )}
+                                <div className="font-semibold text-[13px] leading-snug text-foreground">
+                                  {row.fullTowerName || row.towerModel}
+                                </div>
                               </div>
-                              <div className="flex items-center gap-1.5 mt-1">
+                              <div className="flex items-center gap-1.5 mt-1 pl-0.5 flex-wrap">
                                 <Badge variant="secondary" className="font-mono text-[11px] py-0 px-1.5 font-medium">
                                   {row.towerModel}
                                 </Badge>
+                                {row.fetType && row.fetType !== row.towerModel && (
+                                  <Badge
+                                    variant="outline"
+                                    className="font-mono text-[10.5px] py-0 px-1.5 font-bold bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30"
+                                  >
+                                    {row.fetType}
+                                    {row.fetRegion ? ` · ${row.fetRegion}` : ""}
+                                  </Badge>
+                                )}
+                                {row.weightKg && row.weightKg > 0 && (
+                                  <Badge variant="outline" className="font-mono text-[10px] py-0 px-1.5 font-normal text-muted-foreground">
+                                    {Math.round(row.weightKg).toLocaleString("en-US")} kg
+                                  </Badge>
+                                )}
                                 {row.norm && (
                                   <Badge variant="outline" className="text-[10px] py-0 px-1 font-normal">
                                     {row.norm}
                                   </Badge>
                                 )}
                               </div>
+                              {row.mappedTowers && row.mappedTowers.length > 0 && (
+                                <div className="text-[10px] text-muted-foreground mt-1 pl-0.5 truncate max-w-[320px]" title={row.mappedTowers.join(", ")}>
+                                  Towers: <span className="font-mono text-foreground/80">{row.mappedTowers.join(", ")}</span>
+                                </div>
+                              )}
                             </td>
 
 
                             {/* Quantity */}
                             <td className="p-3 text-center">
-                              <Badge variant="outline" className="font-semibold text-xs px-2 py-0.5 bg-background">
-                                1 Set
-                              </Badge>
+                              {isTcsNoCage ? (
+                                <Badge variant="outline" className="text-[10px] px-2 py-0.5 bg-muted/60 text-muted-foreground">
+                                  Not Required
+                                </Badge>
+                              ) : isUsCustomerScope ? (
+                                <Badge variant="outline" className="text-[10px] px-2 py-0.5 bg-blue-500/10 text-blue-700 border-blue-500/30">
+                                  Customer Scope
+                                </Badge>
+                              ) : (
+                                <Badge variant="outline" className="font-semibold text-xs px-2 py-0.5 bg-background">
+                                  {hasKitBreakdown ? `${row.subItems!.length} items` : "1 Set"}
+                                </Badge>
+                              )}
                             </td>
 
                             {/* Dynamic Supplier Material Price Cells */}
-                            {matrixData?.suppliers.map((sup) => {
-                              const colKey = sup.key || sup.name;
-                              const quote = row.quotes[colKey] || row.quotes[sup.name];
-                              return (
-                                <td
-                                  key={colKey}
-                                  className={`p-3 text-center border-l ${quote?.isLowest
-                                      ? "bg-emerald-500/10 font-bold text-emerald-700 dark:text-emerald-300"
-                                      : ""
-                                    }`}
-                                >
-                                  {quote ? (
-                                    <div>
-                                      <div className="text-sm font-bold flex items-center justify-center gap-1">
-                                        {quote.landedDap.toLocaleString("en-US", { minimumFractionDigits: 2 })} €
-                                      </div>
-                                      {quote.isLowest && (
-                                        <div className="mt-0.5">
-                                          <span className="inline-block text-[9px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 px-1.5 py-0.5 rounded-full">
-                                            Best Offer
-                                          </span>
+                            {isTcsNoCage ? (
+                              <td colSpan={matrixData?.suppliers.length || 1} className="p-3 text-center border-l text-[11px] text-muted-foreground italic bg-muted/15">
+                                No anchor cage required for TCS hybrid structures
+                              </td>
+                            ) : isUsCustomerScope ? (
+                              <td colSpan={matrixData?.suppliers.length || 1} className="p-3 text-center border-l text-[11px] text-blue-700 bg-blue-500/5 font-medium">
+                                Customer Scope (US foundation)
+                              </td>
+                            ) : (
+                              matrixData?.suppliers.map((sup) => {
+                                const colKey = sup.key || sup.name;
+                                const quote = row.quotes[colKey] || row.quotes[sup.name];
+                                return (
+                                  <td
+                                    key={colKey}
+                                    className={`p-3 text-center border-l ${quote?.isLowest
+                                        ? "bg-emerald-500/10 font-bold text-emerald-700 dark:text-emerald-300"
+                                        : ""
+                                      }`}
+                                  >
+                                    {quote ? (
+                                      <div className="space-y-0.5">
+                                        <div className="text-sm font-bold flex items-center justify-center gap-1">
+                                          {quote.landedDap.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
                                         </div>
-                                      )}
-                                    </div>
-                                  ) : (
-                                    <span className="text-muted-foreground font-medium">-</span>
-                                  )}
-                                </td>
-                              );
-                            })}
+                                        {quote.multiCurrency && quote.bestCurrency && (
+                                          <div className="space-y-0.5">
+                                            <span className="inline-block text-[9.5px] font-mono font-bold px-1.5 py-0 rounded bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30">
+                                              Best: {quote.bestCurrency}
+                                            </span>
+                                            <div className="text-[9.5px] font-mono text-muted-foreground leading-tight">
+                                              €{Math.round(quote.multiCurrency.eur).toLocaleString("en-US")} · ${Math.round(quote.multiCurrency.usd).toLocaleString("en-US")} · ¥{Math.round(quote.multiCurrency.cny).toLocaleString("en-US")}
+                                            </div>
+                                          </div>
+                                        )}
+                                        {quote.deltaYoYPercent !== null && quote.deltaYoYPercent !== undefined && (
+                                          <div className="text-[9.5px] font-mono text-muted-foreground">
+                                            vs 2026: {quote.deltaYoYPercent > 0 ? "+" : ""}{quote.deltaYoYPercent}%
+                                          </div>
+                                        )}
+                                        {quote.isLowest && (
+                                          <div className="mt-0.5">
+                                            <span className="inline-block text-[9px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 px-1.5 py-0.5 rounded-full">
+                                              Best Offer
+                                            </span>
+                                          </div>
+                                        )}
+                                      </div>
+                                    ) : (
+                                      <span className="text-muted-foreground font-medium">-</span>
+                                    )}
+                                  </td>
+                                );
+                              })
+                            )}
                           </tr>
+
+                          {/* Expandable Kit Breakdown (e.g. Anchor Cage 6-piece FET BOM) */}
+                          {hasKitBreakdown && isKitExpanded && (
+                            <tr className="bg-muted/20">
+                              <td colSpan={(matrixData?.suppliers.length || 0) + 2} className="p-0">
+                                <div className="px-6 py-2.5 bg-muted/25 border-t border-b border-border/60">
+                                  <table className="w-full text-[11px] border-collapse">
+                                    <thead>
+                                      <tr className="text-[10px] uppercase tracking-wider text-muted-foreground border-b border-border/60">
+                                        <th className="py-1.5 pr-3 text-left font-semibold">Component Description</th>
+                                        <th className="py-1.5 px-2 text-left font-semibold">SAP Ref.</th>
+                                        <th className="py-1.5 px-2 text-left font-semibold">Part-Nr</th>
+                                        <th className="py-1.5 px-2 text-center font-semibold">Qty</th>
+                                        {matrixData?.suppliers.map((sup) => (
+                                          <th key={sup.key || sup.name} className="py-1.5 px-2 text-right font-semibold">
+                                            {sup.name}
+                                          </th>
+                                        ))}
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-border/40">
+                                      {row.subItems!.map((sub, sIdx) => (
+                                        <tr key={sIdx} className="hover:bg-background/50">
+                                          <td className="py-1.5 pr-3 font-medium text-foreground">{sub.componentName}</td>
+                                          <td className="py-1.5 px-2 font-mono text-muted-foreground">{sub.sapCode}</td>
+                                          <td className="py-1.5 px-2 font-mono text-muted-foreground text-[10px]">{sub.nxDoc}</td>
+                                          <td className="py-1.5 px-2 text-center font-mono font-semibold text-foreground">{sub.quantity}</td>
+                                          {matrixData?.suppliers.map((sup) => {
+                                            const colKey = sup.key || sup.name;
+                                            const sq = sub.quotes[colKey] || sub.quotes[sup.name];
+                                            return (
+                                              <td key={colKey} className="py-1.5 px-2 text-right font-mono">
+                                                {sq ? (
+                                                  <div>
+                                                    <span className="font-semibold text-foreground">
+                                                      {sq.lineTotal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                                                    </span>
+                                                    <span className="text-[9.5px] text-muted-foreground ml-1">
+                                                      ({sq.unitPrice.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/u)
+                                                    </span>
+                                                  </div>
+                                                ) : (
+                                                  <span className="text-muted-foreground">-</span>
+                                                )}
+                                              </td>
+                                            );
+                                          })}
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                          </Fragment>
                         );
                       })
                     )}
@@ -4269,7 +4601,7 @@ function InternalsPriceListPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="max-h-64">
-                  {INTERNALS_COMPONENTS.map((c) => (
+                  {allComponents.map((c) => (
                     <SelectItem key={c.name} value={c.name} className="text-xs">
                       {c.name} — {c.destination === "Direct to Site" ? "Direct to Site" : "Tower Manufacturer"}
                     </SelectItem>

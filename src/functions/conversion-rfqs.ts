@@ -1,6 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
 import { db } from "@/db";
-import nodemailer from "nodemailer";
 import { notifyLogisticsTeam, LOGISTICS_TEAM_RECIPIENTS } from "./logistics";
 import {
   dbConversionRfqs,
@@ -11,12 +10,22 @@ import {
   dbConversionManufacturerContacts,
   dbMasterSchedule03Entrega,
   dbProjectTowerProductionSchedules,
+  dbFlangesContracts,
+  dbInternalsContracts,
+  dbInternalsPricelists,
+  dbInternalsPricelistItems,
+  dbInternalsMarketIndices,
 } from "@/db/migrations/schema";
 import { eq, desc, and, asc, or, sql } from "drizzle-orm";
 import { lookupTcoRecord } from "./tco";
 import { BASE_CONVERSION_ITEMS } from "@/lib/constants";
 import { getSteelContracts } from "./steel-contracts";
-import { createMailTransport } from "@/server/mailer";
+import { sendMailWithFallback } from "@/server/mailer";
+import {
+  filterPricelistsForComponent,
+  resolveMaterialCostForTower,
+  type CatalogPricelistOption,
+} from "@/lib/internals-assignment-engine";
 import {
   generateQuotationPdf,
   buildQuotationReceiptEmailHtml,
@@ -36,6 +45,15 @@ async function ensureQuoteEmailColumns(): Promise<void> {
     );
     await db.execute(
       sql`ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "submitted_copy_email" text`
+    );
+    await db.execute(
+      sql`ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "supplier_erp_ref" text`
+    );
+    await db.execute(
+      sql`ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "draft_saved_at" timestamp`
+    );
+    await db.execute(
+      sql`ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "model_quotes" jsonb`
     );
     quoteEmailColumnsEnsured = true;
   } catch (err: unknown) {
@@ -530,17 +548,7 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
       }
 
       if (recipientEmails.length > 0) {
-        const testAccount = await nodemailer.createTestAccount();
-        const transporter = nodemailer.createTransport({
-          host: "smtp.ethereal.email",
-          port: 587,
-          secure: false,
-          auth: {
-            user: testAccount.user,
-            pass: testAccount.pass,
-          },
-        });
-        const info = await transporter.sendMail({
+        const notifyRes = await sendMailWithFallback({
           from: '"Nordex Energy Procurement" <rfq@nordex-online.com>',
           to: recipientEmails.join(", "),
           subject: `[UPDATED SCOPE] Nordex RFQ ${data.id} — ${valuesToSave.project}`,
@@ -554,8 +562,8 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
             </div>
           `,
         });
-        supplierNotified = true;
-        updateNotificationPreviewUrl = nodemailer.getTestMessageUrl(info) || undefined;
+        supplierNotified = notifyRes.sent;
+        updateNotificationPreviewUrl = notifyRes.previewUrl;
       }
     } catch (notifyErr) {
       console.warn("Failed to dispatch RFQ scope update notification:", notifyErr);
@@ -762,18 +770,6 @@ export const generateRfqToken = createServerFn({ method: "POST" })
       userName: "Nordex Supply Chain"
     });
       
-    // Setup Ethereal Email for dev
-    const testAccount = await nodemailer.createTestAccount();
-    const transporter = nodemailer.createTransport({
-      host: "smtp.ethereal.email",
-      port: 587,
-      secure: false,
-      auth: {
-        user: testAccount.user,
-        pass: testAccount.pass,
-      },
-    });
-
     const magicLink = `${data.origin}/portal/quote?token=${token}`;
     const projectName = rfq?.project || data.rfqId;
     const manufacturerName = rfq?.manufacturerName || "Tower Manufacturer";
@@ -952,7 +948,7 @@ export const generateRfqToken = createServerFn({ method: "POST" })
 
     const rfqEmailTitle = `RFQ - ${projectName} - ${manufacturerName} - ${countryIso} - ${modelsBreakdown}`;
 
-    const info = await transporter.sendMail({
+    const mailRes = await sendMailWithFallback({
       from: '"Nordex Supply Chain" <no-reply@nordex-online.com>',
       to: data.email,
       subject: rfqEmailTitle,
@@ -960,8 +956,14 @@ export const generateRfqToken = createServerFn({ method: "POST" })
       html: `<b>Hello,</b><br/>Nordex has requested a quote for <b>${rfqEmailTitle}</b> <span style="color:#64748b;font-size:12px;">(${data.rfqId})</span>.<br/><br/>Please click the link below to submit your conversion costs securely:<br/><br/><a href="${magicLink}">${magicLink}</a><br/><br/>Note: This link will expire in ${data.deadlineDays} days.`,
     });
 
-    console.log("Message sent: %s", info.messageId);
-    console.log("Preview URL: %s", nodemailer.getTestMessageUrl(info));
+    if (mailRes.sent) {
+      console.log("Message sent: %s", mailRes.messageId);
+      if (mailRes.previewUrl) {
+        console.log("Preview URL: %s", mailRes.previewUrl);
+      }
+    } else {
+      console.warn("[generateRfqToken] Email delivery failed (portal link still generated):", mailRes.error);
+    }
 
     // Simultaneously notify Logistics team to complete project logistics template
     let logisticsUrl: string | undefined = undefined;
@@ -990,7 +992,9 @@ export const generateRfqToken = createServerFn({ method: "POST" })
 
     return { 
       success: true, 
-      previewUrl: nodemailer.getTestMessageUrl(info),
+      previewUrl: mailRes.previewUrl || false,
+      emailSent: mailRes.sent,
+      emailError: mailRes.error,
       magicLink,
       logisticsUrl,
       logisticsPreviewUrl,
@@ -1053,27 +1057,681 @@ export const getRfqByToken = createServerFn({ method: "GET" })
         .catch((e) => console.warn("Could not backfill tcoSnapshot on RFQ:", e));
     }
 
-    const [tcoData, steelContractsDB, manufacturerEmails] = await Promise.all([
-      Promise.resolve(frozenTco),
-      getSteelContracts().catch(() => []),
-      resolveManufacturerEmails(rfq.manufacturerId, [rfq.dispatchedToEmail]),
-    ]);
-    
+    const [
+      tcoData,
+      steelContractsDB,
+      flangesContractsDB,
+      internalsContractsDB,
+      manufacturerEmails,
+      msMatches,
+      prodSchedRows,
+      internalsPls,
+      internalsItems,
+      marketIdx,
+    ] = await Promise.all([
+        Promise.resolve(frozenTco),
+        getSteelContracts().catch(() => []),
+        db
+          .select({
+            id: dbFlangesContracts.id,
+            contractName: dbFlangesContracts.contractName,
+            status: dbFlangesContracts.status,
+          })
+          .from(dbFlangesContracts)
+          .catch(() => []),
+        db
+          .select({
+            id: dbInternalsContracts.id,
+            contractName: dbInternalsContracts.contractName,
+            status: dbInternalsContracts.status,
+          })
+          .from(dbInternalsContracts)
+          .catch(() => []),
+        resolveManufacturerEmails(rfq.manufacturerId, [rfq.dispatchedToEmail]),
+        rfq.project
+          ? db
+              .select({
+                projectKey: dbMasterSchedule03Entrega.projectKey,
+                projectId: dbMasterSchedule03Entrega.projectId,
+                country: dbMasterSchedule03Entrega.country,
+                orderIntakeDate: dbMasterSchedule03Entrega.orderIntakeDate,
+                acInstallationStart: dbMasterSchedule03Entrega.acInstallationStart,
+                installationStartDate: dbMasterSchedule03Entrega.installationStartDate,
+                substComplDate: dbMasterSchedule03Entrega.substComplDate,
+                milestone: dbMasterSchedule03Entrega.milestone,
+              })
+              .from(dbMasterSchedule03Entrega)
+              .where(
+                or(
+                  eq(dbMasterSchedule03Entrega.projectName, rfq.project),
+                  eq(dbMasterSchedule03Entrega.projectKey, rfq.project)
+                )
+              )
+              .limit(5)
+              .catch(() => [])
+          : Promise.resolve([]),
+        rfq.project
+          ? db
+              .select()
+              .from(dbProjectTowerProductionSchedules)
+              .where(
+                or(
+                  sql`LOWER(${dbProjectTowerProductionSchedules.projectName}) = LOWER(${rfq.project.trim()})`,
+                  sql`${rfq.project.trim()} ILIKE ('%' || ${dbProjectTowerProductionSchedules.projectName} || '%')`,
+                  sql`${dbProjectTowerProductionSchedules.projectName} ILIKE ('%' || ${rfq.project.trim()} || '%')`
+                )
+              )
+              .catch(() => [])
+          : Promise.resolve([]),
+        db.select().from(dbInternalsPricelists).catch(() => []),
+        db.select().from(dbInternalsPricelistItems).catch(() => []),
+        db.select().from(dbInternalsMarketIndices).catch(() => []),
+      ]);
+
+    const msPrimary = msMatches[0] || null;
+
+    // Match the exact Capacity Planning records used in RFQ tab 4 ("4. Capacity Planning")
+    const cleanProjName = (rfq.project || "").trim().toLowerCase();
+    let matchedProdRows = prodSchedRows;
+    if (cleanProjName) {
+      const exactProj = prodSchedRows.filter(
+        (r) => (r.projectName || "").trim().toLowerCase() === cleanProjName
+      );
+      if (exactProj.length > 0) {
+        matchedProdRows = exactProj;
+      }
+    }
+    const cleanMfrName = (rfq.manufacturerName || "").trim().toLowerCase();
+    if (cleanMfrName && matchedProdRows.length > 1) {
+      const mfrExact = matchedProdRows.filter((r) => {
+        const s = (r.supplierName || "").trim().toLowerCase();
+        return s === cleanMfrName || s.includes(cleanMfrName) || cleanMfrName.includes(s);
+      });
+      if (mfrExact.length > 0) {
+        matchedProdRows = mfrExact;
+      }
+    }
+
+    const weeklyByDate = new Map<string, { cw: number; date: string; sections: number }>();
+    const scheduleLines: PortalPlanningScheduleLine[] = matchedProdRows.map((ps) => {
+      const lineWeekly = (Array.isArray(ps.weeklySchedule) ? ps.weeklySchedule : [])
+        .filter((w) => w && w.date && Number(w.sections) > 0)
+        .map((w) => ({
+          cw: Number(w.cw) || 0,
+          date: String(w.date),
+          sections: Number(w.sections) || 0,
+        }))
+        .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+      for (const w of lineWeekly) {
+        const existing = weeklyByDate.get(w.date);
+        if (existing) {
+          existing.sections += w.sections;
+        } else {
+          weeklyByDate.set(w.date, { ...w });
+        }
+      }
+
+      const lineTotalSections =
+        Number(ps.totalSections) ||
+        lineWeekly.reduce((sum, w) => sum + w.sections, 0);
+      const lineTotalWtg = Number(ps.totalWtg) || Number(rfq.qty) || 1;
+      const lineSecPerTower =
+        Number(ps.sectionsPerTower) ||
+        (lineTotalWtg > 0 ? Number((lineTotalSections / lineTotalWtg).toFixed(2)) : 0);
+
+      return {
+        id: ps.id,
+        towerModel: ps.towerModel || rfq.model || "Tower",
+        supplierName: ps.supplierName || rfq.manufacturerName || "",
+        pspElement: ps.pspElement || null,
+        firstExwDate: ps.firstExwDate || lineWeekly[0]?.date || null,
+        totalWtg: lineTotalWtg,
+        sectionsPerTower: lineSecPerTower,
+        totalSections: lineTotalSections,
+        weeklySchedule: lineWeekly,
+      };
+    });
+
+    const consolidatedWeekly = Array.from(weeklyByDate.values()).sort(
+      (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
+    );
+    const validExwDates = scheduleLines
+      .map((l) => l.firstExwDate)
+      .filter((d): d is string => Boolean(d && d.trim() !== ""))
+      .sort();
+    const totalSections = scheduleLines.reduce((sum, l) => sum + l.totalSections, 0);
+    const totalWtgFromCapa = scheduleLines.reduce((sum, l) => sum + l.totalWtg, 0) || Number(rfq.qty) || 1;
+    const sectionsPerTower =
+      totalWtgFromCapa > 0 ? Number((totalSections / totalWtgFromCapa).toFixed(2)) : 0;
+    const pspElements = Array.from(
+      new Set(scheduleLines.map((l) => l.pspElement).filter((p): p is string => Boolean(p)))
+    );
+
+    const planningSchedule: PortalPlanningSchedule = {
+      milestone: msPrimary?.milestone || null,
+      pspElement: pspElements.join(", ") || null,
+      firstExwDate: validExwDates[0] || consolidatedWeekly[0]?.date || null,
+      totalWtg: totalWtgFromCapa,
+      sectionsPerTower,
+      totalSections,
+      weeklySchedule: consolidatedWeekly,
+      lines: scheduleLines,
+    };
+
+    // Build live Internals Price List lookup for this RFQ's tower model
+    const copperRow = marketIdx.find((m) => m.id === "copper_lme");
+    const copperEurPerKg = copperRow ? Number(copperRow.rate) / 100 : 8.5;
+    const eurUsdRow = marketIdx.find((m) => m.id === "eur_usd");
+    const eurCnyRow = marketIdx.find((m) => m.id === "eur_rmb");
+    const fxRates = {
+      eurUsd: eurUsdRow && Number(eurUsdRow.rate) > 0 ? Number(eurUsdRow.rate) : 1.16,
+      eurCny: eurCnyRow && Number(eurCnyRow.rate) > 0 ? Number(eurCnyRow.rate) : 7.9,
+    };
+
+    const itemsByPl = new Map<string, CatalogPricelistOption["items"]>();
+    for (const it of internalsItems) {
+      if (!it.pricelistId) continue;
+      const arr = itemsByPl.get(it.pricelistId) || [];
+      arr.push({
+        towerModel: it.towerModel || "",
+        fullTowerName: it.fullTowerName || null,
+        componentName: it.componentName || "",
+        cuContentKg: Number(it.cuContentKg) || 0,
+        hollowPrice: Number(it.hollowPrice) || 0,
+        unitPriceExw: it.unitPriceExw !== null ? Number(it.unitPriceExw) : null,
+        fcaPrice: it.fcaPrice !== null ? Number(it.fcaPrice) : null,
+        freightCost: Number(it.freightCost) || 0,
+        quantity: Number(it.quantity) > 0 ? Number(it.quantity) : 1,
+        salesPriceDapGermany: it.salesPriceDapGermany !== null ? Number(it.salesPriceDapGermany) : null,
+        salesPriceDapSpain: it.salesPriceDapSpain !== null ? Number(it.salesPriceDapSpain) : null,
+        salesPriceDapTurkey: it.salesPriceDapTurkey !== null ? Number(it.salesPriceDapTurkey) : null,
+        salesPriceDapChina: it.salesPriceDapChina !== null ? Number(it.salesPriceDapChina) : null,
+        unitPriceUsd: it.unitPriceUsd !== null && it.unitPriceUsd !== undefined ? Number(it.unitPriceUsd) : null,
+        unitPriceCny: it.unitPriceCny !== null && it.unitPriceCny !== undefined ? Number(it.unitPriceCny) : null,
+      });
+      itemsByPl.set(it.pricelistId, arr);
+    }
+
+    const catalogPricelists: CatalogPricelistOption[] = internalsPls.map((pl) => ({
+      id: pl.id,
+      supplierId: pl.supplierId || null,
+      supplierName: pl.supplierName,
+      supplierCountry: pl.supplierCountry || null,
+      category: pl.category,
+      year: Number(pl.year) || 2026,
+      round: pl.round || "Final",
+      currency: pl.currency || "EUR",
+      status: pl.status || "active",
+      isAwarded: Boolean(pl.isAwarded),
+      awardedSow: Number(pl.awardedSow) || 0,
+      incoterm: pl.incoterm || "DAP",
+      manufacturingSite: pl.manufacturingSite || null,
+      items: itemsByPl.get(pl.id) || [],
+    }));
+
+    const targetCategories: Array<{ key: string; category: string; preferredSupplier?: string }> = [
+      { key: "int-mech", category: "Interior Mechanical Internals" },
+      { key: "int-small", category: "Small Parts", preferredSupplier: "Resolux" },
+      { key: "int-supply-cable", category: "Supply Cable (LV)" },
+      { key: "int-net-cable", category: "Network Cable", preferredSupplier: "Lapp" },
+      { key: "int-lighting", category: "Tower Lighting", preferredSupplier: "Weidmüller" },
+      { key: "int-clamps", category: "Powercable Clamps", preferredSupplier: "ID Technik" },
+      { key: "int-lift", category: "Service Lift", preferredSupplier: "Hailo" },
+      { key: "int-ladder", category: "Ladder", preferredSupplier: "3S" },
+      { key: "int-door", category: "Tower Door" },
+      { key: "int-aviation", category: "Tower Aviation Light" },
+      { key: "int-tarpaulins", category: "Tarpaulins", preferredSupplier: "Hans Aa" },
+      { key: "int-fire", category: "Fire Detection System", preferredSupplier: "Lapp" },
+    ];
+
+    const rfqModelStr = rfq.model || "";
+    const destHint = `${rfq.manufacturerName || ""} ${msPrimary?.country || ""}`.trim();
+
+    const resolveInternalsForModel = (
+      targetModel: string
+    ): Record<string, PortalInternalsPricelistMatch> => {
+      const resolved: Record<string, PortalInternalsPricelistMatch> = {};
+      for (const tc of targetCategories) {
+        const candidates = filterPricelistsForComponent(catalogPricelists, tc.category);
+        const scored = candidates
+          .map((pl) => {
+            const match = resolveMaterialCostForTower(pl, targetModel, copperEurPerKg, destHint, fxRates);
+            return { pl, match };
+          })
+          .filter((x) => x.match.matchQuality !== "none" && x.match.materialCostPerSet > 0);
+
+        if (scored.length > 0) {
+          scored.sort((a, b) => {
+            if (tc.preferredSupplier) {
+              const aPref = a.pl.supplierName.toLowerCase().includes(tc.preferredSupplier.toLowerCase());
+              const bPref = b.pl.supplierName.toLowerCase().includes(tc.preferredSupplier.toLowerCase());
+              if (aPref !== bPref) return aPref ? -1 : 1;
+            }
+            if (a.pl.isAwarded !== b.pl.isAwarded) return a.pl.isAwarded ? -1 : 1;
+            return a.match.materialCostPerSet - b.match.materialCostPerSet;
+          });
+          const best = scored[0];
+          resolved[tc.key] = {
+            supplierName: best.pl.supplierName,
+            contractLabel: `${best.pl.supplierName} (${best.pl.year})`,
+            baselinePrice: best.match.materialCostPerSet,
+            currency: best.match.currency,
+            incoterm: best.match.incoterm || best.pl.incoterm || "DAP",
+            sourcePricelistId: best.pl.id,
+          };
+        }
+      }
+      return resolved;
+    };
+
+    // Build per-model breakdown (supports single-model and multi-model RFQs in one portal link)
+    const rfqTotalQty = Math.max(1, Number(rfq.qty) || 1);
+    const rfqTotalNetSteel = Number(rfq.steelTonnage) || 0;
+    const rawModelSpecs: Array<{
+      key: string;
+      modelName: string;
+      shortLabel: string;
+      qty: number;
+      sectionsPerTower: number | null;
+      firstExwDate: string | null;
+    }> = [];
+
+    // 1. Check if Capacity Planning schedule lines contain multiple distinct tower models
+    const groupedByModel = new Map<
+      string,
+      { modelName: string; qty: number; sectionsPerTower: number | null; firstExwDate: string | null }
+    >();
+    for (const line of scheduleLines) {
+      const mName = (line.towerModel || "").trim();
+      if (!mName) continue;
+      const mKey = mName.toUpperCase();
+      const existing = groupedByModel.get(mKey);
+      if (existing) {
+        existing.qty += Number(line.totalWtg) || 0;
+        if (
+          line.firstExwDate &&
+          (!existing.firstExwDate || line.firstExwDate < existing.firstExwDate)
+        ) {
+          existing.firstExwDate = line.firstExwDate;
+        }
+      } else {
+        groupedByModel.set(mKey, {
+          modelName: mName,
+          qty: Number(line.totalWtg) || 0,
+          sectionsPerTower: line.sectionsPerTower > 0 ? line.sectionsPerTower : null,
+          firstExwDate: line.firstExwDate,
+        });
+      }
+    }
+
+    if (groupedByModel.size > 1) {
+      for (const [mKey, info] of groupedByModel.entries()) {
+        const exactQty = Math.max(1, Math.round(info.qty));
+        rawModelSpecs.push({
+          key: mKey,
+          modelName: info.modelName,
+          shortLabel: info.modelName,
+          qty: exactQty,
+          sectionsPerTower: info.sectionsPerTower,
+          firstExwDate: info.firstExwDate,
+        });
+      }
+    } else if (rfqModelStr.includes("|")) {
+      // 2. Fallback: pipe-delimited multi-model string e.g. "Tower ... TS110 (1) | Tower ... TS125 (2)"
+      const segments = rfqModelStr
+        .split("|")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      segments.forEach((seg, idx) => {
+        const countMatch = seg.match(/\((\d+(?:\.\d+)?)\)\s*$/);
+        const qty = countMatch ? Math.max(1, Math.round(Number(countMatch[1]))) : 1;
+        const cleanName = seg.replace(/\(\d+(?:\.\d+)?\)\s*$/, "").trim() || `Model ${idx + 1}`;
+        const shortMatch = cleanName.match(/\b(TCS\d+[A-Z0-9-]*|TS\d+[A-Z0-9-]*|TH\d+[A-Z0-9-]*)\b/i);
+        rawModelSpecs.push({
+          key: (shortMatch ? shortMatch[1] : cleanName).toUpperCase(),
+          modelName: cleanName,
+          shortLabel: shortMatch ? shortMatch[1].toUpperCase() : cleanName,
+          qty,
+          sectionsPerTower: scheduleLines[0]?.sectionsPerTower || null,
+          firstExwDate: scheduleLines[0]?.firstExwDate || null,
+        });
+      });
+    }
+
+    if (rawModelSpecs.length === 0) {
+      const fallbackName = rfqModelStr || scheduleLines[0]?.towerModel || "Tower";
+      const shortMatch = fallbackName.match(/\b(TCS\d+[A-Z0-9-]*|TS\d+[A-Z0-9-]*|TH\d+[A-Z0-9-]*)\b/i);
+      rawModelSpecs.push({
+        key: (shortMatch ? shortMatch[1] : fallbackName).toUpperCase(),
+        modelName: fallbackName,
+        shortLabel: shortMatch ? shortMatch[1].toUpperCase() : fallbackName,
+        qty: rfqTotalQty,
+        sectionsPerTower: scheduleLines[0]?.sectionsPerTower || null,
+        firstExwDate: scheduleLines[0]?.firstExwDate || null,
+      });
+    }
+
+    const sumModelQtys = rawModelSpecs.reduce((s, m) => s + m.qty, 0) || 1;
+    const defaultNetSteelPerTower =
+      rfqTotalNetSteel > 0 ? Math.round(rfqTotalNetSteel / sumModelQtys) : 0;
+
+    const towerModels: PortalTowerModelSpec[] = rawModelSpecs.map((spec) => ({
+      key: spec.key,
+      modelName: spec.modelName,
+      shortLabel: spec.shortLabel,
+      qty: spec.qty,
+      sectionsPerTower: spec.sectionsPerTower,
+      firstExwDate: spec.firstExwDate,
+      netSteelPerTower: defaultNetSteelPerTower,
+      internalsPricelistResolved: resolveInternalsForModel(spec.modelName),
+    }));
+
+    const internalsPricelistResolved = towerModels[0]?.internalsPricelistResolved || {};
+
+    // Build unified UUID -> standard contractName lookup & exclude deleted contracts
+    const isDeletedStatus = (status?: string | null): boolean => {
+      const s = (status || "").trim().toLowerCase();
+      return s === "eliminado" || s === "deleted";
+    };
+
+    const contractNameMap: Record<string, string> = {};
+    const deletedContractKeys = new Set<string>();
+    const activeSteelContractsDB = (steelContractsDB || []).filter((sc) => {
+      if (isDeletedStatus(sc.status)) {
+        if (sc.id) deletedContractKeys.add(sc.id.trim().toLowerCase());
+        if (sc.contractName) deletedContractKeys.add(sc.contractName.trim().toLowerCase());
+        return false;
+      }
+      if (sc.id && sc.contractName) contractNameMap[sc.id] = sc.contractName;
+      return true;
+    });
+    for (const fc of flangesContractsDB || []) {
+      if (isDeletedStatus(fc.status)) {
+        if (fc.id) deletedContractKeys.add(fc.id.trim().toLowerCase());
+        if (fc.contractName) deletedContractKeys.add(fc.contractName.trim().toLowerCase());
+      } else if (fc.id && fc.contractName) {
+        contractNameMap[fc.id] = fc.contractName;
+      }
+    }
+    for (const ic of internalsContractsDB || []) {
+      if (isDeletedStatus(ic.status)) {
+        if (ic.id) deletedContractKeys.add(ic.id.trim().toLowerCase());
+        if (ic.contractName) deletedContractKeys.add(ic.contractName.trim().toLowerCase());
+      } else if (ic.id && ic.contractName) {
+        contractNameMap[ic.id] = ic.contractName;
+      }
+    }
+
+    const isDeletedRef = (raw: string | null | undefined): boolean => {
+      if (!raw) return false;
+      return deletedContractKeys.has(raw.trim().toLowerCase());
+    };
+
+    const resolveContractLabel = (raw: string | null | undefined): string | null => {
+      if (!raw) return null;
+      const trimmed = raw.trim();
+      if (isDeletedRef(trimmed)) return null;
+      return contractNameMap[trimmed] || trimmed;
+    };
+
+    const resolveMatrixContracts = (
+      rows: unknown
+    ): Array<Record<string, any>> | null => {
+      if (!Array.isArray(rows)) return null;
+      return rows
+        .filter((row) => {
+          if (!row || typeof row !== "object") return false;
+          const r = row as Record<string, any>;
+          if (r.isSpot) return true;
+          if (typeof r.contract === "string" && isDeletedRef(r.contract)) return false;
+          if (typeof r.contractId === "string" && isDeletedRef(r.contractId)) return false;
+          return true;
+        })
+        .map((row) => {
+          const r = row as Record<string, any>;
+          return {
+            ...r,
+            ...(typeof r.contract === "string"
+              ? { contract: resolveContractLabel(r.contract) || r.contract }
+              : {}),
+            ...(typeof r.contractId === "string"
+              ? { contractId: resolveContractLabel(r.contractId) || r.contractId }
+              : {}),
+          };
+        });
+    };
+
+    const rawModelQuotes = (rfq.modelQuotes as Record<string, PortalSavedModelQuote> | null) ?? null;
+    const resolvedModelQuotes: Record<string, PortalSavedModelQuote> | null = rawModelQuotes
+      ? Object.fromEntries(
+          Object.entries(rawModelQuotes).map(([k, mq]) => [
+            k,
+            {
+              ...mq,
+              steelContracts: (resolveMatrixContracts(mq.steelContracts) as PortalContractMatrixEntry[] | null) ?? mq.steelContracts,
+              flangesContracts: (resolveMatrixContracts(mq.flangesContracts) as PortalContractMatrixEntry[] | null) ?? mq.flangesContracts,
+              doorFramesContracts: (resolveMatrixContracts(mq.doorFramesContracts) as PortalContractMatrixEntry[] | null) ?? mq.doorFramesContracts,
+            },
+          ])
+        )
+      : null;
+
     return {
       rfq: {
         ...rfq,
-        steelContracts: (rfq.steelContracts as Array<Record<string, any>> | null) ?? null,
-        flangesContracts: (rfq.flangesContracts as Array<Record<string, any>> | null) ?? null,
-        doorFramesContracts: (rfq.doorFramesContracts as Array<Record<string, any>> | null) ?? null,
+        steelContract: resolveContractLabel(rfq.steelContract),
+        flangesContract: resolveContractLabel(rfq.flangesContract),
+        doorFramesContract: resolveContractLabel(rfq.doorFramesContract),
+        internalsContract: resolveContractLabel(rfq.internalsContract),
+        steelContracts: resolveMatrixContracts(rfq.steelContracts),
+        flangesContracts: resolveMatrixContracts(rfq.flangesContracts),
+        doorFramesContracts: resolveMatrixContracts(rfq.doorFramesContracts),
         internalsContracts: (rfq.internalsContracts as Array<Record<string, any>> | null) ?? null,
+        modelQuotes: resolvedModelQuotes,
         tcoSnapshot: (rfq.tcoSnapshot as Record<string, any> | null) ?? null,
       },
       tcoData,
       bomItems,
       conversionItems: convItems,
-      steelContractsDB: steelContractsDB || [],
+      steelContractsDB: activeSteelContractsDB,
+      contractNameMap,
+      deletedContractKeys: Array.from(deletedContractKeys),
       manufacturerEmails,
+      planningSchedule,
+      internalsPricelistResolved,
+      towerModels,
     };
+  });
+
+export interface PortalWeeklySlot {
+  cw: number;
+  date: string;
+  sections: number;
+}
+
+export interface PortalPlanningScheduleLine {
+  id: string;
+  towerModel: string;
+  supplierName: string;
+  pspElement: string | null;
+  firstExwDate: string | null;
+  totalWtg: number;
+  sectionsPerTower: number;
+  totalSections: number;
+  weeklySchedule: PortalWeeklySlot[];
+}
+
+export interface PortalPlanningSchedule {
+  milestone: string | null;
+  pspElement: string | null;
+  firstExwDate: string | null;
+  totalWtg: number;
+  sectionsPerTower: number;
+  totalSections: number;
+  weeklySchedule: PortalWeeklySlot[];
+  lines: PortalPlanningScheduleLine[];
+}
+
+export interface PortalInternalsPricelistMatch {
+  supplierName: string;
+  contractLabel: string;
+  baselinePrice: number;
+  currency: string;
+  incoterm: string;
+  sourcePricelistId: string;
+}
+
+export interface PortalTowerModelSpec {
+  key: string;
+  modelName: string;
+  shortLabel: string;
+  qty: number;
+  sectionsPerTower: number | null;
+  firstExwDate: string | null;
+  netSteelPerTower: number;
+  internalsPricelistResolved: Record<string, PortalInternalsPricelistMatch>;
+}
+
+export interface PortalSavedModelQuote {
+  modelKey: string;
+  modelName: string;
+  qty: number;
+  grossSteelPerTower?: number;
+  scrapPct?: string;
+  conversionCurrency?: string;
+  conversionTargetCurrency?: string;
+  conversionExchangeRate?: number;
+  steelContracts?: PortalContractMatrixEntry[];
+  flangesContracts?: PortalContractMatrixEntry[];
+  doorFramesContracts?: PortalContractMatrixEntry[];
+  internalsContracts?: QuotationPdfInternalRow[];
+  costs?: Record<string, number>;
+  conversionComments?: Record<string, string>;
+  otherConversionLines?: Array<{ id: string; description: string; cost: number; comments?: string }>;
+  directProcurementPerTowerEur?: number;
+  conversionPerTowerEur?: number;
+  totalPerTowerEur?: number;
+  totalModelEur?: number;
+}
+
+async function syncPortalConversionItems(
+  rfqId: string,
+  items: Array<{ id: string; name?: string; cost: number; comments?: string | null; isDynamicOther?: boolean }>
+): Promise<void> {
+  const existingRows = await db
+    .select({ id: dbConversionRfqConversionItems.id, name: dbConversionRfqConversionItems.name })
+    .from(dbConversionRfqConversionItems)
+    .where(eq(dbConversionRfqConversionItems.rfqId, rfqId));
+
+  const existingIds = new Set(existingRows.map((r) => r.id));
+  const incomingDynamicIds = new Set<string>();
+
+  for (const item of items) {
+    const isDynamic = Boolean(item.isDynamicOther) || item.id.startsWith("other-");
+    if (isDynamic) {
+      const dbId = item.id.startsWith(`${rfqId}-`) ? item.id : `${rfqId}-${item.id}`;
+      incomingDynamicIds.add(dbId);
+      const itemName = item.name?.trim() ? `OTHERS: ${item.name.trim()}` : "OTHERS";
+      if (existingIds.has(dbId)) {
+        await db
+          .update(dbConversionRfqConversionItems)
+          .set({
+            name: itemName,
+            cost: item.cost,
+            comments: item.comments ?? "",
+          })
+          .where(eq(dbConversionRfqConversionItems.id, dbId));
+      } else {
+        await db.insert(dbConversionRfqConversionItems).values({
+          id: dbId,
+          rfqId,
+          name: itemName,
+          cost: item.cost,
+          comments: item.comments ?? "",
+        });
+      }
+    } else if (existingIds.has(item.id)) {
+      await db
+        .update(dbConversionRfqConversionItems)
+        .set({
+          cost: item.cost,
+          ...(item.comments !== undefined ? { comments: item.comments } : {}),
+        })
+        .where(eq(dbConversionRfqConversionItems.id, item.id));
+    }
+  }
+
+  // Delete removed dynamic "OTHERS" rows for this RFQ
+  for (const row of existingRows) {
+    if (row.id.includes("-other-") && !incomingDynamicIds.has(row.id)) {
+      await db
+        .delete(dbConversionRfqConversionItems)
+        .where(eq(dbConversionRfqConversionItems.id, row.id));
+    }
+  }
+}
+
+export const saveDraftByToken = createServerFn({ method: "POST" })
+  .inputValidator((d: {
+    token: string;
+    supplierErpRef?: string | null;
+    grossSteelTonnage?: number;
+    offeredIncoterm?: string;
+    discountTerms?: string;
+    hasDiscount?: boolean;
+    conversionCurrency?: string;
+    conversionTargetCurrency?: string;
+    conversionExchangeRate?: number;
+    submittedCopyEmail?: string;
+    steelContracts?: PortalContractMatrixEntry[];
+    flangesContracts?: PortalContractMatrixEntry[];
+    doorFramesContracts?: PortalContractMatrixEntry[];
+    internalsContracts?: QuotationPdfInternalRow[];
+    modelQuotes?: Record<string, PortalSavedModelQuote>;
+    conversionItems: { id: string; name?: string; cost: number; comments?: string | null; isDynamicOther?: boolean }[];
+  }) => d)
+  .handler(async ({ data }): Promise<{ success: true; draftSavedAt: string }> => {
+    await ensureQuoteEmailColumns();
+    const rfqQuery = await db.select().from(dbConversionRfqs).where(eq(dbConversionRfqs.accessToken, data.token));
+    const rfq = rfqQuery[0];
+    if (!rfq) throw new Error("Invalid token");
+    if (rfq.tokenExpiresAt && new Date(rfq.tokenExpiresAt) < new Date()) {
+      throw new Error("Token expired");
+    }
+
+    const draftSavedAtIso = new Date().toISOString();
+    const updateFields: Record<string, unknown> = {
+      draftSavedAt: draftSavedAtIso,
+    };
+    if (data.supplierErpRef !== undefined) {
+      updateFields.supplierErpRef = data.supplierErpRef ? data.supplierErpRef.trim() : null;
+    }
+    if (data.submittedCopyEmail !== undefined) {
+      updateFields.submittedCopyEmail = data.submittedCopyEmail.trim() || null;
+    }
+    if (data.grossSteelTonnage !== undefined && data.grossSteelTonnage !== null) {
+      updateFields.grossSteelTonnage = Number(data.grossSteelTonnage);
+    }
+    if (data.offeredIncoterm) updateFields.offeredIncoterm = data.offeredIncoterm;
+    if (data.discountTerms !== undefined) updateFields.discountTerms = data.discountTerms;
+    if (data.hasDiscount !== undefined) updateFields.hasDiscount = data.hasDiscount;
+    if (data.conversionCurrency) updateFields.conversionCurrency = data.conversionCurrency;
+    if (data.conversionTargetCurrency) updateFields.conversionTargetCurrency = data.conversionTargetCurrency;
+    if (data.conversionExchangeRate !== undefined) updateFields.conversionExchangeRate = Number(data.conversionExchangeRate);
+    if (Array.isArray(data.steelContracts)) updateFields.steelContracts = data.steelContracts;
+    if (Array.isArray(data.flangesContracts)) updateFields.flangesContracts = data.flangesContracts;
+    if (Array.isArray(data.doorFramesContracts)) updateFields.doorFramesContracts = data.doorFramesContracts;
+    if (Array.isArray(data.internalsContracts)) updateFields.internalsContracts = data.internalsContracts;
+    if (data.modelQuotes && typeof data.modelQuotes === "object") {
+      updateFields.modelQuotes = data.modelQuotes;
+    }
+
+    await db.update(dbConversionRfqs).set(updateFields).where(eq(dbConversionRfqs.id, rfq.id));
+
+    await syncPortalConversionItems(rfq.id, data.conversionItems);
+
+    return { success: true, draftSavedAt: draftSavedAtIso };
   });
 
 export interface PortalContractMatrixEntry {
@@ -1115,6 +1773,7 @@ export interface SubmitQuoteReceiptResult {
 export const submitQuoteByToken = createServerFn({ method: "POST" })
   .inputValidator((d: { 
     token: string; 
+    supplierErpRef?: string | null;
     netSteelTonnage?: number;
     scrapPct?: number;
     grossSteelTonnage?: number; 
@@ -1136,6 +1795,7 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     doorFramesContracts?: PortalContractMatrixEntry[];
     doorFrameDirectives?: QuotationPdfDoorDirectives;
     internalsContracts?: QuotationPdfInternalRow[];
+    modelQuotes?: Record<string, PortalSavedModelQuote>;
     tcoRows?: QuotationPdfTcoRow[];
     consolidatedTotals?: QuotationPdfConsolidatedTotal[];
     conversionTotalLocalPerTower?: number;
@@ -1143,7 +1803,7 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     conversionTotalProject?: number;
     grandTotalPerTowerEur?: number;
     grandTotalProjectEur?: number;
-    conversionItems: { id: string; name?: string; category?: string; localCost?: number; cost: number; comments?: string | null }[] 
+    conversionItems: { id: string; name?: string; category?: string; localCost?: number; cost: number; comments?: string | null; isDynamicOther?: boolean }[] 
   }) => d)
   .handler(async ({ data }): Promise<SubmitQuoteReceiptResult> => {
     await ensureQuoteEmailColumns();
@@ -1186,6 +1846,9 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     };
     if (data.submittedCopyEmail !== undefined) {
       updateFields.submittedCopyEmail = data.submittedCopyEmail.trim() || null;
+    }
+    if (data.supplierErpRef !== undefined) {
+      updateFields.supplierErpRef = data.supplierErpRef ? data.supplierErpRef.trim() : null;
     }
     if (data.grossSteelTonnage !== undefined && data.grossSteelTonnage !== null) {
       updateFields.grossSteelTonnage = Number(data.grossSteelTonnage);
@@ -1250,19 +1913,15 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     if (Array.isArray(data.internalsContracts) && data.internalsContracts.length > 0) {
       updateFields.internalsContracts = data.internalsContracts;
     }
+    if (data.modelQuotes && typeof data.modelQuotes === "object") {
+      updateFields.modelQuotes = data.modelQuotes;
+    }
 
     await db.update(dbConversionRfqs)
       .set(updateFields)
       .where(eq(dbConversionRfqs.id, rfq.id));
       
-    for (const item of data.conversionItems) { 
-      await db.update(dbConversionRfqConversionItems)
-        .set({
-          cost: item.cost,
-          ...(item.comments !== undefined ? { comments: item.comments } : {})
-        })
-        .where(eq(dbConversionRfqConversionItems.id, item.id)); 
-    }
+    await syncPortalConversionItems(rfq.id, data.conversionItems);
     
     const isBaselineAcceptance = Boolean(rfq.prefillMatchTier && data.conversionItems.length > 0);
     const justificationText = isBaselineAcceptance
@@ -1304,6 +1963,7 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
 
     const pdfInput = {
       offerId: rfq.id,
+      supplierErpRef: data.supplierErpRef ?? rfq.supplierErpRef ?? null,
       projectName: rfq.project || rfq.id,
       sapProjectCode: data.sapProjectCode ?? null,
       milestone: data.milestone ?? null,
@@ -1344,30 +2004,25 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     let receiptError: string | undefined;
 
     if (receiptRecipients.length > 0) {
-      try {
-        const { transporter, defaultFrom, isTestAccount } = await createMailTransport();
-        const emailHtml = buildQuotationReceiptEmailHtml(pdfInput);
-        const info = await transporter.sendMail({
-          from: defaultFrom,
-          to: receiptRecipients,
-          subject: `Nordex Partner Portal — Quotation Copy (${pdfInput.projectName} · ${pdfInput.offerId})`,
-          html: emailHtml,
-          attachments: [
-            {
-              filename: pdfFilename,
-              content: pdfBuffer,
-              contentType: "application/pdf",
-            },
-          ],
-        });
-        receiptEmailSent = true;
-        const preview = isTestAccount ? nodemailer.getTestMessageUrl(info) : false;
-        receiptPreviewUrl = preview ? String(preview) : null;
-        if (receiptPreviewUrl) {
-          console.log(`[Quotation Receipt] Preview URL for ${receiptRecipients.join(", ")}: ${receiptPreviewUrl}`);
-        }
-      } catch (mailErr: unknown) {
-        receiptError = mailErr instanceof Error ? mailErr.message : String(mailErr);
+      const emailHtml = buildQuotationReceiptEmailHtml(pdfInput);
+      const receiptMail = await sendMailWithFallback({
+        to: receiptRecipients,
+        subject: `Nordex Partner Portal — Quotation Copy (${pdfInput.projectName} · ${pdfInput.offerId})`,
+        html: emailHtml,
+        attachments: [
+          {
+            filename: pdfFilename,
+            content: pdfBuffer,
+            contentType: "application/pdf",
+          },
+        ],
+      });
+      receiptEmailSent = receiptMail.sent;
+      receiptPreviewUrl = receiptMail.previewUrl || null;
+      receiptError = receiptMail.error;
+      if (receiptPreviewUrl) {
+        console.log(`[Quotation Receipt] Preview URL for ${receiptRecipients.join(", ")}: ${receiptPreviewUrl}`);
+      } else if (receiptError) {
         console.error("[Quotation Receipt] Failed to send confirmation email:", receiptError);
       }
     }

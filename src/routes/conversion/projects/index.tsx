@@ -1206,8 +1206,8 @@ function ConversionProjectsPage() {
                           <div key={i} className="flex flex-col gap-1 p-3 rounded-md bg-muted/50 border">
                             <div className="flex justify-between items-start">
                               <div className="flex flex-col">
-                                <span className="text-sm font-bold flex items-center gap-1.5">
-                                  {a.contractId}
+                                <span className="text-sm font-bold flex items-center gap-1.5 break-all">
+                                  {a.contractDetails?.contractName || a.contractId}
                                 </span>
                                 <span className="text-xs text-muted-foreground flex items-center gap-1.5 mt-0.5">
                                   <Building2 className="w-3 h-3" />
@@ -1392,8 +1392,8 @@ function ConversionProjectsPage() {
                           <div key={i} className="flex flex-col gap-1 p-3 rounded-md bg-muted/50 border">
                             <div className="flex justify-between items-start">
                               <div className="flex flex-col">
-                                <span className="text-sm font-bold flex items-center gap-1.5">
-                                  {a.contractId}
+                                <span className="text-sm font-bold flex items-center gap-1.5 break-all">
+                                  {a.contractDetails?.contractName || a.contractId}
                                 </span>
                                 <span className="text-xs text-muted-foreground flex items-center gap-1.5 mt-0.5">
                                   <Building2 className="w-3 h-3" />
@@ -1587,8 +1587,8 @@ function ConversionProjectsPage() {
                           <div key={i} className="flex flex-col gap-1 p-3 rounded-md bg-muted/50 border">
                             <div className="flex justify-between items-start">
                               <div className="flex flex-col">
-                                <span className="text-sm font-bold flex items-center gap-1.5">
-                                  {a.contractId}
+                                <span className="text-sm font-bold flex items-center gap-1.5 break-all">
+                                  {a.contractDetails?.contractName || a.contractId}
                                 </span>
                                 <span className="text-xs text-muted-foreground flex items-center gap-1.5 mt-0.5">
                                   <Building2 className="w-3 h-3" />

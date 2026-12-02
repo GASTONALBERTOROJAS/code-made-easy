@@ -1,0 +1,785 @@
+export interface CatalogPricelistItemSummary {
+  towerModel: string;
+  fullTowerName: string | null;
+  componentName: string;
+  cuContentKg: number;
+  hollowPrice: number;
+  unitPriceExw: number | null;
+  fcaPrice: number | null;
+  freightCost: number;
+  quantity: number;
+  salesPriceDapGermany: number | null;
+  salesPriceDapSpain: number | null;
+  salesPriceDapTurkey: number | null;
+  salesPriceDapChina: number | null;
+  unitPriceUsd?: number | null;
+  unitPriceCny?: number | null;
+  weightKg?: number | null;
+}
+
+export interface CatalogAnchorCageFetEntry {
+  id: string;
+  towerModel: string;
+  fullTowerName: string | null;
+  fetTypeInt: string | null;
+  fetTypeNat: string | null;
+  weightIntKg: number | null;
+  weightNatKg: number | null;
+  scopeStatus: string; // "required" | "not_required_tcs" | "customer_scope_us" | "pending"
+  platform: string | null;
+  norm: string | null;
+}
+
+export interface AnchorCageFetResolution {
+  status: "resolved" | "not_required_tcs" | "customer_scope_us" | "unmapped";
+  fetType: string | null;
+  regionKind: "NAT" | "INT" | null;
+  weightKg: number | null;
+}
+
+export interface FxRatesConfig {
+  eurUsd: number;
+  eurCny: number;
+}
+
+export interface CatalogPricelistOption {
+  id: string;
+  supplierId: string | null;
+  supplierName: string;
+  supplierCountry: string | null;
+  category: string;
+  year: number;
+  round: string;
+  currency: string;
+  status: string;
+  isAwarded: boolean;
+  awardedSow: number;
+  incoterm: string | null;
+  manufacturingSite: string | null;
+  items: CatalogPricelistItemSummary[];
+}
+
+export interface CatalogLogisticsTier {
+  id: string;
+  minQuantity: number;
+  maxQuantity: number | null;
+  costPerSet: number;
+  currency: string;
+  notes: string | null;
+}
+
+export interface CatalogLogisticsAgreement {
+  id: string;
+  supplierId: string | null;
+  supplierName: string;
+  logisticsProvider: string;
+  incoterm: string;
+  deliveryDestinationType: string; // "to_tower_manufacturer" | "direct_to_site"
+  destinationName: string;
+  originCountry: string | null;
+  destinationCountry: string | null;
+  transitTimeWeeks: number | null;
+  currency: string;
+  exchangeRate: number;
+  status: string;
+  tiers: CatalogLogisticsTier[];
+}
+
+export interface SavedComponentAssignment {
+  id: string;
+  projectId: string;
+  towerModel: string;
+  componentName: string;
+  category: string;
+  deliveryDestination: string;
+  pricelistId: string;
+  supplierName: string;
+  incoterm: string | null;
+  setsAssigned: number;
+  materialCostPerSet: number;
+  logisticsContractId: string | null;
+  logisticsProvider: string | null;
+  logisticsDestination: string | null;
+  logisticsTierLabel: string | null;
+  logisticsCostPerSet: number;
+  hasLogisticsAgreement: boolean;
+  confirmedWithoutLogistics: boolean;
+  totalUnitCost: number;
+  totalLotCost: number;
+  currency: string;
+  status: string;
+}
+
+export interface MaterialPriceMatch {
+  materialCostPerSet: number;
+  currency: string;
+  matchQuality: "exact" | "prefix" | "average" | "none";
+  matchedTowerModel: string | null;
+  incoterm: string;
+  bestCurrency?: "EUR" | "USD" | "CNY";
+}
+
+export interface LogisticsAgreementMatch {
+  found: boolean;
+  logisticsContractId: string | null;
+  logisticsProvider: string | null;
+  destinationName: string | null;
+  incoterm: string | null;
+  tierLabel: string | null;
+  costPerSet: number;
+  currency: string;
+}
+
+const CATEGORY_ALIAS_MAP: Record<string, string[]> = {
+  "Supply Cable (LV)": [
+    "supply cable (lv)",
+    "supply (lv) cable",
+    "lv-cables",
+    "lv cables",
+    "supply lv cable",
+  ],
+  "Power Cable (MV)": [
+    "power cable (mv)",
+    "power (mv) cable",
+    "power cables",
+    "mv-cables",
+    "mv cables",
+    "power mv cable",
+  ],
+  "Powercable Clamps": ["powercable clamps", "cable clamps", "power cable clamps"],
+  "Anchor Cage": ["anchor cage", "anchor cages"],
+  "Tower Bolts": ["tower bolts", "bolts", "flange bolts"],
+  "Service Lift": ["service lift", "lift"],
+  Ladder: ["ladder", "ladder incl. fall arrest", "ladders"],
+  "Interior Mechanical Internals": [
+    "interior mechanical internals",
+    "mech. internals",
+    "mechanical internals",
+    "interior mechanical",
+  ],
+  "Network Cable": ["network cable", "network cables"],
+  "Small Parts": ["small parts", "small items"],
+  Tarpaulins: ["tarpaulins", "tarpaulin"],
+  "Tower Door": ["tower door", "door frame", "door frames"],
+  "Tower Lighting": ["tower lighting", "lighting"],
+  "Tower Aviation Light": ["tower aviation light", "aviation light"],
+  Damper: ["damper", "dampers"],
+  "Ventilation System": ["ventilation system", "ventilation"],
+  "Converter Cooler": ["converter cooler"],
+  "Fire Detection System": ["fire detection system", "option: fire detection system", "fire detection"],
+};
+
+export function canonicalizeInternalsCategory(raw: string): string {
+  const cleaned = (raw || "")
+    .replace(/\*\*.*?\*\*/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const lower = cleaned.toLowerCase();
+
+  for (const [canonical, aliases] of Object.entries(CATEGORY_ALIAS_MAP)) {
+    if (canonical.toLowerCase() === lower || aliases.includes(lower)) {
+      return canonical;
+    }
+  }
+  for (const [canonical, aliases] of Object.entries(CATEGORY_ALIAS_MAP)) {
+    if (aliases.some((alias) => lower.includes(alias) || alias.includes(lower))) {
+      return canonical;
+    }
+  }
+  return cleaned;
+}
+
+export function isDirectToSiteComponent(componentName: string, destination?: string): boolean {
+  const upper = (componentName || "").trim().toUpperCase();
+  const destLower = (destination || "").trim().toLowerCase();
+  if (destLower === "direct to site" || destLower === "parque" || destLower === "direct_to_site") {
+    return true;
+  }
+  return (
+    upper.includes("ANCHOR CAGE") ||
+    upper.includes("POWER (MV)") ||
+    upper.includes("POWER CABLE (MV)") ||
+    upper.includes("MV-CABLE") ||
+    upper.includes("TOWER BOLTS") ||
+    upper === "DAMPER"
+  );
+}
+
+export function filterPricelistsForComponent(
+  pricelists: CatalogPricelistOption[],
+  componentName: string,
+  componentCategory?: string
+): CatalogPricelistOption[] {
+  const targetCanonical = canonicalizeInternalsCategory(componentName);
+  const targetCatCanonical = componentCategory ? canonicalizeInternalsCategory(componentCategory) : "";
+  const targetLower = targetCanonical.toLowerCase();
+  const rawLower = componentName.trim().toLowerCase();
+
+  const matched = pricelists.filter((pl) => {
+    if (pl.status && pl.status.toLowerCase() !== "active") return false;
+    const plCanonical = canonicalizeInternalsCategory(pl.category);
+    const plLower = plCanonical.toLowerCase();
+    return (
+      plLower === targetLower ||
+      (targetCatCanonical !== "" && plLower === targetCatCanonical.toLowerCase()) ||
+      plLower.includes(rawLower) ||
+      rawLower.includes(plLower)
+    );
+  });
+
+  // Hide 2026 baseline rows when a supplier already has a 2027 offer in the same category
+  const suppliersWith2027 = new Set(
+    matched.filter((pl) => pl.year >= 2027).map((pl) => pl.supplierName.toLowerCase())
+  );
+  return matched.filter(
+    (pl) => !(pl.round === "Baseline 2026" && suppliersWith2027.has(pl.supplierName.toLowerCase()))
+  );
+}
+
+export function isNatAnchorCageCountry(country: string): boolean {
+  const norm = (country || "").trim().toLowerCase();
+  if (!norm) return false;
+  return (
+    norm === "de" ||
+    norm === "deu" ||
+    norm === "at" ||
+    norm === "aut" ||
+    norm.includes("germany") ||
+    norm.includes("deutschland") ||
+    norm.includes("alemania") ||
+    norm.includes("austria") ||
+    norm.includes("österreich") ||
+    norm.includes("osterreich")
+  );
+}
+
+export function resolveAnchorCageFetForProject(
+  towerModel: string,
+  projectCountry: string,
+  fetMap: CatalogAnchorCageFetEntry[]
+): AnchorCageFetResolution {
+  const upper = (towerModel || "").trim().toUpperCase().replace(/\s+/g, " ");
+  const shortCode = extractShortTowerCode(towerModel);
+
+  // Quick structural rule: TCS hybrid towers do not require an Anchor Cage
+  if (shortCode.startsWith("TCS") || /\bTCS\d+/i.test(upper)) {
+    return { status: "not_required_tcs", fetType: null, regionKind: null, weightKg: null };
+  }
+
+  const isUsProject = /\b(united states|usa|us)\b/i.test(projectCountry || "");
+
+  // Match in fetMap: prioritize US Customer Scope entry for US projects, then fullTowerName -> towerModel -> shortCode
+  let entry =
+    (isUsProject
+      ? fetMap.find((e) => e.towerModel.trim().toUpperCase() === `${shortCode} US`)
+      : undefined) ||
+    fetMap.find((e) => e.fullTowerName && e.fullTowerName.trim().toUpperCase().replace(/\s+/g, " ") === upper) ||
+    fetMap.find((e) => e.towerModel.trim().toUpperCase() === upper) ||
+    fetMap.find((e) => e.towerModel.trim().toUpperCase() === shortCode) ||
+    fetMap.find((e) => extractShortTowerCode(e.towerModel) === shortCode);
+
+  if (!entry) {
+    // Also try matching base height code like TS105 for TS105-00 if no hyphenated entry existed
+    const baseCode = shortCode.split("-")[0];
+    if (baseCode.length >= 4) {
+      entry = fetMap.find((e) => e.towerModel.trim().toUpperCase() === baseCode);
+    }
+  }
+
+  if (!entry) {
+    return { status: "unmapped", fetType: null, regionKind: null, weightKg: null };
+  }
+
+  if (entry.scopeStatus === "not_required_tcs") {
+    return { status: "not_required_tcs", fetType: null, regionKind: null, weightKg: null };
+  }
+
+  if (entry.scopeStatus === "customer_scope_us") {
+    return { status: "customer_scope_us", fetType: null, regionKind: null, weightKg: null };
+  }
+
+  const isNat = isNatAnchorCageCountry(projectCountry);
+  const resolvedFet = isNat
+    ? entry.fetTypeNat || entry.fetTypeInt || null
+    : entry.fetTypeInt || null;
+  const resolvedWeight = isNat
+    ? entry.weightNatKg ?? entry.weightIntKg ?? null
+    : entry.weightIntKg ?? null;
+
+  if (!resolvedFet) {
+    return { status: "unmapped", fetType: null, regionKind: isNat ? "NAT" : "INT", weightKg: resolvedWeight };
+  }
+
+  return {
+    status: "resolved",
+    fetType: resolvedFet,
+    regionKind: isNat ? "NAT" : "INT",
+    weightKg: resolvedWeight,
+  };
+}
+
+export function extractShortTowerCode(towerModel: string): string {
+  const upper = (towerModel || "").toUpperCase();
+  const fullMatch = upper.match(/(TCS\d+[A-Z]?-\d+|TS\d+[A-Z]?-\d+|CS\d+[A-Z]?-\d+|HTS\d+[A-Z]?-\d+)/);
+  if (fullMatch) return fullMatch[1];
+  const shortMatch = upper.match(/(TCS\d+[A-Z]?|TS\d+[A-Z]?|CS\d+[A-Z]?|H\d{2,3})/);
+  if (shortMatch) return shortMatch[1];
+  return upper.trim();
+}
+
+function computeSingleItemUnitPrice(
+  item: CatalogPricelistItemSummary,
+  copperLmeEurPerKg: number,
+  destinationHint: string
+): number {
+  const qty = Number(item.quantity) > 0 ? Number(item.quantity) : 1;
+  const dest = destinationHint.toLowerCase();
+
+  if (item.unitPriceExw !== null && item.unitPriceExw > 0) {
+    return item.unitPriceExw * qty;
+  }
+  if (item.fcaPrice !== null && item.fcaPrice > 0) {
+    return item.fcaPrice * qty;
+  }
+  if (item.hollowPrice > 0) {
+    const cuPrice = (item.cuContentKg || 0) * copperLmeEurPerKg;
+    return (item.hollowPrice + cuPrice) * qty;
+  }
+  if ((dest.includes("germany") || dest.includes("denmark") || dest.includes("deu")) && item.salesPriceDapGermany && item.salesPriceDapGermany > 0) {
+    return item.salesPriceDapGermany * qty;
+  }
+  if ((dest.includes("spain") || dest.includes("portugal") || dest.includes("esp")) && item.salesPriceDapSpain && item.salesPriceDapSpain > 0) {
+    return item.salesPriceDapSpain * qty;
+  }
+  if ((dest.includes("turkey") || dest.includes("türkiye") || dest.includes("tur")) && item.salesPriceDapTurkey && item.salesPriceDapTurkey > 0) {
+    return item.salesPriceDapTurkey * qty;
+  }
+  if ((dest.includes("china") || dest.includes("chn")) && item.salesPriceDapChina && item.salesPriceDapChina > 0) {
+    return item.salesPriceDapChina * qty;
+  }
+  const fallbackDap =
+    item.salesPriceDapGermany ||
+    item.salesPriceDapSpain ||
+    item.salesPriceDapTurkey ||
+    item.salesPriceDapChina ||
+    0;
+  return fallbackDap * qty;
+}
+
+export function resolveMaterialCostForTower(
+  pricelist: CatalogPricelistOption,
+  towerModel: string,
+  copperLmeEurPerKg: number,
+  destinationHint: string,
+  fxRates?: FxRatesConfig
+): MaterialPriceMatch {
+  const items = pricelist.items || [];
+  const incoterm = (pricelist.incoterm || "FCA").toUpperCase();
+  if (items.length === 0) {
+    return {
+      materialCostPerSet: 0,
+      currency: pricelist.currency || "EUR",
+      matchQuality: "none",
+      matchedTowerModel: null,
+      incoterm,
+    };
+  }
+
+  const targetUpper = (towerModel || "").trim().toUpperCase().replace(/\s+/g, " ");
+  const targetShort = extractShortTowerCode(towerModel);
+  const eurUsd = fxRates && fxRates.eurUsd > 0 ? fxRates.eurUsd : 1.16;
+  const eurCny = fxRates && fxRates.eurCny > 0 ? fxRates.eurCny : 7.9;
+
+  // Group matched items by their distinct tower/FET variant (fullTowerName || towerModel)
+  // so multi-part BOMs (e.g. Anchor Cage 6-piece FET kit or Tower Bolts per flange) sum within a single variant,
+  // while distinct tower variants (50Hz/60Hz, CCV/NCV) are NEVER summed together!
+  const sumWithinSingleVariant = (matched: CatalogPricelistItemSummary[]): {
+    total: number;
+    matchedTowerModel: string | null;
+    bestCurrency?: "EUR" | "USD" | "CNY";
+  } => {
+    const byVariant = new Map<string, CatalogPricelistItemSummary[]>();
+    for (const item of matched) {
+      const variantKey = (item.fullTowerName || item.towerModel || "default")
+        .trim()
+        .toUpperCase()
+        .replace(/\s+/g, " ");
+      const arr = byVariant.get(variantKey) || [];
+      arr.push(item);
+      byVariant.set(variantKey, arr);
+    }
+
+    // Prefer exact fullTowerName variant if present; otherwise pick the best single variant
+    let chosenKey = Array.from(byVariant.keys())[0];
+    if (byVariant.has(targetUpper)) {
+      chosenKey = targetUpper;
+    } else if (byVariant.size > 1) {
+      // Score variants by token overlap with targetUpper (e.g. "60HZ", "NCV", "N163")
+      const targetTokens = new Set(targetUpper.split(/[^A-Z0-9]+/).filter((tok) => tok.length >= 2));
+      let bestOverlap = -1;
+      for (const key of byVariant.keys()) {
+        const tokens = key.split(/[^A-Z0-9]+/).filter((tok) => tok.length >= 2);
+        const overlap = tokens.reduce((acc, tok) => acc + (targetTokens.has(tok) ? 1 : 0), 0);
+        if (overlap > bestOverlap) {
+          bestOverlap = overlap;
+          chosenKey = key;
+        }
+      }
+    }
+
+    const chosenItems = byVariant.get(chosenKey) || [];
+    const totalEur = Math.round(
+      chosenItems.reduce(
+        (sum, item) => sum + computeSingleItemUnitPrice(item, copperLmeEurPerKg, destinationHint),
+        0
+      ) * 100
+    ) / 100;
+
+    // Multi-currency optimization (e.g. Finework EUR / USD / CNY)
+    let sumUsd = 0;
+    let sumCny = 0;
+    let hasUsd = false;
+    let hasCny = false;
+    for (const item of chosenItems) {
+      const qty = Number(item.quantity) > 0 ? Number(item.quantity) : 1;
+      if (item.unitPriceUsd !== null && item.unitPriceUsd !== undefined && item.unitPriceUsd > 0) {
+        hasUsd = true;
+        sumUsd += item.unitPriceUsd * qty;
+      }
+      if (item.unitPriceCny !== null && item.unitPriceCny !== undefined && item.unitPriceCny > 0) {
+        hasCny = true;
+        sumCny += item.unitPriceCny * qty;
+      }
+    }
+
+    let finalTotal = totalEur;
+    let bestCurrency: "EUR" | "USD" | "CNY" | undefined;
+    if (hasUsd && hasCny && sumUsd > 0 && sumCny > 0) {
+      const usdInEur = Math.round((sumUsd / eurUsd) * 100) / 100;
+      const cnyInEur = Math.round((sumCny / eurCny) * 100) / 100;
+      bestCurrency = "EUR";
+      if (usdInEur > 0 && usdInEur < finalTotal) {
+        finalTotal = usdInEur;
+        bestCurrency = "USD";
+      }
+      if (cnyInEur > 0 && cnyInEur < finalTotal) {
+        finalTotal = cnyInEur;
+        bestCurrency = "CNY";
+      }
+    }
+
+    return {
+      total: finalTotal,
+      matchedTowerModel: chosenItems[0]?.fullTowerName || chosenItems[0]?.towerModel || null,
+      bestCurrency,
+    };
+  };
+
+  // 1a. Strict exact fullTowerName or exact towerModel match first (also matches exact FET TYPE like "FET 39 INT")
+  const strictExactItems = items.filter((item) => {
+    const itemModel = (item.towerModel || "").trim().toUpperCase().replace(/\s+/g, " ");
+    const itemFull = (item.fullTowerName || "").trim().toUpperCase().replace(/\s+/g, " ");
+    return targetUpper !== "" && (itemFull === targetUpper || itemModel === targetUpper);
+  });
+
+  if (strictExactItems.length > 0) {
+    const { total, matchedTowerModel, bestCurrency } = sumWithinSingleVariant(strictExactItems);
+    return {
+      materialCostPerSet: total,
+      currency: pricelist.currency || "EUR",
+      matchQuality: total > 0 ? "exact" : "none",
+      matchedTowerModel,
+      incoterm,
+      bestCurrency,
+    };
+  }
+
+  // 1b. Exact short tower code match (e.g. TS111-01), deduplicated to a single best variant
+  const shortCodeItems = items.filter((item) => {
+    const itemShort = extractShortTowerCode(item.towerModel || item.fullTowerName || "");
+    return targetShort !== "" && itemShort === targetShort;
+  });
+
+  if (shortCodeItems.length > 0) {
+    const { total, matchedTowerModel, bestCurrency } = sumWithinSingleVariant(shortCodeItems);
+    return {
+      materialCostPerSet: total,
+      currency: pricelist.currency || "EUR",
+      matchQuality: total > 0 ? "exact" : "none",
+      matchedTowerModel,
+      incoterm,
+      bestCurrency,
+    };
+  }
+
+  // Strict matching: do NOT inherit prices from a different tower model (e.g. TS111-00 != TS111-01) or average across unrelated models
+  return {
+    materialCostPerSet: 0,
+    currency: pricelist.currency || "EUR",
+    matchQuality: "none",
+    matchedTowerModel: null,
+    incoterm,
+  };
+}
+
+interface RegionBucket {
+  code: string;
+  keywords: string[];
+}
+
+const REGION_BUCKETS: RegionBucket[] = [
+  {
+    code: "DEU_DNK",
+    keywords: ["germany", "deutschland", "denmark", "danmark", "deu", "dnk", "welcon", "kgw", "smb", "siag", "rostock", "hamburg", "cuxhaven"],
+  },
+  {
+    code: "ESP_PRT",
+    keywords: ["spain", "españa", "portugal", "esp", "prt", "haizea", "windar", "barranquesa", "gri spain", "aviles", "bilbao", "navarra"],
+  },
+  {
+    code: "TUR",
+    keywords: ["turkey", "türkiye", "turkiye", "tur", "kintech", "cswind turkey", "ates", "gesbey", "izmir", "gemlik"],
+  },
+  {
+    code: "CHN",
+    keywords: ["china", "chn", "titan", "penglai", "dajin", "taisheng", "jiangyin", "shanghai", "shandong"],
+  },
+  {
+    code: "APAC",
+    keywords: ["asia-pacific", "asia pacific", "apac", "indonesia", "kenertec", "vietnam", "india", "korea", "japan", "australia", "thailand", "taiwan", "malaysia", "philippines", "asia"],
+  },
+  {
+    code: "USA",
+    keywords: ["united states", "usa", "u.s.a", "texas", "iowa", "arcadia", "marmen usa"],
+  },
+  {
+    code: "CAN",
+    keywords: ["canada", "can", "marmen", "quebec", "ontario"],
+  },
+  {
+    code: "EU",
+    keywords: [
+      "france", "poland", "sweden", "finland", "italy", "uk", "united kingdom", "netherlands",
+      "belgium", "austria", "greece", "romania", "croatia", "ireland", "norway", "czech",
+      "hungary", "bulgaria", "lithuania", "latvia", "estonia", "europe", "eu",
+    ],
+  },
+];
+
+function matchesWholePhrase(text: string, keyword: string): boolean {
+  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, "i");
+  return pattern.test(text);
+}
+
+function detectRegionBuckets(text: string): string[] {
+  const lower = (text || "").toLowerCase();
+  if (!lower) return [];
+  const matched: string[] = [];
+  for (const bucket of REGION_BUCKETS) {
+    if (bucket.keywords.some((kw) => matchesWholePhrase(lower, kw))) {
+      matched.push(bucket.code);
+    }
+  }
+  // Exact 2-letter ISO code checks
+  const tokens = lower.split(/[^a-z]+/).filter(Boolean);
+  if ((tokens.includes("de") || tokens.includes("dk")) && !matched.includes("DEU_DNK")) matched.push("DEU_DNK");
+  if ((tokens.includes("es") || tokens.includes("pt")) && !matched.includes("ESP_PRT")) matched.push("ESP_PRT");
+  if (tokens.includes("tr") && !matched.includes("TUR")) matched.push("TUR");
+  if (tokens.includes("cn") && !matched.includes("CHN")) matched.push("CHN");
+  if (tokens.includes("us") && !matched.includes("USA")) matched.push("USA");
+  if (tokens.includes("ca") && !matched.includes("CAN")) matched.push("CAN");
+  if (tokens.includes("eu") && !matched.includes("EU")) matched.push("EU");
+
+  // DEU_DNK and ESP_PRT are also inside EU
+  if ((matched.includes("DEU_DNK") || matched.includes("ESP_PRT")) && !matched.includes("EU")) {
+    matched.push("EU");
+  }
+  return matched;
+}
+
+function suppliersMatch(pricelistSupplier: string, logisticsSupplier: string): boolean {
+  const a = (pricelistSupplier || "").trim().toLowerCase();
+  const b = (logisticsSupplier || "").trim().toLowerCase();
+  if (!a || !b) return false;
+  if (a === b || a.includes(b) || b.includes(a)) return true;
+  const firstTokenA = a.split(/\s+/)[0];
+  const firstTokenB = b.split(/\s+/)[0];
+  return firstTokenA.length >= 4 && firstTokenA === firstTokenB;
+}
+
+function formatTierLabel(tier: CatalogLogisticsTier): string {
+  if (tier.maxQuantity === null || tier.maxQuantity === undefined) {
+    return `${tier.minQuantity}+ towers`;
+  }
+  if (tier.minQuantity === tier.maxQuantity) {
+    return `${tier.minQuantity} tower${tier.minQuantity === 1 ? "" : "s"}`;
+  }
+  return `${tier.minQuantity}–${tier.maxQuantity} towers`;
+}
+
+export function pickLogisticsTier(
+  tiers: CatalogLogisticsTier[],
+  setsAssigned: number
+): CatalogLogisticsTier | null {
+  if (!tiers || tiers.length === 0) return null;
+  const qty = Math.max(1, Math.round(setsAssigned));
+  const sorted = [...tiers].sort((a, b) => a.minQuantity - b.minQuantity);
+
+  const exact = sorted.find(
+    (t) => qty >= t.minQuantity && (t.maxQuantity === null || t.maxQuantity === undefined || qty <= t.maxQuantity)
+  );
+  if (exact) return exact;
+
+  // Fallback to nearest boundary tier
+  if (qty < sorted[0].minQuantity) return sorted[0];
+  return sorted[sorted.length - 1];
+}
+
+export function resolveLogisticsAgreementForLot(params: {
+  supplierName: string;
+  deliveryDestination: "Tower Manufacturer" | "Direct to Site";
+  towerManufacturer: string;
+  projectCountry: string;
+  setsAssigned: number;
+  logisticsAgreements: CatalogLogisticsAgreement[];
+}): LogisticsAgreementMatch {
+  const {
+    supplierName,
+    deliveryDestination,
+    towerManufacturer,
+    projectCountry,
+    setsAssigned,
+    logisticsAgreements,
+  } = params;
+
+  const targetType =
+    deliveryDestination === "Direct to Site" ? "direct_to_site" : "to_tower_manufacturer";
+  // For Tower Manufacturer deliveries, match strictly on the Tower Manufacturer factory/country (fallback to projectCountry only if unassigned)
+  const hasAssignedFactory =
+    Boolean(towerManufacturer) &&
+    towerManufacturer.trim() !== "-" &&
+    towerManufacturer.trim().toLowerCase() !== "sin asignar" &&
+    towerManufacturer.trim().toLowerCase() !== "unassigned";
+  const targetGeoText =
+    deliveryDestination === "Direct to Site"
+      ? projectCountry || ""
+      : hasAssignedFactory
+        ? towerManufacturer.trim()
+        : projectCountry || "";
+  const targetRegions = detectRegionBuckets(targetGeoText);
+
+  const supplierCandidates = logisticsAgreements.filter(
+    (lc) =>
+      (!lc.status || lc.status.toLowerCase() === "active") &&
+      suppliersMatch(supplierName, lc.supplierName) &&
+      lc.tiers.length > 0
+  );
+
+  if (supplierCandidates.length === 0) {
+    return {
+      found: false,
+      logisticsContractId: null,
+      logisticsProvider: null,
+      destinationName: null,
+      incoterm: null,
+      tierLabel: null,
+      costPerSet: 0,
+      currency: "EUR",
+    };
+  }
+
+  let bestMatch: CatalogLogisticsAgreement | null = null;
+  let bestScore = -1;
+
+  for (const lc of supplierCandidates) {
+    // Enforce destination type alignment (don't apply direct_to_site agreement to tower factory or vice versa unless global)
+    const destCombined = `${lc.destinationName || ""} ${lc.destinationCountry || ""}`.trim();
+    const destLower = destCombined.toLowerCase();
+    const isGlobal = destLower.includes("global");
+    if (lc.deliveryDestinationType !== targetType && !isGlobal) {
+      continue;
+    }
+
+    let score = 0;
+
+    // 1. Direct factory name match (e.g. "Haizea Wind (Spain)" vs "Haizea")
+    const factoryToken = (towerManufacturer || "").split(/[-,(]/)[0].trim().toLowerCase();
+    if (
+      deliveryDestination === "Tower Manufacturer" &&
+      factoryToken.length >= 4 &&
+      destLower.includes(factoryToken)
+    ) {
+      score += 100;
+    }
+
+    // 2. Exact region/country bucket match
+    const lcRegions = detectRegionBuckets(destCombined);
+    const exactNonEuRegion = lcRegions.find((r) => r !== "EU" && targetRegions.includes(r));
+    if (exactNonEuRegion) {
+      score += 70;
+    } else if (lcRegions.includes("EU") && targetRegions.includes("EU")) {
+      score += 35;
+    } else if (isGlobal) {
+      score += 15;
+    } else {
+      // Destination geography does NOT match this project's route
+      continue;
+    }
+
+    if (lc.deliveryDestinationType === targetType) {
+      score += 10;
+    }
+
+    // Prefer more specific/recent 2027 agreements slightly on tie
+    if (lc.id.includes("2027")) {
+      score += 2;
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestMatch = lc;
+    }
+  }
+
+  if (!bestMatch) {
+    return {
+      found: false,
+      logisticsContractId: null,
+      logisticsProvider: null,
+      destinationName: null,
+      incoterm: null,
+      tierLabel: null,
+      costPerSet: 0,
+      currency: "EUR",
+    };
+  }
+
+  const tier = pickLogisticsTier(bestMatch.tiers, setsAssigned);
+  if (!tier) {
+    return {
+      found: false,
+      logisticsContractId: null,
+      logisticsProvider: null,
+      destinationName: null,
+      incoterm: null,
+      tierLabel: null,
+      costPerSet: 0,
+      currency: bestMatch.currency || "EUR",
+    };
+  }
+
+  const fx = bestMatch.exchangeRate && bestMatch.exchangeRate > 0 ? bestMatch.exchangeRate : 1;
+  const costEur = Math.round(tier.costPerSet * fx * 100) / 100;
+
+  return {
+    found: true,
+    logisticsContractId: bestMatch.id,
+    logisticsProvider: bestMatch.logisticsProvider,
+    destinationName: bestMatch.destinationName,
+    incoterm: bestMatch.incoterm,
+    tierLabel: formatTierLabel(tier),
+    costPerSet: costEur,
+    currency: tier.currency || bestMatch.currency || "EUR",
+  };
+}

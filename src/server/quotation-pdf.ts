@@ -18,6 +18,15 @@ export interface QuotationPdfContractRow {
   quantity: number | null;
 }
 
+export interface QuotationPdfInternalSubComponent {
+  id: string;
+  name: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  comments?: string | null;
+}
+
 export interface QuotationPdfInternalRow {
   component: string;
   subSpecs?: Array<{ label: string; value: string }>;
@@ -32,6 +41,8 @@ export interface QuotationPdfInternalRow {
   antiDumpingPct: number;
   tariffPct: number;
   quantity: number;
+  comments?: string | null;
+  subComponents?: QuotationPdfInternalSubComponent[];
 }
 
 export interface QuotationPdfConversionItem {
@@ -64,6 +75,7 @@ export interface QuotationPdfConsolidatedTotal {
 
 export interface QuotationPdfInput {
   offerId: string;
+  supplierErpRef?: string | null;
   projectName: string;
   sapProjectCode?: string | null;
   milestone?: string | null;
@@ -156,15 +168,20 @@ function calcContractRowLandedEur(
 function calcInternalRowLandedEur(row: QuotationPdfInternalRow): {
   totalEachEur: number;
   totalRowEur: number;
+  subComponentsTotalEur: number;
 } {
   const fx = row.exchangeRate > 0 ? row.exchangeRate : 1.0;
   const baseEur = row.currency === "USD" ? row.baselinePrice / fx : row.baselinePrice;
   const dutiesEur = baseEur * (((row.antiDumpingPct || 0) + (row.tariffPct || 0)) / 100);
   const logisticEur = row.logisticCost || 0;
   const handlingEur = (baseEur + logisticEur) * ((row.handlingFeePct || 0) / 100);
-  const totalEachEur = baseEur + dutiesEur + logisticEur + handlingEur;
+  const subComponentsTotalEur = (row.subComponents || []).reduce(
+    (sum, sc) => sum + (Number(sc.totalPrice) || (Number(sc.quantity) || 0) * (Number(sc.unitPrice) || 0)),
+    0
+  );
+  const totalEachEur = baseEur + dutiesEur + logisticEur + handlingEur + subComponentsTotalEur;
   const totalRowEur = totalEachEur * (row.quantity || 0);
-  return { totalEachEur, totalRowEur };
+  return { totalEachEur, totalRowEur, subComponentsTotalEur };
 }
 
 export async function generateQuotationPdf(
@@ -273,7 +290,11 @@ export async function generateQuotationPdf(
       .fillAndStroke(NORDEX_BLUE_LIGHT, BORDER_COLOR);
 
     const metaCols = [
-      { label: "OFFER ID", value: input.offerId, sub: "Official RFQ Tender" },
+      {
+        label: "OFFER ID",
+        value: input.offerId,
+        sub: input.supplierErpRef ? `Supplier Ref: ${input.supplierErpRef}` : "Official RFQ Tender",
+      },
       {
         label: "PROJECT / SAP",
         value: input.projectName || "—",
@@ -585,10 +606,14 @@ export async function generateQuotationPdf(
       drawIntHeader();
 
       input.internalsContracts.forEach((row, idx) => {
-        const subText =
-          row.subSpecs && row.subSpecs.length > 0
-            ? row.subSpecs.map((s) => `${s.label}: ${s.value}`).join(" · ")
-            : "";
+        const subParts: string[] = [];
+        if (row.subSpecs && row.subSpecs.length > 0) {
+          subParts.push(row.subSpecs.map((s) => `${s.label}: ${s.value}`).join(" · "));
+        }
+        if (row.comments && row.comments.trim()) {
+          subParts.push(`Note: ${row.comments.trim()}`);
+        }
+        const subText = subParts.join("  |  ");
         const rowH = subText ? 28 : 18;
 
         if (ensureSpace(rowH + 2)) {
@@ -643,6 +668,36 @@ export async function generateQuotationPdf(
         });
 
         doc.y = y + rowH;
+
+        // Render sub-components indented below parent row
+        if (Array.isArray(row.subComponents) && row.subComponents.length > 0) {
+          row.subComponents.forEach((sc) => {
+            const scTotal = Number(sc.totalPrice) || (Number(sc.quantity) || 0) * (Number(sc.unitPrice) || 0);
+            const scRowH = 16;
+            if (ensureSpace(scRowH + 2)) {
+              drawIntHeader();
+            }
+            const sy = doc.y;
+            doc.rect(margin, sy, contentW, scRowH).fill("#F1F5F9");
+            doc
+              .moveTo(margin, sy + scRowH)
+              .lineTo(margin + contentW, sy + scRowH)
+              .strokeColor(BORDER_COLOR)
+              .lineWidth(0.3)
+              .stroke();
+            const label = `↳ ${sc.name || "Sub-component"}${sc.comments ? ` (${sc.comments})` : ""}`;
+            doc.fillColor(TEXT_MUTED).font("Helvetica-Oblique").fontSize(6.6);
+            drawSingleLine(label, margin + 10, sy + 4, { width: intCols[0].w + intCols[1].w - 14 });
+            doc.fillColor(TEXT_MUTED).font("Helvetica").fontSize(6.6);
+            drawSingleLine(
+              `Qty ${fmtNum(sc.quantity, 0)} × ${fmtMoney(sc.unitPrice, "EUR")} = ${fmtMoney(scTotal, "EUR")}`,
+              margin + contentW - 220,
+              sy + 4,
+              { width: 214, align: "right" }
+            );
+            doc.y = sy + scRowH;
+          });
+        }
       });
 
       ensureSpace(22);

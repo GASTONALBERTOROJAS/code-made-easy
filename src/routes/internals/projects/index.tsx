@@ -36,22 +36,27 @@ import {
   removeProjectAssignment, 
   validateProjectAssignments 
 } from "@/functions/internals-contracts";
+import { getInternalsAssignmentCatalog } from "@/functions/internals-project-assignments";
 import { getTowersCatalog } from "@/functions/internals-catalog";
+import { ProjectComponentAssigner } from "@/components/internals/project-component-assigner";
+import type { SavedComponentAssignment } from "@/lib/internals-assignment-engine";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/internals/projects/")({
   loader: async () => {
-    const [demandData, towersCatalog] = await Promise.all([
+    const [demandData, towersCatalog, assignmentCatalog] = await Promise.all([
       getInternalsDemandProjects(),
-      getTowersCatalog()
+      getTowersCatalog(),
+      getInternalsAssignmentCatalog(),
     ]);
     return { 
       projects: demandData.projects, 
       contracts: demandData.contracts || [], 
       towersCatalog,
-      autoAllocationEnabled: demandData.autoAllocationEnabled || false
+      autoAllocationEnabled: demandData.autoAllocationEnabled || false,
+      assignmentCatalog,
     };
   },
   component: InternalsProjectsDashboard,
@@ -229,13 +234,45 @@ function getContractCompatibility(contract: any, project: any, projectComponents
 }
 
 function InternalsProjectsDashboard() {
-  const { projects: initialProjects, contracts, towersCatalog, autoAllocationEnabled } = Route.useLoaderData();
+  const { projects: initialProjects, contracts, towersCatalog, autoAllocationEnabled, assignmentCatalog } = Route.useLoaderData();
   const { t, lang } = useI18n();
 
   const [projects, setProjects] = useState(initialProjects);
+  const [componentAssignments, setComponentAssignments] = useState<SavedComponentAssignment[]>(
+    assignmentCatalog?.componentAssignments || []
+  );
   const [selectedContractByProject, setSelectedContractByProject] = useState<Record<string, string>>({});
   const [selectedModelByProject, setSelectedModelByProject] = useState<Record<string, string>>({});
   const [assignmentQtyByProject, setAssignmentQtyByProject] = useState<Record<string, number>>({});
+
+  const componentAssignmentsByProject = useMemo(() => {
+    const map = new Map<string, SavedComponentAssignment[]>();
+    for (const a of componentAssignments) {
+      const list = map.get(a.projectId) || [];
+      list.push(a);
+      map.set(a.projectId, list);
+    }
+    return map;
+  }, [componentAssignments]);
+
+  const handleComponentAssignmentsSaved = (savedBatch: SavedComponentAssignment[]) => {
+    setComponentAssignments((prev) => {
+      const next = [...prev];
+      for (const item of savedBatch) {
+        const idx = next.findIndex((existing) => existing.id === item.id);
+        if (idx >= 0) {
+          next[idx] = item;
+        } else {
+          next.push(item);
+        }
+      }
+      return next;
+    });
+  };
+
+  const handleComponentAssignmentRemoved = (assignmentId: string) => {
+    setComponentAssignments((prev) => prev.filter((a) => a.id !== assignmentId));
+  };
 
   const assignContractToProject = async (projectId: string, contractId: string, model: string | undefined, setsToAssign: number) => {
     const selectedContract = contracts.find((c: any) => c.id === contractId);
@@ -430,8 +467,20 @@ function InternalsProjectsDashboard() {
       const req = Number(p.internalsRequiredSets) || wtg;
       totalInternalsReq += req;
 
-      const assigned = (p.contractAssignments || []).reduce((sum: number, a: any) => sum + (Number(a.setsAssigned) || 0), 0);
-      totalAssignedSets += assigned;
+      const legacyAssigned = (p.contractAssignments || []).reduce((sum: number, a: any) => sum + (Number(a.setsAssigned) || 0), 0);
+      const compAssignedList = componentAssignmentsByProject.get(p.id) || [];
+      const compMaxSets = compAssignedList.length > 0
+        ? Math.min(
+            req,
+            Array.from(
+              compAssignedList.reduce((m, item) => {
+                m.set(item.componentName, (m.get(item.componentName) || 0) + item.setsAssigned);
+                return m;
+              }, new Map<string, number>()).values()
+            ).reduce((max, v) => Math.max(max, v), 0)
+          )
+        : 0;
+      totalAssignedSets += Math.max(legacyAssigned, compMaxSets);
     });
 
     const coveragePct = totalInternalsReq > 0 ? Math.round((totalAssignedSets / totalInternalsReq) * 100) : 0;
@@ -443,16 +492,24 @@ function InternalsProjectsDashboard() {
       totalAssignedSets,
       coveragePct
     };
-  }, [projects]);
+  }, [projects, componentAssignmentsByProject]);
 
   // Filtered & sorted dataset
   const filtered = useMemo(() => {
     let result = [...projects];
     
     if (assignmentFilter === "assigned") {
-      result = result.filter((p: any) => p.contractAssignments && p.contractAssignments.length > 0);
+      result = result.filter(
+        (p: any) =>
+          (p.contractAssignments && p.contractAssignments.length > 0) ||
+          (componentAssignmentsByProject.get(p.id)?.length || 0) > 0
+      );
     } else if (assignmentFilter === "unassigned") {
-      result = result.filter((p: any) => !p.contractAssignments || p.contractAssignments.length === 0);
+      result = result.filter(
+        (p: any) =>
+          (!p.contractAssignments || p.contractAssignments.length === 0) &&
+          (componentAssignmentsByProject.get(p.id)?.length || 0) === 0
+      );
     }
 
     if (countryFilter !== "all") {
@@ -922,9 +979,22 @@ function InternalsProjectsDashboard() {
                   const totalTowerCount = towerList.reduce((acc, t) => acc + (Number(t.count) || 0), 0);
                   const hasMultipleTowerTypes = towerList.length > 1;
 
-                  // Coverage calculation
-                  const assignedSets = (p.contractAssignments || []).reduce((sum: number, a: any) => sum + (Number(a.setsAssigned) || 0), 0);
+                  // Coverage calculation (combines legacy master contracts + per-component assignments)
+                  const legacyAssignedSets = (p.contractAssignments || []).reduce((sum: number, a: any) => sum + (Number(a.setsAssigned) || 0), 0);
+                  const projectCompAssignments = componentAssignmentsByProject.get(p.id) || [];
                   const requiredSets = Number(p.internalsRequiredSets) || totalTowerCount;
+                  const compMaxAssignedSets = projectCompAssignments.length > 0
+                    ? Math.min(
+                        requiredSets,
+                        Array.from(
+                          projectCompAssignments.reduce((m, item) => {
+                            m.set(item.componentName, (m.get(item.componentName) || 0) + item.setsAssigned);
+                            return m;
+                          }, new Map<string, number>()).values()
+                        ).reduce((max, v) => Math.max(max, v), 0)
+                      )
+                    : 0;
+                  const assignedSets = Math.max(legacyAssignedSets, compMaxAssignedSets);
                   const isFullyCovered = assignedSets >= requiredSets && requiredSets > 0;
                   const isPartiallyCovered = assignedSets > 0 && assignedSets < requiredSets;
                   const coverageRatio = requiredSets > 0 ? Math.round((assignedSets / requiredSets) * 100) : 0;
@@ -1096,7 +1166,31 @@ function InternalsProjectsDashboard() {
                               </span>
                             )}
 
-                            {/* Assigned Contract Badges */}
+                            {/* Assigned Component Supplier Badges */}
+                            {projectCompAssignments.length > 0 && (
+                              <div className="flex flex-wrap gap-1">
+                                {projectCompAssignments.slice(0, 3).map((ca) => (
+                                  <Badge
+                                    key={ca.id}
+                                    variant="outline"
+                                    className="text-[9.5px] px-1.5 py-0 leading-tight bg-primary/5 text-primary border-primary/20"
+                                    title={`${ca.componentName} → ${ca.supplierName} (${ca.setsAssigned} sets)`}
+                                  >
+                                    {ca.supplierName} · {ca.componentName.split(" ")[0]} ({ca.setsAssigned})
+                                  </Badge>
+                                ))}
+                                {projectCompAssignments.length > 3 && (
+                                  <Badge
+                                    variant="outline"
+                                    className="text-[9.5px] px-1.5 py-0 leading-tight bg-muted/50 text-muted-foreground border-border/60"
+                                  >
+                                    +{projectCompAssignments.length - 3} more
+                                  </Badge>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Legacy Assigned Contract Badges */}
                             {p.contractAssignments && p.contractAssignments.length > 0 && (
                               <div className="flex flex-wrap gap-1">
                                 {p.contractAssignments.map((a: any, i: number) => {
@@ -1143,8 +1237,8 @@ function InternalsProjectsDashboard() {
                                 </div>
                               </div>
 
-                              {/* 4 Informational Columns */}
-                              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 text-[12.5px]">
+                              {/* 3 Informational Columns */}
+                              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-[12.5px]">
                                 
                                 {/* 1. Master Schedule Identifiers & Tracking */}
                                 <div className="space-y-1.5 bg-card/60 p-3 rounded-lg border border-border/60">
@@ -1268,289 +1362,111 @@ function InternalsProjectsDashboard() {
                                   })()}
                                 </div>
 
-                                {/* 4. Contracts & Direct Assignment */}
-                                {(() => {
-                                  const projectTowers = p.towers && p.towers.length > 0 
-                                    ? p.towers 
-                                    : [{ model: p.towerType || "Generic", count: Number(p.numTowers) || 1 }];
-                                  const projectComponents = getProjectComponents(p, towersCatalog);
-
-                                  const currentChosenModel = selectedModelByProject[p.id] !== undefined 
-                                    ? selectedModelByProject[p.id] 
-                                    : (projectTowers[0]?.model || "");
-
-                                  const targetModelObj = projectTowers.find((tw: any) => tw.model === currentChosenModel);
-                                  const targetModelRequired = targetModelObj ? Number(targetModelObj.count) : requiredSets;
-                                  const targetModelAssigned = (p.contractAssignments || [])
-                                    .filter((a: any) => !currentChosenModel || a.towerModel === currentChosenModel)
-                                    .reduce((sum: number, a: any) => sum + (Number(a.setsAssigned) || 0), 0);
-                                  const targetModelPending = Math.max(1, targetModelRequired - targetModelAssigned);
-
-                                  return (
-                                    <div className="space-y-2 bg-card/60 p-3 rounded-lg border border-border/60 flex flex-col justify-between">
-                                      <div>
-                                        {/* Header */}
-                                        <div className="mb-2">
-                                          <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold block">
-                                            {t("internals.projects.drawer.contracts")}
-                                          </span>
-                                        </div>
-
-                                        {/* Assigned Contract Badges */}
-                                        {p.contractAssignments && p.contractAssignments.length > 0 ? (
-                                          <div className="space-y-1.5 mb-2">
-                                            <div className="flex flex-wrap gap-1 max-h-[85px] overflow-y-auto pr-0.5 scrollbar-thin">
-                                              {p.contractAssignments.map((a: any, i: number) => {
-                                                const isDraft = a.status === "draft";
-                                                return (
-                                                  <Badge 
-                                                    key={i} 
-                                                    variant="outline" 
-                                                    className={cn(
-                                                      "text-[9.5px] px-1.5 py-0.5 flex items-center gap-1.5 shadow-2xs transition-colors",
-                                                      isDraft 
-                                                        ? "bg-amber-500/10 text-amber-900 border-amber-500/30 border-dashed" 
-                                                        : "bg-card border-border"
-                                                    )}
-                                                  >
-                                                    {a.towerModel && (
-                                                      <span className="font-bold text-primary mr-0.5">[{a.towerModel}]</span>
-                                                    )}
-                                                    <span>
-                                                      {isDraft && <span className="font-semibold text-amber-700 mr-1">[Propuesta]</span>}
-                                                      {a.contractName || a.contractId}: <strong>{a.setsAssigned}</strong> sets
-                                                    </span>
-                                                    
-                                                    {/* Action buttons inside badge */}
-                                                    <div className="flex items-center gap-0.5 ml-1">
-                                                      {isDraft && (
-                                                        <button
-                                                          type="button"
-                                                          onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            validateAssignment(p.id, a.contractId, a.towerModel);
-                                                          }}
-                                                          className="text-amber-700 hover:text-emerald-700 hover:bg-emerald-500/10 rounded p-0.5 transition-colors cursor-pointer"
-                                                          title={lang === "es" ? "Validar propuesta de contrato" : "Validate contract proposal"}
-                                                        >
-                                                          <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                                                        </button>
-                                                      )}
-                                                      <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                          e.stopPropagation();
-                                                          removeContractAssignment(p.id, a.contractId, a.towerModel);
-                                                        }}
-                                                        className="text-muted-foreground hover:text-red-500 rounded p-0.5 transition-colors cursor-pointer"
-                                                        title={lang === "es" ? (isDraft ? "Descartar propuesta" : "Desasignar contrato") : (isDraft ? "Discard proposal" : "Unassign contract")}
-                                                      >
-                                                        <X className="h-2.5 w-2.5" />
-                                                      </button>
-                                                    </div>
-                                                  </Badge>
-                                                );
-                                              })}
-                                            </div>
-
-                                            {/* Batch Validate Button if there are draft proposals */}
-                                            {p.contractAssignments.some((a: any) => a.status === "draft") && (
-                                              <div className="flex items-center justify-between bg-amber-500/10 border border-amber-500/25 rounded px-2 py-1">
-                                                <span className="text-[10px] text-amber-800 font-medium">
-                                                  {lang === "es" ? "Hay propuestas pendientes de validación." : "Proposals pending validation."}
-                                                </span>
-                                                <Button
-                                                  type="button"
-                                                  size="sm"
-                                                  variant="outline"
-                                                  onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    validateAllAssignments(p.id);
-                                                  }}
-                                                  className="h-5 text-[10px] px-2 bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-500/40 font-semibold cursor-pointer"
-                                                >
-                                                  <CheckCircle2 className="h-3 w-3 mr-1 text-emerald-600" />
-                                                  {lang === "es" ? "Validar Todo" : "Validate All"}
-                                                </Button>
-                                              </div>
-                                            )}
-                                          </div>
-                                        ) : (
-                                          <p className="text-muted-foreground italic text-[11px] mb-2">
-                                            {t("internals.projects.drawer.noContracts")}
-                                          </p>
-                                        )}
-                                      </div>
-
-                                      {/* Assignment Controls (Tower Select + Contract Select + Qty + Button) */}
-                                      <div className="pt-2 border-t border-border/40 space-y-1.5">
-                                        <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold block">
-                                          {lang === "es" ? "Asignar Contrato a Torre:" : "Assign Contract to Tower:"}
-                                        </span>
-
-                                        {/* 1. Tower Model Selector (ALWAYS visible & full-width) */}
-                                        <select
-                                          value={currentChosenModel}
-                                          onChange={(e) => setSelectedModelByProject(prev => ({ ...prev, [p.id]: e.target.value }))}
-                                          className="w-full h-7 text-[11px] rounded-md border border-input bg-background px-2 py-0 text-foreground font-semibold shadow-2xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring truncate cursor-pointer"
-                                          title={currentChosenModel}
-                                        >
-                                          {projectTowers.map((tw: any) => {
-                                            const mAssigned = (p.contractAssignments || [])
-                                              .filter((a: any) => a.towerModel === tw.model)
-                                              .reduce((sum: number, a: any) => sum + (Number(a.setsAssigned) || 0), 0);
-                                            const isCovered = mAssigned >= tw.count;
-                                            return (
-                                              <option key={tw.model} value={tw.model}>
-                                                {tw.model} ({tw.count} sets{mAssigned > 0 ? (isCovered ? (lang === "es" ? " - cubierto" : " - covered") : ` - ${mAssigned}/${tw.count}`) : ""})
-                                              </option>
-                                            );
-                                          })}
-                                        </select>
-
-                                        {/* 2. Contract Selector + Quantity + Assign Button */}
-                                        <div className="flex items-center gap-1.5">
-                                          <select
-                                            value={selectedContractByProject[p.id] || ""}
-                                            onChange={(e) => setSelectedContractByProject(prev => ({ ...prev, [p.id]: e.target.value }))}
-                                            className="flex-1 h-7 text-[11px] rounded-md border border-input bg-background px-2 py-0 text-foreground shadow-2xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring truncate cursor-pointer"
-                                          >
-                                            <option value="">{t("internals.projects.drawer.selectContract")}</option>
-                                            {contracts
-                                              .filter((c: any) => c.status === "active")
-                                              .map((c: any) => {
-                                                const isBlocked = c.paymentTerms === "Pendiente de asignacion" || c.paymentTerms === "Pending assignment";
-                                                const compat = getContractCompatibility(c, p, projectComponents);
-                                                let statusText = "✓ Match";
-                                                if (isBlocked) {
-                                                  statusText = lang === "es" ? "⚠️ Pago pendiente" : "⚠️ Payment pending";
-                                                } else if (!compat?.isScopeMatch) {
-                                                  statusText = lang === "es" ? "⚠️ Sin alcance" : "⚠️ Scope mismatch";
-                                                } else if (!compat?.isFactoryMatch) {
-                                                  statusText = lang === "es" ? "⚠️ Fábrica no autorizada" : "⚠️ Factory mismatch";
-                                                }
-                                                return (
-                                                  <option key={c.id} value={c.id} disabled={isBlocked}>
-                                                    {c.contractName || c.id} {c.supplierName ? `(${c.supplierName})` : ""} [{statusText}]
-                                                  </option>
-                                                );
-                                              })}
-                                          </select>
-
-                                          <input
-                                            type="number"
-                                            min={1}
-                                            max={targetModelPending}
-                                            value={assignmentQtyByProject[p.id] ?? targetModelPending}
-                                            onChange={(e) => setAssignmentQtyByProject(prev => ({ 
-                                              ...prev, 
-                                              [p.id]: Math.max(1, Math.min(targetModelPending, Number(e.target.value) || 1)) 
-                                            }))}
-                                            className="w-11 h-7 text-[11px] rounded-md border border-input bg-background px-1 py-0 text-center font-mono font-medium text-foreground shadow-2xs"
-                                            title={lang === "es" ? "Sets a asignar" : "Sets to assign"}
-                                          />
-
-                                          <Button
-                                            size="sm"
-                                            variant="default"
-                                            disabled={!selectedContractByProject[p.id]}
-                                            onClick={() => {
-                                              const contractId = selectedContractByProject[p.id];
-                                              const qty = assignmentQtyByProject[p.id] ?? targetModelPending;
-                                              if (contractId && qty > 0) {
-                                                assignContractToProject(p.id, contractId, currentChosenModel || projectTowers[0]?.model, qty);
-                                                setSelectedContractByProject(prev => ({ ...prev, [p.id]: "" }));
-                                              }
-                                            }}
-                                            className="h-7 px-2.5 text-[11px] font-semibold gap-1 shrink-0 cursor-pointer"
-                                          >
-                                            <CheckCircle2 className="h-3 w-3" />
-                                            <span>{t("internals.projects.drawer.assignBtn")}</span>
-                                          </Button>
-                                        </div>
-
-                                        {/* 3. Live Contract Validation & Compatibility Feedback */}
-                                        {(() => {
-                                          const selContract = contracts.find((c: any) => c.id === selectedContractByProject[p.id]);
-                                          if (!selContract) return null;
-                                          const compat = getContractCompatibility(selContract, p, projectComponents);
-                                          return (
-                                            <div className="mt-2 p-2 rounded-md border text-[11px] space-y-1.5 bg-muted/30 border-border/70 shadow-2xs">
-                                              <div className="flex items-center justify-between pb-1 border-b border-border/40 font-medium">
-                                                <span className="text-foreground font-semibold truncate max-w-[210px]" title={selContract.contractName}>
-                                                  {selContract.contractName} {selContract.supplierName ? `(${selContract.supplierName})` : ""}
-                                                </span>
-                                                <span className="text-[10px] font-mono text-muted-foreground uppercase">{selContract.incoterm || "DAP"}</span>
-                                              </div>
-                                              
-                                              {/* Scope Check */}
-                                              <div className="flex items-start gap-1.5">
-                                                {compat?.isScopeMatch ? (
-                                                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                                                ) : (
-                                                  <AlertCircle className="h-3.5 w-3.5 text-amber-600 shrink-0 mt-0.5" />
-                                                )}
-                                                <div className="leading-tight">
-                                                  {compat?.isScopeMatch ? (
-                                                    <span className="text-emerald-700 font-medium">
-                                                      {lang === "es" ? "Alcance compatible: " : "Scope match: "}
-                                                      <span className="font-normal text-muted-foreground">
-                                                        {compat.scopeMatches.length > 0 
-                                                          ? `${compat.scopeMatches.length} ${lang === "es" ? "componentes cubiertos" : "components covered"} (${compat.scopeMatches.slice(0, 3).join(", ")}${compat.scopeMatches.length > 3 ? "..." : ""})`
-                                                          : (lang === "es" ? "Alcance general" : "General scope")}
-                                                      </span>
-                                                    </span>
-                                                  ) : (
-                                                    <span className="text-amber-700 font-medium">
-                                                      {lang === "es" ? "⚠️ Desajuste de alcance: " : "⚠️ Scope mismatch: "}
-                                                      <span className="font-normal text-amber-800">
-                                                        {lang === "es" 
-                                                          ? "El contrato especifica componentes que no figuran en este proyecto." 
-                                                          : "Contract specifies components not present in this project BOM."}
-                                                      </span>
-                                                    </span>
-                                                  )}
-                                                </div>
-                                              </div>
-
-                                              {/* Factory Check */}
-                                              <div className="flex items-start gap-1.5">
-                                                {compat?.isFactoryMatch ? (
-                                                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                                                ) : (
-                                                  <AlertCircle className="h-3.5 w-3.5 text-amber-600 shrink-0 mt-0.5" />
-                                                )}
-                                                <div className="leading-tight">
-                                                  {compat?.isFactoryMatch ? (
-                                                    <span className="text-emerald-700 font-medium">
-                                                      {lang === "es" ? "Fábrica autorizada: " : "Factory authorized: "}
-                                                      <span className="font-normal text-muted-foreground">
-                                                        {compat.matchingFactories.length > 0 
-                                                          ? compat.matchingFactories.join(", ")
-                                                          : (lang === "es" ? "Fábricas del contrato compatibles" : "Contract factories compatible")}
-                                                      </span>
-                                                    </span>
-                                                  ) : (
-                                                    <span className="text-amber-700 font-medium">
-                                                      {lang === "es" ? "⚠️ Fábrica no autorizada: " : "⚠️ Factory mismatch: "}
-                                                      <span className="font-normal text-amber-800">
-                                                        {lang === "es"
-                                                          ? `La fábrica del proyecto (${compat?.projFactories.join(", ") || "-"}) no figura entre los fabricantes autorizados del contrato.`
-                                                          : `Project factory (${compat?.projFactories.join(", ") || "-"}) is not among contract authorized manufacturers.`}
-                                                      </span>
-                                                    </span>
-                                                  )}
-                                                </div>
-                                              </div>
-                                            </div>
-                                          );
-                                        })()}
-                                      </div>
-                                    </div>
-                                  );
-                                })()}
-
                               </div>
+
+                              {/* Legacy Linked Master Contracts (if any exist on this project) */}
+                              {p.contractAssignments && p.contractAssignments.length > 0 && (
+                                <div className="flex flex-wrap items-center justify-between gap-2 bg-card/60 px-3 py-2 rounded-lg border border-border/60 text-[11px]">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="text-[10px] uppercase tracking-wider font-bold text-muted-foreground mr-1">
+                                      Legacy Master Contracts:
+                                    </span>
+                                    {p.contractAssignments.map((a: any, i: number) => {
+                                      const isDraft = a.status === "draft";
+                                      return (
+                                        <Badge
+                                          key={i}
+                                          variant="outline"
+                                          className={cn(
+                                            "text-[10px] px-1.5 py-0.5 flex items-center gap-1.5",
+                                            isDraft
+                                              ? "bg-amber-500/10 text-amber-900 border-amber-500/30 border-dashed"
+                                              : "bg-background border-border"
+                                          )}
+                                        >
+                                          {a.towerModel && (
+                                            <span className="font-bold text-primary">[{a.towerModel}]</span>
+                                          )}
+                                          <span>
+                                            {a.contractName || a.contractId}: <strong>{a.setsAssigned}</strong> sets
+                                          </span>
+                                          {isDraft && (
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                validateAssignment(p.id, a.contractId, a.towerModel);
+                                              }}
+                                              className="text-emerald-600 hover:bg-emerald-500/10 rounded p-0.5 cursor-pointer"
+                                              title="Validate contract proposal"
+                                            >
+                                              <CheckCircle2 className="h-3 w-3" />
+                                            </button>
+                                          )}
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              removeContractAssignment(p.id, a.contractId, a.towerModel);
+                                            }}
+                                            className="text-muted-foreground hover:text-red-500 rounded p-0.5 cursor-pointer"
+                                            title="Unassign legacy contract"
+                                          >
+                                            <X className="h-2.5 w-2.5" />
+                                          </button>
+                                        </Badge>
+                                      );
+                                    })}
+                                  </div>
+                                  {p.contractAssignments.some((a: any) => a.status === "draft") && (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        validateAllAssignments(p.id);
+                                      }}
+                                      className="h-6 text-[10px] px-2 text-emerald-700 border-emerald-500/40 cursor-pointer"
+                                    >
+                                      Validate All
+                                    </Button>
+                                  )}
+                                </div>
+                              )}
+
+                              {/* Full-Width Per-Component Supplier & Logistics Agreement Assigner */}
+                              {(() => {
+                                const projectTowers = p.towers && p.towers.length > 0
+                                  ? p.towers.map((tw: any) => ({
+                                      model: String(tw.model || "Generic"),
+                                      count: Number(tw.count) || 1,
+                                    }))
+                                  : [{ model: String(p.towerType || "Generic"), count: Number(p.numTowers) || 1 }];
+                                const projectComponents = getProjectComponents(p, towersCatalog);
+                                const primaryFactory =
+                                  (hasSupplier1 ? p.supplier1Name : "") ||
+                                  (hasSupplier2 ? p.supplier2Name : "") ||
+                                  "";
+                                return (
+                                  <ProjectComponentAssigner
+                                    projectId={p.id}
+                                    projectName={p.name || p.projectName || p.id}
+                                    projectCountry={p.country || ""}
+                                    towerManufacturer={primaryFactory}
+                                    towers={projectTowers}
+                                    components={projectComponents}
+                                    copperLmeEurPerKg={assignmentCatalog?.copperLmeEurPerKg ?? 8.5}
+                                    fxRates={assignmentCatalog?.fxRates ?? { eurUsd: 1.16, eurCny: 7.9 }}
+                                    anchorCageFetMap={assignmentCatalog?.anchorCageFetMap || []}
+                                    pricelists={assignmentCatalog?.pricelists || []}
+                                    logisticsAgreements={assignmentCatalog?.logisticsAgreements || []}
+                                    savedAssignments={projectCompAssignments}
+                                    onAssignmentsSaved={handleComponentAssignmentsSaved}
+                                    onAssignmentRemoved={handleComponentAssignmentRemoved}
+                                  />
+                                );
+                              })()}
                             </div>
                           </td>
                         </tr>

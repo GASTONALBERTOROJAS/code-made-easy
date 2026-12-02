@@ -1152,6 +1152,33 @@ function ConversionPage() {
     dbCapacities,
   } = Route.useLoaderData();
 
+  const resolveContractDisplayName = (
+    category: "steel" | "flanges" | "doorframes" | "internals",
+    rawValue?: string | null,
+    fallback = ""
+  ): string => {
+    const trimmed = (rawValue || "").trim();
+    if (!trimmed) return fallback;
+    const list: Array<{ id?: string; contractName?: string }> =
+      category === "steel"
+        ? (steelContractsDB || [])
+        : category === "flanges"
+          ? (flangesContractsDB || [])
+          : category === "doorframes"
+            ? (doorFramesContractsDB || [])
+            : (internalsContractsDB || []);
+
+    return trimmed
+      .split(",")
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .map((part) => {
+        const match = list.find((c) => c.id === part || c.contractName === part);
+        return match?.contractName || part;
+      })
+      .join(", ");
+  };
+
   const FALLBACK_TOWER_MANUFACTURER_INTERNALS = useMemo(() => [
     { name: "Ladder", category: "Access & Safety" },
     { name: "Service Lift", category: "Access & Safety" },
@@ -6523,13 +6550,13 @@ function ConversionPage() {
 
                         const categoryAllocation =
                           category === "steel"
-                            ? { supplier: selectedRfq.steelProvider || "ArcelorMittal", contract: selectedRfq.steelContract || "CTR-2024-899-AM" }
+                            ? { supplier: selectedRfq.steelProvider || "ArcelorMittal", contract: resolveContractDisplayName("steel", selectedRfq.steelContract, "CTR-2024-899-AM") }
                             : category === "flanges"
-                            ? { supplier: selectedRfq.flangesProvider || "Iraeta Energy Equipment Co., Ltd", contract: selectedRfq.flangesContract || "e399fcb5-4f54-4509-9560-840d97618b9f" }
+                            ? { supplier: selectedRfq.flangesProvider || "Iraeta Energy Equipment Co., Ltd", contract: resolveContractDisplayName("flanges", selectedRfq.flangesContract, "Flanges Contract") }
                             : category === "doorframes"
-                            ? { supplier: selectedRfq.doorFramesProvider || "Mock Door Frames Supplier", contract: selectedRfq.doorFramesContract || "b1e042ab-585e-490f-b7e4-86c2fbd59b86" }
+                            ? { supplier: selectedRfq.doorFramesProvider || "Mock Door Frames Supplier", contract: resolveContractDisplayName("doorframes", selectedRfq.doorFramesContract, "Door Frames Contract") }
                             : category === "internals"
-                            ? { supplier: selectedRfq.internalsProvider || "Lynxeo", contract: selectedRfq.internalsContract || "CTR-2027-LYNXEO-01" }
+                            ? { supplier: selectedRfq.internalsProvider || "Lynxeo", contract: resolveContractDisplayName("internals", selectedRfq.internalsContract, "LYNXEO-2027-01") }
                             : null;
 
                         return (
@@ -6547,7 +6574,7 @@ function ConversionPage() {
                                         <span key={i} className="text-muted-foreground bg-background/60 px-1.5 py-0.5 rounded border border-border/50">
                                           <span className="text-primary font-semibold mr-1">{c.packageCategory || `Pkg #${i + 1}`}:</span>
                                           <strong className="text-foreground mr-1">{c.supplierName}</strong>
-                                          <span className="font-mono text-primary font-semibold">({c.contractId})</span>
+                                          <span className="font-mono text-primary font-semibold">({resolveContractDisplayName("internals", c.contractId, "SPOT")})</span>
                                         </span>
                                       ))}
                                     </div>
@@ -6682,8 +6709,8 @@ function ConversionPage() {
                       </div>
                       <div>
                         <span className="text-[10px] text-muted-foreground block">Contract</span>
-                        <div className="font-mono text-primary font-semibold bg-background/60 px-2.5 py-1.5 rounded border border-border/50">
-                          {selectedRfq.steelContract || "CTR-2024-899-AM"}
+                        <div className="font-mono text-primary font-semibold bg-background/60 px-2.5 py-1.5 rounded border border-border/50 break-all">
+                          {resolveContractDisplayName("steel", selectedRfq.steelContract, "CTR-2024-899-AM")}
                         </div>
                       </div>
                     </div>
@@ -6708,8 +6735,8 @@ function ConversionPage() {
                       </div>
                       <div>
                         <span className="text-[10px] text-muted-foreground block">Contract</span>
-                        <div className="font-mono text-primary font-semibold bg-background/60 px-2.5 py-1.5 rounded border border-border/50">
-                          {selectedRfq.flangesContract || "e399fcb5-4f54-4509-9560-840d97618b9f"}
+                        <div className="font-mono text-primary font-semibold bg-background/60 px-2.5 py-1.5 rounded border border-border/50 break-all">
+                          {resolveContractDisplayName("flanges", selectedRfq.flangesContract, "Flanges Contract")}
                         </div>
                       </div>
                     </div>
@@ -6734,8 +6761,8 @@ function ConversionPage() {
                       </div>
                       <div>
                         <span className="text-[10px] text-muted-foreground block">Contract</span>
-                        <div className="font-mono text-primary font-semibold bg-background/60 px-2.5 py-1.5 rounded border border-border/50">
-                          {selectedRfq.doorFramesContract || "b1e042ab-585e-490f-b7e4-86c2fbd59b86"}
+                        <div className="font-mono text-primary font-semibold bg-background/60 px-2.5 py-1.5 rounded border border-border/50 break-all">
+                          {resolveContractDisplayName("doorframes", selectedRfq.doorFramesContract, "Door Frames Contract")}
                         </div>
                       </div>
                     </div>
@@ -6767,7 +6794,7 @@ function ConversionPage() {
                                 {alloc.packageCategory || `Package #${idx + 1}`}
                               </span>
                               <span className="font-mono text-[11px] text-primary font-semibold">
-                                {alloc.contractId || "SPOT"}
+                                {resolveContractDisplayName("internals", alloc.contractId, "SPOT")}
                               </span>
                             </div>
                             <div className="flex items-center justify-between text-[11px]">
@@ -6787,8 +6814,8 @@ function ConversionPage() {
                         </div>
                         <div>
                           <span className="text-[10px] text-muted-foreground block">Contract</span>
-                          <div className="font-mono text-primary font-semibold bg-background/60 px-2.5 py-1.5 rounded border border-border/50">
-                            {selectedRfq.internalsContract || "CTR-2027-LYNXEO-01"}
+                          <div className="font-mono text-primary font-semibold bg-background/60 px-2.5 py-1.5 rounded border border-border/50 break-all">
+                            {resolveContractDisplayName("internals", selectedRfq.internalsContract, "LYNXEO-2027-01")}
                           </div>
                         </div>
                       </div>
@@ -11458,7 +11485,7 @@ function ConversionPage() {
                             </span>
                           </div>
                           <span className="font-mono text-primary font-bold text-xs bg-primary/10 px-2 py-0.5 rounded">
-                            {alloc.contractId || "SPOT"}
+                            {resolveContractDisplayName("internals", alloc.contractId, "SPOT")}
                           </span>
                         </div>
                       ))}
@@ -12378,26 +12405,26 @@ function ConversionPage() {
                                 </td>
                                 <td className="py-3 px-3">
                                   <div className="font-semibold text-foreground text-[11px]">{mConfig.steelProvider || "—"}</div>
-                                  <div className="text-[10px] text-muted-foreground font-mono truncate max-w-[140px]" title={mConfig.steelContract}>
-                                    {mConfig.steelContract || "No contract"}
+                                  <div className="text-[10px] text-muted-foreground font-mono truncate max-w-[140px]" title={resolveContractDisplayName("steel", mConfig.steelContract, "No contract")}>
+                                    {resolveContractDisplayName("steel", mConfig.steelContract, "No contract")}
                                   </div>
                                 </td>
                                 <td className="py-3 px-3">
                                   <div className="font-semibold text-foreground text-[11px]">{mConfig.flangesProvider || "—"}</div>
-                                  <div className="text-[10px] text-muted-foreground font-mono truncate max-w-[140px]" title={mConfig.flangesContract}>
-                                    {mConfig.flangesContract || "No contract"}
+                                  <div className="text-[10px] text-muted-foreground font-mono truncate max-w-[140px]" title={resolveContractDisplayName("flanges", mConfig.flangesContract, "No contract")}>
+                                    {resolveContractDisplayName("flanges", mConfig.flangesContract, "No contract")}
                                   </div>
                                 </td>
                                 <td className="py-3 px-3">
                                   <div className="font-semibold text-foreground text-[11px]">{mConfig.doorFramesProvider || "—"}</div>
-                                  <div className="text-[10px] text-muted-foreground font-mono truncate max-w-[140px]" title={mConfig.doorFramesContract}>
-                                    {mConfig.doorFramesContract || "No contract"}
+                                  <div className="text-[10px] text-muted-foreground font-mono truncate max-w-[140px]" title={resolveContractDisplayName("doorframes", mConfig.doorFramesContract, "No contract")}>
+                                    {resolveContractDisplayName("doorframes", mConfig.doorFramesContract, "No contract")}
                                   </div>
                                 </td>
                                 <td className="py-3 px-3">
                                   <div className="font-semibold text-foreground text-[11px]">{mConfig.internalsProvider || "—"}</div>
-                                  <div className="text-[10px] text-muted-foreground font-mono truncate max-w-[140px]" title={mConfig.internalsContract}>
-                                    {mConfig.internalsContract || "Default BOM"}
+                                  <div className="text-[10px] text-muted-foreground font-mono truncate max-w-[140px]" title={resolveContractDisplayName("internals", mConfig.internalsContract, "Default BOM")}>
+                                    {resolveContractDisplayName("internals", mConfig.internalsContract, "Default BOM")}
                                   </div>
                                 </td>
                                 <td className="py-3 px-3 text-center">
@@ -13226,26 +13253,26 @@ function ConversionPage() {
                           </td>
                           <td className="py-3 px-3">
                             <div className="font-semibold text-foreground text-[11px]">{mConfig.steelProvider || "—"}</div>
-                            <div className="text-[10px] text-muted-foreground font-mono truncate max-w-[130px]" title={mConfig.steelContract}>
-                              {mConfig.steelContract || "No contract"}
+                            <div className="text-[10px] text-muted-foreground font-mono truncate max-w-[130px]" title={resolveContractDisplayName("steel", mConfig.steelContract, "No contract")}>
+                              {resolveContractDisplayName("steel", mConfig.steelContract, "No contract")}
                             </div>
                           </td>
                           <td className="py-3 px-3">
                             <div className="font-semibold text-foreground text-[11px]">{mConfig.flangesProvider || "—"}</div>
-                            <div className="text-[10px] text-muted-foreground font-mono truncate max-w-[130px]" title={mConfig.flangesContract}>
-                              {mConfig.flangesContract || "No contract"}
+                            <div className="text-[10px] text-muted-foreground font-mono truncate max-w-[130px]" title={resolveContractDisplayName("flanges", mConfig.flangesContract, "No contract")}>
+                              {resolveContractDisplayName("flanges", mConfig.flangesContract, "No contract")}
                             </div>
                           </td>
                           <td className="py-3 px-3">
                             <div className="font-semibold text-foreground text-[11px]">{mConfig.doorFramesProvider || "—"}</div>
-                            <div className="text-[10px] text-muted-foreground font-mono truncate max-w-[130px]" title={mConfig.doorFramesContract}>
-                              {mConfig.doorFramesContract || "No contract"}
+                            <div className="text-[10px] text-muted-foreground font-mono truncate max-w-[130px]" title={resolveContractDisplayName("doorframes", mConfig.doorFramesContract, "No contract")}>
+                              {resolveContractDisplayName("doorframes", mConfig.doorFramesContract, "No contract")}
                             </div>
                           </td>
                           <td className="py-3 px-3">
                             <div className="font-semibold text-foreground text-[11px]">{mConfig.internalsProvider || "—"}</div>
-                            <div className="text-[10px] text-muted-foreground font-mono truncate max-w-[130px]" title={mConfig.internalsContract}>
-                              {mConfig.internalsContract || "Default BOM"}
+                            <div className="text-[10px] text-muted-foreground font-mono truncate max-w-[130px]" title={resolveContractDisplayName("internals", mConfig.internalsContract, "Default BOM")}>
+                              {resolveContractDisplayName("internals", mConfig.internalsContract, "Default BOM")}
                             </div>
                           </td>
                           <td className="py-3 px-3 text-center">
@@ -14114,11 +14141,20 @@ function ConversionPage() {
             {(() => {
               const formatContractRef = (id?: string | null, component?: string) => {
                 if (!id) return "Default";
-                if (component === "steel" && Array.isArray(steelContractsDB)) {
-                  const found = steelContractsDB.find((c) => c.id === id);
-                  if (found?.supplierName) {
-                    return `${found.supplierName} (${id.length > 10 ? id.slice(0, 8) + "…" : id})`;
-                  }
+                const normComp = (component || "").toLowerCase().replace("-", "_");
+                const category: "steel" | "flanges" | "doorframes" | "internals" | null =
+                  normComp === "steel"
+                    ? "steel"
+                    : normComp === "flanges"
+                      ? "flanges"
+                      : normComp === "door_frames" || normComp === "doorframes"
+                        ? "doorframes"
+                        : normComp === "internals"
+                          ? "internals"
+                          : null;
+                if (category) {
+                  const resolved = resolveContractDisplayName(category, id);
+                  if (resolved && resolved !== id) return resolved;
                 }
                 return id.length > 18 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id;
               };
