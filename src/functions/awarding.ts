@@ -5,6 +5,8 @@ import {
   dbConversionRfqs, 
   dbConversionRfqBomItems, 
   dbConversionRfqConversionItems,
+  dbConversionManufacturers,
+  dbConversionManufacturerContacts,
   dbAwardingDecisions,
   dbAwardingAllocations,
   dbAwardingComments,
@@ -12,7 +14,10 @@ import {
   dbUserNotifications,
   dbProjectLogisticsEvaluations,
   dbProjectLogisticsItems,
-  dbProjectTowerProductionSchedules
+  dbProjectTowerProductionSchedules,
+  dbSteelContracts,
+  dbFlangesContracts,
+  dbInternalsContracts,
 } from "../db/migrations/schema";
 import { eq, desc, asc, and, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -30,6 +35,15 @@ import {
   type CbamParameterRow,
 } from "../lib/cbam-engine";
 import { ensureCbamMasterSchema, loadCbamMasterData } from "../server/cbam-master";
+import { sendMailWithFallback } from "../server/mailer";
+import {
+  buildAwardNotificationEmailHtml,
+  generateAwardNotificationPdf,
+  type AwardNotificationAllocationRow,
+  type AwardNotificationAssignedContracts,
+  type AwardNotificationPackageInput,
+  type AwardNotificationScheduleSummary,
+} from "../server/award-notification-pdf";
 
 let awardingGovernanceEnsured = false;
 
@@ -55,7 +69,12 @@ async function ensureAwardingGovernanceSchema(): Promise<void> {
         ADD COLUMN IF NOT EXISTS "cbam_forecast_eur" real,
         ADD COLUMN IF NOT EXISTS "cbam_forecast_steel_eur" real,
         ADD COLUMN IF NOT EXISTS "cbam_forecast_flange_eur" real,
-        ADD COLUMN IF NOT EXISTS "cbam_forecast_tower_eur" real
+        ADD COLUMN IF NOT EXISTS "cbam_forecast_tower_eur" real,
+        ADD COLUMN IF NOT EXISTS "supplier_notified_at" timestamp,
+        ADD COLUMN IF NOT EXISTS "supplier_notified_by" text,
+        ADD COLUMN IF NOT EXISTS "supplier_notified_emails" text,
+        ADD COLUMN IF NOT EXISTS "supplier_notification_status" text,
+        ADD COLUMN IF NOT EXISTS "supplier_notification_preview_url" text
     `);
     await db.execute(sql`
       CREATE TABLE IF NOT EXISTS "03_entrega"."db_awarding_audit_log" (
@@ -239,6 +258,11 @@ export interface AwardingProject {
   executiveNotes?: string | null;
   conditionalConditions?: string | null;
   rejectionReason?: string | null;
+  supplierNotifiedAt?: string | null;
+  supplierNotifiedBy?: string | null;
+  supplierNotifiedEmails?: string | null;
+  supplierNotificationStatus?: "sent" | "no_recipients" | "failed" | null;
+  supplierNotificationPreviewUrl?: string | null;
 
   // Commercial Baseline Comparison (Gate 3 / Gate 4 / Sales Calc)
   commercialBenchmark?: ProjectCommercialBenchmark | null;
@@ -1315,6 +1339,12 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       executiveNotes: existingDecision?.executiveNotes,
       conditionalConditions: (existingDecision?.status === "awarded_conditional" ? existingDecision?.executiveNotes : null) || null,
       rejectionReason: (existingDecision?.status === "rejected" ? existingDecision?.executiveNotes : null) || null,
+      supplierNotifiedAt: existingDecision?.supplierNotifiedAt ?? null,
+      supplierNotifiedBy: existingDecision?.supplierNotifiedBy ?? null,
+      supplierNotifiedEmails: existingDecision?.supplierNotifiedEmails ?? null,
+      supplierNotificationStatus:
+        (existingDecision?.supplierNotificationStatus as "sent" | "no_recipients" | "failed" | null) ?? null,
+      supplierNotificationPreviewUrl: existingDecision?.supplierNotificationPreviewUrl ?? null,
       scrapRate: 5.0,
       flangeCurrency: rfq.flangeCurrency || "EUR",
       flangeExchangeRate: Number(rfq.flangeExchangeRate) || 1.0,
@@ -1586,6 +1616,12 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       executiveNotes: existingDecision?.executiveNotes || null,
       conditionalConditions: (existingDecision?.status === "awarded_conditional" ? existingDecision?.executiveNotes : null) || null,
       rejectionReason: (existingDecision?.status === "rejected" ? existingDecision?.executiveNotes : null) || null,
+      supplierNotifiedAt: existingDecision?.supplierNotifiedAt ?? null,
+      supplierNotifiedBy: existingDecision?.supplierNotifiedBy ?? null,
+      supplierNotifiedEmails: existingDecision?.supplierNotifiedEmails ?? null,
+      supplierNotificationStatus:
+        (existingDecision?.supplierNotificationStatus as "sent" | "no_recipients" | "failed" | null) ?? null,
+      supplierNotificationPreviewUrl: existingDecision?.supplierNotificationPreviewUrl ?? null,
       scrapRate: 5.0,
       flangeCurrency: "EUR",
       flangeExchangeRate: 1.0,
@@ -1653,6 +1689,507 @@ async function resolveVerifiedAwardingActor(fallback: {
     actorName,
     actorRole,
     actorIsVp: isAuthoritativeVpUser(actorUserId, actorRole),
+  };
+}
+
+export interface AwardNotificationSupplierDelivery {
+  supplierName: string;
+  recipients: string[];
+  sent: boolean;
+  previewUrl?: string | null;
+  pdfFilename: string;
+  pdfBase64?: string;
+  totalWtgAwarded: number;
+  totalAwardedEur: number;
+  error?: string | null;
+}
+
+export interface AwardNotificationDispatchSummary {
+  status: "sent" | "no_recipients" | "failed";
+  notifiedAt: string | null;
+  notifiedBy: string;
+  allRecipients: string[];
+  previewUrl: string | null;
+  deliveries: AwardNotificationSupplierDelivery[];
+}
+
+function normalizeSupplierKey(name: string | null | undefined): string {
+  return (name || "")
+    .replace(/\s*\(Awarded\)\s*$/i, "")
+    .trim()
+    .toLowerCase();
+}
+
+function parseEmailList(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const token of raw.split(/[,;\n]+/)) {
+    const cleaned = token.trim();
+    if (cleaned && cleaned.includes("@")) {
+      const key = cleaned.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(cleaned);
+      }
+    }
+  }
+  return out;
+}
+
+function extractContractLabels(
+  primaryContract: string | null | undefined,
+  matrixJson: unknown,
+  contractNameMap: Map<string, string>
+): string[] {
+  const labels: string[] = [];
+  const seen = new Set<string>();
+  const pushLabel = (raw: string | null | undefined) => {
+    if (!raw) return;
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    const resolved = contractNameMap.get(trimmed) || trimmed;
+    const key = resolved.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      labels.push(resolved);
+    }
+  };
+
+  if (Array.isArray(matrixJson)) {
+    for (const item of matrixJson) {
+      if (item && typeof item === "object") {
+        const rec = item as Record<string, unknown>;
+        const contractRaw =
+          typeof rec.contract === "string"
+            ? rec.contract
+            : typeof rec.contractId === "string"
+              ? rec.contractId
+              : "";
+        const compRaw =
+          typeof rec.component === "string"
+            ? rec.component
+            : typeof rec.supplierName === "string"
+              ? rec.supplierName
+              : "";
+        if (contractRaw) {
+          const resolved = contractNameMap.get(contractRaw.trim()) || contractRaw.trim();
+          pushLabel(compRaw && compRaw.toLowerCase() !== resolved.toLowerCase() ? `${compRaw} (${resolved})` : resolved);
+        }
+      }
+    }
+  }
+
+  if (labels.length === 0 && primaryContract) {
+    pushLabel(primaryContract);
+  }
+  return labels;
+}
+
+async function buildAndDispatchAwardNotifications(params: {
+  projectKey: string;
+  projectName: string;
+  awardStatus: "awarded" | "awarded_conditional";
+  awardedManufacturerFallback?: string | null;
+  finalAwardedEurFallback?: number | null;
+  awardedByName: string;
+  vpApprovedByName: string;
+  conditionsNote?: string | null;
+  actorUserId: string;
+  actorName: string;
+  actorRole: string;
+  mode: "auto_send" | "resend" | "preview";
+  overrideEmails?: string;
+  customMessage?: string;
+  includePdfBase64?: boolean;
+}): Promise<AwardNotificationDispatchSummary> {
+  const now = new Date().toISOString();
+
+  const [
+    allocRows,
+    msRows,
+    rfqRows,
+    mfrRows,
+    contactRows,
+    capaRows,
+    steelCtrRows,
+    flangesCtrRows,
+    internalsCtrRows,
+  ] = await Promise.all([
+    db.select().from(dbAwardingAllocations).where(eq(dbAwardingAllocations.projectKey, params.projectKey)),
+    db.select().from(dbMasterSchedule03Entrega),
+    db.select().from(dbConversionRfqs),
+    db.select().from(dbConversionManufacturers),
+    db.select().from(dbConversionManufacturerContacts),
+    db.select().from(dbProjectTowerProductionSchedules),
+    db.select({ id: dbSteelContracts.id, name: dbSteelContracts.contractName, supplier: dbSteelContracts.supplierName }).from(dbSteelContracts),
+    db.select({ id: dbFlangesContracts.id, name: dbFlangesContracts.contractName, supplier: dbFlangesContracts.supplierName }).from(dbFlangesContracts),
+    db.select({ id: dbInternalsContracts.id, name: dbInternalsContracts.contractName, supplier: dbInternalsContracts.supplierName }).from(dbInternalsContracts),
+  ]);
+
+  const contractNameMap = new Map<string, string>();
+  for (const c of [...steelCtrRows, ...flangesCtrRows, ...internalsCtrRows]) {
+    if (c.id) contractNameMap.set(c.id, c.name || c.supplier || c.id);
+  }
+
+  // Match Master Schedule rows for this project
+  const normProjName = params.projectName.trim().toLowerCase();
+  const matchedMs = msRows.filter(
+    (m) =>
+      (m.projectKey && m.projectKey === params.projectKey) ||
+      (m.projectName && m.projectName.trim().toLowerCase() === normProjName)
+  );
+  const primaryMs = matchedMs[0] ?? null;
+  const totalProjectWtgs =
+    matchedMs.reduce((sum, m) => sum + (Number(m.wtgTotal) || 0), 0) ||
+    allocRows.reduce((sum, a) => sum + (Number(a.wtgCount) || 0), 0) ||
+    1;
+  const country = primaryMs?.country || "Europe";
+  const region = primaryMs?.towerManufacturerRegion || "EU";
+  const sapProjectId = primaryMs?.projectId || null;
+  const orderIntakeDate = primaryMs?.orderIntakeDate || null;
+  const installationStartDate = primaryMs?.installationStartDate || null;
+  const defaultTowerModel = primaryMs?.fullTower || "Standard Tower";
+
+  // Group awarded allocations by supplier (ONLY awarded suppliers — never non-awarded bidders)
+  const supplierAllocMap = new Map<string, AwardNotificationAllocationRow[]>();
+  const activeAllocs = allocRows.filter((a) => (Number(a.wtgCount) || 0) > 0);
+  if (activeAllocs.length > 0) {
+    for (const a of activeAllocs) {
+      const cleanName = a.supplierName.replace(/\s*\(Awarded\)\s*$/i, "").trim();
+      const existing = supplierAllocMap.get(cleanName) || [];
+      existing.push({
+        towerModel: a.towerModel && a.towerModel !== "All" ? a.towerModel : defaultTowerModel,
+        wtgCount: Number(a.wtgCount) || 0,
+        unitCostEur: Number(a.unitCostEur) || 0,
+        totalCostEur: Number(a.totalCostEur) || (Number(a.wtgCount) || 0) * (Number(a.unitCostEur) || 0),
+        sharePercent: Number(a.sharePercent) || 100,
+      });
+      supplierAllocMap.set(cleanName, existing);
+    }
+  } else {
+    const fallbackSup = (params.awardedManufacturerFallback || primaryMs?.towerManufacturer || "")
+      .replace(/\s*\(Awarded\)\s*$/i, "")
+      .trim();
+    if (fallbackSup && !fallbackSup.toUpperCase().startsWith("TBD") && !fallbackSup.startsWith("Split:")) {
+      const totalCost = Number(params.finalAwardedEurFallback) || 0;
+      const unitCost = totalProjectWtgs > 0 ? totalCost / totalProjectWtgs : totalCost;
+      supplierAllocMap.set(fallbackSup, [
+        {
+          towerModel: defaultTowerModel,
+          wtgCount: totalProjectWtgs,
+          unitCostEur: unitCost,
+          totalCostEur: totalCost,
+          sharePercent: 100,
+        },
+      ]);
+    }
+  }
+
+  const overrideList = parseEmailList(params.overrideEmails);
+  const deliveries: AwardNotificationSupplierDelivery[] = [];
+  const allNotifiedEmails: string[] = [];
+  let firstPreviewUrl: string | null = null;
+  let anySent = false;
+  let anyFailed = false;
+
+  const yearStr = new Date().getFullYear();
+  const awardRef = `AWD-${yearStr}-${params.projectKey.replace(/[^A-Za-z0-9-]/g, "").slice(0, 18)}`;
+
+  for (const [supplierName, supplierAllocs] of supplierAllocMap.entries()) {
+    const normSup = normalizeSupplierKey(supplierName);
+
+    // Match manufacturer master record & contacts
+    const matchedMfr = mfrRows.find((m) => {
+      const mn = normalizeSupplierKey(m.name);
+      return mn === normSup || (mn.length > 3 && normSup.includes(mn)) || (normSup.length > 3 && mn.includes(normSup));
+    });
+
+    // Match RFQ for this project + supplier
+    const matchedRfq = rfqRows.find((r) => {
+      const sameProj =
+        (r.project && r.project.trim().toLowerCase() === normProjName) ||
+        params.projectKey === `RFQ-AWD-${r.id}`;
+      if (!sameProj) return false;
+      const rn = normalizeSupplierKey(r.manufacturerName);
+      return (
+        rn === normSup ||
+        (matchedMfr?.id && r.manufacturerId === matchedMfr.id) ||
+        (rn.length > 3 && normSup.includes(rn)) ||
+        (normSup.length > 3 && rn.includes(normSup))
+      );
+    });
+
+    // Resolve recipient emails for THIS awarded supplier only
+    let recipients: string[] = [];
+    if (overrideList.length > 0) {
+      recipients = [...overrideList];
+    } else {
+      const collected: string[] = [];
+      if (matchedMfr?.id) {
+        const mfrContacts = contactRows.filter((c) => c.manufacturerId === matchedMfr.id);
+        const rfqContacts = mfrContacts.filter((c) => c.receivesRfq && c.email && c.email.trim());
+        const chosenContacts =
+          rfqContacts.length > 0 ? rfqContacts : mfrContacts.filter((c) => c.email && c.email.trim());
+        for (const c of chosenContacts) {
+          if (c.email) collected.push(c.email);
+        }
+      }
+      if (matchedRfq?.dispatchedToEmail) collected.push(matchedRfq.dispatchedToEmail);
+      if (matchedRfq?.submittedCopyEmail) collected.push(matchedRfq.submittedCopyEmail);
+      recipients = parseEmailList(collected.join(","));
+    }
+
+    // Resolve Capacity Planning schedule for this project + supplier
+    const matchedCapa = capaRows.find((c) => {
+      const sameProj =
+        (c.projectKey && c.projectKey === params.projectKey) ||
+        c.projectName.trim().toLowerCase() === normProjName;
+      if (!sameProj) return false;
+      const cn = normalizeSupplierKey(c.supplierName);
+      return cn === normSup || (cn.length > 3 && normSup.includes(cn)) || (normSup.length > 3 && cn.includes(normSup));
+    });
+
+    let scheduleSummary: AwardNotificationScheduleSummary | null = null;
+    if (matchedCapa) {
+      const weeks = Array.isArray(matchedCapa.weeklySchedule)
+        ? matchedCapa.weeklySchedule.filter((w) => (Number(w.sections) || 0) > 0)
+        : [];
+      scheduleSummary = {
+        firstExwDate: matchedCapa.firstExwDate || null,
+        firstCw: weeks.length > 0 ? weeks[0].cw : null,
+        lastCw: weeks.length > 0 ? weeks[weeks.length - 1].cw : null,
+        sectionsPerTower: matchedCapa.sectionsPerTower || null,
+        totalSections: matchedCapa.totalSections || null,
+      };
+    }
+
+    const totalWtgAwarded = supplierAllocs.reduce((sum, a) => sum + a.wtgCount, 0);
+    const totalAwardedEur = supplierAllocs.reduce((sum, a) => sum + a.totalCostEur, 0);
+    const weightedUnitCostEur = totalWtgAwarded > 0 ? totalAwardedEur / totalWtgAwarded : 0;
+
+    const assignedContracts: AwardNotificationAssignedContracts = {
+      steel: extractContractLabels(matchedRfq?.steelContract, matchedRfq?.steelContracts, contractNameMap),
+      flanges: extractContractLabels(matchedRfq?.flangesContract, matchedRfq?.flangesContracts, contractNameMap),
+      doorFrames: extractContractLabels(matchedRfq?.doorFramesContract, matchedRfq?.doorFramesContracts, contractNameMap),
+      internals: extractContractLabels(matchedRfq?.internalsContract, matchedRfq?.internalsContracts, contractNameMap),
+    };
+
+    const rfqQty = Math.max(1, Number(matchedRfq?.qty) || totalWtgAwarded || 1);
+    const steelPerTower =
+      matchedRfq?.steelTonnage && Number(matchedRfq.steelTonnage) > 0
+        ? Number(matchedRfq.steelTonnage) / rfqQty
+        : null;
+    const grossSteelPerTower =
+      matchedRfq?.grossSteelTonnage && Number(matchedRfq.grossSteelTonnage) > 0
+        ? Number(matchedRfq.grossSteelTonnage) / rfqQty
+        : null;
+    const flangesPerTower =
+      matchedRfq?.flangesTonnage && Number(matchedRfq.flangesTonnage) > 0
+        ? Number(matchedRfq.flangesTonnage) / rfqQty
+        : null;
+
+    const pkg: AwardNotificationPackageInput = {
+      awardReference: awardRef,
+      awardStatus: params.awardStatus,
+      conditionsNote: params.awardStatus === "awarded_conditional" ? (params.conditionsNote ?? null) : null,
+      projectName: params.projectName,
+      projectKey: params.projectKey,
+      sapProjectId,
+      country,
+      region,
+      supplierName,
+      supplierCountry: matchedMfr?.country || primaryMs?.towerManufacturerCountry || null,
+      plantLocation: matchedMfr?.facilitiesAddress || matchedMfr?.companyAddress || primaryMs?.towerManufacturerCountry || null,
+      supplierErpRef: matchedRfq?.supplierErpRef || null,
+      awardedAtIso: now,
+      awardedByName: params.awardedByName || "Nordex Procurement",
+      vpApprovedByName: params.vpApprovedByName || "Vice President, Steel Towers",
+      allocations: supplierAllocs,
+      totalWtgAwarded,
+      totalProjectWtgs,
+      totalAwardedEur,
+      weightedUnitCostEur,
+      offeredIncoterm: matchedRfq?.offeredIncoterm || "EXW",
+      destinationPort: matchedRfq?.destinationPort || null,
+      paintingSystem: matchedRfq?.paintingSystem || "C4",
+      deliveryDate: scheduleSummary?.firstExwDate || orderIntakeDate || null,
+      orderIntakeDate,
+      installationStartDate,
+      steelTonnagePerTower: steelPerTower,
+      grossSteelTonnagePerTower: grossSteelPerTower,
+      flangesTonnagePerTower: flangesPerTower,
+      assignedContracts,
+      scheduleSummary,
+      customMessage: params.customMessage || null,
+      recipients,
+    };
+
+    const pdf = await generateAwardNotificationPdf(pkg);
+
+    if (params.mode === "preview") {
+      deliveries.push({
+        supplierName,
+        recipients,
+        sent: false,
+        previewUrl: null,
+        pdfFilename: pdf.filename,
+        pdfBase64: params.includePdfBase64 !== false ? pdf.buffer.toString("base64") : undefined,
+        totalWtgAwarded,
+        totalAwardedEur,
+      });
+      continue;
+    }
+
+    if (recipients.length === 0) {
+      deliveries.push({
+        supplierName,
+        recipients: [],
+        sent: false,
+        previewUrl: null,
+        pdfFilename: pdf.filename,
+        pdfBase64: params.includePdfBase64 ? pdf.buffer.toString("base64") : undefined,
+        totalWtgAwarded,
+        totalAwardedEur,
+        error: "No recipient email configured on supplier profile or RFQ.",
+      });
+      continue;
+    }
+
+    try {
+      const html = buildAwardNotificationEmailHtml(pkg);
+      const subjectPrefix =
+        params.awardStatus === "awarded_conditional"
+          ? "[Conditional Award]"
+          : "[Official Award]";
+      const mailRes = await sendMailWithFallback({
+        to: recipients.join(", "),
+        subject: `${subjectPrefix} Nordex Tower Supply Award — ${params.projectName} (${supplierName})`,
+        html,
+        attachments: [
+          {
+            filename: pdf.filename,
+            content: pdf.buffer,
+            contentType: "application/pdf",
+          },
+        ],
+      });
+
+      if (mailRes.sent) {
+        anySent = true;
+        for (const r of recipients) {
+          if (!allNotifiedEmails.includes(r)) allNotifiedEmails.push(r);
+        }
+        const preview = mailRes.previewUrl || null;
+        if (preview && !firstPreviewUrl) firstPreviewUrl = preview;
+
+        deliveries.push({
+          supplierName,
+          recipients,
+          sent: true,
+          previewUrl: preview,
+          pdfFilename: pdf.filename,
+          pdfBase64: params.includePdfBase64 ? pdf.buffer.toString("base64") : undefined,
+          totalWtgAwarded,
+          totalAwardedEur,
+        });
+      } else {
+        anyFailed = true;
+        deliveries.push({
+          supplierName,
+          recipients,
+          sent: false,
+          previewUrl: null,
+          pdfFilename: pdf.filename,
+          pdfBase64: params.includePdfBase64 ? pdf.buffer.toString("base64") : undefined,
+          totalWtgAwarded,
+          totalAwardedEur,
+          error: mailRes.error || "SMTP dispatch failed",
+        });
+      }
+    } catch (err: unknown) {
+      anyFailed = true;
+      deliveries.push({
+        supplierName,
+        recipients,
+        sent: false,
+        previewUrl: null,
+        pdfFilename: pdf.filename,
+        pdfBase64: params.includePdfBase64 ? pdf.buffer.toString("base64") : undefined,
+        totalWtgAwarded,
+        totalAwardedEur,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  const finalStatus: "sent" | "no_recipients" | "failed" = anySent
+    ? "sent"
+    : anyFailed
+      ? "failed"
+      : "no_recipients";
+
+  if (params.mode !== "preview") {
+    const emailJoined = allNotifiedEmails.join(", ");
+    await db
+      .update(dbAwardingDecisions)
+      .set({
+        supplierNotifiedAt: anySent ? now : null,
+        supplierNotifiedBy: params.actorName,
+        supplierNotifiedEmails: emailJoined || null,
+        supplierNotificationStatus: finalStatus,
+        supplierNotificationPreviewUrl: firstPreviewUrl,
+        updatedAt: now,
+      })
+      .where(eq(dbAwardingDecisions.projectKey, params.projectKey))
+      .catch((err: unknown) => {
+        console.warn("[awarding] Failed updating notification status:", err instanceof Error ? err.message : String(err));
+      });
+
+    const auditAction =
+      params.mode === "resend"
+        ? anySent
+          ? "SUPPLIER_AWARD_RESENT"
+          : "SUPPLIER_AWARD_RESEND_FAILED"
+        : anySent
+          ? "SUPPLIER_AWARD_NOTIFIED"
+          : finalStatus === "no_recipients"
+            ? "SUPPLIER_AWARD_NO_EMAIL"
+            : "SUPPLIER_AWARD_NOTIFY_FAILED";
+
+    const auditDetails = anySent
+      ? `Award confirmation PDF emailed to awarded supplier(s): ${deliveries
+          .filter((d) => d.sent)
+          .map((d) => `${d.supplierName} (${d.recipients.join(", ")})`)
+          .join(" ; ")}`
+      : deliveries.map((d) => `${d.supplierName}: ${d.error || "Not sent"}`).join(" ; ") ||
+        "No awarded supplier resolved for email notification.";
+
+    await db
+      .insert(dbAwardingAuditLog)
+      .values({
+        id: crypto.randomUUID(),
+        projectKey: params.projectKey,
+        projectName: params.projectName,
+        action: auditAction,
+        actorUserId: params.actorUserId,
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        previousStatus: params.awardStatus,
+        newStatus: params.awardStatus,
+        details: auditDetails,
+        createdAt: now,
+      })
+      .catch(() => {});
+  }
+
+  return {
+    status: finalStatus,
+    notifiedAt: anySent ? now : null,
+    notifiedBy: params.actorName,
+    allRecipients: allNotifiedEmails,
+    previewUrl: firstPreviewUrl,
+    deliveries,
   };
 }
 
@@ -1974,6 +2511,34 @@ export const saveAwardingDecision = createServerFn({ method: "POST" })
       }
     }
 
+    // Auto-notify ONLY the awarded supplier(s) with full award package + PDF when VP approves
+    let supplierNotification: AwardNotificationDispatchSummary | null = null;
+    if (isFinalAward && (isVpApprove || actorIsVp)) {
+      try {
+        const awardMode: "awarded" | "awarded_conditional" =
+          data.status === "awarded_conditional" ? "awarded_conditional" : "awarded";
+        supplierNotification = await buildAndDispatchAwardNotifications({
+          projectKey: data.projectKey,
+          projectName: data.projectName,
+          awardStatus: awardMode,
+          awardedManufacturerFallback: data.awardedManufacturer ?? prev?.awardedManufacturer ?? null,
+          finalAwardedEurFallback: data.finalAwardedEur ?? prev?.finalAwardedEur ?? null,
+          awardedByName: nextAwardedByName || actorName,
+          vpApprovedByName: nextVpApprovedByName || actorName,
+          conditionsNote: awardMode === "awarded_conditional" ? (nextVpNotes || data.executiveNotes || null) : null,
+          actorUserId,
+          actorName,
+          actorRole,
+          mode: "auto_send",
+        });
+      } catch (err: unknown) {
+        console.warn(
+          "[awarding] Auto award notification failed (non-blocking):",
+          err instanceof Error ? err.message : String(err)
+        );
+      }
+    }
+
     return {
       success: true,
       awardedByName: nextAwardedByName,
@@ -1983,7 +2548,75 @@ export const saveAwardingDecision = createServerFn({ method: "POST" })
       vpApprovedByName: nextVpApprovedByName,
       vpApprovedAt: nextVpApprovedAt,
       vpNotes: nextVpNotes,
+      supplierNotification,
     };
+  });
+
+const sendAwardNotificationSchema = z.object({
+  projectKey: z.string().min(1),
+  projectName: z.string().min(1),
+  mode: z.enum(["preview", "send"]).default("send"),
+  overrideEmails: z.string().optional(),
+  customMessage: z.string().optional(),
+  actorUserId: z.string().optional(),
+  actorName: z.string().optional(),
+  actorRole: z.string().optional(),
+});
+
+export type SendAwardNotificationInput = z.infer<typeof sendAwardNotificationSchema>;
+
+export const sendAwardNotificationToSupplier = createServerFn({ method: "POST" })
+  .inputValidator((d: SendAwardNotificationInput) => sendAwardNotificationSchema.parse(d))
+  .handler(async ({ data }) => {
+    await ensureAwardingGovernanceSchema();
+
+    const { actorUserId, actorName, actorRole } = await resolveVerifiedAwardingActor({
+      actorUserId: data.actorUserId,
+      actorName: data.actorName,
+      actorRole: data.actorRole,
+    });
+
+    const existing = await db
+      .select()
+      .from(dbAwardingDecisions)
+      .where(eq(dbAwardingDecisions.projectKey, data.projectKey))
+      .limit(1);
+
+    const decision = existing[0] ?? null;
+    const awardStatus: "awarded" | "awarded_conditional" =
+      decision?.status === "awarded_conditional" ? "awarded_conditional" : "awarded";
+
+    if (
+      decision &&
+      decision.status !== "awarded" &&
+      decision.status !== "approved" &&
+      decision.status !== "awarded_conditional"
+    ) {
+      throw new Error("Award notifications can only be sent after VP final or conditional award approval.");
+    }
+
+    const result = await buildAndDispatchAwardNotifications({
+      projectKey: data.projectKey,
+      projectName: data.projectName,
+      awardStatus,
+      awardedManufacturerFallback: decision?.awardedManufacturer ?? null,
+      finalAwardedEurFallback: decision?.finalAwardedEur ?? null,
+      awardedByName: decision?.awardedByName ?? decision?.approvedBy ?? actorName,
+      vpApprovedByName: decision?.vpApprovedByName ?? decision?.approvedBy ?? "Vice President, Steel Towers",
+      conditionsNote:
+        awardStatus === "awarded_conditional"
+          ? (decision?.vpNotes || decision?.executiveNotes || null)
+          : null,
+      actorUserId,
+      actorName,
+      actorRole,
+      mode: data.mode === "preview" ? "preview" : "resend",
+      overrideEmails: data.overrideEmails,
+      customMessage: data.customMessage,
+      includePdfBase64: true,
+    });
+
+    return result;
   });
 
 const saveAllocationsSchema = z.object({

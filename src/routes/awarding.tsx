@@ -57,10 +57,27 @@ import {
   ExternalLink,
   FileSpreadsheet,
   Lock,
-  Leaf
+  Leaf,
+  Mail
 } from "lucide-react";
-import type { AwardingComment, AwardingHistoryEvent, AwardingDecisionBidder, AwardingStatus, AwardingAllocation, AwardingCostBreakdownBidder } from "@/functions/awarding";
-import { getAwardingProjects, getCbamMasterConfig, saveAwardingDecision, saveAwardingAllocations, saveAwardingComment, type AwardingProject } from "@/functions/awarding";
+import type {
+  AwardingComment,
+  AwardingHistoryEvent,
+  AwardingDecisionBidder,
+  AwardingStatus,
+  AwardingAllocation,
+  AwardingCostBreakdownBidder,
+  AwardNotificationDispatchSummary,
+} from "@/functions/awarding";
+import {
+  getAwardingProjects,
+  getCbamMasterConfig,
+  saveAwardingDecision,
+  saveAwardingAllocations,
+  saveAwardingComment,
+  sendAwardNotificationToSupplier,
+  type AwardingProject,
+} from "@/functions/awarding";
 import {
   DEFAULT_CBAM_ETS_PRICES,
   DEFAULT_CBAM_PARAMETERS,
@@ -511,6 +528,14 @@ function AwardingPage() {
   const [reopenReason, setReopenReason] = useState("");
   const [isLogisticsModalOpen, setIsLogisticsModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Supplier Award Notification Preview / Resend modal state
+  const [isAwardNotifyOpen, setIsAwardNotifyOpen] = useState(false);
+  const [awardNotifyLoading, setAwardNotifyLoading] = useState(false);
+  const [awardNotifySending, setAwardNotifySending] = useState(false);
+  const [awardNotifyPreview, setAwardNotifyPreview] = useState<AwardNotificationDispatchSummary | null>(null);
+  const [awardNotifyEmails, setAwardNotifyEmails] = useState("");
+  const [awardNotifyMessage, setAwardNotifyMessage] = useState("");
 
   const attributeFilteredProjects = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
@@ -1413,17 +1438,37 @@ function AwardingPage() {
                 executiveNotes: notes,
                 conditionalConditions: nextStatus === "awarded_conditional" ? notes : null,
                 rejectionReason: nextStatus === "rejected" ? notes : null,
+                supplierNotifiedAt: res.supplierNotification?.notifiedAt ?? p.supplierNotifiedAt,
+                supplierNotifiedBy: res.supplierNotification?.notifiedBy ?? p.supplierNotifiedBy,
+                supplierNotifiedEmails:
+                  res.supplierNotification && res.supplierNotification.allRecipients.length > 0
+                    ? res.supplierNotification.allRecipients.join(", ")
+                    : p.supplierNotifiedEmails,
+                supplierNotificationStatus: res.supplierNotification?.status ?? p.supplierNotificationStatus,
+                supplierNotificationPreviewUrl:
+                  res.supplierNotification?.previewUrl ?? p.supplierNotificationPreviewUrl,
                 history: [...(p.history || []), histEvent],
               }
             : p
         )
       );
 
-      toast.success(
-        vpModalAction === "vp_approve"
-          ? `VP Approval signed by ${actorName} for ${selectedProject.projectName}`
-          : `${selectedProject.projectName} returned by VP for revision`
-      );
+      if (vpModalAction === "vp_approve") {
+        const notif = res.supplierNotification;
+        if (notif?.status === "sent" && notif.allRecipients.length > 0) {
+          toast.success(
+            `VP Approval signed by ${actorName}. Award package + PDF emailed to ${notif.allRecipients.join(", ")}.`
+          );
+        } else if (notif?.status === "no_recipients") {
+          toast.warning(
+            `VP Approval signed by ${actorName}. No supplier email configured — click "Notify Supplier" to send manually.`
+          );
+        } else {
+          toast.success(`VP Approval signed by ${actorName} for ${selectedProject.projectName}`);
+        }
+      } else {
+        toast.success(`${selectedProject.projectName} returned by VP for revision`);
+      }
       setIsVpModalOpen(false);
       setVpModalNotes("");
       setVpApproveConditional(false);
@@ -1445,7 +1490,7 @@ function AwardingPage() {
       const authority = `${actorName} (${actorRole})`;
       const fullNote = fulfillNotes.trim() || "All preliminary conditions fulfilled and verified. PO release authorized.";
 
-      await saveAwardingDecision({
+      const res = await saveAwardingDecision({
         data: {
           projectKey: selectedProject.projectKey,
           projectName: selectedProject.projectName,
@@ -1493,6 +1538,15 @@ function AwardingPage() {
               approvedAt: todayDate,
               executiveNotes: fullNote,
               conditionalConditions: null,
+              supplierNotifiedAt: res.supplierNotification?.notifiedAt ?? p.supplierNotifiedAt,
+              supplierNotifiedBy: res.supplierNotification?.notifiedBy ?? p.supplierNotifiedBy,
+              supplierNotifiedEmails:
+                res.supplierNotification && res.supplierNotification.allRecipients.length > 0
+                  ? res.supplierNotification.allRecipients.join(", ")
+                  : p.supplierNotifiedEmails,
+              supplierNotificationStatus: res.supplierNotification?.status ?? p.supplierNotificationStatus,
+              supplierNotificationPreviewUrl:
+                res.supplierNotification?.previewUrl ?? p.supplierNotificationPreviewUrl,
               comments: [...(p.comments || []), auditComment],
               history: [...(p.history || []), auditEvent]
             }
@@ -1500,12 +1554,130 @@ function AwardingPage() {
         )
       );
 
-      toast.success(`Conditions fulfilled! ${selectedProject.projectName} is now officially Awarded.`);
+      if (res.supplierNotification?.status === "sent") {
+        toast.success(
+          `Conditions fulfilled! Updated Award Confirmation PDF emailed to ${res.supplierNotification.allRecipients.join(", ")}.`
+        );
+      } else {
+        toast.success(`Conditions fulfilled! ${selectedProject.projectName} is now officially Awarded.`);
+      }
       setIsFulfillModalOpen(false);
-    } catch (e: any) {
-      toast.error("Error fulfilling conditions: " + (e?.message || "Unknown error"));
+    } catch (e: unknown) {
+      toast.error("Error fulfilling conditions: " + (e instanceof Error ? e.message : "Unknown error"));
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleOpenAwardNotifyModal = async () => {
+    if (!selectedProject) return;
+    setIsAwardNotifyOpen(true);
+    setAwardNotifyLoading(true);
+    setAwardNotifyMessage("");
+    setAwardNotifyPreview(null);
+    try {
+      const previewRes = await sendAwardNotificationToSupplier({
+        data: {
+          projectKey: selectedProject.projectKey,
+          projectName: selectedProject.projectName,
+          mode: "preview",
+          actorUserId: currentUser?.id,
+          actorName: currentUser?.name,
+          actorRole: currentUser?.roleTitle,
+        },
+      });
+      setAwardNotifyPreview(previewRes);
+      const defaultEmails = Array.from(
+        new Set(previewRes.deliveries.flatMap((d) => d.recipients))
+      );
+      setAwardNotifyEmails(
+        defaultEmails.length > 0
+          ? defaultEmails.join(", ")
+          : (selectedProject.supplierNotifiedEmails || "")
+      );
+    } catch (err: unknown) {
+      toast.error("Could not load award notification preview: " + (err instanceof Error ? err.message : String(err)));
+    } finally {
+      setAwardNotifyLoading(false);
+    }
+  };
+
+  const handleDownloadAwardPdf = (pdfBase64: string, filename: string) => {
+    const byteCharacters = atob(pdfBase64);
+    const byteNumbers = new Array<number>(byteCharacters.length);
+    for (let i = 0; i < byteCharacters.length; i++) {
+      byteNumbers[i] = byteCharacters.charCodeAt(i);
+    }
+    const blob = new Blob([new Uint8Array(byteNumbers)], { type: "application/pdf" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleSendAwardNotification = async () => {
+    if (!selectedProject) return;
+    setAwardNotifySending(true);
+    try {
+      const res = await sendAwardNotificationToSupplier({
+        data: {
+          projectKey: selectedProject.projectKey,
+          projectName: selectedProject.projectName,
+          mode: "send",
+          overrideEmails: awardNotifyEmails.trim() || undefined,
+          customMessage: awardNotifyMessage.trim() || undefined,
+          actorUserId: currentUser?.id,
+          actorName: currentUser?.name,
+          actorRole: currentUser?.roleTitle,
+        },
+      });
+      setAwardNotifyPreview(res);
+
+      const nowStr = new Date().toISOString().replace("T", " ").substring(0, 16);
+      const histEvent: AwardingHistoryEvent = {
+        id: `hist-${Date.now()}`,
+        timestamp: nowStr,
+        user: `${currentUser?.name || "Nordex Procurement"} (${currentUser?.roleTitle || "Procurement"})`,
+        action: res.status === "sent" ? "SUPPLIER_AWARD_RESENT" : "SUPPLIER_AWARD_RESEND_FAILED",
+        details:
+          res.status === "sent"
+            ? `Award confirmation PDF sent to ${res.allRecipients.join(", ")}`
+            : "Award notification could not be delivered (no valid recipient email).",
+        type: "approval",
+      };
+
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === selectedProject.id
+            ? {
+                ...p,
+                supplierNotifiedAt: res.notifiedAt ?? p.supplierNotifiedAt,
+                supplierNotifiedBy: res.notifiedBy ?? p.supplierNotifiedBy,
+                supplierNotifiedEmails:
+                  res.allRecipients.length > 0 ? res.allRecipients.join(", ") : p.supplierNotifiedEmails,
+                supplierNotificationStatus: res.status,
+                supplierNotificationPreviewUrl: res.previewUrl ?? p.supplierNotificationPreviewUrl,
+                history: [...(p.history || []), histEvent],
+              }
+            : p
+        )
+      );
+
+      if (res.status === "sent") {
+        toast.success(`Award Confirmation PDF sent to ${res.allRecipients.join(", ")}`);
+      } else if (res.status === "no_recipients") {
+        toast.warning("Please enter at least one valid supplier email address before sending.");
+      } else {
+        toast.error("Failed to send award notification email. You can still download the PDF below.");
+      }
+    } catch (err: unknown) {
+      toast.error("Error sending award notification: " + (err instanceof Error ? err.message : String(err)));
+    } finally {
+      setAwardNotifySending(false);
     }
   };
 
@@ -3991,11 +4163,45 @@ function AwardingPage() {
                     )
                   )}
 
-                  {(selectedProject.status === "awarded" || selectedProject.status === "approved") && (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-xs font-semibold">
-                      <Lock className="w-3.5 h-3.5" />
-                      Locked · Final VP Award Approved
-                    </span>
+                  {(selectedProject.status === "awarded" ||
+                    selectedProject.status === "approved" ||
+                    selectedProject.status === "awarded_conditional") && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {(selectedProject.status === "awarded" || selectedProject.status === "approved") && (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-xs font-semibold">
+                          <Lock className="w-3.5 h-3.5" />
+                          Locked · Final VP Award Approved
+                        </span>
+                      )}
+
+                      {selectedProject.supplierNotificationStatus === "sent" && selectedProject.supplierNotifiedAt ? (
+                        <span
+                          title={`Notified: ${selectedProject.supplierNotifiedEmails || "Awarded supplier"}`}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/30 text-xs font-medium"
+                        >
+                          <Mail className="w-3.5 h-3.5" />
+                          Supplier Notified · {selectedProject.supplierNotifiedAt.slice(0, 10)}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/30 text-xs font-medium">
+                          <Mail className="w-3.5 h-3.5" />
+                          Supplier Email Pending
+                        </span>
+                      )}
+
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={isSubmitting}
+                        onClick={handleOpenAwardNotifyModal}
+                        className="text-xs h-9 font-semibold px-3.5 border-[#0D3A6B]/40 text-[#0D3A6B] dark:text-blue-300 hover:bg-[#0D3A6B]/10"
+                      >
+                        <Send className="w-3.5 h-3.5 mr-1.5" />
+                        {selectedProject.supplierNotificationStatus === "sent"
+                          ? "Resend / Preview Award Email"
+                          : "Notify Awarded Supplier"}
+                      </Button>
+                    </div>
                   )}
                 </div>
               </CardFooter>
@@ -4544,6 +4750,166 @@ function AwardingPage() {
                 : vpModalAction === "vp_approve"
                   ? "Confirm VP Approval"
                   : "Confirm VP Rejection"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* AWARD NOTIFICATION PREVIEW & RESEND DIALOG (AWARDED SUPPLIER ONLY — NO REGRET LETTERS) */}
+      <Dialog open={isAwardNotifyOpen} onOpenChange={setIsAwardNotifyOpen}>
+        <DialogContent className="max-w-xl bg-card border-border">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2 text-foreground">
+              <Mail className="w-5 h-5 text-[#0D3A6B] dark:text-blue-400" />
+              Awarded Supplier Notification Package
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Official award confirmation & PDF summary for <strong>{selectedProject?.projectName}</strong>. Only awarded supplier(s) are notified — no regret letters are sent to non-awarded bidders.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2 text-xs">
+            {selectedProject?.supplierNotificationStatus === "sent" && selectedProject.supplierNotifiedAt && (
+              <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 flex items-start justify-between gap-3">
+                <div className="space-y-0.5 text-emerald-800 dark:text-emerald-300">
+                  <div className="font-semibold flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    Last sent on {selectedProject.supplierNotifiedAt.replace("T", " ").slice(0, 16)}
+                  </div>
+                  {selectedProject.supplierNotifiedEmails && (
+                    <div className="text-[11px] opacity-90 break-all">
+                      Recipients: {selectedProject.supplierNotifiedEmails}
+                    </div>
+                  )}
+                </div>
+                {selectedProject.supplierNotificationPreviewUrl && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    asChild
+                    className="h-7 text-[11px] shrink-0 border-emerald-500/40"
+                  >
+                    <a
+                      href={selectedProject.supplierNotificationPreviewUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <ExternalLink className="w-3 h-3 mr-1" />
+                      Preview Email
+                    </a>
+                  </Button>
+                )}
+              </div>
+            )}
+
+            {awardNotifyLoading ? (
+              <div className="py-8 text-center text-muted-foreground text-xs flex items-center justify-center gap-2">
+                <RefreshCw className="w-4 h-4 animate-spin" />
+                Building official Award Confirmation PDF...
+              </div>
+            ) : (
+              <>
+                <div className="space-y-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    Awarded Supplier Package(s)
+                  </div>
+                  {(awardNotifyPreview?.deliveries || []).length > 0 ? (
+                    <div className="space-y-2">
+                      {awardNotifyPreview?.deliveries.map((deliv, idx) => (
+                        <div
+                          key={`${deliv.supplierName}-${idx}`}
+                          className="rounded-lg border border-border bg-muted/30 p-3 flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-semibold text-foreground flex items-center gap-2">
+                              <span>{deliv.supplierName}</span>
+                              <Badge variant="outline" className="text-[10px] font-mono">
+                                {deliv.totalWtgAwarded} WTG
+                              </Badge>
+                              <Badge variant="outline" className="text-[10px] font-mono text-primary">
+                                € {Math.round(deliv.totalAwardedEur).toLocaleString("en-US")}
+                              </Badge>
+                            </div>
+                            <div className="text-[11px] text-muted-foreground truncate mt-0.5">
+                              {deliv.recipients.length > 0
+                                ? `Default contact(s): ${deliv.recipients.join(", ")}`
+                                : "No default contact email found on supplier profile — enter email below"}
+                            </div>
+                          </div>
+                          {deliv.pdfBase64 && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleDownloadAwardPdf(deliv.pdfBase64!, deliv.pdfFilename)}
+                              className="h-8 text-[11px] shrink-0"
+                            >
+                              <Download className="w-3.5 h-3.5 mr-1.5" />
+                              PDF
+                            </Button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-amber-800 dark:text-amber-300 text-xs">
+                      No awarded supplier allocation resolved for this project yet.
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-foreground block">
+                    Recipient Email(s) <span className="text-muted-foreground font-normal">(comma-separated)</span>
+                  </label>
+                  <Input
+                    value={awardNotifyEmails}
+                    onChange={(e) => setAwardNotifyEmails(e.target.value)}
+                    placeholder="supplier.sales@company.com, project.lead@company.com"
+                    className="h-9 text-xs"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-foreground block">
+                    Additional Procurement Note <span className="text-muted-foreground font-normal">(optional, included in email & PDF)</span>
+                  </label>
+                  <Textarea
+                    rows={3}
+                    value={awardNotifyMessage}
+                    onChange={(e) => setAwardNotifyMessage(e.target.value)}
+                    placeholder="E.g. Please confirm production slot reservation and kick-off meeting availability..."
+                    className="text-xs"
+                  />
+                </div>
+              </>
+            )}
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setIsAwardNotifyOpen(false)}
+              disabled={awardNotifySending}
+            >
+              Close
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={awardNotifyLoading || awardNotifySending || !awardNotifyEmails.trim()}
+              onClick={handleSendAwardNotification}
+              className="bg-[#0D3A6B] hover:bg-[#0A2E55] text-white font-semibold"
+            >
+              <Send className="w-3.5 h-3.5 mr-1.5" />
+              {awardNotifySending
+                ? "Sending..."
+                : selectedProject?.supplierNotificationStatus === "sent"
+                  ? "Resend Award Notification + PDF"
+                  : "Send Award Notification + PDF"}
             </Button>
           </DialogFooter>
         </DialogContent>

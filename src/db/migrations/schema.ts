@@ -980,6 +980,11 @@ export const dbAwardingDecisions = schema03Entrega.table("db_awarding_decisions"
   cbamForecastTowerEur: real("cbam_forecast_tower_eur"),
   rationale: text("rationale"),
   executiveNotes: text("executive_notes"),
+  supplierNotifiedAt: timestamp("supplier_notified_at", { mode: "string" }),
+  supplierNotifiedBy: text("supplier_notified_by"),
+  supplierNotifiedEmails: text("supplier_notified_emails"),
+  supplierNotificationStatus: text("supplier_notification_status"), // 'sent' | 'no_recipients' | 'failed'
+  supplierNotificationPreviewUrl: text("supplier_notification_preview_url"),
   createdAt: timestamp("created_at", { mode: "string" }).defaultNow(),
   updatedAt: timestamp("updated_at", { mode: "string" }).defaultNow(),
 });
