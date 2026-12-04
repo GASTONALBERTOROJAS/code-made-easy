@@ -1526,17 +1526,7 @@ function PortalQuotePage() {
             tariffPct: Number(savedMatch.tariffPct) || 0,
             quantity: 1,
             comments: typeof savedMatch.comments === "string" ? savedMatch.comments : "",
-            subComponents: Array.isArray(savedMatch.subComponents)
-              ? (savedMatch.subComponents as Array<Record<string, unknown>>).map((sc, scIdx) => ({
-                  id: typeof sc.id === "string" && sc.id ? sc.id : `sub-${defRow.id}-${scIdx}`,
-                  name: typeof sc.name === "string" ? sc.name : "",
-                  quantity: Number(sc.quantity) || 1,
-                  unitPrice: Number(sc.unitPrice) || 0,
-                  totalPrice:
-                    Number(sc.totalPrice) || (Number(sc.quantity) || 1) * (Number(sc.unitPrice) || 0),
-                  comments: typeof sc.comments === "string" ? sc.comments : "",
-                }))
-              : [],
+            subComponents: [],
           };
         });
       }
@@ -1880,60 +1870,6 @@ function PortalQuotePage() {
     );
   };
 
-  const addInternalsSubComponent = (parentId: string, presetName = "") => {
-    setIsDirty(true);
-    const newSub: InternalSubComponent = {
-      id: `sub-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      name: presetName,
-      quantity: 1,
-      unitPrice: 0,
-      totalPrice: 0,
-      comments: "",
-    };
-    setInternalsMatrix((prev) =>
-      prev.map((r) =>
-        r.id === parentId ? { ...r, subComponents: [...(r.subComponents || []), newSub] } : r
-      )
-    );
-  };
-
-  const updateInternalsSubComponent = (
-    parentId: string,
-    subId: string,
-    field: keyof InternalSubComponent,
-    val: string | number
-  ) => {
-    setIsDirty(true);
-    setInternalsMatrix((prev) =>
-      prev.map((r) => {
-        if (r.id !== parentId) return r;
-        const nextSubs = (r.subComponents || []).map((sc) => {
-          if (sc.id !== subId) return sc;
-          const updated: InternalSubComponent = {
-            ...sc,
-            [field]: typeof val === "number" ? Math.max(0, val) : val,
-          };
-          if (field === "quantity" || field === "unitPrice") {
-            updated.totalPrice = Number((updated.quantity * updated.unitPrice).toFixed(2));
-          }
-          return updated;
-        });
-        return { ...r, subComponents: nextSubs };
-      })
-    );
-  };
-
-  const deleteInternalsSubComponent = (parentId: string, subId: string) => {
-    setIsDirty(true);
-    setInternalsMatrix((prev) =>
-      prev.map((r) =>
-        r.id === parentId
-          ? { ...r, subComponents: (r.subComponents || []).filter((sc) => sc.id !== subId) }
-          : r
-      )
-    );
-  };
-
   const updateMatrixRow = (
     setter: React.Dispatch<React.SetStateAction<MatrixRowData[]>>,
     id: string,
@@ -2156,9 +2092,11 @@ function PortalQuotePage() {
               if (normDoors) setDoorFramesMatrix(normDoors);
               if (Array.isArray(parsed.internalsMatrix) && parsed.internalsMatrix.length > 0) {
                 setInternalsMatrix(
-                  parsed.internalsMatrix.filter(
-                    (r) => !/anchor\s*cage/i.test(String(r?.component || "")) && r?.id !== "int-anchor-cage"
-                  )
+                  parsed.internalsMatrix
+                    .filter(
+                      (r) => !/anchor\s*cage/i.test(String(r?.component || "")) && r?.id !== "int-anchor-cage"
+                    )
+                    .map((r) => ({ ...r, subComponents: [] }))
                 );
               }
               if (parsed.costs && typeof parsed.costs === "object") setCosts(parsed.costs);
@@ -2174,9 +2112,11 @@ function PortalQuotePage() {
                     flangesMatrix: normalizeLocalMatrix(ms.flangesMatrix) || ms.flangesMatrix,
                     doorFramesMatrix: normalizeLocalMatrix(ms.doorFramesMatrix) || ms.doorFramesMatrix,
                     internalsMatrix: Array.isArray(ms.internalsMatrix)
-                      ? ms.internalsMatrix.filter(
-                          (r) => !/anchor\s*cage/i.test(String(r?.component || "")) && r?.id !== "int-anchor-cage"
-                        )
+                      ? ms.internalsMatrix
+                          .filter(
+                            (r) => !/anchor\s*cage/i.test(String(r?.component || "")) && r?.id !== "int-anchor-cage"
+                          )
+                          .map((r) => ({ ...r, subComponents: [] }))
                       : ms.internalsMatrix,
                   };
                 }
@@ -4004,19 +3944,13 @@ function PortalQuotePage() {
                               </tr>
                             );
                           }
-                          const subItems = row.subComponents || [];
                           return (
                           <Fragment key={row.id}>
                           <tr className="hover:bg-blue-50/20 dark:hover:bg-slate-900/60 transition-colors">
-                            {/* 1. Component with subSpecs + Sub-component quick add buttons */}
+                            {/* 1. Component with subSpecs */}
                             <td className="py-2.5 px-3 font-semibold text-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 align-top">
                               <div className="font-semibold text-foreground flex items-center justify-between gap-2">
                                 <span>{row.component}</span>
-                                {subItems.length > 0 && (
-                                  <span className="text-[9.5px] font-mono font-bold bg-[#0D3A6B]/10 text-[#0D3A6B] dark:text-blue-300 px-1.5 py-0.5 rounded">
-                                    +{subItems.length} sub
-                                  </span>
-                                )}
                               </div>
                               {row.subSpecs && row.subSpecs.length > 0 && (
                                 <div className="mt-1 space-y-0.5 pl-2 border-l-2 border-[#0D3A6B]/30">
@@ -4028,36 +3962,6 @@ function PortalQuotePage() {
                                   ))}
                                 </div>
                               )}
-                              <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                                {row.id === "int-ladder" && (
-                                  <button
-                                    type="button"
-                                    onClick={() => addInternalsSubComponent(row.id, "Resting Platform")}
-                                    className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded border border-[#0D3A6B]/35 bg-blue-50/70 dark:bg-blue-950/40 text-[#0D3A6B] dark:text-blue-300 hover:bg-blue-100/80 dark:hover:bg-blue-900/50 cursor-pointer transition-colors"
-                                  >
-                                    <Plus className="w-2.5 h-2.5" />
-                                    Resting Platform
-                                  </button>
-                                )}
-                                {row.id === "int-small" && (
-                                  <button
-                                    type="button"
-                                    onClick={() => addInternalsSubComponent(row.id, "Resolux Kit — Missing Item")}
-                                    className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded border border-[#0D3A6B]/35 bg-blue-50/70 dark:bg-blue-950/40 text-[#0D3A6B] dark:text-blue-300 hover:bg-blue-100/80 dark:hover:bg-blue-900/50 cursor-pointer transition-colors"
-                                  >
-                                    <Plus className="w-2.5 h-2.5" />
-                                    Resolux Kit Item
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => addInternalsSubComponent(row.id)}
-                                  className="inline-flex items-center gap-0.5 text-[10px] font-medium px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-muted-foreground hover:text-foreground hover:border-[#0D3A6B]/40 cursor-pointer transition-colors"
-                                >
-                                  <Plus className="w-2.5 h-2.5" />
-                                  Sub-item
-                                </button>
-                              </div>
                             </td>
 
                             {/* 2. Contract */}
@@ -4219,132 +4123,6 @@ function PortalQuotePage() {
                               />
                             </td>
                           </tr>
-                          {/* Indented Sub-Components Rows */}
-                          {subItems.map((sub) => (
-                            <tr
-                              key={sub.id}
-                              className="bg-blue-50/30 dark:bg-slate-900/65 hover:bg-blue-50/50 dark:hover:bg-slate-900/80 transition-colors"
-                            >
-                              <td
-                                colSpan={2}
-                                className="py-1.5 pl-7 pr-2.5 border-r border-b border-slate-300/80 dark:border-slate-700"
-                              >
-                                <div className="flex items-center gap-1.5">
-                                  <span className="text-[#0D3A6B] dark:text-blue-400 font-mono text-xs select-none">↳</span>
-                                  <Input
-                                    type="text"
-                                    value={sub.name}
-                                    onChange={(e) =>
-                                      updateInternalsSubComponent(row.id, sub.id, "name", e.target.value)
-                                    }
-                                    placeholder="Sub-component name / description..."
-                                    className="h-7.5 px-2 text-xs bg-white dark:bg-slate-950 border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] rounded"
-                                  />
-                                </div>
-                              </td>
-                              <td
-                                colSpan={2}
-                                className="py-1.5 px-2 border-r-2 border-b border-slate-400/70 dark:border-slate-600"
-                              >
-                                <div className="flex items-center justify-end gap-1">
-                                  <span className="text-[10px] text-muted-foreground font-mono">Unit €</span>
-                                  <Input
-                                    type="number"
-                                    step="0.01"
-                                    min={0}
-                                    value={sub.unitPrice || ""}
-                                    onKeyDown={(e) => {
-                                      if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
-                                    }}
-                                    onChange={(e) =>
-                                      updateInternalsSubComponent(
-                                        row.id,
-                                        sub.id,
-                                        "unitPrice",
-                                        Math.max(0, parseFloat(e.target.value) || 0)
-                                      )
-                                    }
-                                    placeholder="0.00"
-                                    className="h-7.5 w-24 px-2 text-xs font-mono font-semibold text-right bg-white dark:bg-slate-950 border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] rounded"
-                                  />
-                                </div>
-                              </td>
-                              <td
-                                colSpan={6}
-                                className="py-1.5 px-3 text-[10.5px] text-muted-foreground border-r border-b border-slate-300/80 dark:border-slate-700"
-                              >
-                                Sub-component of <strong className="text-foreground">{row.component}</strong> (included in totals)
-                              </td>
-                              <td className="py-1.5 px-2 text-center border-r-2 border-b border-slate-400/70 dark:border-slate-600">
-                                <Input
-                                  type="number"
-                                  step="1"
-                                  min={0}
-                                  value={sub.quantity || ""}
-                                  onKeyDown={(e) => {
-                                    if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
-                                  }}
-                                  onChange={(e) =>
-                                    updateInternalsSubComponent(
-                                      row.id,
-                                      sub.id,
-                                      "quantity",
-                                      Math.max(0, parseFloat(e.target.value) || 0)
-                                    )
-                                  }
-                                  className="h-7.5 w-16 mx-auto px-2 text-xs font-mono font-bold text-center bg-white dark:bg-slate-950 border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] rounded"
-                                />
-                              </td>
-                              <td className="py-1.5 px-2 text-right font-mono text-[11px] text-muted-foreground border-r border-b border-slate-300/80 dark:border-slate-700 whitespace-nowrap">
-                                € {(Number(sub.unitPrice) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                              </td>
-                              <td className="py-1.5 px-2 border-r border-b border-slate-300/80 dark:border-slate-700">
-                                <div className="relative flex items-center justify-end">
-                                  <span className="absolute left-2 text-[10.5px] text-muted-foreground font-mono pointer-events-none">€</span>
-                                  <Input
-                                    type="number"
-                                    step="0.01"
-                                    min={0}
-                                    value={sub.totalPrice || ""}
-                                    onKeyDown={(e) => {
-                                      if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
-                                    }}
-                                    onChange={(e) =>
-                                      updateInternalsSubComponent(
-                                        row.id,
-                                        sub.id,
-                                        "totalPrice",
-                                        Math.max(0, parseFloat(e.target.value) || 0)
-                                      )
-                                    }
-                                    placeholder="0.00"
-                                    className="h-7.5 w-24 pl-5 pr-2 text-xs font-mono font-bold text-right text-[#0D3A6B] dark:text-blue-400 bg-white dark:bg-slate-950 border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] rounded"
-                                  />
-                                </div>
-                              </td>
-                              <td className="py-1.5 px-2.5 pr-3 border-b border-slate-300/80 dark:border-slate-700">
-                                <div className="flex items-center gap-1.5">
-                                  <Input
-                                    type="text"
-                                    value={sub.comments || ""}
-                                    onChange={(e) =>
-                                      updateInternalsSubComponent(row.id, sub.id, "comments", e.target.value)
-                                    }
-                                    placeholder="Sub-item notes..."
-                                    className="h-7.5 px-2 text-xs bg-white dark:bg-slate-950 border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] rounded flex-1"
-                                  />
-                                  <button
-                                    type="button"
-                                    onClick={() => deleteInternalsSubComponent(row.id, sub.id)}
-                                    className="p-1 text-muted-foreground hover:text-destructive rounded transition-colors cursor-pointer shrink-0"
-                                    title="Remove sub-component"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              </td>
-                            </tr>
-                          ))}
                           </Fragment>
                           );
                         })}
