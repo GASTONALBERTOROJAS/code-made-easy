@@ -20,19 +20,29 @@ function resolveSslConfig(connectionString: string | undefined): boolean | { rej
   };
 }
 
+const globalForDb = globalThis as typeof globalThis & {
+  __vegaPgPool?: InstanceType<typeof Pool>;
+  __vegaPbiPgPool?: InstanceType<typeof Pool>;
+};
+
 const mainConnectionString = process.env.DATABASE_URL;
 
-const pool = new Pool({
-  connectionString: mainConnectionString,
-  ssl: resolveSslConfig(mainConnectionString),
-  max: Number(process.env.PG_POOL_MAX || 10),
-  idleTimeoutMillis: 30_000,
-  connectionTimeoutMillis: 10_000,
-});
+const pool =
+  globalForDb.__vegaPgPool ??
+  new Pool({
+    connectionString: mainConnectionString,
+    ssl: resolveSslConfig(mainConnectionString),
+    max: Number(process.env.PG_POOL_MAX || 10),
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 10_000,
+  });
 
-pool.on("error", (err) => {
-  console.error("[db:vega] Unexpected idle PostgreSQL client error:", err.message);
-});
+if (!globalForDb.__vegaPgPool) {
+  pool.on("error", (err) => {
+    console.error("[db:vega] Unexpected idle PostgreSQL client error:", err.message);
+  });
+  globalForDb.__vegaPgPool = pool;
+}
 
 export const db = drizzle(pool, { schema });
 
@@ -40,16 +50,21 @@ const powerBiConnectionString =
   process.env.DATABASE_URL_PBI ||
   (process.env.DATABASE_URL || "").replace(/\/[^/?]+(\?.*)?$/, "/powerbi_reports$1");
 
-const pbiPool = new Pool({
-  connectionString: powerBiConnectionString,
-  ssl: resolveSslConfig(powerBiConnectionString),
-  max: Number(process.env.PG_PBI_POOL_MAX || 5),
-  idleTimeoutMillis: 30_000,
-  connectionTimeoutMillis: 10_000,
-});
+const pbiPool =
+  globalForDb.__vegaPbiPgPool ??
+  new Pool({
+    connectionString: powerBiConnectionString,
+    ssl: resolveSslConfig(powerBiConnectionString),
+    max: Number(process.env.PG_PBI_POOL_MAX || 5),
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 10_000,
+  });
 
-pbiPool.on("error", (err) => {
-  console.error("[db:powerbi_reports] Unexpected idle PostgreSQL client error:", err.message);
-});
+if (!globalForDb.__vegaPbiPgPool) {
+  pbiPool.on("error", (err) => {
+    console.error("[db:powerbi_reports] Unexpected idle PostgreSQL client error:", err.message);
+  });
+  globalForDb.__vegaPbiPgPool = pbiPool;
+}
 
 export const pbiDb = drizzle(pbiPool, { schema });

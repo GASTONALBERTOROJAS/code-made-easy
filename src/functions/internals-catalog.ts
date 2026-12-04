@@ -21,35 +21,33 @@ export interface TowerData {
 
 import { createServerFn } from "@tanstack/react-start";
 
-export async function getTowersCatalogImpl(): Promise<TowerData[]> {
+export const getTowersCatalog = createServerFn({ method: "GET" }).handler(async (): Promise<TowerData[]> => {
   try {
     const towers = await db.select().from(dbInternalsTowers);
     const components = await db.select().from(dbInternalsTowerComponents);
 
     const catalog: TowerData[] = towers.map((tower) => ({
-    id: tower.id,
-    model: tower.model,
-    platform: tower.platform || "",
-    height: tower.height || "",
-    components: components
-      .filter((c) => c.towerId === tower.id)
-      .map((c) => ({
-        id: c.id,
-        name: c.name,
-        category: c.category || "",
-        qty: c.qty || 1,
-        unit: c.unit || "Set",
-      })),
-  }));
+      id: tower.id,
+      model: tower.model,
+      platform: tower.platform || "",
+      height: tower.height || "",
+      components: components
+        .filter((c) => c.towerId === tower.id)
+        .map((c) => ({
+          id: c.id,
+          name: c.name,
+          category: c.category || "",
+          qty: c.qty || 1,
+          unit: c.unit || "Set",
+        })),
+    }));
 
     return catalog;
   } catch (error) {
     console.error("Database query failed for towers catalog, returning empty array:", error);
     return [];
   }
-}
-
-export const getTowersCatalog = createServerFn({ method: "GET" }).handler(getTowersCatalogImpl);
+});
 
 export const addTowerToCatalog = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: TowerData }) => {
   try {

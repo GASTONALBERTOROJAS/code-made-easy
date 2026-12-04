@@ -22,7 +22,7 @@ import { z } from "zod";
 import { lookupTcoRecord } from "./tco";
 import { BASE_CONVERSION_ITEMS } from "@/lib/constants";
 import { getSteelContracts } from "./steel-contracts";
-import { resolveTowerDrawingsByModelNames } from "./tower-catalog";
+import { resolveTowerDrawingsByModelNames } from "@/server/tower-drawings";
 import { sendMailWithFallback } from "@/server/mailer";
 import {
   filterPricelistsForComponent,
