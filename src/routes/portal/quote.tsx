@@ -2978,6 +2978,9 @@ function PortalQuotePage() {
           sapProjectCode: tcoData?.sapCode || null,
           milestone: "M1 - Quotation",
           towerVariant: rfq?.variantLabel || tcoSpecs?.towerVariant || null,
+          drawingNoIec: activeModelSpec.drawingNoIec ?? null,
+          drawingNoDibt: activeModelSpec.drawingNoDibt ?? null,
+          drawingRevision: activeModelSpec.drawingRevision ?? null,
           flangeCurrency,
           flangeExchangeRate: flangeFxRate,
           offeredIncoterm,
@@ -3207,6 +3210,9 @@ function PortalQuotePage() {
           modelName: m.modelName,
           shortLabel: m.shortLabel,
           qty: m.qty,
+          drawingNoIec: m.drawingNoIec ?? null,
+          drawingNoDibt: m.drawingNoDibt ?? null,
+          drawingRevision: m.drawingRevision ?? null,
           directPerTowerEur: activeDirectEur,
           conversionPerTower: costPerTower,
           conversionCurrency: conversionTargetCurrency,
@@ -3224,6 +3230,9 @@ function PortalQuotePage() {
         modelName: m.modelName,
         shortLabel: m.shortLabel,
         qty: m.qty,
+        drawingNoIec: m.drawingNoIec ?? null,
+        drawingNoDibt: m.drawingNoDibt ?? null,
+        drawingRevision: m.drawingRevision ?? null,
         directPerTowerEur: tots.directPerTowerEur,
         conversionPerTower: tots.conversionPerTower,
         conversionCurrency: tots.conversionTargetCurrency,
@@ -3526,9 +3535,11 @@ function PortalQuotePage() {
               <span className="text-[10px] text-muted-foreground block mt-0.5 truncate">
                 {isMultiModel
                   ? portalTowerModels.map((m) => m.shortLabel).join(" • ")
-                  : tcoSpecs?.towerVariant
-                    ? `Variant ${tcoSpecs.towerVariant}`
-                    : "Steel Tubular"}
+                  : activeModelSpec.drawingNoIec || activeModelSpec.drawingNoDibt
+                    ? `Drw: ${activeModelSpec.drawingNoIec || activeModelSpec.drawingNoDibt}${activeModelSpec.drawingRevision ? ` (${activeModelSpec.drawingRevision})` : ""}`
+                    : tcoSpecs?.towerVariant
+                      ? `Variant ${tcoSpecs.towerVariant}`
+                      : "Drw: TBD / Pending"}
               </span>
             </div>
           </div>
@@ -3550,6 +3561,71 @@ function PortalQuotePage() {
             </div>
           </div>
         </div>
+
+        {/* Official Engineering Drawing Reference Strip (Synced from VEGA Tower Catalog / Teamcenter) */}
+        {(() => {
+          const hasIec = Boolean(activeModelSpec.drawingNoIec);
+          const hasDibt = Boolean(activeModelSpec.drawingNoDibt);
+          const hasAnyDrawing = hasIec || hasDibt;
+          const isTcs = isTcsHybridModelName(activeModelSpec.modelName || rfq.model);
+          return (
+            <div
+              className={`rounded-xl border px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs ${
+                hasAnyDrawing
+                  ? "bg-card border-border/80"
+                  : "bg-amber-50/70 dark:bg-amber-950/20 border-amber-500/35"
+              }`}
+            >
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                <div className="flex items-center gap-1.5 font-semibold text-foreground">
+                  <FileText className={`w-3.5 h-3.5 ${hasAnyDrawing ? "text-[#0D3A6B] dark:text-blue-400" : "text-amber-600"}`} />
+                  <span>Main Drawing Ref.{isMultiModel ? ` (${activeModelSpec.shortLabel})` : ""}:</span>
+                </div>
+
+                {hasAnyDrawing ? (
+                  <>
+                    {hasIec && (
+                      <span className="inline-flex items-center gap-1.5 bg-muted/60 border border-border rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold text-foreground">
+                        <span className="text-[9.5px] font-sans uppercase text-muted-foreground font-bold">IEC</span>
+                        {activeModelSpec.drawingNoIec}
+                      </span>
+                    )}
+                    {hasDibt && (
+                      <span className="inline-flex items-center gap-1.5 bg-muted/60 border border-border rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold text-foreground">
+                        <span className="text-[9.5px] font-sans uppercase text-muted-foreground font-bold">DIBt</span>
+                        {activeModelSpec.drawingNoDibt}
+                      </span>
+                    )}
+                    {activeModelSpec.drawingRevision && (
+                      <span className="text-[11px] text-muted-foreground font-mono">
+                        Rev. <strong className="text-foreground">{activeModelSpec.drawingRevision}</strong>
+                      </span>
+                    )}
+                    {!isTcs && activeModelSpec.anchorCageDrawing && (
+                      <span className="text-[11px] text-muted-foreground font-mono">
+                        Anchor Cage: <strong className="text-foreground">{activeModelSpec.anchorCageDrawing}</strong>
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 text-amber-800 dark:text-amber-300 font-medium text-[11.5px]">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    TBD / Pending final drawing release in Teamcenter
+                  </span>
+                )}
+              </div>
+
+              {activeModelSpec.towerStatusLabel && (
+                <Badge
+                  variant="outline"
+                  className="text-[10.5px] font-semibold bg-primary/5 text-primary border-primary/25"
+                >
+                  {activeModelSpec.towerStatusLabel}
+                </Badge>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Project Planning Timeline & Weekly Schedule (CW) */}
         <PlanningTimelineChart
@@ -3580,19 +3656,31 @@ function PortalQuotePage() {
           <div className="flex flex-wrap items-center gap-2">
             {multiModelBreakdown.map((m) => {
               const isActive = m.key === activeModelSpec.key;
+              const tabDrw = m.drawingNoIec || m.drawingNoDibt;
               return (
                 <button
                   key={m.key}
                   type="button"
                   onClick={() => handleSwitchModel(m.key)}
-                  className={`px-3.5 py-1.5 rounded-lg border text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-lg border text-xs font-bold whitespace-nowrap transition-all cursor-pointer flex items-center gap-2 ${
                     isActive
                       ? "bg-[#0D3A6B] text-white border-[#0D3A6B] shadow-xs"
                       : "bg-card hover:bg-muted/50 text-foreground border-border/80"
                   }`}
                   title={m.modelName}
                 >
-                  {m.shortLabel}
+                  <span>{m.shortLabel}</span>
+                  <span
+                    className={`font-mono text-[10px] font-medium px-1.5 py-0.5 rounded ${
+                      isActive
+                        ? "bg-white/15 text-blue-100"
+                        : tabDrw
+                          ? "bg-muted text-muted-foreground"
+                          : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                    }`}
+                  >
+                    {tabDrw || "TBD"}
+                  </span>
                 </button>
               );
             })}

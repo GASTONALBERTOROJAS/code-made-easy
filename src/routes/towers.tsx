@@ -30,10 +30,14 @@ import {
   Loader2,
   CircleDot,
   Info,
+  Pencil,
+  Save,
+  X,
 } from "lucide-react";
 import {
   getTowerEngineeringCatalog,
   getTowerEngineeringDetail,
+  updateTowerEngineeringMetadata,
   type TowerEngineeringDetail,
   type TowerEngineeringSummary,
 } from "@/functions/tower-catalog";
@@ -122,8 +126,22 @@ function getSourceBadge(sourceType: string): { label: string; className: string 
   }
 }
 
+const OFFICIAL_TOWER_STATUSES: Array<{ code: string; label: string }> = [
+  { code: "50", label: "Status 50: Serial production" },
+  { code: "40", label: "Status 40: First wind farm 0-series" },
+  { code: "25", label: "Status 25: Prototype" },
+  { code: "FINAL_PDF", label: "Final Drawing (PDF)" },
+  { code: "PROC_FINAL", label: "For Procurement (Final)" },
+  { code: "PROC", label: "For Procurement" },
+  { code: "PREDESIGN_FINAL", label: "Final Pre-design" },
+  { code: "DEV", label: "Development / Concept" },
+  { code: "MLC_ONLY", label: "MLC Only (Preliminary)" },
+];
+
 function TowerEngineeringCatalogPage() {
-  const { towers, stats } = Route.useLoaderData();
+  const loaderData = Route.useLoaderData();
+  const [towers, setTowers] = useState<TowerEngineeringSummary[]>(loaderData.towers);
+  const { stats } = loaderData;
 
   const [search, setSearch] = useState("");
   const [familyFilter, setFamilyFilter] = useState<string>("ALL");
@@ -138,6 +156,14 @@ function TowerEngineeringCatalogPage() {
   const [detail, setDetail] = useState<TowerEngineeringDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [platesOnlyFilter, setPlatesOnlyFilter] = useState(true);
+
+  // Quick-Edit Teamcenter Drawing / Status state
+  const [isEditingMeta, setIsEditingMeta] = useState(false);
+  const [isSavingMeta, setIsSavingMeta] = useState(false);
+  const [editDrawingNo, setEditDrawingNo] = useState("");
+  const [editRevision, setEditRevision] = useState("");
+  const [editAnchorCageDrw, setEditAnchorCageDrw] = useState("");
+  const [editStatusCode, setEditStatusCode] = useState("50");
 
   const uniqueStatuses = useMemo(
     () => Array.from(new Set(towers.map((t) => t.statusLabel))).sort(),
@@ -208,6 +234,7 @@ function TowerEngineeringCatalogPage() {
   const handleOpenDetail = async (row: TowerEngineeringSummary) => {
     setSelectedId(row.id);
     setDetail(null);
+    setIsEditingMeta(false);
     setLoadingDetail(true);
     try {
       const res = await getTowerEngineeringDetail({ data: { id: row.id } });
@@ -216,6 +243,48 @@ function TowerEngineeringCatalogPage() {
       toast.error("Failed to load tower engineering details: " + (err instanceof Error ? err.message : String(err)));
     } finally {
       setLoadingDetail(false);
+    }
+  };
+
+  const handleStartEditMeta = () => {
+    if (!detail) return;
+    setEditDrawingNo(detail.tower.drawingNumber || "");
+    setEditRevision(detail.tower.drawingRevision || "");
+    setEditAnchorCageDrw(detail.tower.anchorCageDrawing || "");
+    const matchingStatus = OFFICIAL_TOWER_STATUSES.find((s) => s.code === detail.tower.statusCode);
+    setEditStatusCode(matchingStatus ? matchingStatus.code : "50");
+    setIsEditingMeta(true);
+  };
+
+  const handleSaveMeta = async () => {
+    if (!detail) return;
+    const statusPreset =
+      OFFICIAL_TOWER_STATUSES.find((s) => s.code === editStatusCode) || OFFICIAL_TOWER_STATUSES[0];
+    setIsSavingMeta(true);
+    try {
+      const updated = await updateTowerEngineeringMetadata({
+        data: {
+          id: detail.tower.id,
+          drawingNumber: editDrawingNo.trim() || null,
+          drawingRevision: editRevision.trim() || null,
+          anchorCageDrawing: editAnchorCageDrw.trim() || null,
+          statusCode: statusPreset.code,
+          statusLabel: statusPreset.label,
+          maturityStage: statusPreset.label,
+        },
+      });
+      setDetail((prev) => (prev ? { ...prev, tower: updated } : prev));
+      setTowers((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+      setIsEditingMeta(false);
+      toast.success(
+        `Updated ${updated.towerCode} (${updated.designNorm}). Drawing reference is now synced with the Supplier Portal & Quotation PDF.`
+      );
+    } catch (err: unknown) {
+      toast.error(
+        "Failed to save drawing metadata: " + (err instanceof Error ? err.message : String(err))
+      );
+    } finally {
+      setIsSavingMeta(false);
     }
   };
 
@@ -647,31 +716,144 @@ function TowerEngineeringCatalogPage() {
           ) : (
             <>
               <DialogHeader>
-                <div className="flex flex-wrap items-center gap-2">
-                  <DialogTitle className="text-lg font-bold text-foreground">
-                    {detail.tower.towerCode}
-                  </DialogTitle>
-                  <Badge variant="outline" className="text-[10.5px] font-bold">
-                    {detail.tower.designNorm}
-                  </Badge>
-                  <Badge variant="outline" className={`text-[10.5px] font-semibold ${getStatusBadgeClass(detail.tower.statusCode)}`}>
-                    {detail.tower.statusLabel}
-                  </Badge>
-                  <Badge variant="outline" className={`text-[10.5px] ${getSourceBadge(detail.tower.sourceType).className}`}>
-                    {getSourceBadge(detail.tower.sourceType).label}
-                  </Badge>
+                <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <DialogTitle className="text-lg font-bold text-foreground">
+                      {detail.tower.towerCode}
+                    </DialogTitle>
+                    <Badge variant="outline" className="text-[10.5px] font-bold">
+                      {detail.tower.designNorm}
+                    </Badge>
+                    <Badge variant="outline" className={`text-[10.5px] font-semibold ${getStatusBadgeClass(detail.tower.statusCode)}`}>
+                      {detail.tower.statusLabel}
+                    </Badge>
+                    <Badge variant="outline" className={`text-[10.5px] ${getSourceBadge(detail.tower.sourceType).className}`}>
+                      {getSourceBadge(detail.tower.sourceType).label}
+                    </Badge>
+                  </div>
+                  {!isEditingMeta && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={handleStartEditMeta}
+                      className="h-8 text-xs gap-1.5 border-[#0D3A6B]/30 text-[#0D3A6B] dark:text-blue-300 hover:bg-[#0D3A6B]/10"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      Edit Drawing / Status
+                    </Button>
+                  )}
                 </div>
                 <DialogDescription className="text-xs text-muted-foreground">
                   {[
                     detail.tower.platform,
                     detail.tower.turbineModels,
                     detail.tower.drawingNumber ? `Drawing: ${detail.tower.drawingNumber}` : null,
+                    detail.tower.drawingRevision ? `Rev: ${detail.tower.drawingRevision}` : null,
                     detail.tower.documentDate ? `Doc Date: ${detail.tower.documentDate}` : null,
                   ]
                     .filter(Boolean)
                     .join("  ·  ")}
                 </DialogDescription>
               </DialogHeader>
+
+              {isEditingMeta && (
+                <Card className="p-4 border border-[#0D3A6B]/30 bg-blue-50/40 dark:bg-blue-950/20 space-y-3 mt-1">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-bold text-[#0D3A6B] dark:text-blue-300">
+                      Teamcenter Governance — Edit Official Drawing &amp; Status ({detail.tower.towerCode} · {detail.tower.designNorm})
+                    </p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setIsEditingMeta(false)}
+                      disabled={isSavingMeta}
+                      className="h-7 px-2 text-xs"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-foreground block">
+                        Drawing Number ({detail.tower.designNorm})
+                      </label>
+                      <Input
+                        value={editDrawingNo}
+                        onChange={(e) => setEditDrawingNo(e.target.value)}
+                        placeholder="e.g. 01430-E0005740380"
+                        className="h-8 text-xs font-mono bg-background"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-foreground block">
+                        Valid Revision
+                      </label>
+                      <Input
+                        value={editRevision}
+                        onChange={(e) => setEditRevision(e.target.value)}
+                        placeholder="e.g. Rev 03 / A"
+                        className="h-8 text-xs font-mono bg-background"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-foreground block">
+                        Anchor Cage Drawing
+                      </label>
+                      <Input
+                        value={editAnchorCageDrw}
+                        onChange={(e) => setEditAnchorCageDrw(e.target.value)}
+                        placeholder="Optional (TS towers)"
+                        className="h-8 text-xs font-mono bg-background"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-foreground block">
+                        Design Status / Maturity
+                      </label>
+                      <select
+                        value={editStatusCode}
+                        onChange={(e) => setEditStatusCode(e.target.value)}
+                        className="w-full h-8 rounded-md border border-input bg-background px-2 text-xs"
+                      >
+                        {OFFICIAL_TOWER_STATUSES.map((st) => (
+                          <option key={st.code} value={st.code}>
+                            {st.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <span className="text-[11px] text-muted-foreground">
+                      Changes immediately reflect in Supplier Portal RFQs and Quotation PDF receipts.
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setIsEditingMeta(false)}
+                        disabled={isSavingMeta}
+                        className="h-8 text-xs"
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={handleSaveMeta}
+                        disabled={isSavingMeta}
+                        className="h-8 text-xs gap-1.5 bg-[#0D3A6B] hover:bg-[#0A2E55] text-white"
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        {isSavingMeta ? "Saving..." : "Save Changes"}
+                      </Button>
+                    </div>
+                  </div>
+                </Card>
+              )}
 
               <Tabs defaultValue="overview" className="w-full mt-2">
                 <TabsList className="bg-muted/40 p-1 rounded-lg">

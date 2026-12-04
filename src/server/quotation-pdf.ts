@@ -83,6 +83,9 @@ export interface QuotationPdfInput {
   manufacturerName: string;
   towerModel: string;
   towerVariant?: string | null;
+  drawingNoIec?: string | null;
+  drawingNoDibt?: string | null;
+  drawingRevision?: string | null;
   wtgCount: number;
   netSteelTonnage?: number;
   scrapPct?: number;
@@ -293,6 +296,22 @@ export async function generateQuotationPdf(
       .roundedRect(margin, metaBoxY, contentW, metaBoxH, 5)
       .fillAndStroke(NORDEX_BLUE_LIGHT, BORDER_COLOR);
 
+    const primaryDrawingValue =
+      input.drawingNoIec || input.drawingNoDibt || "TBD / Pending";
+    const drawingSubParts: string[] = [];
+    if (input.drawingNoIec && input.drawingNoDibt) {
+      drawingSubParts.push(`DIBt: ${input.drawingNoDibt}`);
+    } else if (input.drawingNoIec) {
+      drawingSubParts.push("IEC Standard");
+    } else if (input.drawingNoDibt) {
+      drawingSubParts.push("DIBt Standard");
+    } else {
+      drawingSubParts.push("Teamcenter Pending");
+    }
+    if (input.drawingRevision) {
+      drawingSubParts.push(`Rev. ${input.drawingRevision}`);
+    }
+
     const metaCols = [
       {
         label: "OFFER ID",
@@ -315,6 +334,11 @@ export async function generateQuotationPdf(
         sub: input.towerVariant ? `Variant: ${input.towerVariant}` : "Complete Scope",
       },
       {
+        label: "MAIN DRAWING NO.",
+        value: primaryDrawingValue,
+        sub: drawingSubParts.join(" · "),
+      },
+      {
         label: "TOWER QUANTITY",
         value: `${input.wtgCount} Towers (WTG)`,
         sub: `Gross Steel: ${fmtNum(input.grossSteelTonnage, 0)} t`,
@@ -323,7 +347,7 @@ export async function generateQuotationPdf(
     const colW = contentW / metaCols.length;
 
     metaCols.forEach((col, i) => {
-      const x = margin + i * colW + 8;
+      const x = margin + i * colW + 7;
       if (i > 0) {
         doc
           .moveTo(margin + i * colW, metaBoxY + 8)
@@ -332,9 +356,9 @@ export async function generateQuotationPdf(
           .lineWidth(0.6)
           .stroke();
       }
-      doc.fillColor(TEXT_MUTED).font("Helvetica-Bold").fontSize(6.8).text(col.label, x, metaBoxY + 9, { width: colW - 14 });
-      doc.fillColor(TEXT_DARK).font("Helvetica-Bold").fontSize(8.8).text(col.value, x, metaBoxY + 20, { width: colW - 14, ellipsis: true });
-      doc.fillColor(TEXT_MUTED).font("Helvetica").fontSize(7.2).text(col.sub, x, metaBoxY + 37, { width: colW - 14, ellipsis: true });
+      doc.fillColor(TEXT_MUTED).font("Helvetica-Bold").fontSize(6.6).text(col.label, x, metaBoxY + 9, { width: colW - 12, lineBreak: false, ellipsis: true });
+      doc.fillColor(TEXT_DARK).font("Helvetica-Bold").fontSize(8.2).text(col.value, x, metaBoxY + 21, { width: colW - 12, lineBreak: false, ellipsis: true });
+      doc.fillColor(TEXT_MUTED).font("Helvetica").fontSize(6.9).text(col.sub, x, metaBoxY + 37, { width: colW - 12, lineBreak: false, ellipsis: true });
     });
 
     doc.y = metaBoxY + metaBoxH + 10;
@@ -1115,6 +1139,18 @@ export function buildQuotationReceiptEmailHtml(input: QuotationPdfInput): string
           <tr>
             <td style="padding: 9px 12px; font-weight: bold; background-color: #F1F5F9; border-bottom: 1px solid #CBD5E1;">Tower Type / Quantity</td>
             <td style="padding: 9px 12px; border-bottom: 1px solid #CBD5E1;">${input.towerModel} · <strong>${input.wtgCount} WTGs</strong></td>
+          </tr>
+          <tr>
+            <td style="padding: 9px 12px; font-weight: bold; background-color: #F1F5F9; border-bottom: 1px solid #CBD5E1;">Main Drawing No.</td>
+            <td style="padding: 9px 12px; border-bottom: 1px solid #CBD5E1; font-family: monospace;">${
+              [
+                input.drawingNoIec ? `IEC: ${input.drawingNoIec}` : null,
+                input.drawingNoDibt ? `DIBt: ${input.drawingNoDibt}` : null,
+                input.drawingRevision ? `(Rev. ${input.drawingRevision})` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ") || "TBD / Pending"
+            }</td>
           </tr>
           <tr>
             <td style="padding: 9px 12px; font-weight: bold; background-color: #F1F5F9; border-bottom: 1px solid #CBD5E1;">Offered Incoterm</td>

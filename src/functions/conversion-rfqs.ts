@@ -22,6 +22,7 @@ import { z } from "zod";
 import { lookupTcoRecord } from "./tco";
 import { BASE_CONVERSION_ITEMS } from "@/lib/constants";
 import { getSteelContracts } from "./steel-contracts";
+import { resolveTowerDrawingsByModelNames } from "./tower-catalog";
 import { sendMailWithFallback } from "@/server/mailer";
 import {
   filterPricelistsForComponent,
@@ -1443,16 +1444,29 @@ export const getRfqByToken = createServerFn({ method: "GET" })
     const defaultNetSteelPerTower =
       rfqTotalNetSteel > 0 ? Math.round(rfqTotalNetSteel / sumModelQtys) : 0;
 
-    const towerModels: PortalTowerModelSpec[] = rawModelSpecs.map((spec) => ({
-      key: spec.key,
-      modelName: spec.modelName,
-      shortLabel: spec.shortLabel,
-      qty: spec.qty,
-      sectionsPerTower: spec.sectionsPerTower,
-      firstExwDate: spec.firstExwDate,
-      netSteelPerTower: defaultNetSteelPerTower,
-      internalsPricelistResolved: resolveInternalsForModel(spec.modelName),
-    }));
+    const drawingMap = await resolveTowerDrawingsByModelNames(
+      rawModelSpecs.map((spec) => spec.modelName)
+    );
+
+    const towerModels: PortalTowerModelSpec[] = rawModelSpecs.map((spec) => {
+      const drw = drawingMap[spec.modelName];
+      return {
+        key: spec.key,
+        modelName: spec.modelName,
+        shortLabel: spec.shortLabel,
+        qty: spec.qty,
+        sectionsPerTower: spec.sectionsPerTower,
+        firstExwDate: spec.firstExwDate,
+        netSteelPerTower: defaultNetSteelPerTower,
+        internalsPricelistResolved: resolveInternalsForModel(spec.modelName),
+        drawingNoIec: drw?.drawingNoIec ?? null,
+        drawingNoDibt: drw?.drawingNoDibt ?? null,
+        drawingRevision: drw?.drawingRevision ?? null,
+        towerStatusCode: drw?.statusCode ?? null,
+        towerStatusLabel: drw?.statusLabel ?? null,
+        anchorCageDrawing: drw?.anchorCageDrawing ?? null,
+      };
+    });
 
     const internalsPricelistResolved = towerModels[0]?.internalsPricelistResolved || {};
 
@@ -1618,6 +1632,12 @@ export interface PortalTowerModelSpec {
   firstExwDate: string | null;
   netSteelPerTower: number;
   internalsPricelistResolved: Record<string, PortalInternalsPricelistMatch>;
+  drawingNoIec?: string | null;
+  drawingNoDibt?: string | null;
+  drawingRevision?: string | null;
+  towerStatusCode?: string | null;
+  towerStatusLabel?: string | null;
+  anchorCageDrawing?: string | null;
 }
 
 export interface PortalSavedModelQuote {
@@ -1807,6 +1827,9 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     sapProjectCode?: string | null;
     milestone?: string | null;
     towerVariant?: string | null;
+    drawingNoIec?: string | null;
+    drawingNoDibt?: string | null;
+    drawingRevision?: string | null;
     flangeCurrency?: string; 
     flangeExchangeRate?: number; 
     offeredIncoterm?: string;
@@ -1988,6 +2011,11 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     const grandProject =
       data.grandTotalProjectEur !== undefined ? data.grandTotalProjectEur : grandPerTower * wtgCount;
 
+    const resolvedDrawingsForPdf = await resolveTowerDrawingsByModelNames(
+      rfq.model ? [rfq.model] : []
+    );
+    const dbDrawing = rfq.model ? resolvedDrawingsForPdf[rfq.model] : undefined;
+
     const pdfInput = {
       offerId: rfq.id,
       supplierErpRef: data.supplierErpRef ?? rfq.supplierErpRef ?? null,
@@ -1997,6 +2025,9 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
       manufacturerName: rfq.manufacturerName || "Tower Manufacturer",
       towerModel: rfq.model || "—",
       towerVariant: data.towerVariant ?? null,
+      drawingNoIec: data.drawingNoIec ?? dbDrawing?.drawingNoIec ?? null,
+      drawingNoDibt: data.drawingNoDibt ?? dbDrawing?.drawingNoDibt ?? null,
+      drawingRevision: data.drawingRevision ?? dbDrawing?.drawingRevision ?? null,
       wtgCount,
       netSteelTonnage: data.netSteelTonnage ?? (rfq.steelTonnage ? Number(rfq.steelTonnage) : undefined),
       scrapPct: data.scrapPct,
