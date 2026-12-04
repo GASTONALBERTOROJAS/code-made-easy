@@ -4,6 +4,29 @@ All notable changes to this project will be documented in this file. This projec
 
 ---
 
+## [2.0.0] - 2026-12-04
+
+### Added
+- **Documentation & Azure Enterprise Readiness (`docs/ARCHITECTURE.md`, `docs/DEPLOYMENT_AND_OPERATIONS.md`, `README.md`)**:
+  - Full technical architecture specification aligned with the implemented **React 19 + TypeScript + Vite 7 + TanStack Start + Drizzle ORM + Node.js 24 LTS + PostgreSQL** stack.
+  - Complete Azure App Service (B2 Linux) deployment runbook, Azure PostgreSQL Flexible Server migration procedure, Key Vault environment catalog, Azure DevOps pipeline template, and maintenance/upgrade policy.
+- **MTF Tower Engineering Catalog (`/towers`, `src/functions/tower-catalog.ts`, `scripts/extract_mtf_towers.py`, `scripts/load_mtf_towers.ts`)**:
+  - Multi-threaded ETL pipeline scanning all 210 MTF Tower Development folders (Final PDF drawings, `*_for_Procurement.xlsm`, and `*_for_MLC.xlsx` fallbacks) with Status 25/40/50 and design maturity classification.
+  - Normalized PostgreSQL tables (`db_tower_engineering_master`, `db_tower_engineering_sections`, `db_tower_engineering_flanges`, `db_tower_engineering_shells`) loaded with 212 configurations, 910 sections, 1,813 flanges, and 10,903 steel shell plates.
+  - Interactive `/towers` catalog UI with KPIs, family/norm/status/source filters, CSV export, and 4-tab engineering detail drawer.
+- **Awarding — Automated Supplier Award Notification & Official PDF (`src/server/award-notification-pdf.ts`, `src/functions/awarding.ts`, `src/routes/awarding.tsx`)**:
+  - Automatic email + official Award Confirmation PDF sent strictly to the awarded supplier(s) upon VP approval (`awarded` / `awarded_conditional`, no regret letters to non-awarded bidders), supporting single and split WTG awards.
+  - Notification status badge and **Resend / Preview Award Email** modal with editable recipients, optional buyer notes, and direct PDF download.
+- **Supplier Portal Enhancements — KGW & Welcon (`src/routes/portal/quote.tsx`, `src/functions/conversion-rfqs.ts`, `src/server/quotation-pdf.ts`)**:
+  - Single-tower quotation entry auto-scaled to project WTG totals, Multi-Model tabs in a single RFQ link (`model_quotes`), `Save Draft` + unsaved-changes guard, read-only Capacity Planning CW Gantt, `Supplier ERP Ref.`, editable Steel FX rate, expandable surcharges breakdown, Internals sub-components (`+ Sub-item`, `Resting Platform`, `Resolux Kit`), Comments columns, and dynamic `5. OTHERS` conversion lines persisted and exported in PDF receipts.
+- **Enterprise Auth, Governance & Financial Dept (`/login`, `/users`, `/awarding`, `/financial`)**:
+  - Microsoft Entra ID OIDC SSO (PKCE) with 7 corporate RBAC roles and strict VP Segregation of Duties in Awarding.
+  - Financial Dept consolidated cost baselines (Gate 3/4 benchmarks) and EU CBAM Control Panel (`db_cbam_parameters`, `db_cbam_ets_prices`, customs imports, certificate purchases).
+  - Internals 2026/2027 Price Lists UI, Anchor Cages FET & FX optimizer, and project component assigner.
+  - Standalone Node.js 24 LTS production server (`server-node.mjs`) with `/health` endpoint and automatic Azure PostgreSQL SSL support.
+
+---
+
 ## [1.1.0] - 2026-05-19
 
 ### Added
