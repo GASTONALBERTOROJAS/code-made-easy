@@ -35,7 +35,7 @@ export function AppSidebar() {
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
   const { t } = useI18n();
-  const { def, currentUser, ssoConfigured } = useRole();
+  const { def, currentUser } = useRole();
   const path = useRouterState({ select: (r) => r.location.pathname });
   const isActive = (p: string) => (p === "/" ? path === "/" : path.startsWith(p));
 
@@ -125,10 +125,9 @@ export function AppSidebar() {
   ];
 
   const allowed = new Set(def?.routes ?? []);
-  if (currentUser.isAdmin || !ssoConfigured) {
+  if (currentUser.isAdmin) {
     allowed.add("/users");
   }
-  // Always allow admin items for admin role; settings is implicitly in admin role routes
   const filteredGroups = groups
     .map((g) => ({ ...g, items: g.items.filter((i) => allowed.has(i.url)) }))
     .filter((g) => g.items.length > 0);

@@ -23,17 +23,39 @@ export type RoleDef = {
 export const ROLES: RoleDef[] = [
   {
     id: "director",
-    routes: ["/dashboard", "/projects", "/towers", "/steel", "/flanges", "/internals", "/conversion", "/awarding", "/financial", "/users"],
+    routes: ["/dashboard", "/projects", "/towers", "/steel", "/flanges", "/internals", "/conversion", "/awarding", "/financial"],
     defaultRoute: "/dashboard",
     accent: "var(--color-primary)",
   },
-  { id: "steel",      routes: ["/dashboard", "/steel", "/projects", "/towers"],      defaultRoute: "/steel",      accent: "var(--color-chart-1)" },
-  { id: "flanges",    routes: ["/dashboard", "/flanges", "/projects", "/towers"],    defaultRoute: "/flanges",    accent: "var(--color-chart-4)" },
-  { id: "internals",  routes: ["/dashboard", "/internals", "/projects", "/towers"],  defaultRoute: "/internals",  accent: "var(--color-chart-5)" },
-  { id: "conversion", routes: ["/dashboard", "/conversion", "/projects", "/towers", "/awarding"], defaultRoute: "/conversion", accent: "var(--color-warning)" },
-  { id: "awarding",   routes: ["/dashboard", "/awarding", "/projects", "/towers", "/users"],   defaultRoute: "/awarding",   accent: "var(--color-success)" },
-  { id: "financial",  routes: ["/dashboard", "/financial", "/projects", "/towers"],  defaultRoute: "/financial",  accent: "var(--color-chart-3)" },
+  { id: "steel",      routes: ["/dashboard", "/projects", "/towers", "/steel", "/awarding"],      defaultRoute: "/steel",      accent: "var(--color-chart-1)" },
+  { id: "flanges",    routes: ["/dashboard", "/projects", "/towers", "/flanges", "/awarding"],    defaultRoute: "/flanges",    accent: "var(--color-chart-4)" },
+  { id: "internals",  routes: ["/dashboard", "/projects", "/towers", "/internals", "/awarding"],  defaultRoute: "/internals",  accent: "var(--color-chart-5)" },
+  { id: "conversion", routes: ["/dashboard", "/projects", "/towers", "/conversion", "/awarding"], defaultRoute: "/conversion", accent: "var(--color-warning)" },
+  { id: "awarding",   routes: ["/dashboard", "/projects", "/towers", "/awarding"],                defaultRoute: "/awarding",   accent: "var(--color-success)" },
+  { id: "financial",  routes: ["/dashboard", "/projects", "/towers", "/financial", "/awarding"],  defaultRoute: "/financial",  accent: "var(--color-chart-3)" },
 ];
+
+export function isPathAllowedForUser(
+  pathname: string,
+  def: RoleDef | null,
+  user: UserProfile | null,
+  ssoConfigured: boolean
+): boolean {
+  if (!def) return false;
+  const cleanPath = pathname.replace(/\/+$/, "") || "/";
+  if (cleanPath === "/users") {
+    return Boolean(user?.isAdmin);
+  }
+  if (cleanPath === "/settings") {
+    return Boolean(user?.isAdmin);
+  }
+  if (cleanPath === "/role-switch") {
+    return !ssoConfigured;
+  }
+  return def.routes.some(
+    (allowed) => cleanPath === allowed || cleanPath.startsWith(`${allowed}/`)
+  );
+}
 
 export interface UserProfile {
   id: string;
@@ -53,11 +75,13 @@ export const REAL_USERS: UserProfile[] = [
   {
     id: "oriol-arana",
     name: "Oriol Arana",
+    email: "oarana@nordex-online.com",
     roleId: "conversion",
     roleTitle: "Tower Conversion Lead",
     initials: "OA",
     department: "Tower Conversion & Fabrication",
     isLead: true,
+    isAdmin: true,
   },
   {
     id: "alisherov-mahmudjon",
@@ -189,6 +213,30 @@ export const REAL_USERS: UserProfile[] = [
 
   // 6. VP / Executive Awarding Committee, Director & Project Management
   {
+    id: "roberto-de-castro-awarding",
+    name: "Roberto De Castro",
+    email: "rdecastro@nordex-online.com",
+    roleId: "awarding",
+    roleTitle: "Vice President, Steel Towers",
+    initials: "RC",
+    department: "Executive Procurement Board",
+    isLead: true,
+    isVp: true,
+    isAdmin: true,
+  },
+  {
+    id: "roberto-de-castro-director",
+    name: "Roberto De Castro",
+    email: "rdecastro@nordex-online.com",
+    roleId: "director",
+    roleTitle: "Vice President, Steel Towers",
+    initials: "RC",
+    department: "Executive Procurement Board",
+    isLead: true,
+    isVp: true,
+    isAdmin: true,
+  },
+  {
     id: "vishnu-sunderdas",
     name: "Vishnu Sunderdas",
     email: "vsunderdas@nordex-online.com",
@@ -196,25 +244,9 @@ export const REAL_USERS: UserProfile[] = [
     roleTitle: "Project Manager",
     initials: "VS",
     department: "Tower Project Management",
-    isLead: true,
-  },
-  {
-    id: "roberto-de-castro-awarding",
-    name: "Roberto De Castro",
-    roleId: "awarding",
-    roleTitle: "Vice President, Steel Towers",
-    initials: "RC",
-    department: "Executive Procurement Board",
-    isLead: true,
-  },
-  {
-    id: "roberto-de-castro-director",
-    name: "Roberto De Castro",
-    roleId: "director",
-    roleTitle: "Vice President, Steel Towers",
-    initials: "RC",
-    department: "Executive Procurement Board",
-    isLead: true,
+    isLead: false,
+    isVp: false,
+    isAdmin: false,
   },
 ];
 

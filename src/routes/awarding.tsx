@@ -514,8 +514,6 @@ function AwardingPage() {
       Boolean(currentUser.isVp) ||
       currentUser.id === "roberto-de-castro-awarding" ||
       currentUser.id === "roberto-de-castro-director" ||
-      currentUser.roleId === "awarding" ||
-      currentUser.roleId === "director" ||
       (currentUser.roleTitle || "").toLowerCase().includes("vice president")
     );
   }, [currentUser]);

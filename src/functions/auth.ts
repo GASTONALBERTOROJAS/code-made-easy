@@ -169,7 +169,7 @@ async function requireAdminIfSsoConfigured(): Promise<void> {
   if (!session.user) {
     throw new Error("Authentication required.");
   }
-  if (!session.user.isAdmin && session.user.roleId !== "director") {
+  if (!session.user.isAdmin) {
     throw new Error("Only ERP Administrators can manage users and roles.");
   }
 }

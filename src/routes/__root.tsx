@@ -12,7 +12,7 @@ import { SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { Topbar } from "@/components/topbar";
 import { I18nProvider } from "@/lib/i18n";
-import { RoleProvider, useRole } from "@/lib/role";
+import { RoleProvider, useRole, isPathAllowedForUser } from "@/lib/role";
 import { useRouterState, Navigate } from "@tanstack/react-router";
 import { NotificationsProvider } from "@/lib/hooks/use-notifications";
 import { Toaster } from "sonner";
@@ -104,7 +104,7 @@ function RootComponent() {
 
 function AppChrome() {
   const path = useRouterState({ select: (r) => r.location.pathname });
-  const { role, authUser, ssoConfigured, authLoading } = useRole();
+  const { role, def, currentUser, authUser, ssoConfigured, authLoading } = useRole();
 
   // Public auth routes (Entra ID login & OAuth callback): no sidebar/topbar
   if (path === "/login" || path.startsWith("/auth/")) {
@@ -147,9 +147,15 @@ function AppChrome() {
     );
   }
 
-  if (!role) {
+  if (!role || !def) {
     return <Navigate to={ssoConfigured ? "/login" : "/"} />;
   }
+
+  // Enforce strict per-role module access (blocks direct URL navigation to unauthorized modules)
+  if (!isPathAllowedForUser(path, def, currentUser, ssoConfigured)) {
+    return <Navigate to={def.defaultRoute} replace />;
+  }
+
   return (
     <SidebarProvider>
       <div className="flex min-h-screen w-full bg-background">
