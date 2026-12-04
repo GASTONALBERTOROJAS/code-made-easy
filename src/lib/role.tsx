@@ -157,18 +157,47 @@ export const REAL_USERS: UserProfile[] = [
     department: "Internal Systems & Tower Kits",
   },
 
-  // 5. Financial Department
+  // 5. Financial Department & CBAM
   {
     id: "senosiain-rodriguez-beatriz",
     name: "Senosiain Rodriguez Beatriz",
+    email: "bsenosiain@nordex-online.com",
     roleId: "financial",
     roleTitle: "Head of Project Finance & CapEx",
     initials: "BS",
     department: "Financial Controlling & CapEx",
     isLead: true,
   },
+  {
+    id: "r-yap-cotas",
+    name: "R. Yap Cotas",
+    email: "ryapcotas@nordex-online.com",
+    roleId: "financial",
+    roleTitle: "CBAM Analyst",
+    initials: "RY",
+    department: "Financial Controlling & CBAM",
+  },
+  {
+    id: "m-ansoain",
+    name: "M. Ansoain",
+    email: "mansoain@nordex-online.com",
+    roleId: "financial",
+    roleTitle: "CBAM Analyst",
+    initials: "MA",
+    department: "Financial Controlling & CBAM",
+  },
 
-  // 6. VP / Executive Awarding Committee & Director
+  // 6. VP / Executive Awarding Committee, Director & Project Management
+  {
+    id: "vishnu-sunderdas",
+    name: "Vishnu Sunderdas",
+    email: "vsunderdas@nordex-online.com",
+    roleId: "director",
+    roleTitle: "Project Manager",
+    initials: "VS",
+    department: "Tower Project Management",
+    isLead: true,
+  },
   {
     id: "roberto-de-castro-awarding",
     name: "Roberto De Castro",
