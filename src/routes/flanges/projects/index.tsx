@@ -2084,16 +2084,16 @@ function ProjectsPage() {
                     {val.total > 0 ? (
                       <div className="flex flex-col gap-2 w-full mt-1">
                         <div className="flex w-full h-2 rounded-full overflow-hidden bg-muted/40 shadow-inner">
-                          {coveredPct > 0 && <div className="h-full bg-emerald-500" style={{ width: `${coveredPct}%` }} title={`Cubierto: ${fmt(Math.round(covered))}t`} />}
-                          {uncoveredPct > 0 && <div className="h-full bg-danger" style={{ width: `${uncoveredPct}%` }} title={`Descubierto: ${fmt(Math.round(val.uncovered))}t`} />}
+                          {coveredPct > 0 && <div className="h-full bg-emerald-500" style={{ width: `${coveredPct}%` }} title={`Covered: ${fmt(Math.round(covered))}t`} />}
+                          {uncoveredPct > 0 && <div className="h-full bg-danger" style={{ width: `${uncoveredPct}%` }} title={`Uncovered: ${fmt(Math.round(val.uncovered))}t`} />}
                         </div>
                         <div className="flex items-center justify-between w-full text-[10.5px] font-semibold tracking-tight">
                           {covered > 0 ? (
-                            <span className="text-emerald-600 bg-emerald-500/10 px-1.5 py-0.5 rounded" title="Volumen Cubierto">{fmt(Math.round(covered))}t</span>
+                            <span className="text-emerald-600 bg-emerald-500/10 px-1.5 py-0.5 rounded" title="Covered Volume">{fmt(Math.round(covered))}t</span>
                           ) : <span />}
                           
                           {val.uncovered > 0 ? (
-                            <span className="text-danger bg-danger/10 px-1.5 py-0.5 rounded" title="Volumen Descubierto">{fmt(Math.round(val.uncovered))}t</span>
+                            <span className="text-danger bg-danger/10 px-1.5 py-0.5 rounded" title="Uncovered Volume">{fmt(Math.round(val.uncovered))}t</span>
                           ) : <span />}
                         </div>
                       </div>

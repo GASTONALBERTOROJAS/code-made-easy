@@ -36,13 +36,13 @@ export const COUNTRY_NAMES: Record<string, string> = {
 import type { ProjectStatus } from "./types";
 
 export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
-  draft: "Borrador",
+  draft: "Draft",
   cao: "CAO",
   pre_release: "Pre-Release",
-  pre_approved: "Pre-Aprobado",
-  approved: "Aprobado",
+  pre_approved: "Pre-Approved",
+  approved: "Approved",
   sourcing_rejected: "Sourcing Rejected",
-  delivered: "Entregado",
+  delivered: "Delivered",
   fo: "Firm Order",
 };
 

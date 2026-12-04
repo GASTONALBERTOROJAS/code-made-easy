@@ -644,7 +644,7 @@ function ContractDetail() {
         unrolledCurrencies.push({
           currency: p.currency || "EUR",
           basePrice: parseFloat(String(p.amount)) || 0,
-          conditions: g.conditions || "Precio base",
+          conditions: g.conditions || "Base price",
           type: g.type || "Base Price",
           incoterm: g.incoterm,
           applicableCountries: p.applicableCountries || [],
@@ -1888,13 +1888,13 @@ function ContractDetail() {
                           <div>
                             <div className="flex items-center gap-2 flex-wrap">
                               <h4 className="text-[13px] font-bold text-foreground">
-                                {t("flanges.contracts.pricing.consumedTracker") || "Progreso de Consumo por Tramos"}
+                                {t("flanges.contracts.pricing.consumedTracker") || "Tier Consumption Progress"}
                               </h4>
                               <Badge className="bg-emerald-600 hover:bg-emerald-600 text-white font-bold text-[10px] px-2 py-0.5">
-                                ● Tramo {activeTierIndex + 1} Activo ({activeTier?.basePrice} {activeTier?.currency}/{isDoorFrames ? "set" : "kg"})
+                                ● Tier {activeTierIndex + 1} Active ({activeTier?.basePrice} {activeTier?.currency}/{isDoorFrames ? "set" : "kg"})
                               </Badge>
                               <Badge variant="outline" className="text-[10px] text-muted-foreground border-border font-medium">
-                                {allTiers.length} Tramos Configurados
+                                {allTiers.length} Configured Tiers
                               </Badge>
                             </div>
                             <p className="text-[11px] text-muted-foreground mt-0.5">

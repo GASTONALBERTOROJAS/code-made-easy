@@ -1387,7 +1387,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                 </span>
                                 {isAdded && (
                                   <span className="text-[10px] text-muted-foreground italic">
-                                    {t("flanges.contracts.pricing.alreadyAdded" as never) || "(Ya añadido)"}
+                                    {t("flanges.contracts.pricing.alreadyAdded" as never) || "(Already added)"}
                                   </span>
                                 )}
                               </DropdownMenuItem>
@@ -1407,10 +1407,10 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                       </div>
                       <div className="space-y-1">
                         <p className="text-sm font-semibold text-foreground">
-                          {t("flanges.contracts.pricing.noRangesTitle" as never) || "No hay rangos de diámetro añadidos"}
+                          {t("flanges.contracts.pricing.noRangesTitle" as never) || "No diameter ranges added"}
                         </p>
                         <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                          {t("flanges.contracts.pricing.noRangesDesc" as never) || "Debes añadir al menos un rango de diámetro usando el botón superior antes de continuar al siguiente paso."}
+                          {t("flanges.contracts.pricing.noRangesDesc" as never) || "Add at least one diameter range using the button above before continuing to the next step."}
                         </p>
                       </div>
                     </div>

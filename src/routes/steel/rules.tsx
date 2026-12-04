@@ -239,7 +239,7 @@ function RulesPage() {
                                   </DropdownMenuTrigger>
                                   <DropdownMenuContent align="end" className="w-[300px] p-2 rounded-xl shadow-xl border-slate-200">
                                     <div className="mb-2 px-2 pb-2 border-b border-slate-100">
-                                      <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Contratos Disponibles</p>
+                                      <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Available Contracts</p>
                                     </div>
                                     {availableContracts.length > 0 ? (
                                       <div className="max-h-[300px] overflow-y-auto pr-1">

@@ -218,7 +218,7 @@ export function AddSurchargeDialog({
               <div className="flex items-center justify-between gap-2">
                 <Label className="text-[12px] font-bold text-foreground flex items-center gap-1.5">
                   <Layers className="w-3.5 h-3.5 text-primary" />
-                  <span>{t("steel.contracts.strategy.tower.cardTitle" as never) || "Modelos de Torre (Full Tower)"}</span>
+                  <span>{t("steel.contracts.strategy.tower.cardTitle" as never) || "Tower Models (Full Tower)"}</span>
                 </Label>
                 <div className="flex items-center gap-1.5">
                   <Button

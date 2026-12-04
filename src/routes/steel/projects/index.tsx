@@ -266,11 +266,11 @@ function ProjectsPage() {
       <div className="flex flex-col gap-1.5 w-full mt-1">
         <div className="flex w-full h-1.5 rounded-full overflow-hidden bg-muted/50">
           {coveredPct > 0 && <div className="h-full bg-emerald-500" style={{ width: `${coveredPct}%` }} title={`Covered: ${fmt(Math.round(covered))}t`} />}
-          {uncoveredPct > 0 && <div className="h-full bg-danger" style={{ width: `${uncoveredPct}%` }} title={`Descubierto: ${fmt(Math.round(val.uncovered))}t`} />}
+          {uncoveredPct > 0 && <div className="h-full bg-danger" style={{ width: `${uncoveredPct}%` }} title={`Uncovered: ${fmt(Math.round(val.uncovered))}t`} />}
         </div>
         <div className="flex justify-between w-full text-[11px] font-semibold tracking-tight">
-          {covered > 0 ? <span className="text-emerald-600 text-left" title="Toneladas Cubiertas">{fmt(Math.round(covered))}</span> : <span />}
-          {val.uncovered > 0 ? <span className="text-danger text-right" title="Toneladas Descubiertas">{fmt(Math.round(val.uncovered))}</span> : <span />}
+          {covered > 0 ? <span className="text-emerald-600 text-left" title="Covered Tonnes">{fmt(Math.round(covered))}</span> : <span />}
+          {val.uncovered > 0 ? <span className="text-danger text-right" title="Uncovered Tonnes">{fmt(Math.round(val.uncovered))}</span> : <span />}
         </div>
       </div>
     );

@@ -1302,7 +1302,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                                       </div>
                                       {isInOtherRule && (
                                         <Badge variant="outline" className="text-[9px] text-muted-foreground border-border/50 shrink-0">
-                                          {owner?.ruleName || "otra regla"}
+                                          {owner?.ruleName || "another rule"}
                                         </Badge>
                                       )}
                                     </div>

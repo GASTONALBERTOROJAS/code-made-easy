@@ -1327,7 +1327,7 @@ function ContractDetail() {
                                           cur.type === "Thickness" ? t("steel.contracts.new.cond.thickness") :
                                           cur.type === "Weight" ? t("steel.contracts.new.cond.weight") :
                                           cur.type === "Quality Grade" ? t("steel.contracts.new.cond.quality") :
-                                          cur.type === "Tower Model" ? (t("steel.contracts.new.cond.towerModel" as never) || "Modelo de Torre") :
+                                          cur.type === "Tower Model" ? (t("steel.contracts.new.cond.towerModel" as never) || "Tower Model") :
                                           cur.type === "Custom..." ? t("steel.contracts.new.cond.custom") :
                                           cur.type;
 

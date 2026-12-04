@@ -299,7 +299,7 @@ export function CapacityProfileTab({ manufacturers, initialCapacities, initialRo
                             <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Weekly Volume</Label>
                             <div className="flex items-center gap-3">
                               <Input type="number" readOnly={!isEditing} value={formData.sectionsPerWeek || ""} onChange={e => handleChange("sectionsPerWeek", e.target.value)} className={`w-20 h-8 text-right font-mono text-sm ${isEditing ? 'border-muted-foreground/30 focus-visible:ring-1 rounded-sm bg-background/50 shadow-inner' : 'border-transparent bg-transparent shadow-none px-0 cursor-default'}`} placeholder="0" />
-                              <span className="text-[11px] text-muted-foreground font-medium w-14 text-right">secciones</span>
+                              <span className="text-[11px] text-muted-foreground font-medium w-14 text-right">sections</span>
                             </div>
                           </div>
 

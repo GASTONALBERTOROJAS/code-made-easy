@@ -250,9 +250,9 @@ function InternalsDashboard() {
   const [newCatName, setNewCatName] = useState("");
   const [newCatCategory, setNewCatCategory] = useState("General");
   const [newCatUnit, setNewCatUnit] = useState("Set");
-  const [newCatDestination, setNewCatDestination] = useState("Fábrica");
+  const [newCatDestination, setNewCatDestination] = useState("Tower Manufacturer");
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
-  const [editingCatData, setEditingCatData] = useState({ name: "", category: "", defaultUnit: "", destination: "Fábrica" });
+  const [editingCatData, setEditingCatData] = useState({ name: "", category: "", defaultUnit: "", destination: "Tower Manufacturer" });
   const categories = Array.from(INTERNALS_CATEGORIES);
   const standardUnits = ["Set", "Unit", "Piece", "Kg", "Meter", "Liter", "Kit"];
 
@@ -921,7 +921,7 @@ function InternalsDashboard() {
                             <YAxis dataKey="name" type="category" stroke="var(--color-muted-foreground)" fontSize={11} tickLine={false} axisLine={false} width={100} />
                             <Tooltip cursor={{ fill: "var(--color-muted)" }} contentStyle={{ background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: 8, fontSize: 12 }} formatter={(value: number, name: string, props: any) => [`${new Intl.NumberFormat('es-ES', { style: 'currency', currency: props.payload.currency, maximumFractionDigits: 0 }).format(value)}`, name]} />
                             <Legend wrapperStyle={{ fontSize: 11 }} iconSize={8} />
-                            <Bar dataKey="material" name="Costo Material" stackId="a" fill="var(--color-primary)" barSize={24} />
+                            <Bar dataKey="material" name="Material Cost" stackId="a" fill="var(--color-primary)" barSize={24} />
                             <Bar dataKey="freight" name="Freight & Logistics" stackId="a" fill="var(--color-warning)" radius={[0, 4, 4, 0]} barSize={24} />
                           </BarChart>
                         </ResponsiveContainer>

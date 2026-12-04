@@ -710,9 +710,9 @@ export const submitRfqPortalQuote = createServerFn({ method: "POST" })
     await db.insert(dbConversionRfqAuditLog).values({
       id: crypto.randomUUID(),
       rfqId: data.rfqId,
-      action: "Cotización Simulador (Interna)",
-      newValue: `Estado: En Revisión (Landed Cost: €${Math.round(totalLandedCost).toLocaleString()})`,
-      justification: "Cotización ingresada con cálculo estandarizado de Landed Cost y Handling Fee",
+      action: "Internal Simulator Quotation",
+      newValue: `Status: Under Review (Landed Cost: €${Math.round(totalLandedCost).toLocaleString()})`,
+      justification: "Quotation entered with standardized Landed Cost and Handling Fee calculation",
       userName: "Nordex Supply Chain"
     });
 
@@ -1975,16 +1975,16 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     
     const isBaselineAcceptance = Boolean(rfq.prefillMatchTier && data.conversionItems.length > 0);
     const justificationText = isBaselineAcceptance
-      ? `El proveedor ha aceptado la cotización base pre-cargada (${rfq.prefillMatchTier === 'cra' ? 'Acuerdo CRA' : 'Histórico SPOT'}) en el Portal de Proveedor (Incoterm FCA)`
-      : "El proveedor ha enviado sus costos a través del Portal de Proveedor";
+      ? `Supplier accepted the pre-filled baseline quotation (${rfq.prefillMatchTier === 'cra' ? 'CRA Agreement' : 'Historical SPOT'}) in the Supplier Portal (Incoterm FCA)`
+      : "Supplier submitted their costs via the Supplier Portal";
     
     await db.insert(dbConversionRfqAuditLog).values({
       id: crypto.randomUUID(),
       rfqId: rfq.id,
-      action: isBaselineAcceptance ? "Línea Base Aceptada (Portal Externo)" : "Cotización Recibida (Portal Externo)",
-      newValue: `Estado: Cotizado (Landed Cost: €${Math.round(totalLandedCost).toLocaleString()})`,
+      action: isBaselineAcceptance ? "Baseline Accepted (External Portal)" : "Quotation Received (External Portal)",
+      newValue: `Status: Quoted (Landed Cost: €${Math.round(totalLandedCost).toLocaleString()})`,
       justification: justificationText,
-      userName: "Proveedor (Externo)"
+      userName: "Supplier (External)"
     });
 
     // Build official PDF receipt and dispatch email copy to manufacturer contacts + copy email
