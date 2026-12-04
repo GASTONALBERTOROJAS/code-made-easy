@@ -1305,9 +1305,8 @@ function PortalQuotePage() {
   const buildDefaultInternalsRows = (
     resolvedMap?: Record<string, PortalInternalsPricelistMatch>,
     savedRows?: unknown,
-    modelName?: string | null
+    _modelName?: string | null
   ): InternalsMatrixRowData[] => {
-    const isTcs = isTcsHybridModelName(modelName ?? data?.rfq?.model);
     const pick = (key: string, fallbackContract: string, fallbackPrice: number, fallbackIncoterm: string) => {
       const m = resolvedMap?.[key];
       return {
@@ -1319,27 +1318,6 @@ function PortalQuotePage() {
     };
 
     const baseRows: InternalsMatrixRowData[] = [
-      {
-        id: "int-anchor-cage",
-        component: "Anchor Cage",
-        ...(isTcs
-          ? {
-              contract: "Not required",
-              baselinePrice: 0,
-              currency: "EUR",
-              contractIncoterm: "—",
-            }
-          : pick("int-anchor-cage", "Standard NDX / FET", 0, "DAP")),
-        exchangeRate: 1.0,
-        logisticCost: 0,
-        deliveryIncoterm: isTcs ? "—" : "DAP",
-        handlingFeePct: 0,
-        antiDumpingPct: 0,
-        tariffPct: 0,
-        quantity: isTcs ? 0 : 1,
-        notRequired: isTcs,
-        comments: isTcs ? "Not required for TCS concrete/steel hybrid tower (steel section scope only)" : "",
-      },
       {
         id: "int-mech",
         component: "Interior mechanical internals",
@@ -2176,7 +2154,13 @@ function PortalQuotePage() {
               if (normSteel) setSteelMatrix(normSteel);
               if (normFlanges) setFlangesMatrix(normFlanges);
               if (normDoors) setDoorFramesMatrix(normDoors);
-              if (Array.isArray(parsed.internalsMatrix) && parsed.internalsMatrix.length > 0) setInternalsMatrix(parsed.internalsMatrix);
+              if (Array.isArray(parsed.internalsMatrix) && parsed.internalsMatrix.length > 0) {
+                setInternalsMatrix(
+                  parsed.internalsMatrix.filter(
+                    (r) => !/anchor\s*cage/i.test(String(r?.component || "")) && r?.id !== "int-anchor-cage"
+                  )
+                );
+              }
               if (parsed.costs && typeof parsed.costs === "object") setCosts(parsed.costs);
               if (parsed.conversionComments && typeof parsed.conversionComments === "object") setConversionComments(parsed.conversionComments);
               if (Array.isArray(parsed.otherConversionLines)) setOtherConversionLines(parsed.otherConversionLines);
@@ -2189,6 +2173,11 @@ function PortalQuotePage() {
                     steelMatrix: normalizeLocalMatrix(ms.steelMatrix) || ms.steelMatrix,
                     flangesMatrix: normalizeLocalMatrix(ms.flangesMatrix) || ms.flangesMatrix,
                     doorFramesMatrix: normalizeLocalMatrix(ms.doorFramesMatrix) || ms.doorFramesMatrix,
+                    internalsMatrix: Array.isArray(ms.internalsMatrix)
+                      ? ms.internalsMatrix.filter(
+                          (r) => !/anchor\s*cage/i.test(String(r?.component || "")) && r?.id !== "int-anchor-cage"
+                        )
+                      : ms.internalsMatrix,
                   };
                 }
                 setModelQuotesStore(cleanedStore);
@@ -3442,7 +3431,7 @@ function PortalQuotePage() {
                 TCS Hybrid Concrete/Steel Tower — Steel Section Scope Only
               </p>
               <p className="mt-0.5 opacity-90">
-                This RFQ covers exclusively the <strong>steel upper tower section</strong> of the hybrid tower using the standard Nordex RFQ layout. Components that do not apply to TCS steel scope (such as <strong>Anchor Cage</strong>) are marked <strong>&ldquo;Not required&rdquo;</strong> and excluded from totals.
+                This RFQ covers exclusively the <strong>steel upper tower section</strong> of the hybrid tower using the standard Nordex RFQ layout. Components that do not apply to TCS steel scope are marked <strong>&ldquo;Not required&rdquo;</strong> and excluded from totals.
               </p>
             </div>
           </div>
@@ -3567,7 +3556,6 @@ function PortalQuotePage() {
           const hasIec = Boolean(activeModelSpec.drawingNoIec);
           const hasDibt = Boolean(activeModelSpec.drawingNoDibt);
           const hasAnyDrawing = hasIec || hasDibt;
-          const isTcs = isTcsHybridModelName(activeModelSpec.modelName || rfq.model);
           return (
             <div
               className={`rounded-xl border px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs ${
@@ -3599,11 +3587,6 @@ function PortalQuotePage() {
                     {activeModelSpec.drawingRevision && (
                       <span className="text-[11px] text-muted-foreground font-mono">
                         Rev. <strong className="text-foreground">{activeModelSpec.drawingRevision}</strong>
-                      </span>
-                    )}
-                    {!isTcs && activeModelSpec.anchorCageDrawing && (
-                      <span className="text-[11px] text-muted-foreground font-mono">
-                        Anchor Cage: <strong className="text-foreground">{activeModelSpec.anchorCageDrawing}</strong>
                       </span>
                     )}
                   </>
