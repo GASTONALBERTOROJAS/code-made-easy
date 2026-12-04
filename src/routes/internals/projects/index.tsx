@@ -694,7 +694,7 @@ function InternalsProjectsDashboard() {
                 <div className="flex items-baseline gap-1.5 mt-1">
                   <span className="text-2xl font-bold tracking-tight text-foreground">{kpis.totalProjects}</span>
                   {filtered.length !== projects.length && (
-                    <span className="text-[11.5px] text-muted-foreground">({filtered.length} filtrados)</span>
+                    <span className="text-[11.5px] text-muted-foreground">({filtered.length} filtered)</span>
                   )}
                 </div>
               </div>
