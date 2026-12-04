@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
   getRfqByToken,
+  requestRfqValidityExtension,
   saveDraftByToken,
   submitQuoteByToken,
   type PortalContractMatrixEntry,
@@ -130,6 +131,7 @@ import {
   ExternalLink,
   Save,
   LogOut,
+  Clock,
 } from "lucide-react";
 
 interface PortalQuoteData {
@@ -270,7 +272,13 @@ export interface InternalsMatrixRowData {
   tariffPct: number;
   quantity: number;
   comments?: string;
+  notRequired?: boolean;
   subComponents?: InternalSubComponent[];
+}
+
+function isTcsHybridModelName(modelName: string | null | undefined): boolean {
+  const m = (modelName || "").toUpperCase();
+  return /\bTCS\d/.test(m) || m.includes("HYBRID") || m.includes("CONCRETE");
 }
 
 function calculateInternalsRowTotal(row: InternalsMatrixRowData): {
@@ -282,6 +290,17 @@ function calculateInternalsRowTotal(row: InternalsMatrixRowData): {
   totalEachEur: number;
   totalRowLandedEur: number;
 } {
+  if (row.notRequired) {
+    return {
+      baseEur: 0,
+      dutiesEur: 0,
+      logisticEur: 0,
+      handlingEur: 0,
+      subComponentsTotalEur: 0,
+      totalEachEur: 0,
+      totalRowLandedEur: 0,
+    };
+  }
   const fx = row.exchangeRate > 0 ? row.exchangeRate : 1.0;
   const baseEur = row.currency === "USD" ? (Number(row.baselinePrice) || 0) / fx : (Number(row.baselinePrice) || 0);
   const dutiesEur = baseEur * (((Number(row.antiDumpingPct) || 0) + (Number(row.tariffPct) || 0)) / 100);
@@ -1172,6 +1191,13 @@ function PortalQuotePage() {
   );
   const [isDirty, setIsDirty] = useState<boolean>(false);
   const [isSavingDraft, setIsSavingDraft] = useState<boolean>(false);
+  const [extensionModalOpen, setExtensionModalOpen] = useState<boolean>(false);
+  const [extensionDays, setExtensionDays] = useState<string>("7");
+  const [extensionReason, setExtensionReason] = useState<string>("");
+  const [isRequestingExtension, setIsRequestingExtension] = useState<boolean>(false);
+  const [extensionRequestedLocal, setExtensionRequestedLocal] = useState<boolean>(
+    () => data?.rfq?.extensionRequestStatus === "pending"
+  );
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(
     () => data?.rfq?.draftSavedAt || null
   );
@@ -1278,8 +1304,10 @@ function PortalQuotePage() {
 
   const buildDefaultInternalsRows = (
     resolvedMap?: Record<string, PortalInternalsPricelistMatch>,
-    savedRows?: unknown
+    savedRows?: unknown,
+    modelName?: string | null
   ): InternalsMatrixRowData[] => {
+    const isTcs = isTcsHybridModelName(modelName ?? data?.rfq?.model);
     const pick = (key: string, fallbackContract: string, fallbackPrice: number, fallbackIncoterm: string) => {
       const m = resolvedMap?.[key];
       return {
@@ -1291,6 +1319,27 @@ function PortalQuotePage() {
     };
 
     const baseRows: InternalsMatrixRowData[] = [
+      {
+        id: "int-anchor-cage",
+        component: "Anchor Cage",
+        ...(isTcs
+          ? {
+              contract: "Not required",
+              baselinePrice: 0,
+              currency: "EUR",
+              contractIncoterm: "—",
+            }
+          : pick("int-anchor-cage", "Standard NDX / FET", 0, "DAP")),
+        exchangeRate: 1.0,
+        logisticCost: 0,
+        deliveryIncoterm: isTcs ? "—" : "DAP",
+        handlingFeePct: 0,
+        antiDumpingPct: 0,
+        tariffPct: 0,
+        quantity: isTcs ? 0 : 1,
+        notRequired: isTcs,
+        comments: isTcs ? "Not required for TCS concrete/steel hybrid tower (steel section scope only)" : "",
+      },
       {
         id: "int-mech",
         component: "Interior mechanical internals",
@@ -1519,7 +1568,11 @@ function PortalQuotePage() {
   };
 
   const [internalsMatrix, setInternalsMatrix] = useState<InternalsMatrixRowData[]>(() =>
-    buildDefaultInternalsRows(data?.internalsPricelistResolved, data?.rfq?.internalsContracts)
+    buildDefaultInternalsRows(
+      data?.internalsPricelistResolved,
+      data?.rfq?.internalsContracts,
+      data?.towerModels?.[0]?.modelName || data?.rfq?.model
+    )
   );
 
   interface OtherConversionLine {
@@ -1757,7 +1810,11 @@ function PortalQuotePage() {
       steelMatrix: hydrateMatrixFromSaved(saved?.steelContracts, buildDefaultSteelForModel(modelSpec)),
       flangesMatrix: hydrateMatrixFromSaved(saved?.flangesContracts, buildDefaultFlangesForModel()),
       doorFramesMatrix: hydrateMatrixFromSaved(saved?.doorFramesContracts, buildDefaultDoorFramesForModel()),
-      internalsMatrix: buildDefaultInternalsRows(modelSpec.internalsPricelistResolved, saved?.internalsContracts),
+      internalsMatrix: buildDefaultInternalsRows(
+        modelSpec.internalsPricelistResolved,
+        saved?.internalsContracts,
+        modelSpec.modelName
+      ),
       costs: emptyCosts,
       conversionComments: emptyComments,
       otherConversionLines:
@@ -2163,19 +2220,106 @@ function PortalQuotePage() {
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [isDirty, success]);
 
+  const handleSubmitExtensionRequest = async () => {
+    if (!search.token) return;
+    const days = Math.max(1, Math.min(30, parseInt(extensionDays, 10) || 7));
+    if (extensionReason.trim().length < 3) {
+      toast.warning("Please enter a brief reason for requesting a validity extension.");
+      return;
+    }
+    setIsRequestingExtension(true);
+    try {
+      await requestRfqValidityExtension({
+        data: {
+          token: search.token,
+          requestedDays: days,
+          reason: extensionReason.trim(),
+        },
+      });
+      setExtensionRequestedLocal(true);
+      setExtensionModalOpen(false);
+      setExtensionReason("");
+      toast.success(
+        `Extension request (+${days} days) sent to Nordex GSM. Only Nordex GSMs can approve and extend the validity date.`
+      );
+    } catch (err: unknown) {
+      toast.error(
+        "Could not submit extension request: " + (err instanceof Error ? err.message : String(err))
+      );
+    } finally {
+      setIsRequestingExtension(false);
+    }
+  };
+
   if (error) {
+    const isExpiredError = error.toLowerCase().includes("expired") && !error.toLowerCase().includes("24h");
     return (
       <div className="min-h-screen flex items-center justify-center bg-background p-4">
         <Card className="max-w-md w-full border-danger/30 shadow-lg">
           <CardHeader className="text-center pb-4">
             <div className="mx-auto w-12 h-12 bg-danger/10 rounded-full flex items-center justify-center mb-4">
-              <Lock className="w-6 h-6 text-danger" />
+              {isExpiredError ? (
+                <Clock className="w-6 h-6 text-amber-600" />
+              ) : (
+                <Lock className="w-6 h-6 text-danger" />
+              )}
             </div>
-            <CardTitle className="text-xl">Access Denied</CardTitle>
+            <CardTitle className="text-xl">
+              {isExpiredError ? "RFQ Link Validity Expired" : "Access Denied"}
+            </CardTitle>
             <CardDescription className="text-base mt-2">{error}</CardDescription>
           </CardHeader>
-          <CardContent className="text-center text-sm text-muted-foreground">
-            The quotation link accessed is invalid, has expired, or the quotation was already submitted and the 24-hour editing grace period has closed. Please contact Nordex Global Supply Chain.
+          <CardContent className="space-y-4 text-center text-sm text-muted-foreground">
+            <p>
+              {isExpiredError
+                ? "The 14-day quotation validity window for this RFQ link has expired. You can request a validity extension below; a Nordex GSM will review and extend the deadline."
+                : "The quotation link accessed is invalid, has expired, or the quotation was already submitted and the 24-hour editing grace period has closed. Please contact Nordex Global Supply Chain."}
+            </p>
+            {isExpiredError && search.token && (
+              extensionRequestedLocal ? (
+                <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-300 font-medium">
+                  Extension request submitted to Nordex GSM. You will receive an email once the validity date is extended.
+                </div>
+              ) : (
+                <div className="text-left space-y-2.5 pt-2 border-t border-border">
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-foreground block">
+                      Additional Days Needed
+                    </label>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={30}
+                      value={extensionDays}
+                      onChange={(e) => setExtensionDays(e.target.value)}
+                      className="h-8 text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-foreground block">
+                      Reason for Extension Request *
+                    </label>
+                    <Textarea
+                      rows={3}
+                      value={extensionReason}
+                      onChange={(e) => setExtensionReason(e.target.value)}
+                      placeholder="E.g. Pending mill surcharge confirmation / internal engineering review..."
+                      className="text-xs"
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={handleSubmitExtensionRequest}
+                    disabled={isRequestingExtension}
+                    className="w-full bg-[#0D3A6B] hover:bg-[#0A2E55] text-white font-semibold"
+                  >
+                    <Clock className="w-3.5 h-3.5 mr-1.5" />
+                    {isRequestingExtension ? "Sending Request..." : "Request Validity Extension"}
+                  </Button>
+                </div>
+              )
+            )}
           </CardContent>
         </Card>
       </div>
@@ -3219,6 +3363,32 @@ function PortalQuotePage() {
           </div>
 
           <div className="flex items-center gap-2.5 flex-wrap">
+            {rfq.tokenExpiresAt && (
+              <span
+                title="RFQ portal link expiration date (extensions require Nordex GSM approval)"
+                className="inline-flex items-center gap-1.5 text-[11px] font-medium bg-white/10 text-white/90 border border-white/20 rounded-md px-2.5 py-1.5"
+              >
+                <Clock className="w-3.5 h-3.5 text-blue-200" />
+                Valid until {String(rfq.tokenExpiresAt).slice(0, 10)}
+              </span>
+            )}
+            {extensionRequestedLocal ? (
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold bg-amber-400/20 text-amber-100 border border-amber-300/40 rounded-md px-2.5 py-1.5">
+                <Clock className="w-3.5 h-3.5 text-amber-200" />
+                Extension Requested (Pending GSM)
+              </span>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setExtensionModalOpen(true)}
+                className="h-9 bg-white/10 hover:bg-white/20 text-white border-white/25 text-xs font-semibold"
+              >
+                <Clock className="w-3.5 h-3.5 mr-1.5" />
+                Request Extension
+              </Button>
+            )}
             <Button
               type="button"
               size="sm"
@@ -3255,6 +3425,19 @@ function PortalQuotePage() {
 
       {/* Main Container */}
       <div className="max-w-5xl mx-auto mt-6 px-4 space-y-6">
+        {isTcsHybridModelName(activeModelSpec.modelName || rfq.model) && (
+          <div className="rounded-xl border border-blue-500/30 bg-blue-500/10 px-4 py-3 flex items-start gap-3 text-xs text-blue-950 dark:text-blue-200">
+            <Info className="w-4 h-4 text-[#0D3A6B] dark:text-blue-400 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold text-[#0D3A6B] dark:text-blue-300">
+                TCS Hybrid Concrete/Steel Tower — Steel Section Scope Only
+              </p>
+              <p className="mt-0.5 opacity-90">
+                This RFQ covers exclusively the <strong>steel upper tower section</strong> of the hybrid tower using the standard Nordex RFQ layout. Components that do not apply to TCS steel scope (such as <strong>Anchor Cage</strong>) are marked <strong>&ldquo;Not required&rdquo;</strong> and excluded from totals.
+              </p>
+            </div>
+          </div>
+        )}
         {/* Project Information - 6 Executive KPI Blocks (including Supplier ERP Reference next to Offer ID) */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           {/* 1. Offer ID */}
@@ -3724,6 +3907,32 @@ function PortalQuotePage() {
                       </thead>
                       <tbody>
                         {internalsMatrixSummary.calculatedRows.map((row) => {
+                          if (row.notRequired) {
+                            return (
+                              <tr key={row.id} className="bg-slate-100/80 dark:bg-slate-900/70 opacity-85">
+                                <td className="py-2.5 px-3 font-semibold text-muted-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700">
+                                  <div className="flex items-center gap-2">
+                                    <span>{row.component}</span>
+                                    <Badge
+                                      variant="outline"
+                                      className="text-[10px] font-bold uppercase border-slate-400/60 bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
+                                    >
+                                      Not required
+                                    </Badge>
+                                  </div>
+                                </td>
+                                <td
+                                  colSpan={11}
+                                  className="py-2.5 px-3 text-xs italic text-muted-foreground border-r border-b border-slate-300 dark:border-slate-700"
+                                >
+                                  Not required for TCS hybrid tower (RFQ covers steel upper section only)
+                                </td>
+                                <td className="py-2.5 px-3 text-xs text-muted-foreground border-b border-slate-300 dark:border-slate-700">
+                                  {row.comments || "Not required"}
+                                </td>
+                              </tr>
+                            );
+                          }
                           const subItems = row.subComponents || [];
                           return (
                           <Fragment key={row.id}>
@@ -4923,6 +5132,78 @@ function PortalQuotePage() {
             >
               <Save className="w-3.5 h-3.5 mr-1.5" />
               {isSavingDraft ? "Saving..." : "Save Draft & Leave"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Request Validity Extension Dialog (Supplier submits request to Nordex GSM) */}
+      <Dialog open={extensionModalOpen} onOpenChange={setExtensionModalOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <Clock className="w-5 h-5 text-[#0D3A6B] dark:text-blue-400 shrink-0" />
+              Request RFQ Validity Extension
+            </DialogTitle>
+            <DialogDescription className="text-xs leading-relaxed pt-1">
+              Submit an extension request to Nordex Global Supply Management for{" "}
+              <strong className="text-foreground">{rfq.project}</strong> ({rfq.id}). Only Nordex GSMs can approve and update the link expiration date.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2 text-xs">
+            {rfq.tokenExpiresAt && (
+              <div className="rounded-md bg-muted/50 border border-border px-3 py-2 flex items-center justify-between">
+                <span className="text-muted-foreground">Current Link Expiration:</span>
+                <span className="font-mono font-bold text-foreground">
+                  {String(rfq.tokenExpiresAt).slice(0, 10)}
+                </span>
+              </div>
+            )}
+            <div className="space-y-1">
+              <label className="font-semibold text-foreground block">
+                Additional Days Requested (1–30)
+              </label>
+              <Input
+                type="number"
+                min={1}
+                max={30}
+                value={extensionDays}
+                onChange={(e) => setExtensionDays(e.target.value)}
+                className="h-9 text-xs font-mono"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="font-semibold text-foreground block">
+                Reason / Justification *
+              </label>
+              <Textarea
+                rows={3}
+                value={extensionReason}
+                onChange={(e) => setExtensionReason(e.target.value)}
+                placeholder="E.g. Waiting for steel mill surcharge confirmation or engineering review..."
+                className="text-xs"
+              />
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setExtensionModalOpen(false)}
+              disabled={isRequestingExtension}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleSubmitExtensionRequest}
+              disabled={isRequestingExtension || extensionReason.trim().length < 3}
+              className="bg-[#0D3A6B] hover:bg-[#0A2E55] text-white font-semibold"
+            >
+              <Clock className="w-3.5 h-3.5 mr-1.5" />
+              {isRequestingExtension ? "Submitting..." : "Send Request to GSM"}
             </Button>
           </DialogFooter>
         </DialogContent>

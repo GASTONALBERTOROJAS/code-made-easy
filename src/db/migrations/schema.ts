@@ -794,6 +794,10 @@ export const dbConversionRfqs = schema03Entrega.table("db_conversion_rfqs", {
 	prefillSourceDate: text("prefill_source_date"),
 	accessToken: text("access_token"),
 	tokenExpiresAt: timestamp("token_expires_at", { mode: "string" }),
+	extensionRequestedAt: timestamp("extension_requested_at", { mode: "string" }),
+	extensionRequestedDays: integer("extension_requested_days"),
+	extensionRequestReason: text("extension_request_reason"),
+	extensionRequestStatus: text("extension_request_status"), // 'pending' | 'approved' | 'rejected'
 	submittedAt: timestamp("submitted_at", { mode: "string" }),
 	draftSavedAt: timestamp("draft_saved_at", { mode: "string" }),
 	supplierErpRef: text("supplier_erp_ref"),

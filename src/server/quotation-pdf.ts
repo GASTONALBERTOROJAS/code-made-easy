@@ -42,6 +42,7 @@ export interface QuotationPdfInternalRow {
   tariffPct: number;
   quantity: number;
   comments?: string | null;
+  notRequired?: boolean;
   subComponents?: QuotationPdfInternalSubComponent[];
 }
 
@@ -170,6 +171,9 @@ function calcInternalRowLandedEur(row: QuotationPdfInternalRow): {
   totalRowEur: number;
   subComponentsTotalEur: number;
 } {
+  if (row.notRequired) {
+    return { totalEachEur: 0, totalRowEur: 0, subComponentsTotalEur: 0 };
+  }
   const fx = row.exchangeRate > 0 ? row.exchangeRate : 1.0;
   const baseEur = row.currency === "USD" ? row.baselinePrice / fx : row.baselinePrice;
   const dutiesEur = baseEur * (((row.antiDumpingPct || 0) + (row.tariffPct || 0)) / 100);
@@ -632,17 +636,24 @@ export async function generateQuotationPdf(
           .stroke();
 
         // Component + subSpecs
-        doc.fillColor(TEXT_DARK).font("Helvetica-Bold").fontSize(7.2);
-        drawSingleLine(row.component, margin + 3, y + 4, { width: intCols[0].w - 6 });
+        doc.fillColor(row.notRequired ? TEXT_MUTED : TEXT_DARK).font("Helvetica-Bold").fontSize(7.2);
+        drawSingleLine(
+          row.notRequired ? `${row.component} [NOT REQUIRED]` : row.component,
+          margin + 3,
+          y + 4,
+          { width: intCols[0].w - 6 }
+        );
         if (subText) {
           doc.fillColor(TEXT_MUTED).font("Helvetica").fontSize(6.3);
           drawSingleLine(subText, margin + 3, y + 15, { width: intCols[0].w - 6 });
         }
 
-        const otherCells = [
-          row.contract || "—",
-          fmtMoney(row.baselinePrice, row.currency),
-          row.contractIncoterm || "—",
+        const otherCells = row.notRequired
+          ? ["Not required", "—", "—", "—", "—", "—", "—", "—", "—", "0", "—", "—"]
+          : [
+              row.contract || "—",
+              fmtMoney(row.baselinePrice, row.currency),
+              row.contractIncoterm || "—",
           fmtNum(row.exchangeRate, 3),
           fmtMoney(row.logisticCost, "EUR"),
           row.deliveryIncoterm || "—",

@@ -51,8 +51,10 @@ import {
   updateRfqStatus,
   deleteConversionRfq,
   generateRfqToken,
+  extendRfqValidity,
   getRfqAuditLogs,
 } from "@/functions/conversion-rfqs";
+import { useRole } from "@/lib/role";
 import {
   getOverrideNotifications,
   recordContractOverride,
@@ -300,6 +302,13 @@ interface Rfq {
   prefillSourceRfqId?: string;
   prefillSourceProject?: string;
   prefillSourceDate?: string;
+  accessToken?: string;
+  tokenExpiresAt?: string;
+  extensionRequestedAt?: string;
+  extensionRequestedDays?: number;
+  extensionRequestReason?: string;
+  extensionRequestStatus?: string;
+  dispatchedToEmail?: string;
 }
 
 interface Project {
@@ -1570,11 +1579,16 @@ function ConversionPage() {
     }
   }, [selectedRfq]);
 
-  // Email Dispatch State
+  // Email Dispatch & GSM Validity Extension State
+  const { currentUser } = useRole();
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [emailSupplier, setEmailSupplier] = useState("");
   const [emailDeadline, setEmailDeadline] = useState("14");
   const [isEmailing, setIsEmailing] = useState(false);
+  const [isExtendModalOpen, setIsExtendModalOpen] = useState(false);
+  const [extendDaysInput, setExtendDaysInput] = useState("7");
+  const [extendNoteInput, setExtendNoteInput] = useState("");
+  const [isExtendingValidity, setIsExtendingValidity] = useState(false);
   const [dispatchResult, setDispatchResult] = useState<{
     magicLink?: string;
     previewUrl?: string | false;
@@ -6941,24 +6955,51 @@ function ConversionPage() {
             <SheetFooter className="px-6 py-4 border-t border-border bg-muted/10 shrink-0 flex flex-wrap gap-2 justify-between">
               <div className="flex flex-wrap items-center gap-2">
                 {selectedRfq.status === "Pendiente" && (
-                  <Button
-                    onClick={() => {
-                      const matchedMfr = manufacturers.find(
-                        (m) => m.name.toLowerCase() === (selectedRfq.manufacturer || "").toLowerCase()
-                      );
-                      const rfqContacts = (matchedMfr?.contacts || []).filter(
-                        (c: any) => c.receivesRfq !== false && c.email
-                      );
-                      if (rfqContacts.length > 0 && !emailSupplier) {
-                        setEmailSupplier(rfqContacts.map((c: any) => c.email).join(", "));
-                      }
-                      setIsSendingEmail(true);
-                    }}
-                    className="bg-blue-600 hover:bg-blue-700 text-white text-xs h-9 px-4 rounded-lg flex items-center gap-2"
-                  >
-                    <Mail className="h-4 w-4" />
-                    Dispatch RFQ &amp; Logistics Links
-                  </Button>
+                  <>
+                    <Button
+                      onClick={() => {
+                        const matchedMfr = manufacturers.find(
+                          (m) => m.name.toLowerCase() === (selectedRfq.manufacturer || "").toLowerCase()
+                        );
+                        const rfqContacts = (matchedMfr?.contacts || []).filter(
+                          (c: any) => c.receivesRfq !== false && c.email
+                        );
+                        if (rfqContacts.length > 0 && !emailSupplier) {
+                          setEmailSupplier(rfqContacts.map((c: any) => c.email).join(", "));
+                        }
+                        setIsSendingEmail(true);
+                      }}
+                      className="bg-blue-600 hover:bg-blue-700 text-white text-xs h-9 px-4 rounded-lg flex items-center gap-2"
+                    >
+                      <Mail className="h-4 w-4" />
+                      Dispatch RFQ &amp; Logistics Links
+                    </Button>
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        setExtendDaysInput(String(selectedRfq.extensionRequestedDays || 7));
+                        setExtendNoteInput("");
+                        setIsExtendModalOpen(true);
+                      }}
+                      className={`text-xs h-9 px-3.5 rounded-lg flex items-center gap-1.5 font-semibold ${
+                        selectedRfq.extensionRequestStatus === "pending"
+                          ? "border-amber-500/60 bg-amber-500/15 text-amber-800 dark:text-amber-300 hover:bg-amber-500/25"
+                          : "border-border text-foreground hover:bg-muted/50"
+                      }`}
+                    >
+                      <Clock className="h-3.5 w-3.5" />
+                      {selectedRfq.extensionRequestStatus === "pending"
+                        ? `Approve / Extend Validity (+${selectedRfq.extensionRequestedDays || 7}d requested)`
+                        : "Extend Validity (GSM)"}
+                    </Button>
+                  </>
+                )}
+                {selectedRfq.tokenExpiresAt && (
+                  <span className="text-[11px] font-mono text-muted-foreground px-2 py-1 rounded bg-muted/50 border border-border">
+                    Expires: {selectedRfq.tokenExpiresAt.slice(0, 10)}
+                  </span>
                 )}
                 {selectedRfq.status === "En Revisión" && (
                   <Button
@@ -7569,6 +7610,134 @@ function ConversionPage() {
               </DialogFooter>
             </>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* DIALOG: GSM EXTEND RFQ VALIDITY */}
+      <Dialog open={isExtendModalOpen} onOpenChange={setIsExtendModalOpen}>
+        <DialogContent className="sm:max-w-md bg-card border-border">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <Clock className="h-4.5 w-4.5 text-primary" />
+              Extend RFQ Link Validity (GSM Only)
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Manually extend the portal expiration date for{" "}
+              <strong className="text-foreground">{selectedRfq?.project}</strong> ({selectedRfq?.manufacturer}). The supplier will receive an email confirming the new deadline.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3.5 py-2 text-xs">
+            {selectedRfq?.extensionRequestStatus === "pending" && (
+              <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 space-y-1 text-amber-900 dark:text-amber-200">
+                <div className="font-semibold">
+                  Supplier Extension Request (+{selectedRfq.extensionRequestedDays || 7} days)
+                </div>
+                {selectedRfq.extensionRequestReason && (
+                  <p className="text-[11px] opacity-90">{selectedRfq.extensionRequestReason}</p>
+                )}
+              </div>
+            )}
+
+            <div className="flex items-center justify-between rounded-md bg-muted/40 border border-border px-3 py-2">
+              <span className="text-muted-foreground">Current Expiration:</span>
+              <span className="font-mono font-bold text-foreground">
+                {selectedRfq?.tokenExpiresAt ? selectedRfq.tokenExpiresAt.slice(0, 10) : "Not dispatched yet"}
+              </span>
+            </div>
+
+            <div className="space-y-1">
+              <label className="font-semibold text-foreground block">
+                Additional Days to Add (1–90)
+              </label>
+              <Input
+                type="number"
+                min={1}
+                max={90}
+                value={extendDaysInput}
+                onChange={(e) => setExtendDaysInput(e.target.value)}
+                className="h-9 text-xs font-mono"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="font-semibold text-foreground block">
+                GSM Note / Audit Justification (optional)
+              </label>
+              <Input
+                type="text"
+                value={extendNoteInput}
+                onChange={(e) => setExtendNoteInput(e.target.value)}
+                placeholder="E.g. Approved 7-day extension for updated steel mill pricing"
+                className="h-9 text-xs"
+              />
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setIsExtendModalOpen(false)}
+              disabled={isExtendingValidity}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={!selectedRfq || isExtendingValidity}
+              onClick={async () => {
+                if (!selectedRfq) return;
+                const addDays = Math.max(1, Math.min(90, parseInt(extendDaysInput, 10) || 7));
+                setIsExtendingValidity(true);
+                try {
+                  const res = await extendRfqValidity({
+                    data: {
+                      rfqId: selectedRfq.id,
+                      additionalDays: addDays,
+                      gsmUserName: currentUser?.name || "Conversion GSM",
+                      gsmNote: extendNoteInput.trim() || undefined,
+                      origin: window.location.origin,
+                    },
+                  });
+                  setRfqs((prev) =>
+                    prev.map((r) =>
+                      r.id === selectedRfq.id
+                        ? {
+                            ...r,
+                            tokenExpiresAt: res.newExpiresAt,
+                            extensionRequestStatus: "approved",
+                          }
+                        : r
+                    )
+                  );
+                  setSelectedRfq({
+                    ...selectedRfq,
+                    tokenExpiresAt: res.newExpiresAt,
+                    extensionRequestStatus: "approved",
+                  });
+                  toast.success(
+                    `Validity extended +${addDays} days (new deadline: ${res.newExpiresAt.slice(0, 10)}).${
+                      res.emailSent ? " Supplier notified via email." : ""
+                    }`
+                  );
+                  setIsExtendModalOpen(false);
+                } catch (err: unknown) {
+                  toast.error(
+                    "Error extending RFQ validity: " + (err instanceof Error ? err.message : String(err))
+                  );
+                } finally {
+                  setIsExtendingValidity(false);
+                }
+              }}
+              className="bg-[#0D3A6B] hover:bg-[#0A2E55] text-white font-semibold"
+            >
+              <Clock className="h-3.5 w-3.5 mr-1.5" />
+              {isExtendingValidity ? "Extending..." : "Confirm Validity Extension"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

@@ -15,8 +15,10 @@ import {
   dbInternalsPricelists,
   dbInternalsPricelistItems,
   dbInternalsMarketIndices,
+  dbUserNotifications,
 } from "@/db/migrations/schema";
 import { eq, desc, and, asc, or, sql } from "drizzle-orm";
+import { z } from "zod";
 import { lookupTcoRecord } from "./tco";
 import { BASE_CONVERSION_ITEMS } from "@/lib/constants";
 import { getSteelContracts } from "./steel-contracts";
@@ -54,6 +56,18 @@ async function ensureQuoteEmailColumns(): Promise<void> {
     );
     await db.execute(
       sql`ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "model_quotes" jsonb`
+    );
+    await db.execute(
+      sql`ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "extension_requested_at" timestamp`
+    );
+    await db.execute(
+      sql`ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "extension_requested_days" integer`
+    );
+    await db.execute(
+      sql`ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "extension_request_reason" text`
+    );
+    await db.execute(
+      sql`ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "extension_request_status" text`
     );
     quoteEmailColumnsEnsured = true;
   } catch (err: unknown) {
@@ -107,6 +121,7 @@ async function resolveManufacturerEmails(
 }
 
 export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async () => {
+  await ensureQuoteEmailColumns();
   const [rfqs, projs] = await Promise.all([
     db.select().from(dbConversionRfqs).orderBy(desc(dbConversionRfqs.createdAt)),
     db.select({ projectName: dbConversionProjects.projectName, qtyTowers: dbConversionProjects.qtyTowers }).from(dbConversionProjects),
@@ -184,6 +199,13 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
     conversionItems: convItems.filter((c) => c.rfqId === rfq.id).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map((c) => ({ id: c.id, name: c.name, cost: c.cost ?? 0 })),
     tcoData: (rfq.tcoSnapshot as any) ?? lookupTcoRecord(rfq.project),
     tcoSnapshot: (rfq.tcoSnapshot as any) ?? undefined,
+    accessToken: rfq.accessToken ?? undefined,
+    tokenExpiresAt: rfq.tokenExpiresAt ?? undefined,
+    extensionRequestedAt: rfq.extensionRequestedAt ?? undefined,
+    extensionRequestedDays: rfq.extensionRequestedDays ?? undefined,
+    extensionRequestReason: rfq.extensionRequestReason ?? undefined,
+    extensionRequestStatus: rfq.extensionRequestStatus ?? undefined,
+    dispatchedToEmail: rfq.dispatchedToEmail ?? undefined,
     };
   });
 });
@@ -742,9 +764,10 @@ export const generateRfqToken = createServerFn({ method: "POST" })
   .inputValidator((d: { rfqId: string; email: string; deadlineDays: number; origin: string }) => d)
   .handler(async ({ data }) => {
     await ensureQuoteEmailColumns();
+    const effectiveDays = Number(data.deadlineDays) > 0 ? Math.round(Number(data.deadlineDays)) : 14;
     const token = crypto.randomUUID();
     const expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() + data.deadlineDays);
+    expiresAt.setDate(expiresAt.getDate() + effectiveDays);
     
     // Query RFQ & Project details first so the email Subject & Body use the full official format and we freeze TCO snapshot
     const rfqQuery = await db.select().from(dbConversionRfqs).where(eq(dbConversionRfqs.id, data.rfqId));
@@ -755,6 +778,10 @@ export const generateRfqToken = createServerFn({ method: "POST" })
       .set({ 
         accessToken: token, 
         tokenExpiresAt: expiresAt.toISOString(),
+        extensionRequestedAt: null,
+        extensionRequestedDays: null,
+        extensionRequestReason: null,
+        extensionRequestStatus: null,
         submittedAt: null,
         dispatchedToEmail: data.email || null,
         ...(snapshotToSave && !rfq?.tcoSnapshot ? { tcoSnapshot: snapshotToSave } : {})
@@ -765,7 +792,7 @@ export const generateRfqToken = createServerFn({ method: "POST" })
       id: crypto.randomUUID(),
       rfqId: data.rfqId,
       action: "Portal Links Dispatched",
-      newValue: `Expires in: ${data.deadlineDays} days`,
+      newValue: `Expires in: ${effectiveDays} days`,
       justification: "Official external RFQ & Logistics portal links dispatched (TCO Baseline frozen)",
       userName: "Nordex Supply Chain"
     });
@@ -2046,4 +2073,203 @@ export const getRfqAuditLogs = createServerFn({ method: "GET" })
       .where(eq(dbConversionRfqAuditLog.rfqId, data.rfqId))
       .orderBy(desc(dbConversionRfqAuditLog.timestamp));
     return logs;
+  });
+
+const requestExtensionSchema = z.object({
+  token: z.string().min(1),
+  requestedDays: z.number().int().min(1).max(30).default(7),
+  reason: z.string().min(3, "Please provide a brief reason for the extension request.").max(600),
+});
+
+export type RequestExtensionInput = z.infer<typeof requestExtensionSchema>;
+
+/**
+ * Supplier-side action: submits a validity extension request to Nordex GSMs.
+ * IMPORTANT: Suppliers CANNOT extend the deadline themselves — only GSMs can approve and extend it.
+ */
+export const requestRfqValidityExtension = createServerFn({ method: "POST" })
+  .inputValidator((d: RequestExtensionInput) => requestExtensionSchema.parse(d))
+  .handler(async ({ data }) => {
+    await ensureQuoteEmailColumns();
+    const rfqQuery = await db
+      .select()
+      .from(dbConversionRfqs)
+      .where(eq(dbConversionRfqs.accessToken, data.token))
+      .limit(1);
+
+    const rfq = rfqQuery[0];
+    if (!rfq) {
+      throw new Error("Invalid RFQ token.");
+    }
+
+    const nowIso = new Date().toISOString();
+    const cleanedReason = data.reason.trim();
+
+    await db
+      .update(dbConversionRfqs)
+      .set({
+        extensionRequestedAt: nowIso,
+        extensionRequestedDays: data.requestedDays,
+        extensionRequestReason: cleanedReason,
+        extensionRequestStatus: "pending",
+      })
+      .where(eq(dbConversionRfqs.id, rfq.id));
+
+    await db.insert(dbConversionRfqAuditLog).values({
+      id: crypto.randomUUID(),
+      rfqId: rfq.id,
+      action: "Validity Extension Requested (Supplier)",
+      previousValue: rfq.tokenExpiresAt ? rfq.tokenExpiresAt.slice(0, 10) : "No expiry set",
+      newValue: `+${data.requestedDays} days requested (Pending GSM approval)`,
+      justification: cleanedReason,
+      userName: rfq.manufacturerName || "External Supplier",
+    });
+
+    // Notify Conversion GSMs in-app so they can review & extend validity
+    const gsmRecipients = [
+      "oriol-arana",
+      "alisherov-mahmudjon",
+      "khor-ai-ling",
+      "torunergil-kuscan-betuel",
+      "kim-yeha",
+    ];
+    for (const userId of gsmRecipients) {
+      await db
+        .insert(dbUserNotifications)
+        .values({
+          id: crypto.randomUUID(),
+          recipientUserId: userId,
+          recipientRoleId: "conversion",
+          authorName: rfq.manufacturerName || "Tower Manufacturer",
+          authorRole: "External Supplier",
+          projectKey: rfq.id,
+          projectName: rfq.project || rfq.id,
+          commentContent: `Requested +${data.requestedDays} days RFQ validity extension for ${rfq.project || rfq.id} (${rfq.id}). Reason: ${cleanedReason}`,
+          isRead: false,
+          createdAt: nowIso,
+        })
+        .catch(() => {});
+    }
+
+    return {
+      success: true,
+      requestedAt: nowIso,
+      requestedDays: data.requestedDays,
+      status: "pending" as const,
+    };
+  });
+
+const extendValiditySchema = z.object({
+  rfqId: z.string().min(1),
+  additionalDays: z.number().int().min(1).max(90),
+  gsmUserName: z.string().min(1).default("Conversion GSM"),
+  gsmNote: z.string().max(500).optional(),
+  origin: z.string().optional(),
+});
+
+export type ExtendValidityInput = z.infer<typeof extendValiditySchema>;
+
+/**
+ * GSM-only action: manually extends the validity date of an RFQ portal link
+ * and emails the supplier with the updated deadline.
+ */
+export const extendRfqValidity = createServerFn({ method: "POST" })
+  .inputValidator((d: ExtendValidityInput) => extendValiditySchema.parse(d))
+  .handler(async ({ data }) => {
+    await ensureQuoteEmailColumns();
+    const rfqQuery = await db
+      .select()
+      .from(dbConversionRfqs)
+      .where(eq(dbConversionRfqs.id, data.rfqId))
+      .limit(1);
+
+    const rfq = rfqQuery[0];
+    if (!rfq) {
+      throw new Error("RFQ not found.");
+    }
+
+    const token = rfq.accessToken || crypto.randomUUID();
+    const now = new Date();
+    const currentExpiry = rfq.tokenExpiresAt ? new Date(rfq.tokenExpiresAt) : now;
+    // Extend from the later of now or existing expiry so expired links get full additionalDays from today
+    const baseDate = currentExpiry > now ? currentExpiry : now;
+    const newExpiry = new Date(baseDate.getTime());
+    newExpiry.setDate(newExpiry.getDate() + data.additionalDays);
+    const newExpiryIso = newExpiry.toISOString();
+
+    await db
+      .update(dbConversionRfqs)
+      .set({
+        accessToken: token,
+        tokenExpiresAt: newExpiryIso,
+        extensionRequestStatus: "approved",
+      })
+      .where(eq(dbConversionRfqs.id, rfq.id));
+
+    await db.insert(dbConversionRfqAuditLog).values({
+      id: crypto.randomUUID(),
+      rfqId: rfq.id,
+      action: "Validity Extended by GSM",
+      previousValue: rfq.tokenExpiresAt ? rfq.tokenExpiresAt.slice(0, 10) : "None",
+      newValue: `${newExpiryIso.slice(0, 10)} (+${data.additionalDays} days)`,
+      justification:
+        (data.gsmNote && data.gsmNote.trim()) ||
+        `GSM extended portal link validity by ${data.additionalDays} days.`,
+      userName: data.gsmUserName,
+    });
+
+    // Notify supplier via email with updated deadline & same portal link
+    const recipients = await resolveManufacturerEmails(rfq.manufacturerId, [
+      rfq.dispatchedToEmail,
+      rfq.submittedCopyEmail,
+    ]);
+
+    const appOrigin = (data.origin || process.env.APP_URL || "http://localhost:8080").replace(/\/+$/, "");
+    const magicLink = `${appOrigin}/portal/quote?token=${token}`;
+    let emailSent = false;
+    let previewUrl: string | null = null;
+
+    if (recipients.length > 0) {
+      const deadlineLabel = newExpiryIso.slice(0, 10);
+      const noteHtml =
+        data.gsmNote && data.gsmNote.trim()
+          ? `<p style="margin:12px 0;padding:10px 14px;background:#F8FAFC;border-left:3px solid #0D3A6B;font-size:13px;color:#334155;"><strong>Note from Nordex GSM:</strong> ${data.gsmNote.trim()}</p>`
+          : "";
+      const mailRes = await sendMailWithFallback({
+        to: recipients.join(", "),
+        subject: `Nordex RFQ Validity Extended — ${rfq.project || rfq.id} (New Deadline: ${deadlineLabel})`,
+        html: `
+          <div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;border:1px solid #CBD5E1;border-radius:10px;overflow:hidden;">
+            <div style="background:#0D3A6B;color:#FFFFFF;padding:20px 24px;">
+              <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#93C5FD;">Nordex Global Supply Chain</div>
+              <h2 style="margin:6px 0 0;font-size:18px;">RFQ Portal Validity Extended</h2>
+            </div>
+            <div style="padding:22px 24px;color:#0F172A;font-size:14px;line-height:1.55;">
+              <p>Dear <strong>${rfq.manufacturerName || "Partner"}</strong> Team,</p>
+              <p>Your quotation portal link for project <strong>${rfq.project || rfq.id}</strong> (RFQ <code>${rfq.id}</code>) has been extended by <strong>${data.additionalDays} days</strong>.</p>
+              <p><strong>New Expiration Date:</strong> ${deadlineLabel}</p>
+              ${noteHtml}
+              <p style="margin:20px 0;">
+                <a href="${magicLink}" style="display:inline-block;padding:11px 20px;background:#0D3A6B;color:#FFFFFF;text-decoration:none;border-radius:6px;font-weight:600;">
+                  Open Nordex Quotation Portal
+                </a>
+              </p>
+              <p style="font-size:12px;color:#64748B;">Approved by: ${data.gsmUserName}</p>
+            </div>
+          </div>
+        `,
+      });
+      emailSent = mailRes.sent;
+      previewUrl = mailRes.previewUrl || null;
+    }
+
+    return {
+      success: true,
+      rfqId: rfq.id,
+      newExpiresAt: newExpiryIso,
+      additionalDays: data.additionalDays,
+      emailSent,
+      recipients,
+      previewUrl,
+    };
   });
