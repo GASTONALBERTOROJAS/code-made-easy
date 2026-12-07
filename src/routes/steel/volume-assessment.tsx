@@ -121,6 +121,8 @@ function SteelVolumeAssessmentPage() {
   const [payload, setPayload] = useState<SteelVolumeAssessmentResponse>(initialData);
   const [mode, setMode] = useState<VolumeAssessmentMode>("all");
   const [unit, setUnit] = useState<"mt" | "wtg">("mt");
+  const [weightMode, setWeightMode] = useState<"mtf" | "ms_excel">("mtf");
+  const [missingMtfModalOpen, setMissingMtfModalOpen] = useState(false);
   const [loadingSnap, setLoadingSnap] = useState(false);
 
   // Drill-down modal for region inspection
@@ -155,15 +157,36 @@ function SteelVolumeAssessmentPage() {
   const [parsedImportLines, setParsedImportLines] = useState<ImportSteelVolumeSnapshotInput["lines"]>([]);
   const [importing, setImporting] = useState(false);
 
+  // Apply live MTF steel plate weight (+5% scrap, excluding flanges) or MS Excel baseline
+  const effectiveLines = useMemo(() => {
+    if (weightMode === "ms_excel") return payload.lines;
+    return payload.lines.map((l) => {
+      if (l.mtfWeightWithScrapMt === null || l.mtfWeightWithScrapMt <= 0) {
+        return l;
+      }
+      const mtfWt = l.mtfWeightWithScrapMt;
+      const mtMonthly = (Array.isArray(l.wtgsMonthly) ? l.wtgsMonthly : []).map((w) =>
+        Number(((Number(w) || 0) * mtfWt).toFixed(4))
+      );
+      const totalMt = Number(mtMonthly.reduce((s, v) => s + v, 0).toFixed(4));
+      return {
+        ...l,
+        towerWeightMt: mtfWt,
+        mtMonthly,
+        totalMt,
+      };
+    });
+  }, [payload.lines, weightMode]);
+
   const computed = useMemo(
     () =>
       computeSteelVolumeAssessment(
-        payload.lines,
+        effectiveLines,
         payload.cras,
         payload.activeSnapshot?.previousRegionTotals ?? null,
         mode
       ),
-    [payload.lines, payload.cras, payload.activeSnapshot, mode]
+    [effectiveLines, payload.cras, payload.activeSnapshot, mode]
   );
 
   const handleSelectSnapshot = async (snapshotId: string) => {
@@ -180,14 +203,14 @@ function SteelVolumeAssessmentPage() {
 
   const drillLines = useMemo(() => {
     if (!drillRegion) return [];
-    return payload.lines.filter(
+    return effectiveLines.filter(
       (l) => l.steelRegion === drillRegion && (mode === "all" || !l.isAwarded)
     );
-  }, [drillRegion, payload.lines, mode]);
+  }, [drillRegion, effectiveLines, mode]);
 
   const filteredLines = useMemo(() => {
     const q = lineSearch.trim().toLowerCase();
-    return payload.lines.filter((l) => {
+    return effectiveLines.filter((l) => {
       if (lineRegionFilter !== "ALL" && l.steelRegion !== lineRegionFilter) return false;
       if (lineAwardFilter === "AWARDED" && !l.isAwarded) return false;
       if (lineAwardFilter === "NOT_AWARDED" && l.isAwarded) return false;
@@ -208,7 +231,7 @@ function SteelVolumeAssessmentPage() {
       }
       return true;
     });
-  }, [payload.lines, lineSearch, lineRegionFilter, lineAwardFilter]);
+  }, [effectiveLines, lineSearch, lineRegionFilter, lineAwardFilter]);
 
   const monthlyChartData = useMemo(
     () =>
@@ -610,6 +633,34 @@ function SteelVolumeAssessmentPage() {
                 Towers (WTG)
               </button>
             </div>
+
+            <div
+              className="flex items-center gap-1 bg-muted/50 p-1 rounded-lg border border-border/60"
+              title="MTF mode computes steel demand from MTF Drawings (plates only + 5% scrap, excluding flanges), falling back to MS Excel weight when a tower is not yet in MTF."
+            >
+              <button
+                type="button"
+                onClick={() => setWeightMode("mtf")}
+                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                  weightMode === "mtf"
+                    ? "bg-emerald-600 text-white shadow-2xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                MTF Plates +5% Scrap
+              </button>
+              <button
+                type="button"
+                onClick={() => setWeightMode("ms_excel")}
+                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                  weightMode === "ms_excel"
+                    ? "bg-background text-foreground shadow-2xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                MS Excel Baseline
+              </button>
+            </div>
           </div>
 
           {payload.activeSnapshot?.sourceFile && (
@@ -618,6 +669,40 @@ function SteelVolumeAssessmentPage() {
             </span>
           )}
         </Card>
+
+        {/* MTF DATA COVERAGE BANNER */}
+        {weightMode === "mtf" && payload.mtfCoverage.totalLines > 0 && (
+          <Card className="px-4 py-2.5 border border-amber-500/35 bg-amber-500/5 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-amber-900 dark:text-amber-200">
+              <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+              <span>
+                <strong>MTF Plate Weight (+5% scrap, excl. flanges):</strong>{" "}
+                <strong>
+                  {payload.mtfCoverage.mtfMatchedLines}/{payload.mtfCoverage.totalLines}
+                </strong>{" "}
+                MS lines ({fmtWtg(payload.mtfCoverage.mtfMatchedWtgs)}/{fmtWtg(payload.mtfCoverage.totalWtgs)} WTGs)
+                calculated live from MTF Drawings.{" "}
+                {payload.mtfCoverage.fallbackLines > 0 && (
+                  <>
+                    <strong>{payload.mtfCoverage.missingTowerModels.length} tower models</strong> (
+                    {payload.mtfCoverage.fallbackLines} lines) are missing in MTF Catalog and temporarily use MS Excel
+                    fallback weight.
+                  </>
+                )}
+              </span>
+            </div>
+            {payload.mtfCoverage.missingTowerModels.length > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setMissingMtfModalOpen(true)}
+                className="h-7 text-[11px] border-amber-500/40 hover:bg-amber-500/15"
+              >
+                View {payload.mtfCoverage.missingTowerModels.length} Missing MTF Towers
+              </Button>
+            )}
+          </Card>
+        )}
 
         {/* EXECUTIVE KPI RIBBON */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
@@ -1215,6 +1300,7 @@ function SteelVolumeAssessmentPage() {
                       <th className="px-3 py-2 text-left">Factory</th>
                       <th className="px-3 py-2 text-left">Steel Region</th>
                       <th className="px-2 py-2 text-center">Awarded</th>
+                      <th className="px-2 py-2 text-center">Weight Source</th>
                       <th className="px-2 py-2 text-right">Weight (MT)</th>
                       <th className="px-2 py-2 text-right">WTGs</th>
                       <th className="px-3 py-2 text-right">Total (MT)</th>
@@ -1248,7 +1334,30 @@ function SteelVolumeAssessmentPage() {
                             </Badge>
                           )}
                         </td>
-                        <td className="px-2 py-1.5 text-right font-mono">{Math.round(l.towerWeightMt)}</td>
+                        <td className="px-2 py-1.5 text-center">
+                          {weightMode === "mtf" && l.weightSource === "mtf" ? (
+                            <Badge
+                              variant="outline"
+                              className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-[10px]"
+                              title={`MTF ${l.mtfTowerCode}: ${l.mtfPlatesNetMt?.toFixed(2)} MT net plates × 1.05 (+5% scrap, excl. flanges)`}
+                            >
+                              MTF +5%
+                            </Badge>
+                          ) : (
+                            <Badge
+                              variant="outline"
+                              className="bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 text-[10px]"
+                              title={
+                                weightMode === "ms_excel"
+                                  ? "Viewing MS Excel baseline weight"
+                                  : "Tower model not yet in MTF Catalog — using MS Excel weight as fallback"
+                              }
+                            >
+                              {weightMode === "ms_excel" ? "MS Excel" : "MS Fallback"}
+                            </Badge>
+                          )}
+                        </td>
+                        <td className="px-2 py-1.5 text-right font-mono">{l.towerWeightMt.toFixed(1)}</td>
                         <td className="px-2 py-1.5 text-right font-mono">{fmtWtg(l.totalWtgs)}</td>
                         <td className="px-3 py-1.5 text-right font-mono font-bold text-primary">
                           {fmtMt(l.totalMt)}
@@ -1285,6 +1394,7 @@ function SteelVolumeAssessmentPage() {
                   <th className="px-2 py-2 text-left">Tower</th>
                   <th className="px-2 py-2 text-left">Factory</th>
                   <th className="px-2 py-2 text-center">Awarded</th>
+                  <th className="px-2 py-2 text-center">Source</th>
                   <th className="px-2 py-2 text-right">Wt (MT)</th>
                   <th className="px-2 py-2 text-right">WTGs</th>
                   <th className="px-2.5 py-2 text-right">Total (MT)</th>
@@ -1300,10 +1410,68 @@ function SteelVolumeAssessmentPage() {
                     <td className="px-2 py-1.5 text-center font-mono text-[11px]">
                       {l.isAwarded ? l.orderedOrAwarded : "Not Awarded"}
                     </td>
-                    <td className="px-2 py-1.5 text-right font-mono">{Math.round(l.towerWeightMt)}</td>
+                    <td className="px-2 py-1.5 text-center">
+                      {weightMode === "mtf" && l.weightSource === "mtf" ? (
+                        <Badge
+                          variant="outline"
+                          className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-[10px]"
+                        >
+                          MTF +5%
+                        </Badge>
+                      ) : (
+                        <Badge
+                          variant="outline"
+                          className="bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 text-[10px]"
+                        >
+                          {weightMode === "ms_excel" ? "MS Excel" : "MS Fallback"}
+                        </Badge>
+                      )}
+                    </td>
+                    <td className="px-2 py-1.5 text-right font-mono">{l.towerWeightMt.toFixed(1)}</td>
                     <td className="px-2 py-1.5 text-right font-mono">{fmtWtg(l.totalWtgs)}</td>
                     <td className="px-2.5 py-1.5 text-right font-mono font-bold text-primary">
                       {fmtMt(l.totalMt)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* MISSING MTF TOWERS MODAL */}
+      <Dialog open={missingMtfModalOpen} onOpenChange={setMissingMtfModalOpen}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto bg-card border-border">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-500" />
+              Tower Models Missing in MTF Catalog ({payload.mtfCoverage.missingTowerModels.length})
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              These tower models appear in {payload.activeSnapshot?.msVersion || "the active Master Schedule"} but do
+              not yet have MTF plate drawings loaded in VEGA&apos;s Tower Catalog. Until their MTF documents are
+              uploaded, Volume Assessment falls back to the MS Excel weight so demand is not understated.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="overflow-x-auto border border-border rounded-lg">
+            <table className="w-full text-xs border-collapse">
+              <thead className="bg-muted/60 text-[10.5px] uppercase text-muted-foreground">
+                <tr>
+                  <th className="px-3 py-2 text-left">Tower Model</th>
+                  <th className="px-3 py-2 text-right">MS Lines</th>
+                  <th className="px-3 py-2 text-right">Total WTGs</th>
+                  <th className="px-3 py-2 text-right">MS Fallback (MT)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/50">
+                {payload.mtfCoverage.missingTowerModels.map((m) => (
+                  <tr key={m.towerModel} className="hover:bg-muted/20">
+                    <td className="px-3 py-1.5 font-mono font-semibold">{m.towerModel}</td>
+                    <td className="px-3 py-1.5 text-right font-mono">{m.lineCount}</td>
+                    <td className="px-3 py-1.5 text-right font-mono">{fmtWtg(m.totalWtgs)}</td>
+                    <td className="px-3 py-1.5 text-right font-mono text-amber-700 dark:text-amber-300">
+                      {fmtMt(m.msFallbackMt)}
                     </td>
                   </tr>
                 ))}

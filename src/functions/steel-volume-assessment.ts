@@ -7,13 +7,40 @@ import {
   dbSteelVolumeCras,
   dbSteelVolumeLines,
   dbSteelVolumeSnapshots,
-  dbTowerEngineeringMaster,
 } from "@/db/migrations/schema";
 import { classifySteelRegion } from "@/lib/steel-volume-engine";
+import {
+  loadMtfPlateWeightsMap,
+  resolveMtfPlateWeight,
+} from "@/server/steel-mtf-weights";
 
 export type SteelVolumeSnapshotRecord = typeof dbSteelVolumeSnapshots.$inferSelect;
 export type SteelVolumeLineRecord = typeof dbSteelVolumeLines.$inferSelect;
 export type SteelVolumeCraRecord = typeof dbSteelVolumeCras.$inferSelect;
+
+export interface EnrichedSteelVolumeLine extends SteelVolumeLineRecord {
+  mtfTowerCode: string | null;
+  mtfPlatesNetMt: number | null;
+  mtfWeightWithScrapMt: number | null;
+  mtfMethod: "mtf_plates" | "mtf_net_minus_flanges" | null;
+  weightSource: "mtf" | "ms_fallback";
+}
+
+export interface MissingMtfTowerSummary {
+  towerModel: string;
+  lineCount: number;
+  totalWtgs: number;
+  msFallbackMt: number;
+}
+
+export interface MtfCoverageSummary {
+  totalLines: number;
+  mtfMatchedLines: number;
+  fallbackLines: number;
+  totalWtgs: number;
+  mtfMatchedWtgs: number;
+  missingTowerModels: MissingMtfTowerSummary[];
+}
 
 export interface SteelContractLinkOption {
   id: string;
@@ -28,9 +55,10 @@ export interface SteelContractLinkOption {
 export interface SteelVolumeAssessmentResponse {
   snapshots: SteelVolumeSnapshotRecord[];
   activeSnapshot: SteelVolumeSnapshotRecord | null;
-  lines: SteelVolumeLineRecord[];
+  lines: EnrichedSteelVolumeLine[];
   cras: SteelVolumeCraRecord[];
   steelContracts: SteelContractLinkOption[];
+  mtfCoverage: MtfCoverageSummary;
 }
 
 const getAssessmentInputSchema = z
@@ -85,13 +113,21 @@ export const getSteelVolumeAssessment = createServerFn({ method: "GET" })
         lines: [],
         cras: [],
         steelContracts,
+        mtfCoverage: {
+          totalLines: 0,
+          mtfMatchedLines: 0,
+          fallbackLines: 0,
+          totalWtgs: 0,
+          mtfMatchedWtgs: 0,
+          missingTowerModels: [],
+        },
       };
     }
 
     const activeSnapshot =
       (data?.snapshotId ? snapshots.find((s) => s.id === data.snapshotId) : null) || snapshots[0];
 
-    const [lines, cras] = await Promise.all([
+    const [rawLines, cras, mtfMap] = await Promise.all([
       db
         .select()
         .from(dbSteelVolumeLines)
@@ -102,7 +138,57 @@ export const getSteelVolumeAssessment = createServerFn({ method: "GET" })
         .from(dbSteelVolumeCras)
         .where(eq(dbSteelVolumeCras.snapshotId, activeSnapshot.id))
         .orderBy(asc(dbSteelVolumeCras.sortOrder), asc(dbSteelVolumeCras.contractName)),
+      loadMtfPlateWeightsMap(),
     ]);
+
+    let mtfMatchedLines = 0;
+    let fallbackLines = 0;
+    let totalWtgs = 0;
+    let mtfMatchedWtgs = 0;
+    const missingMap = new Map<string, MissingMtfTowerSummary>();
+
+    const lines: EnrichedSteelVolumeLine[] = rawLines.map((ln) => {
+      const mtf = resolveMtfPlateWeight(ln.towerModel, mtfMap);
+      const wtgs = Number(ln.totalWtgs) || 0;
+      totalWtgs += wtgs;
+
+      if (mtf) {
+        mtfMatchedLines += 1;
+        mtfMatchedWtgs += wtgs;
+        return {
+          ...ln,
+          mtfTowerCode: mtf.mtfTowerCode,
+          mtfPlatesNetMt: mtf.platesNetMt,
+          mtfWeightWithScrapMt: mtf.weightWithScrapMt,
+          mtfMethod: mtf.method,
+          weightSource: "mtf",
+        };
+      }
+
+      fallbackLines += 1;
+      const modelKey = (ln.towerModel || "Unspecified").trim();
+      const prev = missingMap.get(modelKey) ?? {
+        towerModel: modelKey,
+        lineCount: 0,
+        totalWtgs: 0,
+        msFallbackMt: 0,
+      };
+      prev.lineCount += 1;
+      prev.totalWtgs = Number((prev.totalWtgs + wtgs).toFixed(2));
+      prev.msFallbackMt = Number((prev.msFallbackMt + (Number(ln.totalMt) || 0)).toFixed(2));
+      missingMap.set(modelKey, prev);
+
+      return {
+        ...ln,
+        mtfTowerCode: null,
+        mtfPlatesNetMt: null,
+        mtfWeightWithScrapMt: null,
+        mtfMethod: null,
+        weightSource: "ms_fallback",
+      };
+    });
+
+    const missingTowerModels = [...missingMap.values()].sort((a, b) => b.totalWtgs - a.totalWtgs);
 
     return {
       snapshots,
@@ -110,6 +196,14 @@ export const getSteelVolumeAssessment = createServerFn({ method: "GET" })
       lines,
       cras,
       steelContracts,
+      mtfCoverage: {
+        totalLines: lines.length,
+        mtfMatchedLines,
+        fallbackLines,
+        totalWtgs: Number(totalWtgs.toFixed(2)),
+        mtfMatchedWtgs: Number(mtfMatchedWtgs.toFixed(2)),
+        missingTowerModels,
+      },
     };
   });
 
@@ -245,24 +339,8 @@ export const importSteelVolumeSnapshot = createServerFn({ method: "POST" })
     const cleanVersion = data.msVersion.replace(/\s+/g, "");
     const snapshotId = `${data.planYear}::${cleanVersion}`;
 
-    // Build Tower Catalog steel weight lookup (fallback when raw MS file lacks Tower Weight column)
-    const catalogRows = await db
-      .select({
-        towerCode: dbTowerEngineeringMaster.towerCode,
-        steelWeightNetT: dbTowerEngineeringMaster.steelWeightNetT,
-        steelWeightWithTolT: dbTowerEngineeringMaster.steelWeightWithTolT,
-      })
-      .from(dbTowerEngineeringMaster);
-
-    const towerWeightMap = new Map<string, number>();
-    for (const tr of catalogRows) {
-      const wt = Number(tr.steelWeightWithTolT || tr.steelWeightNetT || 0);
-      if (wt <= 0) continue;
-      const code = tr.towerCode.trim().toUpperCase();
-      if (!towerWeightMap.has(code)) towerWeightMap.set(code, wt);
-      const stripped = code.replace(/\s*\([^)]*\)/g, "").trim();
-      if (stripped && !towerWeightMap.has(stripped)) towerWeightMap.set(stripped, wt);
-    }
+    // Load live MTF Drawings steel plate weights (plates only + 5% scrap, strictly excluding flanges)
+    const mtfMap = await loadMtfPlateWeightsMap();
 
     // Previous snapshot baseline for real % Change tracking
     const existingSnaps = await db
@@ -294,17 +372,14 @@ export const importSteelVolumeSnapshot = createServerFn({ method: "POST" })
 
     const preparedLines = data.lines
       .map((ln) => {
-        let weight = Number(ln.towerWeightMt) || 0;
-        if (weight <= 0 && ln.towerModel) {
-          const code = ln.towerModel.trim().toUpperCase();
-          const baseMatch = code.match(/\b(TCS\d+[A-Z]?(?:-\d+)?|TS\d+(?:-\d+)?)\b/);
-          weight =
-            towerWeightMap.get(code) ||
-            (baseMatch ? towerWeightMap.get(baseMatch[1]) || 0 : 0);
-        }
+        const mtfHit = resolveMtfPlateWeight(ln.towerModel, mtfMap);
+        const excelWeight = Number(ln.towerWeightMt) || 0;
+        // Primary: MTF plate weight + 5% scrap (excluding flanges); fallback to MS Excel weight only if missing in MTF
+        const weight = mtfHit ? mtfHit.weightWithScrapMt : excelWeight;
         const wtgsMonthly = ln.wtgsMonthly.map((v) => Number(v) || 0);
-        const mtMonthly =
-          ln.mtMonthly && ln.mtMonthly.some((v) => v > 0)
+        const mtMonthly = mtfHit
+          ? wtgsMonthly.map((w) => Number((w * mtfHit.weightWithScrapMt).toFixed(4)))
+          : ln.mtMonthly && ln.mtMonthly.some((v) => v > 0)
             ? ln.mtMonthly.map((v) => Number(v) || 0)
             : wtgsMonthly.map((w) => Number((w * weight).toFixed(4)));
         const totalWtgs = Number(wtgsMonthly.reduce((s, v) => s + v, 0).toFixed(4));
