@@ -26,6 +26,7 @@ import { Route as SteelIndexRouteImport } from './routes/steel/index'
 import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
 import { Route as InternalsIndexRouteImport } from './routes/internals/index'
 import { Route as FlangesIndexRouteImport } from './routes/flanges/index'
+import { Route as SteelVolumeAssessmentRouteImport } from './routes/steel/volume-assessment'
 import { Route as SteelSuppliersRouteImport } from './routes/steel/suppliers'
 import { Route as SteelRulesRouteImport } from './routes/steel/rules'
 import { Route as SteelComparisonRouteImport } from './routes/steel/comparison'
@@ -139,6 +140,11 @@ const FlangesIndexRoute = FlangesIndexRouteImport.update({
   id: '/flanges/',
   path: '/flanges/',
   getParentRoute: () => rootRouteImport,
+} as any)
+const SteelVolumeAssessmentRoute = SteelVolumeAssessmentRouteImport.update({
+  id: '/volume-assessment',
+  path: '/volume-assessment',
+  getParentRoute: () => SteelRoute,
 } as any)
 const SteelSuppliersRoute = SteelSuppliersRouteImport.update({
   id: '/suppliers',
@@ -311,6 +317,7 @@ export interface FileRoutesByFullPath {
   '/steel/comparison': typeof SteelComparisonRoute
   '/steel/rules': typeof SteelRulesRoute
   '/steel/suppliers': typeof SteelSuppliersRoute
+  '/steel/volume-assessment': typeof SteelVolumeAssessmentRoute
   '/flanges/': typeof FlangesIndexRoute
   '/internals/': typeof InternalsIndexRoute
   '/projects/': typeof ProjectsIndexRoute
@@ -355,6 +362,7 @@ export interface FileRoutesByTo {
   '/steel/comparison': typeof SteelComparisonRoute
   '/steel/rules': typeof SteelRulesRoute
   '/steel/suppliers': typeof SteelSuppliersRoute
+  '/steel/volume-assessment': typeof SteelVolumeAssessmentRoute
   '/flanges': typeof FlangesIndexRoute
   '/internals': typeof InternalsIndexRoute
   '/projects': typeof ProjectsIndexRoute
@@ -403,6 +411,7 @@ export interface FileRoutesById {
   '/steel/comparison': typeof SteelComparisonRoute
   '/steel/rules': typeof SteelRulesRoute
   '/steel/suppliers': typeof SteelSuppliersRoute
+  '/steel/volume-assessment': typeof SteelVolumeAssessmentRoute
   '/flanges/': typeof FlangesIndexRoute
   '/internals/': typeof InternalsIndexRoute
   '/projects/': typeof ProjectsIndexRoute
@@ -452,6 +461,7 @@ export interface FileRouteTypes {
     | '/steel/comparison'
     | '/steel/rules'
     | '/steel/suppliers'
+    | '/steel/volume-assessment'
     | '/flanges/'
     | '/internals/'
     | '/projects/'
@@ -496,6 +506,7 @@ export interface FileRouteTypes {
     | '/steel/comparison'
     | '/steel/rules'
     | '/steel/suppliers'
+    | '/steel/volume-assessment'
     | '/flanges'
     | '/internals'
     | '/projects'
@@ -543,6 +554,7 @@ export interface FileRouteTypes {
     | '/steel/comparison'
     | '/steel/rules'
     | '/steel/suppliers'
+    | '/steel/volume-assessment'
     | '/flanges/'
     | '/internals/'
     | '/projects/'
@@ -708,6 +720,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/flanges/'
       preLoaderRoute: typeof FlangesIndexRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/steel/volume-assessment': {
+      id: '/steel/volume-assessment'
+      path: '/volume-assessment'
+      fullPath: '/steel/volume-assessment'
+      preLoaderRoute: typeof SteelVolumeAssessmentRouteImport
+      parentRoute: typeof SteelRoute
     }
     '/steel/suppliers': {
       id: '/steel/suppliers'
@@ -967,6 +986,7 @@ interface SteelRouteChildren {
   SteelComparisonRoute: typeof SteelComparisonRoute
   SteelRulesRoute: typeof SteelRulesRoute
   SteelSuppliersRoute: typeof SteelSuppliersRoute
+  SteelVolumeAssessmentRoute: typeof SteelVolumeAssessmentRoute
   SteelIndexRoute: typeof SteelIndexRoute
   SteelContractsIdRoute: typeof SteelContractsIdRoute
   SteelProjectsIdRoute: typeof SteelProjectsIdRoute
@@ -979,6 +999,7 @@ const SteelRouteChildren: SteelRouteChildren = {
   SteelComparisonRoute: SteelComparisonRoute,
   SteelRulesRoute: SteelRulesRoute,
   SteelSuppliersRoute: SteelSuppliersRoute,
+  SteelVolumeAssessmentRoute: SteelVolumeAssessmentRoute,
   SteelIndexRoute: SteelIndexRoute,
   SteelContractsIdRoute: SteelContractsIdRoute,
   SteelProjectsIdRoute: SteelProjectsIdRoute,

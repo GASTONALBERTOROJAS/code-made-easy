@@ -1400,5 +1400,70 @@ export const dbTowerEngineeringShells = schema03Entrega.table("db_tower_engineer
   weightNetKg: real("weight_net_kg"),
 });
 
+// ============================================================
+// STEEL VOLUME ASSESSMENT (MONTHLY MASTER SCHEDULE + CRA BALANCE)
+// ============================================================
+
+export const dbSteelVolumeSnapshots = schema03Entrega.table("db_steel_volume_snapshots", {
+  id: text("id").primaryKey(), // e.g. "2027::MS11"
+  planYear: integer("plan_year").notNull(),
+  msVersion: text("ms_version").notNull(), // e.g. "MS 11"
+  previousMsVersion: text("previous_ms_version"), // e.g. "MS 10"
+  sourceFile: text("source_file"),
+  totalWtgs: real("total_wtgs").notNull().default(0),
+  totalMt: real("total_mt").notNull().default(0),
+  notAwardedMt: real("not_awarded_mt").notNull().default(0),
+  previousTotalMt: real("previous_total_mt"),
+  previousRegionTotals: jsonb("previous_region_totals").$type<Record<string, number>>(),
+  uploadedBy: text("uploaded_by"),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
+});
+
+export const dbSteelVolumeLines = schema03Entrega.table("db_steel_volume_lines", {
+  id: text("id").primaryKey(), // "<snapshotId>::R<rowIndex>"
+  snapshotId: text("snapshot_id")
+    .notNull()
+    .references(() => dbSteelVolumeSnapshots.id, { onDelete: "cascade" }),
+  rowIndex: integer("row_index").notNull(),
+  projectKey: text("project_key"),
+  countryShort: text("country_short"),
+  projectName: text("project_name").notNull(),
+  wtgTotal: real("wtg_total").default(0),
+  platform: text("platform"),
+  towerModel: text("tower_model"),
+  orderIntakeDate: text("order_intake_date"),
+  item: text("item"),
+  milestone: text("milestone"),
+  factory: text("factory"),
+  towerWeightMt: real("tower_weight_mt").notNull().default(0),
+  msRegion: text("ms_region"),
+  steelRegion: text("steel_region").notNull(),
+  orderedOrAwarded: text("ordered_or_awarded"),
+  isAwarded: boolean("is_awarded").notNull().default(false),
+  wtgsMonthly: jsonb("wtgs_monthly").$type<number[]>().notNull(),
+  mtMonthly: jsonb("mt_monthly").$type<number[]>().notNull(),
+  totalWtgs: real("total_wtgs").notNull().default(0),
+  totalMt: real("total_mt").notNull().default(0),
+});
+
+export const dbSteelVolumeCras = schema03Entrega.table("db_steel_volume_cras", {
+  id: text("id").primaryKey(),
+  snapshotId: text("snapshot_id")
+    .notNull()
+    .references(() => dbSteelVolumeSnapshots.id, { onDelete: "cascade" }),
+  sortOrder: integer("sort_order").notNull().default(0),
+  craRegion: text("cra_region").notNull(), // 'CN' | 'KR(TUR)' | 'KR(EU)' | 'EU' | 'US' | 'TUR_YEKA'
+  contractName: text("contract_name").notNull(),
+  linkedSteelContractId: text("linked_steel_contract_id"),
+  volumeForYearMt: real("volume_for_year_mt").notNull().default(0),
+  consumedBeforeMt: real("consumed_before_mt").notNull().default(0),
+  consumedCurrentMonthMt: real("consumed_current_month_mt").notNull().default(0),
+  totalConsumedMt: real("total_consumed_mt").notNull().default(0),
+  remainingMt: real("remaining_mt").notNull().default(0),
+  lastShipmentDate: text("last_shipment_date"),
+  projectExwCoveredDate: text("project_exw_covered_date"),
+  notes: text("notes"),
+});
+
 
 
