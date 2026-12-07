@@ -71,6 +71,7 @@ export function AppSidebar() {
           label: t("nav.flanges" as never),
           subItems: [
             { url: "/flanges", search: {}, label: t("nav.flanges.dashboard" as never) },
+            { url: "/flanges/volume-assessment", search: {}, label: "Volume Assessment" },
             { url: "/flanges/contracts", search: {}, label: t("nav.flanges.contracts" as never) },
             { url: "/flanges/projects", search: {}, label: t("nav.flanges.projects" as never) },
             { url: "/flanges/rules", search: {}, label: t("nav.flanges.rules" as never) },

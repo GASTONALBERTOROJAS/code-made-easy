@@ -37,6 +37,7 @@ import { Route as PortalLogisticsRouteImport } from './routes/portal/logistics'
 import { Route as InternalsSuppliersRouteImport } from './routes/internals/suppliers'
 import { Route as InternalsRulesRouteImport } from './routes/internals/rules'
 import { Route as InternalsPricelistsRouteImport } from './routes/internals/pricelists'
+import { Route as FlangesVolumeAssessmentRouteImport } from './routes/flanges/volume-assessment'
 import { Route as FlangesSuppliersRouteImport } from './routes/flanges/suppliers'
 import { Route as FlangesRulesRouteImport } from './routes/flanges/rules'
 import { Route as FlangesCatalogRouteImport } from './routes/flanges/catalog'
@@ -196,6 +197,11 @@ const InternalsPricelistsRoute = InternalsPricelistsRouteImport.update({
   path: '/pricelists',
   getParentRoute: () => InternalsRoute,
 } as any)
+const FlangesVolumeAssessmentRoute = FlangesVolumeAssessmentRouteImport.update({
+  id: '/flanges/volume-assessment',
+  path: '/flanges/volume-assessment',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FlangesSuppliersRoute = FlangesSuppliersRouteImport.update({
   id: '/flanges/suppliers',
   path: '/flanges/suppliers',
@@ -307,6 +313,7 @@ export interface FileRoutesByFullPath {
   '/flanges/catalog': typeof FlangesCatalogRoute
   '/flanges/rules': typeof FlangesRulesRoute
   '/flanges/suppliers': typeof FlangesSuppliersRoute
+  '/flanges/volume-assessment': typeof FlangesVolumeAssessmentRoute
   '/internals/pricelists': typeof InternalsPricelistsRoute
   '/internals/rules': typeof InternalsRulesRoute
   '/internals/suppliers': typeof InternalsSuppliersRoute
@@ -352,6 +359,7 @@ export interface FileRoutesByTo {
   '/flanges/catalog': typeof FlangesCatalogRoute
   '/flanges/rules': typeof FlangesRulesRoute
   '/flanges/suppliers': typeof FlangesSuppliersRoute
+  '/flanges/volume-assessment': typeof FlangesVolumeAssessmentRoute
   '/internals/pricelists': typeof InternalsPricelistsRoute
   '/internals/rules': typeof InternalsRulesRoute
   '/internals/suppliers': typeof InternalsSuppliersRoute
@@ -401,6 +409,7 @@ export interface FileRoutesById {
   '/flanges/catalog': typeof FlangesCatalogRoute
   '/flanges/rules': typeof FlangesRulesRoute
   '/flanges/suppliers': typeof FlangesSuppliersRoute
+  '/flanges/volume-assessment': typeof FlangesVolumeAssessmentRoute
   '/internals/pricelists': typeof InternalsPricelistsRoute
   '/internals/rules': typeof InternalsRulesRoute
   '/internals/suppliers': typeof InternalsSuppliersRoute
@@ -451,6 +460,7 @@ export interface FileRouteTypes {
     | '/flanges/catalog'
     | '/flanges/rules'
     | '/flanges/suppliers'
+    | '/flanges/volume-assessment'
     | '/internals/pricelists'
     | '/internals/rules'
     | '/internals/suppliers'
@@ -496,6 +506,7 @@ export interface FileRouteTypes {
     | '/flanges/catalog'
     | '/flanges/rules'
     | '/flanges/suppliers'
+    | '/flanges/volume-assessment'
     | '/internals/pricelists'
     | '/internals/rules'
     | '/internals/suppliers'
@@ -544,6 +555,7 @@ export interface FileRouteTypes {
     | '/flanges/catalog'
     | '/flanges/rules'
     | '/flanges/suppliers'
+    | '/flanges/volume-assessment'
     | '/internals/pricelists'
     | '/internals/rules'
     | '/internals/suppliers'
@@ -592,6 +604,7 @@ export interface RootRouteChildren {
   FlangesCatalogRoute: typeof FlangesCatalogRoute
   FlangesRulesRoute: typeof FlangesRulesRoute
   FlangesSuppliersRoute: typeof FlangesSuppliersRoute
+  FlangesVolumeAssessmentRoute: typeof FlangesVolumeAssessmentRoute
   PortalLogisticsRoute: typeof PortalLogisticsRoute
   PortalQuoteRoute: typeof PortalQuoteRoute
   FlangesIndexRoute: typeof FlangesIndexRoute
@@ -797,6 +810,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/internals/pricelists'
       preLoaderRoute: typeof InternalsPricelistsRouteImport
       parentRoute: typeof InternalsRoute
+    }
+    '/flanges/volume-assessment': {
+      id: '/flanges/volume-assessment'
+      path: '/flanges/volume-assessment'
+      fullPath: '/flanges/volume-assessment'
+      preLoaderRoute: typeof FlangesVolumeAssessmentRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/flanges/suppliers': {
       id: '/flanges/suppliers'
@@ -1028,6 +1048,7 @@ const rootRouteChildren: RootRouteChildren = {
   FlangesCatalogRoute: FlangesCatalogRoute,
   FlangesRulesRoute: FlangesRulesRoute,
   FlangesSuppliersRoute: FlangesSuppliersRoute,
+  FlangesVolumeAssessmentRoute: FlangesVolumeAssessmentRoute,
   PortalLogisticsRoute: PortalLogisticsRoute,
   PortalQuoteRoute: PortalQuoteRoute,
   FlangesIndexRoute: FlangesIndexRoute,
