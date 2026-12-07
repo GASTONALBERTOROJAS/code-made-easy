@@ -61,8 +61,7 @@ export function AppSidebar() {
             { url: "/steel/contracts", search: {}, label: t("nav.steel.contracts" as never) },
             { url: "/steel/projects", search: {}, label: t("nav.steel.projects" as never) },
             { url: "/steel/rules", search: {}, label: t("nav.steel.rules" as never) },
-            { url: "/steel/suppliers", search: {}, label: t("nav.steel.suppliers" as never) },
-            { url: "/steel/analysis", search: {}, label: t("nav.steel.analysis" as never) }
+            { url: "/steel/suppliers", search: {}, label: t("nav.steel.suppliers" as never) }
           ]
         },
         { 
@@ -76,7 +75,6 @@ export function AppSidebar() {
             { url: "/flanges/projects", search: {}, label: t("nav.flanges.projects" as never) },
             { url: "/flanges/rules", search: {}, label: t("nav.flanges.rules" as never) },
             { url: "/flanges/suppliers", search: {}, label: t("nav.flanges.suppliers" as never) },
-            { url: "/flanges/analysis", search: {}, label: t("nav.flanges.analysis" as never) },
           ]
         },
         { 

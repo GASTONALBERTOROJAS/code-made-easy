@@ -57,19 +57,6 @@ export const PROJECT_STATUS_COLORS: Record<ProjectStatus, string> = {
   fo: "bg-blue-600/10 text-blue-600 border-blue-600/30",
 };
 
-export const MOCK_NOTIFICATIONS: any[] = [];
-export const MOCK_MARKET_DATA = {
-  indices: [
-    { name: "MEPS", value: 850, previousValue: 815, date: "2026-05-27", trend: "up" as const, changePct: 4.3 },
-    { name: "LME_HRC", value: 942.65, previousValue: 940.10, date: "2026-05-27", trend: "up" as const, changePct: 0.27 },
-    { name: "Mysteel", value: 3850, previousValue: 3900, date: "2026-05-27", trend: "down" as const, changePct: -1.28 },
-  ],
-  forex: [
-    { pair: "EUR/USD", rate: 1.10, previousRate: 1.12, date: "2026-05-27", trend: "down" as const, changePct: -1.78 },
-    { pair: "EUR/CNY", rate: 7.62, previousRate: 7.55, date: "2026-05-27", trend: "up" as const, changePct: 0.92 },
-  ],
-};
-
 // ============================================================
 // INCOTERMS CLASSIFICATION
 // ============================================================

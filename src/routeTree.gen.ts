@@ -30,7 +30,6 @@ import { Route as SteelVolumeAssessmentRouteImport } from './routes/steel/volume
 import { Route as SteelSuppliersRouteImport } from './routes/steel/suppliers'
 import { Route as SteelRulesRouteImport } from './routes/steel/rules'
 import { Route as SteelComparisonRouteImport } from './routes/steel/comparison'
-import { Route as SteelAnalysisRouteImport } from './routes/steel/analysis'
 import { Route as ProjectsIdRouteImport } from './routes/projects/$id'
 import { Route as PortalQuoteRouteImport } from './routes/portal/quote'
 import { Route as PortalLogisticsRouteImport } from './routes/portal/logistics'
@@ -41,7 +40,6 @@ import { Route as FlangesVolumeAssessmentRouteImport } from './routes/flanges/vo
 import { Route as FlangesSuppliersRouteImport } from './routes/flanges/suppliers'
 import { Route as FlangesRulesRouteImport } from './routes/flanges/rules'
 import { Route as FlangesCatalogRouteImport } from './routes/flanges/catalog'
-import { Route as FlangesAnalysisRouteImport } from './routes/flanges/analysis'
 import { Route as ConversionRulesRouteImport } from './routes/conversion/rules'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as SteelProjectsIndexRouteImport } from './routes/steel/projects/index'
@@ -162,11 +160,6 @@ const SteelComparisonRoute = SteelComparisonRouteImport.update({
   path: '/comparison',
   getParentRoute: () => SteelRoute,
 } as any)
-const SteelAnalysisRoute = SteelAnalysisRouteImport.update({
-  id: '/analysis',
-  path: '/analysis',
-  getParentRoute: () => SteelRoute,
-} as any)
 const ProjectsIdRoute = ProjectsIdRouteImport.update({
   id: '/$id',
   path: '/$id',
@@ -215,11 +208,6 @@ const FlangesRulesRoute = FlangesRulesRouteImport.update({
 const FlangesCatalogRoute = FlangesCatalogRouteImport.update({
   id: '/flanges/catalog',
   path: '/flanges/catalog',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const FlangesAnalysisRoute = FlangesAnalysisRouteImport.update({
-  id: '/flanges/analysis',
-  path: '/flanges/analysis',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConversionRulesRoute = ConversionRulesRouteImport.update({
@@ -309,7 +297,6 @@ export interface FileRoutesByFullPath {
   '/users': typeof UsersRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/conversion/rules': typeof ConversionRulesRoute
-  '/flanges/analysis': typeof FlangesAnalysisRoute
   '/flanges/catalog': typeof FlangesCatalogRoute
   '/flanges/rules': typeof FlangesRulesRoute
   '/flanges/suppliers': typeof FlangesSuppliersRoute
@@ -320,7 +307,6 @@ export interface FileRoutesByFullPath {
   '/portal/logistics': typeof PortalLogisticsRoute
   '/portal/quote': typeof PortalQuoteRoute
   '/projects/$id': typeof ProjectsIdRoute
-  '/steel/analysis': typeof SteelAnalysisRoute
   '/steel/comparison': typeof SteelComparisonRoute
   '/steel/rules': typeof SteelRulesRoute
   '/steel/suppliers': typeof SteelSuppliersRoute
@@ -355,7 +341,6 @@ export interface FileRoutesByTo {
   '/users': typeof UsersRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/conversion/rules': typeof ConversionRulesRoute
-  '/flanges/analysis': typeof FlangesAnalysisRoute
   '/flanges/catalog': typeof FlangesCatalogRoute
   '/flanges/rules': typeof FlangesRulesRoute
   '/flanges/suppliers': typeof FlangesSuppliersRoute
@@ -366,7 +351,6 @@ export interface FileRoutesByTo {
   '/portal/logistics': typeof PortalLogisticsRoute
   '/portal/quote': typeof PortalQuoteRoute
   '/projects/$id': typeof ProjectsIdRoute
-  '/steel/analysis': typeof SteelAnalysisRoute
   '/steel/comparison': typeof SteelComparisonRoute
   '/steel/rules': typeof SteelRulesRoute
   '/steel/suppliers': typeof SteelSuppliersRoute
@@ -405,7 +389,6 @@ export interface FileRoutesById {
   '/users': typeof UsersRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/conversion/rules': typeof ConversionRulesRoute
-  '/flanges/analysis': typeof FlangesAnalysisRoute
   '/flanges/catalog': typeof FlangesCatalogRoute
   '/flanges/rules': typeof FlangesRulesRoute
   '/flanges/suppliers': typeof FlangesSuppliersRoute
@@ -416,7 +399,6 @@ export interface FileRoutesById {
   '/portal/logistics': typeof PortalLogisticsRoute
   '/portal/quote': typeof PortalQuoteRoute
   '/projects/$id': typeof ProjectsIdRoute
-  '/steel/analysis': typeof SteelAnalysisRoute
   '/steel/comparison': typeof SteelComparisonRoute
   '/steel/rules': typeof SteelRulesRoute
   '/steel/suppliers': typeof SteelSuppliersRoute
@@ -456,7 +438,6 @@ export interface FileRouteTypes {
     | '/users'
     | '/auth/callback'
     | '/conversion/rules'
-    | '/flanges/analysis'
     | '/flanges/catalog'
     | '/flanges/rules'
     | '/flanges/suppliers'
@@ -467,7 +448,6 @@ export interface FileRouteTypes {
     | '/portal/logistics'
     | '/portal/quote'
     | '/projects/$id'
-    | '/steel/analysis'
     | '/steel/comparison'
     | '/steel/rules'
     | '/steel/suppliers'
@@ -502,7 +482,6 @@ export interface FileRouteTypes {
     | '/users'
     | '/auth/callback'
     | '/conversion/rules'
-    | '/flanges/analysis'
     | '/flanges/catalog'
     | '/flanges/rules'
     | '/flanges/suppliers'
@@ -513,7 +492,6 @@ export interface FileRouteTypes {
     | '/portal/logistics'
     | '/portal/quote'
     | '/projects/$id'
-    | '/steel/analysis'
     | '/steel/comparison'
     | '/steel/rules'
     | '/steel/suppliers'
@@ -551,7 +529,6 @@ export interface FileRouteTypes {
     | '/users'
     | '/auth/callback'
     | '/conversion/rules'
-    | '/flanges/analysis'
     | '/flanges/catalog'
     | '/flanges/rules'
     | '/flanges/suppliers'
@@ -562,7 +539,6 @@ export interface FileRouteTypes {
     | '/portal/logistics'
     | '/portal/quote'
     | '/projects/$id'
-    | '/steel/analysis'
     | '/steel/comparison'
     | '/steel/rules'
     | '/steel/suppliers'
@@ -600,7 +576,6 @@ export interface RootRouteChildren {
   TowersRoute: typeof TowersRoute
   UsersRoute: typeof UsersRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
-  FlangesAnalysisRoute: typeof FlangesAnalysisRoute
   FlangesCatalogRoute: typeof FlangesCatalogRoute
   FlangesRulesRoute: typeof FlangesRulesRoute
   FlangesSuppliersRoute: typeof FlangesSuppliersRoute
@@ -762,13 +737,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SteelComparisonRouteImport
       parentRoute: typeof SteelRoute
     }
-    '/steel/analysis': {
-      id: '/steel/analysis'
-      path: '/analysis'
-      fullPath: '/steel/analysis'
-      preLoaderRoute: typeof SteelAnalysisRouteImport
-      parentRoute: typeof SteelRoute
-    }
     '/projects/$id': {
       id: '/projects/$id'
       path: '/$id'
@@ -837,13 +805,6 @@ declare module '@tanstack/react-router' {
       path: '/flanges/catalog'
       fullPath: '/flanges/catalog'
       preLoaderRoute: typeof FlangesCatalogRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/flanges/analysis': {
-      id: '/flanges/analysis'
-      path: '/flanges/analysis'
-      fullPath: '/flanges/analysis'
-      preLoaderRoute: typeof FlangesAnalysisRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/conversion/rules': {
@@ -1002,7 +963,6 @@ const ProjectsRouteWithChildren = ProjectsRoute._addFileChildren(
 )
 
 interface SteelRouteChildren {
-  SteelAnalysisRoute: typeof SteelAnalysisRoute
   SteelComparisonRoute: typeof SteelComparisonRoute
   SteelRulesRoute: typeof SteelRulesRoute
   SteelSuppliersRoute: typeof SteelSuppliersRoute
@@ -1015,7 +975,6 @@ interface SteelRouteChildren {
 }
 
 const SteelRouteChildren: SteelRouteChildren = {
-  SteelAnalysisRoute: SteelAnalysisRoute,
   SteelComparisonRoute: SteelComparisonRoute,
   SteelRulesRoute: SteelRulesRoute,
   SteelSuppliersRoute: SteelSuppliersRoute,
@@ -1044,7 +1003,6 @@ const rootRouteChildren: RootRouteChildren = {
   TowersRoute: TowersRoute,
   UsersRoute: UsersRoute,
   AuthCallbackRoute: AuthCallbackRoute,
-  FlangesAnalysisRoute: FlangesAnalysisRoute,
   FlangesCatalogRoute: FlangesCatalogRoute,
   FlangesRulesRoute: FlangesRulesRoute,
   FlangesSuppliersRoute: FlangesSuppliersRoute,
