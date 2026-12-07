@@ -6,8 +6,6 @@ import dotenv from "dotenv";
 
 dotenv.config();
 
-const DEFAULT_EXCEL = "C:/Users/RojasG1/Downloads/Volume assessment_2027 (1).xlsm";
-
 const STEEL_VA_REGIONS = [
   "APAC without CN",
   "CN",
@@ -159,7 +157,10 @@ async function ensureTables(client) {
 }
 
 async function main() {
-  const excelPath = process.argv[2] || DEFAULT_EXCEL;
+  const excelPath = process.argv[2];
+  if (!excelPath) {
+    throw new Error("Usage: node scripts/load_steel_volume_assessment.mjs <path-to-master-schedule.xlsx>");
+  }
   if (!fs.existsSync(excelPath)) {
     throw new Error(`Excel file not found: ${excelPath}`);
   }
