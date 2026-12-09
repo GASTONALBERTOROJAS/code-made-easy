@@ -793,9 +793,30 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
           const towerQuotes: Record<string, ComparisonSupplierQuote> = {};
 
           for (const sup of supplierMetas) {
-            const matchedItems = tItems.filter((it) => it.pricelistId === sup.id);
+            const rawMatchedItems = tItems.filter((it) => it.pricelistId === sup.id);
 
-            if (matchedItems.length > 0) {
+            if (rawMatchedItems.length > 0) {
+              // Deduplicate identical (componentName, flangeLocation, sapCode) entries so multiple
+              // turbine variants sharing the same towerModel are never summed multiple times.
+              const dedupByComp = new Map<string, typeof rawMatchedItems[number]>();
+              const scoreItem = (it: typeof rawMatchedItems[number]): number => {
+                let score = 0;
+                const comment = (it.comments || "").trim();
+                if (comment && !comment.startsWith("CU = ")) score += 100;
+                if (Number(it.cuContentKg || 0) > 0) score += 20;
+                if (Number(it.fcaPrice || 0) > 0 || Number(it.hollowPrice || 0) > 0 || Number(it.unitPriceExw || 0) > 0) {
+                  score += 10;
+                }
+                return score;
+              };
+              for (const it of rawMatchedItems) {
+                const dedupKey = `${(it.componentName || "").trim().toLowerCase()}::${(it.flangeLocation || "").trim().toLowerCase()}::${(it.sapCode || "").trim().toLowerCase()}`;
+                const prev = dedupByComp.get(dedupKey);
+                if (!prev || scoreItem(it) > scoreItem(prev)) {
+                  dedupByComp.set(dedupKey, it);
+                }
+              }
+              const matchedItems = Array.from(dedupByComp.values());
               const firstMatched = matchedItems[0];
               const pl = plMap[firstMatched.pricelistId || ""];
 
@@ -1550,6 +1571,16 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
           }
         }
 
+        const effectiveIncoterm = (item.incoterm || pl[0]?.incoterm || "").trim().toUpperCase();
+        const isFca = effectiveIncoterm === "FCA";
+        const newFcaPrice = isFca ? (item.hollowPrice > 0 ? item.hollowPrice : null) : null;
+        const newExwPrice =
+          item.unitPriceExw !== undefined && item.unitPriceExw !== null && item.unitPriceExw > 0
+            ? item.unitPriceExw
+            : !isFca && item.hollowPrice > 0
+              ? item.hollowPrice
+              : null;
+
         if (existing.length > 0) {
           await db
             .update(dbInternalsPricelistItems)
@@ -1559,13 +1590,14 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
               sapCode: item.sapCode,
               nxDoc: item.nxDoc,
               norm: item.norm,
-              unitPriceExw: item.unitPriceExw,
+              unitPriceExw: newExwPrice,
+              fcaPrice: newFcaPrice,
               quantity: item.quantity !== undefined && item.quantity !== null ? item.quantity : 1,
               flangeLocation: item.flangeLocation,
-              salesPriceDapGermany: item.salesPriceDapGermany,
-              salesPriceDapSpain: item.salesPriceDapSpain,
-              salesPriceDapTurkey: item.salesPriceDapTurkey,
-              salesPriceDapChina: item.salesPriceDapChina,
+              salesPriceDapGermany: item.salesPriceDapGermany ?? null,
+              salesPriceDapSpain: item.salesPriceDapSpain ?? null,
+              salesPriceDapTurkey: item.salesPriceDapTurkey ?? null,
+              salesPriceDapChina: item.salesPriceDapChina ?? null,
               fullTowerName: item.fullTowerName ?? undefined,
               manufacturingSite: item.manufacturingSite ?? undefined,
               incoterm: item.incoterm ?? undefined,
@@ -1586,7 +1618,8 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
             norm: item.norm || "IEC",
             cuContentKg: item.cuContentKg,
             hollowPrice: item.hollowPrice,
-            unitPriceExw: item.unitPriceExw || item.hollowPrice,
+            unitPriceExw: newExwPrice,
+            fcaPrice: newFcaPrice,
             quantity: item.quantity !== undefined && item.quantity !== null ? item.quantity : 1,
             flangeLocation: item.flangeLocation,
             salesPriceDapGermany: item.salesPriceDapGermany,
@@ -1815,9 +1848,25 @@ export const updateInternalsPricelistItem = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => updatePricelistItemSchema.parse(d))
   .handler(async ({ data }) => {
     try {
+      const [existingRow] = await db
+        .select({
+          incoterm: dbInternalsPricelistItems.incoterm,
+          fcaPrice: dbInternalsPricelistItems.fcaPrice,
+          unitPriceExw: dbInternalsPricelistItems.unitPriceExw,
+        })
+        .from(dbInternalsPricelistItems)
+        .where(eq(dbInternalsPricelistItems.id, data.id))
+        .limit(1);
+
       const updateData: Record<string, any> = {
         hollowPrice: data.hollowPrice,
       };
+      const isFca = (existingRow?.incoterm || "").trim().toUpperCase() === "FCA" || (existingRow?.fcaPrice !== null && existingRow?.fcaPrice !== undefined);
+      if (isFca) {
+        updateData.fcaPrice = data.hollowPrice;
+      } else if (existingRow?.unitPriceExw !== null && existingRow?.unitPriceExw !== undefined) {
+        updateData.unitPriceExw = data.hollowPrice;
+      }
       if (data.cuContentKg !== undefined) updateData.cuContentKg = data.cuContentKg;
       if (data.sapCode !== undefined) updateData.sapCode = data.sapCode;
       if (data.nxDoc !== undefined) updateData.nxDoc = data.nxDoc;
