@@ -181,6 +181,8 @@ function ContractDetail() {
   const [draftAllowedMfrs, setDraftAllowedMfrs] = useState<Record<string, any[]>>({});
 
   // Details Draft
+  const [draftContractName, setDraftContractName] = useState(contract?.contractName || "");
+  const [draftYear, setDraftYear] = useState(String(contract?.year || new Date().getFullYear()));
   const [draftValidFrom, setDraftValidFrom] = useState(contract?.validFrom || "");
   const [draftValidUntil, setDraftValidUntil] = useState(contract?.validUntil || "");
   const [draftLeadTime, setDraftLeadTime] = useState(String(contract?.productionTimeWeeks || 25));
@@ -314,6 +316,8 @@ function ContractDetail() {
 
   const startEditingDetails = () => {
     if (!contract) return;
+    setDraftContractName(contract.contractName || contract.id);
+    setDraftYear(String(contract.year || new Date().getFullYear()));
     setDraftValidFrom(contract.validFrom.includes("-") ? `${contract.validFrom.split("-")[2]}/${contract.validFrom.split("-")[1]}/${contract.validFrom.split("-")[0]}` : contract.validFrom);
     setDraftValidUntil(contract.validUntil.includes("-") ? `${contract.validUntil.split("-")[2]}/${contract.validUntil.split("-")[1]}/${contract.validUntil.split("-")[0]}` : contract.validUntil);
     setDraftLeadTime(String(contract.productionTimeWeeks));
@@ -354,6 +358,8 @@ function ContractDetail() {
 
     const updatedContract = {
       ...contract,
+      contractName: draftContractName.trim() || contract.contractName,
+      year: Number(draftYear) || contract.year,
       status: draftStatus || contract.status,
       productionTimeWeeks: Number(draftLeadTime) || 25,
       validFrom: formatForSave(draftValidFrom) || contract.validFrom,
@@ -984,6 +990,22 @@ function ContractDetail() {
                   </div>
 
                   <div className="space-y-3.5 text-[12px]">
+                    {/* Contract Name (editable in Edit mode) */}
+                    {isEditingDetails && (
+                      <div className="pb-3 border-b border-border/40">
+                        <p className="text-[11px] font-medium text-muted-foreground mb-1">
+                          {lang === "es" ? "Nombre del Contrato" : "Contract Name"}
+                        </p>
+                        <Input
+                          type="text"
+                          value={draftContractName}
+                          onChange={e => setDraftContractName(e.target.value)}
+                          placeholder="e.g. Ilsenburger-2027-01"
+                          className="h-8 w-full text-[12px] font-mono px-2.5"
+                        />
+                      </div>
+                    )}
+
                     {/* 1. Validity (First at top) */}
                     <div className="pb-3 border-b border-border/40">
                       <p className="text-[11px] font-medium text-muted-foreground flex items-center gap-1.5 mb-1">
@@ -1026,7 +1048,18 @@ function ContractDetail() {
                       {/* Year */}
                       <div>
                         <p className="text-[11px] font-medium text-muted-foreground mb-1">{t("steel.contracts.details.general.year")}</p>
-                        <p className="text-[13px] font-semibold text-foreground mt-0.5">{contract.year}</p>
+                        {isEditingDetails ? (
+                          <Input
+                            type="number"
+                            min={2020}
+                            max={2035}
+                            value={draftYear}
+                            onChange={e => setDraftYear(e.target.value)}
+                            className="h-8 w-28 text-[12px] font-mono px-2"
+                          />
+                        ) : (
+                          <p className="text-[13px] font-semibold text-foreground mt-0.5">{contract.year}</p>
+                        )}
                       </div>
 
                       {/* Lead Time */}

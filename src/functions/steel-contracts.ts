@@ -326,13 +326,19 @@ export const getSteelDemandProjects = createServerFn({ method: "GET" }).handler(
       const contract = contracts.find(c => c.id === ma.contractId);
       const totalT = Number(project.numTowers) || 1;
       const tonnage = ((Number(ma.numTowersAssigned) || 0) / Math.max(1, totalT)) * (Number(project.steelRequiredT) || 0);
+      const allocType: "contract" | "spot" = ma.allocationType === "spot" ? "spot" : "contract";
       assignments.push({
         contractId: ma.contractId,
         contractName: contract?.contractName || ma.contractId,
         tonnageAssigned: tonnage,
-        source: "manual"
+        source: allocType === "spot" ? "spot_manual" : "manual",
       });
       remainingTonnage = Math.max(0, remainingTonnage - tonnage);
+      // Only contract allocations consume CRA volume; separate SPOT allocations do not deduct from contract capacity
+      if (contract && allocType === "contract") {
+        // @ts-ignore
+        contract.allocatedVolumeT = (contract.allocatedVolumeT || 0) + tonnage;
+      }
     }
 
     // 2. Assignment logic month by month (only on remaining tonnage)
@@ -433,8 +439,11 @@ export const getSteelDemandProjects = createServerFn({ method: "GET" }).handler(
 // Update Contract Endpoints
 export const updateContractBaseInfo = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: any }) => {
   const updateFields: Record<string, any> = {};
+  if (data.contractName !== undefined && String(data.contractName).trim()) {
+    updateFields.contractName = String(data.contractName).trim();
+  }
   if (data.status !== undefined) updateFields.status = data.status;
-  if (data.year !== undefined) updateFields.year = data.year;
+  if (data.year !== undefined) updateFields.year = Number(data.year) || undefined;
   if (data.validFrom !== undefined) updateFields.validFrom = data.validFrom;
   if (data.validUntil !== undefined) updateFields.validUntil = data.validUntil;
   if (data.globalIncoterm !== undefined) updateFields.globalIncoterm = data.globalIncoterm;
@@ -679,12 +688,14 @@ export const saveProjectAssignment = createServerFn({ method: "POST" })
     contractId: string;
     numTowersAssigned: number;
     supplierCountry: string;
+    allocationType?: "contract" | "spot";
   }) => d)
   .handler(async ({ data }) => {
     const manufacturerISO2 = toISO2(data.towerManufacturerCountry);
     const supplierISO2 = toISO2(data.supplierCountry);
     const cbamApplies = !EU_COUNTRIES.has(supplierISO2) && EU_COUNTRIES.has(manufacturerISO2);
     const id = data.id || crypto.randomUUID();
+    const allocationType = data.allocationType === "spot" ? "spot" : "contract";
 
     await db.delete(dbSteelProjectAssignments).where(
       eq(dbSteelProjectAssignments.id, id)
@@ -698,11 +709,12 @@ export const saveProjectAssignment = createServerFn({ method: "POST" })
       towerManufacturerCountry: data.towerManufacturerCountry,
       contractId: data.contractId,
       numTowersAssigned: data.numTowersAssigned,
+      allocationType,
       cbamApplies,
       cbamCost: null,
     });
 
-    return { success: true, id, cbamApplies };
+    return { success: true, id, cbamApplies, allocationType };
   });
 
 export const deleteProjectAssignment = createServerFn({ method: "POST" })

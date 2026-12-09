@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import {
+  dbSteelProjectAssignments,
   dbTowerEngineeringMaster,
   dbTowerEngineeringShells,
 } from "@/db/migrations/schema";
@@ -132,4 +133,48 @@ export function resolveMtfPlateWeight(
   }
 
   return null;
+}
+
+export interface ContractAutoTrackedSummary {
+  contractMt: number;
+  spotMt: number;
+  projectCount: number;
+}
+
+/**
+ * Computes live contract vs. separate SPOT tonnage assigned per steel contract ID
+ * from `db_steel_project_assignments`, using MTF plate weight (+5% scrap) per tower
+ * (with fallback to 250 MT/tower when a tower model is missing in MTF).
+ */
+export async function loadContractAutoTrackedMap(
+  mtfMap: Map<string, MtfPlateWeightEntry>
+): Promise<Map<string, ContractAutoTrackedSummary>> {
+  const assignments = await db.select().from(dbSteelProjectAssignments);
+  const summaryMap = new Map<string, ContractAutoTrackedSummary>();
+
+  for (const a of assignments) {
+    if (!a.contractId) continue;
+    const towers = Number(a.numTowersAssigned) || 0;
+    if (towers <= 0) continue;
+
+    const mtf = resolveMtfPlateWeight(a.towerModel, mtfMap);
+    const weightPerTower = mtf ? mtf.weightWithScrapMt : 250;
+    const mt = Number((towers * weightPerTower).toFixed(2));
+
+    const prev = summaryMap.get(a.contractId) ?? {
+      contractMt: 0,
+      spotMt: 0,
+      projectCount: 0,
+    };
+
+    if (a.allocationType === "spot") {
+      prev.spotMt = Number((prev.spotMt + mt).toFixed(2));
+    } else {
+      prev.contractMt = Number((prev.contractMt + mt).toFixed(2));
+    }
+    prev.projectCount += 1;
+    summaryMap.set(a.contractId, prev);
+  }
+
+  return summaryMap;
 }

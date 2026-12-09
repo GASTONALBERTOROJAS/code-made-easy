@@ -79,7 +79,10 @@ export interface RegionalVolumeRow {
   previousTotalMt: number | null;
   changePct: number | null;
   fyTotalMt: number;
+  fyTotalWtgs: number;
   awardedMt: number;
+  awardedWtgs: number;
+  notAwardedWtgs: number;
   lineCount: number;
 }
 
@@ -103,8 +106,11 @@ export interface SteelVolumeAssessmentComputed {
   grandTotalMt: number;
   grandTotalWtgs: number;
   fyGrandTotalMt: number;
+  fyGrandTotalWtgs: number;
   notAwardedGrandTotalMt: number;
+  notAwardedGrandTotalWtgs: number;
   awardedGrandTotalMt: number;
+  awardedGrandTotalWtgs: number;
   previousGrandTotalMt: number | null;
   grandChangePct: number | null;
   corridors: MillCorridorRow[];
@@ -255,6 +261,9 @@ export function computeSteelVolumeAssessment(
 
     const fyTotal = sumArr(fyRounded);
     const naTotal = sumArr(naRounded);
+    const fyWtgsTotal = Number(sumArr(fyWtgRaw.get(reg) ?? empty12()).toFixed(2));
+    const naWtgsTotal = Number(sumArr(naWtgRaw.get(reg) ?? empty12()).toFixed(2));
+    const awardedWtgsTotal = Number(Math.max(0, fyWtgsTotal - naWtgsTotal).toFixed(2));
     const activeMonthlyMt = mode === "all" ? fyRounded : naRounded;
     const activeMonthlyWtgs = (mode === "all" ? fyWtgRaw.get(reg) : naWtgRaw.get(reg)) ?? empty12();
     const activeTotalMt = mode === "all" ? fyTotal : naTotal;
@@ -276,7 +285,10 @@ export function computeSteelVolumeAssessment(
       previousTotalMt: prevMt,
       changePct,
       fyTotalMt: fyTotal,
+      fyTotalWtgs: fyWtgsTotal,
       awardedMt: Math.max(0, fyTotal - naTotal),
+      awardedWtgs: awardedWtgsTotal,
+      notAwardedWtgs: naWtgsTotal,
       lineCount: mode === "all" ? (fyCounts.get(reg) ?? 0) : (naCounts.get(reg) ?? 0),
     };
   });
@@ -293,11 +305,18 @@ export function computeSteelVolumeAssessment(
   const grandTotalMt = sumArr(monthlyTotalsMt);
   const grandTotalWtgs = Number(sumArr(monthlyTotalsWtgs).toFixed(2));
   const fyGrandTotalMt = regions.reduce((s, r) => s + r.fyTotalMt, 0);
+  const fyGrandTotalWtgs = Number(regions.reduce((s, r) => s + r.fyTotalWtgs, 0).toFixed(2));
   const notAwardedGrandTotalMt = regions.reduce(
     (s, r) => s + sumArr(regionMapNa.get(r.region) ?? empty12()),
     0
   );
+  const notAwardedGrandTotalWtgs = Number(
+    regions.reduce((s, r) => s + r.notAwardedWtgs, 0).toFixed(2)
+  );
   const awardedGrandTotalMt = Math.max(0, fyGrandTotalMt - notAwardedGrandTotalMt);
+  const awardedGrandTotalWtgs = Number(
+    Math.max(0, fyGrandTotalWtgs - notAwardedGrandTotalWtgs).toFixed(2)
+  );
 
   const previousGrandTotalMt =
     previousRegionTotals && Object.keys(previousRegionTotals).length > 0
@@ -553,8 +572,11 @@ export function computeSteelVolumeAssessment(
     grandTotalMt,
     grandTotalWtgs,
     fyGrandTotalMt,
+    fyGrandTotalWtgs,
     notAwardedGrandTotalMt,
+    notAwardedGrandTotalWtgs,
     awardedGrandTotalMt,
+    awardedGrandTotalWtgs,
     previousGrandTotalMt,
     grandChangePct,
     corridors,

@@ -244,6 +244,7 @@ function SteelDashboard() {
       const vaMonthly = vaProjectMonthlyShare.get(projKeyUp);
 
       for (const a of assignments) {
+        if (a.source === "spot_manual") continue;
         const metric = metricsMap.get(a.contractId);
         if (!metric) continue;
         const assignedT = Number(a.tonnageAssigned) || 0;

@@ -10,6 +10,7 @@ import {
 } from "@/db/migrations/schema";
 import { classifySteelRegion } from "@/lib/steel-volume-engine";
 import {
+  loadContractAutoTrackedMap,
   loadMtfPlateWeightsMap,
   resolveMtfPlateWeight,
 } from "@/server/steel-mtf-weights";
@@ -17,6 +18,12 @@ import {
 export type SteelVolumeSnapshotRecord = typeof dbSteelVolumeSnapshots.$inferSelect;
 export type SteelVolumeLineRecord = typeof dbSteelVolumeLines.$inferSelect;
 export type SteelVolumeCraRecord = typeof dbSteelVolumeCras.$inferSelect;
+
+export interface EnrichedSteelVolumeCra extends SteelVolumeCraRecord {
+  autoTrackedContractMt: number;
+  autoTrackedSpotMt: number;
+  autoTrackedProjectCount: number;
+}
 
 export interface EnrichedSteelVolumeLine extends SteelVolumeLineRecord {
   mtfTowerCode: string | null;
@@ -56,7 +63,7 @@ export interface SteelVolumeAssessmentResponse {
   snapshots: SteelVolumeSnapshotRecord[];
   activeSnapshot: SteelVolumeSnapshotRecord | null;
   lines: EnrichedSteelVolumeLine[];
-  cras: SteelVolumeCraRecord[];
+  cras: EnrichedSteelVolumeCra[];
   steelContracts: SteelContractLinkOption[];
   mtfCoverage: MtfCoverageSummary;
 }
@@ -76,7 +83,7 @@ export const getSteelVolumeAssessment = createServerFn({ method: "GET" })
       db
         .select()
         .from(dbSteelVolumeSnapshots)
-        .orderBy(desc(dbSteelVolumeSnapshots.planYear), desc(dbSteelVolumeSnapshots.createdAt)),
+        .orderBy(asc(dbSteelVolumeSnapshots.planYear), desc(dbSteelVolumeSnapshots.createdAt)),
       db
         .select({
           id: dbSteelContracts.id,
@@ -127,7 +134,7 @@ export const getSteelVolumeAssessment = createServerFn({ method: "GET" })
     const activeSnapshot =
       (data?.snapshotId ? snapshots.find((s) => s.id === data.snapshotId) : null) || snapshots[0];
 
-    const [rawLines, cras, mtfMap] = await Promise.all([
+    const [rawLines, rawCras, mtfMap] = await Promise.all([
       db
         .select()
         .from(dbSteelVolumeLines)
@@ -140,6 +147,20 @@ export const getSteelVolumeAssessment = createServerFn({ method: "GET" })
         .orderBy(asc(dbSteelVolumeCras.sortOrder), asc(dbSteelVolumeCras.contractName)),
       loadMtfPlateWeightsMap(),
     ]);
+
+    const autoTrackedMap = await loadContractAutoTrackedMap(mtfMap);
+    const cras: EnrichedSteelVolumeCra[] = rawCras.map((c) => {
+      const tracked = c.linkedSteelContractId
+        ? autoTrackedMap.get(c.linkedSteelContractId)
+        : undefined;
+      return {
+        ...c,
+        spotAllocationMt: Number(c.spotAllocationMt) || 0,
+        autoTrackedContractMt: tracked?.contractMt ?? 0,
+        autoTrackedSpotMt: tracked?.spotMt ?? 0,
+        autoTrackedProjectCount: tracked?.projectCount ?? 0,
+      };
+    });
 
     let mtfMatchedLines = 0;
     let fallbackLines = 0;
@@ -214,6 +235,7 @@ const upsertCraSchema = z.object({
   contractName: z.string().trim().min(2),
   linkedSteelContractId: z.string().nullable().optional(),
   volumeForYearMt: z.number().min(0),
+  spotAllocationMt: z.number().min(0).default(0),
   consumedBeforeMt: z.number().min(0).default(0),
   consumedCurrentMonthMt: z.number().min(0).default(0),
   lastShipmentDate: z.string().nullable().optional(),
@@ -248,6 +270,7 @@ export const upsertSteelVolumeCra = createServerFn({ method: "POST" })
           contractName: data.contractName,
           linkedSteelContractId: data.linkedSteelContractId ?? null,
           volumeForYearMt: data.volumeForYearMt,
+          spotAllocationMt: data.spotAllocationMt,
           consumedBeforeMt: data.consumedBeforeMt,
           consumedCurrentMonthMt: data.consumedCurrentMonthMt,
           totalConsumedMt,
@@ -277,6 +300,7 @@ export const upsertSteelVolumeCra = createServerFn({ method: "POST" })
         contractName: data.contractName,
         linkedSteelContractId: data.linkedSteelContractId ?? null,
         volumeForYearMt: data.volumeForYearMt,
+        spotAllocationMt: data.spotAllocationMt,
         consumedBeforeMt: data.consumedBeforeMt,
         consumedCurrentMonthMt: data.consumedCurrentMonthMt,
         totalConsumedMt,
@@ -288,6 +312,53 @@ export const upsertSteelVolumeCra = createServerFn({ method: "POST" })
       .returning();
 
     return inserted;
+  });
+
+const syncCraConsumptionSchema = z.object({
+  snapshotId: z.string().min(1),
+});
+
+export type SyncSteelCraConsumptionInput = z.infer<typeof syncCraConsumptionSchema>;
+
+export const syncSteelCraConsumption = createServerFn({ method: "POST" })
+  .inputValidator((d: SyncSteelCraConsumptionInput) => syncCraConsumptionSchema.parse(d))
+  .handler(async ({ data }): Promise<{ updatedCount: number }> => {
+    const [cras, mtfMap] = await Promise.all([
+      db
+        .select()
+        .from(dbSteelVolumeCras)
+        .where(eq(dbSteelVolumeCras.snapshotId, data.snapshotId)),
+      loadMtfPlateWeightsMap(),
+    ]);
+
+    const autoTrackedMap = await loadContractAutoTrackedMap(mtfMap);
+    let updatedCount = 0;
+
+    for (const c of cras) {
+      if (!c.linkedSteelContractId) continue;
+      const tracked = autoTrackedMap.get(c.linkedSteelContractId);
+      if (!tracked || tracked.projectCount === 0) continue;
+
+      const consumedBefore = Number(c.consumedBeforeMt) || 0;
+      const consumedCurrent = Number(tracked.contractMt.toFixed(2));
+      const totalConsumed = Number((consumedBefore + consumedCurrent).toFixed(2));
+      const remaining = Number(Math.max(0, (Number(c.volumeForYearMt) || 0) - totalConsumed).toFixed(2));
+      const spotAlloc =
+        tracked.spotMt > 0 ? Number(tracked.spotMt.toFixed(2)) : Number(c.spotAllocationMt) || 0;
+
+      await db
+        .update(dbSteelVolumeCras)
+        .set({
+          consumedCurrentMonthMt: consumedCurrent,
+          totalConsumedMt: totalConsumed,
+          remainingMt: remaining,
+          spotAllocationMt: spotAlloc,
+        })
+        .where(eq(dbSteelVolumeCras.id, c.id));
+      updatedCount += 1;
+    }
+
+    return { updatedCount };
   });
 
 const deleteCraSchema = z.object({

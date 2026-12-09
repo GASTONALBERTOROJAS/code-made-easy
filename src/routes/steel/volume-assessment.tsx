@@ -28,6 +28,7 @@ import {
   FileSpreadsheet,
   Eye,
   Link2,
+  RefreshCw,
 } from "lucide-react";
 import { PageShell } from "@/components/page-shell";
 import { Card } from "@/components/ui/card";
@@ -48,8 +49,9 @@ import {
   importSteelVolumeSnapshot,
   upsertSteelVolumeCra,
   deleteSteelVolumeCra,
+  syncSteelCraConsumption,
   type SteelVolumeAssessmentResponse,
-  type SteelVolumeCraRecord,
+  type EnrichedSteelVolumeCra,
   type ImportSteelVolumeSnapshotInput,
 } from "@/functions/steel-volume-assessment";
 import {
@@ -107,6 +109,7 @@ interface CraFormState {
   contractName: string;
   linkedSteelContractId: string;
   volumeForYearMt: string;
+  spotAllocationMt: string;
   consumedBeforeMt: string;
   consumedCurrentMonthMt: string;
   lastShipmentDate: string;
@@ -136,11 +139,13 @@ function SteelVolumeAssessmentPage() {
   // CRA Modal state
   const [craModalOpen, setCraModalOpen] = useState(false);
   const [savingCra, setSavingCra] = useState(false);
+  const [syncingCras, setSyncingCras] = useState(false);
   const [craForm, setCraForm] = useState<CraFormState>({
     craRegion: "CN",
     contractName: "",
     linkedSteelContractId: "",
     volumeForYearMt: "0",
+    spotAllocationMt: "0",
     consumedBeforeMt: "0",
     consumedCurrentMonthMt: "0",
     lastShipmentDate: "",
@@ -262,6 +267,7 @@ function SteelVolumeAssessmentPage() {
       contractName: "",
       linkedSteelContractId: "",
       volumeForYearMt: "0",
+      spotAllocationMt: "0",
       consumedBeforeMt: "0",
       consumedCurrentMonthMt: "0",
       lastShipmentDate: "",
@@ -271,7 +277,7 @@ function SteelVolumeAssessmentPage() {
     setCraModalOpen(true);
   };
 
-  const openEditCra = (c: SteelVolumeCraRecord) => {
+  const openEditCra = (c: EnrichedSteelVolumeCra) => {
     const safeRegion = CRA_REGIONS.includes(c.craRegion as CraRegionValue)
       ? (c.craRegion as CraRegionValue)
       : "CN";
@@ -281,6 +287,7 @@ function SteelVolumeAssessmentPage() {
       contractName: c.contractName,
       linkedSteelContractId: c.linkedSteelContractId || "",
       volumeForYearMt: String(c.volumeForYearMt ?? 0),
+      spotAllocationMt: String(c.spotAllocationMt ?? 0),
       consumedBeforeMt: String(c.consumedBeforeMt ?? 0),
       consumedCurrentMonthMt: String(c.consumedCurrentMonthMt ?? 0),
       lastShipmentDate: c.lastShipmentDate || "",
@@ -306,6 +313,7 @@ function SteelVolumeAssessmentPage() {
           contractName: craForm.contractName.trim(),
           linkedSteelContractId: craForm.linkedSteelContractId || null,
           volumeForYearMt: Math.max(0, parseFloat(craForm.volumeForYearMt) || 0),
+          spotAllocationMt: Math.max(0, parseFloat(craForm.spotAllocationMt) || 0),
           consumedBeforeMt: Math.max(0, parseFloat(craForm.consumedBeforeMt) || 0),
           consumedCurrentMonthMt: Math.max(0, parseFloat(craForm.consumedCurrentMonthMt) || 0),
           lastShipmentDate: craForm.lastShipmentDate.trim() || null,
@@ -326,7 +334,30 @@ function SteelVolumeAssessmentPage() {
     }
   };
 
-  const handleDeleteCra = async (cra: SteelVolumeCraRecord) => {
+  const handleSyncCraConsumption = async () => {
+    if (!payload.activeSnapshot) return;
+    setSyncingCras(true);
+    try {
+      const res = await syncSteelCraConsumption({
+        data: { snapshotId: payload.activeSnapshot.id },
+      });
+      const fresh = await getSteelVolumeAssessment({
+        data: { snapshotId: payload.activeSnapshot.id },
+      });
+      setPayload(fresh);
+      toast.success(
+        res.updatedCount > 0
+          ? `Synced automated consumption for ${res.updatedCount} linked CRA contract(s).`
+          : "No linked contracts with assigned projects found yet. Link CRAs to active Steel contracts to automate tracking."
+      );
+    } catch (err: unknown) {
+      toast.error("Failed to sync consumption: " + (err instanceof Error ? err.message : String(err)));
+    } finally {
+      setSyncingCras(false);
+    }
+  };
+
+  const handleDeleteCra = async (cra: EnrichedSteelVolumeCra) => {
     if (!payload.activeSnapshot) return;
     if (!window.confirm(`Delete CRA "${cra.contractName}" from this snapshot?`)) return;
     try {
@@ -492,47 +523,196 @@ function SteelVolumeAssessmentPage() {
     }
   };
 
-  const handleExportCsv = () => {
+  const handleExportExcel = () => {
     const snapLabel = payload.activeSnapshot?.msVersion || "MS";
-    const headers = [
-      "Region",
-      ...MONTHS_EXW.map((m) => `${m} (${unit.toUpperCase()})`),
-      `Total ${snapLabel} (${unit.toUpperCase()})`,
-      payload.activeSnapshot?.previousMsVersion
-        ? `Total ${payload.activeSnapshot.previousMsVersion} (MT)`
-        : "Previous Total (MT)",
-      "Change (%)",
+    const planYear = payload.activeSnapshot?.planYear || 2027;
+    const prevLabel = payload.activeSnapshot?.previousMsVersion || "Prev MS";
+    const wb = XLSX.utils.book_new();
+
+    // Sheet 1: Regional Monthly Matrix
+    const unitLabel = unit === "mt" ? "MT" : "WTG";
+    const regionalRows: Array<Array<string | number>> = [
+      [
+        "Tower EXW Region",
+        ...MONTHS_EXW.map((m) => `${m} (${unitLabel})`),
+        `${snapLabel} (${unitLabel})`,
+        unit === "mt"
+          ? mode === "all"
+            ? `${prevLabel} (MT)`
+            : "FY Total (MT)"
+          : mode === "all"
+            ? "Awarded (WTG)"
+            : "FY Total (WTG)",
+        unit === "mt"
+          ? mode === "all"
+            ? "Change (%)"
+            : "Open (%)"
+          : mode === "all"
+            ? "Open (WTG)"
+            : "Open (%)",
+      ],
+      ["Steel EU Shipment (-2m)", ...MONTHS_EU_SHIPMENT, "", "", ""],
+      ["Steel KR Shipment (-4m)", ...MONTHS_KR_SHIPMENT, "", "", ""],
+      ...computed.regions.map((r) => {
+        const openPctMt = r.fyTotalMt > 0 ? r.totalMt / r.fyTotalMt : 0;
+        const openPctWtg = r.fyTotalWtgs > 0 ? r.totalWtgs / r.fyTotalWtgs : 0;
+        return [
+          r.region,
+          ...(unit === "mt" ? r.monthlyMt : r.monthlyWtgs),
+          unit === "mt" ? r.totalMt : r.totalWtgs,
+          unit === "mt"
+            ? mode === "all"
+              ? (r.previousTotalMt ?? "")
+              : r.fyTotalMt
+            : mode === "all"
+              ? r.awardedWtgs
+              : r.fyTotalWtgs,
+          unit === "mt"
+            ? mode === "all"
+              ? r.changePct !== null
+                ? Number((r.changePct * 100).toFixed(1))
+                : ""
+              : Number((openPctMt * 100).toFixed(1))
+            : mode === "all"
+              ? r.notAwardedWtgs
+              : Number((openPctWtg * 100).toFixed(1)),
+        ];
+      }),
+      [
+        `TOTAL (${unitLabel})`,
+        ...(unit === "mt" ? computed.monthlyTotalsMt : computed.monthlyTotalsWtgs),
+        unit === "mt" ? computed.grandTotalMt : computed.grandTotalWtgs,
+        unit === "mt"
+          ? mode === "all"
+            ? (computed.previousGrandTotalMt ?? "")
+            : computed.fyGrandTotalMt
+          : mode === "all"
+            ? computed.awardedGrandTotalWtgs
+            : computed.fyGrandTotalWtgs,
+        unit === "mt"
+          ? mode === "all"
+            ? computed.grandChangePct !== null
+              ? Number((computed.grandChangePct * 100).toFixed(1))
+              : ""
+            : Number((notAwardedSharePct * 100).toFixed(1))
+          : mode === "all"
+            ? computed.notAwardedGrandTotalWtgs
+            : Number(
+                (
+                  (computed.fyGrandTotalWtgs > 0
+                    ? computed.notAwardedGrandTotalWtgs / computed.fyGrandTotalWtgs
+                    : 0) * 100
+                ).toFixed(1)
+              ),
+      ],
     ];
-    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const rows = computed.regions.map((r) => [
-      r.region,
-      ...(unit === "mt" ? r.monthlyMt : r.monthlyWtgs),
-      unit === "mt" ? r.totalMt : r.totalWtgs,
-      r.previousTotalMt ?? "",
-      r.changePct !== null ? `${(r.changePct * 100).toFixed(1)}%` : "",
-    ]);
-    rows.push([
-      "TOTAL",
-      ...(unit === "mt" ? computed.monthlyTotalsMt : computed.monthlyTotalsWtgs),
-      unit === "mt" ? computed.grandTotalMt : computed.grandTotalWtgs,
-      computed.previousGrandTotalMt ?? "",
-      computed.grandChangePct !== null ? `${(computed.grandChangePct * 100).toFixed(1)}%` : "",
-    ]);
-    const csv = [headers.map(esc).join(","), ...rows.map((r) => r.map(esc).join(","))].join("\r\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `VEGA_Steel_Volume_Assessment_${payload.activeSnapshot?.planYear || 2027}_${mode}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    toast.success("Exported Steel Volume Assessment CSV.");
+    const wsRegional = XLSX.utils.aoa_to_sheet(regionalRows);
+    XLSX.utils.book_append_sheet(wb, wsRegional, "Regional Monthly Matrix");
+
+    // Sheet 2: Mill Corridors & CRA Balance
+    const corridorRows: Array<Array<string | number>> = [
+      [
+        "Mill Corridor",
+        "Mills / Regions",
+        ...MONTHS_EXW.map((m) => `${m} (MT)`),
+        "Demand (MT)",
+        mode === "all" ? "CRA Volume (MT)" : "CRA Rest (MT)",
+        "Open Gap (MT)",
+        "CRA Coverage (%)",
+        "Notes",
+      ],
+      ...computed.corridors.map((c) => [
+        c.corridorLabel,
+        c.millsLabel,
+        ...c.monthlyMt.map((v) => Math.round(v)),
+        Math.round(c.demandMt),
+        c.craAvailableMt !== null ? Math.round(c.craAvailableMt) : "",
+        c.openGapMt !== null ? Math.round(c.openGapMt) : "",
+        c.craCoveragePct !== null ? Number((c.craCoveragePct * 100).toFixed(1)) : "",
+        c.notes,
+      ]),
+      [
+        "TOTAL CORRIDORS",
+        "",
+        ...MONTHS_EXW.map((_, idx) =>
+          Math.round(computed.corridors.reduce((s, c) => s + (c.monthlyMt[idx] || 0), 0))
+        ),
+        Math.round(computed.corridorTotals.demandMt),
+        Math.round(computed.corridorTotals.craAvailableMt),
+        Math.round(computed.corridorTotals.openGapMt),
+        computed.corridorTotals.craCoveragePct !== null
+          ? Number((computed.corridorTotals.craCoveragePct * 100).toFixed(1))
+          : "",
+        "",
+      ],
+    ];
+    const wsCorridors = XLSX.utils.aoa_to_sheet(corridorRows);
+    XLSX.utils.book_append_sheet(wb, wsCorridors, "Mill Corridors & CRA");
+
+    // Sheet 3: CRA Contracts Ledger
+    const craRows: Array<Array<string | number>> = [
+      [
+        "CRA Region",
+        "Contract Name",
+        "Linked VEGA Contract",
+        "Contract Volume (MT)",
+        "Separate SPOT Alloc (MT)",
+        "Consumed Before (MT)",
+        "Current Month (MT)",
+        "Total Consumed (MT)",
+        "Auto-Tracked Awarded (MT)",
+        "To Be Consumed / Rest (MT)",
+        "Last Shipment Date",
+        "Project EXW Covered",
+        "Notes",
+      ],
+      ...payload.cras.map((c) => {
+        const linked = payload.steelContracts.find((sc) => sc.id === c.linkedSteelContractId);
+        return [
+          c.craRegion,
+          c.contractName,
+          linked?.contractName || "",
+          Math.round(c.volumeForYearMt),
+          Math.round(c.spotAllocationMt || 0),
+          Math.round(c.consumedBeforeMt),
+          Math.round(c.consumedCurrentMonthMt),
+          Math.round(c.totalConsumedMt),
+          Math.round(c.autoTrackedContractMt || 0),
+          Math.round(c.remainingMt),
+          c.lastShipmentDate || "",
+          c.projectExwCoveredDate || "",
+          c.notes || "",
+        ];
+      }),
+      [
+        "TOTAL",
+        "",
+        "",
+        Math.round(payload.cras.reduce((s, c) => s + (c.volumeForYearMt || 0), 0)),
+        Math.round(payload.cras.reduce((s, c) => s + (c.spotAllocationMt || 0), 0)),
+        Math.round(payload.cras.reduce((s, c) => s + (c.consumedBeforeMt || 0), 0)),
+        Math.round(payload.cras.reduce((s, c) => s + (c.consumedCurrentMonthMt || 0), 0)),
+        Math.round(payload.cras.reduce((s, c) => s + (c.totalConsumedMt || 0), 0)),
+        Math.round(payload.cras.reduce((s, c) => s + (c.autoTrackedContractMt || 0), 0)),
+        Math.round(payload.cras.reduce((s, c) => s + (c.remainingMt || 0), 0)),
+        "",
+        "",
+        "",
+      ],
+    ];
+    const wsCras = XLSX.utils.aoa_to_sheet(craRows);
+    XLSX.utils.book_append_sheet(wb, wsCras, "CRA Contracts Ledger");
+
+    XLSX.writeFile(wb, `VEGA_Steel_Volume_Assessment_${planYear}_${mode}.xlsx`);
+    toast.success("Exported 3-sheet Steel Volume Assessment workbook (.xlsx).");
   };
 
   const notAwardedSharePct =
     computed.fyGrandTotalMt > 0 ? computed.notAwardedGrandTotalMt / computed.fyGrandTotalMt : 0;
+  const notAwardedWtgSharePct =
+    computed.fyGrandTotalWtgs > 0
+      ? computed.notAwardedGrandTotalWtgs / computed.fyGrandTotalWtgs
+      : 0;
 
   return (
     <PageShell
@@ -556,9 +736,9 @@ function SteelVolumeAssessmentPage() {
             <Upload className="w-3.5 h-3.5" />
             Import MS Excel
           </Button>
-          <Button size="sm" variant="outline" onClick={handleExportCsv} className="h-9 text-xs gap-1.5">
+          <Button size="sm" variant="outline" onClick={handleExportExcel} className="h-9 text-xs gap-1.5">
             <Download className="w-3.5 h-3.5" />
-            Export CSV
+            Export Excel (.xlsx)
           </Button>
         </div>
       }
@@ -858,13 +1038,30 @@ function SteelVolumeAssessmentPage() {
                       <th className="px-3 py-2 text-right font-mono min-w-[92px] bg-[#092B50]">
                         {payload.activeSnapshot?.msVersion || "Total"}
                       </th>
-                      <th className="px-3 py-2 text-right font-mono min-w-[92px] bg-[#092B50]">
-                        {mode === "all"
-                          ? payload.activeSnapshot?.previousMsVersion || "Prev MS"
-                          : "FY Total"}
+                      <th
+                        className="px-3 py-2 text-right font-mono min-w-[96px] bg-[#092B50]"
+                        title={
+                          unit === "wtg" && mode === "all"
+                            ? "MS10 baseline is stored in MT only; showing Awarded WTGs in Tower mode"
+                            : undefined
+                        }
+                      >
+                        {unit === "mt"
+                          ? mode === "all"
+                            ? payload.activeSnapshot?.previousMsVersion || "Prev MS"
+                            : "FY Total"
+                          : mode === "all"
+                            ? "Awarded"
+                            : "FY Total"}
                       </th>
-                      <th className="px-3 py-2 text-right font-mono min-w-[78px] bg-[#092B50]">
-                        {mode === "all" ? "Change" : "Open %"}
+                      <th className="px-3 py-2 text-right font-mono min-w-[82px] bg-[#092B50]">
+                        {unit === "mt"
+                          ? mode === "all"
+                            ? "Change"
+                            : "Open %"
+                          : mode === "all"
+                            ? "Open"
+                            : "Open %"}
                       </th>
                     </tr>
                     <tr className="bg-blue-50/70 dark:bg-blue-950/30 text-[10px] text-blue-900 dark:text-blue-200 border-b border-border/60">
@@ -894,7 +1091,14 @@ function SteelVolumeAssessmentPage() {
                     {computed.regions.map((row) => {
                       const vals = unit === "mt" ? row.monthlyMt : row.monthlyWtgs;
                       const tot = unit === "mt" ? row.totalMt : row.totalWtgs;
-                      const openPct = row.fyTotalMt > 0 ? row.totalMt / row.fyTotalMt : 0;
+                      const openPct =
+                        unit === "mt"
+                          ? row.fyTotalMt > 0
+                            ? row.totalMt / row.fyTotalMt
+                            : 0
+                          : row.fyTotalWtgs > 0
+                            ? row.totalWtgs / row.fyTotalWtgs
+                            : 0;
                       return (
                         <tr
                           key={row.region}
@@ -920,22 +1124,36 @@ function SteelVolumeAssessmentPage() {
                             {unit === "mt" ? fmtMt(tot) : fmtWtg(tot)}
                           </td>
                           <td className="px-3 py-2 text-right font-mono text-muted-foreground bg-muted/10">
-                            {mode === "all" ? fmtMt(row.previousTotalMt) : fmtMt(row.fyTotalMt)}
+                            {unit === "mt"
+                              ? mode === "all"
+                                ? fmtMt(row.previousTotalMt)
+                                : fmtMt(row.fyTotalMt)
+                              : mode === "all"
+                                ? fmtWtg(row.awardedWtgs)
+                                : fmtWtg(row.fyTotalWtgs)}
                           </td>
                           <td className="px-3 py-2 text-right font-mono font-semibold bg-muted/10">
-                            {mode === "all" ? (
-                              <span
-                                className={
-                                  row.changePct === null
-                                    ? "text-muted-foreground"
-                                    : row.changePct > 0.05
-                                      ? "text-amber-600"
-                                      : row.changePct < -0.05
-                                        ? "text-emerald-600"
-                                        : "text-muted-foreground"
-                                }
-                              >
-                                {fmtPct(row.changePct, true)}
+                            {unit === "mt" ? (
+                              mode === "all" ? (
+                                <span
+                                  className={
+                                    row.changePct === null
+                                      ? "text-muted-foreground"
+                                      : row.changePct > 0.05
+                                        ? "text-amber-600"
+                                        : row.changePct < -0.05
+                                          ? "text-emerald-600"
+                                          : "text-muted-foreground"
+                                  }
+                                >
+                                  {fmtPct(row.changePct, true)}
+                                </span>
+                              ) : (
+                                <span className="text-foreground">{fmtPct(openPct)}</span>
+                              )
+                            ) : mode === "all" ? (
+                              <span className="text-amber-700 dark:text-amber-400">
+                                {fmtWtg(row.notAwardedWtgs)}
                               </span>
                             ) : (
                               <span className="text-foreground">{fmtPct(openPct)}</span>
@@ -961,14 +1179,22 @@ function SteelVolumeAssessmentPage() {
                         {unit === "mt" ? fmtMt(computed.grandTotalMt) : fmtWtg(computed.grandTotalWtgs)}
                       </td>
                       <td className="px-3 py-2.5 text-right font-mono text-muted-foreground">
-                        {mode === "all"
-                          ? fmtMt(computed.previousGrandTotalMt)
-                          : fmtMt(computed.fyGrandTotalMt)}
+                        {unit === "mt"
+                          ? mode === "all"
+                            ? fmtMt(computed.previousGrandTotalMt)
+                            : fmtMt(computed.fyGrandTotalMt)
+                          : mode === "all"
+                            ? fmtWtg(computed.awardedGrandTotalWtgs)
+                            : fmtWtg(computed.fyGrandTotalWtgs)}
                       </td>
                       <td className="px-3 py-2.5 text-right font-mono">
-                        {mode === "all"
-                          ? fmtPct(computed.grandChangePct, true)
-                          : fmtPct(notAwardedSharePct)}
+                        {unit === "mt"
+                          ? mode === "all"
+                            ? fmtPct(computed.grandChangePct, true)
+                            : fmtPct(notAwardedSharePct)
+                          : mode === "all"
+                            ? fmtWtg(computed.notAwardedGrandTotalWtgs)
+                            : fmtPct(notAwardedWtgSharePct)}
                       </td>
                     </tr>
                   </tfoot>
@@ -1146,17 +1372,30 @@ function SteelVolumeAssessmentPage() {
                     Steel CRA Contracts &amp; Consumption Ledger ({payload.activeSnapshot?.planYear || 2027})
                   </h3>
                   <p className="text-[11.5px] text-muted-foreground">
-                    Live database-backed CRA contract capacities and consumption feeding the corridor balance above.
+                    Contract CRA capacity tracked separately from supplier SPOT allocations; link contracts to auto-sync awarded project consumption.
                   </p>
                 </div>
-                <Button
-                  size="sm"
-                  onClick={openAddCra}
-                  className="h-8 text-xs gap-1.5 bg-[#0D3A6B] hover:bg-[#0A2E55] text-white"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Add CRA Entry
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={syncingCras}
+                    onClick={() => void handleSyncCraConsumption()}
+                    className="h-8 text-xs gap-1.5"
+                    title="Pull assigned awarded project tonnage (excluding SPOT allocations) for all linked Steel contracts"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${syncingCras ? "animate-spin" : ""}`} />
+                    {syncingCras ? "Syncing..." : "Sync from Awarded Projects"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={openAddCra}
+                    className="h-8 text-xs gap-1.5 bg-[#0D3A6B] hover:bg-[#0A2E55] text-white"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add CRA Entry
+                  </Button>
+                </div>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-xs border-collapse">
@@ -1164,7 +1403,8 @@ function SteelVolumeAssessmentPage() {
                     <tr className="bg-muted/60 text-[10.5px] uppercase text-muted-foreground border-b border-border">
                       <th className="px-3 py-2 text-left">CRA Region</th>
                       <th className="px-3 py-2 text-left">Contract</th>
-                      <th className="px-3 py-2 text-right">Volume (MT)</th>
+                      <th className="px-3 py-2 text-right">CRA Vol (MT)</th>
+                      <th className="px-3 py-2 text-right">SPOT Alloc (MT)</th>
                       <th className="px-3 py-2 text-right">Before (MT)</th>
                       <th className="px-3 py-2 text-right">Current Month</th>
                       <th className="px-3 py-2 text-right">Total Consumed</th>
@@ -1192,11 +1432,19 @@ function SteelVolumeAssessmentPage() {
                               <div className="text-[10px] text-emerald-700 dark:text-emerald-400 flex items-center gap-1 font-normal">
                                 <Link2 className="w-2.5 h-2.5" />
                                 Linked: {linked.contractName}
+                                {c.autoTrackedContractMt > 0 && (
+                                  <span className="ml-1 font-mono text-blue-700 dark:text-blue-400">
+                                    (Auto: {fmtMt(c.autoTrackedContractMt)} MT)
+                                  </span>
+                                )}
                               </div>
                             )}
                           </td>
                           <td className="px-3 py-2 text-right font-mono font-semibold">
                             {fmtMt(c.volumeForYearMt)}
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono text-amber-700 dark:text-amber-400">
+                            {c.spotAllocationMt > 0 ? fmtMt(c.spotAllocationMt) : "—"}
                           </td>
                           <td className="px-3 py-2 text-right font-mono text-muted-foreground">
                             {fmtMt(c.consumedBeforeMt)}
@@ -1536,13 +1784,24 @@ function SteelVolumeAssessmentPage() {
               </select>
             </div>
             <div className="space-y-1">
-              <label className="font-semibold block">Volume for Year (MT)</label>
+              <label className="font-semibold block">Contract CRA Volume (MT)</label>
               <Input
                 type="number"
                 min={0}
                 value={craForm.volumeForYearMt}
                 onChange={(e) => setCraForm((p) => ({ ...p, volumeForYearMt: e.target.value }))}
                 className="h-8 text-xs font-mono"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="font-semibold block">Separate SPOT Allocation (MT)</label>
+              <Input
+                type="number"
+                min={0}
+                value={craForm.spotAllocationMt}
+                onChange={(e) => setCraForm((p) => ({ ...p, spotAllocationMt: e.target.value }))}
+                className="h-8 text-xs font-mono"
+                title="Tracked separately so SPOT volumes do not affect CRA contract consumption"
               />
             </div>
             <div className="space-y-1">

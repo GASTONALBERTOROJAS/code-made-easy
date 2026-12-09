@@ -881,7 +881,7 @@ function ProjectsPage() {
                                         setAssignForm(prev => ({ ...prev, [p.id]: { ...form, saving: true } }));
                                         try {
                                           const selectedContract = contracts.find((c: any) => c.id === form.contractId);
-                                          const result = await saveProjectAssignment({
+                                            const result = await saveProjectAssignment({
                                             data: {
                                               projectKey: p.id,
                                               towerModel: form.towerModel,
@@ -890,6 +890,7 @@ function ProjectsPage() {
                                               contractId: form.contractId,
                                               numTowersAssigned: form.numTowers,
                                               supplierCountry: selectedContract?.supplierCountry || "",
+                                              allocationType: (form as { allocationType?: "contract" | "spot" }).allocationType === "spot" ? "spot" : "contract",
                                             }
                                           });
                                           const newAssignment = {
@@ -900,6 +901,7 @@ function ProjectsPage() {
                                             towerManufacturerCountry: form.towerManufacturerCountry,
                                             contractId: form.contractId,
                                             numTowersAssigned: form.numTowers,
+                                            allocationType: result.allocationType,
                                             cbamApplies: result.cbamApplies,
                                             cbamCost: null,
                                           };
@@ -1048,6 +1050,26 @@ function ProjectsPage() {
                                                 </Select>
                                               </div>
 
+                                              {/* Allocation Type: Contract CRA vs Separate SPOT */}
+                                              <div>
+                                                <label className="text-[10px] uppercase text-muted-foreground font-semibold mb-1 block">
+                                                  Allocation Scope
+                                                </label>
+                                                <select
+                                                  value={(form as { allocationType?: "contract" | "spot" }).allocationType || "contract"}
+                                                  onChange={(e) =>
+                                                    setAssignForm(prev => ({
+                                                      ...prev,
+                                                      [p.id]: { ...form, allocationType: e.target.value as "contract" | "spot" },
+                                                    }))
+                                                  }
+                                                  className="w-full h-7 px-2 text-[11px] rounded border border-input bg-background focus:outline-none focus:ring-1 focus:ring-primary"
+                                                >
+                                                  <option value="contract">Contract CRA (consumes contract volume)</option>
+                                                  <option value="spot">SPOT Allocation (separate — does not affect CRA)</option>
+                                                </select>
+                                              </div>
+
                                               {/* Number of towers */}
                                               <div>
                                                 <label className="text-[10px] uppercase text-muted-foreground font-semibold mb-1 flex items-center justify-between">
@@ -1095,6 +1117,11 @@ function ProjectsPage() {
                                                         <div className="text-[10px] text-muted-foreground truncate">{c?.supplierName || a.contractId} · {a.numTowersAssigned}x {t("steel.projects.towers" as never) || "towers"}</div>
                                                       </div>
                                                       <div className="flex items-center gap-1 shrink-0">
+                                                        {a.allocationType === "spot" && (
+                                                          <span className="text-[9px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300 border border-amber-300 dark:border-amber-700 px-1.5 py-0.5 rounded-full">
+                                                            SPOT
+                                                          </span>
+                                                        )}
                                                         {a.cbamApplies && (
                                                           <span className="text-[9px] font-bold bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400 border border-orange-300 dark:border-orange-700 px-1.5 py-0.5 rounded-full">
                                                             ⚠ CBAM

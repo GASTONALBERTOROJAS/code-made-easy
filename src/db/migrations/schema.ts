@@ -197,6 +197,7 @@ export const dbSteelProjectAssignments = schema03Entrega.table("db_steel_project
 	towerManufacturerCountry: text("tower_manufacturer_country"),
 	contractId: text("contract_id").references(() => dbSteelContracts.id, { onDelete: "cascade" }),
 	numTowersAssigned: bigint("num_towers_assigned", { mode: "number" }),
+	allocationType: text("allocation_type").notNull().default("contract"), // 'contract' | 'spot'
 	cbamApplies: boolean("cbam_applies").default(false),
 	cbamCost: real("cbam_cost"),
 });
@@ -1456,6 +1457,7 @@ export const dbSteelVolumeCras = schema03Entrega.table("db_steel_volume_cras", {
   contractName: text("contract_name").notNull(),
   linkedSteelContractId: text("linked_steel_contract_id"),
   volumeForYearMt: real("volume_for_year_mt").notNull().default(0),
+  spotAllocationMt: real("spot_allocation_mt").notNull().default(0),
   consumedBeforeMt: real("consumed_before_mt").notNull().default(0),
   consumedCurrentMonthMt: real("consumed_current_month_mt").notNull().default(0),
   totalConsumedMt: real("total_consumed_mt").notNull().default(0),

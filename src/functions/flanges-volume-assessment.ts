@@ -42,7 +42,7 @@ export const getFlangesVolumeAssessment = createServerFn({ method: "GET" })
     const snapshots = await db
       .select()
       .from(dbSteelVolumeSnapshots)
-      .orderBy(desc(dbSteelVolumeSnapshots.planYear), desc(dbSteelVolumeSnapshots.createdAt));
+      .orderBy(asc(dbSteelVolumeSnapshots.planYear), desc(dbSteelVolumeSnapshots.createdAt));
 
     if (snapshots.length === 0) {
       return {
