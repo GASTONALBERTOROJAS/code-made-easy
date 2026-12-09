@@ -1031,28 +1031,7 @@ function ProjectsPage() {
                                                 </Select>
                                               </div>
 
-                                              {/* Contract selector */}
-                                              <div>
-                                                <label className="text-[10px] uppercase text-muted-foreground font-semibold mb-1 block">{t("steel.projects.table.contracts" as never) || "Contracts"}</label>
-                                                <Select
-                                                  value={form.contractId}
-                                                  onValueChange={(val) => setAssignForm(prev => ({ ...prev, [p.id]: { ...form, contractId: val } }))}
-                                                >
-                                                  <SelectTrigger className="h-7 text-[11px]">
-                                                    <SelectValue placeholder={t("steel.projects.selectContract" as never) || "Select Contract"} />
-                                                  </SelectTrigger>
-                                                  <SelectContent>
-                                                    {contracts.filter((c: any) => c.status === "active").map((c: any) => (
-                                                      <SelectItem key={c.id} value={c.id} className="text-[11px]">
-                                                        {c.supplierName} ({c.supplierCountry}) — {c.contractName}
-                                                      </SelectItem>
-                                                    ))}
-                                                  </SelectContent>
-                                                </Select>
-                                              </div>
-
-                                              {/* Number of towers */}
-                                              {/* Allocation Type: Contract CRA vs Separate SPOT */}
+                                              {/* Allocation Scope (Contract CRA vs Separate SPOT) */}
                                               <div>
                                                 <label className="text-[10px] uppercase text-muted-foreground font-semibold mb-1 block">
                                                   Allocation Scope
@@ -1068,10 +1047,62 @@ function ProjectsPage() {
                                                   className="w-full h-7 px-2 text-[11px] rounded border border-input bg-background focus:outline-none focus:ring-1 focus:ring-primary"
                                                 >
                                                   <option value="contract">Contract CRA (consumes contract volume)</option>
-                                                  <option value="spot">SPOT Allocation (separate — does not affect CRA)</option>
+                                                  <option value="spot">SPOT Allocation (by supplier — excludes CRA)</option>
                                                 </select>
                                               </div>
 
+                                              {/* Contract or Steel Supplier (SPOT) selector */}
+                                              {(() => {
+                                                const isSpotScope =
+                                                  (form as { allocationType?: "contract" | "spot" }).allocationType === "spot";
+                                                const activeList = contracts.filter((c: any) => c.status === "active");
+                                                const options = isSpotScope
+                                                  ? activeList.filter(
+                                                      (c: any, idx: number, arr: any[]) =>
+                                                        arr.findIndex(
+                                                          (x: any) =>
+                                                            (x.supplierName || "").trim().toLowerCase() ===
+                                                            (c.supplierName || "").trim().toLowerCase()
+                                                        ) === idx
+                                                    )
+                                                  : activeList;
+                                                return (
+                                                  <div>
+                                                    <label className="text-[10px] uppercase text-muted-foreground font-semibold mb-1 block">
+                                                      {isSpotScope
+                                                        ? "Steel Supplier (SPOT)"
+                                                        : t("steel.projects.table.contracts" as never) || "Contract"}
+                                                    </label>
+                                                    <Select
+                                                      value={form.contractId}
+                                                      onValueChange={(val) =>
+                                                        setAssignForm(prev => ({ ...prev, [p.id]: { ...form, contractId: val } }))
+                                                      }
+                                                    >
+                                                      <SelectTrigger className="h-7 text-[11px]">
+                                                        <SelectValue
+                                                          placeholder={
+                                                            isSpotScope
+                                                              ? "Select Steel Supplier"
+                                                              : t("steel.projects.selectContract" as never) || "Select Contract"
+                                                          }
+                                                        />
+                                                      </SelectTrigger>
+                                                      <SelectContent>
+                                                        {options.map((c: any) => (
+                                                          <SelectItem key={c.id} value={c.id} className="text-[11px]">
+                                                            {isSpotScope
+                                                              ? `${c.supplierName} (${c.supplierCountry})`
+                                                              : `${c.supplierName} (${c.supplierCountry}) — ${c.contractName}`}
+                                                          </SelectItem>
+                                                        ))}
+                                                      </SelectContent>
+                                                    </Select>
+                                                  </div>
+                                                );
+                                              })()}
+
+                                              {/* Number of towers */}
                                               <div>
                                                 <label className="text-[10px] uppercase text-muted-foreground font-semibold mb-1 flex items-center justify-between">
                                                   <span>{t("steel.projects.towersToAssign" as never) || "Towers"}</span>
@@ -1115,7 +1146,12 @@ function ProjectsPage() {
                                                     <div className="flex items-start justify-between gap-1">
                                                       <div className="flex-1 min-w-0">
                                                         <div className="text-[10.5px] font-mono font-semibold text-foreground truncate">{a.towerModel}</div>
-                                                        <div className="text-[10px] text-muted-foreground truncate">{c?.supplierName || a.contractId} · {a.numTowersAssigned}x {t("steel.projects.towers" as never) || "towers"}</div>
+                                                        <div className="text-[10px] text-muted-foreground truncate">
+                                                          {a.allocationType === "spot"
+                                                            ? `SPOT · ${c?.supplierName || "Supplier"}`
+                                                            : `${c?.supplierName || a.contractId}${c?.contractName ? ` (${c.contractName})` : ""}`}{" "}
+                                                          · {a.numTowersAssigned}x {t("steel.projects.towers" as never) || "towers"}
+                                                        </div>
                                                       </div>
                                                       <div className="flex items-center gap-1 shrink-0">
                                                         {a.allocationType === "spot" && (
