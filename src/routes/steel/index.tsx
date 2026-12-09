@@ -385,7 +385,7 @@ function SteelDashboard() {
     });
   }, [consumptionMonths, visibleContractsForChart]);
 
-  // Real Live Alerts (ZERO mock notifications)
+  // Operational alerts computed from contracts, projects, and MTF coverage
   const liveAlerts = useMemo<LiveAlert[]>(() => {
     const alerts: LiveAlert[] = [];
 

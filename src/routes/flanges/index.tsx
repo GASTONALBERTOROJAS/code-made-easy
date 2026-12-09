@@ -374,7 +374,7 @@ function FlangesDashboard() {
     [consumptionMonths, visibleContractsForChart]
   );
 
-  // Live Operational Alerts (0 mock data)
+  // Operational alerts computed from contracts, projects, and demand coverage
   const liveAlerts = useMemo<LiveAlert[]>(() => {
     const alerts: LiveAlert[] = [];
 

@@ -1,7 +1,8 @@
 """
-VEGA ERP — MTF Tower Development Repository ETL Extractor
+VEGA ERP - MTF Tower Development Repository ETL Extractor
 ---------------------------------------------------------
-Traverses: C:\\Users\\RojasG1\\OneDrive - Nordex SE\\MTF Tower Development - Outbound - Documents
+Traverses the MTF Tower Development outbound directory provided via CLI arg
+or MTF_ROOT_DIR environment variable.
 
 Priority per (Tower Folder, Design Norm [IEC | DIBt]):
   1. Final Tower Drawing PDF (plus companion For Procurement Excel when available)
@@ -36,7 +37,7 @@ import pymupdf
 
 warnings.filterwarnings("ignore", category=UserWarning, module="openpyxl")
 
-DEFAULT_MTF_ROOT = r"C:\Users\RojasG1\OneDrive - Nordex SE\MTF Tower Development - Outbound - Documents"
+DEFAULT_MTF_ROOT = os.environ.get("MTF_ROOT_DIR", "")
 DEFAULT_OUTPUT_JSON = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "mtf_towers_extracted.json")
 
 META_FOLDERS = {
@@ -1269,5 +1270,7 @@ def run_extraction(mtf_root: str, output_json: str) -> None:
 
 if __name__ == "__main__":
     root_arg = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_MTF_ROOT
+    if not root_arg:
+        sys.exit("Usage: python scripts/extract_mtf_towers.py <mtf_root_dir> [output_json] (or set MTF_ROOT_DIR)")
     out_arg = sys.argv[2] if len(sys.argv) > 2 else DEFAULT_OUTPUT_JSON
     run_extraction(root_arg, out_arg)

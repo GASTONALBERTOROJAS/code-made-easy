@@ -181,9 +181,8 @@ function sumArr(arr: number[]): number {
 }
 
 /**
- * Pure Volume Assessment computation engine (0 mock data).
- * Mirrors both "Volume assessment -Steel" (mode='all') and
- * "Volume assessment -Steel (Not A" (mode='not_awarded') formulas.
+ * Volume Assessment computation engine for Full Year (mode='all') and
+ * Not Awarded (mode='not_awarded') demand and CRA corridor balances.
  */
 export function computeSteelVolumeAssessment(
   lines: SteelVolumeLineInput[],
