@@ -767,7 +767,8 @@ function ProjectsPage() {
                                     </div>
 
                                     {/* 3. Especificaciones (BOM / Specs) */}
-                                    <div className="space-y-1.5 bg-card/60 p-3 rounded-lg border border-border/60">                                      <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold flex items-center gap-1 mb-1">
+                                    <div className="space-y-1.5 bg-card/60 p-3 rounded-lg border border-border/60">
+                                      <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold flex items-center gap-1 mb-1">
                                         <Package className="h-3.5 w-3.5 text-primary" /> 
                                         {lang === "es" ? "Especificaciones Acero" : "Steel Specifications"}
                                       </span>
@@ -881,7 +882,7 @@ function ProjectsPage() {
                                         setAssignForm(prev => ({ ...prev, [p.id]: { ...form, saving: true } }));
                                         try {
                                           const selectedContract = contracts.find((c: any) => c.id === form.contractId);
-                                            const result = await saveProjectAssignment({
+                                          const result = await saveProjectAssignment({
                                             data: {
                                               projectKey: p.id,
                                               towerModel: form.towerModel,
@@ -901,8 +902,8 @@ function ProjectsPage() {
                                             towerManufacturerCountry: form.towerManufacturerCountry,
                                             contractId: form.contractId,
                                             numTowersAssigned: form.numTowers,
-                                            allocationType: result.allocationType,
                                             cbamApplies: result.cbamApplies,
+                                            allocationType: result.allocationType,
                                             cbamCost: null,
                                           };
                                           setAssignments(prev => [...prev.filter((a: any) => a.id !== result.id), newAssignment]);
@@ -1050,6 +1051,7 @@ function ProjectsPage() {
                                                 </Select>
                                               </div>
 
+                                              {/* Number of towers */}
                                               {/* Allocation Type: Contract CRA vs Separate SPOT */}
                                               <div>
                                                 <label className="text-[10px] uppercase text-muted-foreground font-semibold mb-1 block">
@@ -1070,7 +1072,6 @@ function ProjectsPage() {
                                                 </select>
                                               </div>
 
-                                              {/* Number of towers */}
                                               <div>
                                                 <label className="text-[10px] uppercase text-muted-foreground font-semibold mb-1 flex items-center justify-between">
                                                   <span>{t("steel.projects.towersToAssign" as never) || "Towers"}</span>
@@ -1324,7 +1325,7 @@ function ProjectsPage() {
             )}
           </Card>
         </TabsContent>
-      </Tabs>
-    </PageShell>
+      </Tabs >
+    </PageShell >
   );
 }
