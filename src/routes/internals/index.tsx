@@ -1000,7 +1000,7 @@ function InternalsDashboard() {
                           {p.location} · {p.country}
                         </td>
                         <td className="px-4 py-3 text-right font-mono font-medium">
-                          {p.leadWeeks} sem
+                          {p.leadWeeks} wks
                         </td>
                         <td className="px-4 py-3 text-center">
                           <span
@@ -1008,9 +1008,9 @@ function InternalsDashboard() {
                               statusTone[p.status]
                             }`}
                           >
-                            {p.status === "onTrack" && "En Curso"}
-                            {p.status === "atRisk" && "En Riesgo"}
-                            {p.status === "delayed" && "Retrasado"}
+                            {p.status === "onTrack" && "On Track"}
+                            {p.status === "atRisk" && "At Risk"}
+                            {p.status === "delayed" && "Delayed"}
                           </span>
                         </td>
                       </tr>
@@ -1200,7 +1200,7 @@ function AddSupplierDialog({ onAdd }: { onAdd: (s: Supplier) => void }) {
           </div>
           <div className="grid gap-2 mt-2 border-t border-border pt-4">
             <div className="flex items-center justify-between">
-              <Label className="text-[12px]">Descuentos por Cantidad (Opcional)</Label>
+              <Label className="text-[12px]">Volume Discounts (Optional)</Label>
               <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-[11px]" onClick={() => setShowDiscounts(!showDiscounts)}>
                 {showDiscounts ? "Hide" : <><Plus className="h-3 w-3 mr-1"/> Add</>}
               </Button>
@@ -1210,7 +1210,7 @@ function AddSupplierDialog({ onAdd }: { onAdd: (s: Supplier) => void }) {
                 {discounts.map((d, i) => (
                   <div key={i} className="flex gap-2 items-center">
                     <Input placeholder="Min. Qty (e.g. 100)" className="h-8 text-[12px]" value={d.qty} onChange={(e) => updateDiscount(i, 'qty', e.target.value)} />
-                    <Input placeholder="% Desc. (ej. 5)" className="h-8 text-[12px]" value={d.discount} onChange={(e) => updateDiscount(i, 'discount', e.target.value)} />
+                    <Input placeholder="% Disc. (e.g. 5)" className="h-8 text-[12px]" value={d.discount} onChange={(e) => updateDiscount(i, 'discount', e.target.value)} />
                     <Button type="button" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-danger" onClick={() => removeDiscount(i)}><Trash2 className="h-3.5 w-3.5"/></Button>
                   </div>
                 ))}
@@ -2233,7 +2233,7 @@ function RegionsPanel() {
                         {p.location} · {p.country}
                       </td>
                       <td className="px-4 py-3 text-right font-mono font-medium">
-                        {p.leadWeeks} sem
+                        {p.leadWeeks} wks
                       </td>
                       <td className="px-4 py-3 text-center">
                         <span
@@ -2241,9 +2241,9 @@ function RegionsPanel() {
                             statusTone[p.status]
                           }`}
                         >
-                          {p.status === "onTrack" && "En Curso"}
-                          {p.status === "atRisk" && "En Riesgo"}
-                          {p.status === "delayed" && "Retrasado"}
+                          {p.status === "onTrack" && "On Track"}
+                          {p.status === "atRisk" && "At Risk"}
+                          {p.status === "delayed" && "Delayed"}
                         </span>
                       </td>
                     </tr>

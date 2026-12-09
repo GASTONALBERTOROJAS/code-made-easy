@@ -1229,7 +1229,7 @@ function ConversionProjectsPage() {
                                     <span className="text-[10px] font-semibold text-blue-700 dark:text-blue-400 uppercase tracking-wider border-b border-blue-500/20 pb-1">Estimated Assigned Cost</span>
                                     
                                     <div className="flex flex-col gap-1 mt-1 text-xs text-foreground/80">
-                                      <span className="font-semibold text-[10px] uppercase text-blue-700/80 dark:text-blue-400/80 mb-0.5">Desglose por Tonelada:</span>
+                                      <span className="font-semibold text-[10px] uppercase text-blue-700/80 dark:text-blue-400/80 mb-0.5">Breakdown per Ton:</span>
                                       <div className="flex justify-between items-center pl-2">
                                         <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-blue-500/50"></span>Base Price:</span>
                                         <span className="font-mono">{basePrice.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / t</span>
@@ -1239,7 +1239,7 @@ function ConversionProjectsPage() {
                                         <span className="font-mono">{surcharges.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / t</span>
                                       </div>
                                       <div className="flex justify-between items-center pl-2">
-                                        <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-blue-500/50"></span>Flete:</span>
+                                        <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-blue-500/50"></span>Freight:</span>
                                         <span className="font-mono">{freight.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / t</span>
                                       </div>
                                     </div>
@@ -1248,7 +1248,7 @@ function ConversionProjectsPage() {
                                       <span className="text-xs font-mono font-bold text-blue-700 dark:text-blue-400">{unitCost.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / t</span>
                                     </div>
                                     <div className="flex justify-between items-center mt-1 pt-1.5 border-t border-blue-500/20">
-                                      <span className="text-sm font-bold text-blue-700 dark:text-blue-400">Total del Lote ({a.assignedQty?.toLocaleString()} t)</span>
+                                      <span className="text-sm font-bold text-blue-700 dark:text-blue-400">Batch Total ({a.assignedQty?.toLocaleString()} t)</span>
                                       <span className="text-sm font-mono font-bold text-blue-700 dark:text-blue-400">{totalCost.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'}</span>
                                     </div>
                                   </div>
@@ -1426,7 +1426,7 @@ function ConversionProjectsPage() {
                                         <span className="font-mono">{surcharges.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / set</span>
                                       </div>
                                       <div className="flex justify-between items-center pl-2">
-                                        <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-emerald-500/50"></span>Flete:</span>
+                                        <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-emerald-500/50"></span>Freight:</span>
                                         <span className="font-mono">{freight.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / set</span>
                                       </div>
                                     </div>
@@ -1435,7 +1435,7 @@ function ConversionProjectsPage() {
                                       <span className="text-xs font-mono font-bold text-emerald-700 dark:text-emerald-400">{unitCost.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / set</span>
                                     </div>
                                     <div className="flex justify-between items-center mt-1 pt-1.5 border-t border-emerald-500/20">
-                                      <span className="text-sm font-bold text-emerald-700 dark:text-emerald-400">Total del Lote ({a.assignedQty?.toLocaleString()} towers)</span>
+                                      <span className="text-sm font-bold text-emerald-700 dark:text-emerald-400">Batch Total ({a.assignedQty?.toLocaleString()} towers)</span>
                                       <span className="text-sm font-mono font-bold text-emerald-700 dark:text-emerald-400">{totalCost.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'}</span>
                                     </div>
                                   </div>
@@ -1646,7 +1646,7 @@ function ConversionProjectsPage() {
                                         <span className="font-mono">{surcharges.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / set</span>
                                       </div>
                                       <div className="flex justify-between items-center pl-2">
-                                        <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-amber-500/50"></span>Flete:</span>
+                                        <span className="flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-amber-500/50"></span>Freight:</span>
                                         <span className="font-mono">{freight.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / set</span>
                                       </div>
                                     </div>
@@ -1655,7 +1655,7 @@ function ConversionProjectsPage() {
                                       <span className="text-xs font-mono font-bold text-amber-700 dark:text-amber-400">{unitCost.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'} / set</span>
                                     </div>
                                     <div className="flex justify-between items-center mt-1 pt-1.5 border-t border-amber-500/20">
-                                      <span className="text-sm font-bold text-amber-700 dark:text-amber-400">Total del Lote ({a.assignedQty?.toLocaleString()} towers)</span>
+                                      <span className="text-sm font-bold text-amber-700 dark:text-amber-400">Batch Total ({a.assignedQty?.toLocaleString()} towers)</span>
                                       <span className="text-sm font-mono font-bold text-amber-700 dark:text-amber-400">{totalCost.toLocaleString()} {a.contractDetails.primaryCurrency || 'EUR'}</span>
                                     </div>
                                   </div>

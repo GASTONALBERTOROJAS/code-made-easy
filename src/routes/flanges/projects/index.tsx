@@ -2191,7 +2191,7 @@ function ProjectsPage() {
             })() : (
               <div className="p-16 text-center text-muted-foreground">
                 <CalendarDays className="h-10 w-10 text-muted-foreground/30 mx-auto mb-4" />
-                No hay datos de planificación mensual para los proyectos actuales.
+                No monthly planning data available for the current projects.
               </div>
             )}
           </Card>

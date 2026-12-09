@@ -158,7 +158,7 @@ function RulesPage() {
           <div className="flex items-center gap-3 flex-wrap">
             <Button variant="secondary" onClick={handleAutoAssign} className="bg-white border border-slate-200 text-slate-700 shadow-sm hover:bg-slate-50 transition-all gap-1.5 h-9">
               <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 4V2"/><path d="M15 16v-2"/><path d="M8 9h2"/><path d="M20 9h2"/><path d="M17.8 11.8l1.4 1.4"/><path d="M17.8 6.2l1.4-1.4"/><path d="M12.2 11.8l-1.4 1.4"/><path d="M12.2 6.2l-1.4-1.4"/><path d="m3 21 9-9"/><path d="M12.2 12.2l-1.4-1.4"/></svg>
-              Auto-Asignar
+              Auto-Assign
             </Button>
             {hasChanges && (
               <Button onClick={handleSave} disabled={isSaving} className="gap-2 h-9 bg-success hover:bg-success/90 text-white shadow-md animate-in fade-in zoom-in duration-300">
@@ -220,7 +220,7 @@ function RulesPage() {
                                       {rule.prioritizedContractIds.length > 0 && (
                                         <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded flex items-center gap-1">
                                           <div className="w-1.5 h-1.5 rounded-full bg-emerald-500"></div>
-                                          {rule.prioritizedContractIds.length} Asignados
+                                          {rule.prioritizedContractIds.length} Assigned
                                         </span>
                                       )}
                                     </div>
@@ -259,7 +259,7 @@ function RulesPage() {
                                     ) : (
                                       <div className="p-4 text-xs font-medium text-slate-500 text-center flex flex-col items-center gap-2">
                                         <Check className="h-6 w-6 text-emerald-500" />
-                                        Todos los contratos asignados
+                                        All contracts assigned
                                       </div>
                                     )}
                                   </DropdownMenuContent>
@@ -336,7 +336,7 @@ function RulesPage() {
                                     {t("steel.rules.emptyPriority" as never)}
                                   </p>
                                   <p className="text-[12px] text-slate-500 mt-1 max-w-sm">
-                                    Agrega contratos a este fabricante para establecer el orden de prioridad de suministro.
+                                    Add contracts to this manufacturer to define the supply priority order.
                                   </p>
                                 </div>
                               )}

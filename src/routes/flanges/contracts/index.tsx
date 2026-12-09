@@ -2075,12 +2075,12 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                   ) : incotermScope === "region" ? (
                     <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl text-[11.5px] text-slate-600 flex items-center gap-2">
                       <span className="text-base">ℹ️</span>
-                      <span>{t("flanges.contracts.new.scopeRegionDesc")}. Aparecerá un selector en la cabecera de cada región.</span>
+                      <span>{t("flanges.contracts.new.scopeRegionDesc")}. A selector will appear in each region header.</span>
                     </div>
                   ) : (
                     <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl text-[11.5px] text-slate-600 flex items-center gap-2">
                       <span className="text-base">ℹ️</span>
-                      <span>{t("flanges.contracts.new.scopeManufacturerDesc")}. Aparecerá un selector junto a cada fabricante en la lista.</span>
+                      <span>{t("flanges.contracts.new.scopeManufacturerDesc")}. A selector will appear next to each manufacturer in the list.</span>
                     </div>
                   )}
 

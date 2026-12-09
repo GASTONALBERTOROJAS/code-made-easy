@@ -54,7 +54,7 @@ function TableFacetedFilter({ title, options, selectedValues, onSelectedChange }
         <Command>
           <CommandInput placeholder={title} />
           <CommandList>
-            <CommandEmpty>No hay resultados.</CommandEmpty>
+            <CommandEmpty>No results found.</CommandEmpty>
             <CommandGroup>
               {options.map((option) => {
                 const isSelected = selectedValues.includes(option);
@@ -92,7 +92,7 @@ function TableFacetedFilter({ title, options, selectedValues, onSelectedChange }
                     onSelect={() => onSelectedChange([])}
                     className="justify-center text-center"
                   >
-                    Limpiar filtros
+                    Clear filters
                   </CommandItem>
                 </CommandGroup>
               </>

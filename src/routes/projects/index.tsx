@@ -175,7 +175,7 @@ function GlobalProjectsPage() {
                 onClick={() => setSelectedProjects([])}
                 className="h-9 px-2 text-xs text-muted-foreground"
               >
-                Limpiar filtros
+                Clear filters
               </Button>
             )}
 
@@ -290,7 +290,7 @@ function GlobalProjectsPage() {
                     </td>
                     <td className="px-4 py-4">
                       <span className="px-2.5 py-1 text-xs font-medium bg-secondary text-secondary-foreground rounded-full capitalize">
-                        {p.status || 'Desconocido'}
+                        {p.status || 'Unknown'}
                       </span>
                     </td>
                     <td className="px-4 py-4 text-muted-foreground">
@@ -312,7 +312,7 @@ function GlobalProjectsPage() {
                 {filtered.length === 0 && (
                   <tr>
                     <td colSpan={12} className="px-6 py-12 text-center text-muted-foreground">
-                      No se encontraron proyectos.
+                      No projects found.
                     </td>
                   </tr>
                 )}

@@ -670,14 +670,14 @@ function ProjectDetail() {
                   <p className="text-3xl font-light mt-2 text-foreground">
                     ~52.50 <span className="text-[15px] font-normal text-muted-foreground ml-1">EUR/t</span>
                   </p>
-                  <p className="text-[12px] text-muted-foreground mt-1.5 font-medium">Con recargos aplicados</p>
+                  <p className="text-[12px] text-muted-foreground mt-1.5 font-medium">With surcharges applied</p>
                 </div>
                 <div>
                   <p className="text-[11.5px] font-semibold text-warning-dark uppercase tracking-wider">Fabricator Quote</p>
                   <p className="text-3xl font-light mt-2 text-warning-dark">
                     {project.conversionPrice} <span className="text-[15px] font-normal opacity-70 ml-1">{project.conversionCurrency}/t</span>
                   </p>
-                  <p className="text-[12px] text-warning-dark/70 mt-1.5 font-medium">Aprox. ~{(project.conversionPrice / 1.10).toFixed(2)} EUR/t (FOREX 1.10)</p>
+                  <p className="text-[12px] text-warning-dark/70 mt-1.5 font-medium">Approx. ~{(project.conversionPrice / 1.10).toFixed(2)} EUR/t (FOREX 1.10)</p>
                 </div>
               </div>
 

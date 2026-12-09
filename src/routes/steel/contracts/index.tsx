@@ -1336,10 +1336,10 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
 
                   <div className="bg-muted/5 border border-border rounded-xl p-3.5 space-y-2.5 shadow-xs">
                     <div className="hidden md:grid grid-cols-[130px_110px_130px_1fr_40px] gap-3 px-3 pb-1 text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground">
-                      <div>{t("steel.contracts.details.basePrices.type") || "Tipo"}</div>
-                      <div className="text-center">{t("steel.contracts.details.currencies.title") || "Moneda"}</div>
-                      <div>{t("steel.contracts.details.basePrices.basePrice") || "Coste"} <span className="text-danger">*</span></div>
-                      <div>{t("steel.contracts.details.basePrices.condition") || "Condición / Detalle"}</div>
+                      <div>{t("steel.contracts.details.basePrices.type") || "Type"}</div>
+                      <div className="text-center">{t("steel.contracts.details.currencies.title") || "Currency"}</div>
+                      <div>{t("steel.contracts.details.basePrices.basePrice") || "Cost"} <span className="text-danger">*</span></div>
+                      <div>{t("steel.contracts.details.basePrices.condition") || "Condition / Detail"}</div>
                       <div></div>
                     </div>
 
@@ -1420,10 +1420,10 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                       <table className="w-full text-[12.5px]">
                         <thead className="bg-muted/40">
                           <tr className="text-left text-[10.5px] uppercase tracking-wider text-muted-foreground border-b border-border">
-                            <th className="px-3.5 py-2 font-semibold">{t("steel.contracts.details.surcharges.type") || "Tipo"}</th>
-                            <th className="px-3.5 py-2 font-semibold">{t("steel.contracts.details.surcharges.description") || "Descripción"}</th>
-                            <th className="px-3.5 py-2 font-semibold text-right">{t("steel.contracts.details.surcharges.value") || "Valor"}</th>
-                            <th className="px-3.5 py-2 font-semibold">{t("steel.contracts.details.surcharges.index") || "Índice / Fuente"}</th>
+                            <th className="px-3.5 py-2 font-semibold">{t("steel.contracts.details.surcharges.type") || "Type"}</th>
+                            <th className="px-3.5 py-2 font-semibold">{t("steel.contracts.details.surcharges.description") || "Description"}</th>
+                            <th className="px-3.5 py-2 font-semibold text-right">{t("steel.contracts.details.surcharges.value") || "Value"}</th>
+                            <th className="px-3.5 py-2 font-semibold">{t("steel.contracts.details.surcharges.index") || "Index / Source"}</th>
                             <th className="px-2 py-2 w-8"></th>
                           </tr>
                         </thead>
@@ -1437,7 +1437,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                               </td>
                               <td className="px-3.5 py-2.5 font-medium">{s.description}</td>
                               <td className="px-3.5 py-2.5 font-mono text-right font-semibold">
-                                {s.isIndexed ? (s.formula || "Fórmula") : `+${s.amount} ${s.currency || contractCurrency}/t`}
+                                {s.isIndexed ? (s.formula || "Formula") : `+${s.amount} ${s.currency || contractCurrency}/t`}
                               </td>
                               <td className="px-3.5 py-2.5 text-muted-foreground text-[11px]">
                                 {s.isIndexed ? `${s.indexSource || ""}` : "—"}
@@ -1536,7 +1536,7 @@ function NewContractDialog({ onAdd, contracts, manufacturersDb = [], suppliersDb
                   </div>
                   {isGlobalIncoterm ? (
                     <select value={incoterm} onChange={e => setIncoterm(e.target.value)} className="h-10 rounded-md border border-border bg-background px-3 text-[13px]">
-                      <option value="">Seleccionar...</option>
+                      <option value="">Select...</option>
                       {INCOTERMS.map(i => <option key={i} value={i}>{i}</option>)}
                     </select>
                   ) : (
@@ -1963,14 +1963,14 @@ function ContractsList() {
     });
 
     try {
-      const toastId = toast.loading("Duplicando contrato...");
+      const toastId = toast.loading("Duplicating contract...");
       const res = await createSteelContract({ data: cloned });
       cloned.id = res.id;
       setContracts([cloned, ...contracts]);
       await router.invalidate();
-      toast.success("Contrato duplicado correctamente", { id: toastId });
+      toast.success("Contract duplicated successfully", { id: toastId });
     } catch (err: any) {
-      toast.error(err.message || "Error al duplicar el contrato");
+      toast.error(err.message || "Error duplicating contract");
     }
   };
 
@@ -2104,7 +2104,7 @@ function ContractsList() {
                   setFilterRegions([]);
                 }}
                 className="h-8.5 flex items-center justify-center rounded-lg border-0 bg-destructive/10 px-3 text-[12.5px] font-medium text-destructive hover:bg-destructive/20 focus:ring-1 focus:ring-destructive/30 outline-none cursor-pointer transition-colors mr-1"
-                title="Limpiar filtros"
+                title="Clear filters"
               >
                 <FilterX className="h-3.5 w-3.5" />
               </button>

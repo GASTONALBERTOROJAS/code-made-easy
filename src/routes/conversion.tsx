@@ -7747,10 +7747,10 @@ function ConversionPage() {
           <SheetHeader className="mb-6 border-b border-border pb-4">
             <SheetTitle className="text-foreground flex items-center gap-2">
               <BarChart3 className="h-5 w-5 text-blue-400" />
-              Comparativa de Ofertas (TCO)
+              Bid Comparison (TCO)
             </SheetTitle>
             <SheetDescription className="text-muted-foreground">
-              Compara cotizaciones recibidas lado a lado para un mismo proyecto y adjudica al mejor
+              Compare received quotes side by side for the same project and award to the best
               bidder. Lowest prices are highlighted in green and highest in red.
             </SheetDescription>
           </SheetHeader>
@@ -7758,14 +7758,14 @@ function ConversionPage() {
           <div className="space-y-6">
             <div className="w-1/3 space-y-1.5">
               <label className="text-xs text-muted-foreground">
-                Seleccionar Proyecto a Comparar
+                Select Project to Compare
               </label>
               <select
                 value={compareSelectedProject}
                 onChange={(e) => setCompareSelectedProject(e.target.value)}
                 className="w-full h-9 bg-muted/50 rounded-md border border-border text-foreground px-2 focus:ring-primary"
               >
-                <option value="">-- Selecciona un Proyecto --</option>
+                <option value="">-- Select a Project --</option>
                 {projectsDB.map((p) => (
                   <option key={p.name} value={p.name}>
                     {p.name}
@@ -7955,7 +7955,7 @@ function ConversionPage() {
 
                 const CONVERSION_CATEGORIES = [
                   {
-                    name: "Materiales de Taller (Workshop Materials)",
+                    name: "Workshop Materials",
                     keys: [
                       "Material - Oil Platform",
                       "Material - Heavy Boiling Area",
@@ -7963,7 +7963,7 @@ function ConversionPage() {
                     ],
                   },
                   {
-                    name: "Corte, Conformado y Soldadura (Cutting & Welding Labour)",
+                    name: "Cutting & Welding Labour",
                     keys: [
                       "Labour - Cutting, Bevelling & Rolling",
                       "Labour - Longitudinal welding",
@@ -7972,7 +7972,7 @@ function ConversionPage() {
                     ],
                   },
                   {
-                    name: "Tratamiento Superficial, Montaje y Calidad (Finishing, Internals & QC)",
+                    name: "Finishing, Internals & QC",
                     keys: [
                       "Labour - Blasting and TSM",
                       "Labour - Painting",
@@ -7981,7 +7981,7 @@ function ConversionPage() {
                     ],
                   },
                   {
-                    name: "Gastos Generales y Margen (Overheads & Margin)",
+                    name: "Overheads & Margin",
                     keys: ["Mark-up, Profit, Overheads"],
                   },
                 ];
@@ -8765,7 +8765,7 @@ function ConversionPage() {
                                     </span>
                                   </span>
                                 ) : (
-                                  <span className="text-muted-foreground">Escribe o busca un proyecto del Master Schedule...</span>
+                                  <span className="text-muted-foreground">Type or search a Master Schedule project...</span>
                                 )}
                               </div>
                               <div className="flex items-center gap-1 shrink-0 ml-2">
@@ -8884,7 +8884,7 @@ function ConversionPage() {
                                             </Badge>
                                           ) : (
                                             <Badge variant="outline" className="text-[9px] px-1 py-0 h-4 bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30 shrink-0 font-bold uppercase">
-                                              Activo
+                                              Active
                                             </Badge>
                                           )}
                                           {p.installationCountry || p.country ? (
@@ -8895,7 +8895,7 @@ function ConversionPage() {
                                         </div>
                                         <div className="text-[11px] text-muted-foreground mt-0.5 flex items-center gap-2 flex-wrap">
                                           <span className={remaining === 0 ? "text-amber-500 font-medium" : "text-emerald-500 font-medium"}>
-                                            {remaining === 0 ? "0 WTG disponibles (Totalmente Asignado)" : `${remaining} de ${p.qty} WTG disponibles`}
+                                            {remaining === 0 ? "0 WTG available (Fully Assigned)" : `${remaining} of ${p.qty} WTG available`}
                                           </span>
                                           {p.towerManufacturer && p.towerManufacturer !== "-" && (
                                             <span className="text-muted-foreground/80">· TM: {p.towerManufacturer}</span>
@@ -13906,7 +13906,7 @@ function ConversionPage() {
                       <option value="En Revisión">Under Review</option>
                       <option value="Cotizado">Quoted</option>
                       <option value="Adjudicado">Awarded</option>
-                      <option value="No Asignado">No Asignado</option>
+                      <option value="No Asignado">Not Assigned</option>
                       <option value="Rechazado">Rejected</option>
                     </select>
                   </div>
@@ -13928,7 +13928,7 @@ function ConversionPage() {
                     {editRfqData.qty > maxAvailable && (
                       <p className="text-[10px] text-red-400">
                         Cannot award {editRfqData.qty} towers. Only {maxAvailable}{" "}
-                        disponibles.
+                        available.
                       </p>
                     )}
                   </div>
@@ -13938,7 +13938,7 @@ function ConversionPage() {
                         Edit Justification (Required)
                       </label>
                       <Input
-                        placeholder="Motivo del cambio..."
+                        placeholder="Reason for change..."
                         className="border-red-500/50 bg-background text-foreground"
                         value={editRfqData.justification || ""}
                         onChange={(e) =>
