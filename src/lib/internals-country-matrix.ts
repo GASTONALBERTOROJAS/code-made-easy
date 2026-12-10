@@ -404,11 +404,140 @@ export function resolveCountryPriceEntry(
 
 export interface ParsedMultiCountryRow {
   towerModel: string;
+  fullTowerName: string | null;
   sapCode: string | null;
   norm: string;
   countryPrices: CountryPricesMap;
   defaultPrice: number;
   defaultIncoterm: string;
+  productionTimeMinWeeks: number | null;
+  productionTimeMaxWeeks: number | null;
+}
+
+export function parseLeadTimeRange(raw: unknown): { min: number | null; max: number | null } {
+  if (raw === null || raw === undefined) return { min: null, max: null };
+  if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0 && raw <= 104) {
+    const v = Math.round(raw);
+    return { min: v, max: v };
+  }
+  const s = String(raw).trim();
+  if (!s) return { min: null, max: null };
+  const rangeMatch = s.match(/(\d+)\s*[-–—]\s*(\d+)/);
+  if (rangeMatch) {
+    const a = parseInt(rangeMatch[1], 10);
+    const b = parseInt(rangeMatch[2], 10);
+    if (!Number.isNaN(a) && !Number.isNaN(b) && a >= 0 && b <= 104) {
+      return { min: Math.min(a, b), max: Math.max(a, b) };
+    }
+  }
+  const singleMatch = s.match(/\b(\d+)\b/);
+  if (singleMatch) {
+    const v = parseInt(singleMatch[1], 10);
+    if (!Number.isNaN(v) && v >= 0 && v <= 104) {
+      return { min: v, max: v };
+    }
+  }
+  return { min: null, max: null };
+}
+
+export interface MultiCountryTemplateRowInput {
+  fullTowerName: string;
+  sapCode?: string | null;
+  norm?: string | null;
+  productionTimeMinWeeks?: number | null;
+  productionTimeMaxWeeks?: number | null;
+  countryPrices: CountryPricesMap;
+}
+
+export interface MultiCountryTemplateWorkbookData {
+  priceListRows: Array<Array<string | number | null>>;
+  instructionRows: Array<Array<string>>;
+  columnWidths: Array<{ wch: number }>;
+}
+
+/**
+ * Builds a clean, user-friendly, round-trip-editable multi-country Excel layout
+ * (used for both direct Export Excel and Download Template in the Import modal).
+ */
+export function buildMultiCountryTemplateSheetData(params: {
+  category: string;
+  supplierName: string;
+  countries: ReadonlyArray<{ country: string; incoterm: string }>;
+  rows: ReadonlyArray<MultiCountryTemplateRowInput>;
+  generatedDate?: string;
+}): MultiCountryTemplateWorkbookData {
+  const dateStr = params.generatedDate || new Date().toISOString().split("T")[0];
+  const countries =
+    params.countries.length > 0
+      ? params.countries
+      : CANONICAL_MATRIX_COUNTRIES.map((c) => ({ country: c, incoterm: "DAP" }));
+
+  const titleRow: Array<string | number | null> = [
+    `Nordex ERP (VEGA) — ${params.category} Price List`,
+    `Supplier: ${params.supplierName}`,
+    "Currency: EUR",
+    `Generated: ${dateStr}`,
+  ];
+  const hintRow: Array<string | number | null> = [
+    "Edit prices per country (EUR), SAP-No., Lead Time (e.g. 8-10 or 16-20), or Row 4 Incoterms (DAP/EXW/CPT/FCA/TBD), then upload back via Import Excel.",
+  ];
+  const headerRow: Array<string | number | null> = [
+    "Full Tower",
+    "SAP-No.",
+    "Norm",
+    "Lead Time (Weeks)",
+    ...countries.map((c) => c.country),
+  ];
+  const incotermRow: Array<string | number | null> = [
+    null,
+    null,
+    null,
+    null,
+    ...countries.map((c) => normalizeIncotermCode(c.incoterm)),
+  ];
+
+  const dataRows: Array<Array<string | number | null>> = params.rows.map((r) => {
+    const leadStr =
+      r.productionTimeMinWeeks != null && r.productionTimeMaxWeeks != null
+        ? r.productionTimeMinWeeks === r.productionTimeMaxWeeks
+          ? `${r.productionTimeMinWeeks}`
+          : `${r.productionTimeMinWeeks}-${r.productionTimeMaxWeeks}`
+        : "";
+    return [
+      r.fullTowerName,
+      r.sapCode && r.sapCode !== "-" ? r.sapCode : "",
+      (r.norm || "IEC").toUpperCase(),
+      leadStr,
+      ...countries.map((c) => {
+        const entry = r.countryPrices[c.country];
+        return entry && entry.price > 0 ? Math.round(entry.price * 100) / 100 : null;
+      }),
+    ];
+  });
+
+  const instructionRows: Array<Array<string>> = [
+    ["Field / Row", "How to edit before re-uploading to VEGA"],
+    ["Full Tower (Column A)", "Canonical Master Schedule tower name. Keep exact names so VEGA updates the right rows automatically."],
+    ["SAP-No. (Column B)", "Nordex SAP material number (e.g. 8021615-00)."],
+    ["Norm (Column C)", "Cable standard: IEC or UL."],
+    ["Lead Time (Weeks) (Column D)", "Manufacturing lead time range (e.g. 8-10 for IEC, 16-20 for UL) or a single number of weeks."],
+    ["Row 4 (Incoterms)", "Standard ICC Incoterm per destination country: DAP, EXW, CPT, FCA, DDP, or TBD."],
+    ["Country Columns (E onwards)", "Unit price in EUR per tower set. Leave empty if not offered for that country."],
+  ];
+
+  const columnWidths: Array<{ wch: number }> = [
+    { wch: 46 },
+    { wch: 15 },
+    { wch: 9 },
+    { wch: 18 },
+    ...countries.map((c) => ({ wch: Math.max(13, c.country.length + 3) })),
+  ];
+
+  return {
+    priceListRows: [titleRow, hintRow, headerRow, incotermRow, ...dataRows],
+    instructionRows,
+    columnWidths,
+  };
 }
 
 export interface MultiCountryParseResult {
@@ -445,17 +574,21 @@ function parseNum(val: unknown): number {
 export function parseMultiCountryPricelistRows(rows: unknown[][]): MultiCountryParseResult {
   let headerRowIdx = -1;
   let towerIdx = -1;
+  let towerIsFullName = false;
   let sapIdx = -1;
   let normIdx = -1;
   let obsoleteIdx = -1;
+  let leadTimeIdx = -1;
   let countryCols: Array<{ colIdx: number; country: string; incoterm: string }> = [];
 
   for (let r = 0; r < Math.min(rows.length, 12); r++) {
     const row = rows[r] || [];
     let tCol = -1;
+    let tIsFull = false;
     let sCol = -1;
     let nCol = -1;
     let oCol = -1;
+    let lCol = -1;
     const detectedCountries: Array<{ colIdx: number; country: string }> = [];
 
     for (let c = 0; c < row.length; c++) {
@@ -463,6 +596,11 @@ export function parseMultiCountryPricelistRows(rows: unknown[][]): MultiCountryP
       if (!rawCell) continue;
       const lower = rawCell.toLowerCase();
 
+      if (tCol < 0 && (lower === "full tower" || lower === "full tower name")) {
+        tCol = c;
+        tIsFull = true;
+        continue;
+      }
       if (tCol < 0 && (lower === "tower" || lower === "tower model")) {
         tCol = c;
         continue;
@@ -479,6 +617,10 @@ export function parseMultiCountryPricelistRows(rows: unknown[][]): MultiCountryP
         oCol = c;
         continue;
       }
+      if (lCol < 0 && (lower.includes("lead time") || lower.includes("production time"))) {
+        lCol = c;
+        continue;
+      }
 
       const mappedCountry = normalizeMatrixCountryName(rawCell);
       if (mappedCountry && rawCell.length <= 24) {
@@ -489,9 +631,11 @@ export function parseMultiCountryPricelistRows(rows: unknown[][]): MultiCountryP
     if (tCol >= 0 && detectedCountries.length >= 3) {
       headerRowIdx = r;
       towerIdx = tCol;
+      towerIsFullName = tIsFull;
       sapIdx = sCol;
       normIdx = nCol;
       obsoleteIdx = oCol;
+      leadTimeIdx = lCol;
 
       const subRow = rows[r + 1] || [];
       const subTowerEmpty = !String(subRow[tCol] ?? "").trim();
@@ -540,6 +684,7 @@ export function parseMultiCountryPricelistRows(rows: unknown[][]): MultiCountryP
       ? String(row[sapIdx]).replace(/\u00a0/g, " ").trim() || null
       : null;
     const norm = normIdx >= 0 && row[normIdx] ? String(row[normIdx]).trim() : "IEC";
+    const leadRange = leadTimeIdx >= 0 ? parseLeadTimeRange(row[leadTimeIdx]) : { min: null, max: null };
 
     const countryPrices: CountryPricesMap = {};
     for (const cc of countryCols) {
@@ -558,11 +703,14 @@ export function parseMultiCountryPricelistRows(rows: unknown[][]): MultiCountryP
 
     items.push({
       towerModel,
+      fullTowerName: towerIsFullName ? towerModel : null,
       sapCode,
       norm,
       countryPrices,
       defaultPrice: germanyEntry.price,
       defaultIncoterm: germanyEntry.incoterm,
+      productionTimeMinWeeks: leadRange.min,
+      productionTimeMaxWeeks: leadRange.max,
     });
   }
 

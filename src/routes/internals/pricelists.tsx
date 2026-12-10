@@ -117,7 +117,11 @@ import {
 } from "@/functions/internals-logistics";
 import type { InternalsComponentDef, InternalsLogisticsContract, InternalsLogisticsTier } from "@/lib/types";
 import { filterLogisticsContractsByCategory } from "@/lib/internals-isolation";
-import { normalizeMatrixCountryName, parseMultiCountryPricelistRows } from "@/lib/internals-country-matrix";
+import {
+  buildMultiCountryTemplateSheetData,
+  normalizeMatrixCountryName,
+  parseMultiCountryPricelistRows,
+} from "@/lib/internals-country-matrix";
 import {
   INTERNALS_COMPONENTS,
   INTERNALS_CATEGORIES,
@@ -945,6 +949,7 @@ function InternalsPriceListPage() {
               (supClean.includes("lynxeo") && s.toLowerCase().includes("lynxeo"))
           );
           targetSheetName =
+            wb.SheetNames.find((s) => s.toLowerCase() === "price_list" || s.toLowerCase() === "master") ||
             supSheet ||
             wb.SheetNames.find((s) => s.toLowerCase().includes("27") || s.toLowerCase().includes("final")) ||
             wb.SheetNames[0];
@@ -968,7 +973,7 @@ function InternalsPriceListPage() {
           for (const mc of multiCountryParse.items) {
             parsedItems.push({
               towerModel: mc.towerModel,
-              fullTowerName: null,
+              fullTowerName: mc.fullTowerName,
               componentName: activeCategory,
               sapCode: mc.sapCode,
               norm: mc.norm,
@@ -981,6 +986,8 @@ function InternalsPriceListPage() {
               salesPriceDapTurkey: mc.countryPrices["Turkey"]?.price ?? null,
               salesPriceDapChina: mc.countryPrices["China"]?.price ?? null,
               countryPrices: mc.countryPrices,
+              productionTimeMinWeeks: mc.productionTimeMinWeeks,
+              productionTimeMaxWeeks: mc.productionTimeMaxWeeks,
             });
           }
         } else if (isClampMatrix) {
@@ -1296,6 +1303,63 @@ function InternalsPriceListPage() {
     });
   };
 
+  const exportMultiCountryExcelFile = (supplierName: string, fileSuffix: "PriceList" | "Template") => {
+    const sourceRows = matrixData?.rows || [];
+    const countries = matrixData?.availableCountries || [];
+    const supLower = supplierName.trim().toLowerCase();
+
+    const templateData = buildMultiCountryTemplateSheetData({
+      category: activeCategory,
+      supplierName,
+      countries,
+      rows: sourceRows.map((r) => {
+        const matchingQuote =
+          Object.values(r.quotes || {}).find(
+            (q) =>
+              q.countryPrices &&
+              Object.keys(q.countryPrices).length > 0 &&
+              q.supplierName.trim().toLowerCase() === supLower
+          ) ||
+          Object.values(r.quotes || {}).find((q) => q.countryPrices && Object.keys(q.countryPrices).length > 0);
+        return {
+          fullTowerName: r.fullTowerName || r.towerModel,
+          sapCode: r.sapCode,
+          norm: r.norm,
+          productionTimeMinWeeks: r.productionTimeMinWeeks ?? null,
+          productionTimeMaxWeeks: r.productionTimeMaxWeeks ?? null,
+          countryPrices: matchingQuote?.countryPrices || {},
+        };
+      }),
+    });
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet(templateData.priceListRows);
+    ws["!cols"] = templateData.columnWidths;
+    // Apply 2-decimal number format to all country price cells (rows 5+, cols E+)
+    const range = XLSX.utils.decode_range(ws["!ref"] || "A1");
+    for (let r = 4; r <= range.e.r; r++) {
+      for (let c = 4; c <= range.e.c; c++) {
+        const addr = XLSX.utils.encode_cell({ r, c });
+        const cell = ws[addr];
+        if (cell && typeof cell.v === "number") {
+          cell.z = "#,##0.00";
+        }
+      }
+    }
+    XLSX.utils.book_append_sheet(wb, ws, "Price_List");
+
+    const wsGuide = XLSX.utils.aoa_to_sheet(templateData.instructionRows);
+    wsGuide["!cols"] = [{ wch: 30 }, { wch: 88 }];
+    XLSX.utils.book_append_sheet(wb, wsGuide, "Instructions");
+
+    const safeSupName = supplierName.replace(/[^a-zA-Z0-9]/g, "_");
+    const safeCatName = activeCategory.replace(/[^a-zA-Z0-9]/g, "_");
+    XLSX.writeFile(wb, `${safeSupName}_${safeCatName}_${fileSuffix}.xlsx`);
+    toast.success(
+      `Excel downloaded for ${supplierName} (${sourceRows.length} towers × ${countries.length || 15} countries, ready to edit and re-upload).`
+    );
+  };
+
   const handleDownloadSupplierTemplate = () => {
     if (!importSelectedSupplierId) {
       toast.warning("Please select a supplier first.");
@@ -1304,6 +1368,14 @@ function InternalsPriceListPage() {
     const sup = (dbSuppliers || []).find((s) => s.id === importSelectedSupplierId);
     if (!sup) {
       toast.error("Supplier not found.");
+      return;
+    }
+
+    if (
+      (matrixData?.availableCountries && matrixData.availableCountries.length > 0) ||
+      activeCategory === "Network Cable"
+    ) {
+      exportMultiCountryExcelFile(sup.name, "Template");
       return;
     }
 
@@ -2033,10 +2105,16 @@ function InternalsPriceListPage() {
     }
   };
 
-  // Export Comparison Matrix to Excel (Peter Hennin Buyer Template)
+  // Export Comparison Matrix to Excel
   const handleExportMatrixToExcel = () => {
     if (!matrixData?.rows || matrixData.rows.length === 0) {
       toast.error("No matrix data to export.");
+      return;
+    }
+
+    if (matrixData.availableCountries && matrixData.availableCountries.length > 0) {
+      const primarySupplier = matrixData.suppliers?.[0]?.name || activeCategory;
+      exportMultiCountryExcelFile(primarySupplier, "PriceList");
       return;
     }
 
@@ -2701,6 +2779,18 @@ function InternalsPriceListPage() {
                       </Select>
                     )}
                   </>
+                )}
+
+                {matrixData?.rows && matrixData.rows.length > 0 && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 text-xs font-semibold gap-1.5 cursor-pointer"
+                    onClick={handleExportMatrixToExcel}
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Export Excel
+                  </Button>
                 )}
 
                 <Button

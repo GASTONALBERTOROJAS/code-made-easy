@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildMultiCountryTemplateSheetData,
   matchExcelTowerToMasterSchedule,
   normalizeIncotermCode,
+  parseLeadTimeRange,
   parseMultiCountryPricelistRows,
   resolveCountryPriceEntry,
   resolveMasterScheduleBatchMatches,
@@ -143,4 +145,76 @@ test("resolveMasterScheduleBatchMatches resolves similar revisions while keeping
   // Absent Excel family stays excluded; absent MS family stays uncovered
   assert.deepEqual(res.unmatchedExcelItems.map((i) => i.towerModel), ["TS78"]);
   assert.deepEqual(res.uncoveredMsTowers.map((m) => m.shortTower), ["R70"]);
+});
+
+test("multi-country Excel template builds clean editable layout and round-trips losslessly through parser", () => {
+  const countries = [
+    { country: "Germany", incoterm: "DAP" },
+    { country: "Poland", incoterm: "EXW" },
+    { country: "Spain", incoterm: "CPT" },
+    { country: "Indonesia", incoterm: "TBD" },
+    { country: "USA", incoterm: "DAP" },
+  ];
+
+  const built = buildMultiCountryTemplateSheetData({
+    category: "Network Cable",
+    supplierName: "U.I. Lapp GmbH",
+    countries,
+    generatedDate: "2026-12-10",
+    rows: [
+      {
+        fullTowerName: "Tower N117/3000 IECS TS76 TiT 50HZ NCV",
+        sapCode: "8021615-00",
+        norm: "IEC",
+        productionTimeMinWeeks: 8,
+        productionTimeMaxWeeks: 10,
+        countryPrices: {
+          Germany: { price: 260.2, incoterm: "DAP" },
+          Poland: { price: 260.2, incoterm: "EXW" },
+          Spain: { price: 270.61, incoterm: "CPT" },
+          Indonesia: { price: 286.22, incoterm: "TBD" },
+          USA: { price: 330.45, incoterm: "DAP" },
+        },
+      },
+      {
+        fullTowerName: "Tower N163/5.X IECS TS111-01 TiN 60HZ CCV",
+        sapCode: "9053382-00",
+        norm: "UL",
+        productionTimeMinWeeks: 16,
+        productionTimeMaxWeeks: 20,
+        countryPrices: {
+          Germany: { price: 612.4, incoterm: "DAP" },
+          Poland: { price: 612.4, incoterm: "EXW" },
+          Spain: { price: 636.9, incoterm: "CPT" },
+          USA: { price: 777.75, incoterm: "DAP" },
+        },
+      },
+    ],
+  });
+
+  // Round-trip directly back into the multi-country Excel parser
+  const parsed = parseMultiCountryPricelistRows(built.priceListRows);
+  assert.equal(parsed.isMultiCountryFormat, true);
+  assert.equal(parsed.countries.length, 5);
+  assert.equal(parsed.items.length, 2);
+
+  const iec = parsed.items[0];
+  assert.equal(iec.fullTowerName, "Tower N117/3000 IECS TS76 TiT 50HZ NCV");
+  assert.equal(iec.sapCode, "8021615-00");
+  assert.equal(iec.norm, "IEC");
+  assert.equal(iec.productionTimeMinWeeks, 8);
+  assert.equal(iec.productionTimeMaxWeeks, 10);
+  assert.deepEqual(iec.countryPrices["Spain"], { price: 270.61, incoterm: "CPT" });
+  assert.deepEqual(iec.countryPrices["Indonesia"], { price: 286.22, incoterm: "TBD" });
+
+  const ul = parsed.items[1];
+  assert.equal(ul.fullTowerName, "Tower N163/5.X IECS TS111-01 TiN 60HZ CCV");
+  assert.equal(ul.norm, "UL");
+  assert.equal(ul.productionTimeMinWeeks, 16);
+  assert.equal(ul.productionTimeMaxWeeks, 20);
+  assert.deepEqual(ul.countryPrices["USA"], { price: 777.75, incoterm: "DAP" });
+
+  assert.deepEqual(parseLeadTimeRange("8-10"), { min: 8, max: 10 });
+  assert.deepEqual(parseLeadTimeRange("16–20 wks"), { min: 16, max: 20 });
+  assert.deepEqual(parseLeadTimeRange(12), { min: 12, max: 12 });
 });

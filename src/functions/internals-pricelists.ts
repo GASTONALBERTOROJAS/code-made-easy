@@ -270,6 +270,8 @@ export const importPricelistItemsSchema = z.object({
         .record(z.string(), z.object({ price: z.number(), incoterm: z.string() }))
         .optional()
         .nullable(),
+      productionTimeMinWeeks: z.number().int().min(0).max(104).optional().nullable(),
+      productionTimeMaxWeeks: z.number().int().min(0).max(104).optional().nullable(),
     })
   ),
 });
@@ -303,6 +305,8 @@ export const previewPricelistDiffSchema = z.object({
         .record(z.string(), z.object({ price: z.number(), incoterm: z.string() }))
         .optional()
         .nullable(),
+      productionTimeMinWeeks: z.number().int().min(0).max(104).optional().nullable(),
+      productionTimeMaxWeeks: z.number().int().min(0).max(104).optional().nullable(),
     })
   ),
 });
@@ -1775,6 +1779,12 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
               platform: item.platform ?? undefined,
               comments: item.comments ?? undefined,
               ...(item.countryPrices !== undefined ? { countryPrices: item.countryPrices } : {}),
+              ...(item.productionTimeMinWeeks !== undefined
+                ? { productionTimeMinWeeks: item.productionTimeMinWeeks }
+                : {}),
+              ...(item.productionTimeMaxWeeks !== undefined
+                ? { productionTimeMaxWeeks: item.productionTimeMaxWeeks }
+                : {}),
             })
             .where(eq(dbInternalsPricelistItems.id, existing[0].id));
           updatedCount++;
@@ -1803,14 +1813,49 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
             platform: item.platform ?? null,
             comments: item.comments ?? null,
             countryPrices: item.countryPrices ?? null,
+            productionTimeMinWeeks: item.productionTimeMinWeeks ?? null,
+            productionTimeMaxWeeks: item.productionTimeMaxWeeks ?? null,
           });
           insertedCount++;
         }
       }
 
+      // If imported items carry per-norm lead-time ranges (e.g. IEC 8-10 wks / UL 16-20 wks), sync header summary label
+      const headerUpdate: {
+        updatedAt: Date;
+        productionTimeLabel?: string;
+        productionTimeWeeks?: number;
+      } = { updatedAt: new Date() };
+
+      const leadByNorm = new Map<string, { min: number; max: number }>();
+      for (const it of itemsToPersist) {
+        if (it.productionTimeMinWeeks != null && it.productionTimeMaxWeeks != null) {
+          const normKey = (it.norm || "IEC").trim().toUpperCase().includes("UL") ? "UL" : "IEC";
+          if (!leadByNorm.has(normKey)) {
+            leadByNorm.set(normKey, { min: it.productionTimeMinWeeks, max: it.productionTimeMaxWeeks });
+          }
+        }
+      }
+      if (leadByNorm.size > 0) {
+        const parts: string[] = [];
+        const iec = leadByNorm.get("IEC");
+        const ul = leadByNorm.get("UL");
+        if (iec) {
+          parts.push(`IEC: ${iec.min === iec.max ? iec.min : `${iec.min}–${iec.max}`} wks`);
+          headerUpdate.productionTimeWeeks = iec.max;
+        }
+        if (ul) {
+          parts.push(`UL: ${ul.min === ul.max ? ul.min : `${ul.min}–${ul.max}`} wks`);
+          if (!iec) headerUpdate.productionTimeWeeks = ul.max;
+        }
+        if (parts.length > 0) {
+          headerUpdate.productionTimeLabel = parts.join(" · ");
+        }
+      }
+
       await db
         .update(dbInternalsPricelists)
-        .set({ updatedAt: new Date() })
+        .set(headerUpdate)
         .where(eq(dbInternalsPricelists.id, targetPricelistId));
 
       return { success: true, insertedCount, updatedCount, skippedUnmatchedTowers };
@@ -1880,6 +1925,7 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
       }
 
       const mapByTowerFullComponent = new Map<string, typeof existingItems[0]>();
+      const mapByFullOnly = new Map<string, typeof existingItems[0]>();
       const mapByTowerComponent = new Map<string, typeof existingItems[0]>();
       const mapByTowerOnly = new Map<string, typeof existingItems[0]>();
       const towerCounts = new Map<string, number>();
@@ -1899,6 +1945,7 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
           const normFull = it.fullTowerName.trim().toLowerCase();
           const tripleKey = `${normTower}:::${normFull}:::${normComp}`;
           if (!mapByTowerFullComponent.has(tripleKey)) mapByTowerFullComponent.set(tripleKey, it);
+          if (!mapByFullOnly.has(normFull)) mapByFullOnly.set(normFull, it);
         }
         if (it.sapCode && it.sapCode.trim()) {
           const sapKey = it.sapCode.trim().toLowerCase();
@@ -1920,8 +1967,14 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
 
         // 1. Exact composite match: towerModel + fullTowerName + componentName
         if (item.fullTowerName && item.fullTowerName.trim()) {
-          const tripleKey = `${normTower}:::${item.fullTowerName.trim().toLowerCase()}:::${normComp}`;
-          matched = mapByTowerFullComponent.get(tripleKey);
+          const normFull = item.fullTowerName.trim().toLowerCase();
+          const tripleKey = `${normTower}:::${normFull}:::${normComp}`;
+          matched = mapByTowerFullComponent.get(tripleKey) || mapByFullOnly.get(normFull);
+        }
+
+        // 1b. Direct Full Tower match when Excel towerModel column holds the full MS tower name
+        if (!matched) {
+          matched = mapByFullOnly.get(normTower);
         }
 
         // 2. Fallback: towerModel + componentName (first ordered entry)
