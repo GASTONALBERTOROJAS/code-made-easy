@@ -490,7 +490,7 @@ function InternalsPriceListPage() {
         return false;
       }
 
-      if (categorySupplierNames.size === 0) return true;
+      if (categorySupplierNames.size === 0) return false;
       return (
         categorySupplierNames.has(cSup) ||
         Array.from(categorySupplierNames).some(
