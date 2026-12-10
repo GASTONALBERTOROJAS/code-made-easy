@@ -2903,6 +2903,11 @@ function InternalsPriceListPage() {
                       <th className="p-3 font-semibold text-muted-foreground text-center min-w-[120px] border-r">
                         SAP-No.
                       </th>
+                      {filteredMatrixRows.some((r) => r.productionTimeMinWeeks != null || r.productionTimeMaxWeeks != null) && (
+                        <th className="p-3 font-semibold text-muted-foreground text-center min-w-[130px] border-r">
+                          Lead Time
+                        </th>
+                      )}
                       {matrixData.availableCountries.map((c) => {
                         const inc = c.incoterm.toUpperCase();
                         const incClass =
@@ -2937,7 +2942,10 @@ function InternalsPriceListPage() {
                     {filteredMatrixRows.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={matrixData.availableCountries.length + 2}
+                          colSpan={
+                            matrixData.availableCountries.length +
+                            (filteredMatrixRows.some((r) => r.productionTimeMinWeeks != null || r.productionTimeMaxWeeks != null) ? 3 : 2)
+                          }
                           className="p-12 text-center text-muted-foreground"
                         >
                           No towers found matching your search.
@@ -2959,6 +2967,24 @@ function InternalsPriceListPage() {
                             <td className="p-3 text-center border-r font-mono text-[12px] text-foreground whitespace-nowrap">
                               {row.sapCode && row.sapCode !== "-" ? row.sapCode : <span className="text-muted-foreground">-</span>}
                             </td>
+                            {filteredMatrixRows.some((r) => r.productionTimeMinWeeks != null || r.productionTimeMaxWeeks != null) && (
+                              <td className="p-3 text-center border-r whitespace-nowrap">
+                                {row.productionTimeMinWeeks != null && row.productionTimeMaxWeeks != null ? (
+                                  <span
+                                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10.5px] font-mono font-semibold border ${
+                                      (row.norm || "").toUpperCase().includes("UL")
+                                        ? "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800"
+                                        : "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800"
+                                    }`}
+                                  >
+                                    <Clock className="w-2.5 h-2.5 shrink-0" />
+                                    {row.productionTimeMinWeeks}–{row.productionTimeMaxWeeks} wks ({(row.norm || "IEC").toUpperCase()})
+                                  </span>
+                                ) : (
+                                  <span className="text-muted-foreground">-</span>
+                                )}
+                              </td>
+                            )}
                             {matrixData.availableCountries?.map((c) => {
                               const entry = cp[c.country];
                               return (
@@ -3001,6 +3027,13 @@ function InternalsPriceListPage() {
                           SAP-No.
                         </th>
                       )}
+                      {matrixData?.availableCountries &&
+                        matrixData.availableCountries.length > 0 &&
+                        filteredMatrixRows.some((r) => r.productionTimeMinWeeks != null || r.productionTimeMaxWeeks != null) && (
+                          <th className="p-3 font-semibold text-muted-foreground text-center w-36 border-l">
+                            Lead Time
+                          </th>
+                        )}
                       <th className="p-3 font-semibold text-muted-foreground text-center w-28 border-l">
                         Quantity / Items
                       </th>
@@ -3136,16 +3169,19 @@ function InternalsPriceListPage() {
                                             : ""
                                         );
                                       }}
-                                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border transition-colors cursor-pointer ${sup.productionTimeWeeks !== null && sup.productionTimeWeeks !== undefined
-                                        ? "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800"
-                                        : "bg-muted/40 text-muted-foreground border-dashed border-border hover:border-primary/50 hover:text-foreground"
-                                        }`}
+                                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border transition-colors cursor-pointer ${
+                                        sup.productionTimeLabel || (sup.productionTimeWeeks !== null && sup.productionTimeWeeks !== undefined)
+                                          ? "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800"
+                                          : "bg-muted/40 text-muted-foreground border-dashed border-border hover:border-primary/50 hover:text-foreground"
+                                      }`}
                                       title="Click to edit buyer-defined manufacturing lead time (weeks)"
                                     >
                                       <Clock className="w-2.5 h-2.5 shrink-0" />
-                                      {sup.productionTimeWeeks !== null && sup.productionTimeWeeks !== undefined
-                                        ? `Prod: ${sup.productionTimeWeeks} wks`
-                                        : "Set Prod. Time"}
+                                      {sup.productionTimeLabel
+                                        ? sup.productionTimeLabel
+                                        : sup.productionTimeWeeks !== null && sup.productionTimeWeeks !== undefined
+                                          ? `Prod: ${sup.productionTimeWeeks} wks`
+                                          : "Set Prod. Time"}
                                     </button>
                                   )}
                                 </div>
@@ -3162,7 +3198,11 @@ function InternalsPriceListPage() {
                         <td
                           colSpan={
                             (matrixData?.suppliers.length || 0) +
-                            (matrixData?.availableCountries && matrixData.availableCountries.length > 0 ? 3 : 2)
+                            (matrixData?.availableCountries && matrixData.availableCountries.length > 0
+                              ? filteredMatrixRows.some((r) => r.productionTimeMinWeeks != null || r.productionTimeMaxWeeks != null)
+                                ? 4
+                                : 3
+                              : 2)
                           }
                           className="p-12 text-center text-muted-foreground"
                         >
@@ -3264,6 +3304,28 @@ function InternalsPriceListPage() {
                                   )}
                                 </td>
                               )}
+
+                              {/* Dedicated Lead Time column when item-level min/max lead times exist (e.g. IEC 8-10 wks vs UL 16-20 wks) */}
+                              {matrixData?.availableCountries &&
+                                matrixData.availableCountries.length > 0 &&
+                                filteredMatrixRows.some((r) => r.productionTimeMinWeeks != null || r.productionTimeMaxWeeks != null) && (
+                                  <td className="p-3 text-center border-l whitespace-nowrap">
+                                    {row.productionTimeMinWeeks != null && row.productionTimeMaxWeeks != null ? (
+                                      <span
+                                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10.5px] font-mono font-semibold border ${
+                                          (row.norm || "").toUpperCase().includes("UL")
+                                            ? "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800"
+                                            : "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800"
+                                        }`}
+                                      >
+                                        <Clock className="w-2.5 h-2.5 shrink-0" />
+                                        {row.productionTimeMinWeeks}–{row.productionTimeMaxWeeks} wks ({(row.norm || "IEC").toUpperCase()})
+                                      </span>
+                                    ) : (
+                                      <span className="text-muted-foreground">-</span>
+                                    )}
+                                  </td>
+                                )}
 
                               {/* Quantity */}
                               <td className="p-3 text-center border-l">

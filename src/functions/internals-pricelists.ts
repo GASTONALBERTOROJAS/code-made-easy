@@ -62,6 +62,7 @@ export interface PricelistHeader {
   awardedSow: number;
   notes?: string | null;
   productionTimeWeeks?: number | null;
+  productionTimeLabel?: string | null;
   itemCount: number;
   createdAt?: string | null;
   updatedAt?: string | null;
@@ -177,6 +178,8 @@ export interface ComparisonMatrixRow {
   anchorCageScope?: "required" | "not_required_tcs" | "customer_scope_us" | "pending";
   weightKg?: number | null;
   mappedTowers?: string[];
+  productionTimeMinWeeks?: number | null;
+  productionTimeMaxWeeks?: number | null;
 }
 
 export interface RegionalPvoRow {
@@ -352,6 +355,7 @@ export const getInternalsPricelists = createServerFn({ method: "GET" })
           isAwarded: dbInternalsPricelists.isAwarded,
           awardedSow: dbInternalsPricelists.awardedSow,
           productionTimeWeeks: dbInternalsPricelists.productionTimeWeeks,
+          productionTimeLabel: dbInternalsPricelists.productionTimeLabel,
           notes: dbInternalsPricelists.notes,
           createdAt: dbInternalsPricelists.createdAt,
           updatedAt: dbInternalsPricelists.updatedAt,
@@ -590,6 +594,7 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
       awardedSow: number;
       round: string;
       productionTimeWeeks?: number | null;
+      productionTimeLabel?: string | null;
     }[];
     availableRounds: string[];
     availableCountries?: Array<{ country: string; incoterm: string }>;
@@ -666,6 +671,7 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
         awardedSow: number;
         round: string;
         productionTimeWeeks: number | null;
+        productionTimeLabel: string | null;
       }[] = [];
       const plMap: Record<string, typeof dbInternalsPricelists.$inferSelect> = {};
 
@@ -684,6 +690,7 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
           awardedSow: Number(pl.awardedSow || 0),
           round: pl.round,
           productionTimeWeeks: pl.productionTimeWeeks !== null && pl.productionTimeWeeks !== undefined ? Number(pl.productionTimeWeeks) : null,
+          productionTimeLabel: pl.productionTimeLabel || null,
         });
       }
 
@@ -1047,6 +1054,14 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
             quotes: towerQuotes,
             lowestLandedPrice: 0,
             lowestSupplier: "",
+            productionTimeMinWeeks:
+              firstIt.productionTimeMinWeeks !== null && firstIt.productionTimeMinWeeks !== undefined
+                ? Number(firstIt.productionTimeMinWeeks)
+                : null,
+            productionTimeMaxWeeks:
+              firstIt.productionTimeMaxWeeks !== null && firstIt.productionTimeMaxWeeks !== undefined
+                ? Number(firstIt.productionTimeMaxWeeks)
+                : null,
           });
         }
 
@@ -2054,7 +2069,10 @@ export const updateInternalsPricelistMeta = createServerFn({ method: "POST" })
       if (data.status !== undefined) updateData.status = data.status;
       if (data.isAwarded !== undefined) updateData.isAwarded = data.isAwarded;
       if (data.awardedSow !== undefined) updateData.awardedSow = data.awardedSow;
-      if (data.productionTimeWeeks !== undefined) updateData.productionTimeWeeks = data.productionTimeWeeks;
+      if (data.productionTimeWeeks !== undefined) {
+        updateData.productionTimeWeeks = data.productionTimeWeeks;
+        updateData.productionTimeLabel = null;
+      }
       if (data.notes !== undefined) updateData.notes = data.notes;
 
       await db

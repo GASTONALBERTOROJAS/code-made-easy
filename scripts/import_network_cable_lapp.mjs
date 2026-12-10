@@ -313,10 +313,16 @@ const client = await pool.connect();
 try {
   await client.query("BEGIN");
 
-  // 1. Ensure country_prices column exists
+  // 1. Ensure country_prices and lead-time range columns exist
+  await client.query(`
+    ALTER TABLE "03_entrega"."db_internals_pricelists"
+    ADD COLUMN IF NOT EXISTS "production_time_label" text;
+  `);
   await client.query(`
     ALTER TABLE "03_entrega"."db_internals_pricelist_items"
-    ADD COLUMN IF NOT EXISTS "country_prices" jsonb;
+    ADD COLUMN IF NOT EXISTS "country_prices" jsonb,
+    ADD COLUMN IF NOT EXISTS "production_time_min_weeks" integer,
+    ADD COLUMN IF NOT EXISTS "production_time_max_weeks" integer;
   `);
 
   // 2. Load canonical Master Schedule (Tower, Full Tower) pairs for strict matching
@@ -361,12 +367,12 @@ try {
     SET categories = '["Network Cable"]', status = 'active'
   `);
 
-  // 5. Insert clean Lapp Network Cable Price List header (normalized ICC Incoterm)
+  // 5. Insert clean Lapp Network Cable Price List header (normalized ICC Incoterm + standard lead time)
   const pricelistId = "PL-2027-LAPP-NETWORK_CABLE";
   await client.query(
     `INSERT INTO "03_entrega"."db_internals_pricelists"
-      (id, supplier_id, supplier_name, supplier_country, category, year, round, currency, status, is_awarded, awarded_sow, manufacturing_site, incoterm, notes)
-     VALUES ($1, 'SUP-lapp', 'U.I. Lapp GmbH', 'Germany', 'Network Cable', 2027, 'Final / Awarded', 'EUR', 'active', true, 1.0, 'Stuttgart [Germany]', 'DAP', 'Multi-country price matrix (15 countries, Master Schedule canonical towers only)')`,
+      (id, supplier_id, supplier_name, supplier_country, category, year, round, currency, status, is_awarded, awarded_sow, manufacturing_site, incoterm, production_time_weeks, production_time_label, notes)
+     VALUES ($1, 'SUP-lapp', 'U.I. Lapp GmbH', 'Germany', 'Network Cable', 2027, 'Final / Awarded', 'EUR', 'active', true, 1.0, 'Stuttgart [Germany]', 'DAP', 10, 'IEC: 8–10 wks · UL: 16–20 wks', 'Multi-country price matrix (15 countries, Master Schedule canonical towers only). Standard Lapp lead time: 8-10 weeks (IEC), 16-20 weeks (UL).')`,
     [pricelistId]
   );
 
@@ -388,30 +394,37 @@ try {
     const tr = it.countryPrices["Turkey"]?.price ?? null;
     const cn = it.countryPrices["China"]?.price ?? null;
     const inc = normalizeIncoterm(it.countryPrices["Germany"]?.incoterm ?? "DAP");
+    const isUlCable = /\bUL\b/i.test(it.norm || "") || /\b(US|UL)\/CSA\b/i.test(it.towerModel || "");
+    const leadMinWeeks = isUlCable ? 16 : 8;
+    const leadMaxWeeks = isUlCable ? 20 : 10;
 
     await client.query(
       `INSERT INTO "03_entrega"."db_internals_pricelist_items"
         (id, pricelist_id, tower_model, full_tower_name, component_name, sap_code, norm,
          hollow_price, unit_price_exw, fca_price,
          sales_price_dap_germany, sales_price_dap_spain, sales_price_dap_turkey, sales_price_dap_china,
-         quantity, manufacturing_site, incoterm, country_prices)
+         quantity, manufacturing_site, incoterm, country_prices,
+         production_time_min_weeks, production_time_max_weeks)
        VALUES ($1, $2, $3, $4, 'Network Cable', $5, $6,
                $7, $7, $7,
                $7, $8, $9, $10,
-               1, 'Stuttgart [Germany]', $11, $12::jsonb)`,
+               1, 'Stuttgart [Germany]', $11, $12::jsonb,
+               $13, $14)`,
       [
         crypto.randomUUID(),
         pricelistId,
         match.shortTower,
         match.fullTower,
         it.sapCode,
-        it.norm,
+        isUlCable ? "UL" : "IEC",
         de,
         es,
         tr,
         cn,
         inc,
         JSON.stringify(it.countryPrices),
+        leadMinWeeks,
+        leadMaxWeeks,
       ]
     );
   }

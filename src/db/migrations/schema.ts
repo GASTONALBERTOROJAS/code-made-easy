@@ -600,6 +600,7 @@ export const dbInternalsPricelists = schema03Entrega.table("db_internals_priceli
 	incoterm: text("incoterm"),
 	platform: text("platform"),
 	productionTimeWeeks: bigint("production_time_weeks", { mode: "number" }),
+	productionTimeLabel: text("production_time_label"),
 	createdAt: timestamp("created_at").defaultNow(),
 	updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -641,6 +642,8 @@ export const dbInternalsPricelistItems = schema03Entrega.table("db_internals_pri
 	platform: text("platform"),
 	comments: text("comments"),
 	countryPrices: jsonb("country_prices").$type<Record<string, { price: number; incoterm: string }>>(),
+	productionTimeMinWeeks: integer("production_time_min_weeks"),
+	productionTimeMaxWeeks: integer("production_time_max_weeks"),
 	createdAt: timestamp("created_at").defaultNow(),
 });
 
