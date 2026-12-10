@@ -109,6 +109,7 @@ import { getInternalsSuppliers, getInternalsCategories } from "@/functions/inter
 import {
   getInternalsLogisticsContracts,
   deleteInternalsLogisticsContract,
+  updateInternalsLogisticsTransitTime,
   importInternalsLogisticsAgreements,
   previewInternalsLogisticsDiff,
   type LogisticsDiffItem,
@@ -359,6 +360,10 @@ function InternalsPriceListPage() {
   // Inline Production Lead Time Editor (for Price List supplier columns)
   const [editingLeadTimePlId, setEditingLeadTimePlId] = useState<string | null>(null);
   const [editingLeadTimeVal, setEditingLeadTimeVal] = useState<string>("");
+
+  // Inline Logistics Transit Time Editor (for Supplier → Destination routes)
+  const [editingTransitId, setEditingTransitId] = useState<string | null>(null);
+  const [editingTransitVal, setEditingTransitVal] = useState<string>("");
 
   // --- QUERIES ---
   const { data: pricelistsData, refetch: refetchPricelists } = useQuery({
@@ -634,6 +639,91 @@ function InternalsPriceListPage() {
       toast.error(msg);
     },
   });
+
+  const updateLogisticsTransitMutation = useMutation({
+    mutationFn: (data: { id: string; transitTimeWeeks: number | null }) =>
+      updateInternalsLogisticsTransitTime({ data }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["internals-logistics-contracts"] });
+      setEditingTransitId(null);
+      setEditingTransitVal("");
+      toast.success("Transit time updated.");
+    },
+    onError: (err: unknown) => {
+      const msg = err instanceof Error ? err.message : "Error updating transit time";
+      toast.error(msg);
+    },
+  });
+
+  const renderTransitTimeEditor = (contractId: string, transitTimeWeeks: number | null | undefined) => {
+    const saveTransit = () => {
+      const trimmed = editingTransitVal.trim();
+      const parsed = trimmed === "" ? null : parseInt(trimmed, 10);
+      if (parsed !== null && (Number.isNaN(parsed) || parsed < 0 || parsed > 52)) {
+        toast.error("Enter a valid transit time in weeks (0–52).");
+        return;
+      }
+      updateLogisticsTransitMutation.mutate({ id: contractId, transitTimeWeeks: parsed });
+    };
+
+    if (editingTransitId === contractId) {
+      return (
+        <div className="inline-flex items-center gap-1 bg-background border border-primary/40 rounded px-1 py-0.5">
+          <Input
+            type="number"
+            min={0}
+            max={52}
+            placeholder="wks"
+            value={editingTransitVal}
+            onChange={(e) => setEditingTransitVal(e.target.value)}
+            className="h-5 w-14 text-[10px] px-1 text-center font-mono"
+            autoFocus
+            onKeyDown={(e) => {
+              if (e.key === "Enter") saveTransit();
+              else if (e.key === "Escape") setEditingTransitId(null);
+            }}
+          />
+          <button
+            type="button"
+            className="text-emerald-600 hover:text-emerald-700 p-0.5"
+            title="Save transit time"
+            disabled={updateLogisticsTransitMutation.isPending}
+            onClick={saveTransit}
+          >
+            <Check className="w-3 h-3" />
+          </button>
+          <button
+            type="button"
+            className="text-muted-foreground hover:text-foreground p-0.5"
+            title="Cancel"
+            onClick={() => setEditingTransitId(null)}
+          >
+            <X className="w-3 h-3" />
+          </button>
+        </div>
+      );
+    }
+
+    const hasVal = transitTimeWeeks !== null && transitTimeWeeks !== undefined;
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setEditingTransitId(contractId);
+          setEditingTransitVal(hasVal ? String(transitTimeWeeks) : "");
+        }}
+        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border transition-colors cursor-pointer ${
+          hasVal
+            ? "bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800"
+            : "bg-muted/40 text-muted-foreground border-dashed border-border hover:border-primary/50 hover:text-foreground"
+        }`}
+        title="Click to set transit time (weeks) for this supplier-to-destination route"
+      >
+        <Truck className="w-2.5 h-2.5 shrink-0" />
+        {hasVal ? `Transit: ${transitTimeWeeks} wks` : "Set Transit"}
+      </button>
+    );
+  };
 
   const previewDiffMutation = useMutation({
     mutationFn: (data: { supplierId: string; category: string; items: any[] }) =>
@@ -1524,6 +1614,7 @@ function InternalsPriceListPage() {
         const incotermIdx = lowerHeaders.findIndex((h) => h.includes("incoterm"));
         const currencyIdx = lowerHeaders.findIndex((h) => h.includes("currency") || h.includes("moneda") || h.includes("divisa"));
         const fxIdx = lowerHeaders.findIndex((h) => h.includes("exchange") || h.includes("fx") || h.includes("tipo de cambio") || (h.includes("rate") && !h.includes("transit") && !h.includes("best")));
+        const transitIdx = lowerHeaders.findIndex((h) => h.includes("transit") || h.includes("lead time") || h.includes("leadtime"));
 
         // Dynamically detect all tier columns in file
         interface DetectedTierCol {
@@ -1536,7 +1627,7 @@ function InternalsPriceListPage() {
         const detectedTierCols: DetectedTierCol[] = [];
 
         rawHeaders.forEach((h, colIdx) => {
-          if (colIdx === destCountryIdx || colIdx === destNameIdx || colIdx === incotermIdx || colIdx === currencyIdx || colIdx === fxIdx) {
+          if (colIdx === destCountryIdx || colIdx === destNameIdx || colIdx === incotermIdx || colIdx === currencyIdx || colIdx === fxIdx || colIdx === transitIdx) {
             return;
           }
 
@@ -1580,7 +1671,7 @@ function InternalsPriceListPage() {
         // Fallback if no tier columns detected
         if (detectedTierCols.length === 0) {
           rawHeaders.forEach((h, colIdx) => {
-            if (colIdx !== destCountryIdx && colIdx !== destNameIdx && colIdx !== incotermIdx && colIdx !== currencyIdx && colIdx !== fxIdx) {
+            if (colIdx !== destCountryIdx && colIdx !== destNameIdx && colIdx !== incotermIdx && colIdx !== currencyIdx && colIdx !== fxIdx && colIdx !== transitIdx) {
               detectedTierCols.push({ colIdx, header: h, minQuantity: 1, maxQuantity: null });
             }
           });
@@ -1602,6 +1693,12 @@ function InternalsPriceListPage() {
           const incoterm = incotermIdx >= 0 && row[incotermIdx] ? String(row[incotermIdx]).trim() : "DAP";
           const rowCurrency = currencyIdx >= 0 && row[currencyIdx] ? String(row[currencyIdx]).trim().toUpperCase() : "EUR";
           const rowFx = fxIdx >= 0 && row[fxIdx] !== undefined && row[fxIdx] !== null && String(row[fxIdx]).trim() !== "" ? Number(row[fxIdx]) || 1.0 : 1.0;
+          const rawTransit = transitIdx >= 0 ? row[transitIdx] : undefined;
+          const parsedTransit =
+            rawTransit !== undefined && rawTransit !== null && String(rawTransit).trim() !== ""
+              ? Math.max(0, Math.min(52, Math.round(Number(String(rawTransit).replace(/[^0-9.]/g, "")))))
+              : null;
+          const rowTransitWeeks = parsedTransit !== null && !Number.isNaN(parsedTransit) ? parsedTransit : null;
 
           const parsedTiers = detectedTierCols.map((tc) => {
             const rawVal = row[tc.colIdx];
@@ -1621,7 +1718,7 @@ function InternalsPriceListPage() {
             incoterm,
             originCountry,
             destinationCountry: destNormalized,
-            transitTimeWeeks: null,
+            transitTimeWeeks: rowTransitWeeks,
             currency: rowCurrency,
             exchangeRate: rowFx,
             status: "active",
@@ -2317,8 +2414,8 @@ function InternalsPriceListPage() {
                 type="button"
                 onClick={() => handleDestinationFilterChange("ALL")}
                 className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer ${destinationFilter === "ALL"
-                    ? "bg-primary text-primary-foreground shadow-xs font-semibold"
-                    : "bg-muted/60 text-muted-foreground hover:text-foreground hover:bg-muted border border-border/60"
+                  ? "bg-primary text-primary-foreground shadow-xs font-semibold"
+                  : "bg-muted/60 text-muted-foreground hover:text-foreground hover:bg-muted border border-border/60"
                   }`}
               >
                 All ({allComponents.length})
@@ -2327,8 +2424,8 @@ function InternalsPriceListPage() {
                 type="button"
                 onClick={() => handleDestinationFilterChange("Tower Manufacturer")}
                 className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${destinationFilter === "Tower Manufacturer"
-                    ? "bg-blue-600 text-white shadow-xs font-semibold"
-                    : "bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-500/20 border border-blue-500/20"
+                  ? "bg-blue-600 text-white shadow-xs font-semibold"
+                  : "bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-500/20 border border-blue-500/20"
                   }`}
               >
                 <span>Tower Manufacturer</span>
@@ -2340,8 +2437,8 @@ function InternalsPriceListPage() {
                 type="button"
                 onClick={() => handleDestinationFilterChange("Direct to Site")}
                 className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${destinationFilter === "Direct to Site"
-                    ? "bg-emerald-600 text-white shadow-xs font-semibold"
-                    : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 border border-emerald-500/20"
+                  ? "bg-emerald-600 text-white shadow-xs font-semibold"
+                  : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 border border-emerald-500/20"
                   }`}
               >
                 <span>Direct to Site</span>
@@ -2534,11 +2631,10 @@ function InternalsPriceListPage() {
                         setAnchorCageView("tower");
                         setExpandedKitRows({});
                       }}
-                      className={`px-2.5 py-1 rounded font-semibold transition-colors cursor-pointer ${
-                        anchorCageView === "tower"
-                          ? "bg-primary text-primary-foreground shadow-2xs"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
+                      className={`px-2.5 py-1 rounded font-semibold transition-colors cursor-pointer ${anchorCageView === "tower"
+                        ? "bg-primary text-primary-foreground shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground"
+                        }`}
                     >
                       By Tower Model
                     </button>
@@ -2548,11 +2644,10 @@ function InternalsPriceListPage() {
                         setAnchorCageView("fet");
                         setExpandedKitRows({});
                       }}
-                      className={`px-2.5 py-1 rounded font-semibold transition-colors cursor-pointer ${
-                        anchorCageView === "fet"
-                          ? "bg-primary text-primary-foreground shadow-2xs"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
+                      className={`px-2.5 py-1 rounded font-semibold transition-colors cursor-pointer ${anchorCageView === "fet"
+                        ? "bg-primary text-primary-foreground shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground"
+                        }`}
                     >
                       By FET Catalog
                     </button>
@@ -2564,22 +2659,20 @@ function InternalsPriceListPage() {
                       <button
                         type="button"
                         onClick={() => setAnchorCageRegion("INT")}
-                        className={`px-2.5 py-1 rounded font-semibold transition-colors cursor-pointer ${
-                          anchorCageRegion === "INT"
-                            ? "bg-blue-600 text-white shadow-2xs"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
+                        className={`px-2.5 py-1 rounded font-semibold transition-colors cursor-pointer ${anchorCageRegion === "INT"
+                          ? "bg-blue-600 text-white shadow-2xs"
+                          : "text-muted-foreground hover:text-foreground"
+                          }`}
                       >
                         INT (Rest of World)
                       </button>
                       <button
                         type="button"
                         onClick={() => setAnchorCageRegion("NAT")}
-                        className={`px-2.5 py-1 rounded font-semibold transition-colors cursor-pointer ${
-                          anchorCageRegion === "NAT"
-                            ? "bg-blue-600 text-white shadow-2xs"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
+                        className={`px-2.5 py-1 rounded font-semibold transition-colors cursor-pointer ${anchorCageRegion === "NAT"
+                          ? "bg-blue-600 text-white shadow-2xs"
+                          : "text-muted-foreground hover:text-foreground"
+                          }`}
                       >
                         NAT (Germany &amp; Austria)
                       </button>
@@ -2714,11 +2807,10 @@ function InternalsPriceListPage() {
                         return (
                           <th
                             key={colKey}
-                            className={`p-3 font-semibold text-center border-l min-w-[175px] ${
-                              sup.isAwarded
-                                ? "bg-emerald-50/40 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400"
-                                : "text-muted-foreground"
-                            }`}
+                            className={`p-3 font-semibold text-center border-l min-w-[175px] ${sup.isAwarded
+                              ? "bg-emerald-50/40 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400"
+                              : "text-muted-foreground"
+                              }`}
                           >
                             <div className="flex flex-col items-center gap-1.5">
                               {/* Supplier Name & SOW */}
@@ -2746,13 +2838,12 @@ function InternalsPriceListPage() {
                                 )}
 
                                 <span
-                                  className={`inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase border ${
-                                    isDap
-                                      ? "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border-blue-200 dark:border-blue-800"
-                                      : isFca
+                                  className={`inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase border ${isDap
+                                    ? "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border-blue-200 dark:border-blue-800"
+                                    : isFca
                                       ? "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-800"
                                       : "bg-muted text-muted-foreground border-border"
-                                  }`}
+                                    }`}
                                 >
                                   {incoterm}
                                 </span>
@@ -2760,20 +2851,42 @@ function InternalsPriceListPage() {
 
                               {/* Buyer-defined Production Lead Time (weeks) */}
                               {sup.id && (
-                              <div className="flex items-center justify-center w-full">
-                                {editingLeadTimePlId === sup.id ? (
-                                  <div className="inline-flex items-center gap-1 bg-background border border-primary/40 rounded px-1 py-0.5">
-                                    <Input
-                                      type="number"
-                                      min={0}
-                                      max={104}
-                                      placeholder="wks"
-                                      value={editingLeadTimeVal}
-                                      onChange={(e) => setEditingLeadTimeVal(e.target.value)}
-                                      className="h-5 w-14 text-[10px] px-1 text-center font-mono"
-                                      autoFocus
-                                      onKeyDown={(e) => {
-                                        if (e.key === "Enter" && sup.id) {
+                                <div className="flex items-center justify-center w-full">
+                                  {editingLeadTimePlId === sup.id ? (
+                                    <div className="inline-flex items-center gap-1 bg-background border border-primary/40 rounded px-1 py-0.5">
+                                      <Input
+                                        type="number"
+                                        min={0}
+                                        max={104}
+                                        placeholder="wks"
+                                        value={editingLeadTimeVal}
+                                        onChange={(e) => setEditingLeadTimeVal(e.target.value)}
+                                        className="h-5 w-14 text-[10px] px-1 text-center font-mono"
+                                        autoFocus
+                                        onKeyDown={(e) => {
+                                          if (e.key === "Enter" && sup.id) {
+                                            const trimmed = editingLeadTimeVal.trim();
+                                            const parsed = trimmed === "" ? null : parseInt(trimmed, 10);
+                                            if (parsed !== null && (Number.isNaN(parsed) || parsed < 0 || parsed > 104)) {
+                                              toast.error("Enter a valid number of weeks (0–104).");
+                                              return;
+                                            }
+                                            updatePricelistLeadTimeMutation.mutate({
+                                              id: sup.id,
+                                              productionTimeWeeks: parsed,
+                                            });
+                                          } else if (e.key === "Escape") {
+                                            setEditingLeadTimePlId(null);
+                                          }
+                                        }}
+                                      />
+                                      <button
+                                        type="button"
+                                        className="text-emerald-600 hover:text-emerald-700 p-0.5"
+                                        title="Save production lead time"
+                                        disabled={updatePricelistLeadTimeMutation.isPending}
+                                        onClick={() => {
+                                          if (!sup.id) return;
                                           const trimmed = editingLeadTimeVal.trim();
                                           const parsed = trimmed === "" ? null : parseInt(trimmed, 10);
                                           if (parsed !== null && (Number.isNaN(parsed) || parsed < 0 || parsed > 104)) {
@@ -2784,67 +2897,44 @@ function InternalsPriceListPage() {
                                             id: sup.id,
                                             productionTimeWeeks: parsed,
                                           });
-                                        } else if (e.key === "Escape") {
-                                          setEditingLeadTimePlId(null);
-                                        }
-                                      }}
-                                    />
+                                        }}
+                                      >
+                                        <Check className="w-3 h-3" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="text-muted-foreground hover:text-foreground p-0.5"
+                                        title="Cancel"
+                                        onClick={() => setEditingLeadTimePlId(null)}
+                                      >
+                                        <X className="w-3 h-3" />
+                                      </button>
+                                    </div>
+                                  ) : (
                                     <button
                                       type="button"
-                                      className="text-emerald-600 hover:text-emerald-700 p-0.5"
-                                      title="Save production lead time"
-                                      disabled={updatePricelistLeadTimeMutation.isPending}
                                       onClick={() => {
                                         if (!sup.id) return;
-                                        const trimmed = editingLeadTimeVal.trim();
-                                        const parsed = trimmed === "" ? null : parseInt(trimmed, 10);
-                                        if (parsed !== null && (Number.isNaN(parsed) || parsed < 0 || parsed > 104)) {
-                                          toast.error("Enter a valid number of weeks (0–104).");
-                                          return;
-                                        }
-                                        updatePricelistLeadTimeMutation.mutate({
-                                          id: sup.id,
-                                          productionTimeWeeks: parsed,
-                                        });
+                                        setEditingLeadTimePlId(sup.id);
+                                        setEditingLeadTimeVal(
+                                          sup.productionTimeWeeks !== null && sup.productionTimeWeeks !== undefined
+                                            ? String(sup.productionTimeWeeks)
+                                            : ""
+                                        );
                                       }}
-                                    >
-                                      <Check className="w-3 h-3" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className="text-muted-foreground hover:text-foreground p-0.5"
-                                      title="Cancel"
-                                      onClick={() => setEditingLeadTimePlId(null)}
-                                    >
-                                      <X className="w-3 h-3" />
-                                    </button>
-                                  </div>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (!sup.id) return;
-                                      setEditingLeadTimePlId(sup.id);
-                                      setEditingLeadTimeVal(
-                                        sup.productionTimeWeeks !== null && sup.productionTimeWeeks !== undefined
-                                          ? String(sup.productionTimeWeeks)
-                                          : ""
-                                      );
-                                    }}
-                                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border transition-colors cursor-pointer ${
-                                      sup.productionTimeWeeks !== null && sup.productionTimeWeeks !== undefined
+                                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border transition-colors cursor-pointer ${sup.productionTimeWeeks !== null && sup.productionTimeWeeks !== undefined
                                         ? "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800"
                                         : "bg-muted/40 text-muted-foreground border-dashed border-border hover:border-primary/50 hover:text-foreground"
-                                    }`}
-                                    title="Click to edit buyer-defined manufacturing lead time (weeks)"
-                                  >
-                                    <Clock className="w-2.5 h-2.5 shrink-0" />
-                                    {sup.productionTimeWeeks !== null && sup.productionTimeWeeks !== undefined
-                                      ? `Prod: ${sup.productionTimeWeeks} wks`
-                                      : "Set Prod. Time"}
-                                  </button>
-                                )}
-                              </div>
+                                        }`}
+                                      title="Click to edit buyer-defined manufacturing lead time (weeks)"
+                                    >
+                                      <Clock className="w-2.5 h-2.5 shrink-0" />
+                                      {sup.productionTimeWeeks !== null && sup.productionTimeWeeks !== undefined
+                                        ? `Prod: ${sup.productionTimeWeeks} wks`
+                                        : "Set Prod. Time"}
+                                    </button>
+                                  )}
+                                </div>
                               )}
                             </div>
                           </th>
@@ -2878,189 +2968,189 @@ function InternalsPriceListPage() {
 
                         return (
                           <Fragment key={rowKey}>
-                          <tr
-                            onClick={() => {
-                              if (hasKitBreakdown) {
-                                setExpandedKitRows((prev) => ({ ...prev, [rowKey]: !prev[rowKey] }));
-                              }
-                            }}
-                            className={`hover:bg-muted/30 transition-colors ${hasKitBreakdown ? "cursor-pointer" : ""} ${isTcsNoCage ? "opacity-70" : ""}`}
-                          >
-                            {/* Tower / FET */}
-                            <td className="p-3 text-foreground min-w-[260px]">
-                              <div className="flex items-center gap-1.5">
-                                {hasKitBreakdown && (
-                                  isKitExpanded ? (
-                                    <ChevronDown className="w-3.5 h-3.5 text-primary shrink-0" />
-                                  ) : (
-                                    <ChevronRight className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                                  )
-                                )}
-                                <div className="font-semibold text-[13px] leading-snug text-foreground">
-                                  {row.fullTowerName || row.towerModel}
+                            <tr
+                              onClick={() => {
+                                if (hasKitBreakdown) {
+                                  setExpandedKitRows((prev) => ({ ...prev, [rowKey]: !prev[rowKey] }));
+                                }
+                              }}
+                              className={`hover:bg-muted/30 transition-colors ${hasKitBreakdown ? "cursor-pointer" : ""} ${isTcsNoCage ? "opacity-70" : ""}`}
+                            >
+                              {/* Tower / FET */}
+                              <td className="p-3 text-foreground min-w-[260px]">
+                                <div className="flex items-center gap-1.5">
+                                  {hasKitBreakdown && (
+                                    isKitExpanded ? (
+                                      <ChevronDown className="w-3.5 h-3.5 text-primary shrink-0" />
+                                    ) : (
+                                      <ChevronRight className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                                    )
+                                  )}
+                                  <div className="font-semibold text-[13px] leading-snug text-foreground">
+                                    {row.fullTowerName || row.towerModel}
+                                  </div>
                                 </div>
-                              </div>
-                              <div className="flex items-center gap-1.5 mt-1 pl-0.5 flex-wrap">
-                                <Badge variant="secondary" className="font-mono text-[11px] py-0 px-1.5 font-medium">
-                                  {row.towerModel}
-                                </Badge>
-                                {row.fetType && row.fetType !== row.towerModel && (
-                                  <Badge
-                                    variant="outline"
-                                    className="font-mono text-[10.5px] py-0 px-1.5 font-bold bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30"
-                                  >
-                                    {row.fetType}
-                                    {row.fetRegion ? ` · ${row.fetRegion}` : ""}
+                                <div className="flex items-center gap-1.5 mt-1 pl-0.5 flex-wrap">
+                                  <Badge variant="secondary" className="font-mono text-[11px] py-0 px-1.5 font-medium">
+                                    {row.towerModel}
                                   </Badge>
-                                )}
-                                {row.weightKg && row.weightKg > 0 && (
-                                  <Badge variant="outline" className="font-mono text-[10px] py-0 px-1.5 font-normal text-muted-foreground">
-                                    {Math.round(row.weightKg).toLocaleString("en-US")} kg
-                                  </Badge>
-                                )}
-                                {row.norm && (
-                                  <Badge variant="outline" className="text-[10px] py-0 px-1 font-normal">
-                                    {row.norm}
-                                  </Badge>
-                                )}
-                              </div>
-                              {row.mappedTowers && row.mappedTowers.length > 0 && (
-                                <div className="text-[10px] text-muted-foreground mt-1 pl-0.5 truncate max-w-[320px]" title={row.mappedTowers.join(", ")}>
-                                  Towers: <span className="font-mono text-foreground/80">{row.mappedTowers.join(", ")}</span>
+                                  {row.fetType && row.fetType !== row.towerModel && (
+                                    <Badge
+                                      variant="outline"
+                                      className="font-mono text-[10.5px] py-0 px-1.5 font-bold bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30"
+                                    >
+                                      {row.fetType}
+                                      {row.fetRegion ? ` · ${row.fetRegion}` : ""}
+                                    </Badge>
+                                  )}
+                                  {row.weightKg && row.weightKg > 0 && (
+                                    <Badge variant="outline" className="font-mono text-[10px] py-0 px-1.5 font-normal text-muted-foreground">
+                                      {Math.round(row.weightKg).toLocaleString("en-US")} kg
+                                    </Badge>
+                                  )}
+                                  {row.norm && (
+                                    <Badge variant="outline" className="text-[10px] py-0 px-1 font-normal">
+                                      {row.norm}
+                                    </Badge>
+                                  )}
                                 </div>
-                              )}
-                            </td>
+                                {row.mappedTowers && row.mappedTowers.length > 0 && (
+                                  <div className="text-[10px] text-muted-foreground mt-1 pl-0.5 truncate max-w-[320px]" title={row.mappedTowers.join(", ")}>
+                                    Towers: <span className="font-mono text-foreground/80">{row.mappedTowers.join(", ")}</span>
+                                  </div>
+                                )}
+                              </td>
 
 
-                            {/* Quantity */}
-                            <td className="p-3 text-center">
+                              {/* Quantity */}
+                              <td className="p-3 text-center">
+                                {isTcsNoCage ? (
+                                  <Badge variant="outline" className="text-[10px] px-2 py-0.5 bg-muted/60 text-muted-foreground">
+                                    Not Required
+                                  </Badge>
+                                ) : isUsCustomerScope ? (
+                                  <Badge variant="outline" className="text-[10px] px-2 py-0.5 bg-blue-500/10 text-blue-700 border-blue-500/30">
+                                    Customer Scope
+                                  </Badge>
+                                ) : (
+                                  <Badge variant="outline" className="font-semibold text-xs px-2 py-0.5 bg-background">
+                                    {hasKitBreakdown ? `${row.subItems!.length} items` : "1 Set"}
+                                  </Badge>
+                                )}
+                              </td>
+
+                              {/* Dynamic Supplier Material Price Cells */}
                               {isTcsNoCage ? (
-                                <Badge variant="outline" className="text-[10px] px-2 py-0.5 bg-muted/60 text-muted-foreground">
-                                  Not Required
-                                </Badge>
+                                <td colSpan={matrixData?.suppliers.length || 1} className="p-3 text-center border-l text-[11px] text-muted-foreground italic bg-muted/15">
+                                  No anchor cage required for TCS hybrid structures
+                                </td>
                               ) : isUsCustomerScope ? (
-                                <Badge variant="outline" className="text-[10px] px-2 py-0.5 bg-blue-500/10 text-blue-700 border-blue-500/30">
-                                  Customer Scope
-                                </Badge>
+                                <td colSpan={matrixData?.suppliers.length || 1} className="p-3 text-center border-l text-[11px] text-blue-700 bg-blue-500/5 font-medium">
+                                  Customer Scope (US foundation)
+                                </td>
                               ) : (
-                                <Badge variant="outline" className="font-semibold text-xs px-2 py-0.5 bg-background">
-                                  {hasKitBreakdown ? `${row.subItems!.length} items` : "1 Set"}
-                                </Badge>
-                              )}
-                            </td>
-
-                            {/* Dynamic Supplier Material Price Cells */}
-                            {isTcsNoCage ? (
-                              <td colSpan={matrixData?.suppliers.length || 1} className="p-3 text-center border-l text-[11px] text-muted-foreground italic bg-muted/15">
-                                No anchor cage required for TCS hybrid structures
-                              </td>
-                            ) : isUsCustomerScope ? (
-                              <td colSpan={matrixData?.suppliers.length || 1} className="p-3 text-center border-l text-[11px] text-blue-700 bg-blue-500/5 font-medium">
-                                Customer Scope (US foundation)
-                              </td>
-                            ) : (
-                              matrixData?.suppliers.map((sup) => {
-                                const colKey = sup.key || sup.name;
-                                const quote = row.quotes[colKey] || row.quotes[sup.name];
-                                return (
-                                  <td
-                                    key={colKey}
-                                    className={`p-3 text-center border-l ${quote?.isLowest
+                                matrixData?.suppliers.map((sup) => {
+                                  const colKey = sup.key || sup.name;
+                                  const quote = row.quotes[colKey] || row.quotes[sup.name];
+                                  return (
+                                    <td
+                                      key={colKey}
+                                      className={`p-3 text-center border-l ${quote?.isLowest
                                         ? "bg-emerald-500/10 font-bold text-emerald-700 dark:text-emerald-300"
                                         : ""
-                                      }`}
-                                  >
-                                    {quote ? (
-                                      <div className="space-y-0.5">
-                                        <div className="text-sm font-bold flex items-center justify-center gap-1">
-                                          {quote.landedDap.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
-                                        </div>
-                                        {quote.multiCurrency && quote.bestCurrency && (
-                                          <div className="space-y-0.5">
-                                            <span className="inline-block text-[9.5px] font-mono font-bold px-1.5 py-0 rounded bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30">
-                                              Best: {quote.bestCurrency}
-                                            </span>
-                                            <div className="text-[9.5px] font-mono text-muted-foreground leading-tight">
-                                              €{Math.round(quote.multiCurrency.eur).toLocaleString("en-US")} · ${Math.round(quote.multiCurrency.usd).toLocaleString("en-US")} · ¥{Math.round(quote.multiCurrency.cny).toLocaleString("en-US")}
+                                        }`}
+                                    >
+                                      {quote ? (
+                                        <div className="space-y-0.5">
+                                          <div className="text-sm font-bold flex items-center justify-center gap-1">
+                                            {quote.landedDap.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                                          </div>
+                                          {quote.multiCurrency && quote.bestCurrency && (
+                                            <div className="space-y-0.5">
+                                              <span className="inline-block text-[9.5px] font-mono font-bold px-1.5 py-0 rounded bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30">
+                                                Best: {quote.bestCurrency}
+                                              </span>
+                                              <div className="text-[9.5px] font-mono text-muted-foreground leading-tight">
+                                                €{Math.round(quote.multiCurrency.eur).toLocaleString("en-US")} · ${Math.round(quote.multiCurrency.usd).toLocaleString("en-US")} · ¥{Math.round(quote.multiCurrency.cny).toLocaleString("en-US")}
+                                              </div>
                                             </div>
-                                          </div>
-                                        )}
-                                        {quote.deltaYoYPercent !== null && quote.deltaYoYPercent !== undefined && (
-                                          <div className="text-[9.5px] font-mono text-muted-foreground">
-                                            vs 2026: {quote.deltaYoYPercent > 0 ? "+" : ""}{quote.deltaYoYPercent}%
-                                          </div>
-                                        )}
-                                        {quote.isLowest && (
-                                          <div className="mt-0.5">
-                                            <span className="inline-block text-[9px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 px-1.5 py-0.5 rounded-full">
-                                              Best Offer
-                                            </span>
-                                          </div>
-                                        )}
-                                      </div>
-                                    ) : (
-                                      <span className="text-muted-foreground font-medium">-</span>
-                                    )}
-                                  </td>
-                                );
-                              })
-                            )}
-                          </tr>
-
-                          {/* Expandable Kit Breakdown (e.g. Anchor Cage 6-piece FET BOM) */}
-                          {hasKitBreakdown && isKitExpanded && (
-                            <tr className="bg-muted/20">
-                              <td colSpan={(matrixData?.suppliers.length || 0) + 2} className="p-0">
-                                <div className="px-6 py-2.5 bg-muted/25 border-t border-b border-border/60">
-                                  <table className="w-full text-[11px] border-collapse">
-                                    <thead>
-                                      <tr className="text-[10px] uppercase tracking-wider text-muted-foreground border-b border-border/60">
-                                        <th className="py-1.5 pr-3 text-left font-semibold">Component Description</th>
-                                        <th className="py-1.5 px-2 text-left font-semibold">SAP Ref.</th>
-                                        <th className="py-1.5 px-2 text-left font-semibold">Part-Nr</th>
-                                        <th className="py-1.5 px-2 text-center font-semibold">Qty</th>
-                                        {matrixData?.suppliers.map((sup) => (
-                                          <th key={sup.key || sup.name} className="py-1.5 px-2 text-right font-semibold">
-                                            {sup.name}
-                                          </th>
-                                        ))}
-                                      </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-border/40">
-                                      {row.subItems!.map((sub, sIdx) => (
-                                        <tr key={sIdx} className="hover:bg-background/50">
-                                          <td className="py-1.5 pr-3 font-medium text-foreground">{sub.componentName}</td>
-                                          <td className="py-1.5 px-2 font-mono text-muted-foreground">{sub.sapCode}</td>
-                                          <td className="py-1.5 px-2 font-mono text-muted-foreground text-[10px]">{sub.nxDoc}</td>
-                                          <td className="py-1.5 px-2 text-center font-mono font-semibold text-foreground">{sub.quantity}</td>
-                                          {matrixData?.suppliers.map((sup) => {
-                                            const colKey = sup.key || sup.name;
-                                            const sq = sub.quotes[colKey] || sub.quotes[sup.name];
-                                            return (
-                                              <td key={colKey} className="py-1.5 px-2 text-right font-mono">
-                                                {sq ? (
-                                                  <div>
-                                                    <span className="font-semibold text-foreground">
-                                                      {sq.lineTotal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
-                                                    </span>
-                                                    <span className="text-[9.5px] text-muted-foreground ml-1">
-                                                      ({sq.unitPrice.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/u)
-                                                    </span>
-                                                  </div>
-                                                ) : (
-                                                  <span className="text-muted-foreground">-</span>
-                                                )}
-                                              </td>
-                                            );
-                                          })}
-                                        </tr>
-                                      ))}
-                                    </tbody>
-                                  </table>
-                                </div>
-                              </td>
+                                          )}
+                                          {quote.deltaYoYPercent !== null && quote.deltaYoYPercent !== undefined && (
+                                            <div className="text-[9.5px] font-mono text-muted-foreground">
+                                              vs 2026: {quote.deltaYoYPercent > 0 ? "+" : ""}{quote.deltaYoYPercent}%
+                                            </div>
+                                          )}
+                                          {quote.isLowest && (
+                                            <div className="mt-0.5">
+                                              <span className="inline-block text-[9px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 px-1.5 py-0.5 rounded-full">
+                                                Best Offer
+                                              </span>
+                                            </div>
+                                          )}
+                                        </div>
+                                      ) : (
+                                        <span className="text-muted-foreground font-medium">-</span>
+                                      )}
+                                    </td>
+                                  );
+                                })
+                              )}
                             </tr>
-                          )}
+
+                            {/* Expandable Kit Breakdown (e.g. Anchor Cage 6-piece FET BOM) */}
+                            {hasKitBreakdown && isKitExpanded && (
+                              <tr className="bg-muted/20">
+                                <td colSpan={(matrixData?.suppliers.length || 0) + 2} className="p-0">
+                                  <div className="px-6 py-2.5 bg-muted/25 border-t border-b border-border/60">
+                                    <table className="w-full text-[11px] border-collapse">
+                                      <thead>
+                                        <tr className="text-[10px] uppercase tracking-wider text-muted-foreground border-b border-border/60">
+                                          <th className="py-1.5 pr-3 text-left font-semibold">Component Description</th>
+                                          <th className="py-1.5 px-2 text-left font-semibold">SAP Ref.</th>
+                                          <th className="py-1.5 px-2 text-left font-semibold">Part-Nr</th>
+                                          <th className="py-1.5 px-2 text-center font-semibold">Qty</th>
+                                          {matrixData?.suppliers.map((sup) => (
+                                            <th key={sup.key || sup.name} className="py-1.5 px-2 text-right font-semibold">
+                                              {sup.name}
+                                            </th>
+                                          ))}
+                                        </tr>
+                                      </thead>
+                                      <tbody className="divide-y divide-border/40">
+                                        {row.subItems!.map((sub, sIdx) => (
+                                          <tr key={sIdx} className="hover:bg-background/50">
+                                            <td className="py-1.5 pr-3 font-medium text-foreground">{sub.componentName}</td>
+                                            <td className="py-1.5 px-2 font-mono text-muted-foreground">{sub.sapCode}</td>
+                                            <td className="py-1.5 px-2 font-mono text-muted-foreground text-[10px]">{sub.nxDoc}</td>
+                                            <td className="py-1.5 px-2 text-center font-mono font-semibold text-foreground">{sub.quantity}</td>
+                                            {matrixData?.suppliers.map((sup) => {
+                                              const colKey = sup.key || sup.name;
+                                              const sq = sub.quotes[colKey] || sub.quotes[sup.name];
+                                              return (
+                                                <td key={colKey} className="py-1.5 px-2 text-right font-mono">
+                                                  {sq ? (
+                                                    <div>
+                                                      <span className="font-semibold text-foreground">
+                                                        {sq.lineTotal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                                                      </span>
+                                                      <span className="text-[9.5px] text-muted-foreground ml-1">
+                                                        ({sq.unitPrice.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/u)
+                                                      </span>
+                                                    </div>
+                                                  ) : (
+                                                    <span className="text-muted-foreground">-</span>
+                                                  )}
+                                                </td>
+                                              );
+                                            })}
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
                           </Fragment>
                         );
                       })
@@ -3119,11 +3209,10 @@ function InternalsPriceListPage() {
                           key={opt.qty}
                           type="button"
                           onClick={() => setLogisticsSelectedQty(opt.qty)}
-                          className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer ${
-                            isSelected
-                              ? "bg-primary text-primary-foreground shadow-xs font-semibold"
-                              : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                          }`}
+                          className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer ${isSelected
+                            ? "bg-primary text-primary-foreground shadow-xs font-semibold"
+                            : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                            }`}
                         >
                           {opt.label}
                         </button>
@@ -3155,11 +3244,10 @@ function InternalsPriceListPage() {
                   <button
                     type="button"
                     onClick={() => setLogisticsViewMode("matrix")}
-                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer ${
-                      logisticsViewMode === "matrix"
-                        ? "bg-background text-foreground shadow-xs font-semibold"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
+                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer ${logisticsViewMode === "matrix"
+                      ? "bg-background text-foreground shadow-xs font-semibold"
+                      : "text-muted-foreground hover:text-foreground"
+                      }`}
                   >
                     <LayoutGrid className="w-3.5 h-3.5" />
                     <span>Comparison Matrix</span>
@@ -3167,11 +3255,10 @@ function InternalsPriceListPage() {
                   <button
                     type="button"
                     onClick={() => setLogisticsViewMode("cards")}
-                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer ${
-                      logisticsViewMode === "cards"
-                        ? "bg-background text-foreground shadow-xs font-semibold"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
+                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer ${logisticsViewMode === "cards"
+                      ? "bg-background text-foreground shadow-xs font-semibold"
+                      : "text-muted-foreground hover:text-foreground"
+                      }`}
                   >
                     <Layers className="w-3.5 h-3.5" />
                     <span>Supplier Cards</span>
@@ -3179,11 +3266,10 @@ function InternalsPriceListPage() {
                   <button
                     type="button"
                     onClick={() => setLogisticsViewMode("registry")}
-                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer ${
-                      logisticsViewMode === "registry"
-                        ? "bg-background text-foreground shadow-xs font-semibold"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
+                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer ${logisticsViewMode === "registry"
+                      ? "bg-background text-foreground shadow-xs font-semibold"
+                      : "text-muted-foreground hover:text-foreground"
+                      }`}
                   >
                     <ListFilter className="w-3.5 h-3.5" />
                     <span>All Routes ({relevantLogisticsContracts.length})</span>
@@ -3378,7 +3464,7 @@ function InternalsPriceListPage() {
                                 </td>
 
                                 {/* Supplier Columns */}
-                                {supplierOffers.map(({ sup, tier, cost, costEur, isForeign, rawCurrency, rawFx }) => {
+                                {supplierOffers.map(({ sup, contract, tier, cost, costEur, isForeign, rawCurrency, rawFx }) => {
                                   if (costEur === null || costEur === undefined) {
                                     return (
                                       <td key={sup.name} className="p-3 text-center border-l bg-muted/10">
@@ -3397,20 +3483,18 @@ function InternalsPriceListPage() {
                                   return (
                                     <td
                                       key={sup.name}
-                                      className={`p-3 text-center border-l transition-colors ${
-                                        isBest && hasMultipleOffers
-                                          ? "bg-emerald-500/10 dark:bg-emerald-950/25 border-emerald-500/30"
-                                          : ""
-                                      }`}
+                                      className={`p-3 text-center border-l transition-colors ${isBest && hasMultipleOffers
+                                        ? "bg-emerald-500/10 dark:bg-emerald-950/25 border-emerald-500/30"
+                                        : ""
+                                        }`}
                                     >
                                       <div className="flex flex-col items-center justify-center gap-0.5">
                                         {/* Normalized Cost in EUR */}
                                         <div
-                                          className={`font-mono font-bold text-sm ${
-                                            isBest && hasMultipleOffers
-                                              ? "text-emerald-700 dark:text-emerald-400"
-                                              : "text-foreground"
-                                          }`}
+                                          className={`font-mono font-bold text-sm ${isBest && hasMultipleOffers
+                                            ? "text-emerald-700 dark:text-emerald-400"
+                                            : "text-foreground"
+                                            }`}
                                         >
                                           {costEur.toLocaleString("en-US", {
                                             minimumFractionDigits: 2,
@@ -3440,6 +3524,12 @@ function InternalsPriceListPage() {
                                             ({tierLabel})
                                           </span>
                                         </div>
+
+                                        {contract && (
+                                          <div className="mt-1">
+                                            {renderTransitTimeEditor(contract.id, contract.transitTimeWeeks)}
+                                          </div>
+                                        )}
                                       </div>
                                     </td>
                                   );
@@ -3521,10 +3611,13 @@ function InternalsPriceListPage() {
                                   Quantity Tier
                                 </th>
                                 {destColumns.map((col) => (
-                                  <th key={col.id} className="p-2.5 font-semibold text-center border-l min-w-[110px]">
+                                  <th key={col.id} className="p-2.5 font-semibold text-center border-l min-w-[120px]">
                                     <div className="font-bold text-foreground text-xs">{col.tag}</div>
                                     <div className="text-[10px] text-muted-foreground font-normal truncate max-w-[100px] mx-auto" title={col.name}>
                                       {col.contract.incoterm || "DAP"}
+                                    </div>
+                                    <div className="mt-1 flex justify-center">
+                                      {renderTransitTimeEditor(col.id, col.contract.transitTimeWeeks)}
                                     </div>
                                   </th>
                                 ))}
@@ -3536,9 +3629,8 @@ function InternalsPriceListPage() {
                                 return (
                                   <tr
                                     key={tier.label}
-                                    className={`hover:bg-muted/20 transition-colors ${
-                                      isMaxTier ? "bg-emerald-500/5 font-semibold" : ""
-                                    }`}
+                                    className={`hover:bg-muted/20 transition-colors ${isMaxTier ? "bg-emerald-500/5 font-semibold" : ""
+                                      }`}
                                   >
                                     <td className="p-2.5 font-medium text-foreground">
                                       <span className="inline-block px-2 py-0.5 rounded bg-muted text-[11px] font-mono font-medium">
@@ -3595,9 +3687,7 @@ function InternalsPriceListPage() {
                           <th className="p-3 font-semibold text-muted-foreground">Supplier</th>
                           <th className="p-3 font-semibold text-muted-foreground">Incoterm</th>
                           <th className="p-3 font-semibold text-muted-foreground">Destination & Routing</th>
-                          {hasAnyLogisticsTransit && (
-                            <th className="p-3 font-semibold text-muted-foreground text-center">Transit</th>
-                          )}
+                          <th className="p-3 font-semibold text-muted-foreground text-center">Transit Time</th>
                           <th className="p-3 font-semibold text-muted-foreground">Volume Discount Tiers (€/Set)</th>
                           <th className="p-3 font-semibold text-muted-foreground text-center">Status</th>
                           <th className="p-3 font-semibold text-muted-foreground text-right">Actions</th>
@@ -3629,11 +3719,9 @@ function InternalsPriceListPage() {
                                   {c.originCountry && ` · ${c.originCountry} → ${c.destinationCountry || "EU"}`}
                                 </div>
                               </td>
-                              {hasAnyLogisticsTransit && (
-                                <td className="p-3 text-center text-muted-foreground">
-                                  {c.transitTimeWeeks ? `${c.transitTimeWeeks} wks` : "-"}
-                                </td>
-                              )}
+                              <td className="p-3 text-center">
+                                {renderTransitTimeEditor(c.id, c.transitTimeWeeks)}
+                              </td>
                               <td className="p-3">
                                 {c.tiers && c.tiers.length > 0 ? (
                                   <div className="flex flex-wrap gap-1.5 items-center">
@@ -3663,11 +3751,10 @@ function InternalsPriceListPage() {
                               </td>
                               <td className="p-3 text-center">
                                 <span
-                                  className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase ${
-                                    c.status === "active"
-                                      ? "bg-emerald-500/10 text-emerald-600"
-                                      : "bg-muted text-muted-foreground"
-                                  }`}
+                                  className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase ${c.status === "active"
+                                    ? "bg-emerald-500/10 text-emerald-600"
+                                    : "bg-muted text-muted-foreground"
+                                    }`}
                                 >
                                   {c.status || "-"}
                                 </span>
@@ -3789,8 +3876,8 @@ function InternalsPriceListPage() {
             {/* File Upload Box */}
             <div
               className={`border-2 border-dashed rounded-lg p-6 text-center transition-all ${!importSelectedSupplierId
-                  ? "border-muted/60 bg-muted/10 opacity-60 cursor-not-allowed"
-                  : "border-border hover:bg-muted/20 cursor-pointer"
+                ? "border-muted/60 bg-muted/10 opacity-60 cursor-not-allowed"
+                : "border-border hover:bg-muted/20 cursor-pointer"
                 }`}
               onClick={() => {
                 if (!importSelectedSupplierId) {
@@ -3900,10 +3987,10 @@ function InternalsPriceListPage() {
                       </span>
                       <span
                         className={`text-sm font-mono font-bold ${diffSummary.netVariance > 0
-                            ? "text-rose-600 dark:text-rose-400"
-                            : diffSummary.netVariance < 0
-                              ? "text-emerald-600 dark:text-emerald-400"
-                              : "text-foreground"
+                          ? "text-rose-600 dark:text-rose-400"
+                          : diffSummary.netVariance < 0
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : "text-foreground"
                           }`}
                       >
                         {diffSummary.netVariance > 0 ? "+" : ""}
@@ -3952,8 +4039,8 @@ function InternalsPriceListPage() {
                       type="button"
                       onClick={() => setDiffFilter("all")}
                       className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${diffFilter === "all"
-                          ? "bg-primary text-primary-foreground font-semibold shadow-2xs"
-                          : "bg-muted text-muted-foreground hover:bg-muted/80"
+                        ? "bg-primary text-primary-foreground font-semibold shadow-2xs"
+                        : "bg-muted text-muted-foreground hover:bg-muted/80"
                         }`}
                     >
                       All ({diffSummary.totalLines})
@@ -3962,8 +4049,8 @@ function InternalsPriceListPage() {
                       type="button"
                       onClick={() => setDiffFilter("changed")}
                       className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${diffFilter === "changed"
-                          ? "bg-primary text-primary-foreground font-semibold shadow-2xs"
-                          : "bg-muted text-muted-foreground hover:bg-muted/80"
+                        ? "bg-primary text-primary-foreground font-semibold shadow-2xs"
+                        : "bg-muted text-muted-foreground hover:bg-muted/80"
                         }`}
                     >
                       Modifications ({diffSummary.updatedLines + diffSummary.newLines})
@@ -3973,8 +4060,8 @@ function InternalsPriceListPage() {
                         type="button"
                         onClick={() => setDiffFilter("increased")}
                         className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${diffFilter === "increased"
-                            ? "bg-rose-600 text-white font-semibold shadow-2xs"
-                            : "bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20"
+                          ? "bg-rose-600 text-white font-semibold shadow-2xs"
+                          : "bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20"
                           }`}
                       >
                         Increases ({diffSummary.increasedCount})
@@ -3985,8 +4072,8 @@ function InternalsPriceListPage() {
                         type="button"
                         onClick={() => setDiffFilter("decreased")}
                         className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${diffFilter === "decreased"
-                            ? "bg-emerald-600 text-white font-semibold shadow-2xs"
-                            : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
+                          ? "bg-emerald-600 text-white font-semibold shadow-2xs"
+                          : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
                           }`}
                       >
                         Reductions ({diffSummary.decreasedCount})
@@ -3997,8 +4084,8 @@ function InternalsPriceListPage() {
                         type="button"
                         onClick={() => setDiffFilter("new")}
                         className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${diffFilter === "new"
-                            ? "bg-blue-600 text-white font-semibold shadow-2xs"
-                            : "bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-500/20"
+                          ? "bg-blue-600 text-white font-semibold shadow-2xs"
+                          : "bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-500/20"
                           }`}
                       >
                         New Lines ({diffSummary.newLines})
@@ -4053,12 +4140,12 @@ function InternalsPriceListPage() {
                           <tr
                             key={idx}
                             className={`hover:bg-muted/40 transition-colors ${it.status === "increased"
-                                ? "bg-rose-500/[0.04]"
-                                : it.status === "decreased"
-                                  ? "bg-emerald-500/[0.04]"
-                                  : it.status === "new"
-                                    ? "bg-blue-500/[0.04]"
-                                    : ""
+                              ? "bg-rose-500/[0.04]"
+                              : it.status === "decreased"
+                                ? "bg-emerald-500/[0.04]"
+                                : it.status === "new"
+                                  ? "bg-blue-500/[0.04]"
+                                  : ""
                               }`}
                           >
                             <td className="p-2 font-mono font-medium">{it.towerModel}</td>
@@ -4121,8 +4208,8 @@ function InternalsPriceListPage() {
                 {/* Buyer Confirmation & Acceptance Box */}
                 <div
                   className={`rounded-lg border-2 p-3.5 transition-all ${isDiffConfirmed
-                      ? "border-primary bg-primary/[0.06]"
-                      : "border-primary/30 bg-primary/[0.02] hover:border-primary/50"
+                    ? "border-primary bg-primary/[0.06]"
+                    : "border-primary/30 bg-primary/[0.02] hover:border-primary/50"
                     }`}
                 >
                   <div className="flex items-start gap-3">
@@ -4273,8 +4360,8 @@ function InternalsPriceListPage() {
             {/* File Upload Box */}
             <div
               className={`border-2 border-dashed rounded-lg p-6 text-center transition-all ${!logisticsImportSelectedSupplierId
-                  ? "border-muted/60 bg-muted/10 opacity-60 cursor-not-allowed"
-                  : "border-border hover:bg-muted/20 cursor-pointer"
+                ? "border-muted/60 bg-muted/10 opacity-60 cursor-not-allowed"
+                : "border-border hover:bg-muted/20 cursor-pointer"
                 }`}
               onClick={() => {
                 if (!logisticsImportSelectedSupplierId) {
@@ -4367,10 +4454,10 @@ function InternalsPriceListPage() {
                       </span>
                       <span
                         className={`text-sm font-mono font-bold ${logisticsDiffSummary.netVariance > 0
-                            ? "text-rose-600 dark:text-rose-400"
-                            : logisticsDiffSummary.netVariance < 0
-                              ? "text-emerald-600 dark:text-emerald-400"
-                              : "text-foreground"
+                          ? "text-rose-600 dark:text-rose-400"
+                          : logisticsDiffSummary.netVariance < 0
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : "text-foreground"
                           }`}
                       >
                         {logisticsDiffSummary.netVariance > 0 ? "+" : ""}
@@ -4419,8 +4506,8 @@ function InternalsPriceListPage() {
                       type="button"
                       onClick={() => setLogisticsDiffFilter("all")}
                       className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${logisticsDiffFilter === "all"
-                          ? "bg-primary text-primary-foreground font-semibold shadow-2xs"
-                          : "bg-muted text-muted-foreground hover:bg-muted/80"
+                        ? "bg-primary text-primary-foreground font-semibold shadow-2xs"
+                        : "bg-muted text-muted-foreground hover:bg-muted/80"
                         }`}
                     >
                       All ({logisticsDiffSummary.totalAgreements})
@@ -4429,8 +4516,8 @@ function InternalsPriceListPage() {
                       type="button"
                       onClick={() => setLogisticsDiffFilter("changed")}
                       className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${logisticsDiffFilter === "changed"
-                          ? "bg-primary text-primary-foreground font-semibold shadow-2xs"
-                          : "bg-muted text-muted-foreground hover:bg-muted/80"
+                        ? "bg-primary text-primary-foreground font-semibold shadow-2xs"
+                        : "bg-muted text-muted-foreground hover:bg-muted/80"
                         }`}
                     >
                       Modifications ({logisticsDiffSummary.updatedCount + logisticsDiffSummary.newCount})
@@ -4440,8 +4527,8 @@ function InternalsPriceListPage() {
                         type="button"
                         onClick={() => setLogisticsDiffFilter("increased")}
                         className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${logisticsDiffFilter === "increased"
-                            ? "bg-rose-600 text-white font-semibold shadow-2xs"
-                            : "bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20"
+                          ? "bg-rose-600 text-white font-semibold shadow-2xs"
+                          : "bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20"
                           }`}
                       >
                         Increases ({logisticsDiffSummary.increasedCount})
@@ -4452,8 +4539,8 @@ function InternalsPriceListPage() {
                         type="button"
                         onClick={() => setLogisticsDiffFilter("decreased")}
                         className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${logisticsDiffFilter === "decreased"
-                            ? "bg-emerald-600 text-white font-semibold shadow-2xs"
-                            : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
+                          ? "bg-emerald-600 text-white font-semibold shadow-2xs"
+                          : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
                           }`}
                       >
                         Reductions ({logisticsDiffSummary.decreasedCount})
@@ -4464,8 +4551,8 @@ function InternalsPriceListPage() {
                         type="button"
                         onClick={() => setLogisticsDiffFilter("new")}
                         className={`text-[11px] px-2.5 py-1 rounded cursor-pointer transition-colors ${logisticsDiffFilter === "new"
-                            ? "bg-blue-600 text-white font-semibold shadow-2xs"
-                            : "bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-500/20"
+                          ? "bg-blue-600 text-white font-semibold shadow-2xs"
+                          : "bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-500/20"
                           }`}
                       >
                         New Agreements ({logisticsDiffSummary.newCount})
@@ -4520,12 +4607,12 @@ function InternalsPriceListPage() {
                           <tr
                             key={idx}
                             className={`hover:bg-muted/40 transition-colors ${it.status === "increased"
-                                ? "bg-rose-500/[0.04]"
-                                : it.status === "decreased"
-                                  ? "bg-emerald-500/[0.04]"
-                                  : it.status === "new"
-                                    ? "bg-blue-500/[0.04]"
-                                    : ""
+                              ? "bg-rose-500/[0.04]"
+                              : it.status === "decreased"
+                                ? "bg-emerald-500/[0.04]"
+                                : it.status === "new"
+                                  ? "bg-blue-500/[0.04]"
+                                  : ""
                               }`}
                           >
                             <td className="p-2">
@@ -4609,8 +4696,8 @@ function InternalsPriceListPage() {
                 {/* Buyer Confirmation & Acceptance Box */}
                 <div
                   className={`rounded-lg border-2 p-3.5 transition-all ${isLogisticsDiffConfirmed
-                      ? "border-primary bg-primary/[0.06]"
-                      : "border-primary/30 bg-primary/[0.02] hover:border-primary/50"
+                    ? "border-primary bg-primary/[0.06]"
+                    : "border-primary/30 bg-primary/[0.02] hover:border-primary/50"
                     }`}
                 >
                   <div className="flex items-start gap-3">
@@ -4688,8 +4775,8 @@ function InternalsPriceListPage() {
               <Badge
                 variant="outline"
                 className={`text-[9px] px-1.5 py-0 h-4 leading-tight font-medium ${getInternalsComponentDestination(newPlCategory) === "Direct to Site"
-                    ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
-                    : "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30"
+                  ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                  : "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30"
                   }`}
               >
                 {getInternalsComponentDestination(newPlCategory) === "Direct to Site"

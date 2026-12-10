@@ -307,6 +307,34 @@ export const updateInternalsLogisticsContract = createServerFn({ method: "POST" 
   });
 
 // ============================================================
+// UPDATE LOGISTICS TRANSIT TIME ONLY (INLINE BUYER EDIT)
+// ============================================================
+const updateLogisticsTransitSchema = z.object({
+  id: z.string().min(1),
+  transitTimeWeeks: z.number().int().min(0).max(52).nullable(),
+});
+
+export const updateInternalsLogisticsTransitTime = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => updateLogisticsTransitSchema.parse(d))
+  .handler(async ({ data }): Promise<{ success: boolean }> => {
+    try {
+      await db
+        .update(dbInternalsLogisticsContracts)
+        .set({
+          transitTimeWeeks: data.transitTimeWeeks,
+          updatedAt: new Date(),
+        })
+        .where(eq(dbInternalsLogisticsContracts.id, data.id));
+
+      return { success: true };
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : "Failed to update transit time";
+      console.error("Error updating logistics transit time:", error);
+      throw new Error(msg);
+    }
+  });
+
+// ============================================================
 // DELETE LOGISTICS CONTRACT
 // ============================================================
 export const deleteInternalsLogisticsContract = createServerFn({ method: "POST" })
