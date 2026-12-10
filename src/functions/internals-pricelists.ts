@@ -16,9 +16,9 @@ import {
 import { INTERNALS_CATEGORIES } from "@/lib/types";
 import {
   CANONICAL_MATRIX_COUNTRIES,
-  matchExcelTowerToMasterSchedule,
   normalizeIncotermCode,
   resolveCountryPriceEntry,
+  resolveMasterScheduleBatchMatches,
   type CountryPricesMap,
   type MasterScheduleTowerEntry,
 } from "@/lib/internals-country-matrix";
@@ -1648,23 +1648,15 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
           .filter((r): r is { short_tower: string; full_tower: string } => Boolean(r.short_tower && r.full_tower))
           .map((r) => ({ shortTower: r.short_tower.trim(), fullTower: r.full_tower.trim() }));
 
-        const allExcelTowerKeys = new Set(data.items.map((it) => it.towerModel.trim().toLowerCase()));
-        const expandedItems: typeof data.items = [];
-        for (const it of data.items) {
-          const matches = matchExcelTowerToMasterSchedule(it.towerModel, msPairs, allExcelTowerKeys);
-          if (matches.length === 0) {
-            skippedUnmatchedTowers.push({ towerModel: it.towerModel, sapCode: it.sapCode ?? null });
-            continue;
-          }
-          for (const m of matches) {
-            expandedItems.push({
-              ...it,
-              towerModel: m.shortTower,
-              fullTowerName: m.fullTower,
-            });
-          }
+        const batchResult = resolveMasterScheduleBatchMatches(data.items, msPairs);
+        for (const u of batchResult.unmatchedExcelItems) {
+          skippedUnmatchedTowers.push({ towerModel: u.towerModel, sapCode: u.sapCode ?? null });
         }
-        itemsToPersist = expandedItems;
+        itemsToPersist = batchResult.matched.map(({ item, msEntry }) => ({
+          ...item,
+          towerModel: msEntry.shortTower,
+          fullTowerName: msEntry.fullTower,
+        }));
       }
 
       for (const rawItem of itemsToPersist) {

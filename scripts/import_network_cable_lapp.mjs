@@ -95,6 +95,100 @@ function matchExcelTowerToMasterSchedule(excelTower, msPairs, allExcelTowerKeys)
   return [];
 }
 
+function parseTowerFamily(rawTower) {
+  const cleaned = String(rawTower || "").replace(/\u00a0/g, " ").trim();
+  if (!cleaned) return null;
+  const isUsCsa = US_CSA_SUFFIX_RE.test(cleaned);
+  const withoutUs = cleaned.replace(US_CSA_SUFFIX_RE, "").trim();
+  const hasAtSuffix = /\bAT$/i.test(withoutUs);
+  const withoutAt = withoutUs.replace(/\s+AT$/i, "").replace(/\s*\(N\d+\)\s*/gi, "").trim();
+
+  const m = withoutAt.match(/^(TCS|TS|TC|R)(\d+(?:[.,]\d+)?)([BN])?(?:-(\d+))?(?:opt)?$/i);
+  if (!m) return null;
+
+  return {
+    baseFamily: `${m[1].toUpperCase()}${m[2].replace(",", ".")}`,
+    subVariant: (m[3] || "").toUpperCase(),
+    revisionNum: m[4] !== undefined ? parseInt(m[4], 10) : null,
+    hasAtSuffix,
+    isUsCsa,
+  };
+}
+
+function resolveBatchMatches(excelItems, msPairs) {
+  const allExcelKeys = new Set(excelItems.map((it) => it.towerModel.replace(/\u00a0/g, " ").trim().toLowerCase()));
+  const claimedFullTowers = new Set();
+  const matched = [];
+  const usedExcelIndices = new Set();
+
+  for (let i = 0; i < excelItems.length; i++) {
+    const item = excelItems[i];
+    const exactHits = matchExcelTowerToMasterSchedule(item.towerModel, msPairs, allExcelKeys);
+    for (const msEntry of exactHits) {
+      if (claimedFullTowers.has(msEntry.fullTower)) continue;
+      claimedFullTowers.add(msEntry.fullTower);
+      matched.push({ item, msEntry, matchType: "exact" });
+      usedExcelIndices.add(i);
+    }
+  }
+
+  const parsedExcel = excelItems.map((item, idx) => ({
+    idx,
+    item,
+    family: parseTowerFamily(item.towerModel),
+  }));
+
+  const uncoveredMsTowers = [];
+  for (const msEntry of msPairs) {
+    if (claimedFullTowers.has(msEntry.fullTower)) continue;
+    const msFam = parseTowerFamily(msEntry.shortTower);
+    if (!msFam) {
+      uncoveredMsTowers.push(msEntry);
+      continue;
+    }
+    const msIs60Hz = /\b60\s*HZ\b/i.test(msEntry.fullTower);
+    const candidates = parsedExcel.filter((c) => {
+      if (!c.family) return false;
+      if (c.family.baseFamily !== msFam.baseFamily) return false;
+      if (!msIs60Hz && c.family.isUsCsa) return false;
+      return true;
+    });
+    if (candidates.length === 0) {
+      uncoveredMsTowers.push(msEntry);
+      continue;
+    }
+    candidates.sort((a, b) => {
+      const fa = a.family;
+      const fb = b.family;
+      if (msIs60Hz && fa.isUsCsa !== fb.isUsCsa) return fa.isUsCsa ? -1 : 1;
+      const subA = msFam.subVariant ? (fa.subVariant === msFam.subVariant ? 0 : 1) : (fa.subVariant === "B" ? 0 : 1);
+      const subB = msFam.subVariant ? (fb.subVariant === msFam.subVariant ? 0 : 1) : (fb.subVariant === "B" ? 0 : 1);
+      if (subA !== subB) return subA - subB;
+      const distA = Math.abs((fa.revisionNum ?? 0) - (msFam.revisionNum ?? 0));
+      const distB = Math.abs((fb.revisionNum ?? 0) - (msFam.revisionNum ?? 0));
+      if (distA !== distB) return distA - distB;
+      if (fa.hasAtSuffix !== fb.hasAtSuffix) return fa.hasAtSuffix === msFam.hasAtSuffix ? -1 : 1;
+      return a.idx - b.idx;
+    });
+    const winner = candidates[0];
+    claimedFullTowers.add(msEntry.fullTower);
+    matched.push({ item: winner.item, msEntry, matchType: "similar_revision" });
+    usedExcelIndices.add(winner.idx);
+  }
+
+  const msBaseFamilies = new Set(msPairs.map((p) => parseTowerFamily(p.shortTower)?.baseFamily).filter(Boolean));
+  const unmatchedExcelItems = [];
+  for (let i = 0; i < excelItems.length; i++) {
+    const item = excelItems[i];
+    const fam = parseTowerFamily(item.towerModel);
+    if (!usedExcelIndices.has(i) && (!fam || !msBaseFamilies.has(fam.baseFamily))) {
+      unmatchedExcelItems.push(item);
+    }
+  }
+
+  return { matched, unmatchedExcelItems, uncoveredMsTowers };
+}
+
 function normalizeCountry(raw) {
   if (!raw) return null;
   return COUNTRY_NAME_ALIASES[String(raw).trim().toLowerCase()] || null;
@@ -193,7 +287,7 @@ for (let r = headerRowIdx + 2; r < rows.length; r++) {
     continue;
   }
 
-  const sapCode = sapIdx >= 0 && row[sapIdx] ? String(row[sapIdx]).trim() : null;
+  const sapCode = sapIdx >= 0 && row[sapIdx] ? String(row[sapIdx]).replace(/\u00a0/g, " ").trim() : null;
   const norm = normIdx >= 0 && row[normIdx] ? String(row[normIdx]).trim() : "IEC";
 
   const countryPrices = {};
@@ -276,19 +370,18 @@ try {
     [pricelistId]
   );
 
-  // 6. Insert ONLY exact Master Schedule matched towers (1 row per canonical MS Full Tower)
-  const matchedExcelRows = [];
-  const unmatchedExcelRows = [];
-  const seenFullTowers = new Set();
-  let insertedRows = 0;
+  // 6. Insert exact + similar-revision Master Schedule matched towers (1 row per canonical MS Full Tower)
+  const batchResult = resolveBatchMatches(parsedItems, msPairs);
+  let exactCount = 0;
+  let similarCount = 0;
+  const similarMappings = [];
 
-  for (const it of parsedItems) {
-    const msMatches = matchExcelTowerToMasterSchedule(it.towerModel, msPairs, allExcelTowerKeys);
-    if (msMatches.length === 0) {
-      unmatchedExcelRows.push({ tower: it.towerModel, sapCode: it.sapCode || "-" });
-      continue;
+  for (const { item: it, msEntry: match, matchType } of batchResult.matched) {
+    if (matchType === "exact") exactCount++;
+    else {
+      similarCount++;
+      similarMappings.push(`${it.towerModel} (${it.sapCode || "-"}) -> ${match.fullTower}`);
     }
-    matchedExcelRows.push({ tower: it.towerModel, sapCode: it.sapCode || "-", msCount: msMatches.length });
 
     const de = it.countryPrices["Germany"]?.price ?? Object.values(it.countryPrices)[0].price;
     const es = it.countryPrices["Spain"]?.price ?? null;
@@ -296,45 +389,45 @@ try {
     const cn = it.countryPrices["China"]?.price ?? null;
     const inc = normalizeIncoterm(it.countryPrices["Germany"]?.incoterm ?? "DAP");
 
-    for (const match of msMatches) {
-      if (seenFullTowers.has(match.fullTower)) continue;
-      seenFullTowers.add(match.fullTower);
-
-      await client.query(
-        `INSERT INTO "03_entrega"."db_internals_pricelist_items"
-          (id, pricelist_id, tower_model, full_tower_name, component_name, sap_code, norm,
-           hollow_price, unit_price_exw, fca_price,
-           sales_price_dap_germany, sales_price_dap_spain, sales_price_dap_turkey, sales_price_dap_china,
-           quantity, manufacturing_site, incoterm, country_prices)
-         VALUES ($1, $2, $3, $4, 'Network Cable', $5, $6,
-                 $7, $7, $7,
-                 $7, $8, $9, $10,
-                 1, 'Stuttgart [Germany]', $11, $12::jsonb)`,
-        [
-          crypto.randomUUID(),
-          pricelistId,
-          match.shortTower,
-          match.fullTower,
-          it.sapCode,
-          it.norm,
-          de,
-          es,
-          tr,
-          cn,
-          inc,
-          JSON.stringify(it.countryPrices),
-        ]
-      );
-      insertedRows++;
-    }
+    await client.query(
+      `INSERT INTO "03_entrega"."db_internals_pricelist_items"
+        (id, pricelist_id, tower_model, full_tower_name, component_name, sap_code, norm,
+         hollow_price, unit_price_exw, fca_price,
+         sales_price_dap_germany, sales_price_dap_spain, sales_price_dap_turkey, sales_price_dap_china,
+         quantity, manufacturing_site, incoterm, country_prices)
+       VALUES ($1, $2, $3, $4, 'Network Cable', $5, $6,
+               $7, $7, $7,
+               $7, $8, $9, $10,
+               1, 'Stuttgart [Germany]', $11, $12::jsonb)`,
+      [
+        crypto.randomUUID(),
+        pricelistId,
+        match.shortTower,
+        match.fullTower,
+        it.sapCode,
+        it.norm,
+        de,
+        es,
+        tr,
+        cn,
+        inc,
+        JSON.stringify(it.countryPrices),
+      ]
+    );
   }
 
   await client.query("COMMIT");
   console.log(`Normalized country Incoterms: ${countryCols.map((c) => `${c.country}=${c.incoterm}`).join(", ")}`);
-  console.log(`Matched ${matchedExcelRows.length} Excel rows -> inserted ${insertedRows} canonical Master Schedule Full Towers into ${pricelistId}.`);
-  console.log(`Excluded ${unmatchedExcelRows.length} non-Master-Schedule Excel rows:`);
-  for (const u of unmatchedExcelRows) {
-    console.log(`  - ${u.tower} | SAP: ${u.sapCode}`);
+  console.log(`Inserted ${batchResult.matched.length} / ${msPairs.length} canonical Master Schedule Full Towers (${exactCount} exact, ${similarCount} via similar revision) into ${pricelistId}.`);
+  console.log(`Similar-revision mappings applied (${similarMappings.length}):`);
+  for (const m of similarMappings) console.log(`  ~ ${m}`);
+  console.log(`Excluded Excel rows with NO tower family in Master Schedule (${batchResult.unmatchedExcelItems.length}):`);
+  for (const u of batchResult.unmatchedExcelItems) {
+    console.log(`  - ${u.towerModel} | SAP: ${u.sapCode || "-"}`);
+  }
+  console.log(`Master Schedule Full Towers with NO Lapp equivalent (${batchResult.uncoveredMsTowers.length}):`);
+  for (const u of batchResult.uncoveredMsTowers) {
+    console.log(`  ! ${u.shortTower} | ${u.fullTower}`);
   }
 } catch (err) {
   await client.query("ROLLBACK");

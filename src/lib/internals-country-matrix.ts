@@ -136,6 +136,186 @@ export interface MasterScheduleTowerEntry {
 
 const US_CSA_SUFFIX_RE = /\s+(US|UL)\/CSA$/i;
 
+interface ParsedTowerFamily {
+  baseFamily: string;       // e.g. "TS162", "TCS164", "TCS179"
+  subVariant: string;       // e.g. "B" or "N" for TCS179B / TCS179N, "" otherwise
+  revisionNum: number | null; // e.g. 0 for -00, 1 for -01, null if no -XX revision
+  hasAtSuffix: boolean;
+  isUsCsa: boolean;
+}
+
+/**
+ * Parses a tower short identifier (Excel or Master Schedule) into its base family
+ * and revision metadata so similar revisions (e.g. TS162-00 <-> TS162-01, TS100 <-> TS100-00,
+ * TCS162B <-> TCS162-00, TCS179N-00 <-> TCS179N-03) can be matched deterministically.
+ */
+export function parseTowerFamily(rawTower: string): ParsedTowerFamily | null {
+  const cleaned = rawTower.replace(/\u00a0/g, " ").trim();
+  if (!cleaned) return null;
+  const isUsCsa = US_CSA_SUFFIX_RE.test(cleaned);
+  const withoutUs = cleaned.replace(US_CSA_SUFFIX_RE, "").trim();
+  const hasAtSuffix = /\bAT$/i.test(withoutUs);
+  const withoutAt = withoutUs.replace(/\s+AT$/i, "").replace(/\s*\(N\d+\)\s*/gi, "").trim();
+
+  // Match e.g. TCS164B-01, TCS179N-03, TCS162B, TS162-00, TS100, TS107,5, TC100N, R70
+  const m = withoutAt.match(/^(TCS|TS|TC|R)(\d+(?:[.,]\d+)?)([BN])?(?:-(\d+))?(?:opt)?$/i);
+  if (!m) return null;
+
+  const prefix = m[1].toUpperCase();
+  const height = m[2].replace(",", ".");
+  const subVariant = (m[3] || "").toUpperCase();
+  const revisionNum = m[4] !== undefined ? parseInt(m[4], 10) : null;
+
+  return {
+    baseFamily: `${prefix}${height}`,
+    subVariant,
+    revisionNum,
+    hasAtSuffix,
+    isUsCsa,
+  };
+}
+
+export interface BatchMasterScheduleMatch<T> {
+  item: T;
+  msEntry: MasterScheduleTowerEntry;
+  matchType: "exact" | "similar_revision";
+}
+
+export interface BatchMasterScheduleResult<T> {
+  matched: Array<BatchMasterScheduleMatch<T>>;
+  /** Excel rows matched via exact OR similar-revision mapping (or absorbed by a sibling exact revision in the same family) */
+  coveredExcelItems: T[];
+  /** Excel rows whose tower family does NOT exist in Master Schedule at all */
+  unmatchedExcelItems: T[];
+  /** Master Schedule Full Towers that still have no matching tower family in the Excel */
+  uncoveredMsTowers: MasterScheduleTowerEntry[];
+}
+
+/**
+ * 2-pass deterministic Master Schedule matching for a batch of Excel rows:
+ * - Pass 1 (Exact): locks every MS Full Tower with an exact shortTower / 60Hz / TCS164B match.
+ * - Pass 2 (Similar revision): for MS Full Towers still uncovered after Pass 1, assigns the
+ *   closest revision within the exact same tower family (e.g. TS100 -> TS100-00, TS90 -> TS90-00,
+ *   TS106 -> TS106-01, TS142-02 -> TS142-03, TCS162B -> TCS162-00, TCS179N-00 -> TCS179N-03/04),
+ *   respecting 50Hz vs 60Hz (US/CSA) and preferring matching sub-variant (B vs N).
+ * Rows whose tower family does not exist in Master Schedule remain fail-closed in unmatchedExcelItems.
+ */
+export function resolveMasterScheduleBatchMatches<T extends { towerModel: string }>(
+  excelItems: readonly T[],
+  msPairs: readonly MasterScheduleTowerEntry[]
+): BatchMasterScheduleResult<T> {
+  const allExcelKeys = new Set(excelItems.map((it) => it.towerModel.replace(/\u00a0/g, " ").trim().toLowerCase()));
+  const claimedFullTowers = new Set<string>();
+  const matched: Array<BatchMasterScheduleMatch<T>> = [];
+  const usedExcelIndices = new Set<number>();
+
+  // Pass 1: Exact matches
+  for (let i = 0; i < excelItems.length; i++) {
+    const item = excelItems[i];
+    const exactHits = matchExcelTowerToMasterSchedule(item.towerModel, msPairs, allExcelKeys);
+    for (const msEntry of exactHits) {
+      if (claimedFullTowers.has(msEntry.fullTower)) continue;
+      claimedFullTowers.add(msEntry.fullTower);
+      matched.push({ item, msEntry, matchType: "exact" });
+      usedExcelIndices.add(i);
+    }
+  }
+
+  // Pre-parse Excel families for Pass 2
+  const parsedExcel = excelItems.map((item, idx) => ({
+    idx,
+    item,
+    family: parseTowerFamily(item.towerModel),
+  }));
+
+  // Pass 2: Similar revision fallback for uncovered MS Full Towers
+  const uncoveredMsTowers: MasterScheduleTowerEntry[] = [];
+  for (const msEntry of msPairs) {
+    if (claimedFullTowers.has(msEntry.fullTower)) continue;
+
+    const msFam = parseTowerFamily(msEntry.shortTower);
+    if (!msFam) {
+      uncoveredMsTowers.push(msEntry);
+      continue;
+    }
+
+    const msIs60Hz = /\b60\s*HZ\b/i.test(msEntry.fullTower);
+
+    const candidates = parsedExcel.filter((c) => {
+      if (!c.family) return false;
+      if (c.family.baseFamily !== msFam.baseFamily) return false;
+      // 50Hz MS towers must never take a 60Hz US/CSA cable
+      if (!msIs60Hz && c.family.isUsCsa) return false;
+      return true;
+    });
+
+    if (candidates.length === 0) {
+      uncoveredMsTowers.push(msEntry);
+      continue;
+    }
+
+    // Score candidates: prefer frequency match, exact subVariant (B/N), exact revision, then closest revision
+    candidates.sort((a, b) => {
+      const fa = a.family!;
+      const fb = b.family!;
+
+      // 1. For 60Hz MS towers, prefer US/CSA rows
+      if (msIs60Hz) {
+        if (fa.isUsCsa !== fb.isUsCsa) return fa.isUsCsa ? -1 : 1;
+      }
+
+      // 2. Match subVariant (e.g. TCS179N vs TCS179B)
+      const subA = msFam.subVariant ? (fa.subVariant === msFam.subVariant ? 0 : 1) : (fa.subVariant === "B" ? 0 : 1);
+      const subB = msFam.subVariant ? (fb.subVariant === msFam.subVariant ? 0 : 1) : (fb.subVariant === "B" ? 0 : 1);
+      if (subA !== subB) return subA - subB;
+
+      // 3. Revision distance (smallest numeric delta wins)
+      const revA = fa.revisionNum ?? 0;
+      const revB = fb.revisionNum ?? 0;
+      const targetRev = msFam.revisionNum ?? 0;
+      const distA = Math.abs(revA - targetRev);
+      const distB = Math.abs(revB - targetRev);
+      if (distA !== distB) return distA - distB;
+
+      // 4. Prefer non-AT over AT if MS is not AT, and vice versa
+      if (fa.hasAtSuffix !== fb.hasAtSuffix) {
+        return fa.hasAtSuffix === msFam.hasAtSuffix ? -1 : 1;
+      }
+
+      return a.idx - b.idx;
+    });
+
+    const winner = candidates[0];
+    claimedFullTowers.add(msEntry.fullTower);
+    matched.push({ item: winner.item, msEntry, matchType: "similar_revision" });
+    usedExcelIndices.add(winner.idx);
+  }
+
+  // Determine which Excel rows belong to a tower family present in Master Schedule vs truly absent
+  const msBaseFamilies = new Set(
+    msPairs.map((p) => parseTowerFamily(p.shortTower)?.baseFamily).filter((f): f is string => Boolean(f))
+  );
+
+  const coveredExcelItems: T[] = [];
+  const unmatchedExcelItems: T[] = [];
+  for (let i = 0; i < excelItems.length; i++) {
+    const item = excelItems[i];
+    const fam = parseTowerFamily(item.towerModel);
+    if (usedExcelIndices.has(i) || (fam && msBaseFamilies.has(fam.baseFamily))) {
+      coveredExcelItems.push(item);
+    } else {
+      unmatchedExcelItems.push(item);
+    }
+  }
+
+  return {
+    matched,
+    coveredExcelItems,
+    unmatchedExcelItems,
+    uncoveredMsTowers,
+  };
+}
+
 /**
  * Matches an Excel tower identifier strictly against canonical Master Schedule (Tower, Full Tower) pairs.
  * - Direct exact match on canonical Full Tower (re-imports from VEGA templates)
@@ -357,7 +537,7 @@ export function parseMultiCountryPricelistRows(rows: unknown[][]): MultiCountryP
     }
 
     const sapCode = sapIdx >= 0 && row[sapIdx] !== null && row[sapIdx] !== undefined
-      ? String(row[sapIdx]).trim() || null
+      ? String(row[sapIdx]).replace(/\u00a0/g, " ").trim() || null
       : null;
     const norm = normIdx >= 0 && row[normIdx] ? String(row[normIdx]).trim() : "IEC";
 

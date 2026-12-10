@@ -5,6 +5,7 @@ import {
   normalizeIncotermCode,
   parseMultiCountryPricelistRows,
   resolveCountryPriceEntry,
+  resolveMasterScheduleBatchMatches,
   type MasterScheduleTowerEntry,
 } from "../src/lib/internals-country-matrix";
 
@@ -102,8 +103,44 @@ test("matchExcelTowerToMasterSchedule enforces exact MS matching, 50Hz/60Hz spli
   const tcs164 = matchExcelTowerToMasterSchedule("TCS164B-00 (N20)", msPairs);
   assert.deepEqual(tcs164.map((m) => m.fullTower), ["Tower N133/4800 DIBTS TCS164-00 (N20) TiN 50HZ NCV"]);
 
-  // Revision/variant mismatches must fail closed (never match a different revision)
+  // Revision/variant mismatches must fail closed in single-row exact matcher
   assert.deepEqual(matchExcelTowerToMasterSchedule("TS100", msPairs), []);
   assert.deepEqual(matchExcelTowerToMasterSchedule("TS112-01 AT", msPairs), []);
   assert.deepEqual(matchExcelTowerToMasterSchedule("TCS162B", msPairs), []);
+});
+
+test("resolveMasterScheduleBatchMatches resolves similar revisions while keeping exact matches locked and absent families excluded", () => {
+  const msPairs: MasterScheduleTowerEntry[] = [
+    { shortTower: "TS100-00", fullTower: "Tower N149/5.X IECS TS100-00 TiN 50HZ NCV" },
+    { shortTower: "TS142-02", fullTower: "Tower N175/6.X IECS TS142-02 TiN 50HZ NCV" },
+    { shortTower: "TS142-03", fullTower: "Tower N175/6.X IECS TS142-03 TiN 50HZ NCV" },
+    { shortTower: "TS162-01", fullTower: "Tower N175/6.X IECS TS162-01 TiN 50HZ CCV" },
+    { shortTower: "TCS162-00", fullTower: "Tower N175/6.X IECS TCS162-00 TiN 50HZ NCV" },
+    { shortTower: "TCS179N-03", fullTower: "Tower N175/6.X IECS TCS179N-03 TiN 50HZ NCV" },
+    { shortTower: "R70", fullTower: "Tower N80/2500 IECIA R70 50HZ NCV" },
+  ];
+
+  const excelItems = [
+    { towerModel: "TS100", sapCode: "8039963-00" },
+    { towerModel: "TS142-00", sapCode: "9035775-00" },
+    { towerModel: "TS142-02", sapCode: "9085712-00" },
+    { towerModel: "TS162-00", sapCode: "9038692-00" },
+    { towerModel: "TCS162B", sapCode: "9114366-00" },
+    { towerModel: "TCS179N-00", sapCode: "9020184-00" },
+    { towerModel: "TS78", sapCode: "8039962-00" },
+  ];
+
+  const res = resolveMasterScheduleBatchMatches(excelItems, msPairs);
+
+  const byFullTower = new Map(res.matched.map((m) => [m.msEntry.fullTower, m]));
+  assert.equal(byFullTower.get("Tower N149/5.X IECS TS100-00 TiN 50HZ NCV")?.item.towerModel, "TS100");
+  assert.equal(byFullTower.get("Tower N175/6.X IECS TS142-02 TiN 50HZ NCV")?.matchType, "exact");
+  assert.equal(byFullTower.get("Tower N175/6.X IECS TS142-03 TiN 50HZ NCV")?.item.towerModel, "TS142-02");
+  assert.equal(byFullTower.get("Tower N175/6.X IECS TS162-01 TiN 50HZ CCV")?.item.towerModel, "TS162-00");
+  assert.equal(byFullTower.get("Tower N175/6.X IECS TCS162-00 TiN 50HZ NCV")?.item.towerModel, "TCS162B");
+  assert.equal(byFullTower.get("Tower N175/6.X IECS TCS179N-03 TiN 50HZ NCV")?.item.towerModel, "TCS179N-00");
+
+  // Absent Excel family stays excluded; absent MS family stays uncovered
+  assert.deepEqual(res.unmatchedExcelItems.map((i) => i.towerModel), ["TS78"]);
+  assert.deepEqual(res.uncoveredMsTowers.map((m) => m.shortTower), ["R70"]);
 });
